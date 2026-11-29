@@ -207,6 +207,25 @@ extension _ChatViewActions on _ChatViewState {
     if (mounted) _updateState(() {});
   }
 
+  MessageWidgetHost _messageWidgetHost() => MessageWidgetHost(
+    accountSlot: _vm.accountSlot,
+    chatId: _vm.chatId,
+    chatType: messageWidgetChatType(
+      chatId: _vm.chatId,
+      isGroup: _vm.isGroup,
+      isChannel: _vm.isChannel,
+    ),
+    isPrivateChatWithBot: _vm.peerIsBot && !_vm.isGroup && !_vm.isChannel,
+    query: _vm.widgetQuery,
+    viewer: _vm.widgetViewer,
+    openExternalLink: (uri) async {
+      if (mounted) await openLink(context, uri.toString());
+    },
+    openTelegramLink: (uri) async {
+      if (mounted) await openLink(context, uri.toString());
+    },
+  );
+
   Future<void> _votePoll(ChatMessage message, int optionIndex) async {
     try {
       await _vm.votePoll(message, optionIndex);

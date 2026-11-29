@@ -54,6 +54,7 @@ import '../media/voice_audio.dart';
 import '../stickers/animated_sticker_view.dart';
 import '../stickers/custom_emoji.dart';
 import '../stickers/video_sticker_view.dart';
+import '../widgets/message_widget_view.dart';
 import 'bot_button_presentation.dart';
 import 'desktop_message_quote_source.dart';
 import 'desktop_message_text_selection.dart';
@@ -159,6 +160,7 @@ class MessageBubble extends StatelessWidget {
     this.onToggleChecklistTask,
     this.onAddChecklistTask,
     this.onOpenStory,
+    this.messageWidgetHost,
     this.onTranscribeVoice,
     this.onSummarizeMessage,
     this.isRead = false,
@@ -240,6 +242,9 @@ class MessageBubble extends StatelessWidget {
   onToggleChecklistTask;
   final ValueChanged<ChatMessage>? onAddChecklistTask;
   final ValueChanged<ChatMessage>? onOpenStory;
+
+  /// Runs bot widgets; without it a widget shows as a static card.
+  final MessageWidgetHost? messageWidgetHost;
   final ValueChanged<ChatMessage>? onTranscribeVoice;
   final ValueChanged<ChatMessage>? onSummarizeMessage;
   final bool isRead;
@@ -1417,6 +1422,45 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             ? () => widget.bubble.onAddChecklistTask?.call(message)
             : null,
       );
+      return _withFloatingMeta(body, outgoing);
+    }
+    if (message.widget case final content?) {
+      final caption = _caption();
+      final captionAbove = content.showCaptionAboveMedia;
+      final view = MessageWidgetView(
+        key: ValueKey('messageWidget-${message.id}'),
+        message: message,
+        widgetContent: content,
+        host: widget.bubble.messageWidgetHost,
+        maxWidth: _bubbleMaxWidth(),
+        background: specialBackground,
+        foreground: specialForeground,
+        secondary: specialSecondary,
+        link: _messageLinkColor(outgoing),
+        accent: _colors.linkBlue,
+        fontSize: _chatFontSize(AppTextSize.messageBody()),
+        captionBelow: caption != null && !captionAbove,
+        borderRadius: _messageBorderRadius(9),
+      );
+      body = caption == null
+          ? view
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: outgoing
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
+              children: [
+                if (captionAbove) ...[
+                  _textBubble(caption, outgoing),
+                  const SizedBox(height: 4),
+                ],
+                view,
+                if (!captionAbove) ...[
+                  const SizedBox(height: 4),
+                  _textBubble(caption, outgoing),
+                ],
+              ],
+            );
       return _withFloatingMeta(body, outgoing);
     }
     if (message.story != null) {
