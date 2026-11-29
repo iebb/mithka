@@ -3,32 +3,32 @@
     "tdjson-android-arm64-v8a.zip": {
       "members": {
         "arm64-v8a/libtdjson.so": {
-          "sha256": "a33efcf99eaa240c51ff99d4f382a9a68dd0cce1be536d9199f36ba179086d36",
+          "sha256": "d3e52143501727c7792b906af82a89c49c202e32dcbf936c61329a919e925731",
           "size": 33372104
         }
       },
-      "sha256": "5d0712ddb468e060a64fb847980673bb943ea916fd243cd70600f3ef4baf6c71",
-      "size": 12543919
+      "sha256": "6920f2747bc81f193bb633cedde9600010390f8522dc254f17f0f53b6c04b28d",
+      "size": 12543853
     },
     "tdjson-android-armeabi-v7a.zip": {
       "members": {
         "armeabi-v7a/libtdjson.so": {
-          "sha256": "24d2c5aa88126800e78b7ad22bd55c6fb37791fab11ca207dde251908f92dce2",
+          "sha256": "b1b510919b032aacd26d9d170f350bcb77996095b746e90e45e9386e2cb76daa",
           "size": 24514136
         }
       },
-      "sha256": "1c4c9d1747df91dc6e9eccf26435755f80d1604a303b08a96146fbc0331585fb",
-      "size": 12359722
+      "sha256": "545053e00effc41527ad56370bed1477254280bd6654b88381c0c8fe2f2f97b4",
+      "size": 12358523
     },
     "tdjson-android-x86_64.zip": {
       "members": {
         "x86_64/libtdjson.so": {
-          "sha256": "ce56572bce4120dd6aa2f2673c1c3f5abadce3e8aeff3f81ad719b1f73115a76",
+          "sha256": "3b15bb1b914f176d4d14c182a2793385feb167ec173ad426d9fc2f0850784acc",
           "size": 34929752
         }
       },
-      "sha256": "4e5efb8a3d91892c9df55d69942ba9119adde2af3c95e00ce7c3303f56c8bd04",
-      "size": 12832792
+      "sha256": "e5f4d755457b3b75750ea43abb95ef08ca54ebb58ab5df26365d66e0e294f810",
+      "size": 12832216
     },
     "tdjson-ios.xcframework.zip": {
       "members": {
@@ -69,7 +69,7 @@
           "size": 26904688
         }
       },
-      "sha256": "efe79b388dd0e4467d88dbf90401b2077566b29ba67b890184498ba14fc8bb2b",
+      "sha256": "a570f5636187adbd7c03a75d3a4c198071906e49c0fd08a2fa4841a59ededfe3",
       "size": 19396634
     },
     "tdjson-linux-arm64.zip": {
@@ -79,7 +79,7 @@
           "size": 53860016
         }
       },
-      "sha256": "589cd5efe3fae03031a03785cd418d6975fca80dca52c0c8729909ee03b0bf9f",
+      "sha256": "7b19ab141d7a8271ff5838d59bc8b6bbbff467053efbeb23757f8abc54094aa1",
       "size": 17133200
     },
     "tdjson-linux-x64.zip": {
@@ -89,55 +89,54 @@
           "size": 51322024
         }
       },
-      "sha256": "00f86206ee7b210f69b3f818c425c71bddfde9aac53548a43cb0ad76322ee9db",
+      "sha256": "feb406061f23a166369f6045c64444d62bd654f50d5cfaf1e4e95d31a18b97ad",
       "size": 17121448
     },
     "tdjson-macos-universal.zip": {
       "members": {
         "libtdjson.dylib": {
-          "sha256": "19b2ddb6c11ebc2f911b45c71b0c06c72a8075856b666fe2d9d9d78c2f7484dc",
+          "sha256": "6aeded148509cfa7a5d28ca6c6f344657db6dfcfcd9e131fb6d430422710e088",
           "size": 60323568
         }
       },
-      "sha256": "19daf13c0db207059c44d019647947a466eedb21b51af99c91ac738612881cd0",
-      "size": 22769973
+      "sha256": "515713da6a6be36f01509dd41998c13f4eff5633245e24f8c4ad97bb4f9f9a2a",
+      "size": 22769976
     },
     "tdjson-ohos-arm64.zip": {
       "members": {
         "arm64-v8a/libtdjson.so": {
-          "sha256": "83e1fd3c15cac993c7016b74551b3fd6a25bb49d0f01f9689daf8c80dcaaa5aa",
+          "sha256": "480feebda493b68d72273db0dccd2bd5fde20987862d444eb551780f3320033f",
           "size": 37490920
         }
       },
-      "release_tag": "tdjson-ohos-1.8.71-fb93d5345229-mithka-14171d31d80b-build-d28c169b938a-v2",
-      "sha256": "2209c710d9180fc90a6ea791fdd4f7f289b4362c9e78d03b37cd60698d7528ce",
-      "size": 12650337
+      "sha256": "0570c31388a9d99c6944c57fb676530c4dff7dece36c86ef916efc1bff783ef5",
+      "size": 12650031
     },
     "tdjson-windows-arm64.zip": {
       "members": {
         "tdjson.dll": {
-          "sha256": "7f0e757d0e02779c388394f80938f8b3dc853a15fe676aecb06c8d7c446a89f3",
+          "sha256": "0afab2f62a7f0fdae7986ae40100f44c9fb7353161b7558353bc721d1a41e9fb",
           "size": 36753920
         }
       },
-      "sha256": "762cefed851b32220022dae472ce8ffb413ed09d0295bb41730d55c5c6ff4681",
+      "sha256": "df078ed0c278541ddf3aaa4fb735c9e5b18c78757321d04e3de52e1aebc0b15a",
       "size": 13383775
     },
     "tdjson-windows-x64.zip": {
       "members": {
         "tdjson.dll": {
-          "sha256": "e81c84b9a65a9ffcdf33b2b4e1c3823e37d69f2be7722afae21eca71565f50b1",
+          "sha256": "4b2766c460e15e1187548d47950b7fb67ceca9d15b23ea5e829af56910f6fc69",
           "size": 34174464
         }
       },
-      "sha256": "03cb26075e16dd3213c7d2b56cba93cd8796f54727bb48d56a7dcfcaf2d36303",
-      "size": 13289705
+      "sha256": "12ed909c6d8b5c01ac8ff77e7973cdc4c49fed1c22e08a22c105e423b1313b2d",
+      "size": 13289704
     }
   },
-  "build_definition_sha256": "fa57554a95246e0116907d21113b73beba587a1891b2626c37de12507e196c85",
-  "mithka_tdjson_sha": "48624f4a6a0a0de6c6f1d34b24ff27c6de82e30f",
+  "build_definition_sha256": "fd9a506cd6c46aa79761fe1ffbc4a9fc8bb371ccd67821adc0ffc4fbe48769d9",
+  "mithka_tdjson_sha": "f2e176453054e0d6f8278685d3645b3a87134bfc",
   "patchset_sha256": "14171d31d80b2697f80bef8e41ba9234454abe5a44c3ee7916ee24db98b3ad7f",
-  "release_tag": "tdlib-1.8.71-fb93d5345229-mithka-14171d31d80b-build-fa57554a9524-v2",
+  "release_tag": "tdlib-1.8.71-fb93d5345229-mithka-14171d31d80b-build-fd9a506cd6c4-v2",
   "schema_version": 2,
   "tdlib_version": "1.8.71",
   "upstream_repository": "tdlib/td",
