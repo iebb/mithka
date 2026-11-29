@@ -3478,6 +3478,15 @@
     <string name="tdMessageAutoDeleteTimerDisabled">自動刪除訊息已關閉</string>
     <string name="tdMessageBoostedGroup">已為本群加成</string>
     <string name="tdMessageChecklist">[清單]</string>
+    <string name="tdMessageWidget">[小工具]</string>
+    <string name="messageWidgetTitle">小工具</string>
+    <string name="messageWidgetTapToLoad">輕觸以載入小工具</string>
+    <string name="messageWidgetLoading">正在載入小工具…</string>
+    <string name="messageWidgetUnsupported">此裝置暫不支援顯示小工具</string>
+    <string name="messageWidgetStopped">小工具已停止。輕觸重新載入。</string>
+    <string name="messageWidgetOpenLinkTitle">要開啟此連結嗎？</string>
+    <string name="messageWidgetOpenLinkConfirm">開啟</string>
+    <string name="messageWidgetCopied">已複製：{value1}</string>
     <string name="tdMessageContactCard">[名片]</string>
     <string name="tdMessageDaysDuration">{value1} 天</string>
     <string name="tdMessageDice">[骰子]</string>

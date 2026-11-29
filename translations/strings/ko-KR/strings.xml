@@ -3478,6 +3478,15 @@
     <string name="tdMessageAutoDeleteTimerDisabled">메시지 자동 삭제가 꺼짐</string>
     <string name="tdMessageBoostedGroup">이 그룹을 부스트함</string>
     <string name="tdMessageChecklist">[체크리스트]</string>
+    <string name="tdMessageWidget">[위젯]</string>
+    <string name="messageWidgetTitle">위젯</string>
+    <string name="messageWidgetTapToLoad">탭하여 위젯 불러오기</string>
+    <string name="messageWidgetLoading">위젯 불러오는 중…</string>
+    <string name="messageWidgetUnsupported">이 기기에서는 아직 위젯을 표시할 수 없습니다</string>
+    <string name="messageWidgetStopped">위젯이 중지되었습니다. 탭하여 다시 불러오세요.</string>
+    <string name="messageWidgetOpenLinkTitle">이 링크를 열까요?</string>
+    <string name="messageWidgetOpenLinkConfirm">열기</string>
+    <string name="messageWidgetCopied">복사됨: {value1}</string>
     <string name="tdMessageContactCard">[연락처 카드]</string>
     <string name="tdMessageDaysDuration">{value1}일</string>
     <string name="tdMessageDice">[주사위]</string>

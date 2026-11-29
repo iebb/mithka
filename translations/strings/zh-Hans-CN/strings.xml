@@ -3478,6 +3478,15 @@
     <string name="tdMessageAutoDeleteTimerDisabled">自动删除消息已关闭</string>
     <string name="tdMessageBoostedGroup">助力了本群</string>
     <string name="tdMessageChecklist">[清单]</string>
+    <string name="tdMessageWidget">[小组件]</string>
+    <string name="messageWidgetTitle">小组件</string>
+    <string name="messageWidgetTapToLoad">轻点以加载小组件</string>
+    <string name="messageWidgetLoading">正在加载小组件…</string>
+    <string name="messageWidgetUnsupported">此设备暂不支持显示小组件</string>
+    <string name="messageWidgetStopped">小组件已停止。轻点重新加载。</string>
+    <string name="messageWidgetOpenLinkTitle">要打开此链接吗？</string>
+    <string name="messageWidgetOpenLinkConfirm">打开</string>
+    <string name="messageWidgetCopied">已复制：{value1}</string>
     <string name="tdMessageContactCard">[名片]</string>
     <string name="tdMessageDaysDuration">{value1}天</string>
     <string name="tdMessageDice">[骰子]</string>
