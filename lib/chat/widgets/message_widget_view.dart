@@ -57,6 +57,23 @@ class MessageWidgetHost {
 bool get messageWidgetWebViewSupported =>
     !kIsWeb && (Platform.isAndroid || Platform.isIOS || isOhos);
 
+Future<bool>? _messageWidgetSandboxAvailable;
+
+Future<bool> messageWidgetSandboxAvailable() {
+  if (kIsWeb || !Platform.isAndroid) return Future.value(true);
+  return _messageWidgetSandboxAvailable ??= () async {
+    try {
+      final info = await const MethodChannel(
+        'mithka/app_info',
+      ).invokeMapMethod<String, Object?>('info');
+      final sdkInt = info?['sdkInt'];
+      return messageWidgetAndroidSdkSupported(sdkInt is int ? sdkInt : null);
+    } catch (_) {
+      return false;
+    }
+  }();
+}
+
 /// Theme parameters and CSS variables for a widget on a bubble.
 ({Map<String, String> themeParams, Map<String, String> cssVariables})
 messageWidgetTheme({
@@ -226,6 +243,7 @@ class _MessageWidgetViewState extends State<MessageWidgetView>
   WebViewController? _controller;
   _WidgetPhase _phase = _WidgetPhase.idle;
   double? _height;
+  bool _sandboxAvailable = true;
   bool _active = true;
   bool _watching = false;
   Timer? _pollTimer;
@@ -275,26 +293,20 @@ class _MessageWidgetViewState extends State<MessageWidgetView>
   }
 
   Future<void> _decideStart() async {
+    final sandboxed = await messageWidgetSandboxAvailable();
     final stopped = await _crashGuard!.isStopped();
     if (!mounted) return;
-    // Widgets run on their own only in the private chat with the bot, which
-    // is where Telegram enables them. Elsewhere the user starts them.
-    final autoRun =
-        !stopped && (_host!.isPrivateChatWithBot && !_content.isCopy);
-    if (autoRun) {
-      await _start();
-    } else {
-      setState(
-        () => _phase = stopped
-            ? _WidgetPhase.stopped
-            : _WidgetPhase.waitingForTap,
-      );
-    }
+    // Widget code never runs just because a message arrived: the user
+    // starts every widget, so receiving one cannot reach the renderer.
+    setState(() {
+      _sandboxAvailable = sandboxed;
+      _phase = stopped ? _WidgetPhase.stopped : _WidgetPhase.waitingForTap;
+    });
   }
 
   Future<void> _start() async {
     final host = _host;
-    if (host == null || _controller != null) return;
+    if (host == null || _controller != null || !_sandboxAvailable) return;
     final permissions = _permissions;
     Map<String, Object?>? viewer;
     if (permissions.exposesViewer) {
@@ -747,7 +759,8 @@ class _MessageWidgetViewState extends State<MessageWidgetView>
   }
 
   Widget _placeholder(BuildContext context) {
-    final supported = messageWidgetWebViewSupported && _host != null;
+    final supported =
+        messageWidgetWebViewSupported && _host != null && _sandboxAvailable;
     final (icon, label) = switch (_phase) {
       _ when !supported => (
         HeroAppIcons.puzzle,

@@ -8,6 +8,12 @@ const double messageWidgetMaxHeight = 600;
 const double messageWidgetMinWidth = 200;
 const double messageWidgetPlaceholderHeight = 150;
 
+/// Android 7.x WebView renders in the app's own process unless the device
+/// opted in to multiprocess, so a renderer bug there would run inside
+/// Mithka. Widgets need Android 8.0+, where the renderer is isolated.
+bool messageWidgetAndroidSdkSupported(int? sdkInt) =>
+    sdkInt != null && sdkInt >= 26;
+
 /// Limits of the widget bridge. Everything coming from a widget is untrusted
 /// bot code, so the app re-checks these natively; the JavaScript checks only
 /// reproduce Telegram's error codes.

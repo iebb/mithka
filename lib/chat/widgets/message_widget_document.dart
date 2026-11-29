@@ -7,9 +7,10 @@ const String messageWidgetBridgeName = 'MithkaWidgetBridge';
 
 /// The widget's content security policy. A widget is offline by contract:
 /// nothing may be fetched, framed, submitted or loaded except inline code,
-/// inline styles and data: images.
+/// inline styles and data: images. eval and WebAssembly stay blocked; they
+/// are the usual first step of a renderer exploit.
 const String messageWidgetContentSecurityPolicy =
-    "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; "
+    "default-src 'none'; script-src 'unsafe-inline'; "
     "style-src 'unsafe-inline'; img-src data:; font-src 'none'; "
     "connect-src 'none'; media-src 'none'; object-src 'none'; "
     "frame-src 'none'; child-src 'none'; worker-src 'none'; "
@@ -256,7 +257,7 @@ if(typeof ElementP.setHTML==='function')lock(ElementP,'setHTML',function(h){this
 ['write','writeln','open'].forEach(function(n){lock(DocP,n,function(){});});
 lock(DocP,'execCommand',function(){return false;});
 lock(ElementP,'attachShadow',function(){throw new TypeError_('Shadow DOM is not supported in widgets');});
-lock(W,'customElements',undefined);
+lock(W,'customElements',undefined);lock(W,'WebAssembly',undefined);
 [W.HTMLIFrameElement,W.HTMLFrameElement,W.HTMLObjectElement,W.HTMLEmbedElement].forEach(function(C){
   if(!C)return;
   ['contentWindow','contentDocument'].forEach(function(n){try{defineProp(C.prototype,n,{get:function(){return null;},configurable:false});}catch(e){}});

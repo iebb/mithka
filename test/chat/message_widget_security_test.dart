@@ -195,10 +195,20 @@ void main() {
     expect(csp, lessThan(document.indexOf('<body>')));
     expect(document, contains("connect-src 'none'"));
     expect(document, contains("frame-src 'none'"));
+    // eval and WebAssembly are the usual first step of a renderer exploit.
+    expect(document, isNot(contains('unsafe-eval')));
+    expect(document, isNot(contains('wasm-unsafe-eval')));
+    expect(document, contains("lock(W,'WebAssembly',undefined)"));
     // Bot-controlled state cannot close the bootstrap script early.
     final head = document.substring(0, document.indexOf('<body>'));
     expect(head, isNot(contains('</script><script>alert')));
     expect('</script>'.allMatches(head).length, 1);
+  });
+
+  test('widgets need an isolated Android WebView renderer', () {
+    expect(messageWidgetAndroidSdkSupported(null), isFalse);
+    expect(messageWidgetAndroidSdkSupported(25), isFalse);
+    expect(messageWidgetAndroidSdkSupported(26), isTrue);
   });
 
   test('viewer carries only the fields a request would reveal', () {
