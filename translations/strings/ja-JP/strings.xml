@@ -3478,6 +3478,15 @@
     <string name="tdMessageAutoDeleteTimerDisabled">メッセージの自動削除をオフにしました</string>
     <string name="tdMessageBoostedGroup">このグループをブーストしました</string>
     <string name="tdMessageChecklist">[チェックリスト]</string>
+    <string name="tdMessageWidget">[ウィジェット]</string>
+    <string name="messageWidgetTitle">ウィジェット</string>
+    <string name="messageWidgetTapToLoad">タップしてウィジェットを読み込む</string>
+    <string name="messageWidgetLoading">ウィジェットを読み込み中…</string>
+    <string name="messageWidgetUnsupported">このデバイスはまだウィジェットを表示できません</string>
+    <string name="messageWidgetStopped">ウィジェットが停止しました。タップして再読み込み。</string>
+    <string name="messageWidgetOpenLinkTitle">このリンクを開きますか？</string>
+    <string name="messageWidgetOpenLinkConfirm">開く</string>
+    <string name="messageWidgetCopied">コピーしました：{value1}</string>
     <string name="tdMessageContactCard">[連絡先カード]</string>
     <string name="tdMessageDaysDuration">{value1}日</string>
     <string name="tdMessageDice">[サイコロ]</string>

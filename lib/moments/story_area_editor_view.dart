@@ -323,7 +323,6 @@ String storyAreaDraftLabel(StoryAreaDraft area) => switch (area.type['@type']) {
     ((area.type['reaction_type'] as Map?)?['emoji'] as String?) ?? 'Reaction',
   'inputStoryAreaTypeMessage' => 'Message',
   'inputStoryAreaTypeLocation' => 'Location',
-  'inputStoryAreaTypeFoundVenue' => 'Venue',
   'inputStoryAreaTypePreviousVenue' => 'Venue',
   'inputStoryAreaTypeWeather' =>
     '${area.type['emoji'] ?? '☀️'} ${area.type['temperature'] ?? ''}°',

@@ -3489,6 +3489,15 @@
     <string name="tdMessageAutoDeleteTimerDisabled">Auto-delete messages turned off</string>
     <string name="tdMessageBoostedGroup">Boosted this group</string>
     <string name="tdMessageChecklist">[Checklist]</string>
+    <string name="tdMessageWidget">[Widget]</string>
+    <string name="messageWidgetTitle">Widget</string>
+    <string name="messageWidgetTapToLoad">Tap to load the widget</string>
+    <string name="messageWidgetLoading">Loading widget…</string>
+    <string name="messageWidgetUnsupported">This device can't show widgets yet</string>
+    <string name="messageWidgetStopped">Widget stopped. Tap to reload.</string>
+    <string name="messageWidgetOpenLinkTitle">Open this link?</string>
+    <string name="messageWidgetOpenLinkConfirm">Open</string>
+    <string name="messageWidgetCopied">Copied: {value1}</string>
     <string name="tdMessageContactCard">[Contact Card]</string>
     <string name="tdMessageDaysDuration">{value1} days</string>
     <string name="tdMessageDice">[Dice]</string>

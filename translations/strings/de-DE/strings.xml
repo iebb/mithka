@@ -3489,6 +3489,15 @@
     <string name="tdMessageAutoDeleteTimerDisabled">Automatisches Löschen deaktiviert</string>
     <string name="tdMessageBoostedGroup">hat diese Gruppe geboostet</string>
     <string name="tdMessageChecklist">[Checkliste]</string>
+    <string name="tdMessageWidget">[Widget]</string>
+    <string name="messageWidgetTitle">Widget</string>
+    <string name="messageWidgetTapToLoad">Tippen, um das Widget zu laden</string>
+    <string name="messageWidgetLoading">Widget wird geladen …</string>
+    <string name="messageWidgetUnsupported">Dieses Gerät kann noch keine Widgets anzeigen</string>
+    <string name="messageWidgetStopped">Widget gestoppt. Zum Neuladen tippen.</string>
+    <string name="messageWidgetOpenLinkTitle">Diesen Link öffnen?</string>
+    <string name="messageWidgetOpenLinkConfirm">Öffnen</string>
+    <string name="messageWidgetCopied">Kopiert: {value1}</string>
     <string name="tdMessageContactCard">[Kontaktkarte]</string>
     <string name="tdMessageDaysDuration">{value1} Tage</string>
     <string name="tdMessageDice">[Würfel]</string>
