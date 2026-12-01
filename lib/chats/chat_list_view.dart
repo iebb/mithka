@@ -2325,14 +2325,22 @@ class _ChatListViewState extends State<ChatListView>
         );
       },
     )._withChatFolderMouseDrag(context);
+    // The tint and divider span the screen edge to edge, whatever width the
+    // scrolling tabs measure.
     if (!withAddButton) {
-      return Container(height: tabHeight, decoration: decoration, child: tabs);
+      return Container(
+        width: double.infinity,
+        height: tabHeight,
+        decoration: decoration,
+        child: tabs,
+      );
     }
     final rtl = Directionality.of(context) == TextDirection.rtl;
     // Centre the target on the tab labels, which sit 7pt above the 4pt
     // selection indicator at the bottom of the strip.
     final labelCentreFromBottom = 4 + 7 + _folderTabLabelHeight() / 2;
     return Container(
+      width: double.infinity,
       height: tabHeight,
       decoration: decoration,
       child: Stack(
