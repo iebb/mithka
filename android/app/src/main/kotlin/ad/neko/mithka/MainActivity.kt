@@ -93,8 +93,7 @@ class MainActivity : FlutterFragmentActivity() {
             incomingSharePayload = parseIncomingShareIntent(intent)
             PushServiceBridge.captureTap(this, intent)
         }
-        // Telegram-family self-heal (exteraless LauncherIconController
-        // .tryFixLauncherIconIfNeeded): an app update that removes the alias
+        // Launcher-icon self-heal: an app update that removes the alias
         // the user had chosen can leave EVERY alias disabled — the launcher
         // then resolves the launch intent against a dead component and the
         // app vanishes from the home screen. Repair on a background thread

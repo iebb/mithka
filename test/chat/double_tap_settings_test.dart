@@ -12,7 +12,7 @@ import 'package:mithka/auth/account_store.dart';
 import 'package:mithka/chat/messages/message_double_tap_action.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/settings/appearance/app_icon_controller.dart';
-import 'package:mithka/settings/appearance_view.dart';
+import 'package:mithka/settings/appearance/appearance_view.dart';
 import 'package:mithka/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';

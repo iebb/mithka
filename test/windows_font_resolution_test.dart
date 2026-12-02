@@ -15,7 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/app/desktop/desktop_image_preview_window.dart';
 import 'package:mithka/chat/messages/telegram_rich_text.dart';
 import 'package:mithka/l10n/app_localizations.dart';
-import 'package:mithka/settings/appearance_view.dart';
+import 'package:mithka/settings/appearance/appearance_view.dart';
 import 'package:mithka/tdlib/td_models.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/emoji_font_catalog.dart';

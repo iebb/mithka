@@ -18,8 +18,7 @@ import javax.crypto.spec.SecretKeySpec
  *
  * The UnifiedPush PUT-to-POST gateway folds the request's `Encryption` and
  * `Crypto-Key` headers into the body because a distributor forwards only the
- * body; this parser accepts that shape. Port of exteraless's
- * `WebPushDecryptor`.
+ * body; this parser accepts that shape.
  */
 object WebPushDecryptor {
     @Throws(Exception::class)

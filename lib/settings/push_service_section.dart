@@ -3,8 +3,7 @@
 //
 //  The Android push transport picker on the notification settings screen:
 //  in-app keep-alive, Google FCM, UnifiedPush and microG, plus the UnifiedPush
-//  gateway and the resident-notification switch. Exteraless's Push Service
-//  Type block is the reference.
+//  gateway and the resident-notification switch.
 //
 
 import 'dart:async';

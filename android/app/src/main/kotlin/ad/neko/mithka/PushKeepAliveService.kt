@@ -19,7 +19,7 @@ import androidx.core.content.ContextCompat
  * Keeps the Flutter/TDLib process alive for the in-app push mode.
  *
  * A foreground service is the Android-sanctioned way to hold a socket while
- * the app is backgrounded; exteraless uses the same mechanism. When the
+ * the app is backgrounded. When the
  * unified-push distributor is missing or FCM is unavailable, this service is
  * also the fallback so a self-hosted setup still receives messages.
  */
