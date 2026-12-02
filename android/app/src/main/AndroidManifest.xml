@@ -77,6 +77,11 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- UnifiedPush distributor callbacks. The connector starts this
              service by explicit intent, including from a cold process. -->
+        <!-- Not exported on purpose: the connector ships an exported
+             MessagingReceiverImpl that runs in this app's process and forwards
+             distributor events here, and its documentation requires the
+             PushService itself to be android:exported="false". Exporting it
+             would let any app on the device fake push events. -->
         <service
             android:name=".MithkaUnifiedPushService"
             android:exported="false">
