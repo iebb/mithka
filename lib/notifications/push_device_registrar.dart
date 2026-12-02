@@ -280,6 +280,7 @@ class PushDeviceRegistrar {
 
   void _pushSettingsChanged() {
     _lastRegistrationSignature = null;
+    _resetRetryBudget();
     _pushStatus.update(activeKind: _pushSettings.kind, clearError: true);
     unawaited(_applyNativePushMode());
     final kind = _pushSettings.kind;
@@ -493,6 +494,12 @@ class PushDeviceRegistrar {
   int _retryAttempt = 0;
   Timer? _retryTimer;
 
+  void _resetRetryBudget() {
+    _retryAttempt = 0;
+    _retryTimer?.cancel();
+    _retryTimer = null;
+  }
+
   void _scheduleRetry() {
     if (_retryAttempt >= _retryDelays.length) return;
     final delay = _retryDelays[_retryAttempt++];
@@ -516,6 +523,7 @@ class PushDeviceRegistrar {
 
   void _preferencesChanged() {
     _lastRegistrationSignature = null;
+    _resetRetryBudget();
     unawaited(_registerIfPossible());
   }
 
@@ -609,6 +617,9 @@ class PushDeviceRegistrar {
 
   void _setDeviceToken(String? token) {
     final normalized = token?.trim();
+    // A new token is a new registration problem: the delays spent on the old
+    // one must not silence the retries for this one.
+    if (normalized != _deviceToken) _resetRetryBudget();
     if (normalized == null || normalized.isEmpty) {
       // A revoked token is a lost registration: keep handing the old one to
       // the server and every push lands nowhere. Drop it so the next pass
@@ -651,10 +662,13 @@ class PushDeviceRegistrar {
             entry.key: entry.value,
       };
       if (usersByClient.isEmpty) {
-        // No account can receive a push right now. The previous mapping may
-        // name a client that has since been signed out, and routing a push
-        // to it drops the message.
-        _knownUserIdsByClient.clear();
+        // An empty result is ambiguous: every slot may have failed its probe
+        // (transient, the mapping is still right) or the accounts may really
+        // be gone. Drop only the entries whose client no longer exists.
+        final live = _client.registeredClientIds.toSet();
+        _knownUserIdsByClient.removeWhere(
+          (clientId, _) => !live.contains(clientId),
+        );
         return;
       }
       final userIds = usersByClient.values.toSet().toList()..sort();
