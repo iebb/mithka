@@ -143,13 +143,35 @@ void main() {
     );
   });
 
-  test('resident notification off removes the foreground notification', () {
+  test('the keep-alive keeps one silent foreground notification', () {
     final source = File(
       'android/app/src/main/kotlin/ad/neko/mithka/PushKeepAliveService.kt',
     ).readAsStringSync();
-    expect(source, contains('if (!resident)'));
-    expect(source, contains('stopForegroundCompat()'));
-    expect(source, contains('isForeground = false'));
+    // A non-resident run still has to stay in the foreground: dropping to a
+    // background service right after startForeground() is what the platform
+    // stops a few minutes later. The quiet IMPORTANCE_MIN channel is what makes
+    // it invisible instead.
+    expect(source, contains('CHANNEL_QUIET'));
+    expect(source, contains('IMPORTANCE_MIN'));
+    // The promotion itself must be the last word: no stopForeground() on the
+    // start path.
+    expect(
+      source.replaceAll(RegExp(r'//[^\n]*'), ''),
+      isNot(contains('stopForegroundCompat()\n        return entered')),
+    );
+  });
+
+  test('the keep-alive restarts through a job and owns an engine', () {
+    final source = File(
+      'android/app/src/main/kotlin/ad/neko/mithka/PushKeepAliveService.kt',
+    ).readAsStringSync();
+    // An inexact alarm that starts a foreground service is refused on Android
+    // 12+, so the restart has to be a persisted job.
+    expect(source, contains('JobInfo.Builder'));
+    expect(source, isNot(contains('setInexactRepeating')));
+    // A restarted process has no Dart isolate; without the cached engine the
+    // service holds a notification and delivers nothing.
+    expect(source, contains('CachedEngine.acquire(this)'));
   });
 
   test(

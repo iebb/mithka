@@ -35,4 +35,12 @@ class MithkaUnifiedPushService : PushService() {
     override fun onUnregistered(instance: String) {
         UnifiedPushManager.onUnregistered(this)
     }
+
+    /**
+     * The distributor is alive but cannot deliver right now. Without this the
+     * app kept reporting a healthy transport while the route was down.
+     */
+    override fun onTempUnavailable(instance: String) {
+        UnifiedPushManager.onTempUnavailable(this)
+    }
 }
