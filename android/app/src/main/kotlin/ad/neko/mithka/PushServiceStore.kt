@@ -32,6 +32,14 @@ object PushServiceStore {
 
     fun mode(context: Context): Int = prefs(context).getInt(KEY_MODE, MODE_FCM)
 
+    /**
+     * False when this file has no mode at all — a restored backup or a reset
+     * preference file. Unset is not the same as "the user chose FCM": dropping
+     * a delivered UnifiedPush message because of a missing key is silent data
+     * loss.
+     */
+    fun hasMode(context: Context): Boolean = prefs(context).contains(KEY_MODE)
+
     fun setMode(context: Context, mode: Int) {
         prefs(context).edit().putInt(KEY_MODE, mode).apply()
     }

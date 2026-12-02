@@ -702,7 +702,9 @@ class PushDeviceRegistrar {
 
       await _deregisterPrevious(
         usersByClient,
-        unlessSignature: '$kind|${jsonEncode(tokens)}',
+        // The account set is part of the identity: when an account is signed
+        // out or stops receiving, its registration has to be revoked too.
+        unlessSignature: '$kind|${jsonEncode(tokens)}|${userIds.join(',')}',
       );
       _clientIdByReceiverId.clear();
       for (final entry in usersByClient.entries) {

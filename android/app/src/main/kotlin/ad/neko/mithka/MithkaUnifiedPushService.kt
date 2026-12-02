@@ -19,7 +19,9 @@ class MithkaUnifiedPushService : PushService() {
     }
 
     override fun onMessage(message: PushMessage, instance: String) {
-        if (PushServiceStore.mode(this) != PushServiceStore.MODE_UNIFIED) {
+        if (PushServiceStore.hasMode(this) &&
+            PushServiceStore.mode(this) != PushServiceStore.MODE_UNIFIED
+        ) {
             return
         }
         UnifiedPushManager.onMessage(this, message.content, instance)
