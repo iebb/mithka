@@ -25,6 +25,7 @@ object PushServiceStore {
     private const val KEY_RESIDENT = "resident"
     private const val KEY_KEEPALIVE_FALLBACK = "keepalive_fallback"
     private const val KEY_PENDING_TAP = "pending_tap"
+  private const val KEY_FOREGROUND = "activity_foreground"
 
     fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -58,6 +59,18 @@ object PushServiceStore {
 
     fun keepAliveEnabled(context: Context): Boolean =
         mode(context) == MODE_IN_APP || keepAliveFallback(context)
+
+    /**
+     * True while a window of this app is resumed. The FCM service reads it to
+     * stay quiet when Dart is already showing the message (the plugin's
+     * foreground stream), and to notify when nothing else will.
+     */
+    fun foreground(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_FOREGROUND, false)
+
+    fun setForeground(context: Context, foreground: Boolean) {
+        prefs(context).edit().putBoolean(KEY_FOREGROUND, foreground).apply()
+    }
 
     /** A notification tap captured before Dart was ready to consume it. */
     fun takePendingTap(context: Context): String? {

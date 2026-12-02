@@ -14,15 +14,45 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Decrypts a WebPush aesgcm (draft 4) message with the app's P-256 key.
+ * Decrypts a WebPush message with the app's P-256 key.
  *
- * The UnifiedPush PUT-to-POST gateway folds the request's `Encryption` and
- * `Crypto-Key` headers into the body because a distributor forwards only the
- * body; this parser accepts that shape.
+ * Two encodings arrive here. The older one is an `aesgcm` (draft 4) body whose
+ * `Encryption` and `Crypto-Key` headers the PUT-to-POST gateway folded into the
+ * text because a distributor forwards only the body. The current one is RFC
+ * 8291 `aes128gcm`, which carries its salt, record size and sender key in a
+ * binary header at the front of the body and derives its keys with a different
+ * HKDF label. A sender that speaks only the new scheme is unrecognisable to a
+ * draft-4-only parser, so both are handled here.
  */
 object WebPushDecryptor {
+    private const val AES128GCM_SALT_BYTES = 16
+
     @Throws(Exception::class)
     fun decrypt(
+        body: ByteArray,
+        pkcs8PrivateKey: ByteArray,
+        rawPublicKey: ByteArray,
+        authSecret: ByteArray,
+    ): ByteArray {
+        if (!hasTextHeaders(body)) {
+            return decryptAes128Gcm(body, pkcs8PrivateKey, rawPublicKey, authSecret)
+        }
+        return decryptAesGcmDraft4(body, pkcs8PrivateKey, rawPublicKey, authSecret)
+    }
+
+    /** True when the body starts with the gateway's folded text headers. */
+    private fun hasTextHeaders(body: ByteArray): Boolean {
+        val probe = String(
+            body,
+            0,
+            minOf(body.size, 96),
+            StandardCharsets.ISO_8859_1,
+        )
+        return probe.contains("Encryption:") && probe.contains("Crypto-Key:")
+    }
+
+    @Throws(Exception::class)
+    private fun decryptAesGcmDraft4(
         body: ByteArray,
         pkcs8PrivateKey: ByteArray,
         rawPublicKey: ByteArray,
@@ -124,6 +154,93 @@ object WebPushDecryptor {
         require(2 + paddingLength <= decrypted.size) { "Invalid padding length" }
         return Arrays.copyOfRange(decrypted, 2 + paddingLength, decrypted.size)
     }
+
+    /**
+     * RFC 8291 `aes128gcm`, as emitted by push services and by Telegram's
+     * WebPush sender.
+     *
+     * The body is `salt(16) || rs(4) || idlen(1) || keyid(idlen) || payload`,
+     * and the keyid is the sender's uncompressed P-256 point, so no headers are
+     * needed to find it. Key derivation differs from draft 4 in both the label
+     * and the salt used for the extract step.
+     */
+    @Throws(Exception::class)
+    private fun decryptAes128Gcm(
+        body: ByteArray,
+        pkcs8PrivateKey: ByteArray,
+        rawPublicKey: ByteArray,
+        authSecret: ByteArray,
+    ): ByteArray {
+        val headerSize = AES128GCM_SALT_BYTES + 4 + 1
+        require(body.size > headerSize) { "Invalid aes128gcm body" }
+        val salt = Arrays.copyOfRange(body, 0, AES128GCM_SALT_BYTES)
+        val idLength = body[AES128GCM_SALT_BYTES + 4].toInt() and 0xFF
+        require(idLength in 1..(body.size - headerSize)) { "Invalid aes128gcm key id length" }
+        val keyIdStart = headerSize
+        val keyIdEnd = keyIdStart + idLength
+        val senderPublic = Arrays.copyOfRange(body, keyIdStart, keyIdEnd)
+        val ciphertext = Arrays.copyOfRange(body, keyIdEnd, body.size)
+        require(senderPublic.size == 65 && senderPublic[0] == 0x04.toByte()) {
+            "aes128gcm key id is not an uncompressed P-256 point"
+        }
+
+        val sharedSecret = sharedSecret(pkcs8PrivateKey, senderPublic)
+
+        // HKDF(auth_secret, ecdh, "WebPush: info\0" || ua_public || as_public)
+        val info = concat(
+            "WebPush: info\u0000".toByteArray(StandardCharsets.UTF_8),
+            concat(rawPublicKey, senderPublic),
+        )
+        val inputKeyMaterial = hkdf(authSecret, sharedSecret, info, 32)
+
+        val contentEncryptionKey = hkdf(
+            salt,
+            inputKeyMaterial,
+            "Content-Encoding: aes128gcm\u0000".toByteArray(StandardCharsets.UTF_8),
+            16,
+        )
+        val nonce = hkdf(
+            salt,
+            inputKeyMaterial,
+            "Content-Encoding: nonce\u0000".toByteArray(StandardCharsets.UTF_8),
+            12,
+        )
+
+        val plaintext = aesGcmDecrypt(contentEncryptionKey, nonce, ciphertext)
+        // RFC 8188 padding: zero or more 0x00 octets, then a delimiter of 0x01
+        // for a record another follows and 0x02 for the last one.
+        var end = plaintext.size - 1
+        while (end >= 0 && plaintext[end] == 0.toByte()) {
+            end--
+        }
+        require(end >= 0 && (plaintext[end] == 0x01.toByte() || plaintext[end] == 0x02.toByte())) {
+            "Invalid aes128gcm padding"
+        }
+        return Arrays.copyOfRange(plaintext, 0, end)
+    }
+
+    private fun sharedSecret(pkcs8PrivateKey: ByteArray, senderPublic: ByteArray): ByteArray {
+        val privateKey = KeyFactory.getInstance("EC")
+            .generatePrivate(PKCS8EncodedKeySpec(pkcs8PrivateKey))
+        val agreement = KeyAgreement.getInstance("ECDH")
+        agreement.init(privateKey)
+        agreement.doPhase(rawToEcPublicKey(senderPublic), true)
+        return agreement.generateSecret()
+    }
+
+    private fun aesGcmDecrypt(key: ByteArray, nonce: ByteArray, ciphertext: ByteArray): ByteArray {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            SecretKeySpec(key, "AES"),
+            GCMParameterSpec(128, nonce),
+        )
+        return cipher.doFinal(ciphertext)
+    }
+
+    /** HKDF-Extract(salt, ikm) then HKDF-Expand for one 32-byte block. */
+    private fun hkdf(salt: ByteArray, ikm: ByteArray, info: ByteArray, length: Int): ByteArray =
+        hkdfExpand(hmacSha256(salt, ikm), info, length)
 
     fun extractRawPublicKey(key: ECPublicKey): ByteArray {
         val point = key.w

@@ -105,6 +105,13 @@ class MainActivity : FlutterFragmentActivity() {
             // creation. A deep link, share or notification tap that OPENED this
             // window has to travel the warm path instead: onNewIntent hands it
             // to app_links, the share channel and the push bridge.
+            //
+            // The tap is delivered directly: the launcher intent a push builds
+            // is ACTION_MAIN with the payload as an extra, so the action test
+            // below would skip it and the tap would be lost in exactly the
+            // state this app spends most of its life in — engine alive,
+            // Activity gone. captureTap is a no-op without the extra.
+            PushServiceBridge.captureTap(this, intent)
             val incoming = intent
             if (incoming != null && incoming.action != Intent.ACTION_MAIN) {
                 onNewIntent(Intent(incoming))
@@ -228,6 +235,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onResume() {
         super.onResume()
         leftByUser = false
+        PushServiceStore.setForeground(this, true)
         mithkaPro?.onActivityResumed()
         FVideoPictureInPicturePlugin.onActivityResumed(this)
         if (fullscreenSystemUi) applyFullscreenSystemUi()
@@ -254,6 +262,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onPause() {
+        PushServiceStore.setForeground(this, false)
         mithkaPro?.onActivityPaused()
         FVideoPictureInPicturePlugin.onActivityPaused(this)
         super.onPause()

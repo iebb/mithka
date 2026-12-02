@@ -78,6 +78,15 @@
                 <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
             </intent-filter>
         </service>
+        <!-- FCM delivery while no Flutter engine is attached: the plugin's own
+             service drops the message when no background isolate exists. -->
+        <service
+            android:name=".MithkaMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <receiver
             android:name=".PushBootReceiver"
             android:exported="true">

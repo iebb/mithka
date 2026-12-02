@@ -78,7 +78,7 @@ void main() {
     final settings = PushServiceSettings.shared;
     settings.initialize(prefs);
 
-    expect(settings.kind, PushServiceKind.fcm);
+    expect(settings.kind, PushServiceKind.inApp);
     expect(settings.gateway, kDefaultUnifiedPushGateway);
 
     await settings.setKind(PushServiceKind.unifiedPush);
@@ -89,8 +89,8 @@ void main() {
     expect(settings.gateway, 'https://example.org/');
     expect(prefs.getBool('mithka.push.residentNotification.v1'), isTrue);
 
-    // Back to defaults so later tests in this file start from FCM.
-    await settings.setKind(PushServiceKind.fcm);
+    // Back to defaults so later tests in this file start from the default.
+    await settings.setKind(PushServiceKind.inApp);
     await settings.setGateway(kDefaultUnifiedPushGateway);
     await settings.setResidentNotification(false);
   });

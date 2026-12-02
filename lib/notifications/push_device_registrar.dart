@@ -546,7 +546,15 @@ class PushDeviceRegistrar {
 
   void _setDeviceToken(String? token) {
     final normalized = token?.trim();
-    if (normalized == null || normalized.isEmpty) return;
+    if (normalized == null || normalized.isEmpty) {
+      // A revoked token is a lost registration: keep handing the old one to
+      // the server and every push lands nowhere. Drop it so the next pass
+      // deregisters instead of re-registering a dead token.
+      if (_deviceToken == null) return;
+      _deviceToken = null;
+      _lastRegistrationSignature = null;
+      return;
+    }
     if (_deviceToken == normalized) return;
     _deviceToken = normalized;
     _lastRegistrationSignature = null;
@@ -560,6 +568,15 @@ class PushDeviceRegistrar {
     final kind = debugPlatformName() == 'android'
         ? _pushSettings.kind
         : PushServiceKind.fcm;
+    // A device token nobody can show is worse than none: the server stops
+    // waking the app and the socket fallback is what still delivers. Keep the
+    // fallback on and say why instead of registering.
+    if (debugPlatformName() == 'android' &&
+        !NotificationController.shared.systemNotificationsAvailable) {
+      await _setFallbackKeepAlive(true);
+      _pushStatus.update(error: 'notifications_disabled', registered: false);
+      return;
+    }
     try {
       final readyUsersByClient = await _readyUsersByClient();
       final usersByClient = <int, int>{
@@ -672,7 +689,10 @@ class PushDeviceRegistrar {
       debugPrint('Registered $kind push device token with TDLib');
     } catch (error) {
       debugPrint('TDLib push device registration failed: $error');
-      _pushStatus.update(error: 'registration_failed');
+      _pushStatus.update(error: 'registration_failed', registered: false);
+      // Nothing is delivering through this transport, so fall back to holding
+      // the connection open rather than leaving the device silent.
+      await _setFallbackKeepAlive(true);
     }
   }
 
