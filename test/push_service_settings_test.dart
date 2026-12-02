@@ -52,16 +52,22 @@ void main() {
     PushServiceSettings.shared.initialize(prefs);
   });
 
-  test('fresh installs default to FCM', () async {
+  test('fresh installs default to the in-app connection', () async {
     final prefs = await SharedPreferences.getInstance();
     PushServiceSettings.shared.initialize(prefs);
-    expect(PushServiceSettings.shared.kind, PushServiceKind.fcm);
+    // No build of this repo ships a Firebase config, so an FCM default would
+    // only ever resolve to "unavailable".
+    expect(PushServiceSettings.shared.kind, PushServiceKind.inApp);
     expect(PushServiceSettings.shared.residentNotification, isFalse);
   });
 
   testWidgets('mode picker persists the transport and reveals its settings', (
     tester,
   ) async {
+    PushServiceSettings.shared.initialize(
+      await SharedPreferences.getInstance(),
+    );
+    await PushServiceSettings.shared.setKind(PushServiceKind.fcm);
     await _pumpSection(tester);
 
     expect(

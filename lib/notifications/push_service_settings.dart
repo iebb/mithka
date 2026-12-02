@@ -38,7 +38,10 @@ class PushServiceSettings extends ChangeNotifier {
   static const _residentKey = 'mithka.push.residentNotification.v1';
 
   SharedPreferences? _preferences;
-  PushServiceKind _kind = PushServiceKind.fcm;
+
+  /// In-app by default: a self-built app has no Firebase project, so an FCM
+  /// default would sit in "unavailable" until the user switched it.
+  PushServiceKind _kind = PushServiceKind.inApp;
   String _gateway = kDefaultUnifiedPushGateway;
   bool _residentNotification = false;
 
@@ -77,7 +80,7 @@ class PushServiceSettings extends ChangeNotifier {
     final storedKind = preferences.getString(_kindKey);
     _kind = PushServiceKind.values.firstWhere(
       (kind) => kind.name == storedKind,
-      orElse: () => PushServiceKind.fcm,
+      orElse: () => PushServiceKind.inApp,
     );
     _gateway = preferences.getString(_gatewayKey) ?? kDefaultUnifiedPushGateway;
     _residentNotification = preferences.getBool(_residentKey) ?? false;

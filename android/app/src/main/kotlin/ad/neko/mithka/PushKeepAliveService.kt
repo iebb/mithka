@@ -1,17 +1,20 @@
 package ad.neko.mithka
 
-import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
@@ -19,15 +22,33 @@ import androidx.core.content.ContextCompat
  * Keeps the Flutter/TDLib process alive for the in-app push mode.
  *
  * A foreground service is the Android-sanctioned way to hold a socket while
- * the app is backgrounded. When the
- * unified-push distributor is missing or FCM is unavailable, this service is
- * also the fallback so a self-hosted setup still receives messages.
+ * the app is backgrounded. When the unified-push distributor is missing or FCM
+ * is unavailable, this service is also the fallback so a self-hosted setup
+ * still receives messages.
+ *
+ * Two things make the difference between "a notification that claims to keep
+ * the app awake" and an actual connection:
+ *
+ *  * the service acquires the cached Flutter engine, because a process that is
+ *    restarted by the system has no Dart isolate, no TDLib client and no
+ *    socket — it would hold a notification and deliver nothing;
+ *  * the restart runs through JobScheduler. An `inexactRepeating` alarm that
+ *    fires `startForegroundService` is refused with
+ *    ForegroundServiceStartNotAllowedException from Android 12 on, so the old
+ *    path could never bring the service back once the system stopped it.
  */
 class PushKeepAliveService : Service() {
     override fun onCreate() {
         super.onCreate()
         isRunning = true
         createChannels()
+        // A restarted process has no Dart side at all; without this the
+        // service keeps a notification and nothing else.
+        try {
+            CachedEngine.acquire(this)
+        } catch (error: Throwable) {
+            android.util.Log.w(TAG, "Could not start the cached engine", error)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -45,6 +66,8 @@ class PushKeepAliveService : Service() {
             // background start that is not allowed) leaves the timer armed.
             // Only taking the service down cancels it.
             stopSelf(startId)
+            // Ask the job to try again later instead of giving up for good.
+            scheduleRestart()
             return START_NOT_STICKY
         }
         return START_STICKY
@@ -78,13 +101,11 @@ class PushKeepAliveService : Service() {
         val channelId = if (resident) CHANNEL_VISIBLE else CHANNEL_QUIET
         val notification = buildNotification(channelId, resident)
         val entered = enterForeground(notification, reason)
-        isForeground = entered && resident
-        if (!resident) {
-            // Leaving the foreground is allowed once startForeground() has
-            // satisfied this delivery: the service keeps running (START_STICKY
-            // + alarm), the resident entry disappears.
-            stopForegroundCompat()
-        }
+        isForeground = entered
+        // No stopForeground() here: leaving the foreground after satisfying
+        // the start turns this into an ordinary background service, which the
+        // platform stops a few minutes later. The quiet channel is IMPORTANCE_MIN,
+        // so the entry is silent and carries no status-bar icon.
         return entered
     }
 
@@ -153,32 +174,25 @@ class PushKeepAliveService : Service() {
         manager.createNotificationChannels(listOf(visible, quiet))
     }
 
+    /**
+     * Asks for a later restart through JobScheduler.
+     *
+     * The previous implementation posted an `inexactRepeating` alarm whose
+     * PendingIntent was `getForegroundService`: from Android 12 the delivery
+     * of that alarm is a background start, the platform refuses the foreground
+     * promotion, and the alarm is dropped — so a service the system stopped
+     * never came back. A persisted periodic job survives reboots and Doze, and
+     * its execution is an allowed moment to start the service again.
+     */
     private fun scheduleRestart() {
-        val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(this, PushKeepAliveService::class.java)
-        val pendingIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            PendingIntent.getForegroundService(
-                this,
-                0,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        } else {
-            PendingIntent.getService(
-                this,
-                0,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        }
         try {
-            alarmManager.cancel(pendingIntent)
-            alarmManager.setInexactRepeating(
-                AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                SystemClock.elapsedRealtime() + 10 * 60 * 1000L,
-                10 * 60 * 1000L,
-                pendingIntent,
-            )
+            val scheduler = getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+            val component = ComponentName(this, PushKeepAliveJobService::class.java)
+            val job = JobInfo.Builder(JOB_ID, component)
+                .setPeriodic(RESTART_INTERVAL_MS)
+                .setPersisted(true)
+                .build()
+            scheduler.schedule(job)
         } catch (error: Throwable) {
             android.util.Log.w(TAG, "Failed to schedule keep-alive restart", error)
         }
@@ -201,6 +215,8 @@ class PushKeepAliveService : Service() {
         private const val CHANNEL_VISIBLE = "mithka_push_keepalive"
         private const val CHANNEL_QUIET = "mithka_push_keepalive_quiet"
         private const val NOTIFICATION_ID = 0x4D58
+        private const val JOB_ID = 0x4D59
+        private const val RESTART_INTERVAL_MS = 15 * 60 * 1000L
 
         @Volatile
         var isRunning: Boolean = false
@@ -221,11 +237,27 @@ class PushKeepAliveService : Service() {
 
         fun stop(context: Context) {
             try {
-                context.applicationContext.stopService(
-                    Intent(context.applicationContext, PushKeepAliveService::class.java),
+                val application = context.applicationContext
+                (application.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler)
+                    .cancel(JOB_ID)
+                application.stopService(
+                    Intent(application, PushKeepAliveService::class.java),
                 )
             } catch (_: Throwable) {
             }
         }
     }
+}
+
+/**
+ * The scheduled half of the keep-alive: a periodic job whose only task is to
+ * start (or restart) [PushKeepAliveService].
+ */
+class PushKeepAliveJobService : JobService() {
+    override fun onStartJob(params: JobParameters?): Boolean {
+        PushKeepAliveService.start(this)
+        return false
+    }
+
+    override fun onStopJob(params: JobParameters?): Boolean = true
 }

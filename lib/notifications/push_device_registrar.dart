@@ -61,7 +61,7 @@ Map<String, dynamic>? telegramPushPayloadFromFCMData(
     } catch (_) {}
   }
   if (data.containsKey('loc_key') || data.containsKey('custom')) {
-    return data;
+    return _withDecodedCustom(data);
   }
   final nested = data['data'];
   if (nested is Map) {
@@ -71,6 +71,25 @@ Map<String, dynamic>? telegramPushPayloadFromFCMData(
     }
   }
   return null;
+}
+
+/// FCM's dictionary form carries every value as a string, so the `custom`
+/// object arrives JSON-encoded. Re-encoding the payload for TDLib would then
+/// send `custom` as a string and TDLib would read no chat or message id out of
+/// it.
+Map<String, dynamic> _withDecodedCustom(Map<String, dynamic> data) {
+  final custom = data['custom'];
+  if (custom is! String || custom.isEmpty) return data;
+  try {
+    final decoded = jsonDecode(custom);
+    if (decoded is Map) {
+      return {
+        ...data,
+        'custom': decoded.map((key, value) => MapEntry(key.toString(), value)),
+      };
+    }
+  } catch (_) {}
+  return data;
 }
 
 /// Serializes registration work while remembering that inputs changed during
@@ -123,6 +142,7 @@ class PushDeviceRegistrar {
   Timer? _fcmRetryTimer;
   int _fcmRetryCount = 0;
   bool _fallbackKeepAlive = false;
+  bool _keepAliveApplied = false;
   UnifiedPushCredentials? _unifiedCredentials;
   Map<String, dynamic>? _lastRegistrationRecord;
   SharedPreferences? _recordPreferences;
@@ -166,7 +186,12 @@ class PushDeviceRegistrar {
       unawaited(_nativeCall('clearFallbackNotifications'));
       await _consumePendingNotificationTap();
     }
-    _sub = _client.subscribe().listen(_handleTdUpdate);
+    // Every account, not just the active one: a second account reaching ready
+    // is exactly when its own registerDevice has to be sent, and the active
+    // slot's stream never reports it.
+    _sub = _client
+        .updatesOfAny(const ['updateAuthorizationState'], allAccounts: true)
+        .listen(_handleTdUpdate);
     _accountSub = _client.subscribeActiveSlotChanges().listen((_) {
       if (_preferences.accountMode != NotificationAccountMode.current) return;
       _lastRegistrationSignature = null;
@@ -213,7 +238,7 @@ class PushDeviceRegistrar {
     if (status != null) _pushStatus.updateFromNative(status);
     if (_pushSettings.kind == PushServiceKind.unifiedPush) {
       final registration = await _nativeCall('getUnifiedPushRegistration');
-      _applyUnifiedPushRegistration(registration);
+      unawaited(_applyUnifiedPushRegistration(registration));
     } else {
       _unifiedCredentials = null;
     }
@@ -313,6 +338,12 @@ class PushDeviceRegistrar {
       _scheduleFCMRetry();
       return;
     }
+    if (_pushSettings.kind != PushServiceKind.fcm &&
+        _pushSettings.kind != PushServiceKind.microG) {
+      // The transport changed while getToken() was in flight; the listeners
+      // this pass would create would belong to nobody and never be cancelled.
+      return;
+    }
     _fcmRetryCount = 0;
     _setDeviceToken(bootstrap.initialToken);
     unawaited(_registerIfPossible());
@@ -406,10 +437,13 @@ class PushDeviceRegistrar {
   /// performs any additional decryption it asked the server for.
   Future<void> _processPushJson(String payload, {int? payloadUserId}) async {
     if (payload.trim().isEmpty) return;
+    // The payload's own user id is authoritative; the receiver-id table is a
+    // shortcut that is only evaluated on the active client, so it must not be
+    // allowed to override it.
     final targetClientId =
-        _clientIdForPushReceiver(payload) ??
         _clientIdForPushUserId(payloadUserId) ??
-        _clientIdForPushUserId(_userIdInsidePayload(payload));
+        _clientIdForPushUserId(_userIdInsidePayload(payload)) ??
+        _clientIdForPushReceiver(payload);
     final request = {'@type': 'processPushNotification', 'payload': payload};
     try {
       if (targetClientId != null) {
@@ -484,7 +518,7 @@ class PushDeviceRegistrar {
           );
         }
       case 'unifiedPushRegistration':
-        _applyUnifiedPushRegistration(call.arguments);
+        unawaited(_applyUnifiedPushRegistration(call.arguments));
       case 'pushStatus':
         final status = call.arguments;
         if (status is Map) {
@@ -502,7 +536,7 @@ class PushDeviceRegistrar {
     }
   }
 
-  void _applyUnifiedPushRegistration(Object? value) {
+  Future<void> _applyUnifiedPushRegistration(Object? value) async {
     final credentials = UnifiedPushCredentials.fromMap(value);
     _unifiedCredentials = credentials;
     if (credentials == null) {
@@ -512,6 +546,15 @@ class PushDeviceRegistrar {
         keepAlive:
             _fallbackKeepAlive || _pushSettings.kind == PushServiceKind.inApp,
       );
+      if (_pushSettings.kind == PushServiceKind.unifiedPush) {
+        // The distributor dropped the registration, so the endpoint the server
+        // still holds is dead: every message posted to it is lost. Forget the
+        // signature so the next pass revokes it, hold the connection open
+        // meanwhile, and try to get a new endpoint.
+        _lastRegistrationSignature = null;
+        await _setFallbackKeepAlive(true);
+        unawaited(_registerIfPossible());
+      }
       return;
     }
     _lastRegistrationSignature = null;
@@ -546,7 +589,15 @@ class PushDeviceRegistrar {
 
   void _setDeviceToken(String? token) {
     final normalized = token?.trim();
-    if (normalized == null || normalized.isEmpty) return;
+    if (normalized == null || normalized.isEmpty) {
+      // A revoked token is a lost registration: keep handing the old one to
+      // the server and every push lands nowhere. Drop it so the next pass
+      // deregisters instead of re-registering a dead token.
+      if (_deviceToken == null) return;
+      _deviceToken = null;
+      _lastRegistrationSignature = null;
+      return;
+    }
     if (_deviceToken == normalized) return;
     _deviceToken = normalized;
     _lastRegistrationSignature = null;
@@ -560,6 +611,15 @@ class PushDeviceRegistrar {
     final kind = debugPlatformName() == 'android'
         ? _pushSettings.kind
         : PushServiceKind.fcm;
+    // A device token nobody can show is worse than none: the server stops
+    // waking the app and the socket fallback is what still delivers. Keep the
+    // fallback on and say why instead of registering.
+    if (debugPlatformName() == 'android' &&
+        !NotificationController.shared.systemNotificationsAvailable) {
+      await _setFallbackKeepAlive(true);
+      _pushStatus.update(error: 'notifications_disabled', registered: false);
+      return;
+    }
     try {
       final readyUsersByClient = await _readyUsersByClient();
       final usersByClient = <int, int>{
@@ -590,7 +650,10 @@ class PushDeviceRegistrar {
                     platform: debugPlatformName(),
                     token: _deviceToken!,
                     encrypt: false,
-                    isAppSandbox: kDebugMode,
+                    // Sandbox is a signing question, not a debug one: a
+                    // profile build is signed for development and gets a
+                    // sandbox token too.
+                    isAppSandbox: !kReleaseMode,
                   )!,
                 ],
       };
@@ -639,7 +702,9 @@ class PushDeviceRegistrar {
 
       await _deregisterPrevious(
         usersByClient,
-        unlessSignature: '$kind|${jsonEncode(tokens)}',
+        // The account set is part of the identity: when an account is signed
+        // out or stops receiving, its registration has to be revoked too.
+        unlessSignature: '$kind|${jsonEncode(tokens)}|${userIds.join(',')}',
       );
       _clientIdByReceiverId.clear();
       for (final entry in usersByClient.entries) {
@@ -672,7 +737,10 @@ class PushDeviceRegistrar {
       debugPrint('Registered $kind push device token with TDLib');
     } catch (error) {
       debugPrint('TDLib push device registration failed: $error');
-      _pushStatus.update(error: 'registration_failed');
+      _pushStatus.update(error: 'registration_failed', registered: false);
+      // Nothing is delivering through this transport, so fall back to holding
+      // the connection open rather than leaving the device silent.
+      await _setFallbackKeepAlive(true);
     }
   }
 
@@ -741,7 +809,11 @@ class PushDeviceRegistrar {
   Future<void> _setFallbackKeepAlive(bool enabled) async {
     if (debugPlatformName() != 'android') return;
     if (_pushSettings.kind == PushServiceKind.inApp) return;
-    if (_fallbackKeepAlive == enabled) return;
+    // The mirror is process-local and starts false, while the service state
+    // survives in native prefs: a fallback a previous run left on could never
+    // be turned off, and the foreground service would keep running.
+    if (_fallbackKeepAlive == enabled && _keepAliveApplied == enabled) return;
+    _keepAliveApplied = enabled;
     _fallbackKeepAlive = enabled;
     await _nativeCall('setKeepAlive', {'enabled': enabled});
     _pushStatus.update(keepAlive: enabled);

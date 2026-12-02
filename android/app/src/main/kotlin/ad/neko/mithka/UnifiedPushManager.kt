@@ -19,6 +19,10 @@ import org.unifiedpush.android.connector.UnifiedPush
  * token Telegram sees, and the decryption of delivered messages.
  */
 object UnifiedPushManager {
+    /// The FCM-backed distributor the connector's own library ships. Picking it
+    /// would send a UnifiedPush install through Google's channel, which has no
+    /// configuration in a self-built app.
+    private const val EMBEDDED_FCM_DISTRIBUTOR = "org.unifiedpush.android.distributor"
     private const val TAG = "MithkaPush"
     private const val INSTANCE = "default"
     private const val NTFY_DISTRIBUTOR = "io.heckel.ntfy"
@@ -63,8 +67,15 @@ object UnifiedPushManager {
             startFallback(app)
             return
         }
+        val selectable = available.filterNot { it == EMBEDDED_FCM_DISTRIBUTOR }
+        if (selectable.isEmpty()) {
+            setError(app, "no_distributor")
+            PushServiceBridge.deliverRegistration()
+            startFallback(app)
+            return
+        }
         val saved = currentDistributor(app)
-        val distributor = saved?.takeIf { available.contains(it) } ?: available.first()
+        val distributor = saved?.takeIf { selectable.contains(it) } ?: selectable.first()
         try {
             UnifiedPush.saveDistributor(app, distributor)
             UnifiedPush.register(app, INSTANCE, "Mithka", null)
@@ -161,6 +172,10 @@ object UnifiedPushManager {
         if (payload != null) {
             deliver(app, payload)
         } else {
+            // A body we cannot read is not a message: waking the engine is the
+            // honest response, and an "empty" notification for it would read
+            // as a real new message and hide the actual failure.
+            Log.w(TAG, "Push body is neither WebPush nor a Telegram payload")
             wake(app)
         }
     }
@@ -168,6 +183,14 @@ object UnifiedPushManager {
     fun onRegistrationFailed(context: Context, reason: String) {
         val app = context.applicationContext
         Log.w(TAG, "UnifiedPush registration failed: $reason")
+        setError(app, "unified_unavailable")
+        startFallback(app)
+        PushServiceBridge.deliverRegistration()
+    }
+
+    fun onTempUnavailable(context: Context) {
+        val app = context.applicationContext
+        Log.w(TAG, "UnifiedPush distributor is temporarily unavailable")
         setError(app, "unified_unavailable")
         startFallback(app)
         PushServiceBridge.deliverRegistration()
@@ -242,9 +265,12 @@ object UnifiedPushManager {
     private fun wake(context: Context) {
         if (PushServiceBridge.isEngineAttached()) {
             PushServiceBridge.deliverWake()
-        } else {
-            PushFallbackNotifier.post(context, null)
+            return
         }
+        // Start the engine instead of posting a notification with no content:
+        // a "new message" nobody sent is worse than a silent wake, and the
+        // keep-alive service is what brings Dart back.
+        PushKeepAliveService.start(context)
     }
 
     private fun startFallback(context: Context) {
