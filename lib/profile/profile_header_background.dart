@@ -1,7 +1,5 @@
 import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart';
-
 import '../chat/stickers/custom_emoji.dart';
 import '../settings/appearance/accent_color_picker_view.dart';
 import '../tdlib/json_helpers.dart';

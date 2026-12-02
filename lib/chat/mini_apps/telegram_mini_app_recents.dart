@@ -7,10 +7,8 @@
 
 import 'dart:async';
 import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import '../../l10n/app_localizations.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';

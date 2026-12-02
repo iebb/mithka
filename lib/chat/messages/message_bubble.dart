@@ -9,26 +9,31 @@
 //
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderProxyBox, SelectedContent;
+import 'package:flutter/rendering.dart'
+    show RenderParagraph, RenderProxyBox, SelectedContent;
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
+import 'package:mithka/chat/messages/bubble_band_layout.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
-
 import '../../call/call_elapsed_text.dart';
 import '../../components/app_icons.dart';
 import '../../components/document_file_icon.dart';
+import '../../components/full_page_back_swipe.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../config/build_flags.dart';
+import '../../history/message_history_labels.dart';
+import '../../history/message_history_models.dart';
 import '../../history/message_history_settings.dart';
+import '../../history/message_media_snapshot_view.dart';
 import '../../media/media_metadata.dart';
 import '../../platform/adaptive_platform.dart';
 import '../../profile/profile_detail_view.dart';
@@ -36,6 +41,7 @@ import '../../settings/ai_translation/translation_controller.dart';
 import '../../settings/privacy_security/sensitive_content_controller.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
+import '../../tdlib/td_image_loader.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/content_size.dart';
@@ -46,7 +52,9 @@ import '../../theme/telegram_cloud_theme.dart';
 import '../../theme/theme_controller.dart';
 import '../appearance/chat_appearance_preview.dart';
 import '../links_search/link_handler.dart';
+import '../links_search/link_preview_fixer.dart';
 import '../media/file_detail_view.dart';
+import '../media/file_opener.dart';
 import '../media/inline_video_autoplay.dart';
 import '../media/looping_video_view.dart';
 import '../media/music_player_controller.dart';
@@ -68,6 +76,7 @@ import 'message_channel_stats.dart';
 import 'message_direction.dart';
 import 'message_gift_card.dart';
 import 'message_gram_envelope.dart';
+import 'message_link_menu.dart';
 import 'message_reaction_chips.dart';
 import 'message_reply_count_badge.dart';
 import 'message_special_content.dart';
@@ -75,6 +84,7 @@ import 'message_swipe_reply.dart';
 import 'message_text_entity_runs.dart';
 import 'mobile_message_text_selection.dart';
 import 'pangu_spacing.dart';
+import 'reply_quote_rule.dart';
 import 'sensitive_content_reveal_prompt.dart';
 import 'stretchable_message_bubble_background.dart';
 
@@ -87,16 +97,31 @@ typedef ImageGalleryOpenCallback =
     void Function({required List<TdFileRef> items, required int startIndex});
 
 /// Inner padding of an ordinary text message bubble.
+/// The reference client lays text out at 11dp from the bubble's edge and 8dp from its
+/// top (`ChatMessageCell.layoutTextXY`); the old 12/9 read slightly larger.
 const EdgeInsets messageTextBubblePadding = EdgeInsets.symmetric(
-  horizontal: 12,
-  vertical: 9,
+  horizontal: 11,
+  vertical: 8,
 );
 
 /// Corner radius of an ordinary text message bubble.
 const double messageTextBubbleRadius = 6;
 
-/// Decoded side, in pixels, of the softened fill around a letterboxed photo.
-const int _letterboxFillPx = 12;
+/// The strip reserved inside a surface bubble for the send time (and tick).
+///
+/// The reference client draws the time at `layoutHeight − 6.5dp −
+/// timeLayout.height` and its text bubbles keep the same room at the bottom;
+/// 15dp is one 12sp line plus the corner inset.
+const double messageBubbleMetaStrip = 15;
+
+/// Line cap for a link preview's description.
+///
+/// The reference client lays the description out with `maxLines = 6` (3 in its compact
+/// layout). Its Twitter escape hatch compares the site name to the literal
+/// "twitter", which a fixupx/fxtwitter mirror card is not — so a mirrored
+/// tweet is capped like everything else. Without the cap a Telegraph article
+/// or a long tweet stretched the preview card over half the transcript.
+const int messageLinkPreviewDescriptionMaxLines = 6;
 
 /// The widest a message bubble may grow in a conversation lane [layoutWidth]
 /// wide: three quarters of the lane, capped on desktop windows.
@@ -105,6 +130,33 @@ double messageBubbleMaxWidth(double layoutWidth, [TargetPlatform? platform]) {
   return isDesktopTargetPlatform(platform)
       ? math.min(proportional, 720)
       : proportional;
+}
+
+/// A link run's tap recogniser, carrying what the long-press menu needs.
+///
+/// Flutter gives a [TextSpan] exactly one recogniser, so tap and long press
+/// cannot each own the run. The tap stays here — it wins the gesture arena the
+/// way it always has — and the bubble resolves the link under the finger at
+/// `onLongPressStart` through `RenderParagraph.getSpanForPosition`, the same
+/// order the reference client uses (`pressedLink` before `didLongPressLink`).
+class _MessageLinkRecognizer extends TapGestureRecognizer {
+  _MessageLinkRecognizer({
+    required this.kind,
+    required this.copyValue,
+    required this.onOpen,
+    this.qrValue,
+  });
+
+  final MessageLinkKind kind;
+
+  /// What 复制 writes: the target URL for a link, the visible run otherwise.
+  final String copyValue;
+
+  /// The route a tap already takes.
+  final VoidCallback onOpen;
+
+  /// Non-null only for links a QR code can carry.
+  final String? qrValue;
 }
 
 class MessageBubble extends StatelessWidget {
@@ -119,6 +171,8 @@ class MessageBubble extends StatelessWidget {
     required this.peerTitle,
     this.peerPhoto,
     required this.isGroup,
+    this.showSenderName = true,
+    this.showAvatar = true,
     this.meName = AppStringKeys.chatMeLabel,
     this.mePhoto,
     this.meId,
@@ -126,6 +180,7 @@ class MessageBubble extends StatelessWidget {
     this.forceShowTimestamp = false,
     this.onRepeat,
     this.onLongPress,
+    this.onDoubleTap,
     this.mobileTextSelectionAreaKey,
     this.onMobileTextSelectionChanged,
     this.onMobileTextSelectionDisposed,
@@ -134,12 +189,14 @@ class MessageBubble extends StatelessWidget {
     this.onAvatarTap,
     this.onAvatarLongPress,
     this.onOpenReply,
+    this.onOpenReplyInChat,
     this.onOpenForwarded,
     this.onTapViaBot,
     this.onOpenImage,
     this.onOpenImageGallery,
     this.onApplyMessageBubble,
     this.onOpenSticker,
+    this.onOpenAnimation,
     this.onPlayVideo,
     this.onPlayMusic,
     this.onButtonTap,
@@ -149,6 +206,8 @@ class MessageBubble extends StatelessWidget {
     this.showCommentAttachment = false,
     this.channelHasLinkedDiscussion = false,
     this.showChannelPostStats = false,
+    this.showAvatarOnlineStatus = false,
+    this.peerPresence = AvatarPresence.none,
     this.onToggleReaction,
     this.onShowReactionUsers,
     this.onRedial,
@@ -189,12 +248,26 @@ class MessageBubble extends StatelessWidget {
   final String peerTitle;
   final TdFileRef? peerPhoto;
   final bool isGroup;
+
+  /// False for the second and later messages of a run from one sender: the
+  /// name is already on the run's first bubble, so repeating it only adds noise.
+  final bool showSenderName;
+
+  /// False while a sender's run is still open: the run's first bubble carries
+  /// the avatar, the rest align without repeating it.
+  final bool showAvatar;
   final String meName;
   final TdFileRef? mePhoto;
   final int? meId;
   final bool showRepeat;
   final bool forceShowTimestamp;
   final VoidCallback? onRepeat;
+
+  /// Runs the user's configured double-tap action. Null when the action is
+  /// off or this message cannot run it, which also keeps the single tap
+  /// immediate: a double-tap recognizer delays the first tap until the
+  /// double-tap timeout expires.
+  final VoidCallback? onDoubleTap;
   final void Function(
     ChatMessage message,
     Rect? bounds,
@@ -209,12 +282,24 @@ class MessageBubble extends StatelessWidget {
   final ValueChanged<ChatMessage>? onAvatarTap;
   final ValueChanged<ChatMessage>? onAvatarLongPress;
   final ValueChanged<int>? onOpenReply;
+
+  /// Opens a quoted message that lives in ANOTHER chat. TDLib's reply header
+  /// carries `chat_id`; a channel post can quote a post elsewhere (or a
+  /// private chat), and the same message number exists in the current chat —
+  /// scrolling to it locally landed on that unrelated row.
+  final void Function(int chatId, int messageId, String? title)?
+  onOpenReplyInChat;
   final ValueChanged<ChatMessage>? onOpenForwarded;
   final ValueChanged<ChatMessage>? onTapViaBot;
   final ValueChanged<ChatMessage>? onOpenImage;
   final ImageGalleryOpenCallback? onOpenImageGallery;
   final ValueChanged<ChatMessage>? onApplyMessageBubble;
   final ValueChanged<ChatMessage>? onOpenSticker;
+
+  /// Opens a GIF/motion message. A motion MP4 opens in the player, because a
+  /// looping picture page has no transport to pause, scrub or mute it with.
+  /// Falls back to [onPlayVideo] when unset.
+  final ValueChanged<ChatMessage>? onOpenAnimation;
   final ValueChanged<ChatMessage>? onPlayVideo;
   final ValueChanged<ChatMessage>? onPlayMusic;
   final void Function(ChatMessage message, MessageButton button)? onButtonTap;
@@ -228,6 +313,13 @@ class MessageBubble extends StatelessWidget {
   /// under the bubble. Passed by the transcript: a broadcast channel sets it
   /// for every non-service post, other chats never do.
   final bool showChannelPostStats;
+
+  /// Whether the avatar's bottom-right corner carries the sender's presence
+  /// dot (off by default; 外观 → 聊天视图).
+  final bool showAvatarOnlineStatus;
+
+  /// Private-chat peer's presence; group messages read the sender's own.
+  final AvatarPresence peerPresence;
   final ValueChanged<MessageReaction>? onToggleReaction;
   final void Function(ChatMessage message, MessageReaction reaction)?
   onShowReactionUsers;
@@ -269,11 +361,51 @@ class _ScopedMessageBubble extends StatefulWidget {
   State<_ScopedMessageBubble> createState() => _MessageBubbleState();
 }
 
+/// The reference client `DoubleTap`: a second press within the double-tap window and
+/// close to the first one runs the configured action. Kept pure so the window
+/// and slop can be asserted without a widget.
+@visibleForTesting
+bool isMessageDoubleTap({
+  required Duration firstUp,
+  required Duration secondDown,
+  required double travel,
+}) {
+  final gap = secondDown - firstUp;
+  return !gap.isNegative &&
+      gap <= kDoubleTapTimeout &&
+      travel <= kTouchSlop * 2;
+}
+
 class _MessageBubbleState extends State<_ScopedMessageBubble>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
+  /// The previous tap, as seen by the raw [Listener]: the bubble's own tap
+  /// recognizer stays instant, and a second press inside the window runs the
+  /// configured double-tap action.
+  Duration? _lastTapUpStamp;
+  Offset? _lastTapUpPosition;
+  Duration? _tapDownStamp;
+  Offset? _tapDownPosition;
+
   void _updateState(VoidCallback fn) => setState(fn);
 
   final VoicePlayer _voice = VoicePlayer();
+
+  /// The edit blink: when a bot (or another device) rewrites a message in
+  /// place, the bubble's body fades back in once, the way the reference client
+  /// cross-fades the changed text. Renders that change no content never run
+  /// it — [ChatMessage.contentFlashToken] only moves on a real body change.
+  late final AnimationController _contentFlash = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 320),
+    value: 1,
+  );
+
+  late final Animation<double> _contentFlashOpacity = Tween<double>(
+    begin: 0.45,
+    end: 1,
+  ).animate(CurvedAnimation(parent: _contentFlash, curve: Curves.easeOut));
+
+  int _paintedContentFlashToken = 0;
 
   final GlobalKey _bubbleKey = GlobalKey();
 
@@ -291,8 +423,15 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
 
   bool _showTappedTimestamp = false;
 
-  // Hover feeds nothing but the 10px detail timestamp, so it rides a notifier:
-  // a setState here rebuilt the entire bubble on every pointer crossing, and on
+  /// The detail timestamp an outgoing bubble with a chip band draws as the
+  /// band's leading item. Set per build of [_row]; [_withFloatingBand]
+  /// consumes it and reports back through [_bandTimestampShown] so the
+  /// floating overlay never draws the same timestamp twice.
+  Widget? _pendingBandTimestamp;
+  bool _bandTimestampShown = false;
+
+  // Hover feeds nothing but the 10px timestamp, so it rides a notifier: a
+  // setState here rebuilt the entire bubble on every pointer crossing, and on
   // desktop the cursor crosses a bubble boundary on most scroll frames.
   final ValueNotifier<bool> _hoveringTimestamp = ValueNotifier(false);
 
@@ -407,6 +546,119 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       },
       child: selectable,
     );
+  }
+
+  void _handleLongPressStart(LongPressStartDetails details) {
+    final hit = _linkHitAt(details.globalPosition);
+    if (hit != null) {
+      unawaited(_showLinkMenu(hit));
+      return;
+    }
+    _handleLongPress();
+  }
+
+  /// The link under the open link menu, painted with a select tint for as long
+  /// as the menu is up (the reference client's `chat_linkSelectBackground` behind a
+  /// pressed link). Null when no link menu is showing.
+  String? _pressedLinkValue;
+
+  void _setPressedLink(String? value) {
+    if (!mounted || _pressedLinkValue == value) return;
+    setState(() => _pressedLinkValue = value);
+  }
+
+  /// The pressed-link tint for a run whose copy target is [copyValue].
+  TextStyle _pressedLinkStyle(TextStyle style, String copyValue, Color link) {
+    if (_pressedLinkValue == null || _pressedLinkValue != copyValue) {
+      return style;
+    }
+    return style.copyWith(backgroundColor: link.withValues(alpha: 0.22));
+  }
+
+  /// Resolves the link under [globalPosition], if the press landed on one.
+  ///
+  /// Every message run is painted by some [RenderParagraph]; the pressed point
+  /// names one character, and that character's span tells whether the reader
+  /// held a link. The paragraph's own box for that character anchors the menu.
+  ({_MessageLinkRecognizer link, Rect rect})? _linkHitAt(
+    Offset globalPosition,
+  ) {
+    final root = context.findRenderObject();
+    if (root is! RenderObject || !root.attached) return null;
+    ({_MessageLinkRecognizer link, Rect rect})? found;
+    void visit(RenderObject node) {
+      if (found != null) return;
+      if (node is RenderParagraph && node.attached) {
+        final local = node.globalToLocal(globalPosition);
+        if (local.dx >= 0 &&
+            local.dy >= 0 &&
+            local.dx <= node.size.width &&
+            local.dy <= node.size.height) {
+          final position = node.getPositionForOffset(local);
+          final span = node.text.getSpanForPosition(position);
+          final recognizer = span is TextSpan ? span.recognizer : null;
+          if (recognizer is _MessageLinkRecognizer) {
+            final length = node.text.toPlainText().length;
+            final start = position.offset
+                .clamp(0, math.max(0, length - 1))
+                .toInt();
+            final boxes = node.getBoxesForSelection(
+              TextSelection(baseOffset: start, extentOffset: start + 1),
+              boxHeightStyle: ui.BoxHeightStyle.max,
+            );
+            final origin = node.localToGlobal(Offset.zero);
+            final rect = boxes.isEmpty
+                ? origin & node.size
+                : Rect.fromLTRB(
+                    origin.dx + boxes.first.left,
+                    origin.dy + boxes.first.top,
+                    origin.dx + boxes.first.right,
+                    origin.dy + boxes.first.bottom,
+                  );
+            found = (link: recognizer, rect: rect);
+          }
+        }
+      }
+      node.visitChildren(visit);
+    }
+
+    visit(root);
+    return found;
+  }
+
+  Future<void> _showLinkMenu(
+    ({_MessageLinkRecognizer link, Rect rect}) hit,
+  ) async {
+    final link = hit.link;
+    // The pressed link keeps a select tint while its menu is open, so the
+    // reader can see which run the menu belongs to.
+    _setPressedLink(link.copyValue);
+    final MessageLinkMenuAction? action;
+    try {
+      action = await showMessageLinkMenu(
+        context,
+        MessageLinkHit(
+          kind: link.kind,
+          anchor: hit.rect,
+          qrValue: link.qrValue,
+        ),
+      );
+    } finally {
+      _setPressedLink(null);
+    }
+    if (!mounted || action == null) return;
+    switch (action) {
+      case MessageLinkMenuAction.open:
+        link.onOpen();
+      case MessageLinkMenuAction.copy:
+        await Clipboard.setData(ClipboardData(text: link.copyValue));
+        if (mounted) {
+          showToast(context, AppStrings.t(AppStringKeys.messageLinkCopied));
+        }
+      case MessageLinkMenuAction.showQr:
+        final value = link.qrValue;
+        if (value != null) await showMessageLinkQr(context, value);
+    }
   }
 
   void _handleLongPress([
@@ -636,13 +888,45 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     }
   }
 
+  void _trackDoubleTapDown(PointerDownEvent event) {
+    _tapDownStamp = event.timeStamp;
+    _tapDownPosition = event.position;
+    final action = widget.bubble.onDoubleTap;
+    final firstUp = _lastTapUpStamp;
+    final firstPosition = _lastTapUpPosition;
+    if (action == null || firstUp == null || firstPosition == null) return;
+    if (!isMessageDoubleTap(
+      firstUp: firstUp,
+      secondDown: event.timeStamp,
+      travel: (event.position - firstPosition).distance,
+    )) {
+      return;
+    }
+    _lastTapUpStamp = null;
+    _lastTapUpPosition = null;
+    action();
+  }
+
+  void _trackDoubleTapUp(PointerUpEvent event) {
+    final downStamp = _tapDownStamp;
+    final downPosition = _tapDownPosition;
+    _tapDownStamp = null;
+    _tapDownPosition = null;
+    if (downStamp == null || downPosition == null) return;
+    final isTap =
+        event.timeStamp - downStamp <= kDoubleTapTimeout &&
+        (event.position - downPosition).distance <= kTouchSlop;
+    _lastTapUpStamp = isTap ? event.timeStamp : null;
+    _lastTapUpPosition = isTap ? event.position : null;
+  }
+
+  void _setTimestampHover(bool hovering) => _hoveringTimestamp.value = hovering;
+
   void _handleTap(bool alwaysShowTime) {
     if (!alwaysShowTime) {
       setState(() => _showTappedTimestamp = !_showTappedTimestamp);
     }
   }
-
-  void _setTimestampHover(bool hovering) => _hoveringTimestamp.value = hovering;
 
   ChatMessage get message => widget.bubble.message;
 
@@ -658,6 +942,14 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   late MessageBubbleBackgroundSpec _bubbleBackgroundStyle;
 
   late bool _showsMessageBubbleSurface;
+
+  /// Whether this message paints its content straight on the chat page, with
+  /// no bubble under it: a sticker, a round video, or media with no caption.
+  ///
+  /// Those surfaces sit on the wallpaper or the page colour, so they must take
+  /// the PAGE's ink. The theme's bubble ink is white for outgoing messages, and
+  /// a white reply marker or send time on a light page is invisible.
+  late bool _drawsOnCanvas;
 
   late TelegramCloudTheme? _activeCloudTheme;
 
@@ -678,12 +970,38 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     _activeCloudTheme = _theme.themingEnabled
         ? _theme.cloudThemeFor(_brightness)
         : null;
+    _drawsOnCanvas = _computeDrawsOnCanvas();
     _messageColors =
         !_showsMessageBubbleSurface ||
+            _drawsOnCanvas ||
             !_theme.themingEnabled ||
             _usesDecorativeBubbleBackground
         ? null
         : widget.bubble.messageColors ?? _activeCloudTheme?.messageColors;
+  }
+
+  bool _computeDrawsOnCanvas() {
+    if (message.isService) return true;
+    // These kinds are drawn without a bubble whatever their text says. Their
+    // text is a generated label, not a caption: TDLib sends no caption field
+    // for a sticker, so `message.text` carries `[Sticker 🌟]` / `[Video
+    // message]` / the dice emoji. Treating that label as a caption put the
+    // white outgoing-bubble ink back on the reply marker and send time, which
+    // is exactly the white-on-white report for a sticker reply.
+    if (switch (message.contentType) {
+      'messageSticker' ||
+      'messageAnimatedEmoji' ||
+      'messageVideoNote' ||
+      'messageDice' => true,
+      _ => false,
+    }) {
+      return true;
+    }
+    if (message.text.trim().isNotEmpty) return false;
+    return switch (message.contentType) {
+      'messageAnimation' || 'messagePhoto' || 'messageVideo' => true,
+      _ => false,
+    };
   }
 
   bool get _usesDecorativeBubbleBackground =>
@@ -707,7 +1025,9 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       Color.alphaBlend(_colors.linkBlue.withValues(alpha: 0.22), base);
 
   Color get _outgoingTextColor {
-    if (!_showsMessageBubbleSurface) return _colors.textPrimary;
+    if (!_showsMessageBubbleSurface || _drawsOnCanvas) {
+      return _colors.textPrimary;
+    }
     if (!_theme.themingEnabled) {
       return AppTheme.bubbleOutgoingText;
     }
@@ -740,7 +1060,9 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   }
 
   Color get _incomingTextColor {
-    if (!_showsMessageBubbleSurface) return _colors.textPrimary;
+    if (!_showsMessageBubbleSurface || _drawsOnCanvas) {
+      return _colors.textPrimary;
+    }
     return _bubbleBackgroundStyle.foregroundColor ??
         widget.bubble.incomingBubbleTextColor ??
         _activeCloudTheme?.incomingTextColor ??
@@ -797,16 +1119,51 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     return outgoing ? colors.outgoingReplyLine : colors.incomingReplyLine;
   }
 
-  Color _messageReplyNameColor(bool outgoing) {
-    if (_usesDecorativeBubbleBackground) {
-      return outgoing ? _outgoingTextColor : _incomingTextColor;
-    }
-    final colors = _messageColors;
-    if (colors == null) {
-      return outgoing ? _outgoingTextColor : _colors.textPrimary;
-    }
-    return outgoing ? colors.outgoingReplyName : colors.incomingReplyName;
+  /// The reply line/name colour: the quoted author's accent colour when the
+  /// setting is on and the quote resolved one, else the theme's reply line.
+  ///
+  /// Applies in BOTH directions, like the reference client: our own replies
+  /// show the quoted author's colour too, and a peer's reply to us shows ours
+  /// (own messages now carry our accent from getMe). Only the accent id
+  /// decides the colour — the emoji status plays no part; a quote with no
+  /// resolved accent keeps the theme line, and the switch off leaves the
+  /// plain theme marker exactly as before.
+  /// A collectible accent can carry two colours; the first is the bar/ink,
+  /// the pair is the split name. Built-in accents return one.
+  List<Color> _replyAccentColors(bool outgoing) {
+    final fallback = _messageReplyLineColor(outgoing);
+    if (!_theme.replyQuoteSenderStyle) return [fallback];
+    // On OUR OWN bubble the marker takes the bubble's own reply ink, the same
+    // call a sticker's marker makes: a quoted peer's accent (an arbitrary
+    // orange/green/red) can sink into the outgoing fill, and the reply has to
+    // stay readable before it has to stay colourful.
+    if (outgoing) return [fallback];
+    // The reference client uses UserObject.getColorId: a peer without a custom accent
+    // still gets its id-derived theme colour (id % 7), not the plain reply
+    // line. That default is what keeps a reply-to-me marker coloured.
+    final accentColorId = message.replyToSenderAccentColorId >= 0
+        ? message.replyToSenderAccentColorId
+        : (message.replyToSenderId > 0 ? message.replyToSenderId % 7 : -1);
+    if (accentColorId < 0) return [fallback];
+    final cloudTheme = _theme.cloudThemeFor(_brightness);
+    return messageNameColorsForSender(
+      theme: cloudTheme,
+      accentColorId: accentColorId,
+      showNameColors: _theme.chatNameColorAudience.shows(
+        isPremium: message.replyToSenderIsPremium,
+      ),
+      nameColorsDisabledFallback: cloudTheme?.senderNameColor ?? fallback,
+      brightness: _brightness,
+    );
   }
+
+  /// The quoted author's peer-colour background emoji, drawn as the reply
+  /// marker's glyph scatter. TDLib's `background_custom_emoji_id` — the
+  /// reply-header emoji of the name colour — NOT the account's emoji status,
+  /// which the reference client never puts here. 0 when the setting is off
+  /// or the peer colour carries no emoji.
+  int get _replySenderBackgroundEmojiId =>
+      _theme.replyQuoteSenderStyle ? message.replyToSenderBackgroundEmojiId : 0;
 
   Color _messageReplyTextColor(bool outgoing) {
     if (_usesDecorativeBubbleBackground) {
@@ -873,6 +1230,149 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     return outgoing ? colors.outgoingTime : colors.incomingTime;
   }
 
+  /// The in-bubble clock's height: one 10pt line plus its leading.
+  static const double _insideClockHeight = 12;
+
+  /// Air between the last text line and the clock.
+  static const double _insideClockGap = 6;
+
+  /// Whether the send time belongs INSIDE this message's bubble.
+  ///
+  /// The "always show message time" setting draws the clock where Telegram
+  /// does — the bubble's bottom-right corner — instead of a label floating
+  /// under the row. Only a real surface can hold it: a sticker, a round video
+  /// or caption-less media paints on the page and keeps the floating label.
+  /// A channel post with a comment footer keeps the band's timestamp too: the
+  /// comment row owns the card's bottom.
+  bool get _showsClockInside =>
+      _theme.alwaysShowMessageTime &&
+      _showsMessageBubbleSurface &&
+      !_drawsOnCanvas &&
+      !message.isService &&
+      !_showsAttachedComments;
+
+  TextStyle _insideClockStyle(bool outgoing) =>
+      TextStyle(fontSize: 10, height: 1.2, color: _messageTimeColor(outgoing));
+
+  /// The clock row's width, including the edited pen or the delivery tick.
+  double _insideClockWidth(bool outgoing) {
+    // The drawn Text merges the ambient DefaultTextStyle (font family,
+    // fallbacks) under the clock style, so the measured span must merge it too
+    // — a bare TextSpan measures the fallback face and the reservation comes
+    // out a few pixels short, letting the clock slide over the text's end.
+    final style = DefaultTextStyle.of(
+      context,
+    ).style.merge(_insideClockStyle(outgoing));
+    final painter = TextPainter(
+      text: TextSpan(text: DateText.clockLabel(message.date), style: style),
+      textScaler: TextScaler.noScaling,
+      textDirection: Directionality.of(context),
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width + ((outgoing || message.isEdited) ? 3 + 10 : 0);
+  }
+
+  /// Whether the clock's inline reservation still fits on the last line.
+  ///
+  /// The reservation is an inline box, so when it does not fit it wraps onto a
+  /// line of its own — and a wrapped line is a FULL text line tall, which is
+  /// the hole that opened between a short message and its time. Measuring the
+  /// last line lets the bubble fall back to the compact corner strip instead.
+  bool _clockFitsLastLine(
+    String text,
+    List<MessageTextEntity> entities,
+    Color base,
+    Color link,
+    double fontSize,
+    double maxWidth,
+    double reserveWidth,
+    bool outgoing,
+  ) {
+    if (maxWidth <= 0 || reserveWidth <= 0) return false;
+    final painter = TextPainter(
+      text: TextSpan(
+        style: DefaultTextStyle.of(
+          context,
+        ).style.merge(TextStyle(fontSize: _chatFontSize(fontSize))),
+        children: _entitySpans(
+          text,
+          0,
+          text.length,
+          base,
+          link,
+          entities,
+          _chatFontSize(fontSize),
+          outgoing,
+          textOnly: true,
+        ),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: maxWidth);
+    final metrics = painter.computeLineMetrics();
+    final fits =
+        metrics.isNotEmpty && metrics.last.width + reserveWidth <= maxWidth;
+    painter.dispose();
+    return fits;
+  }
+
+  /// The time (and its delivery/edited mark) drawn in the bubble's corner.
+  ///
+  /// Order is Telegram's: `12:34` then the mark. The mark is the edited pen
+  /// once the message was edited, the delivery tick for an own message
+  /// otherwise, and nothing for an incoming message that was never edited.
+  Widget _insideClockRow(bool outgoing) {
+    final color = _messageTimeColor(outgoing);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          DateText.clockLabel(message.date),
+          key: const ValueKey('messageTappedTimestamp'),
+          maxLines: 1,
+          textScaler: TextScaler.noScaling,
+          style: _insideClockStyle(outgoing),
+        ),
+        if (outgoing) ...[
+          const SizedBox(width: 3),
+          _deliveryTick(color: color),
+        ],
+      ],
+    );
+  }
+
+  /// An invisible placeholder at the very end of the text run.
+  ///
+  /// It is what makes a one-character message look like Telegram's: the
+  /// paragraph asks for `text + clock` on one line, the text stays flush left
+  /// and the clock lands in the space the placeholder reserved. When the last
+  /// line is already full the placeholder wraps onto a line of its own, which
+  /// is exactly the strip a long message needs under its last line.
+  InlineSpan _clockReservationSpan(bool outgoing) => WidgetSpan(
+    child: SizedBox(
+      width: _insideClockWidth(outgoing) + _insideClockGap,
+      height: _insideClockHeight,
+    ),
+  );
+
+  /// The clock as a REAL inline run, for text that opens a fixed-width card.
+  ///
+  /// A caption under a picture sits in a card as wide as the media, so a clock
+  /// pinned to the card's corner drifts far away from a short caption and
+  /// leaves a dead strip under it. Flowing the clock after the last caption
+  /// character keeps it beside the words — bottom-left for a short caption —
+  /// and lets it wrap onto the next line's start when that line is full, the
+  /// reference client's inline time.
+  InlineSpan _clockFlowSpan(bool outgoing) => WidgetSpan(
+    alignment: PlaceholderAlignment.baseline,
+    baseline: TextBaseline.alphabetic,
+    child: Padding(
+      padding: const EdgeInsets.only(left: _insideClockGap),
+      child: SelectionContainer.disabled(child: _insideClockRow(outgoing)),
+    ),
+  );
+
   bool get _showsAttachedComments =>
       !message.isContentRestricted &&
       widget.bubble.showCommentAttachment &&
@@ -897,12 +1397,16 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     required BorderRadius borderRadius,
     BoxConstraints constraints = const BoxConstraints(),
     bool containsAttachedComments = false,
+    bool reserveMeta = true,
+    bool showClock = true,
+    bool clockReserved = false,
   }) {
+    final innerPadding = padding;
     if (!_showsMessageBubbleSurface) {
       return Container(
         key: key,
         constraints: constraints,
-        padding: padding,
+        padding: innerPadding,
         child: child,
       );
     }
@@ -915,21 +1419,72 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         constraints: constraints,
         padding: _usesDecorativeBubbleBackground
             ? _bubbleBackgroundStyle.contentPadding
-            : padding,
+            : innerPadding,
         child: child,
       );
     }
+    // The comment footer owns the card's bottom edge; the clock belongs to
+    // the body bubble that is wrapped here, not to the outer card.
+    final withClock = containsAttachedComments
+        ? child
+        : _withInsideClock(
+            child,
+            outgoing,
+            showClock: showClock,
+            reserved: clockReserved,
+          );
     return StretchableMessageBubbleBackground(
       key: key,
       background: _bubbleBackgroundStyle,
       fallbackColor: outgoing ? _outgoingBubbleColor : _incomingBubbleColor,
       fallbackBorderRadius: borderRadius,
-      fallbackPadding: padding,
+      fallbackPadding: innerPadding,
       fallbackBorder: outgoing || _messageColors != null
           ? null
           : Border.all(color: _colors.divider, width: 0.5),
       constraints: constraints,
-      child: child,
+      child: withClock,
+    );
+  }
+
+  /// Paints the send time in the bubble's bottom-right corner.
+  ///
+  /// [reserved] says the content already keeps a slot for it at the very end
+  /// of its last line (see [_clockReservationSpan]); otherwise the bubble adds
+  /// a one-line strip under the content, the reference client's
+  /// `hasNewLineForTime`. [showClock] lets a card that is followed by a caption
+  /// bubble stand down: the caption bubble owns the message's clock.
+  Widget _withInsideClock(
+    Widget child,
+    bool outgoing, {
+    bool showClock = true,
+    bool reserved = false,
+  }) {
+    if (!showClock || !_showsClockInside) return child;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        if (reserved)
+          child
+        else
+          Padding(
+            padding: const EdgeInsets.only(bottom: _insideClockHeight),
+            child: child,
+          ),
+        // The clock and its mark hug the corner: the reference client inks
+        // them ~5dp in from the bubble's edge, while our content box stops at
+        // the 11dp text padding. Negative offsets move paint only — the
+        // reserved span keeps the text from ever running under them.
+        Positioned(
+          right: -4,
+          bottom: -3,
+          child: IgnorePointer(
+            child: SelectionContainer.disabled(
+              child: _insideClockRow(outgoing),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -946,6 +1501,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     super.initState();
     _sensitiveContentController.addListener(_handleSensitiveContentChange);
     _swipe = MessageSwipeReplyController(vsync: this);
+    _paintedContentFlashToken = message.contentFlashToken;
   }
 
   @override
@@ -958,6 +1514,11 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     if (oldWidget.bubble.message.id != widget.bubble.message.id ||
         oldWidget.bubble.message.chatId != widget.bubble.message.chatId) {
       _showRestrictedContent = false;
+      // The slot was rebound to another message: the token of the message
+      // that used to live here says nothing about this one, so adopting it
+      // silently also disarms a queued flash from the old occupancy.
+      _paintedContentFlashToken = message.contentFlashToken;
+      _contentFlash.value = 1;
     }
     final oldController =
         oldWidget.bubble.sensitiveContentController ??
@@ -976,6 +1537,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     _desktopTouchLongPressTimer?.cancel();
     _sensitiveContentController.removeListener(_handleSensitiveContentChange);
     _swipe.dispose();
+    _contentFlash.dispose();
     _hoveringTimestamp.dispose();
     _voice.dispose();
     for (final r in _linkRecognizers) {
@@ -988,6 +1550,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   Widget build(BuildContext context) {
     if (message.isService) return const SizedBox.shrink();
     _resolveTheme();
+    _noteContentUpdate();
     final outgoing = isOutgoingTranscriptMessage(message, widget.bubble.meId);
     final mobileSelectionArmed =
         widget.bubble.mobileTextSelectionAreaKey != null;
@@ -1013,87 +1576,129 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
 
   void _replyToThisMessage() => widget.bubble.onReply?.call(message);
 
+  /// Plays the update blink when the body changed since the last paint.
+  /// Deferred to a post-frame callback: starting an AnimationController
+  /// inside build notifies its listeners while the tree is still building.
+  void _noteContentUpdate() {
+    final token = message.contentFlashToken;
+    if (token == _paintedContentFlashToken) return;
+    _paintedContentFlashToken = token;
+    final age =
+        DateTime.now().millisecondsSinceEpoch - message.contentFlashAtMillis;
+    // A message edited while it was off-screen is mounted without a blink:
+    // the reader never watched that text change, and a flash on scroll-in
+    // would claim fresh news.
+    if (message.contentFlashAtMillis <= 0 || age > 2000) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _contentFlash.forward(from: 0);
+    });
+  }
+
   bool _supportsDesktopTouchGestures(TargetPlatform platform) =>
       platform == TargetPlatform.windows || platform == TargetPlatform.linux;
 
+  /// Whether any chip will hang on the outside band. The row owns the gap to
+  /// the next message; a band already fills that gap, so the row gives up its
+  /// own bottom padding when one is present. Without this the chips stacked
+  /// 18dp of reserved band on top of the two 7dp row paddings and read as a
+  /// hole in the transcript. Set while the body is built, which happens before
+  /// the row padding is created.
+  bool _bandChipsShown = false;
+
+  /// True while a bare sticker's row reserves a strip for the outside clock so
+  /// the label sits halfway between the artwork and the next message.
+
   Widget _row(bool outgoing) {
-    final alwaysShowTime =
+    final detailForced =
         widget.bubble.forceShowTimestamp || _theme.alwaysShowMessageTime;
-    final showDetailTime = alwaysShowTime || _showTappedTimestamp;
-    final timeInSenderHeader =
-        widget.bubble.isGroup && !outgoing && message.senderName != null;
+    // The armed timestamp lives in the bubble's corner when the setting is on;
+    // the outside label and the band's leading slot then stand down. With the
+    // setting off, an explicit forceShowTimestamp (pinned previews, the replies
+    // sheet) still arms the old outside label.
+    final clockInside = _showsClockInside;
+    final showDetailTime =
+        (detailForced || _showTappedTimestamp) && !clockInside;
+    _bandTimestampShown = false;
+    _bandChipsShown = false;
+    _pendingBandTimestamp = showDetailTime
+        ? IgnorePointer(child: _messageDetailTimestamp())
+        : null;
     final platform = Theme.of(context).platform;
     final desktopInteraction = isDesktopTargetPlatform(platform);
     final desktopTouchInteraction = _supportsDesktopTouchGestures(platform);
+    // The time itself is never drawn inside the surface: it floats under the
+    // row or leads the chip band, in BOTH directions. A group sender header
+    // used to hold the clock beside the name; that made incoming meta read
+    // differently from outgoing meta.
     final contentBody = _contentBody(outgoing);
-    final body = GestureDetector(
-      key: _bubbleKey,
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _handleTap(alwaysShowTime),
-      onLongPress:
-          !desktopTouchInteraction &&
-              widget.bubble.mobileTextSelectionAreaKey == null
-          ? _handleLongPress
-          : null,
-      onSecondaryTapUp: desktopInteraction ? null : _handleSecondaryTapUp,
-      child: KeyedSubtree(
-        key: ValueKey('messageTapTarget-${message.id}'),
-        child: desktopInteraction
-            ? Listener(
-                onPointerDown: (event) => _handleDesktopPointerDown(
-                  event,
-                  touchGesturesEnabled: desktopTouchInteraction,
-                ),
-                onPointerMove: _handleDesktopPointerMove,
-                onPointerUp: _handleDesktopPointerUp,
-                onPointerCancel: _handleDesktopPointerCancel,
-                child: KeyedSubtree(
-                  key: ValueKey('messageTextSelectionArea-${message.id}'),
-                  child: DesktopMessageTextSelectionArea(
-                    selectionAreaKey: _desktopSelectionAreaKey,
-                    child: contentBody,
-                  ),
-                ),
-              )
-            : contentBody,
+    // The update blink wraps only the bubble's body: reaction chips, buttons
+    // and the avatar keep their ink while a bot-edited body flashes.
+    final body = FadeTransition(
+      key: ValueKey('messageUpdateFlash-${message.id}'),
+      opacity: _contentFlashOpacity,
+      // The double tap is detected here, outside the gesture arena: a
+      // `GestureDetector.onDoubleTap` holds the arena for the double-tap
+      // window, which starves every tap target nested in the bubble (a link
+      // preview, a document card, a vote button) even after the window.
+      child: Listener(
+        onPointerDown: _trackDoubleTapDown,
+        onPointerUp: _trackDoubleTapUp,
+        child: GestureDetector(
+          key: _bubbleKey,
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _handleTap(detailForced),
+          // A long press on a link opens the link's own menu; everywhere else it
+          // is the message's menu (the reference client checks the pressed span first).
+          onLongPressStart:
+              !desktopTouchInteraction &&
+                  widget.bubble.mobileTextSelectionAreaKey == null
+              ? _handleLongPressStart
+              : null,
+          onSecondaryTapUp: desktopInteraction ? null : _handleSecondaryTapUp,
+          child: KeyedSubtree(
+            key: ValueKey('messageTapTarget-${message.id}'),
+            child: desktopInteraction
+                ? Listener(
+                    onPointerDown: (event) => _handleDesktopPointerDown(
+                      event,
+                      touchGesturesEnabled: desktopTouchInteraction,
+                    ),
+                    onPointerMove: _handleDesktopPointerMove,
+                    onPointerUp: _handleDesktopPointerUp,
+                    onPointerCancel: _handleDesktopPointerCancel,
+                    child: KeyedSubtree(
+                      key: ValueKey('messageTextSelectionArea-${message.id}'),
+                      child: DesktopMessageTextSelectionArea(
+                        selectionAreaKey: _desktopSelectionAreaKey,
+                        child: contentBody,
+                      ),
+                    ),
+                  )
+                : contentBody,
+          ),
+        ),
       ),
     );
+    // Buttons and reactions are already part of the bubble's own column (see
+    // [_withFloatingMeta]): the counter band — views, forwards, the edited
+    // pen — must be the LAST thing under a post, never wedged between the
+    // bubble and its keyboard.
     final contentWidget = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: _bubbleMaxWidth()),
-      child: message.reactions.isEmpty
-          ? body
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: outgoing
-                  ? CrossAxisAlignment.end
-                  : CrossAxisAlignment.start,
-              children: [
-                body,
-                const SizedBox(height: 4),
-                MessageReactionChips(
-                  message: message,
-                  outgoing: outgoing,
-                  onToggle: widget.bubble.onToggleReaction,
-                  onShowUsers: widget.bubble.onShowReactionUsers,
-                ),
-              ],
-            ),
+      child: body,
     );
-    final content = message.buttonRows.isNotEmpty
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: outgoing
-                ? CrossAxisAlignment.end
-                : CrossAxisAlignment.start,
-            children: [
-              contentWidget,
-              const SizedBox(height: 6),
-              _buttonRows(outgoing),
-            ],
-          )
-        : contentWidget;
+    final content = contentWidget;
+    // The label is laid out in flow when it is shown for good, so the row keeps
+    // no bottom padding for it: the flow below owns the 4dp of air.
+    final detailTimeInFlow =
+        showDetailTime && !_bandTimestampShown && !clockInside;
     final messageRow = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      padding: EdgeInsets.fromLTRB(
+        12,
+        5,
+        12,
+        (_bandChipsShown || detailTimeInFlow) ? 0 : 5,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: outgoing
@@ -1116,44 +1721,72 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                       // bubble on the right.
                       : Align(alignment: Alignment.centerRight, child: content),
                 ),
-                const SizedBox(width: 8),
-                _avatarTapTarget(
-                  PhotoAvatar(
-                    // Resolved here rather than up front: an incoming message
-                    // never needs it, and the fallback runs a localisation
-                    // lookup.
-                    title: message.senderIsChat
-                        ? (message.senderName ?? widget.bubble.meName)
-                        : widget.bubble.meName.l10n(context),
-                    photo: message.senderIsChat
-                        ? message.senderPhoto
-                        : widget.bubble.mePhoto,
-                    size: 38 * ContentSizeScope.of(context).appScale,
+                if (widget.bubble.showAvatar) ...[
+                  const SizedBox(width: 8),
+                  _avatarTapTarget(
+                    PhotoAvatar(
+                      // A chat sender (a channel post, an anonymous admin)
+                      // avatars as the CHAT, not as me — even on a post this
+                      // account published into its own channel.
+                      title: message.senderIsChat
+                          ? (message.senderName ?? widget.bubble.peerTitle)
+                          : widget.bubble.meName.l10n(context),
+                      photo: message.senderIsChat
+                          ? (message.senderPhoto ?? widget.bubble.peerPhoto)
+                          : widget.bubble.mePhoto,
+                      size: 38 * ContentSizeScope.of(context).appScale,
+                    ),
+                    withLongPress: false,
                   ),
-                  withLongPress: false,
-                ),
+                ] else
+                  // The trailing avatar lane is reserved too, so a hidden face
+                  // never lets an outgoing bubble drift past the run's right
+                  // edge.
+                  SizedBox(
+                    width: 38 * ContentSizeScope.of(context).appScale + 8,
+                  ),
               ]
             : [
-                _avatarTapTarget(
-                  PhotoAvatar(
-                    title: widget.bubble.isGroup
-                        ? (message.senderName ?? widget.bubble.peerTitle)
-                        : widget.bubble.peerTitle,
-                    photo: widget.bubble.isGroup
-                        ? message.senderPhoto
-                        : widget.bubble.peerPhoto,
-                    size: 38 * ContentSizeScope.of(context).appScale,
-                    isDeleted: widget.bubble.isGroup && message.senderIsDeleted,
+                if (widget.bubble.showAvatar) ...[
+                  _avatarTapTarget(
+                    PhotoAvatar(
+                      title: widget.bubble.isGroup
+                          ? (message.senderName ?? widget.bubble.peerTitle)
+                          : widget.bubble.peerTitle,
+                      // A group member without a portrait shows their
+                      // initials, never the GROUP's photo — the fallback used
+                      // to leak the chat photo onto every member once each
+                      // message carried a face.
+                      photo: widget.bubble.isGroup
+                          ? message.senderPhoto
+                          : widget.bubble.peerPhoto,
+                      size: 38 * ContentSizeScope.of(context).appScale,
+                      isDeleted:
+                          widget.bubble.isGroup && message.senderIsDeleted,
+                      onlinePresence: widget.bubble.showAvatarOnlineStatus
+                          ? widget.bubble.isGroup
+                                ? message.senderPresence
+                                : widget.bubble.peerPresence
+                          : AvatarPresence.none,
+                    ),
+                    withLongPress: true,
                   ),
-                  withLongPress: true,
-                ),
-                const SizedBox(width: 8),
+                  const SizedBox(width: 8),
+                ] else
+                  // Keep the leading gutter: a run without an avatar must not
+                  // slide its bubble to the screen edge. Only the face is
+                  // omitted; the lane every other message uses stays.
+                  SizedBox(
+                    width: 38 * ContentSizeScope.of(context).appScale + 8,
+                  ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (widget.bubble.isGroup && message.senderName != null)
-                        _senderHeader(showDetailTime: showDetailTime),
+                      if (widget.bubble.isGroup &&
+                          widget.bubble.showSenderName &&
+                          _senderHeaderName != null)
+                        _senderHeader(),
                       // The badge Row is a no-op wrapper without a badge, and
                       // the Column already left-aligns the bubble.
                       if (widget.bubble.showRepeat)
@@ -1172,11 +1805,15 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               ],
       ),
     );
+    // The send time floats under the message where it sat before 1.14: 58dp
+    // in from the avatar side, hanging 5dp past the bubble's bottom edge, 10pt
+    // tertiary ink — on hover, after a tap, or always when the theme asks.
+    //
     // The Stack and the Positioned stay put whatever the timestamp does: a tap
-    // toggles _showTappedTimestamp and a late sender name flips
-    // timeInSenderHeader, and dropping either wrapper would re-parent the whole
-    // bubble and re-inflate every child element (spoilers, inline video, map
-    // thumbnails). Hover therefore only ever swaps the Positioned's child.
+    // toggles `_showTappedTimestamp` and a late sender name flips
+    // `timeInSenderHeader`, and dropping either wrapper would re-parent the
+    // whole bubble and re-inflate every child element (spoilers, inline video,
+    // map thumbnails). Hover therefore only ever swaps the Positioned's child.
     final row = MouseRegion(
       onEnter: (_) => _setTimestampHover(true),
       onExit: (_) => _setTimestampHover(false),
@@ -1184,22 +1821,47 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         clipBehavior: Clip.none,
         children: [
           messageRow,
-          if (!timeInSenderHeader)
-            _detailTimestampOverlay(
-              outgoing,
-              showDetailTime
-                  ? IgnorePointer(child: _messageDetailTimestamp())
-                  : ValueListenableBuilder<bool>(
-                      valueListenable: _hoveringTimestamp,
-                      builder: (context, hovering, _) => hovering
-                          ? IgnorePointer(child: _messageDetailTimestamp())
-                          : const SizedBox.shrink(),
-                    ),
+          if (!_bandTimestampShown && !clockInside && !showDetailTime)
+            Positioned(
+              left: outgoing ? null : 58,
+              right: outgoing ? 58 : null,
+              // Inside the reserved strip for a bare sticker, so the label is
+              // centred in the gap; otherwise it hangs just past the row, low
+              // enough that its top clears the artwork instead of grazing it.
+              bottom: -(_detailTimeHeight - 5 + _bandAir),
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _hoveringTimestamp,
+                builder: (context, hovering, _) => hovering
+                    ? IgnorePointer(child: _messageDetailTimestamp())
+                    : const SizedBox.shrink(),
+              ),
             ),
         ],
       ),
     );
-    return _maybeGhost(row, outgoing);
+    if (!detailTimeInFlow) return _maybeGhost(row, outgoing);
+    // The clock is always on: it flows under the row with the band's own 4dp of
+    // air, so it can never be drawn on top of a picture's bottom edge.
+    return _maybeGhost(
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: outgoing
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
+        children: [
+          row,
+          const SizedBox(height: _bandAir),
+          Padding(
+            padding: EdgeInsets.only(
+              left: outgoing ? 0 : 58,
+              right: outgoing ? 58 : 0,
+            ),
+            child: IgnorePointer(child: _messageDetailTimestamp()),
+          ),
+        ],
+      ),
+      outgoing,
+    );
   }
 
   /// Ghost styling for a deleted message's kept copy (Telegram §1.4
@@ -1213,16 +1875,26 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     return Opacity(opacity: 0.55, child: child);
   }
 
-  Widget _detailTimestampOverlay(bool outgoing, Widget child) => Positioned(
-    left: outgoing ? null : 58,
-    right: outgoing ? 58 : null,
-    bottom: -5,
-    child: child,
-  );
+  /// The name the sender header paints.
+  ///
+  /// A chat sender (a channel post, an anonymous admin) has no user record;
+  /// its display name is the peer itself, so the header falls back to the
+  /// chat's title exactly like the avatar falls back to its photo.
+  String? get _senderHeaderName {
+    final name = message.senderName?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    if (message.senderIsChat && widget.bubble.isGroup) {
+      final peer = widget.bubble.peerTitle.trim();
+      if (peer.isNotEmpty) return peer;
+    }
+    return null;
+  }
 
   /// Only an incoming group message reads any of this — a 1:1 chat used to pay
   /// for the name-colour resolution and the role switch on every message.
-  Widget _senderHeader({required bool showDetailTime}) {
+  /// The sender line of an incoming group message. The send time is not part
+  /// of it: it rides the band under the message.
+  Widget _senderHeader() {
     final theme = _theme;
     final showMemberTags = theme.showMemberTags;
     final showSenderRole = switch (message.senderRole) {
@@ -1242,6 +1914,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       ),
       nameColorsDisabledFallback:
           cloudTheme?.senderNameColor ?? _colors.linkBlue,
+      brightness: _brightness,
     );
     final showStatus =
         theme.chatStatusEmojiMode.visible && message.senderEmojiStatusId != 0;
@@ -1256,9 +1929,9 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               readabilityMode: theme.senderNameReadabilityMode,
               bubbleColor: _incomingBubbleColor,
               textColor: _incomingTextColor,
-              name: message.senderName!,
+              name: _senderHeaderName!,
               nameStyle: TextStyle(
-                fontSize: 12,
+                fontSize: AppTextSize.chatSecondary(AppTextSize.messageBody()),
                 color: senderNameColor,
                 fontWeight: FontWeight.w500,
               ),
@@ -1279,25 +1952,6 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                   : null,
             ),
           ),
-          const SizedBox(width: 5),
-          SizedBox(
-            width: 96,
-            height: 14,
-            child: showDetailTime
-                ? Align(
-                    alignment: Alignment.centerLeft,
-                    child: _messageDetailTimestamp(),
-                  )
-                : ValueListenableBuilder<bool>(
-                    valueListenable: _hoveringTimestamp,
-                    builder: (context, hovering, _) => hovering
-                        ? Align(
-                            alignment: Alignment.centerLeft,
-                            child: _messageDetailTimestamp(),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-          ),
         ],
       ),
     );
@@ -1316,14 +1970,6 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       child: avatar,
     );
   }
-
-  Widget _messageDetailTimestamp() => Text(
-    DateText.messageDetailLabel(message.date),
-    key: const ValueKey('messageTappedTimestamp'),
-    maxLines: 1,
-    textScaler: TextScaler.noScaling,
-    style: TextStyle(fontSize: 10, height: 1.2, color: _colors.textTertiary),
-  );
 
   Widget _repeatBadge() => GestureDetector(
     key: const ValueKey('messageRepeatBadge'),
@@ -1365,6 +2011,13 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     if (message.isCall) {
       body = _callBubble(outgoing);
       return _withFloatingMeta(body, outgoing);
+    }
+    // A deleted message's kept copy renders its mirrored media (the snapshot
+    // taken when the file landed) instead of a bare kind label. This branch
+    // must come before the live-media paths: a ghost has no TDLib file ids.
+    final kept = message.mirrorEntry;
+    if (kept != null && kept.mediaPath.isNotEmpty) {
+      return _withFloatingMeta(_keptMediaBubble(kept, outgoing), outgoing);
     }
     // Only the card-shaped contents below read these; text, media, sticker and
     // voice messages would otherwise resolve three colour chains and drop them.
@@ -1539,7 +2192,10 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           ],
         ),
       );
-      return _withFloatingMeta(_stickerTap(body), outgoing);
+      return _withFloatingMeta(
+        _withReplyAboveContent(_stickerTap(body), outgoing, s.width),
+        outgoing,
+      );
     }
     if (message.videoSticker != null) {
       final s = _stickerSize();
@@ -1564,7 +2220,10 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           ],
         ),
       );
-      return _withFloatingMeta(_stickerTap(body), outgoing);
+      return _withFloatingMeta(
+        _withReplyAboveContent(_stickerTap(body), outgoing, s.width),
+        outgoing,
+      );
     }
     if (message.isDice) {
       body = _diceBubble(outgoing);
@@ -1575,7 +2234,11 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         _ => _videoContent(outgoing),
       };
     } else if (message.stickerFileId != null && message.image != null) {
-      body = _staticStickerContent(message.image!);
+      body = _withReplyAboveContent(
+        _staticStickerContent(message.image!),
+        outgoing,
+        _stickerSize().width,
+      );
     } else if (message.image != null) {
       body = _imageContent(message.image!, outgoing);
     } else if (message.music != null) {
@@ -1584,7 +2247,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       body = _locationBubble(message.location!);
     } else if (message.voice != null) {
       body = _attachmentWithCaption(
-        _voiceBubble(message.voice!, outgoing),
+        _voiceBubble(message.voice!, outgoing, showClock: _caption() == null),
         outgoing,
       );
     } else if (_groupedDocumentMessages case final documents?) {
@@ -1626,6 +2289,12 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // A round video has no bubble either; its reply quote rides above the
+        // circle, the way the reference client draws the reply panel for TYPE_ROUND_VIDEO.
+        if (message.replyPreviewText != null) ...[
+          SizedBox(width: size, child: _replyQuote(message.isOutgoing)),
+          const SizedBox(height: 4),
+        ],
         GestureDetector(
           key: const ValueKey('messageVideoNote'),
           behavior: HitTestBehavior.opaque,
@@ -1782,18 +2451,39 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   /// BELOW that row, never between the post body and it.
   Widget _withFloatingMeta(Widget body, bool outgoing, {bool meta = true}) {
     final withTick = _withDeliveryTick(body, outgoing, meta: meta);
+    // Order under the bubble: the inline keyboard hugs it, then reactions,
+    // then the counter band. The band is built last, so views/forwards and
+    // the edited pen always sit at the very bottom of a post.
+    final withButtons = message.buttonRows.isEmpty
+        ? withTick
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: outgoing
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.start,
+            children: [
+              withTick,
+              const SizedBox(height: 6),
+              _buttonRows(outgoing),
+            ],
+          );
+    // Reactions ride the outside band now, with the counters and the edited
+    // pen: the bubble carries content, the band carries state.
     return _withFloatingBand(
-      _withCommentsOnly(withTick, outgoing),
+      _withCommentsOnly(withButtons, outgoing),
       outgoing,
       meta: meta,
     );
   }
 
-  /// The delivery tick is ink on the bubble's inside corner - it never
-  /// reserves a strip below the bubble. The edited mark replaces it, as it
-  /// always has.
+  /// The delivery tick of an own message, in the bubble's corner. The edited
+  /// pen is NOT part of this ink: it hangs below the bubble as an outside
+  /// chip with the counters (see [_withFloatingBand]), the pre-1.14 look.
+  /// With the always-on clock the corner carries time + tick together (see
+  /// [_insideClockRow]) and this overlay stands down.
   Widget _withDeliveryTick(Widget child, bool outgoing, {bool meta = true}) {
-    if (!(meta && outgoing && !message.isEdited)) return child;
+    if (!meta || _showsClockInside) return child;
+    if (!outgoing || message.isEdited) return child;
     final usesMediaOverlayColor =
         message.animatedSticker != null ||
         message.videoSticker != null ||
@@ -1819,8 +2509,30 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     );
   }
 
+  /// The floating send time under the bubble: `09:59:00`, never a date.
+  Widget _messageDetailTimestamp() => Text(
+    DateText.clockLabel(message.date),
+    key: const ValueKey('messageTappedTimestamp'),
+    maxLines: 1,
+    textScaler: TextScaler.noScaling,
+    style: TextStyle(fontSize: 10, height: 1.2, color: _colors.textTertiary),
+  );
+
   /// The band under the bubble's outside edge: one chip language for the
   /// whole band, and its right edge is the bubble's own right edge.
+  /// The label's own height plus the air above and below it: the strip a bare
+  /// sticker reserves to keep its time centred between two messages.
+  // A bare sticker keeps 5dp under its artwork for the delivery tick; the
+  // outside clock starts inside that strip, so its gap to the sticker is the
+  // 4dp asked for and nothing more. The gap below the label is the message
+  // spacing's business, not a second reserved hole.
+  /// The air between a bubble and its outside band, and between band chips.
+  static const double _bandAir = 4;
+
+  /// The height of the floating clock label: 10pt of ink at 1.2 line height.
+  static const double _detailTimeHeight = 12;
+  static const double _bandChipGap = 4;
+
   Widget _withFloatingBand(Widget child, bool outgoing, {bool meta = true}) {
     final showReplies = _showsCompactReplyCount;
     // One chip language for the whole band: reply count, edited mark and
@@ -1840,6 +2552,8 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             foreground: chipForeground,
             background: chipBackground,
           );
+    // The edited pen rides this band as a chip of its own, never inside the
+    // bubble: state marks live outside, the bubble carries content.
     final showEditedChip = meta && message.isEdited;
     // Channel posts carry their views and forwards in this same band; a
     // post that was never read or forwarded reserves nothing.
@@ -1872,14 +2586,6 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             }),
           )
         : null;
-    final showBand =
-        showReplies ||
-        ghostMarker != null ||
-        showEditedChip ||
-        viewsChip != null ||
-        forwardsChip != null;
-    if (!showBand) return child;
-    // The edited mark rides the band's chip language like its siblings.
     final editedChip = showEditedChip
         ? IgnorePointer(
             child: Container(
@@ -1897,8 +2603,55 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             ),
           )
         : null;
+    final reactions = message.reactions.isEmpty
+        ? null
+        : MessageReactionChips(
+            message: message,
+            outgoing: outgoing,
+            onToggle: widget.bubble.onToggleReaction,
+            onShowUsers: widget.bubble.onShowReactionUsers,
+            canSeeReactorList: message.reactionsCanSeeList,
+            meId: widget.bubble.meId,
+            meName: widget.bubble.meName.l10n(context),
+            mePhoto: widget.bubble.mePhoto,
+            peerTitle: widget.bubble.peerTitle,
+            peerPhoto: widget.bubble.peerPhoto,
+          );
+    final hasChips =
+        reactions != null ||
+        showReplies ||
+        ghostMarker != null ||
+        editedChip != null ||
+        viewsChip != null ||
+        forwardsChip != null;
+    _bandChipsShown = hasChips;
+    if (!hasChips) {
+      // A bare sticker has no surface to hold the clock and no chip band to
+      // make room for it: without a sliver of padding the outside clock's top
+      // cut into the artwork. Reserve just its own height minus the overhang,
+      // so the label clears the sticker by a hair.
+      final bareArtwork =
+          message.animatedSticker != null ||
+          message.videoSticker != null ||
+          message.isDice ||
+          (message.stickerFileId != null && message.image != null);
+      if (!bareArtwork || _showsClockInside) return child;
+      // A sticker's time is drawn UNDER the row. When it is armed, reserve its
+      // own line so the label lands halfway between the artwork and the next
+      // message instead of hugging either of them; a hover-only label keeps
+      // the row tight.
+      // The label is laid out in flow when it is always on and brings its own
+      // 4dp of air, so the artwork reserves nothing extra; the hover-only
+      // overlay is positioned from the row's own edge instead.
+      return child;
+    }
+    // The armed timestamp leads the band, the pre-1.14 order: `09:59:00` and
+    // then the counters. The overlay stands down while it does.
+    final bandTimestamp = _pendingBandTimestamp;
+    _bandTimestampShown = bandTimestamp != null;
     // One 4px gap between neighbours, whichever marks a bubble carries.
     final bandChips = <Widget>[
+      ?bandTimestamp,
       ?viewsChip,
       ?forwardsChip,
       if (showReplies)
@@ -1914,37 +2667,58 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       ?editedChip,
       ?ghostMarker,
     ];
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Padding(padding: const EdgeInsets.only(bottom: 19), child: child),
-        // The band, when any outside mark shows: its right edge is the
-        // bubble's own right edge. The tight left+right constraints keep
-        // the cluster inside the bubble's width — the FittedBox shrinks it
-        // only when the bubble is genuinely too narrow — and the alignment
-        // flushes it with the border, never reserving space for a mark
-        // that is not showing.
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var i = 0; i < bandChips.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 4),
-                    bandChips[i],
-                  ],
+    // The band flows under the bubble with 4dp of air — the gap a sticker's
+    // outside clock and an album's band get. It used to sit in a reserved strip
+    // 18dp deep, which on a short message read as a hollow hole.
+    //
+    // The band is laid out exactly as wide as the bubble, so its marks land on
+    // the bubble's own edges: the reactions open from the message's left edge and
+    // the clock and the counters close on its right edge, with or without
+    // reactions in front of them. When the reactions run out of room they take
+    // the next line — and the one after that — at their natural size, never
+    // shrunk to fit.
+    final chipsBox = bandChips.isEmpty
+        ? null
+        : FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < bandChips.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 4),
+                  bandChips[i],
                 ],
-              ),
+              ],
+            ),
+          );
+    final Widget? reactionsBox = reactions == null
+        ? null
+        : Flexible(
+            child: Align(alignment: Alignment.centerLeft, child: reactions),
+          );
+    final band = Row(
+      // The marks share the band's top edge: a reaction pill is 26dp tall and
+      // would otherwise hang the clock and the counters down by 10dp.
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (reactionsBox != null) ...[
+          reactionsBox,
+          const SizedBox(width: _bandChipGap),
+        ],
+        if (chipsBox != null)
+          Flexible(
+            child: Align(
+              // The marks always close the band on the message's right edge.
+              alignment: Alignment.centerRight,
+              child: chipsBox,
             ),
           ),
-        ),
       ],
+    );
+    return BubbleBandLayout(
+      air: _bandAir,
+      alignEnd: outgoing,
+      children: [child, band],
     );
   }
 
@@ -2160,6 +2934,9 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         padding: EdgeInsets.zero,
         borderRadius: BorderRadius.circular(AppRadius.card),
         containsAttachedComments: true,
+        // The comment row owns the bottom of this card; the meta line sits
+        // above it, inside the body's own bubble, so no strip is reserved here.
+        reserveMeta: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2376,6 +3153,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     bool includeViaBotHeader = true,
     bool includeReplyQuote = true,
     ChatMessage? source,
+    double? width,
   }) {
     source ??= message;
     final replacesOriginal = _translationReplacesOriginalFor(source);
@@ -2409,6 +3187,44 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       1.0,
       _bubbleMaxWidth() - effectivePadding.horizontal,
     );
+    // The clock can ride the last text line only while the text IS the last
+    // thing in the bubble. Anything appended under it (a link card, rich
+    // blocks, a translation or summary block) gets its own strip instead, and
+    // a right-to-left paragraph keeps the corner clock on a line of its own —
+    // its reservation would land at the wrong end of the line.
+    final inlineClock =
+        _showsClockInside &&
+        displayText.trim().isNotEmpty &&
+        Directionality.of(context) == TextDirection.ltr &&
+        !(_activeLinkPreview != null && !_activeLinkPreview!.showAboveText) &&
+        displayRichBlocks.isEmpty &&
+        !_showsTranslationBlockFor(source) &&
+        !_showsAiSummary &&
+        !(message.summaryLanguageCode.isNotEmpty &&
+            widget.bubble.onSummarizeMessage != null) &&
+        // A reservation that cannot fit wraps a whole extra line under the
+        // words; the compact strip is tighter than that hole.
+        _clockFitsLastLine(
+          displayText,
+          displayEntities,
+          baseColor,
+          linkColor,
+          textFontSize,
+          previewMaxWidth,
+          _insideClockWidth(outgoing) + _insideClockGap,
+          outgoing,
+        );
+    // When the clock cannot share the last line it takes a strip of its own.
+    // The bubble then gives up most of its bottom padding: Telegram grows a
+    // text bubble by 14dp for that line, and the old 12dp strip on top of
+    // both paddings read as a hole under the words.
+    final clockStrip = _showsClockInside && !inlineClock;
+    // The strip is 12dp of reserved space plus the clock's own 3dp overhang;
+    // 7dp under the surface keeps the time about 4dp off the bubble's edge,
+    // the same breathing room it gets on the last text line.
+    final resolvedBubblePadding = clockStrip
+        ? bubblePadding.copyWith(bottom: 7)
+        : bubblePadding;
     final selectableParts = <Widget>[
       if (replacesOriginal)
         KeyedSubtree(
@@ -2421,8 +3237,9 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               baseColor,
               linkColor,
               outgoing,
-              false,
+              inlineClock,
               displayEntities,
+              false,
               textFontSize,
             ),
           ),
@@ -2439,8 +3256,9 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               baseColor,
               linkColor,
               outgoing,
-              false,
+              inlineClock,
               displayEntities,
+              false,
               textFontSize,
             ),
           ),
@@ -2489,6 +3307,18 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             mainAxisSize: MainAxisSize.min,
             children: messageSelectableParts,
           );
+    final replyPanel = includeReplyQuote && message.replyPreviewText != null
+        ? _replyQuote(outgoing)
+        : null;
+    final body = _mobileSelectableText(messageSelectableContent);
+    // ONE width for the marker and the body, the way the reference draws a
+    // reply: the line spans the bubble and the text sits under it. Both go in a
+    // stretched column inside an intrinsic-width box, so the bubble is as wide
+    // as the wider of the two (clamped to the lane) and a two-word marker over a
+    // paragraph lines up instead of sitting in a box of its own. Rich blocks
+    // carry a LayoutBuilder, which cannot answer an intrinsic query, so those
+    // bubbles keep the marker at its own width.
+    final shareReplyWidth = replyPanel != null && displayRichBlocks.isEmpty;
     final parts = <Widget>[
       // The forward attribution rides INSIDE the bubble, above the text,
       // where it has always lived; only via-bot differs below.
@@ -2500,11 +3330,18 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         _viaBotHeader(outgoing),
         const SizedBox(height: 3),
       ],
-      if (includeReplyQuote && message.replyPreviewText != null) ...[
-        _replyQuote(outgoing),
-        const SizedBox(height: 5),
+      if (shareReplyWidth)
+        IntrinsicWidth(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [replyPanel, const SizedBox(height: 5), body],
+          ),
+        )
+      else ...[
+        if (replyPanel != null) ...[replyPanel, const SizedBox(height: 5)],
+        body,
       ],
-      _mobileSelectableText(messageSelectableContent),
       if (_showsAiSummary) ...[
         const SizedBox(height: 7),
         _aiSummaryBlock(outgoing),
@@ -2547,9 +3384,12 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     return _bubbleBackground(
       key: ValueKey('messageTextBubble-${message.id}'),
       outgoing: outgoing,
-      constraints: BoxConstraints(maxWidth: _bubbleMaxWidth()),
-      padding: bubblePadding,
+      constraints: width == null
+          ? BoxConstraints(maxWidth: _bubbleMaxWidth())
+          : BoxConstraints.tightFor(width: width),
+      padding: resolvedBubblePadding,
       borderRadius: _messageBorderRadius(messageTextBubbleRadius),
+      clockReserved: inlineClock,
       // A plain text message is one span block; the column around it would
       // only re-derive the size the child already has.
       child: parts.length == 1
@@ -2566,26 +3406,219 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
 
   bool _emojiOnlyValue = false;
 
+  /// Rich-message page buttons, drawn the way the reference client lays out
+  /// `RichButtonRowBlock`: pill-shaped buttons on one line, 7pt apart, the
+  /// label's natural width plus 20pt each side, and a missing alignment (the
+  /// page block's FILL default) stretching them across the post. The old Wrap
+  /// of bordered chips wrapped three buttons into ragged rows and read as
+  /// separate cards instead of one Telegram button row.
   Widget _richButtonRowBlock(RichMessageBlock block, bool outgoing) {
-    final alignment = switch (block.horizontalAlignment) {
-      'center' => WrapAlignment.center,
-      'right' => WrapAlignment.end,
-      _ => WrapAlignment.start,
-    };
+    final buttons = block.buttons;
+    if (buttons.isEmpty) return const SizedBox.shrink();
+    final fontSize = _chatFontSize(AppTextSize.messageBody());
+    final height = 18 + fontSize;
+    const gap = 7.0;
+    final alignment = block.horizontalAlignment;
+    final fill =
+        alignment != 'left' && alignment != 'center' && alignment != 'right';
     return SizedBox(
-      key: const ValueKey('rich-message-button-row'),
-      width: _bubbleMaxWidth(),
-      child: Wrap(
-        alignment: alignment,
-        spacing: 6,
-        runSpacing: 6,
-        children: [
-          for (final button in block.buttons)
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 88, maxWidth: 220),
-              child: _buttonCell(button, outgoing),
+      width: double.infinity,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxWidth = constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : _bubbleMaxWidth();
+          final metrics = [
+            for (final button in buttons)
+              _richButtonMetrics(
+                button,
+                fontSize: fontSize,
+                height: height,
+                maxWidth: maxWidth,
+              ),
+          ];
+          final widths = _richButtonWidths(
+            metrics,
+            maxWidth: maxWidth,
+            gap: gap,
+            fill: fill,
+          );
+          final row = Row(
+            key: const ValueKey('rich-message-button-row'),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < buttons.length; i++) ...[
+                if (i > 0) const SizedBox(width: gap),
+                _richButtonPill(
+                  buttons[i],
+                  outgoing,
+                  width: widths[i],
+                  height: height,
+                  fontSize: fontSize,
+                ),
+              ],
+            ],
+          );
+          if (fill) return SizedBox(width: maxWidth, child: row);
+          return Align(
+            alignment: switch (alignment) {
+              'center' => Alignment.center,
+              'right' => Alignment.centerRight,
+              _ => Alignment.centerLeft,
+            },
+            child: row,
+          );
+        },
+      ),
+    );
+  }
+
+  /// Width a rich button wants (label + the reference client's 20pt side padding) and
+  /// the lower bound it can be squeezed to (the pill's own height, so it never
+  /// loses its rounded ends). The badge sits inside the right padding.
+  ({double preferred, double min}) _richButtonMetrics(
+    MessageButton button, {
+    required double fontSize,
+    required double height,
+    required double maxWidth,
+  }) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: button.text,
+        // Measure with the same inherited family the pill's Text uses, so a
+        // long label is not given a width that then clips it.
+        style: DefaultTextStyle.of(context).style.merge(
+          TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600),
+        ),
+      ),
+      maxLines: 1,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final textWidth = painter.width;
+    painter.dispose();
+    final iconReserve = button.iconCustomEmojiId != 0 ? fontSize + 5 : 0.0;
+    final badgeReserve = botButtonBadgeIcon(button) != null ? 17.0 : 0.0;
+    final preferred = math.min(
+      maxWidth,
+      textWidth + 40 + iconReserve + badgeReserve,
+    );
+    return (
+      preferred: preferred,
+      min: math.min(preferred, height + badgeReserve),
+    );
+  }
+
+  /// The reference client's row arithmetic: grow the flexible pills to fill the row
+  /// (over-wide pills keep their natural width), or, when the labels do not
+  /// fit, take the overflow from every pill in proportion to what it can give
+  /// up. The last resort scales the whole row so it can never paint past the
+  /// post's edge.
+  List<double> _richButtonWidths(
+    List<({double preferred, double min})> metrics, {
+    required double maxWidth,
+    required double gap,
+    required bool fill,
+  }) {
+    final count = metrics.length;
+    final available = math.max(0.0, maxWidth - gap * (count - 1));
+    final widths = [for (final metric in metrics) metric.preferred];
+    final total = widths.fold(0.0, (sum, width) => sum + width);
+    if (total > available) {
+      final shrinkable = [
+        for (var i = 0; i < count; i++)
+          math.max(0.0, widths[i] - metrics[i].min),
+      ].fold(0.0, (sum, room) => sum + room);
+      if (shrinkable > 0) {
+        final target = math.min(total - available, shrinkable);
+        var taken = 0.0;
+        for (var i = 0; i < count; i++) {
+          final room = widths[i] - metrics[i].min;
+          final cut = i == count - 1
+              ? target - taken
+              : target * room / shrinkable;
+          final applied = math.min(math.max(0.0, cut), room);
+          widths[i] -= applied;
+          taken += applied;
+        }
+      }
+      final squeezed = widths.fold(0.0, (sum, width) => sum + width);
+      if (squeezed > available && squeezed > 0) {
+        final scale = available / squeezed;
+        for (var i = 0; i < count; i++) {
+          widths[i] *= scale;
+        }
+      }
+      return widths;
+    }
+    if (!fill) return widths;
+    final fixed = List<bool>.filled(count, false);
+    var flexible = count;
+    var rest = available;
+    var share = flexible > 0 ? rest / flexible : 0.0;
+    var changed = true;
+    while (changed && flexible > 0) {
+      changed = false;
+      for (var i = 0; i < count; i++) {
+        if (!fixed[i] && widths[i] > share) {
+          fixed[i] = true;
+          rest -= widths[i];
+          flexible--;
+          changed = true;
+        }
+      }
+      share = flexible > 0 ? rest / flexible : 0;
+    }
+    for (var i = 0; i < count; i++) {
+      if (!fixed[i]) widths[i] = share;
+    }
+    return widths;
+  }
+
+  Widget _richButtonPill(
+    MessageButton button,
+    bool outgoing, {
+    required double width,
+    required double height,
+    required double fontSize,
+  }) {
+    final textColor = outgoing ? _outgoingTextColor : _incomingTextColor;
+    final palette = botButtonPalette(
+      button.style,
+      primary: AppTheme.brand,
+      standard: (
+        background: textColor.withValues(alpha: 0.08),
+        foreground: textColor,
+        border: Colors.transparent,
+      ),
+    );
+    return SizedBox(
+      key: ValueKey('rich-message-button-${button.text}'),
+      width: width,
+      height: height,
+      child: Material(
+        color: palette.background,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: () => widget.bubble.onButtonTap?.call(message, button),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: button.iconCustomEmojiId != 0 ? 10 : 8,
             ),
-        ],
+            child: Center(
+              child: BotButtonLabel(
+                button: button,
+                color: palette.foreground,
+                fontSize: fontSize,
+                fontWeight: FontWeight.w600,
+                iconSize: fontSize + 2,
+                badgeIcon: botButtonBadgeIcon(button),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -2611,7 +3644,8 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         _ => 15.0,
       },
       RichMessageBlockKind.footer => 13.0,
-      _ => 15.0,
+      // A rich paragraph is a message body: same size as any other body run.
+      _ => AppTextSize.messageBody(),
     };
     if (block.text.isNotEmpty && block.kind == RichMessageBlockKind.heading) {
       entities.add(
@@ -2652,6 +3686,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         outgoing,
         false,
         entities,
+        false,
         fontSize,
       ),
     );
@@ -2818,6 +3853,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               outgoing,
               false,
               block.captionEntities,
+              false,
               13,
             ),
           ],
@@ -2877,6 +3913,21 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     };
   }
 
+  /// A `pageBlockDocument` attachment of a rich message. Rich messages carry
+  /// their files inside the block tree instead of as a `messageDocument`
+  /// content, so the block renders through the same file card as a standalone
+  /// document — same glyph, download ring and [FileDetailView] tap target.
+  Widget _richDocumentBlock(RichMessageBlock block, bool outgoing) {
+    if (block.document == null) {
+      return _richMissingMedia(HeroAppIcons.file, outgoing);
+    }
+    // The selection layer would otherwise claim the tap; every interactive
+    // rich block (media, buttons) opts out of selection the same way.
+    return SelectionContainer.disabled(
+      child: _fileAlbumCard(<ChatMessage>[_richMediaMessage(block)], outgoing),
+    );
+  }
+
   Widget _richPhotoBlock(RichMessageBlock block, bool outgoing) {
     final image = block.image;
     if (image == null) return _richMissingMedia(HeroAppIcons.image, outgoing);
@@ -2895,7 +3946,6 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         height: size.height,
         child: TDImage(
           photo: image,
-          fit: BoxFit.contain,
           cacheWidth: _cachePx(size.width),
           cacheHeight: _cachePx(size.height),
           showProgress: true,
@@ -3280,6 +4330,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           outgoing,
           false,
           block.captionEntities,
+          false,
           13,
         ),
       ],
@@ -3321,12 +4372,14 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               : c.divider.withValues(alpha: 0.8),
         ),
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: _LatexView(
-          expression: expression,
-          style: TextStyle(fontSize: 15, color: base),
-          display: true,
+      child: ExcludeFromBackSwipe(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: _LatexView(
+            expression: expression,
+            style: TextStyle(fontSize: 15, color: base),
+            display: true,
+          ),
         ),
       ),
     );
@@ -3389,6 +4442,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                     outgoing,
                     false,
                     block.captionEntities,
+                    false,
                     13.5,
                   ),
                 ),
@@ -3464,14 +4518,16 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         ],
         ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Table(
-              defaultColumnWidth: const IntrinsicColumnWidth(),
-              border: block.isBordered
-                  ? TableBorder.all(color: border, width: 0.8)
-                  : null,
-              children: rows,
+          child: ExcludeFromBackSwipe(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Table(
+                defaultColumnWidth: const IntrinsicColumnWidth(),
+                border: block.isBordered
+                    ? TableBorder.all(color: border, width: 0.8)
+                    : null,
+                children: rows,
+              ),
             ),
           ),
         ),
@@ -3526,6 +4582,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                   false,
                   false,
                   cell?.entities ?? const [],
+                  false,
                   isHeader ? 13.5 : 13,
                 ),
               ),
@@ -3771,6 +4828,10 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           outgoing,
           false,
           preview.descriptionEntities,
+          false,
+          15,
+          true,
+          messageLinkPreviewDescriptionMaxLines,
         ),
       if (preview.displayUrl.isNotEmpty)
         mobileSelectionDisabled(
@@ -3800,7 +4861,18 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: preview.url.isEmpty ? null : () => openLink(context, preview.url),
+      onTap: preview.url.isEmpty
+          ? null
+          : () {
+              if (preview.hasInstantView ||
+                  LinkPreviewFixer.isTwitterUrl(preview.url)) {
+                unawaited(
+                  openInstantViewPage(context, preview.url, waitForPage: false),
+                );
+                return;
+              }
+              unawaited(openLink(context, preview.url));
+            },
       child: Container(
         key: ValueKey('messageLinkPreviewCard-${message.id}'),
         width: maxWidth,
@@ -3834,6 +4906,36 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               ),
             if (media != null && !preview.showMediaAboveDescription)
               mobileSelectionDisabled(media),
+            if (preview.hasInstantView)
+              Container(
+                key: ValueKey('messageInstantViewBadge-${message.id}'),
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                decoration: BoxDecoration(
+                  color: link.withValues(alpha: 0.10),
+                  border: Border(
+                    top: BorderSide(
+                      color: previewLine.withValues(alpha: 0.18),
+                      width: 0.67,
+                    ),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AppIcon(HeroAppIcons.flash, size: 13, color: link),
+                    const SizedBox(width: 4),
+                    Text(
+                      AppStrings.t(AppStringKeys.instantViewTitle),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: link,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
@@ -4225,7 +5327,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: AppTextSize.chatSecondary(AppTextSize.messageBody()),
                 fontWeight: FontWeight.w500,
                 color: textColor,
               ),
@@ -4256,7 +5358,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: AppTextSize.chatSecondary(AppTextSize.messageBody()),
                 fontWeight: FontWeight.w500,
                 color: textColor,
               ),
@@ -4267,96 +5369,325 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     );
   }
 
-  /// 引用 quote block shown above a reply's text.
-  Widget _replyQuote(bool outgoing) {
-    final labelColor = _messageReplyNameColor(outgoing);
-    final faded = _messageReplyTextColor(outgoing);
-    final line = _messageReplyLineColor(outgoing);
+  /// A background-less message (sticker, round video) that answers another
+  /// message carries its reply marker ABOVE the content, where the reference client
+  /// draws the sticker reply over the empty bubble. A sticker is not a card,
+  /// so it does not get the filled quote block: the reference client paints the sticker
+  /// reply as a thin accent line with the author and a one-line preview in the
+  /// wallpaper's reply ink. The marker keeps a readable floor width and never
+  /// grows past the bubble lane.
+  Widget _withReplyAboveContent(
+    Widget content,
+    bool outgoing,
+    double contentWidth,
+  ) {
+    if (message.replyPreviewText == null) return content;
+    final width = math.min(_bubbleMaxWidth(), math.max(contentWidth, 150.0));
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: outgoing
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      children: [
+        SizedBox(width: width, child: _stickerReplyMarker(outgoing)),
+        const SizedBox(height: 6),
+        content,
+      ],
+    );
+  }
+
+  /// The reference client's reply line for a background-less sticker: a faint rounded
+  /// wash in the quoted author's colour, a 3px rule, the author and the quoted
+  /// line, with the author's reply-header emoji scattered behind them. Tapping
+  /// still opens the original message.
+  Widget _stickerReplyMarker(bool outgoing) {
+    // A sticker has no bubble to carry the reply, so the marker draws its own
+    // opaque plate and uses the reference client's sticker-specific ink
+    // instead of the quoted author's accent: accent text over an arbitrary
+    // sticker picture disappears. Light surfaces use the link blue/grey,
+    // dark surfaces white, exactly like the reference client's
+    // `chat_stickerReply{Line,NameText,MessageText}`.
+    final plate = servicePlateBackground(context.colors);
+    final line = _brightness == Brightness.dark
+        ? Colors.white
+        : context.colors.linkBlue;
+    final faded = _brightness == Brightness.dark
+        ? Colors.white.withValues(alpha: 0.82)
+        : context.colors.textSecondary;
     final sender = message.replyToSender ?? '';
-    final time = DateText.quoteLabel(message.replyToDate ?? 0);
     final targetId = message.replyToMessageId;
-    final openOriginal = targetId == null || widget.bubble.onOpenReply == null
+    final bubble = widget.bubble;
+    final canOpen =
+        bubble.onOpenReply != null || bubble.onOpenReplyInChat != null;
+    final openOriginal = targetId == null || !canOpen
         ? null
-        : () => widget.bubble.onOpenReply!.call(targetId);
+        : () {
+            final originChatId = message.replyToChatId;
+            final currentChatId = message.chatId;
+            if (originChatId != null &&
+                currentChatId != null &&
+                originChatId != currentChatId &&
+                bubble.onOpenReplyInChat != null) {
+              bubble.onOpenReplyInChat!(
+                originChatId,
+                targetId,
+                message.replyToSender,
+              );
+              return;
+            }
+            bubble.onOpenReply?.call(targetId);
+          };
+    final preview = (message.replyPreviewText ?? '').trim();
+    final emojiId = _replySenderBackgroundEmojiId;
     return GestureDetector(
       key: const ValueKey('messageReplyOpenOriginal'),
       behavior: HitTestBehavior.opaque,
       onTap: openOriginal,
       child: Container(
         key: const ValueKey('messageReplyQuote'),
-        width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(12, 8, 6, 9),
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: _replyQuoteBackground(outgoing),
-          borderRadius: const BorderRadius.only(
-            topRight: Radius.circular(AppRadius.control),
-            bottomRight: Radius.circular(AppRadius.control),
-          ),
-          border: _messageColors == null
-              ? null
-              : Border(left: BorderSide(color: line, width: 3)),
+          color: plate,
+          borderRadius: BorderRadius.circular(6),
+          border: Border(left: BorderSide(color: line, width: 3)),
         ),
-        child: IgnorePointer(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (message.replyToImage != null) ...[
-                SizedBox(
-                  key: const ValueKey('messageReplyMediaPreview'),
-                  width: 44,
-                  height: 44,
-                  child: TDImage(
-                    // A 44pt slot: the small photo size is plenty, and it
-                    // avoids downloading and decoding the full-size one.
-                    photo:
-                        message.replyToImage?.thumbnail ?? message.replyToImage,
-                    cornerRadius: 6,
-                    cacheWidth: _cachePx(44),
-                    cacheHeight: _cachePx(44),
+        child: Stack(
+          children: [
+            if (emojiId != 0)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: _ReplyEmojiWatermark(
+                    key: const ValueKey('messageReplySenderEmojiStatus'),
+                    id: emojiId,
+                    color: line,
+                    hasQuote: message.replyToQuote != null,
                   ),
                 ),
-                const SizedBox(width: 9),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+              ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                message.replyToImage != null ? 8 : 10,
+                5,
+                10,
+                5,
+              ),
+              child: IgnorePointer(
+                child: Row(
                   children: [
-                    Text.rich(
-                      TextSpan(
+                    if (message.replyToImage != null) ...[
+                      SizedBox(
+                        key: const ValueKey('messageReplyStickerThumb'),
+                        width: 34,
+                        height: 34,
+                        child: TDImage(
+                          photo:
+                              message.replyToImage?.thumbnail ??
+                              message.replyToImage,
+                          cornerRadius: 4,
+                          cacheWidth: _cachePx(34),
+                          cacheHeight: _cachePx(34),
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (sender.isNotEmpty)
+                          Text.rich(
                             TextSpan(
-                              text: sender,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
+                              children: [
+                                if (sender.isNotEmpty)
+                                  TextSpan(
+                                    text: sender,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            key: const ValueKey('messageReplyStickerAuthor'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              height: 1.3,
+                              color: line,
+                            ),
+                          ),
+                          if (preview.isNotEmpty)
+                            Text(
+                              preview,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: AppTextSize.callout,
+                                height: 1.3,
+                                color: faded,
                               ),
                             ),
-                          if (time.isNotEmpty)
-                            TextSpan(text: sender.isEmpty ? time : ' $time'),
                         ],
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 14, color: labelColor),
                     ),
-                    if ((message.replyPreviewText ?? '').isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      _replyPreviewText(faded, outgoing),
-                    ],
                   ],
                 ),
               ),
-              const SizedBox(width: 6),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 1, 4, 9),
-                child: AppArrowUpToLineIcon(
-                  key: const ValueKey('messageReplyNavigateUpIcon'),
-                  color: faded,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 引用 quote block shown above a reply's text.
+  ///
+  /// The reference client's reply line, not a second bubble: a faint wash in the quoted
+  /// author's peer colour, a 3px rule, the author in that colour with their
+  /// reply-header emoji scattered behind the panel, then the quoted body one
+  /// step below the message's size. The colour applies in both directions (see
+  /// [_replyAccentColor]); the settings switch turns the author styling off and
+  /// leaves one plain theme-coloured marker.
+  Widget _replyQuote(bool outgoing) {
+    final accentColors = _replyAccentColors(outgoing);
+    final line = accentColors.first;
+    final faded = _messageReplyTextColor(outgoing);
+    final sender = message.replyToSender ?? '';
+    final targetId = message.replyToMessageId;
+    final bubble = widget.bubble;
+    final canOpen =
+        bubble.onOpenReply != null || bubble.onOpenReplyInChat != null;
+    final openOriginal = targetId == null || !canOpen
+        ? null
+        : () {
+            final originChatId = message.replyToChatId;
+            final currentChatId = message.chatId;
+            if (originChatId != null &&
+                currentChatId != null &&
+                originChatId != currentChatId &&
+                bubble.onOpenReplyInChat != null) {
+              bubble.onOpenReplyInChat!(
+                originChatId,
+                targetId,
+                message.replyToSender,
+              );
+              return;
+            }
+            bubble.onOpenReply?.call(targetId);
+          };
+    final emojiId = _replySenderBackgroundEmojiId;
+    final hasThumb = message.replyToImage != null;
+    // The reference client's reply panel: a content-sized rounded block, a
+    // 3dp accent rule on the leading edge, the accent at 10% behind it (12% on
+    // a dark page), a bold 14pt author and a 14pt preview — one line, or five
+    // for an explicit quote. It never stretches to the bubble's width: a short
+    // reply to a short message is a short panel.
+    // No Align/Expanded wrapper: either would take the bubble's full width and
+    // stretch a two-word panel across the row. The column's start alignment
+    // keeps the hugged panel on the leading edge.
+    return GestureDetector(
+      key: const ValueKey('messageReplyOpenOriginal'),
+      behavior: HitTestBehavior.opaque,
+      onTap: openOriginal,
+      child: Container(
+        key: const ValueKey('messageReplyQuote'),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: line.withValues(
+            alpha: _brightness == Brightness.dark ? 0.12 : 0.10,
+          ),
+          borderRadius: BorderRadius.circular(4),
+          // A collectible accent's second colour belongs in the rule, not in
+          // the name or a gradient wash: one colour keeps the plain border,
+          // two or more swap it for the striped rule the reference client
+          // draws (see ReplyQuoteRule) — still at rest, marching only while
+          // the message is being sent.
+          border: accentColors.length > 1
+              ? null
+              : Border(left: BorderSide(color: line, width: 3)),
+        ),
+        child: Stack(
+          children: [
+            if (accentColors.length > 1)
+              Positioned(
+                key: const ValueKey('messageReplyRule'),
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 3,
+                child: ReplyQuoteRule(
+                  colors: accentColors,
+                  loading: message.isSending,
+                  reversed: outgoing,
                 ),
               ),
-            ],
-          ),
+            if (emojiId != 0)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: _ReplyEmojiWatermark(
+                    key: const ValueKey('messageReplySenderEmojiStatus'),
+                    id: emojiId,
+                    color: line,
+                    hasQuote: message.replyToQuote != null,
+                  ),
+                ),
+              ),
+            Padding(
+              // The thumbnail sits at 8/5 in the reference panel and the
+              // text starts 3pt after it; without a thumbnail the text
+              // takes the panel's own 10pt inset.
+              padding: EdgeInsets.fromLTRB(
+                // The stripe rule is a positioned layer, not a border: the
+                // content keeps the border's 3dp inset by hand.
+                (hasThumb ? 8 : 10) + (accentColors.length > 1 ? 3 : 0),
+                5,
+                10,
+                5,
+              ),
+              child: IgnorePointer(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (message.replyToImage != null) ...[
+                      SizedBox(
+                        key: const ValueKey('messageReplyMediaPreview'),
+                        width: 34,
+                        height: 34,
+                        child: TDImage(
+                          photo:
+                              message.replyToImage?.thumbnail ??
+                              message.replyToImage,
+                          cornerRadius: 4,
+                          cacheWidth: _cachePx(34),
+                          cacheHeight: _cachePx(34),
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                    ],
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (sender.isNotEmpty)
+                            _replySenderName(sender, accentColors, line),
+                          if ((message.replyPreviewText ?? '').isNotEmpty) ...[
+                            const SizedBox(height: 1),
+                            _replyPreviewText(
+                              faded,
+                              outgoing,
+                              maxLines: message.replyToQuote != null ? 5 : 1,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -4371,8 +5702,31 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     unicode: true,
   );
 
-  /// The quoted reply's two-line preview, spaced like the body it answers.
-  Widget _replyPreviewText(Color faded, bool outgoing) {
+  /// The quoted author's name in ONE solid colour.
+  ///
+  /// The reference client paints the reply author with the single name colour its
+  /// `getColorId` resolved; the split two-colour name only exists on the
+  /// author line of the message itself, never inside a reply marker. The
+  /// gradient here made a quote's name read as a different kind of label.
+  Widget _replySenderName(String sender, List<Color> colors, Color line) {
+    return Text.rich(
+      TextSpan(
+        text: sender,
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 14,
+        color: colors.isNotEmpty ? colors.first : line,
+      ),
+    );
+  }
+
+  /// The quoted reply's preview, spaced like the body it answers and set one
+  /// step below it (14pt at the default body size), the reference client's
+  /// reply-text size.
+  Widget _replyPreviewText(Color faded, bool outgoing, {int maxLines = 1}) {
     final spaced = _displaySpacing(
       message.replyPreviewText ?? '',
       message.replyPreviewEntities,
@@ -4385,9 +5739,13 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       spaced.text.length,
       outgoing,
       false,
-      maxLines: 2,
+      maxLines: maxLines,
       entities: spaced.entities,
-      fontSize: 14,
+      fontSize: AppTextSize.callout,
+      // A fade paints a vertical gradient over the LAST line's bottom half,
+      // which reads as something covering the preview. The reply panel
+      // truncates with an ellipsis instead.
+      overflow: TextOverflow.ellipsis,
     );
   }
 
@@ -4403,6 +5761,8 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     List<MessageTextEntity>? entities,
     double fontSize = 15,
     bool bodyLeading = true,
+    TextOverflow? overflow,
+    bool clockInline = false,
   }) {
     final effectiveFontSize = _chatFontSize(fontSize);
     final children = _entitySpans(
@@ -4415,7 +5775,11 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       effectiveFontSize,
       outgoing,
     );
-    if (appendMeta) children.add(_metaSpan(outgoing));
+    if (clockInline) {
+      children.add(_clockFlowSpan(outgoing));
+    } else if (appendMeta) {
+      children.add(_metaSpan(outgoing));
+    }
     final hasCustomEmoji = (entities ?? message.textEntities).any(
       (e) =>
           !e.isBlockQuote &&
@@ -4443,16 +5807,18 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     // (tint filter, Lottie), which swaps the canvas mid-paint: the fade lands
     // as a dark band and everything painted after it in the bubble shifts out
     // of place. Inline widgets therefore truncate with an ellipsis instead.
-    final overflow = maxLines == null
-        ? TextOverflow.clip
-        : children.any(_containsWidgetSpan)
-        ? TextOverflow.ellipsis
-        : TextOverflow.fade;
+    final effectiveOverflow =
+        overflow ??
+        (maxLines == null
+            ? TextOverflow.clip
+            : children.any(_containsWidgetSpan)
+            ? TextOverflow.ellipsis
+            : TextOverflow.fade);
     return Builder(
       builder: (context) => RichText(
         textScaler: MediaQuery.textScalerOf(context),
         maxLines: maxLines,
-        overflow: overflow,
+        overflow: effectiveOverflow,
         textHeightBehavior: hasCustomEmoji
             ? const TextHeightBehavior(
                 applyHeightToFirstAscent: false,
@@ -4517,7 +5883,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           borderRadius: BorderRadius.circular(AppRadius.md),
           border: Border(left: BorderSide(color: quoteColor, width: 3)),
         ),
-        padding: const EdgeInsets.fromLTRB(9, 7, 8, 7),
+        padding: const EdgeInsets.fromLTRB(9, 6, 8, 6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -4570,11 +5936,17 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   ) {
     final c = _colors;
     final language = (pre.language ?? '').trim();
+    final code = text.substring(start, end);
+    // The reference client shrinks a preformatted run with its own length
+    // (chat_msgTextCode{,2,3}Paint) and draws the language label one step under
+    // the body size, so a long shell block stops towering over the message.
+    final codeSize = AppTextSize.messageCode(fontSize, code.length);
+    final languageSize = AppTextSize.messageCodeLanguage(fontSize, code.length);
     final codeBackground = _codeBackgroundColor;
     return GestureDetector(
       key: ValueKey('message-code-block-${message.id}-$start-$end'),
       behavior: HitTestBehavior.opaque,
-      onTap: () => _copyMonospaceText(text.substring(start, end)),
+      onTap: () => _copyMonospaceText(code),
       child: Container(
         width: _bubbleMaxWidth(),
         decoration: BoxDecoration(
@@ -4602,26 +5974,29 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: languageSize,
+                      height: 1.2,
                       color: c.textSecondary,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
               ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
-              child: _richText(
-                text,
-                base,
-                link,
-                start,
-                end,
-                false,
-                false,
-                entities: entities,
-                fontSize: math.max(13.0, fontSize - 1),
+            ExcludeFromBackSwipe(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+                child: _richText(
+                  text,
+                  base,
+                  link,
+                  start,
+                  end,
+                  false,
+                  false,
+                  entities: entities,
+                  fontSize: codeSize,
+                ),
               ),
             ),
           ],
@@ -4637,7 +6012,6 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
 
   Widget _imageContent(TdFileRef image, bool outgoing) {
     final geometry = _imagePreviewGeometry();
-    final imageSize = geometry.contentSize;
     final caption = _caption();
     final grouped = _groupsMediaCaption(caption);
     final frameSize = Size(
@@ -4646,42 +6020,27 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           : geometry.frameSize.width,
       geometry.frameSize.height,
     );
-    final usesBlurredFrame =
-        geometry.needsBlurredFill ||
-        frameSize.width > geometry.frameSize.width + 0.5;
     final mediaRadius = grouped && _showsMessageBubbleSurface ? 0.0 : 10.0;
     final mediaBorderRadius = _messageBorderRadius(mediaRadius);
+    // The thumbnail CROPS into the frame the geometry chose: the shape is the
+    // target, the photo fills it. The old blurred-letterbox branch shrank the
+    // picture inside bars instead, which read as a stretched, padded card.
     final media = GestureDetector(
       onTap: () => widget.bubble.onOpenImage?.call(message),
       child: SizedBox(
         width: frameSize.width,
         height: frameSize.height,
-        child: usesBlurredFrame
-            ? _letterboxFrame(
-                fillSource: image.thumbnail ?? image,
-                childSize: imageSize,
-                borderRadius: mediaBorderRadius,
-                child: TDImage(
-                  photo: image,
-                  cornerRadius: 0,
-                  fit: BoxFit.contain,
-                  cacheWidth: _cachePx(imageSize.width),
-                  cacheHeight: _cachePx(imageSize.height),
-                  showProgress: true,
-                ),
-              )
-            : ClipRRect(
-                key: ValueKey('messageMediaClip-${message.id}'),
-                borderRadius: mediaBorderRadius,
-                child: TDImage(
-                  photo: image,
-                  cornerRadius: 0,
-                  fit: BoxFit.contain,
-                  cacheWidth: _cachePx(imageSize.width),
-                  cacheHeight: _cachePx(imageSize.height),
-                  showProgress: true,
-                ),
-              ),
+        child: ClipRRect(
+          key: ValueKey('messageMediaClip-${message.id}'),
+          borderRadius: mediaBorderRadius,
+          child: TDImage(
+            photo: image,
+            cornerRadius: 0,
+            cacheWidth: _cachePx(frameSize.width),
+            cacheHeight: _cachePx(frameSize.height),
+            showProgress: true,
+          ),
+        ),
       ),
     );
     final mediaWithApplyAction = widget.bubble.onApplyMessageBubble == null
@@ -4750,45 +6109,6 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     );
   }
 
-  /// Centres [child] in a wider or taller frame over a blurred-looking fill of
-  /// [fillSource], the way official clients pad narrow or small media.
-  Widget _letterboxFrame({
-    required TdFileRef? fillSource,
-    required Size childSize,
-    required BorderRadius borderRadius,
-    required Widget child,
-  }) {
-    return ClipRRect(
-      borderRadius: borderRadius,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          // A few decoded pixels stretched over the frame read as the blur.
-          // A gaussian here needs an image-filter layer inside the bubble's
-          // clip, and on iOS that layer drew the photo and caption shifted
-          // out of the bubble, leaving a blank card.
-          if (fillSource != null)
-            TDImage(
-              photo: fillSource,
-              cornerRadius: 0,
-              cacheWidth: _letterboxFillPx,
-              cacheHeight: _letterboxFillPx,
-            )
-          else
-            const ColoredBox(color: Colors.black26),
-          ColoredBox(color: Colors.black.withValues(alpha: 0.10)),
-          Center(
-            child: SizedBox(
-              width: childSize.width,
-              height: childSize.height,
-              child: child,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _mediaWithCaption({
     required Widget media,
     required double mediaWidth,
@@ -4811,6 +6131,10 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               constraints: BoxConstraints.tightFor(width: mediaWidth),
               padding: EdgeInsets.zero,
               borderRadius: _messageBorderRadius(8),
+              // The clock never rides the artwork: a photo's time hangs in
+              // the outside band, 4dp under the picture, so it cannot land on
+              // the image itself. A caption bubble owns its own clock.
+              showClock: false,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -4837,13 +6161,19 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                     ),
                   if (hasReplyQuote)
                     Padding(
+                      // A full-width marker reads as a second bubble glued to
+                      // the album edge. Keep it substantial (the lane minus a
+                      // small inset) but leave the card's edge visible.
                       padding: EdgeInsets.fromLTRB(
                         6,
                         hasAttributionHeader ? 0 : 6,
                         6,
                         6,
                       ),
-                      child: _replyQuote(outgoing),
+                      child: SizedBox(
+                        width: math.max(0, mediaWidth - 12),
+                        child: _replyQuote(outgoing),
+                      ),
                     ),
                   media,
                 ],
@@ -4865,6 +6195,10 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               includeForwardHeader: !hasAttributionHeader,
               includeViaBotHeader: !hasViaBotHeader,
               includeReplyQuote: false,
+              // A captioned media bubble and its caption share one width.
+              // Otherwise the caption hugs its text and reads as a narrower
+              // second bubble under a full-width photo.
+              width: hasReplyQuote ? mediaWidth : null,
             ),
           ],
         ],
@@ -4887,6 +6221,15 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final captionEntities = replacesOriginal
         ? message.translationEntities
         : _activeTextEntities;
+    // The caption is the bubble's last content, so the clock flows after its
+    // last word: bottom-left beside a short caption instead of pinned to a
+    // corner an entire photo away. A translation block under it (or an RTL
+    // caption) keeps the corner clock on a strip instead.
+    final captionClockFlows =
+        _showsClockInside &&
+        displayCaption.trim().isNotEmpty &&
+        Directionality.of(context) == TextDirection.ltr &&
+        !_showsTranslationBlockFor(message);
     return Container(
       // The media owns the attached bubble's width. Letting the caption (or
       // its translation/attribution) size this column leaves an empty strip
@@ -4924,56 +6267,71 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                 6,
                 6,
               ),
-              child: _replyQuote(outgoing),
+              // The marker spans the picture, exactly like the caption-less
+              // media bubble: an intrinsic-width quote read as a second, small
+              // card hovering over the photo instead of the reply line.
+              child: SizedBox(
+                width: math.max(0, mediaWidth - 12),
+                child: _replyQuote(outgoing),
+              ),
             ),
           media,
           Padding(
             padding: const EdgeInsets.fromLTRB(6, 7, 6, 3),
-            child: _mobileSelectableText(
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (replacesOriginal)
-                    KeyedSubtree(
-                      key: const ValueKey('messageTranslatedOnlyText'),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: _richTextWidgets(
-                          displayCaption,
-                          baseColor,
-                          linkColor,
-                          outgoing,
-                          false,
-                          captionEntities,
+            // The flowing clock is part of the paragraph; only a caption whose
+            // clock cannot flow (a translation block below, RTL) gets the
+            // corner strip.
+            child: _withInsideClock(
+              _mobileSelectableText(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (replacesOriginal)
+                      KeyedSubtree(
+                        key: const ValueKey('messageTranslatedOnlyText'),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: _richTextWidgets(
+                            displayCaption,
+                            baseColor,
+                            linkColor,
+                            outgoing,
+                            false,
+                            captionEntities,
+                            captionClockFlows,
+                          ),
                         ),
-                      ),
-                    )
-                  else
-                    _desktopQuoteSource(
-                      message,
-                      displayCaption,
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: _richTextWidgets(
-                          displayCaption,
-                          baseColor,
-                          linkColor,
-                          outgoing,
-                          false,
-                          captionEntities,
+                      )
+                    else
+                      _desktopQuoteSource(
+                        message,
+                        displayCaption,
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: _richTextWidgets(
+                            displayCaption,
+                            baseColor,
+                            linkColor,
+                            outgoing,
+                            false,
+                            captionEntities,
+                            captionClockFlows,
+                          ),
                         ),
+                        entities: captionEntities,
                       ),
-                      entities: captionEntities,
-                    ),
-                  if (_showsTranslationBlockFor(message)) ...[
-                    const SizedBox(height: 7),
-                    _translationBlock(outgoing, width: double.infinity),
+                    if (_showsTranslationBlockFor(message)) ...[
+                      const SizedBox(height: 7),
+                      _translationBlock(outgoing, width: double.infinity),
+                    ],
                   ],
-                ],
+                ),
               ),
+              outgoing,
+              showClock: !captionClockFlows,
             ),
           ),
         ],
@@ -4985,6 +6343,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final size = _stickerSize();
     return _stickerTap(
       SizedBox(
+        key: ValueKey('messageStaticStickerPaint-${message.id}'),
         width: size.width,
         height: size.height,
         child: TDImage(
@@ -5018,7 +6377,8 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final inline = _autoplaysVideoInline && message.video != null;
     final media = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => widget.bubble.onPlayVideo?.call(message),
+      onTap: () => (widget.bubble.onOpenAnimation ?? widget.bubble.onPlayVideo)
+          ?.call(message),
       onLongPress: () => _handleLongPress(MessageActionSource.video),
       onSecondaryTapUp: (details) =>
           _handleSecondaryTapUp(details, MessageActionSource.video),
@@ -5129,13 +6489,14 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   /// Telegram GIFs arrive as silent MP4 animations. Start them inline and
   /// repeat indefinitely; tapping still opens the full media viewer.
   Widget _animationContent(bool outgoing) {
-    final size = _imageDisplaySize();
+    final size = _gifDisplaySize();
     final caption = _caption();
     final grouped = _groupsMediaCaption(caption);
     final mediaRadius = grouped && _showsMessageBubbleSurface ? 0.0 : 10.0;
     final media = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => widget.bubble.onPlayVideo?.call(message),
+      onTap: () => (widget.bubble.onOpenAnimation ?? widget.bubble.onPlayVideo)
+          ?.call(message),
       onLongPress: () => _handleLongPress(MessageActionSource.video),
       onSecondaryTapUp: (details) =>
           _handleSecondaryTapUp(details, MessageActionSource.video),
@@ -5148,6 +6509,10 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           child: LoopingVideoView(
             file: message.video!,
             fallback: message.image,
+            // The looping view defaults to `contain`; a GIF that does not
+            // match its 60% frame would then shrink inside bars instead of
+            // filling the bubble the way a photo does.
+            fit: BoxFit.cover,
             showDownloadProgress: true,
           ),
         ),
@@ -5175,7 +6540,11 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
 
   // MARK: - Voice
 
-  Widget _voiceBubble(MessageVoice voice, bool outgoing) {
+  Widget _voiceBubble(
+    MessageVoice voice,
+    bool outgoing, {
+    bool showClock = true,
+  }) {
     final c = _colors;
     final decorative = _usesDecorativeBubbleBackground;
     final fg = outgoing
@@ -5205,6 +6574,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           constraints: const BoxConstraints.tightFor(width: 210),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           borderRadius: _messageBorderRadius(6),
+          showClock: showClock,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -5600,7 +6970,6 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               height: 180,
               child: TDImage(
                 photo: doc.file,
-                fit: BoxFit.contain,
                 cornerRadius: 4,
                 showProgress: true,
               ),
@@ -5758,4 +7127,189 @@ class _GhostBandChip extends StatelessWidget {
       },
     );
   }
+}
+
+/// One glyph of the reply marker's background-emoji scatter: its offset from
+/// the marker's anchor in dp, its scale, and whether it is drawn only when the
+/// reply quotes an explicit selection (`ReplyMessageLine.IconCoords`).
+class _ReplyEmojiGlyph {
+  const _ReplyEmojiGlyph(
+    this.dx,
+    this.dy,
+    this.scale,
+    this.alpha, {
+    this.quoteOnly = false,
+  });
+
+  final double dx;
+  final double dy;
+  final double scale;
+  final double alpha;
+  final bool quoteOnly;
+}
+
+/// One reply-header glyph that stays invisible until its sticker asset is on
+/// disk. Custom emoji resolve in two stages — sticker metadata, then the file
+/// download — and the old direct [CustomEmojiView] painted a square placeholder
+/// between them over the reply's tinted panel.
+class _ReplyEmojiAssetGlyph extends StatefulWidget {
+  const _ReplyEmojiAssetGlyph({
+    required this.id,
+    required this.size,
+    required this.color,
+  });
+
+  final int id;
+  final double size;
+  final Color color;
+
+  @override
+  State<_ReplyEmojiAssetGlyph> createState() => _ReplyEmojiAssetGlyphState();
+}
+
+class _ReplyEmojiAssetGlyphState extends State<_ReplyEmojiAssetGlyph> {
+  StreamSubscription<int>? _sub;
+  bool _fileReady = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ReplyEmojiAssetGlyph oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.id != widget.id) {
+      _sub?.cancel();
+      _sub = null;
+      _fileReady = false;
+      _resolve();
+    }
+  }
+
+  void _resolve() {
+    final center = CustomEmojiCenter.shared;
+    final sticker = center.get(widget.id);
+    if (sticker == null) {
+      center.request(widget.id);
+      _sub ??= center.onResolved.listen((id) {
+        if (id == widget.id && mounted) _resolve();
+      });
+      return;
+    }
+    _sub?.cancel();
+    _sub = null;
+    final ref = sticker.thumb ?? sticker.file;
+    if (ref == null) return;
+    unawaited(_load(ref));
+  }
+
+  Future<void> _load(TdFileRef ref) async {
+    await TdFileCenter.shared.pathFor(ref);
+    if (!mounted) return;
+    setState(() => _fileReady = true);
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Keep the CustomEmojiView mounted (it owns the metadata request and the
+    // fade-in once the asset is decoded) but paint nothing until the file is
+    // on disk. A transparent color filter hides the square TDImage placeholder
+    // without removing the widget from layout or adding an Opacity layer the
+    // scatter's own dimming already owns.
+    final glyph = CustomEmojiView(
+      id: widget.id,
+      size: widget.size,
+      color: widget.color,
+      animate: false,
+    );
+    if (_fileReady) return glyph;
+    return ColorFiltered(
+      colorFilter: const ColorFilter.mode(Colors.transparent, BlendMode.dstIn),
+      child: glyph,
+    );
+  }
+}
+
+/// The reference client's reply-header emoji: the quoted author's peer-colour background
+/// emoji (`user.background_custom_emoji_id`), scattered as nine faint glyphs
+/// toward the marker's trailing edge exactly like
+/// `ReplyMessageLine.drawBackground`. The account's own emoji status is never
+/// drawn here — a reply shows the NAME COLOUR's emoji, not a status badge.
+class _ReplyEmojiWatermark extends StatelessWidget {
+  const _ReplyEmojiWatermark({
+    super.key,
+    required this.id,
+    required this.color,
+    required this.hasQuote,
+  });
+
+  final int id;
+  final Color color;
+  final bool hasQuote;
+
+  static const List<_ReplyEmojiGlyph> _glyphs = [
+    _ReplyEmojiGlyph(4, -6.33, 1.0, 1.0),
+    _ReplyEmojiGlyph(30, 3, 0.78, 0.9),
+    _ReplyEmojiGlyph(46, -17, 0.6, 0.6),
+    _ReplyEmojiGlyph(69.66, -0.666, 0.87, 0.7),
+    _ReplyEmojiGlyph(98, -12.6, 1.03, 0.3),
+    _ReplyEmojiGlyph(51, 24, 1.0, 0.5),
+    _ReplyEmojiGlyph(6.33, 20, 0.77, 0.7),
+    _ReplyEmojiGlyph(-19, 12, 0.8, 0.6, quoteOnly: true),
+    _ReplyEmojiGlyph(-22, 36, 0.7, 0.5, quoteOnly: true),
+  ];
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final rect = Offset.zero & constraints.biggest;
+      // The scatter hangs off the panel's trailing edge, vertically centred on
+      // the first line. An explicit quote pulls it 12dp further in, and the
+      // two entries marked quote-only join it. Glyphs that fall outside the
+      // panel are clipped, as in the reference's canvas.clipRect.
+      var x0 = math.max(rect.right - 15, rect.center.dx);
+      if (hasQuote) x0 -= 12;
+      final y0 = math.min(rect.center.dy, rect.top + 21);
+      return ClipRect(
+        child: Stack(
+          children: [
+            for (var i = 0; i < _glyphs.length; i++)
+              if (!_glyphs[i].quoteOnly || hasQuote)
+                Builder(
+                  builder: (_) {
+                    final glyph = _glyphs[i];
+                    // The reference client sets the drawable bounds to ±dp(10)*scale,
+                    // i.e. a 20dp glyph at scale 1, and dims every entry by
+                    // 0.30 * its own alpha multiplier.
+                    final size = 20 * glyph.scale;
+                    return Positioned(
+                      key: ValueKey('messageReplySenderEmojiStatusGlyph$i'),
+                      left: x0 - glyph.dx - size / 2,
+                      top: y0 + glyph.dy - size / 2,
+                      width: size,
+                      height: size,
+                      child: Opacity(
+                        opacity: 0.30 * glyph.alpha,
+                        child: _ReplyEmojiAssetGlyph(
+                          id: id,
+                          size: size,
+                          color: color,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+          ],
+        ),
+      );
+    },
+  );
 }

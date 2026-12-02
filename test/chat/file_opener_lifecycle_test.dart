@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/media/file_opener.dart';
 import 'package:mithka/l10n/app_localizations.dart';
@@ -136,4 +137,61 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
+
+  testWidgets('an xml file reaches the OS with its MIME and a chooser', (
+    tester,
+  ) async {
+    // text/xml has no guaranteed handler; the native side opens the system's
+    // "open with" sheet instead of letting the tap die. That is a visible
+    // result, so the generic "no app" toast must not follow it.
+    final calls = <MethodCall>[];
+    const channel = MethodChannel('mithka/open_file');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return 'chooser';
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
+
+    await tester.pumpWidget(
+      _app((context) {
+        unawaited(
+          openDownloadedFile(context, '/data/user/0/app/files/report.xml'),
+        );
+      }),
+    );
+    await tester.tap(find.byKey(const ValueKey('open')));
+    await tester.pumpAndSettle();
+
+    expect(calls, hasLength(1));
+    expect(calls.single.method, 'open');
+    expect((calls.single.arguments as Map)['type'], 'text/xml');
+    expect(opened, isEmpty, reason: 'the native handoff already ran');
+  });
+
+  testWidgets('a missing file reports and never reaches the plugin', (
+    tester,
+  ) async {
+    const channel = MethodChannel('mithka/open_file');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async => 'missing');
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
+
+    await tester.pumpWidget(
+      _app((context) {
+        unawaited(openDownloadedFile(context, '/nope/file.xml'));
+      }),
+    );
+    await tester.tap(find.byKey(const ValueKey('open')));
+    await tester.pumpAndSettle();
+    expect(opened, isEmpty);
+    // Drain the toast's own timer so the test ends clean.
+    await tester.pump(const Duration(seconds: 6));
+  });
 }

@@ -74,14 +74,14 @@ Widget _app({
 }
 
 void main() {
-  test('defaults to showing the button and persists the choice', () async {
+  test('defaults to hiding the button and persists the choice', () async {
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
     final settings = _settings(preferences);
     addTearDown(settings.dispose);
     await settings.initialize();
 
-    expect(settings.showComposerAiButton, isTrue);
+    expect(settings.showComposerAiButton, isFalse);
     expect(
       preferences.getBool(
         AiSettingsController.showComposerAiButtonPreferenceKey,
@@ -91,22 +91,22 @@ void main() {
 
     var notifications = 0;
     settings.addListener(() => notifications++);
-    await settings.setShowComposerAiButton(false);
-    expect(settings.showComposerAiButton, isFalse);
+    await settings.setShowComposerAiButton(true);
+    expect(settings.showComposerAiButton, isTrue);
     expect(notifications, 1);
     expect(
       preferences.getBool(
         AiSettingsController.showComposerAiButtonPreferenceKey,
       ),
-      isFalse,
+      isTrue,
     );
 
     // A fresh controller restores the choice before it even initializes.
     final restored = _settings(preferences);
     addTearDown(restored.dispose);
-    expect(restored.showComposerAiButton, isFalse);
+    expect(restored.showComposerAiButton, isTrue);
     await restored.initialize();
-    expect(restored.showComposerAiButton, isFalse);
+    expect(restored.showComposerAiButton, isTrue);
   });
 
   test('refreshes an existing controller after preferences reload', () async {
@@ -123,15 +123,15 @@ void main() {
     final store = SharedPreferencesStorePlatform.instance;
     const key =
         'flutter.${AiSettingsController.showComposerAiButtonPreferenceKey}';
-    await store.setValue('Bool', key, false);
-    expect(settings.showComposerAiButton, isTrue);
+    await store.setValue('Bool', key, true);
+    expect(settings.showComposerAiButton, isFalse);
     settings.refreshComposerButtonPreference();
-    expect(settings.showComposerAiButton, isTrue);
+    expect(settings.showComposerAiButton, isFalse);
     expect(notifications, 0);
 
     await preferences.reload();
     settings.refreshComposerButtonPreference();
-    expect(settings.showComposerAiButton, isFalse);
+    expect(settings.showComposerAiButton, isTrue);
     expect(notifications, 1);
     settings.refreshComposerButtonPreference();
     expect(notifications, 1);
@@ -140,7 +140,7 @@ void main() {
     await store.remove(key);
     await preferences.reload();
     settings.refreshComposerButtonPreference();
-    expect(settings.showComposerAiButton, isTrue);
+    expect(settings.showComposerAiButton, isFalse);
     expect(notifications, 2);
     expect(settings.initialized, isTrue);
     expect(settings.pccCapabilities, same(capabilities));
@@ -162,6 +162,7 @@ void main() {
     final settings = _settings(preferences);
     addTearDown(settings.dispose);
     await settings.initialize();
+    await settings.setShowComposerAiButton(true);
 
     final vm = _ComposerTestChatViewModel(
       sessionMessages: [
@@ -267,29 +268,29 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(tester.widget<SettingsSwitchRow>(row).value, isTrue);
-
-    await tester.tap(row);
-    await tester.pump();
-
-    expect(settings.showComposerAiButton, isFalse);
     expect(tester.widget<SettingsSwitchRow>(row).value, isFalse);
-    expect(
-      preferences.getBool(
-        AiSettingsController.showComposerAiButtonPreferenceKey,
-      ),
-      isFalse,
-    );
 
     await tester.tap(row);
     await tester.pump();
 
     expect(settings.showComposerAiButton, isTrue);
+    expect(tester.widget<SettingsSwitchRow>(row).value, isTrue);
     expect(
       preferences.getBool(
         AiSettingsController.showComposerAiButtonPreferenceKey,
       ),
       isTrue,
+    );
+
+    await tester.tap(row);
+    await tester.pump();
+
+    expect(settings.showComposerAiButton, isFalse);
+    expect(
+      preferences.getBool(
+        AiSettingsController.showComposerAiButtonPreferenceKey,
+      ),
+      isFalse,
     );
   });
 }

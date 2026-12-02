@@ -263,12 +263,23 @@ ChatInitialViewportTarget resolveChatInitialViewportTarget({
   required int? explicitMessageId,
   required int? pendingMessageId,
   required bool openAtBottom,
+
+  /// The explicit target IS the newest message (the music player opens the
+  /// track's message, which is usually the latest one). Aligning it under the
+  /// header left empty space below it: the down-arrow stayed visible and a
+  /// downward drag travelled through that blank half-screen.
+  bool explicitTargetIsNewest = false,
   required bool anchoredHistory,
   required int unreadCount,
   required int? firstUnreadMessageId,
   required bool unreadBoundaryLoaded,
   required int lastReadInboxId,
 }) {
+  if (explicitTargetIsNewest && explicitMessageId != null) {
+    return const ChatInitialViewportTarget(
+      ChatInitialViewportTargetKind.loadedBottom,
+    );
+  }
   final messageTarget = explicitMessageId ?? pendingMessageId;
   if (messageTarget != null) {
     return ChatInitialViewportTarget(

@@ -11,11 +11,26 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_models.dart';
 
-/// Opt-in preview mirrors plus the URL scanning needed to pick one.
+/// The composer's per-message preview choice, the reference client's link
+/// panel: on/off for the link being typed, and whether the card sits above or
+/// below the text (`linkPreviewOptions.show_above_text`).
+@immutable
+class ComposerLinkPreviewChoice {
+  const ComposerLinkPreviewChoice({
+    required this.enabled,
+    required this.showAboveText,
+  });
+
+  final bool enabled;
+  final bool showAboveText;
+}
+
+/// Preview mirrors plus the URL scanning needed to pick one. On by default,
+/// like the reference client's `FixLinkPreview`; the switch in Chat behaviour turns it
+/// off.
 class LinkPreviewFixer extends ChangeNotifier {
   LinkPreviewFixer._();
 
@@ -26,9 +41,19 @@ class LinkPreviewFixer extends ChangeNotifier {
   static const preferenceKey = 'fixLinkPreviews';
 
   /// Hosts Telegram cannot preview, mapped to the mirror serving the same page
-  /// with metadata. Every subdomain is listed explicitly because a mirror only
-  /// answers on the hosts it publishes; a rewritten `mobile.` prefix would not
-  /// resolve.
+  /// with metadata. The set and its mirrors follow the reference client's page-preview
+  /// rules — the `#pagepreview` payload its built-in fallback mirrors:
+  ///
+  ///   x.com → fixupx.com, twitter.com → fxtwitter.com,
+  ///   coolapk.com → coolapk1s.com, www.instagram.com → kkinstagram.com,
+  ///   vm.tiktok.com → vm.kktiktok.com, vt.tiktok.com → vt.kktiktok.com,
+  ///   www.tiktok.com → www.kktiktok.com, www.reddit.com → www.rxddit.com,
+  ///   bsky.app → fxbsky.app, www.pixiv.net → www.phixiv.net.
+  ///
+  /// Bare and `www.`/`mobile.` variants are listed as well: a shared link
+  /// rarely carries the exact host a rule was written for, and every variant
+  /// still needs its own entry because a mirror only answers on the hosts it
+  /// publishes — a rewritten `mobile.` prefix would not resolve.
   static const Map<String, String> previewHosts = {
     'x.com': 'fixupx.com',
     'www.x.com': 'fixupx.com',
@@ -36,14 +61,17 @@ class LinkPreviewFixer extends ChangeNotifier {
     'twitter.com': 'fxtwitter.com',
     'www.twitter.com': 'fxtwitter.com',
     'mobile.twitter.com': 'fxtwitter.com',
-    'tiktok.com': 'vxtiktok.com',
-    'www.tiktok.com': 'vxtiktok.com',
+    'coolapk.com': 'coolapk1s.com',
+    'www.coolapk.com': 'coolapk1s.com',
+    'instagram.com': 'kkinstagram.com',
+    'www.instagram.com': 'kkinstagram.com',
     // A short link keeps its own prefix: the mirror follows the redirect.
-    'vm.tiktok.com': 'vm.vxtiktok.com',
-    'instagram.com': 'ddinstagram.com',
-    'www.instagram.com': 'ddinstagram.com',
-    'reddit.com': 'www.vxreddit.com',
-    'www.reddit.com': 'www.vxreddit.com',
+    'vm.tiktok.com': 'vm.kktiktok.com',
+    'vt.tiktok.com': 'vt.kktiktok.com',
+    'tiktok.com': 'www.kktiktok.com',
+    'www.tiktok.com': 'www.kktiktok.com',
+    'reddit.com': 'www.rxddit.com',
+    'www.reddit.com': 'www.rxddit.com',
     'bsky.app': 'fxbsky.app',
     'www.bsky.app': 'fxbsky.app',
     'pixiv.net': 'www.phixiv.net',
@@ -54,8 +82,20 @@ class LinkPreviewFixer extends ChangeNotifier {
     'hoyolab.com': 'www.hoyolab.pp.ua',
     'www.hoyolab.com': 'www.hoyolab.pp.ua',
     'm.hoyolab.com': 'www.hoyolab.pp.ua',
-    'coolapk.com': 'coolapk1s.com',
-    'www.coolapk.com': 'coolapk1s.com',
+  };
+
+  /// Hosts whose preview is requested no matter what the switch says: Telegram
+  /// renders Telegraph pages itself and the Tweet mirrors carry an Instant View
+  /// template, so a missing card there is never the site's fault.
+  static const Set<String> _telegraphHosts = {'telegra.ph', 'www.telegra.ph'};
+
+  static const Set<String> _twitterHosts = {
+    'x.com',
+    'www.x.com',
+    'mobile.x.com',
+    'twitter.com',
+    'www.twitter.com',
+    'mobile.twitter.com',
   };
 
   SharedPreferences? _preferences;
@@ -65,7 +105,9 @@ class LinkPreviewFixer extends ChangeNotifier {
 
   void initialize(SharedPreferences preferences) {
     _preferences = preferences;
-    final value = preferences.getBool(preferenceKey) ?? false;
+    // The reference client ships the fix enabled (NaConfig default true), so a fresh
+    // install and an install that never touched the switch both get it.
+    final value = preferences.getBool(preferenceKey) ?? true;
     if (value == _enabled) return;
     _enabled = value;
     notifyListeners();
@@ -85,7 +127,19 @@ class LinkPreviewFixer extends ChangeNotifier {
     String text, {
     List<MessageTextEntity> entities = const [],
   }) {
-    final url = previewUrl(text, entities: entities);
+    final first = firstPreviewableUrl(text, entities: entities);
+    if (first == null) return null;
+    final forced = forcedPreviewUrl(first);
+    if (forced != null) {
+      return {
+        '@type': 'linkPreviewOptions',
+        'is_disabled': false,
+        'url': forced,
+        'show_above_text': true,
+      };
+    }
+    if (!_enabled) return null;
+    final url = fixedUrl(first);
     if (url == null) return null;
     return {'@type': 'linkPreviewOptions', 'is_disabled': false, 'url': url};
   }
@@ -97,28 +151,92 @@ class LinkPreviewFixer extends ChangeNotifier {
   /// [request] with its preview pointed at a mirror, for the send paths that
   /// build an `inputMessageText` themselves.
   ///
+  /// [choice] is the composer panel's explicit answer and always wins, even
+  /// over a forced host: an off switch there means this message carries no
+  /// card, exactly like the reference client's "Do not link preview" row.
+  ///
   /// A request that already carries `link_preview_options` keeps them: an
   /// explicit choice by the caller beats a local preference. Anything that is
   /// not a plain text send — a caption, a media, a sticker — is returned as it
   /// came in, because TDLib only builds a preview card for text. Every composer
   /// funnel calls this, so a surface that builds its own request gets the same
   /// treatment as the main one.
-  Map<String, dynamic> applyTo(Map<String, dynamic> request) {
+  Map<String, dynamic> applyTo(
+    Map<String, dynamic> request, {
+    ComposerLinkPreviewChoice? choice,
+  }) {
     final content = request['input_message_content'];
     if (content is! Map<String, dynamic> ||
-        content['@type'] != 'inputMessageText' ||
-        content.containsKey('link_preview_options')) {
+        content['@type'] != 'inputMessageText') {
       return request;
     }
     final text = content['text'];
     if (text is! Map<String, dynamic>) return request;
+    if (choice != null) {
+      final first = firstPreviewableUrl(
+        text.str('text') ?? '',
+        entities: TDParse.textEntities(text),
+      );
+      if (first == null) return request;
+      return {
+        ...request,
+        'input_message_content': {
+          ...content,
+          'link_preview_options': _optionsForChoice(first, choice),
+        },
+      };
+    }
     final options = optionsForFormattedText(text);
     if (options == null) return request;
+    final forced = options['show_above_text'] == true;
+    // An explicit choice wins for ordinary mirrors, but a Telegraph or Tweet
+    // link is always previewed: that is the point of the forced hosts.
+    if (content.containsKey('link_preview_options') && !forced) return request;
     return {
       ...request,
       'input_message_content': {...content, 'link_preview_options': options},
     };
   }
+
+  /// The composer panel's answer as `linkPreviewOptions`: disabled, or enabled
+  /// with the mirror URL (when the host has a rule) and the chosen side.
+  Map<String, dynamic> _optionsForChoice(
+    String url,
+    ComposerLinkPreviewChoice choice,
+  ) {
+    if (!choice.enabled) {
+      return {
+        '@type': 'linkPreviewOptions',
+        'is_disabled': true,
+        'show_above_text': choice.showAboveText,
+      };
+    }
+    final preview = forcedPreviewUrl(url) ?? fixedUrl(url);
+    return {
+      '@type': 'linkPreviewOptions',
+      'is_disabled': false,
+      'show_above_text': choice.showAboveText,
+      'url': ?preview,
+    };
+  }
+
+  /// The first URL in [text] that can carry a preview card, or null.
+  ///
+  /// The composer panel asks this on every keystroke; it is the same scan the
+  /// send path uses, so the panel never offers a toggle for a link Telegram
+  /// would not preview anyway.
+  String? previewableUrl(
+    String text, {
+    List<MessageTextEntity> entities = const [],
+  }) => firstPreviewableUrl(text, entities: entities);
+
+  /// The same scan for a TDLib `formattedText` payload, which is what the
+  /// composer's controller hands out.
+  String? previewableUrlForFormatted(Map<String, dynamic>? text) =>
+      firstPreviewableUrl(
+        text?.str('text') ?? '',
+        entities: TDParse.textEntities(text),
+      );
 
   /// The mirror to fetch [text]'s preview from, or null when the preference is
   /// off, the text has no link, or its first link has no rule.
@@ -126,10 +244,51 @@ class LinkPreviewFixer extends ChangeNotifier {
     String text, {
     List<MessageTextEntity> entities = const [],
   }) {
-    if (!_enabled) return null;
     final first = firstPreviewableUrl(text, entities: entities);
     if (first == null) return null;
-    return fixedUrl(first);
+    final forced = forcedPreviewUrl(first);
+    if (forced != null) return forced;
+    return _enabled ? fixedUrl(first) : null;
+  }
+
+  /// The URL a Telegraph or Tweet link must be previewed from, or null for
+  /// everything else. Telegraph pages are returned unchanged (a `t.me/iv` link
+  /// needs its query); Tweets go to their mirror, which is the host Telegram
+  /// has an Instant View template for.
+  static String? forcedPreviewUrl(String url) {
+    final absolute = _absoluteUrl(url);
+    if (absolute == null) return null;
+    if (isTwitterUrl(absolute)) return fixedUrl(absolute);
+    if (isTelegraphUrl(absolute)) return absolute;
+    return null;
+  }
+
+  /// A Telegraph article, either on `telegra.ph` or behind a `t.me/iv` link.
+  static bool isTelegraphUrl(String url) {
+    final parsed = _absoluteUri(url);
+    if (parsed == null) return false;
+    final host = parsed.host.toLowerCase();
+    if (_telegraphHosts.contains(host)) return true;
+    return host == 't.me' && parsed.path.toLowerCase().startsWith('/iv');
+  }
+
+  /// An x.com or twitter.com link.
+  static bool isTwitterUrl(String url) {
+    final parsed = _absoluteUri(url);
+    return parsed != null && _twitterHosts.contains(parsed.host.toLowerCase());
+  }
+
+  static String? _absoluteUrl(String url) {
+    final trimmed = trimmedUrl(url);
+    if (trimmed.isEmpty) return null;
+    if (trimmed.contains('://')) return trimmed;
+    if (_hasForeignScheme(trimmed)) return null;
+    return 'https://$trimmed';
+  }
+
+  static Uri? _absoluteUri(String url) {
+    final absolute = _absoluteUrl(url);
+    return absolute == null ? null : Uri.tryParse(absolute);
   }
 
   /// The link TDLib would preview in [text] — its first URL — or null when there

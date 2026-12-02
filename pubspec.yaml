@@ -122,8 +122,9 @@ dependencies:
       path: packages/cineplay_pip
   flutter_local_notifications: ^22.2.0
   google_fonts: ^8.2.1
-  firebase_core: ^4.14.0
-  firebase_analytics: ^12.5.0
+  firebase_core: ^4.15.1
+  firebase_analytics: ^12.6.1
+  firebase_messaging: ^16.7.1
   # 10.x requires win32 6, while compatible file_picker 10.x requires win32 5.
   package_info_plus: ^9.0.1
   sentry_flutter: ^9.28.0
@@ -230,6 +231,9 @@ flutter:
     - assets/flags/
     - assets/penguin.png
     - assets/app_icon.png
+    # Telegram's Readability-based page extractor, run in the in-app WebView
+    # when a link has no server-side Instant View (instant_view_web.dart).
+    - assets/instant_view/
     # Full launcher PNGs are only read by the macOS Dock plugin.
     # iOS uses its native icon catalogue; every Flutter picker uses WebP.
     - path: assets/app_icons/white.png

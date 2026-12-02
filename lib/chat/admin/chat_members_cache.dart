@@ -9,7 +9,6 @@
 //
 
 import 'dart:collection';
-
 import 'chat_info_view.dart' show ChatMember;
 
 class ChatMembersSnapshot {

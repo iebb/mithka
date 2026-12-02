@@ -10,11 +10,9 @@
 
 import 'dart:async';
 import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart' show FrameRate;
 import 'package:provider/provider.dart';
-
 import '../../components/photo_avatar.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';

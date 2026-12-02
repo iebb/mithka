@@ -119,7 +119,7 @@ void main() {
     expect(
       (tester.getRect(forwards).right - surface.right).abs(),
       lessThanOrEqualTo(1),
-      reason: 'the band is flush with the bubble right edge',
+      reason: 'the counters close on the bubble right edge',
     );
     expect(
       tester.getRect(forwards).left,
@@ -158,7 +158,7 @@ void main() {
     expect(
       (tester.getRect(forwards).right - comments.right).abs(),
       lessThanOrEqualTo(1),
-      reason: 'the band stays flush with the bubble right edge',
+      reason: 'the counters close on the message right edge',
     );
   });
 
@@ -180,7 +180,7 @@ void main() {
     expect(find.byType(MessageChannelStatChip), findsNothing);
   });
 
-  testWidgets('the counters join the edited chip in one band', (tester) async {
+  testWidgets('the counters and the edited pen share one band', (tester) async {
     final theme = await _theme();
     await tester.pumpWidget(
       _harness(theme, _post(views: 10, forwards: 2, edited: true), stats: true),
@@ -193,12 +193,22 @@ void main() {
     final edited = tester.getRect(
       find.byKey(const ValueKey('messageDeliveryEdited')),
     );
-    expect(edited.left, greaterThan(forwards.right));
     expect(views.left, lessThan(forwards.left));
     expect(
-      (views.center.dy - edited.center.dy).abs(),
+      (views.center.dy - forwards.center.dy).abs(),
       lessThan(2),
-      reason: 'every mark shares one row',
+      reason: 'the two counters share one row',
+    );
+    // The edited pen is a chip of the same band, outside the bubble.
+    expect(
+      (edited.center.dy - views.center.dy).abs(),
+      lessThan(2),
+      reason: 'the pen and the counters share one row',
+    );
+    expect(
+      edited.left,
+      greaterThan(forwards.right),
+      reason: 'the pen trails the counters in the same cluster',
     );
   });
 }

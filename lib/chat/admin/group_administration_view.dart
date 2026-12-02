@@ -1,9 +1,7 @@
 import 'dart:async';
 import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
 import '../../components/app_confirm_dialog.dart';
 import '../../components/app_icons.dart';
 import '../../components/toast.dart';

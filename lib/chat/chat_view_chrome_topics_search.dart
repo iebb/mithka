@@ -74,9 +74,11 @@ extension _ChatViewChrome on _ChatViewState {
       replaceWithAppChatRoute<void, void>(
         context,
         AppChatPageRoute<void>(
-          // An in-place topic swap: the new transcript replaces this one in a
-          // single frame so the header and tab strip never flash or slide.
-          transitionDuration: Duration.zero,
+          // An in-place topic swap: the new transcript dissolves over this one
+          // while both pages paint the same header and tab strip, so the
+          // chrome stays pinned and only the conversation changes.
+          contentSwap: true,
+          transitionDuration: AppMotion.swap,
           reverseTransitionDuration: Duration.zero,
           builder: (_) => ChatView(
             chatId: widget.chatId,
@@ -443,9 +445,25 @@ extension _ChatViewChrome on _ChatViewState {
     _claimTranscriptViewport();
     final didReachTarget = await _scrollToMessageAndReport(messageId);
     if (!didReachTarget || !mounted) return;
-    if (isDesktopTargetPlatform(Theme.of(context).platform)) {
+    // The reference client confirms the destination on every platform. Keeping this
+    // desktop-only left a phone reply jump with no visible landing mark.
+    _flashLinkedMessageHighlight(messageId);
+  }
+
+  /// Waits (a bounded handful of frames) for the message a link named to be
+  /// mounted, then paints the same landing glow a reply jump paints.
+  void _scheduleInitialTargetHighlight(int messageId, [int frame = 0]) {
+    if (!mounted || _linkedMessageHighlightId == messageId) return;
+    if (_mountedTranscriptEntries.containsKey(messageId)) {
       _flashLinkedMessageHighlight(messageId);
+      return;
     }
+    // The reveal may need a page load; 90 frames is well past the anchor
+    // settling, and a target that never arrives simply gets no glow.
+    if (frame >= 90) return;
+    scheduleChatPostFrame(
+      () => _scheduleInitialTargetHighlight(messageId, frame + 1),
+    );
   }
 
   void _flashLinkedMessageHighlight(int messageId) {
@@ -454,15 +472,29 @@ extension _ChatViewChrome on _ChatViewState {
     _updateState(() {
       _linkedMessageHighlightId = messageId;
       _linkedMessageHighlightActive = true;
+      _linkedMessageHighlightEpoch++;
     });
     _linkedMessageHighlightFadeTimer = Timer(
-      const Duration(milliseconds: 650),
+      _ChatViewState._linkedMessageHighlightHold,
       () {
         if (!mounted || _linkedMessageHighlightId != messageId) return;
         _updateState(() => _linkedMessageHighlightActive = false);
-        _linkedMessageHighlightClearTimer = Timer(AppMotion.deliberate, () {
-          if (!mounted || _linkedMessageHighlightId != messageId) return;
-          _updateState(() => _linkedMessageHighlightId = null);
+        // The row starts fading on the frame this state change is built, not
+        // on the timer tick itself. Hold the id until that fade has actually
+        // run, then drop the wrapper so the next jump paints it fresh.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted ||
+              _linkedMessageHighlightActive ||
+              _linkedMessageHighlightId != messageId) {
+            return;
+          }
+          _linkedMessageHighlightClearTimer = Timer(
+            _ChatViewState._linkedMessageHighlightFade,
+            () {
+              if (!mounted || _linkedMessageHighlightId != messageId) return;
+              _updateState(() => _linkedMessageHighlightId = null);
+            },
+          );
         });
       },
     );
@@ -803,37 +835,96 @@ extension _ChatViewChrome on _ChatViewState {
   }
 
   /// The topic tab strip: a folder-tab-styled selector pinned under the
-
   /// header, shown for forum groups and bot topic chats on narrow layouts —
-
   /// the whole chat included, where the "All" tab is the selected one. Wide
-
-  /// shells render their rail instead.
-
-  Widget _topicTabStrip(Widget child) {
+  /// shells render their rail instead. A bot topic chat's placement can dock
+  /// it at the side as the reference client's vertical tabs do; every other topic chat
+  /// keeps the top bar and hides the control.
+  Widget? _topicTabsOrNull(ThemeController theme) {
     if (!_topicsKnown || usesSplitSelectionLayout(MediaQuery.sizeOf(context))) {
-      return child;
+      return null;
     }
-    final theme = context.watch<ThemeController>();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TopicTabStrip(
-          chatId: widget.chatId,
-          topics: [
-            for (final topic in _vm.forumTopics) _topicNavigationItem(topic),
-          ],
-          selectedTopicId: widget.forumTopicId,
-          onSelected: _openTopicTranscript,
-          showUnreadBadges: theme.showFolderUnreadBadges,
-          badgeOverflowLabel: theme.unreadBadgeOverflowMode.format,
-          isLoading: _vm.forumTopicsLoading && _vm.forumTopics.isEmpty,
-          onLongPress: _showTopicTabMenu,
-        ),
-        if (_showsChatTranslationPanel) _chatTranslationPanel(),
-        Expanded(child: child),
-      ],
+    final topics = [
+      for (final topic in _vm.forumTopics) _topicNavigationItem(topic),
+    ];
+    final toggle = _vm.isBotTopicChat
+        ? () => unawaited(_toggleTopicTabsPlacement())
+        : null;
+    final placement = _effectiveTopicTabsPlacement;
+    if (placement == TopicTabsPlacement.side) {
+      return TopicTabsSideBar(
+        chatId: widget.chatId,
+        topics: topics,
+        selectedTopicId: widget.forumTopicId,
+        onSelected: _openTopicTranscript,
+        showUnreadBadges: theme.showFolderUnreadBadges,
+        badgeOverflowLabel: theme.unreadBadgeOverflowMode.format,
+        isLoading: _vm.forumTopicsLoading && _vm.forumTopics.isEmpty,
+        onLongPress: _showTopicTabMenu,
+        onTogglePlacement: toggle,
+        reordering: _reorderingTopicTabs,
+        onReorder: _reorderTopicTabs,
+        onReorderDone: () => _updateState(() => _reorderingTopicTabs = false),
+      );
+    }
+    return TopicTabStrip(
+      chatId: widget.chatId,
+      topics: topics,
+      selectedTopicId: widget.forumTopicId,
+      onSelected: _openTopicTranscript,
+      showUnreadBadges: theme.showFolderUnreadBadges,
+      badgeOverflowLabel: theme.unreadBadgeOverflowMode.format,
+      isLoading: _vm.forumTopicsLoading && _vm.forumTopics.isEmpty,
+      onLongPress: _showTopicTabMenu,
+      placement: placement,
+      onTogglePlacement: toggle,
+      reordering: _reorderingTopicTabs,
+      onReorder: _reorderTopicTabs,
+      onReorderDone: () => _updateState(() => _reorderingTopicTabs = false),
     );
+  }
+
+  /// Restores this chat's saved tabs placement without rebuilding into the
+  /// default first: the store keeps an in-memory copy, so the toggle survives
+  /// transcript swaps even before the disk answer lands.
+  Future<void> _loadTopicTabsPlacement() async {
+    final chatId = widget.chatId;
+    final placement = await TopicTabsPlacementStore.shared.load(
+      _sessionKey.accountSlot,
+      chatId,
+    );
+    if (!mounted || widget.chatId != chatId) return;
+    if (placement == _topicTabsPlacement) return;
+    _updateState(() => _topicTabsPlacement = placement);
+  }
+
+  Future<void> _toggleTopicTabsPlacement() async {
+    // Only a bot topic chat offers the control (the reference client's bot forum); a
+    // stored placement from an older build must not move anyone else's tabs.
+    if (!_vm.isBotTopicChat) return;
+    final next = nextTopicTabsPlacement(_topicTabsPlacement);
+    _updateState(() => _topicTabsPlacement = next);
+    await TopicTabsPlacementStore.shared.save(
+      _sessionKey.accountSlot,
+      widget.chatId,
+      next,
+    );
+  }
+
+  /// Commits a dragged pinned-tab order: the view model reorders the strip,
+  /// rail and topic list first, then sends `setPinnedForumTopics`.
+  void _reorderTopicTabs(List<int> pinnedIds) {
+    unawaited(() async {
+      final error = await _vm.reorderPinnedForumTopics(pinnedIds);
+      if (!mounted || error == null) return;
+      showToast(
+        context,
+        AppStrings.t(
+          AppStringKeys.groupAdministrationCouldnTReorderPinnedTopicsValue1,
+          {'value1': error},
+        ),
+      );
+    }());
   }
 
   /// The read-all menu behind a long press on the mention pill: one anchored
@@ -968,6 +1059,27 @@ extension _ChatViewChrome on _ChatViewState {
           label: AppStrings.t(AppStringKeys.groupAdministrationEditTopic),
           icon: HeroAppIcons.pen,
           onSelected: () => unawaited(_editTopic(topic)),
+        ),
+      // The reference client's FilterReorder lives on a pinned tab's menu: only pins
+      // have a server-side order to rewrite.
+      if (_vm.canReorderPinnedTopics && topic.isPinned)
+        AppMenuAction(
+          key: 'reorder-tabs',
+          label: AppStrings.t(AppStringKeys.topicTabsReorder),
+          icon: HeroAppIcons.arrowsRightLeft,
+          onSelected: () => _updateState(() => _reorderingTopicTabs = true),
+        ),
+      // The strip's leading arrow is the quick control; repeating the move in
+      // the tab menu makes the interaction reachable from any topic tab. Only
+      // a bot topic chat offers it (the reference client's bot forum).
+      if (_vm.isBotTopicChat)
+        AppMenuAction(
+          key: 'tabs-position',
+          label: AppStrings.t(
+            topicTabsMoveLabelKey(_effectiveTopicTabsPlacement),
+          ),
+          icon: topicTabsMoveIcon(_effectiveTopicTabsPlacement),
+          onSelected: () => unawaited(_toggleTopicTabsPlacement()),
         ),
       if (_vm.canCloseTopic(topic))
         AppMenuAction(

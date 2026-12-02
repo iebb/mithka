@@ -2,21 +2,19 @@
 //  topic_badge_timestamp_clearance_test.dart
 //
 //  In a topics-enabled bot chat's "All topics" transcript the topic section
-//  badge sits directly under the previous message. A message can hang its
-//  detail timestamp below its own bubble (`alwaysShowMessageTime`, a tap or a
-//  hover), so the badge must keep clear of that floating row.
-//
-//  The transcript's row contract is: every row reserves top padding for the
-//  previous row's out-of-box paint (message rows 7, the time separator and the
-//  system banner 6). The topic section header reserved none, so with a topic
-//  name wide enough to reach the timestamp's column the badge's plate covered
-//  the timestamp text.
+//  badge sits directly under the previous message. Messages used to hang their
+//  detail timestamp BELOW the bubble (a floating row the badge could paint
+//  over); the time now lives inside the bubble, so a following row can never
+//  reach it. This suite pins both halves: the stamp is inside its bubble, and
+//  no badge plate overlaps a stamp.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/auth/account_store.dart';
 import 'package:mithka/auth/auth_manager.dart';
+import 'package:mithka/channels/topic_navigation.dart';
+import 'package:mithka/channels/topic_tabs_placement.dart';
 import 'package:mithka/chat/chat_view.dart';
 import 'package:mithka/l10n/app_locale_controller.dart';
 import 'package:mithka/l10n/app_localizations.dart';
@@ -160,25 +158,135 @@ void main() {
       }
     }
 
-    // Pin the actual regression: the message that closes one topic hangs its
-    // timestamp 5px into the next row, and the badge that opens the following
-    // topic is that next row. It must sit directly under that stamp — far
-    // enough away to clear it, close enough that the assertion above is not
-    // passing because the badge drifted off somewhere else.
-    final lastPill = pills.last;
-    final adjacent = stamps
-        .where(
-          (stamp) =>
-              stamp.bottom <= lastPill.top + 1 &&
-              lastPill.top - stamp.bottom <= 8,
-        )
-        .toList();
+    // Every stamp hangs under its message row now, so the clearance above is
+    // structural rather than a padding coincidence. Pin that too: a stamp that
+    // drifted back over the bubble would make the no-overlap check pass for the
+    // wrong reason on this fixture.
+    final bubbles = <Rect>[
+      for (final element
+          in find
+              .byWidgetPredicate(
+                (widget) =>
+                    widget.key is ValueKey<String> &&
+                    (widget.key as ValueKey<String>).value.startsWith(
+                      'messageTextBubble-',
+                    ),
+              )
+              .evaluate())
+        tester.getRect(find.byElementPredicate((e) => e == element)),
+    ];
+    expect(bubbles, isNotEmpty);
+    for (final stamp in stamps) {
+      // The always-on clock lives in its bubble's bottom-right corner. That is
+      // what makes the clearance structural: the section badge sits outside
+      // the bubble, so a following row can never reach the stamp.
+      expect(
+        bubbles.any(
+          (bubble) =>
+              bubble.contains(stamp.topLeft) &&
+              bubble.contains(stamp.bottomRight),
+        ),
+        isTrue,
+        reason: 'stamp $stamp must sit inside its own bubble of $bubbles',
+      );
+    }
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pump();
+  });
+
+  // exteraless keeps a per-chat tabs position: a bot forum can walk its topic
+  // strip from under the header to the side dock and then above the composer,
+  // and the choice sticks.
+  testWidgets('topic tabs walk top, side, composer and remember', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    TopicTabsPlacementStore.shared.resetForTesting();
+
+    SharedPreferences.setMockInitialValues({
+      'showChannelsTab': false,
+      'showMomentsTab': false,
+      'communitiesEnabled': false,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final theme = ThemeController(prefs);
+    final accounts = AccountStore(prefs);
+    final auth = AuthManager();
+    final translation = TranslationController(prefs);
+    addTearDown(theme.dispose);
+    addTearDown(accounts.dispose);
+    addTearDown(auth.dispose);
+    addTearDown(translation.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ThemeController>.value(value: theme),
+          ChangeNotifierProvider<AppLocaleController>.value(
+            value: AppLocaleController(prefs),
+          ),
+          ChangeNotifierProvider<AccountStore>.value(value: accounts),
+          ChangeNotifierProvider<AuthManager>.value(value: auth),
+          ChangeNotifierProvider<TranslationController>.value(
+            value: translation,
+          ),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(
+            brightness: Brightness.light,
+            extensions: [AppColors.light],
+            platform: TargetPlatform.iOS,
+          ),
+          locale: const Locale('en'),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ChatView(chatId: _chatId, title: 'Topic Bot'),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(seconds: 2));
+
+    final strip = find.byType(TopicTabStrip);
+    expect(strip, findsOneWidget);
+    final headerSide = tester.getRect(strip);
+    expect(headerSide.top, lessThan(200));
+
+    // exteraless's first step docks the tabs at the conversation's side.
+    await tester.tap(find.byKey(const ValueKey('topic-tabs-placement-toggle')));
+    await tester.pump();
+    expect(find.byType(TopicTabStrip), findsNothing);
+    final sideBar = tester.getRect(find.byType(TopicTabsSideBar));
+    expect(sideBar.width, 64);
+    expect(sideBar.left, 0);
+    expect(prefs.getString('mithka.topicTabsPlacement.v1.0.$_chatId'), 'side');
+
+    // The side bar's own control continues to the composer.
+    await tester.tap(find.byKey(const ValueKey('topic-tabs-placement-toggle')));
+    await tester.pump();
+
+    final composerSide = tester.getRect(strip);
     expect(
-      adjacent,
-      hasLength(1),
-      reason:
-          'expected exactly one timestamp hanging right above the last '
-          'badge, at ${lastPill.top}; stamps were $stamps',
+      composerSide.top,
+      greaterThan(headerSide.top + 200),
+      reason: 'the strip must move down to sit above the composer',
+    );
+    // And it really is above the composer, not under it.
+    expect(composerSide.bottom, lessThan(844));
+    expect(
+      prefs.getString('mithka.topicTabsPlacement.v1.0.$_chatId'),
+      'bottom',
     );
 
     await tester.pumpWidget(const SizedBox.shrink());

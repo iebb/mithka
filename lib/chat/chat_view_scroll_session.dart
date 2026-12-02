@@ -110,10 +110,12 @@ extension _ChatViewScrollSession on _ChatViewState {
     }
     if (notification is ScrollStartNotification) {
       _olderHistoryPull.reset();
+      _beginFloatingDate();
     } else if (notification is ScrollUpdateNotification) {
       if (_olderHistoryPull.updateBouncingPosition(notification.metrics)) {
         _triggerOlderHistoryPull();
       }
+      _updateFloatingDate();
     } else if (notification is OverscrollNotification) {
       if (isNearOldest(notification.metrics, threshold: 1) &&
           _olderHistoryPull.addClampedOverscroll(notification.overscroll)) {
@@ -125,8 +127,107 @@ extension _ChatViewScrollSession on _ChatViewState {
       _scheduleTranscriptBottomGapCorrection();
       _saveSessionScrollSnapshot();
       _scheduleHandoffRefresh();
+      _endFloatingDate();
     }
     return false;
+  }
+
+  /// Shows the floating date plate as the transcript starts moving. The
+  /// reference client's `showFloatingDateView(true)` only fades the plate in;
+  /// the date itself is refreshed on every scroll tick.
+  void _beginFloatingDate() {
+    _floatingDateHideTimer?.cancel();
+    _floatingDateHideTimer = null;
+    _floatingDateScrolling = true;
+    _updateFloatingDate();
+  }
+
+  /// Fades the plate out 500 ms after the scroll stops, the reference's
+  /// `hideFloatingDateView(true)` with its 500 ms start delay. A fresh scroll
+  /// in that window cancels the fade.
+  void _endFloatingDate() {
+    _floatingDateScrolling = false;
+    _floatingDateHideTimer?.cancel();
+    _floatingDateHideTimer = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted || _floatingDateScrolling) return;
+      if (!_floatingDateVisible && !_floatingTopicVisible) return;
+      _updateState(() {
+        _floatingDateVisible = false;
+        _floatingTopicVisible = false;
+      });
+    });
+  }
+
+  /// Resolves the date of the topmost message in the viewport and paints the
+  /// plate, unless that row's own date separator is already on screen.
+  ///
+  /// A scroll notification can be dispatched from inside `performLayout`
+  /// (a scroll position applying new content dimensions starts its ballistic
+  /// activity, which emits `ScrollStartNotification`). Reading another
+  /// render object's geometry there trips Flutter's `sizeAccessAllowed`
+  /// assertion, so the measurement is always deferred to the frame's end.
+  void _updateFloatingDate() {
+    if (!_initialTranscriptReady || !mounted) return;
+    if (!_floatingDateScrolling || _floatingDateUpdateScheduled) return;
+    _floatingDateUpdateScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _floatingDateUpdateScheduled = false;
+      if (!mounted || !_floatingDateScrolling) return;
+      _resolveFloatingDate();
+    });
+  }
+
+  void _resolveFloatingDate() {
+    final viewport = _transcriptViewportKey.currentContext?.findRenderObject();
+    if (viewport is! RenderBox || !viewport.attached) return;
+    final viewportHeight = viewport.size.height;
+    int? topMessageId;
+    double? topOffset;
+    for (final entry in _mountedTranscriptEntries.entries) {
+      final box = entry.value;
+      if (!box.attached) continue;
+      final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+      final bottom = top + box.size.height;
+      if (bottom <= 0 || top >= viewportHeight) continue;
+      if (topOffset == null || top < topOffset) {
+        topOffset = top;
+        topMessageId = entry.key;
+      }
+    }
+    if (topMessageId == null) return;
+    final message = _vm.messageForId(topMessageId);
+    if (message == null) return;
+    // The separator lives directly above the row's message boundary, so a
+    // message still sitting in the top ~40 px means its own date plate is
+    // visible and the floating copy would be a duplicate.
+    final messageTop = topOffset ?? 0;
+    final separatorOnScreen =
+        (_entryHasDateSeparator[topMessageId] ?? false) &&
+        messageTop > -2 &&
+        messageTop < 40;
+    final unix = message.date;
+    final visible = !separatorOnScreen;
+    // In an all-topics forum transcript the topmost message also names its
+    // topic. Hide the plate while that topic's own inline section header is
+    // still at the top; otherwise it would duplicate the header on screen.
+    final topicId = _showsForumTopicSections ? _topicSectionId(message) : null;
+    var topicVisible = topicId != null;
+    if (topicId != null && messageTop > -2 && messageTop < 40) {
+      final index = _vm.messages.indexWhere((m) => m.id == topMessageId);
+      if (index >= 0 && _needsTopicSeparator(index)) topicVisible = false;
+    }
+    if (_floatingDateUnix == unix &&
+        _floatingDateVisible == visible &&
+        _floatingTopicId == topicId &&
+        _floatingTopicVisible == topicVisible) {
+      return;
+    }
+    _updateState(() {
+      _floatingDateUnix = unix;
+      _floatingDateVisible = visible;
+      _floatingTopicId = topicId;
+      _floatingTopicVisible = topicVisible;
+    });
   }
 
   void _triggerOlderHistoryPull() {
@@ -369,6 +470,7 @@ extension _ChatViewScrollSession on _ChatViewState {
   }
 
   void _updateUnreadProgressFromViewport() {
+    _visibleEntryStartsThisPass.clear();
     final viewportContext = _transcriptViewportKey.currentContext;
     final viewportRenderObject = viewportContext?.findRenderObject();
     if (viewportRenderObject is! RenderBox || !viewportRenderObject.attached) {
@@ -380,6 +482,9 @@ extension _ChatViewScrollSession on _ChatViewState {
     final viewportRect = Offset.zero & viewportRenderObject.size;
     var changed = false;
     final newlyVisible = <ChatMessage>[];
+    final newlyVisiblePosts = <ChatMessage>[];
+    final onScreenPostIds = <int>{};
+    final onScreenMessageIds = <int>{};
 
     for (final entry in _mountedTranscriptEntries.entries) {
       final itemRenderObject = entry.value;
@@ -393,9 +498,14 @@ extension _ChatViewScrollSession on _ChatViewState {
       final itemRect = itemOrigin & itemRenderObject.size;
       if (!itemRect.overlaps(viewportRect)) continue;
 
-      for (final message
-          in _trackedTranscriptEntries[entry.key]?.messages ??
-              const <ChatMessage>[]) {
+      final tracked = _trackedTranscriptEntries[entry.key];
+      if (tracked != null) _visibleEntryStartsThisPass.add(tracked.startIndex);
+      final entryMessages = tracked?.messages ?? const <ChatMessage>[];
+      for (final message in entryMessages) {
+        if (message.isService || message.id <= 0) continue;
+        onScreenMessageIds.add(message.id);
+      }
+      for (final message in entryMessages) {
         if (message.isOutgoing || message.isService) continue;
         final observation = _unreadProgress.observeVisibleIncoming(
           messageId: message.id,
@@ -406,6 +516,24 @@ extension _ChatViewScrollSession on _ChatViewState {
         }
         changed = observation.unreadCountChanged || changed;
       }
+      // A channel post's counters are only as fresh as the last time TDLib was
+      // asked about that post, and every client asks for the posts it shows —
+      // its own posts included. Report each post once per stay in the
+      // viewport; `retainVisibleChannelPosts` forgets the ones that leave so
+      // scrolling back refreshes them again.
+      if (_vm.isChannel) {
+        for (final message in entryMessages) {
+          if (message.isService || message.id <= 0) continue;
+          onScreenPostIds.add(message.id);
+          if (_unreadProgress.markChannelPostReported(messageId: message.id)) {
+            newlyVisiblePosts.add(message);
+          }
+        }
+      }
+    }
+
+    if (_vm.isChannel) {
+      _unreadProgress.retainVisibleChannelPosts(onScreenPostIds);
     }
 
     if (_showEntryUnreadBanner &&
@@ -415,11 +543,85 @@ extension _ChatViewScrollSession on _ChatViewState {
       changed = true;
     }
 
+    _visibleEntryStarts
+      ..clear()
+      ..addAll(_visibleEntryStartsThisPass);
+
+    if (!setEquals(onScreenMessageIds, _viewportMessageIds)) {
+      _viewportMessageIds
+        ..clear()
+        ..addAll(onScreenMessageIds);
+      // Scrolling changed what is on screen: messages that just came into
+      // view should not wait behind the background walk.
+      _scheduleAutomaticTranslations();
+      // The same moment is the right one to warm the rows just outside the
+      // viewport: by the time they scroll in, their photos are on disk.
+      _prefetchAroundViewport();
+    }
+
     if (newlyVisible.isNotEmpty) {
       _vm.markVisibleMessagesViewed(newlyVisible);
     }
+    if (newlyVisiblePosts.isNotEmpty) {
+      _vm.reportChannelPostViews(newlyVisiblePosts);
+    }
 
     if (changed && mounted) _updateState(() {});
+  }
+
+  /// How many entries beyond each edge of the viewport stay warm.
+  static const _prefetchEntryWindow = 12;
+
+  /// Downloads the media of the rows just outside the viewport.
+  ///
+  /// The reference client's FileLoader starts a message's file when the row is
+  /// laid out ahead of the visible area; mithka's media widgets only ask once
+  /// they paint, so without this window every photo waited for the scroll to
+  /// land on it. The window is symmetric (scrolling back is as common as
+  /// scrolling forward) and bounded to a dozen entries on each side.
+  void _prefetchAroundViewport() {
+    if (_visibleEntryStarts.isEmpty) return;
+    final minVisible = _visibleEntryStarts.reduce(math.min);
+    final maxVisible = _visibleEntryStarts.reduce(math.max);
+    if (_prefetchedRange != null &&
+        _prefetchedRange!.$1 <= minVisible &&
+        _prefetchedRange!.$2 >= maxVisible) {
+      // Still inside the window already warmed: nothing new to fetch.
+      return;
+    }
+    _prefetchedRange = (
+      minVisible - _prefetchEntryWindow,
+      maxVisible + _prefetchEntryWindow,
+    );
+    final wanted = <(int, ChatMessage)>[];
+    for (final entry in _trackedTranscriptEntries.values) {
+      if (entry.startIndex < minVisible - _prefetchEntryWindow) continue;
+      if (entry.startIndex > maxVisible + _prefetchEntryWindow) continue;
+      if (_visibleEntryStarts.contains(entry.startIndex)) continue;
+      for (final message in entry.messages) {
+        if (message.isService || message.id <= 0) continue;
+        if (message.blockedByUser) continue;
+        wanted.add((entry.startIndex, message));
+      }
+    }
+    if (wanted.isEmpty) return;
+    // Nearest the viewport first: that is the row the user reaches first,
+    // and the service spends its per-row budget in call order.
+    int distance(int index) {
+      if (index < minVisible) return minVisible - index;
+      if (index > maxVisible) return index - maxVisible;
+      return 0;
+    }
+
+    wanted.sort((a, b) => distance(a.$1).compareTo(distance(b.$1)));
+    for (final (_, message) in wanted) {
+      unawaited(
+        MediaPrefetch.shared.prefetchMessage(
+          message,
+          chatKind: _reportedChatKind,
+        ),
+      );
+    }
   }
 
   bool _isNearBottom([double threshold = 160]) {
@@ -594,7 +796,7 @@ extension _ChatViewScrollSession on _ChatViewState {
     final target = _loadedBottomOffset;
     final delta = (target - _scroll.position.pixels).abs();
     if (delta <= 0.5) return;
-    if (!animated || delta < 48) {
+    if (!animated || delta < 12) {
       _scroll.jumpTo(target);
       return;
     }
@@ -1340,6 +1542,7 @@ extension _ChatViewScrollSession on _ChatViewState {
     }
     final rebasedParkedShortArm = parkedShortArm || expandedInitialWindow;
     final liveIncomingMessageIds = _vm.consumeLiveIncomingMessageIds();
+    final liveOutgoingMessageIds = _vm.consumeLiveOutgoingMessageIds();
     final newest = _latestServerMessage(_vm.messages);
     final transcriptBoundaryChanged = chatTranscriptBoundaryChanged(
       previousCount: _lastCount,
@@ -1348,7 +1551,9 @@ extension _ChatViewScrollSession on _ChatViewState {
       currentNewestMessageId: newest?.id,
       previousOldestMessageId: _lastOldestMessageId,
       currentOldestMessageId: oldest?.id,
-      hasBufferedLiveMessages: liveIncomingMessageIds.isNotEmpty,
+      hasBufferedLiveMessages:
+          liveIncomingMessageIds.isNotEmpty ||
+          liveOutgoingMessageIds.isNotEmpty,
     );
     if (transcriptBoundaryChanged) {
       final wasNearBottom = _isNearBottom(72);
@@ -1364,6 +1569,22 @@ extension _ChatViewScrollSession on _ChatViewState {
         liveIncomingMessageIds: liveIncomingMessageIds,
         currentMessageIds: _vm.messages.map((message) => message.id),
       );
+      final appendedOutgoingIds = appendedLiveOutgoingMessageIds(
+        liveOutgoingMessageIds: liveOutgoingMessageIds,
+        currentMessageIds: _vm.messages.map((message) => message.id),
+      );
+      // Live arrivals get the entrance animation — incoming ones and own
+      // sends alike. The initial page and every history page-in stay still:
+      // only ids TDLib pushed while this transcript was already on screen are
+      // queued. The moment is recorded rather than a bare id, so a row that
+      // is rebuilt under a new key while the entrance runs (a pending send
+      // settling onto its server id) picks the entrance up where it was.
+      if (_initialTranscriptReady) {
+        _queueArrivalAnimations([
+          ...appendedIncomingIds,
+          ...appendedOutgoingIds,
+        ]);
+      }
       if (prependedOlder && _revealLoadedOlderPage) {
         _revealLoadedOlderPage = false;
         if (_transcriptGestureGeneration ==
@@ -1388,7 +1609,10 @@ extension _ChatViewScrollSession on _ChatViewState {
           );
       if (shouldAutoScroll) {
         _unreadProgress.clearLiveMessages();
-        _scheduleScrollToBottom(animated: newest.isOutgoing);
+        // Both directions slide the follow in: jumping one whole row height in
+        // a single frame read as the transcript flickering when a message
+        // arrived while the reader was at the bottom.
+        _scheduleScrollToBottom();
       } else if (_didInitialScroll &&
           appendedNewest &&
           appendedIncomingIds.isNotEmpty &&
@@ -1462,14 +1686,10 @@ extension _ChatViewScrollSession on _ChatViewState {
     } else if (_vm.initialLoaded && _vm.messages.isNotEmpty) {
       _scheduleShortTranscriptFill();
     }
-    // Keep the entry unread banner visible; only live-new-message banners
-    // auto-hide after a short delay. (Each new live message cancels the
-    // timer, so the countdown restarts from the latest arrival.)
-    if (_liveNewMessageCount > 0 && _bannerTimer == null && !_bannerDismissed) {
-      _bannerTimer = Timer(const Duration(seconds: 6), () {
-        if (mounted) _updateState(() => _bannerDismissed = true);
-      });
-    }
+    // The new-messages pill stays until the reader reaches the bottom or taps
+    // it. It used to auto-hide after six seconds, which read as the count
+    // suddenly vanishing into the plain scroll-to-bottom arrow while the
+    // unread messages were still above; the reference client keeps it up.
     if ((wasPinnedToLoadedBottom || rebasedParkedShortArm) &&
         !_transcriptViewportClaimedByUser &&
         !_bottomScrollScheduled) {
@@ -1482,6 +1702,44 @@ extension _ChatViewScrollSession on _ChatViewState {
     _scheduleSessionScrollAnchorMaintenance();
     _scheduleRestoredBottomCorrection();
     _scheduleParkedShortTranscriptRepair();
+  }
+
+  /// Queues live arrivals for the rebuild and records the frame-clock moment
+  /// of that first frame, so a row rebuilt under a new key later on (a pending
+  /// send settling onto its server id) can pick the entrance up at the share
+  /// already played instead of restarting or cutting. The bare ids are
+  /// forgotten a frame after the rebuild, exactly as before; the moments age
+  /// out after the entrance window.
+  void _queueArrivalAnimations(Iterable<int> ids) {
+    final queued = ids.toList(growable: false);
+    if (queued.isEmpty) return;
+    _arrivalAnimationIds.addAll(queued);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final startedAt = SchedulerBinding.instance.currentFrameTimeStamp;
+      _arrivalAnimationStartedAt.removeWhere(
+        (_, moment) =>
+            startedAt - moment > _ChatViewState._arrivalAnimationRetention,
+      );
+      for (final id in queued) {
+        _arrivalAnimationStartedAt.putIfAbsent(id, () => startedAt);
+      }
+    });
+    _scheduleArrivalAnimationDrain();
+  }
+
+  /// Forgets the queued ids one frame after the rebuild, so a row that was not
+  /// laid out in that first pass can still play its entrance; a row that is
+  /// already mounted ignores a stale id anyway.
+  void _scheduleArrivalAnimationDrain() {
+    if (_arrivalAnimationIds.isEmpty || _arrivalAnimationDrainScheduled) return;
+    _arrivalAnimationDrainScheduled = true;
+    scheduleChatPostFrame(() {
+      scheduleChatPostFrame(() {
+        _arrivalAnimationDrainScheduled = false;
+        _arrivalAnimationIds.clear();
+      });
+    });
   }
 
   void _reportChatKindIfReady() {

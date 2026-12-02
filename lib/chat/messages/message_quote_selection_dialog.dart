@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../../components/app_dialog.dart';
 import '../../l10n/app_localizations.dart';
 import '../../tdlib/td_models.dart';

@@ -49,7 +49,9 @@ NON_UI_CALLS = {
 ALLOWED_VISIBLE_VALUES = {
     "",
     "A",
+    "Aa",
     "AI",
+    "Apple Color Emoji",
     "GitHub",
     "H",
     "H$level",
@@ -68,7 +70,6 @@ ALLOWED_VISIBLE_VALUES = {
     "\\u00B7 \\u00B7 \\u00B7",
     "github.com/iebb/mithka",
     "ieb",
-    "mithka.ieb.app",
     "t.me/mithka",
     "telegram.org/tos",
 }
@@ -93,6 +94,9 @@ CONTENT_RENDER_EXPRESSIONS = {
     # DesktopNavigationAction labels are localized at construction
     # (AppStrings.t in main_tab_view), not at render.
     "action.label",
+    # ChatFolderPopupMenu.title arrives already localized (filter.title.l10n
+    # at the call site in chat_list_view).
+    "widget.title",
 }
 
 # Files whose Han/kana/hangul content is classification DATA, not UI copy:

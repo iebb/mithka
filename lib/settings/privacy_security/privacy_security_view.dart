@@ -14,6 +14,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 
 import '../../auth/telegram_passkey_service.dart';
+import '../../chat/group_scheduled_deletion.dart';
 import '../../components/app_icons.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -22,6 +23,7 @@ import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/theme_controller.dart';
+import '../scheduled_deletion_view.dart';
 import 'account_security_views.dart';
 import 'auto_delete_view.dart';
 import 'ghost_mode_settings_view.dart';
@@ -40,6 +42,8 @@ class PrivacySecurityView extends StatefulWidget {
 
 class _PrivacySecurityViewState extends State<PrivacySecurityView> {
   final TdClient _client = TdClient.shared;
+  final GroupScheduledDeletionController _scheduledDeletion =
+      GroupScheduledDeletionController.shared;
   final Map<String, String> _ruleValue = {};
   final Map<String, int> _ruleRevision = {};
   StreamSubscription<Map<String, dynamic>>? _updates;
@@ -109,14 +113,20 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
     _activeSlotChanges = _client.subscribeActiveSlotChanges().listen(
       _handleActiveSlotChanged,
     );
+    _scheduledDeletion.addListener(_handleScheduledDeletionChanged);
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    _scheduledDeletion.removeListener(_handleScheduledDeletionChanged);
     unawaited(_updates?.cancel());
     unawaited(_activeSlotChanges?.cancel());
     super.dispose();
+  }
+
+  void _handleScheduledDeletionChanged() {
+    if (mounted) setState(() {});
   }
 
   void _handleUpdate(Map<String, dynamic> update) {
@@ -224,6 +234,17 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
   Future<void> _open(Widget screen) =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
 
+  /// Trailing label of the scheduled-deletion row: the chosen delay while the
+  /// feature is on, blank while it is off.
+  String get _scheduledDeletionValue {
+    if (!_scheduledDeletion.enabled) return '';
+    return AppStrings.t(
+      GroupScheduledDeletionController.durationLabelKey(
+        _scheduledDeletion.durationSeconds,
+      ),
+    );
+  }
+
   Future<void> _setSensitiveContentEnabled(bool value) async {
     try {
       await SensitiveContentController.shared.setEnabled(value);
@@ -310,6 +331,12 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
               AppStringKeys.chatInfoAutoDeleteMessages,
               '',
               () => _open(const AutoDeleteView()),
+            ),
+            _Row(
+              HeroAppIcons.clock,
+              AppStrings.t(AppStringKeys.scheduledDeleteTitle),
+              _scheduledDeletionValue,
+              () => _open(const ScheduledDeletionSettingsView()),
             ),
             // Compile-time gated: the row (and the whole ghost-mode surface
             // behind it) does not exist in builds without the ToS define.

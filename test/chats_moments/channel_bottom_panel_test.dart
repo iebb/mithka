@@ -9,7 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/channel_bottom_panel.dart';
 import 'package:mithka/l10n/app_localizations.dart';
-import 'package:mithka/settings/appearance/appearance_view.dart';
+import 'package:mithka/settings/appearance_view.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
 import 'package:provider/provider.dart';

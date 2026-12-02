@@ -1,10 +1,8 @@
 import 'dart:async';
 import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-
 import '../../components/app_icons.dart';
 import '../../theme/app_theme.dart';
 import 'outgoing_attachment.dart';

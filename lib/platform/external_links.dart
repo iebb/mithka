@@ -9,7 +9,6 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-
 import '../chat/links_search/telegram_link.dart';
 import 'ohos_support.dart';
 

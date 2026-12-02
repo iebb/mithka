@@ -7,7 +7,6 @@
 //
 
 import 'package:flutter/material.dart';
-
 import '../../components/app_icons.dart';
 import '../../theme/app_theme.dart';
 

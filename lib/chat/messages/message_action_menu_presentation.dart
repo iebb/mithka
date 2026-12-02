@@ -16,7 +16,6 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-
 import '../../theme/app_motion.dart';
 
 /// Fades and scales [child] in when [visible] turns true, and plays the same

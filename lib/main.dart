@@ -42,6 +42,7 @@ import 'app/desktop/desktop_window_controls.dart';
 import 'app/global_video_split_host.dart';
 import 'app/handoff_service.dart';
 import 'app/horizontal_safe_viewport.dart';
+import 'app/render_failure_card.dart';
 import 'app/scaled_app_view.dart';
 import 'app/telemetry_config.dart';
 import 'app/video_window_telemetry.dart';
@@ -53,6 +54,7 @@ import 'chat/admin/group_remark_controller.dart';
 import 'chat/chat_view.dart';
 import 'chat/chat_view_model.dart';
 import 'chat/favorite_sticker_store.dart';
+import 'chat/group_scheduled_deletion.dart';
 import 'chat/links_search/link_preview_fixer.dart';
 import 'chat/media/music_player_controller.dart';
 import 'chat/messages/gift_tint.dart';
@@ -74,9 +76,12 @@ import 'notifications/in_app_notification_banner.dart';
 import 'notifications/notification_controller.dart';
 import 'notifications/notification_preferences.dart';
 import 'notifications/push_device_registrar.dart';
+import 'platform/app_haptics.dart';
 import 'platform/application_exit_coordinator.dart';
 import 'platform/firebase_configuration.dart';
+import 'platform/network_change_monitor.dart';
 import 'platform/ohos_support.dart';
+import 'platform/process_engine.dart';
 import 'platform/system_ui.dart';
 import 'pro/mithka_pro_service.dart';
 import 'security/local_app_lock_controller.dart';
@@ -218,6 +223,18 @@ Future<void> _bootstrapAndRunApp() async {
   // Native already turns a duplicate launch into `onNewIntent` on the live
   // instance; this closes the window before it does, and covers every launch
   // path (deep links, shares, launcher aliases, recents entries).
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    final engine = await processEngineState();
+    if (engine.hasLiveSiblingEngine) {
+      // A configuration change creates this engine before the old Activity's
+      // onDestroy returns; give that beat a moment before deciding.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      if ((await processEngineState()).hasLiveSiblingEngine) {
+        await SystemNavigator.pop();
+        return;
+      }
+    }
+  }
   // Register before AuthManager starts TDLib. Flutter's macOS delegate waits
   // for this cancelable exit response, so even a very early Quit drains native
   // clients before AppKit unloads libtdjson.
@@ -235,6 +252,16 @@ Future<void> _bootstrapAndRunApp() async {
   // launch, and nothing below depends on it — the widget tree attaches to
   // AuthManager's stream whenever it is ready.
   final auth = AuthManager()..start();
+  // Seed the version Telegram's Devices screen shows. PackageInfo is a
+  // platform-channel read, so it cannot block the launch: TDLib boots with
+  // the legacy placeholder and every later setTdlibParameters (login, slot
+  // restore, hot restart) carries the real value.
+  unawaited(
+    AppVersion.load().then((version) {
+      TdClient.applicationVersionProvider = () =>
+          version.version.isNotEmpty ? version.version : '1.0';
+    }),
+  );
   registerOhosDartPluginFallbacks();
   _initializeVideoBackend();
   final isMobile = isMobilePlatform;
@@ -274,6 +301,7 @@ Future<void> _bootstrapAndRunApp() async {
   KeywordBlocker.shared.initialize(prefs);
   LinkPreviewFixer.shared.initialize(prefs);
   HiddenSenderStore.shared.initialize(prefs);
+  AppHaptics.shared.initialize(prefs);
   CountryMessageFilter.shared.initialize(prefs);
   // Compile-time gated: reads persisted ghost-mode prefs and pushes the
   // `online` TDLib option only in opted-in self-built binaries.
@@ -300,8 +328,15 @@ Future<void> _bootstrapAndRunApp() async {
   LocalPinStore.shared.initialize(prefs);
   // Same shape for sticker favorites beyond the server cap.
   FavoriteStickerStore.shared.initialize(prefs);
+  // Client-side auto-delete for groups without a server-side timer; reloads
+  // whatever became due while the app was not running.
+  GroupScheduledDeletionController.shared.initialize(prefs);
   // Preload Telegram blocked-user list so chat filters have data right away.
   unawaited(BlockedUserService.shared.loadBlockedUsers());
+  // A dropped Wi-Fi or VPN leaves TDLib holding a dead socket; the monitor
+  // re-asserts its network type on every interface change so the client dials
+  // again instead of sitting "connecting" until the next launch.
+  NetworkChangeMonitor.shared.start();
   // Firebase + analytics + Sentry tags are several platform-channel round
   // trips that nothing in the widget tree depends on. Firebase's own init runs
   // on the calling platform thread, so hold it until the scheduler is idle
@@ -427,6 +462,9 @@ bool _isGoogleFontLoadFailure(SentryEvent event) {
 }
 
 void _runAppWithNonFatalGoogleFonts(Widget app) {
+  // A widget that throws during build paints an unlabelled grey box in
+  // release; name the failure instead so a report carries the exception.
+  installRenderFailureCard();
   final previousFlutterOnError = FlutterError.onError;
   FlutterError.onError = (details) {
     if (_isGoogleFontLoadFailureText(details.exceptionAsString())) return;
@@ -729,6 +767,7 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
         KeywordBlocker.shared.initialize(widget.prefs);
         HiddenSenderStore.shared.initialize(widget.prefs);
         CountryMessageFilter.shared.initialize(widget.prefs);
+        GroupScheduledDeletionController.shared.initialize(widget.prefs);
         if (allowTelegramTosViolations) {
           GhostModeController.shared.initialize(widget.prefs);
           MessageHistorySettings.shared.initialize(widget.prefs);
@@ -779,6 +818,17 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeLocales(List<Locale>? locales) {
+    super.didChangeLocales(locales);
+    _theme.syncTypographyLocale(
+      appLocale: _locale.locale,
+      systemLocale: locales?.isNotEmpty == true
+          ? locales!.first
+          : ui.PlatformDispatcher.instance.locale,
+    );
+  }
+
+  @override
   void didChangePlatformBrightness() {
     super.didChangePlatformBrightness();
     if (_theme.mode != AppearanceMode.system) return;
@@ -822,6 +872,8 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
   ThemeData _themeData(Brightness brightness, ThemeController theme) {
     final colors = theme.uiColorsFor(brightness);
     final families = theme.effectiveFontFamilyChain();
+    final typographyLocale = theme.effectiveTypographyLocale;
+    final fontCacheRevision = theme.fontCacheRevision;
     final seedColor = theme.usesCloudThemeForUi(brightness)
         ? colors.linkBlue
         : theme.brandColor;
@@ -829,6 +881,8 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
     if (memo != null &&
         memo.colors == colors &&
         memo.seedColor == seedColor &&
+        memo.typographyLocale == typographyLocale &&
+        memo.fontCacheRevision == fontCacheRevision &&
         listEquals(memo.families, families)) {
       return memo.data;
     }
@@ -866,6 +920,8 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
       colors: colors,
       families: families,
       seedColor: seedColor,
+      typographyLocale: typographyLocale,
+      fontCacheRevision: fontCacheRevision,
       data: data,
     );
     return data;
@@ -897,6 +953,11 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
       ],
       child: _MithkaAppConsumer(
         builder: (context, theme, accounts, locale, _) {
+          theme.syncTypographyLocale(
+            appLocale: locale.locale,
+            systemLocale: ui.PlatformDispatcher.instance.locale,
+            notify: false,
+          );
           return MaterialApp(
             navigatorKey: appNavigatorKey,
             title: 'Mithka',
@@ -1003,7 +1064,15 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
                   Positioned.fill(
                     child: ExcludeSemantics(
                       excluding: appLock.locked,
-                      child: framedUnlockedApp,
+                      // The gate fades away over the app; settling the app
+                      // from a hair of over-scale gives the hand-off depth.
+                      // It never scales below 1, so no edge is ever exposed.
+                      child: AnimatedScale(
+                        scale: appLock.locked ? 1.012 : 1,
+                        duration: const Duration(milliseconds: 340),
+                        curve: Curves.easeOutCubic,
+                        child: framedUnlockedApp,
+                      ),
                     ),
                   ),
                   const Positioned.fill(child: LocalAppLockGate()),
@@ -1056,12 +1125,16 @@ class _ThemeDataMemo {
     required this.colors,
     required this.families,
     required this.seedColor,
+    required this.typographyLocale,
+    required this.fontCacheRevision,
     required this.data,
   });
 
   final AppColors colors;
   final List<String> families;
   final Color seedColor;
+  final Locale? typographyLocale;
+  final int fontCacheRevision;
   final ThemeData data;
 }
 

@@ -1,7 +1,5 @@
 import 'dart:async';
-
 import 'package:flutter/foundation.dart';
-
 import '../../config/build_flags.dart';
 import '../../settings/privacy_security/ghost_mode_controller.dart';
 import '../../tdlib/json_helpers.dart';

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
-
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
 import '../../tdlib/td_models.dart';

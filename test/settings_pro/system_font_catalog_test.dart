@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mithka/settings/appearance/appearance_view.dart';
+import 'package:mithka/settings/appearance_view.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/system_font_catalog.dart';
 import 'package:mithka/theme/theme_controller.dart';

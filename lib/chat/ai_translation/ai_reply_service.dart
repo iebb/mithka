@@ -1,9 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-
 import 'package:http/http.dart' as http;
-
 import '../../l10n/app_localizations.dart';
 import '../../settings/ai_translation/ai_endpoint_style.dart';
 import '../../settings/ai_translation/ai_http_client.dart';

@@ -1,9 +1,7 @@
 import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
-
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/toast.dart';

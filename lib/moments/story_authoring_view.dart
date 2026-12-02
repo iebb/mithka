@@ -1,9 +1,7 @@
 import 'dart:async';
 import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-
 import '../chat/chat_picker_view.dart';
 import '../chat/composer/location_picker_view.dart';
 import '../chat/media/image_edit_view.dart';

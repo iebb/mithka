@@ -1,9 +1,7 @@
 import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
-
 import '../app/primary_chat_launcher.dart';
 import '../chat/chat_picker_view.dart';
 import '../chat/links_search/link_handler.dart';

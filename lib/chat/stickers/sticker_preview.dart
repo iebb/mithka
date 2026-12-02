@@ -9,7 +9,6 @@
 
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart' show FrameRate;
-
 import '../../components/app_icons.dart';
 import '../../components/photo_avatar.dart'; // TDImage
 import '../../tdlib/td_models.dart';

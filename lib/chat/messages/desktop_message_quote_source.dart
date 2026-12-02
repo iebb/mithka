@@ -1,8 +1,6 @@
 import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-
 import '../../platform/adaptive_platform.dart';
 import '../../tdlib/td_models.dart';
 import 'message_text_quote.dart';

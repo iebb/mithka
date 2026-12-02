@@ -9,10 +9,8 @@
 //
 
 import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
-
 import '../../components/app_icons.dart';
 import '../../components/document_file_icon.dart';
 import '../../components/toast.dart';
@@ -152,7 +150,9 @@ class _FileDetailViewState extends State<FileDetailView> {
     await openDownloadedFile(
       context,
       p,
-      mimeType: mimeForExtension(widget.doc.ext),
+      // What the sender declared beats our guess from the extension: only the
+      // declared type reaches the app the file was meant for.
+      mimeType: widget.doc.mimeType ?? mimeForExtension(widget.doc.ext),
     );
   }
 

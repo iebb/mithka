@@ -1,7 +1,5 @@
 import 'dart:async';
-
 import 'package:flutter/material.dart';
-
 import '../../components/app_icons.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';

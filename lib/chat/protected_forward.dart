@@ -29,7 +29,7 @@ class ProtectedForwardPlan {
   final int copiedCount;
 
   /// Messages that cannot be copied at all (poll, location, contact, …) —
-  /// the reference client `canSendSingleMessageAsCopy` excludes the same kinds.
+  /// The reference client `canSendSingleMessageAsCopy` excludes the same kinds.
   final List<int> skippedIds;
 
   /// Media messages whose local file is not complete yet. Retrying after a

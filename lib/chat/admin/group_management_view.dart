@@ -7,10 +7,8 @@
 //
 
 import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 import 'package:mithka/l10n/app_localizations.dart';
-
 import '../../chats/chat_delete_dialog.dart';
 import '../../chats/chat_delete_policy.dart';
 import '../../chats/chat_removal_actions.dart';
