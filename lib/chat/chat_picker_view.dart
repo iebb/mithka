@@ -10,7 +10,6 @@
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
-
 import '../app/ipad_window_chrome.dart';
 import '../chats/chat_list_view_model.dart';
 import '../components/app_icons.dart';
@@ -181,7 +180,7 @@ class _ChatPickerViewState extends State<ChatPickerView> {
   }
 
   /// The selected folder's own chats with the archive appended, exactly like
-  /// the reference client's forward picker.
+  /// The reference client's forward picker.
   List<ChatSummary> get _selectionChats =>
       _vm.chatsForSelection(_vm.selectedFilter.folderId);
 

@@ -2,10 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_models.dart';
 import 'unread_chat_summary_models.dart';

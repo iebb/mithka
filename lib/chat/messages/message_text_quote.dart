@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-
 import '../../tdlib/td_models.dart';
 
 const defaultMessageQuoteLengthLimit = 1024;

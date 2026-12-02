@@ -346,6 +346,24 @@ extension _ChatViewTranscript on _ChatViewState {
             globalToLocal: overlayBox!.globalToLocal,
           )
         : globalAnchor;
+    // A bot-topic rail docked beside the transcript narrows the band the
+    // message lives in. The menu follows the message: it must start where the
+    // transcript starts instead of covering the rail.
+    var bandLeft = 0.0;
+    final bandRight = overlayBox?.hasSize == true
+        ? overlayBox!.size.width
+        : 0.0;
+    final railBox =
+        _sideTopicTabsKey.currentContext?.findRenderObject() as RenderBox?;
+    if (railBox != null &&
+        railBox.attached &&
+        railBox.hasSize &&
+        overlayBox != null &&
+        overlayBox.hasSize) {
+      final railRight = railBox.localToGlobal(Offset(railBox.size.width, 0)).dx;
+      final overlayLeft = overlayBox.localToGlobal(Offset.zero).dx;
+      bandLeft = (railRight - overlayLeft).clamp(0.0, bandRight);
+    }
     final enableMobileTextSelection =
         !isDesktopTargetPlatform(platform) && !_vm.hasProtectedContent;
     final oldSelectionState = _mobileTextSelectionAreaKey?.currentState;
@@ -371,11 +389,14 @@ extension _ChatViewTranscript on _ChatViewState {
           : null;
       _mobileTextSelectionActive = false;
       _actionSource = source;
+      _actionBandLeft = bandLeft;
+      _actionBandRight = bandRight;
       _reactionExpanded = false;
       _reactionTab = 'standard';
       _actionReactionAvailability = null;
       _actionMessageLinkAvailable = null;
       _actionCanReply = null;
+      _actionCanDelete = null;
     });
     oldSelectionState?.selectableRegion.clearSelection();
     if (!message.isCall) {
@@ -389,13 +410,24 @@ extension _ChatViewTranscript on _ChatViewState {
   Future<void> _loadActionAvailability(int messageId, int generation) async {
     bool? canGetLink;
     bool? canBeReplied;
+    bool? canDelete;
     try {
       final availability = await _vm.messageActionAvailability(messageId);
       canGetLink = availability.canGetLink;
       canBeReplied = availability.canBeReplied;
+      canDelete = availability.canDelete;
     } catch (_) {
       canGetLink = false; // Fail closed — no query answer, no action.
       canBeReplied = false;
+      // The one local fallback: a transport that cannot answer
+      // `getMessageProperties` (the Bot API path) still lets an author delete
+      // their own message, while somebody else's message needs the chat's
+      // delete right — the same split the reference client applies client-side.
+      final target = _actionTarget;
+      canDelete =
+          target != null &&
+          target.id == messageId &&
+          (target.isOutgoing || _vm.canDeleteMessagesBySender);
     }
     if (!mounted ||
         generation != _actionPropertiesGeneration ||
@@ -405,6 +437,7 @@ extension _ChatViewTranscript on _ChatViewState {
     _updateState(() {
       _actionMessageLinkAvailable = canGetLink;
       _actionCanReply = canBeReplied;
+      _actionCanDelete = canDelete;
     });
   }
 

@@ -12,6 +12,25 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
       title: AppStrings.t(AppStringKeys.appearanceChatView),
       preview: const _ChatViewSettingsPreview(),
       controls: appearance._card(context, [
+        appearance._navigationRow(
+          context,
+          AppStrings.t(AppStringKeys.stickerSizeTitle),
+          '${(theme.stickerMediaScale * 100).round()}%',
+          () => Navigator.of(context).push(
+            AppPageRoute<void>(
+              pageBuilder: (_, _, _) => const StickerSizeSettingsView(),
+            ),
+          ),
+          icon: HeroAppIcons.faceSmile.data,
+        ),
+        appearance._toggleRow(
+          context,
+          HeroAppIcons.reply.data,
+          AppStrings.t(AppStringKeys.appearanceReplySenderStyle),
+          theme.replyQuoteSenderStyle,
+          (value) => theme.replyQuoteSenderStyle = value,
+          subtitle: AppStrings.t(AppStringKeys.appearanceReplySenderStyleNote),
+        ),
         appearance._toggleRow(
           context,
           HeroAppIcons.images.data,
@@ -121,6 +140,40 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
             ),
           ),
           icon: HeroAppIcons.thumbsUp.data,
+        ),
+        appearance._navigationRow(
+          context,
+          AppStrings.t(AppStringKeys.doubleTapIncoming),
+          AppStrings.t(theme.doubleTapIncoming.label),
+          () => Navigator.of(context).push(
+            AppPageRoute<void>(
+              pageBuilder: (_, _, _) =>
+                  const DoubleTapActionSettingsView(outgoing: false),
+            ),
+          ),
+          icon: HeroAppIcons.faceSmile.data,
+        ),
+        appearance._navigationRow(
+          context,
+          AppStrings.t(AppStringKeys.doubleTapOutgoing),
+          AppStrings.t(theme.doubleTapOutgoing.label),
+          () => Navigator.of(context).push(
+            AppPageRoute<void>(
+              pageBuilder: (_, _, _) =>
+                  const DoubleTapActionSettingsView(outgoing: true),
+            ),
+          ),
+          icon: HeroAppIcons.paperPlane.data,
+        ),
+        appearance._toggleRow(
+          context,
+          HeroAppIcons.circleUser.data,
+          AppStrings.t(AppStringKeys.appearanceAvatarOnlineStatus),
+          theme.showAvatarOnlineStatus,
+          (value) => theme.showAvatarOnlineStatus = value,
+          subtitle: AppStrings.t(
+            AppStringKeys.appearanceAvatarOnlineStatusNote,
+          ),
         ),
       ]),
     );
@@ -500,7 +553,7 @@ class _ChatViewQuickReactionOverlay extends StatelessWidget {
     final media = MediaQuery.of(context);
     final topSafe = media.padding.top + AppSpacing.sm;
     final bottomSafe = media.size.height - media.padding.bottom - AppSpacing.sm;
-    const barHeight = 46.0;
+    final barHeight = QuickReactionBar.heightFor(context);
     final top = anchorRect == null
         ? (media.size.height - barHeight) / 2
         : (anchorRect!.top - barHeight - AppSpacing.sm).clamp(
@@ -1049,11 +1102,13 @@ extension _DisplayAppearanceHelpers on AppearanceView {
     IconData icon,
     String label,
     bool value,
-    ValueChanged<bool>? onChanged,
-  ) {
+    ValueChanged<bool>? onChanged, {
+    String? subtitle,
+  }) {
     final enabled = onChanged != null;
     return SettingsSwitchRow(
       title: label,
+      subtitle: subtitle,
       value: value,
       leading: SettingsLeadingIcon(
         icon: AppIconData(icon),

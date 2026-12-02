@@ -480,22 +480,13 @@ class ChatListSelectionHighlight extends StatelessWidget {
 /// Live archive-list data handed to the adaptive shell when Archived Chats
 /// should replace only the list pane.
 ///
-/// The chat list remains mounted behind that pane, so [chatsProvider] and
-/// [updates] continue to expose current archive contents while it is open.
+/// The chat list remains mounted behind that pane, so the model keeps
+/// exposing current archive contents — and the pane's edit mode drives the
+/// same batch commands (unarchive, mute, delete, read, folders) the list does.
 class ArchivedChatListSelection {
-  const ArchivedChatListSelection({
-    required this.chatsProvider,
-    required this.updates,
-    required this.onClearUnread,
-    this.onUnarchive,
-    this.onToggleMute,
-  });
+  const ArchivedChatListSelection({required this.model});
 
-  final List<ChatSummary> Function() chatsProvider;
-  final Listenable updates;
-  final ValueChanged<ChatSummary> onClearUnread;
-  final ValueChanged<ChatSummary>? onUnarchive;
-  final ValueChanged<ChatSummary>? onToggleMute;
+  final ChatListViewModel model;
 }
 
 bool chatListPreviewSupportsQuickReply(ChatSummary chat) =>
@@ -536,12 +527,14 @@ ArchivedChatsDisplayMode effectiveChatListArchiveDisplayMode(
 ///
 /// With a pull-down archive slot, top overscroll must move the viewport (the
 /// archive row is revealed by the negative offset itself), so the list keeps
-/// elastic physics on every platform. Without the slot there is nothing to
-/// reveal and the list falls back to the platform default — an Android-style
-/// glow with zero content displacement instead of a long rubber-band. This
-/// mirrors how the reference client gates its archive pull-down on
-/// `hasHiddenArchive()`: the elasticity is a property of the interaction being
-/// available, not of the list.
+/// elastic physics on every platform — damped by [ChatListArchivePullPhysics]
+/// so the pull has the reference client's parallax (45% → 20% of the finger
+/// travel) instead of the elastic curve's lighter resistance. Without the
+/// slot there is nothing to reveal and the list falls back to the platform
+/// default — an Android-style glow with zero content displacement instead of
+/// a long rubber-band. This mirrors how the reference client gates its
+/// archive pull-down on `hasHiddenArchive()`: the elasticity is a property of
+/// the interaction being available, not of the list.
 ///
 /// While a folder swipe drag is steering the pager [folderDragActive] the list
 /// is not draggable at all, so a vertical scroll already in flight is cancelled
@@ -556,10 +549,13 @@ ArchivedChatsDisplayMode effectiveChatListArchiveDisplayMode(
 ScrollPhysics _chatListScrollPhysics(
   bool pullDownArchiveSlot, {
   bool folderDragActive = false,
+  double rowHeight = 0,
 }) => folderDragActive
     ? const NeverScrollableScrollPhysics()
     : pullDownArchiveSlot
-    ? const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics())
+    ? AlwaysScrollableScrollPhysics(
+        parent: ChatListArchivePullPhysics(rowHeight: rowHeight),
+      )
     : const AlwaysScrollableScrollPhysics();
 
 /// Returns the distance that leading chat-list content must move up to cancel
@@ -569,22 +565,95 @@ double chatListTopOverscrollOffset(
   double minScrollExtent = 0,
 }) => math.max(0.0, minScrollExtent - scrollPixels).toDouble();
 
+/// Pull-down archive geometry, ported from the reference client's
+/// `PullForegroundDrawable` constants:
+///
+/// * [kArchivePullSnapHeight] — the archive arms only once 85% of its row is
+///   out. Revealing at 45% of a row (the previous value) made the gesture a
+///   hair trigger next to the reference client.
+/// * [kArchivePullStartParallax] / [kArchivePullEndParallax] — a finger delta
+///   moves the list by 45% of its length at the start, easing down to 20% as
+///   the row comes fully out. That damping is the "it stalls, pull harder"
+///   feel of the interaction.
+/// * [kArchivePullMinPullingTime] — a pull that has not lasted this long
+///   never opens the archive, so a quick flick over the top edge cannot
+///   reveal it.
+const double kArchivePullSnapHeight = 0.85;
+const double kArchivePullStartParallax = 0.45;
+const double kArchivePullEndParallax = 0.25;
+const Duration kArchivePullMinPullingTime = Duration(milliseconds: 200);
+
 /// Whether the current pull has crossed the archive reveal threshold.
 bool chatListShouldRevealPullDownArchive({
   required double pullOffset,
   required double rowHeight,
-}) => pullOffset >= rowHeight * 0.45;
+}) => rowHeight > 0 && pullOffset >= rowHeight * kArchivePullSnapHeight;
 
-/// Whether forward scrolling has moved far enough to collapse the revealed
-/// archive row. The travel threshold is half a row; the actual departure is a
-/// single collapse animation that folds the archive row and the search row
-/// away together (see [_pinnedSearchPill] and [ChatListPullDownArchiveSlot],
-/// which share one AnimatedSize clock).
+/// Reference-client damping for the pull-down archive.
+///
+/// While the archive row is still coming out, a finger delta moves the list
+/// by `startPullParallax − endPullParallax · k` of its length, where `k` is
+/// the fraction of the row already revealed. Flutter's own elastic friction
+/// is far lighter at these small overscrolls, which is what made the mithka
+/// pull feel effortless: it reached the old 45% threshold after a short
+/// swipe. With this curve the row crawls out from under the finger and only
+/// speeds up as it fills the slot, exactly like `PullForegroundDrawable`.
+///
+/// Only the top-edge pull is damped; every other direction and edge keeps
+/// [BouncingScrollPhysics] behaviour. The class must stay distinct from
+/// [BouncingScrollPhysics] so a live [ScrollPosition] can tell the two apart
+/// when the archive slot appears or disappears.
+class ChatListArchivePullPhysics extends BouncingScrollPhysics {
+  const ChatListArchivePullPhysics({required this.rowHeight, super.parent});
+
+  /// Height of one chat row — `k` is measured in revealed rows.
+  final double rowHeight;
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) {
+    // `offset` is the finger's own delta: positive while the list is being
+    // pulled down past its top edge (the caller subtracts the returned value
+    // from `pixels`, so returning a fraction of it is the parallax).
+    if (offset > 0 &&
+        rowHeight > 0 &&
+        position.pixels <= position.minScrollExtent) {
+      final revealed =
+          ((position.minScrollExtent - position.pixels) / rowHeight).clamp(
+            0.0,
+            1.0,
+          );
+      final parallax =
+          kArchivePullStartParallax - kArchivePullEndParallax * revealed;
+      return offset * parallax;
+    }
+    return super.applyPhysicsToUserOffset(position, offset);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      super == other &&
+      other is ChatListArchivePullPhysics &&
+      other.rowHeight == rowHeight;
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, rowHeight);
+}
+
+/// Whether forward scrolling has carried the revealed archive row out of the
+/// list.
+///
+/// The reference client keeps the archive row as an ordinary list item: it
+/// scrolls up with the chats and, the moment it leaves the viewport, the
+/// adapter drops the item (`firstVisibleItemPosition != 0` → archive state
+/// HIDDEN) and lays the list out from the first chat. There is no sticky
+/// header and no collapse animation — the row has to be pulled out again.
+/// [leadingExtent] is the search row above it, which scrolls away first.
 bool chatListShouldHidePullDownArchive({
   required double scrollPixels,
   required double minScrollExtent,
   required double rowHeight,
-}) => scrollPixels - minScrollExtent > rowHeight * 0.5;
+  double leadingExtent = 0,
+}) => scrollPixels - minScrollExtent >= leadingExtent + rowHeight;
 
 /// Keeps leading pull-down content visually fixed while the surrounding list
 /// uses bouncing scroll physics.
@@ -624,6 +693,203 @@ class ChatListTopOverscrollPin extends StatelessWidget {
   }
 }
 
+/// Mithka's arrival transition for the pulled-out archive row.
+///
+/// The reference client grows the row out of an archive-coloured bloom and
+/// bounces the assistant avatar (`PullForegroundDrawable.startOutAnimation`:
+/// 250ms `EASE_OUT_QUINT`, then a 7% avatar bounce). Mithka keeps the bloom
+/// but turns it into light around the avatar: the archive's amber tight, the
+/// app's own brand colour spilling wider on a dark canvas. The content fades
+/// in and drops into place from under the folder strip, and the halo is gone
+/// by the time the row has settled.
+class ChatListPullDownArchiveReveal extends StatefulWidget {
+  const ChatListPullDownArchiveReveal({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<ChatListPullDownArchiveReveal> createState() =>
+      _ChatListPullDownArchiveRevealState();
+}
+
+class _ChatListPullDownArchiveRevealState
+    extends State<ChatListPullDownArchiveReveal>
+    with SingleTickerProviderStateMixin {
+  /// One clock for the whole arrival. The slot's own extent grows first
+  /// (AppMotion.deliberate, ~280ms) with the row's background — the same
+  /// colour as the list — so what the eye sees is the chats settling; the
+  /// content then blooms in only once the slot is nearly full, which keeps a
+  /// half-height avatar from ever being visible. The glow peaks as the slot
+  /// finishes and dies out over the following ~250ms.
+  static const Duration _duration = Duration(milliseconds: 420);
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: _duration,
+  );
+
+  late final Animation<double> _content = CurvedAnimation(
+    parent: _controller,
+    curve: const Interval(0.36, 0.85, curve: AppMotion.standard),
+  );
+
+  late final Animation<double> _glow = _controller.drive(
+    TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 0,
+          end: 1,
+        ).chain(CurveTween(curve: Curves.easeOut)),
+        weight: 50,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 1,
+          end: 0,
+        ).chain(CurveTween(curve: Curves.easeInCubic)),
+        weight: 50,
+      ),
+    ]),
+  );
+
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    // A reduced-motion session gets the settled row, not a flicker.
+    if (AppMotion.isReduced(context)) {
+      _controller.value = 1;
+    } else {
+      _controller.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _glow,
+      // The row subtree is built once: only the wrappers animate, so the row
+      // never re-measures its text at 60fps.
+      child: AnimatedBuilder(
+        animation: _content,
+        child: widget.child,
+        builder: (context, child) => Opacity(
+          key: const ValueKey('archive-reveal-content'),
+          opacity: _content.value,
+          child: Transform.translate(
+            // Comes down out of the folder strip as it fades in.
+            offset: Offset(0, -8 * (1 - _content.value)),
+            child: child,
+          ),
+        ),
+      ),
+      builder: (context, child) => CustomPaint(
+        key: const ValueKey('archive-reveal-glow'),
+        foregroundPainter: ChatListArchiveRevealGlow(
+          progress: _glow.value,
+          archiveColor: archivedChatsAccent,
+          brandColor: AppTheme.brand,
+          dark: Theme.of(context).brightness == Brightness.dark,
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// The light the archive row arrives on, falling from above.
+///
+/// Everything vertical: the slot's top edge — the seam under the folder strip
+/// — carries the brightest band, and the wash dies out before the row's
+/// bottom, so the row reads as lit from over the pull rather than glowing
+/// around its avatar. The archive's amber is the light's own colour; on a dark
+/// canvas a wider, fainter band of the app's brand colour trails underneath
+/// it.
+///
+/// Dark surfaces get additive light ([BlendMode.plus]); a light row can only
+/// be tinted, because adding colour to white stays white, so there the light
+/// is a soft warm wash rather than a brightness lift.
+class ChatListArchiveRevealGlow extends CustomPainter {
+  const ChatListArchiveRevealGlow({
+    required this.progress,
+    required this.archiveColor,
+    required this.brandColor,
+    required this.dark,
+  });
+
+  /// Envelope value, 0 when the light is gone.
+  final double progress;
+
+  final Color archiveColor;
+  final Color brandColor;
+
+  /// Additive light has far more room on a dark canvas; on a light one the
+  /// wash turns into haze, so it is both shallower and fainter there.
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0) return;
+    final rect = Offset.zero & size;
+    // The brand band reaches lower and wider, so it has to be dimmer to stay
+    // an ambient glow rather than a second light source.
+    if (dark) {
+      _band(canvas, rect, brandColor, 0.11 * progress, const [
+        (0.0, 1.0),
+        (0.55, 0.32),
+        (1.0, 0.0),
+      ]);
+    }
+    _band(canvas, rect, archiveColor, (dark ? 0.30 : 0.15) * progress, const [
+      (0.0, 1.0),
+      (0.42, 0.46),
+      (0.78, 0.10),
+      (1.0, 0.0),
+    ]);
+  }
+
+  /// A vertical wash anchored at the row's top edge: [ramp] pairs a stop with
+  /// the fraction of the peak alpha the light has there.
+  void _band(
+    Canvas canvas,
+    Rect rect,
+    Color color,
+    double peakAlpha,
+    List<(double, double)> ramp,
+  ) {
+    final paint = Paint()
+      // Light on a dark canvas is additive; on a light one it can only be a
+      // soft tint, because adding colour to white stays white.
+      ..blendMode = dark ? BlendMode.plus : BlendMode.srcOver
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          for (final (_, alpha) in ramp)
+            color.withValues(alpha: peakAlpha * alpha),
+        ],
+        stops: [for (final (stop, _) in ramp) stop],
+      ).createShader(rect);
+    canvas.drawRect(rect, paint);
+  }
+
+  @override
+  bool shouldRepaint(ChatListArchiveRevealGlow oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.archiveColor != archiveColor ||
+      oldDelegate.brandColor != brandColor ||
+      oldDelegate.dark != dark;
+}
+
 /// Animates the pull-down archive row without letting viewport overscroll move
 /// the row's painted position.
 class ChatListPullDownArchiveSlot extends StatelessWidget {
@@ -640,20 +906,28 @@ class ChatListPullDownArchiveSlot extends StatelessWidget {
   final double rowHeight;
   final bool visible;
   final Widget child;
-  final Duration duration;
+
+  /// Reveal clock for the row sliding into its slot; null drops or raises the
+  /// row in a single frame. AnimatedSize with a zero duration re-dirties
+  /// itself inside layout, so the instant case must not use it at all.
+  final Duration? duration;
 
   @override
   Widget build(BuildContext context) {
+    final content = visible
+        ? SizedBox(height: rowHeight, child: child)
+        : const SizedBox(width: double.infinity);
+    final clock = duration;
     return ChatListTopOverscrollPin(
       controller: controller,
-      child: AnimatedSize(
-        duration: duration,
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.topCenter,
-        child: visible
-            ? SizedBox(height: rowHeight, child: child)
-            : const SizedBox(width: double.infinity),
-      ),
+      child: clock == null
+          ? content
+          : AnimatedSize(
+              duration: clock,
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: content,
+            ),
     );
   }
 }
@@ -795,7 +1069,8 @@ ChatListSwipeDecision chatListSwipeDecision({
   final centroidDelta =
       pointerDeltas.reduce((a, b) => a + b) / pointerDeltas.length.toDouble();
   if (centroidDelta.dx.abs() < distanceThreshold ||
-      centroidDelta.dx.abs() < centroidDelta.dy.abs() * 1.25) {
+      centroidDelta.dx.abs() <
+          centroidDelta.dy.abs() * chatListFolderDiagonalBias) {
     return ChatListSwipeDecision.none;
   }
   return ChatListSwipeDecision(action, centroidDelta.dx);
@@ -810,6 +1085,51 @@ bool chatListRowSwipeActionsEnabled({
 /// means the list only starts following once a tap has already been ruled out,
 /// and it is the same distance at which a vertical drag would claim the scroll.
 const double chatListFolderDragActivation = kTouchSlop;
+
+/// How much vertical drift a folder swipe tolerates: the horizontal travel only
+/// has to reach three quarters of the vertical one, so a diagonal (45°, or a
+/// thumb drifting up to ~53°) still switches folders instead of scrolling.
+///
+/// The reference client compares `|dx| > dy` at the touch slop, which a diagonal release
+/// passes only by chance; a phone thumb almost always drifts, and the pager is
+/// the gesture users mean when they swipe sideways at all.
+const double chatListFolderDiagonalBias = 0.75;
+
+/// The reference client's flick gate for the folder pager.
+///
+/// `DialogsActivity.onTouchEvent` treats a release as a folder switch when
+/// `|velX| >= AppUtils.getSwipeVelocity()` (850 in portrait, 1250 in
+/// landscape) and `|velX| > |velY|`, even if the finger never travelled the
+/// activation distance. Those numbers are PHYSICAL pixels per second — Android
+/// MotionEvents are device pixels — while Flutter velocities are logical, so
+/// the threshold is converted by the device pixel ratio.
+double chatListFolderFlickVelocity({
+  required double devicePixelRatio,
+  required bool landscape,
+}) => (landscape ? 1250.0 : 850.0) / math.max(1.0, devicePixelRatio);
+
+/// Whether a live contact is a fast horizontal flick at the folder pager.
+///
+/// [minimumTravel] keeps a stationary press whose VelocityTracker happens to
+/// report a spike from starting the pager; the reference client gets the same protection
+/// from requiring the pointer to have moved at all.
+bool chatListFolderFlick({
+  required Offset travel,
+  required Offset velocity,
+  required double velocityThreshold,
+  double minimumTravel = 6,
+}) {
+  if (travel.dx.abs() < minimumTravel) return false;
+  // The contact itself must be a folder swipe: a mostly-vertical drag that
+  // happens to end with a sideways velocity spike still belongs to the list.
+  if (travel.dy.abs() > travel.dx.abs() / chatListFolderDiagonalBias) {
+    return false;
+  }
+  final vx = velocity.dx;
+  return travel.dx.sign == vx.sign &&
+      vx.abs() >= velocityThreshold &&
+      vx.abs() >= velocity.dy.abs() * chatListFolderDiagonalBias;
+}
 
 /// Where the list sits for a given finger travel. Inside the folder list the
 /// list tracks the finger one to one; past the first or last folder it rubber
@@ -909,6 +1229,8 @@ class ChatListSwipeSession {
   bool _hadPointerEnd = false;
   bool _axisResolved = false;
   bool _scrolling = false;
+  VelocityTracker? _velocity;
+  int? _velocityPointer;
 
   bool get isActive => _activePositions.isNotEmpty;
   bool get suppressRowSwipes => isActive && _peakPointerCount > 1;
@@ -931,6 +1253,45 @@ class ChatListSwipeSession {
       total += current - entry.value;
     }
     return total / _peakPointerCount.toDouble();
+  }
+
+  /// Velocity of the single tracked finger, in logical pixels per second.
+  Offset? get velocity => _velocity?.getVelocity().pixelsPerSecond;
+
+  /// Whether the live contact is a fast horizontal flick, which starts the
+  /// folder pager before it has travelled the activation distance.
+  ///
+  /// The reference client acts on the flick at release; a Flutter row's tap recognizer
+  /// has already fired by then, so the pager has to claim the contact while
+  /// the finger is still down. The release then commits through
+  /// [chatListFolderDragShouldCommit], exactly like a travelled drag.
+  ///
+  /// Only the single-finger folder-swipe mode can arm this way. When the list
+  /// is set to row actions, that same fast one-finger flick IS the row's action
+  /// drawer; [chatListSwipeDecision] already knows a one-finger chatActions
+  /// contact is not a folder swipe, but this fast path used to bypass that map
+  /// and fought the drawer — the reported stutter. Folder switching in
+  /// chatActions mode still works through the two-finger path.
+  bool liveFlick(
+    ChatListSwipeMode currentMode, {
+    required double velocityThreshold,
+  }) {
+    if (_mode != currentMode ||
+        _blocked ||
+        _hadPointerEnd ||
+        _scrolling ||
+        _peakPointerCount != 1 ||
+        currentMode != ChatListSwipeMode.switchFolders) {
+      return false;
+    }
+    final travel = liveCentroidDelta;
+    final velocity = this.velocity;
+    if (travel == null || velocity == null) return false;
+    return chatListFolderFlick(
+      travel: travel,
+      velocity: velocity,
+      velocityThreshold: velocityThreshold,
+    );
   }
 
   /// Classifies the gesture while the fingers are still down, using a short
@@ -958,6 +1319,7 @@ class ChatListSwipeSession {
     required Offset position,
     required ui.PointerDeviceKind kind,
     required ChatListSwipeMode mode,
+    required Duration timeStamp,
   }) {
     if (kind != ui.PointerDeviceKind.touch ||
         _activePositions.containsKey(pointer)) {
@@ -966,6 +1328,11 @@ class ChatListSwipeSession {
     if (_activePositions.isEmpty) {
       _reset();
       _mode = mode;
+      // Only a single-finger contact can be a folder flick; a multi-touch
+      // centroid is not a point path a VelocityTracker can follow.
+      _velocity = VelocityTracker.withKind(kind)
+        ..addPosition(timeStamp, position);
+      _velocityPointer = pointer;
     } else if (_hadPointerEnd || _mode != mode) {
       _blocked = true;
     }
@@ -983,9 +1350,16 @@ class ChatListSwipeSession {
     return true;
   }
 
-  void pointerMove({required int pointer, required Offset position}) {
+  void pointerMove({
+    required int pointer,
+    required Offset position,
+    required Duration timeStamp,
+  }) {
     if (!_activePositions.containsKey(pointer)) return;
     _activePositions[pointer] = position;
+    if (_velocityPointer == pointer) {
+      _velocity?.addPosition(timeStamp, position);
+    }
     if (_axisResolved) return;
     // Whichever axis clears the activation distance first owns the gesture, so
     // a list already being scrolled cannot be turned sideways halfway through.
@@ -996,18 +1370,25 @@ class ChatListSwipeSession {
       return;
     }
     _axisResolved = true;
-    _scrolling = travel.dy.abs() > travel.dx.abs();
+    // Vertical only owns the gesture once it dominates the horizontal travel
+    // by the same bias the release gate uses, so a diagonal stays a folder
+    // swipe from the first move to the last.
+    _scrolling = travel.dy.abs() > travel.dx.abs() / chatListFolderDiagonalBias;
   }
 
   ChatListSwipeDecision? pointerEnd({
     required int pointer,
     required Offset position,
     required ChatListSwipeMode currentMode,
+    required Duration timeStamp,
     bool canceled = false,
   }) {
     if (!_activePositions.containsKey(pointer)) return null;
     _activePositions[pointer] = position;
     _finalPositions[pointer] = position;
+    if (_velocityPointer == pointer) {
+      _velocity?.addPosition(timeStamp, position);
+    }
     _activePositions.remove(pointer);
     _hadPointerEnd = true;
     if (canceled) _blocked = true;
@@ -1037,6 +1418,8 @@ class ChatListSwipeSession {
     _activePositions.clear();
     _candidateOrigins.clear();
     _finalPositions.clear();
+    _velocity = null;
+    _velocityPointer = null;
     _mode = null;
     _peakPointerCount = 0;
     _blocked = false;

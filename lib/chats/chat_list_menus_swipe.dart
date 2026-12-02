@@ -65,127 +65,6 @@ class _DesktopTitleBarPlusMenuOverlay extends StatelessWidget {
   }
 }
 
-/// Keeps anchored menus mounted through their reverse animation so the
-/// barrier, hit testing, and menu surface leave as one coherent motion.
-class _AnimatedAnchoredMenuOverlay extends StatefulWidget {
-  const _AnimatedAnchoredMenuOverlay({
-    required this.visible,
-    required this.top,
-    required this.onDismiss,
-    required this.child,
-  });
-
-  final bool visible;
-  final double top;
-  final VoidCallback onDismiss;
-  final Widget child;
-
-  @override
-  State<_AnimatedAnchoredMenuOverlay> createState() =>
-      _AnimatedAnchoredMenuOverlayState();
-}
-
-class _AnimatedAnchoredMenuOverlayState
-    extends State<_AnimatedAnchoredMenuOverlay>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: AppMotion.responsive,
-    reverseDuration: AppMotion.quick,
-    value: widget.visible ? 1 : 0,
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncDuration();
-    if (AppMotion.isReduced(context)) {
-      _controller.value = widget.visible ? 1 : 0;
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant _AnimatedAnchoredMenuOverlay oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _syncDuration();
-    if (oldWidget.visible == widget.visible) return;
-    if (AppMotion.isReduced(context)) {
-      _controller.value = widget.visible ? 1 : 0;
-    } else if (widget.visible) {
-      _controller.forward();
-    } else {
-      _controller.reverse();
-    }
-  }
-
-  void _syncDuration() {
-    _controller.duration = AppMotion.duration(context, AppMotion.responsive);
-    _controller.reverseDuration = AppMotion.duration(context, AppMotion.quick);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Positioned.fill(
-      child: AnimatedBuilder(
-        animation: _controller,
-        child: widget.child,
-        builder: (context, child) {
-          if (_controller.isDismissed) return const SizedBox.shrink();
-          final progress = AppMotion.emphasized.transform(_controller.value);
-          return IgnorePointer(
-            ignoring: _controller.value == 0,
-            child: ExcludeSemantics(
-              excluding: _controller.value == 0,
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: widget.onDismiss,
-                      child: ColoredBox(
-                        color: Colors.black.withValues(
-                          alpha: 0.12 * _controller.value,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: EdgeInsets.only(top: widget.top, right: 10),
-                    child: Align(
-                      alignment: Alignment.topRight,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {},
-                        child: Opacity(
-                          opacity: progress,
-                          child: Transform.translate(
-                            offset: Offset(0, -8 * (1 - progress)),
-                            child: Transform.scale(
-                              alignment: Alignment.topRight,
-                              scale: 0.94 + 0.06 * progress,
-                              child: child,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
 class _ChatRowPlaceholder extends StatelessWidget {
   const _ChatRowPlaceholder();
 
@@ -758,6 +637,7 @@ class ChatSwipeRow extends StatefulWidget {
     this.horizontalSwipeEnabled = true,
     this.pressRippleEnabled = true,
     this.suppressEndLongPress = false,
+    this.tapEnabled = true,
   });
 
   final int rowId;
@@ -804,11 +684,17 @@ class ChatSwipeRow extends StatefulWidget {
   final bool horizontalSwipeEnabled;
   final bool pressRippleEnabled;
 
-  /// the reference client's allowMoving split: the long press that OPENS edit mode must
+  /// The reference client's allowMoving split: the long press that OPENS edit mode must
   /// do nothing when the finger lifts (the mode stays); only later presses
   /// toggle membership or drag. The host sets this on the row whose press
   /// opened the mode, for the lifetime of that one gesture.
   final bool suppressEndLongPress;
+
+  /// False while another gesture owns the contact (the folder pager): the tap
+  /// recognizer is removed so the release cannot open the chat. The reference client
+  /// gets the same effect by intercepting the touch stream; a raw listener
+  /// here cannot cancel a recognizer after the fact.
+  final bool tapEnabled;
 
   @override
   State<ChatSwipeRow> createState() => _ChatSwipeRowState();
@@ -1099,7 +985,9 @@ class _ChatSwipeRowState extends State<ChatSwipeRow>
         !desktopTouchGestures;
     final rowGestureRaw = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => _offset != 0 ? _close() : widget.onTap(),
+      onTap: !widget.tapEnabled
+          ? null
+          : () => _offset != 0 ? _close() : widget.onTap(),
       onLongPress:
           desktopTouchGestures ||
               widget.requiresLongPressDrag ||
@@ -1112,7 +1000,7 @@ class _ChatSwipeRowState extends State<ChatSwipeRow>
       onLongPressStart: (details) {
         _stopAnimation();
         _longPressStartOffset = _offset;
-        // the reference client splits the row's long press by hit region: the avatar
+        // The reference client splits the row's long press by hit region: the avatar
         // peeks, the body selects. The plain onLongPress callback stays for
         // hosts that did not opt into the split.
         if (!desktopTouchGestures &&

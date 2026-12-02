@@ -18,12 +18,14 @@ void main() {
 
       expect(controller.initialized, isFalse);
       expect(controller.enabled, isFalse);
+      expect(controller.showComposerAiButton, isFalse);
       expect(controller.provider, AiProviderMode.applePcc);
 
       await controller.initialize();
 
       expect(controller.initialized, isTrue);
       expect(controller.enabled, isFalse);
+      expect(controller.showComposerAiButton, isFalse);
       expect(
         preferences.getBool(AiSettingsController.enabledPreferenceKey),
         AiSettingsController.defaultUnreadSummaryEnabled,
@@ -83,6 +85,52 @@ void main() {
         );
       });
     }
+
+    test(
+      'keeps the composer AI Reply button off until it is switched on',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final preferences = await SharedPreferences.getInstance();
+        AiSettingsController newController() => AiSettingsController(
+          preferences,
+          pccApi: _pccApi(available: false),
+          secureRead: (_) async => null,
+          secureWrite: (_, _) async {},
+        );
+        final controller = newController();
+        await controller.initialize();
+
+        expect(controller.showComposerAiButton, isFalse);
+        expect(
+          preferences.getBool(
+            AiSettingsController.showComposerAiButtonPreferenceKey,
+          ),
+          isNull,
+        );
+
+        await controller.setShowComposerAiButton(true);
+        expect(controller.showComposerAiButton, isTrue);
+        expect(
+          preferences.getBool(
+            AiSettingsController.showComposerAiButtonPreferenceKey,
+          ),
+          isTrue,
+        );
+
+        final restored = newController();
+        await restored.initialize();
+        expect(restored.showComposerAiButton, isTrue);
+
+        await restored.setShowComposerAiButton(false);
+        expect(restored.showComposerAiButton, isFalse);
+        expect(
+          preferences.getBool(
+            AiSettingsController.showComposerAiButtonPreferenceKey,
+          ),
+          isFalse,
+        );
+      },
+    );
 
     test(
       'persists ordinary values but keeps API key in secure storage',

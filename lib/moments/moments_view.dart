@@ -33,6 +33,7 @@ import '../chat/media/video_player_view.dart';
 import '../chat/messages/forward_markdown.dart';
 import '../chat/messages/media_album_layout.dart';
 import '../chat/messages/media_spoiler.dart';
+import '../chat/messages/message_preview_text.dart';
 import '../chat/messages/message_reaction_availability.dart';
 import '../chat/messages/pangu_spacing.dart';
 import '../chat/messages/quick_reaction_choice.dart';
@@ -125,6 +126,33 @@ class ChannelPost {
   /// listens to it, so a resolved author/like/comment rebuilds that one row
   /// instead of every visible row through a feed-wide setState.
   final ValueNotifier<int> revision = ValueNotifier<int>(0);
+}
+
+/// Whether a channel post has anything its feed row can paint.
+///
+/// Service banners (the channel's photo or name changed, a member joined) are
+/// not posts: the row has no body for them and drew an empty card with just a
+/// header and an action row. Payloads the row cannot draw (a poll, a
+/// location, a voice note) have the same shape — their text is a bracketed
+/// preview label the row deliberately suppresses. The feed drops those
+/// instead; the chat transcript still shows the service banner and the media.
+@visibleForTesting
+bool channelPostHasBody(ChannelPost post) {
+  for (final message in post.messages) {
+    if (message.isService) continue;
+    final text = message.text.trim();
+    if (text.isNotEmpty && !(text.startsWith('[') && text.endsWith(']'))) {
+      return true;
+    }
+    if (message.isAlbumVisualMedia) return true;
+    if (message.video != null) return true;
+    if (message.music != null) return true;
+    if (_hasStickerMedia(message)) return true;
+  }
+  // A forwarded post with no body still names its source, and a reply quote
+  // is content of its own.
+  if (post.message.hasForwardAttribution) return true;
+  return post.message.replyToMessageId != null;
 }
 
 class ChannelPostThreadTarget {
@@ -1474,6 +1502,11 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
         _postsByChannel.values
             .expand((items) => items)
             .where((post) => post.message.date > completeSince)
+            // A service banner or a payload the row cannot draw must not
+            // become an empty card in the feed.
+            .where(
+              (post) => !post.message.isService && channelPostHasBody(post),
+            )
             .toList()
           ..sort((a, b) => b.message.date.compareTo(a.message.date));
     final grouped = _groupPostAlbums(posts);
@@ -2042,27 +2075,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   }
 
   String _replyPreview(ChatMessage message) {
-    if (message.document != null) {
-      return AppStrings.t(AppStringKeys.composerFilePreview, {
-        'value1': message.document!.fileName,
-      });
-    }
-    if (message.voice != null) {
-      return AppStrings.t(AppStringKeys.composerVoicePreview);
-    }
-    if (message.location != null) {
-      return AppStrings.t(AppStringKeys.composerLocationPreview);
-    }
-    if (message.animatedSticker != null) {
-      return AppStrings.t(AppStringKeys.composerAnimatedEmojiPreview);
-    }
-    if (message.video != null) {
-      return message.text;
-    }
-    if (message.image != null) {
-      return message.text;
-    }
-    final text = message.text.trim();
+    final text = messagePreviewText(message).trim();
     return text.isEmpty
         ? AppStrings.t(AppStringKeys.chatSearchMessageResultLabel)
         : text;

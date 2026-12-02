@@ -1,5 +1,4 @@
 import 'package:flutter/widgets.dart';
-
 import '../chat/stickers/custom_emoji.dart';
 import '../chat/stickers/emoji_store.dart';
 import '../components/app_icons.dart';

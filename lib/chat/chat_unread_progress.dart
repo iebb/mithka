@@ -115,6 +115,23 @@ List<int> appendedLiveIncomingMessageIds({
       .toList(growable: false);
 }
 
+/// Live outgoing IDs that were appended to the currently loaded transcript.
+///
+/// An own send first lands as a local echo carrying TDLib's temporary id,
+/// which comes from a separate counter and can sit far BELOW the newest server
+/// id — ordering cannot tell it apart from an old message, so presence in the
+/// loaded window is the whole test. A message sent from another device is the
+/// same event with a server id, and takes the same path.
+List<int> appendedLiveOutgoingMessageIds({
+  required Iterable<int> liveOutgoingMessageIds,
+  required Iterable<int> currentMessageIds,
+}) {
+  final currentIds = currentMessageIds.toSet();
+  return liveOutgoingMessageIds
+      .where(currentIds.contains)
+      .toList(growable: false);
+}
+
 /// Returns the earliest loaded incoming message beyond a captured read
 /// boundary. The boundary must be the value from when the chat opened: TDLib
 /// advances its live boundary as soon as the latest messages are marked read.
@@ -208,6 +225,24 @@ class ChatUnreadProgress {
     if (_liveMessageIds.remove(messageId)) return true;
     return initialUnread && _seenInitialMessageIds.add(messageId);
   }
+
+  /// Channel posts already reported to TDLib while they stayed on screen.
+  final Set<int> _reportedChannelPostIds = <int>{};
+
+  /// Records one channel post intersecting the laid-out viewport.
+  ///
+  /// True only while the post stays on screen. TDLib refreshes a channel
+  /// post's counters solely from a `messages.getMessagesViews` answer, and it
+  /// asks for one exactly when `viewMessages` names the post — so a post that
+  /// left the viewport must be reportable again, or its counts would stay at
+  /// whatever the page that first loaded it carried.
+  bool markChannelPostReported({required int messageId}) =>
+      _reportedChannelPostIds.add(messageId);
+
+  /// Forgets the reports of posts that are no longer on screen, so scrolling
+  /// back to one reports it again.
+  void retainVisibleChannelPosts(Set<int> visibleMessageIds) =>
+      _reportedChannelPostIds.retainAll(visibleMessageIds);
 
   /// Records one incoming message intersecting the laid-out viewport.
   ///

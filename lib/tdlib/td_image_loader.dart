@@ -9,9 +9,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
-
 import 'json_helpers.dart';
 import 'td_client.dart';
 import 'td_models.dart';
@@ -123,6 +121,15 @@ class TdFileCenter {
       }
     }
     return path(ref.id, accountSlot: slot, priority: priority);
+  }
+
+  /// Drops every resolved path of [slot]. A local database reset deletes the
+  /// files those paths point at; leaving them cached would paint a broken
+  /// image until TDLib happened to re-emit each file update.
+  void clearSlot(int slot) {
+    final prefix = '$slot:';
+    _cache.removeWhere((key, _) => key.startsWith(prefix));
+    _downloadedRanges.removeWhere((key, _) => key.startsWith(prefix));
   }
 
   /// The already-resolved path for [ref], or null when nothing is cached.

@@ -9,7 +9,6 @@
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
-
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
@@ -400,7 +399,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
               role: role,
               title: title,
               status: TDParse.userStatus(user),
-              isOnline: TDParse.isUserOnline(user),
+              isOnline: !TDParse.isBotUser(user) && TDParse.isUserOnline(user),
               isDeleted: TDParse.isDeletedUser(user),
               rawStatus: status,
             ),
@@ -483,7 +482,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
             role: role,
             title: title,
             status: TDParse.userStatus(user),
-            isOnline: TDParse.isUserOnline(user),
+            isOnline: !TDParse.isBotUser(user) && TDParse.isUserOnline(user),
             isDeleted: TDParse.isDeletedUser(user),
             rawStatus: status,
           ),

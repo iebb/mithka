@@ -10,6 +10,7 @@
 //
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mithka/components/app_confirm_dialog.dart';
 import 'package:mithka/components/toast.dart';
@@ -101,6 +102,10 @@ String? mimeForExtension(String ext) {
 
 String? mimeForFileName(String name) => mimeForExtension(_extensionOf(name));
 
+/// The OS handoff, so a MIME nobody claims still ends in the system's
+/// "open with" sheet instead of a tap that does nothing.
+const MethodChannel _openFileChannel = MethodChannel('mithka/open_file');
+
 /// Opens [path] through the OS, waiting for the install permission when the
 /// file is an APK the user has not yet allowed Mithka to install.
 Future<void> openDownloadedFile(
@@ -116,10 +121,37 @@ Future<void> openDownloadedFile(
     return;
   }
   if (!context.mounted) return;
-  final result = await downloadedFileOpen(path, type: type);
-  if (result.type != ResultType.done && context.mounted) {
+  final opened = await _openWithSystem(path, type);
+  if (!opened && context.mounted) {
     showToast(context, AppStringKeys.fileDetailNoAppCanOpenFile);
   }
+}
+
+Future<bool> _openWithSystem(String path, String? type) async {
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    try {
+      final outcome = await _openFileChannel.invokeMethod<String>('open', {
+        'path': path,
+        'type': type ?? '*/*',
+      });
+      // "opened" launched a handler, "chooser" the system's app picker; both
+      // are a visible result. "missing" and "failed" are not, and neither is
+      // "unsupported" from a build without the channel — the plugin below
+      // then gets its own chance.
+      switch (outcome) {
+        case 'opened' || 'chooser':
+          return true;
+        case 'missing' || 'failed':
+          return false;
+      }
+    } on MissingPluginException {
+      // No native side (tests, a stripped build): fall through.
+    } on PlatformException {
+      return false;
+    }
+  }
+  final result = await downloadedFileOpen(path, type: type);
+  return result.type == ResultType.done;
 }
 
 Future<bool> _ensureInstallPermission(BuildContext context) async {

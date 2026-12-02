@@ -18,11 +18,9 @@
 //
 
 import 'dart:async';
-
 import 'package:app_links/app_links.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
-
 import '../auth/auth_manager.dart';
 import '../chat/links_search/link_browser.dart';
 import '../chat/links_search/link_handler.dart';

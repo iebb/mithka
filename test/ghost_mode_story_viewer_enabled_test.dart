@@ -8,10 +8,9 @@ import 'package:mithka/settings/privacy_security/ghost_mode_controller.dart';
 import 'package:mithka/tdlib/td_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Enabled-build variant: run with
-/// `flutter test --dart-define=I_DONT_FUCKING_CARE_ABOUT_TOS=true
-/// test/ghost_mode_story_viewer_enabled_test.dart`. Every test self-skips
-/// when the define is absent so the default CI run stays green.
+/// Mithka ships the Section 1.4 opt-in on, so every case below runs by
+/// default here (upstream keeps them behind
+/// `--dart-define=I_DONT_FUCKING_CARE_ABOUT_TOS=true` and skips otherwise).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 

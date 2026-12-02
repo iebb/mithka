@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
 import '../chat/messages/quick_reaction_choice.dart';
 import '../chat/stickers/custom_emoji.dart';
 import '../chat/stickers/emoji_store.dart';

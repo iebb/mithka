@@ -44,8 +44,9 @@ extension ChatViewModelUpdates on ChatViewModel {
         final canAppendToTranscript = shouldMergeLiveMessageIntoChatWindow(
           historyReachesLatest: _historyReachesLatest,
         );
-        if (!message.isOutgoing && !message.isService) {
-          _liveIncomingMessages.add(message.id);
+        if (!message.isService) {
+          (message.isOutgoing ? _liveOutgoingMessages : _liveIncomingMessages)
+              .add(message.id);
         }
         if (!isPendingChatMessage(message)) {
           _knownLatestMessageId = math.max(_knownLatestMessageId, message.id);
@@ -550,12 +551,27 @@ extension ChatViewModelUpdates on ChatViewModel {
         unawaited(_applyGroupBotCommands(fullInfo));
 
       case 'updateUserStatus':
-        if (isGroup || update.int64('user_id') != peerUserId) return;
+        final statusUserId = update.int64('user_id');
         final status = update.obj('status');
-        peerOnline = status?.type == 'userStatusOnline';
-        peerStatusText = status == null
-            ? ''
-            : TDParse.userStatus({'status': status});
+        if (statusUserId == null || status == null) return;
+        if (isGroup) {
+          // A group bubble's avatar carries its sender's presence; refresh
+          // the cached identity in place instead of waiting for updateUser.
+          final cached = _senderCache[statusUserId];
+          if (cached == null || cached.isBot) return;
+          final presence = TDParse.avatarPresence(status);
+          if (cached.presence == presence) return;
+          final info = cached.withPresence(presence);
+          _senderCache[statusUserId] = info;
+          _patchSender(info, statusUserId);
+          return;
+        }
+        if (statusUserId != peerUserId) return;
+        peerOnline = status.type == 'userStatusOnline';
+        peerPresence = peerIsBot
+            ? AvatarPresence.none
+            : TDParse.avatarPresence(status);
+        peerStatusText = TDParse.userStatus({'status': status});
         _notifyComposerNeutral();
 
       case 'updateMessageEdited':
@@ -594,6 +610,9 @@ extension ChatViewModelUpdates on ChatViewModel {
           for (final message in targets) {
             message.commentThreadMetadataKnown = true;
             message.reactions = reactions;
+            message.reactionsCanSeeList = TDParse.reactionsCanSeeListFrom({
+              'interaction_info': interactionInfo,
+            });
             message.viewCount = interactionInfo?.integer('view_count') ?? 0;
             message.forwardCount =
                 interactionInfo?.integer('forward_count') ?? 0;
@@ -805,6 +824,32 @@ extension ChatViewModelUpdates on ChatViewModel {
     m.replyToImage = quoted.previewImage;
     m.replyToImageWidth = quoted.imageWidth;
     m.replyToImageHeight = quoted.imageHeight;
+    // The marker shows the ORIGINAL author's identity, not this message's.
+    // A quote of one of OUR messages carries our accent and reply-header
+    // emoji: TDLib puts them on the user, not the message, and our own
+    // messages never reach the sender cache. A chat-sent post keeps its own
+    // (empty) identity instead of borrowing ours.
+    final ownQuoted = quoted.isOutgoing && !quoted.senderIsChat;
+    m.replyToIsOwnMessage = ownQuoted;
+    final quotedSenderId = quoted.senderId ?? 0;
+    m.replyToSenderId = quotedSenderId;
+    // The reference client's UserObject.getColorId falls back to `user.id % 7` when the
+    // peer has no custom accent. Without that fallback a quote of an account
+    // with no accent (the common case, including our own) lost its name
+    // colour entirely and painted the plain theme reply line.
+    final quotedColorId = ownQuoted
+        ? (meAccentColorId >= 0
+              ? meAccentColorId
+              : (quotedSenderId > 0 ? quotedSenderId % 7 : 0))
+        : (quoted.senderAccentColorId >= 0
+              ? quoted.senderAccentColorId
+              : (quotedSenderId > 0 ? quotedSenderId % 7 : 0));
+    m.replyToSenderAccentColorId = quotedColorId;
+    m.replyToSenderBackgroundEmojiId = ownQuoted
+        ? meBackgroundEmojiId
+        : quoted.senderBackgroundEmojiId;
+    m.replyToSenderEmojiStatusId = quoted.senderEmojiStatusId;
+    m.replyToSenderIsPremium = ownQuoted ? meIsPremium : quoted.senderIsPremium;
     if (quoted.isOutgoing) {
       m.replyToSender = meName;
       return;
@@ -833,11 +878,13 @@ extension ChatViewModelUpdates on ChatViewModel {
     final existing = _senderCache[senderId];
     if (existing != null && existing.name.isNotEmpty) {
       m.replyToSender = existing.name;
+      _applyQuotedSenderIdentity(m, existing);
       _bumpMaterializedMessageRevisions([m.id]);
       _scheduleCoalescedNotify();
       return;
     }
     String? name;
+    _SenderInfo? info;
     try {
       if (senderId > 0) {
         final user = await _client.query({
@@ -845,6 +892,7 @@ extension ChatViewModelUpdates on ChatViewModel {
           'user_id': senderId,
         });
         name = TDParse.userName(user);
+        info = _senderInfoFromUser(user, role: MemberRole.member, title: null);
       } else {
         final chat = await _client.query({
           '@type': 'getChat',
@@ -855,9 +903,22 @@ extension ChatViewModelUpdates on ChatViewModel {
     } catch (_) {}
     if (name != null && name.isNotEmpty) {
       m.replyToSender = name;
+      if (info != null) _applyQuotedSenderIdentity(m, info);
       _bumpMaterializedMessageRevisions([m.id]);
       _scheduleCoalescedNotify();
     }
+  }
+
+  /// Copies the resolved quoted author's peer styling onto the reply anchor.
+  /// A quote fetched through getMessages is a throwaway parse whose sender
+  /// styling is empty; resolving its author has to bring the name colour and
+  /// the reply-header emoji along, or the marker keeps the theme line for a
+  /// sender we just learned about.
+  void _applyQuotedSenderIdentity(ChatMessage m, _SenderInfo info) {
+    m.replyToSenderAccentColorId = info.accentColorId;
+    m.replyToSenderBackgroundEmojiId = info.backgroundEmojiId;
+    m.replyToSenderEmojiStatusId = info.emojiStatusId;
+    m.replyToSenderIsPremium = info.isPremium;
   }
 
   String _replyPreview(ChatMessage q) {
@@ -881,14 +942,22 @@ extension ChatViewModelUpdates on ChatViewModel {
     if (q.animatedSticker != null) {
       return AppStrings.t(AppStringKeys.composerAnimatedEmojiPreview);
     }
+    if (q.stickerFileId != null) {
+      // A quoted sticker has no text of its own. Returning '' left the reply
+      // panel blank — Telegram names the kind instead ("Sticker").
+      return AppStrings.t(AppStringKeys.tdMessageSticker);
+    }
     if (q.image != null) {
-      final placeholder = switch (q.contentType) {
+      if (q.text.trim().isNotEmpty) return q.text;
+      // A captionless photo/video/GIF quote needs a label too; the old ''
+      // collapsed the panel to its bare frame.
+      return switch (q.contentType) {
         'messagePhoto' => AppStrings.t(AppStringKeys.composerImagePreview),
         'messageVideo' => AppStrings.t(AppStringKeys.chatVideoPlaceholder),
+        'messageVideoNote' => AppStrings.t(AppStringKeys.tdMessageVideoMessage),
         'messageAnimation' => AppStrings.t(AppStringKeys.tdMessageGif),
-        _ => null,
+        _ => q.text,
       };
-      return q.text == placeholder ? '' : q.text;
     }
     return q.text;
   }
@@ -1214,6 +1283,15 @@ extension ChatViewModelUpdates on ChatViewModel {
     final targets = _messageRefs(messageId);
     if (targets.isEmpty) return;
     for (final target in targets) {
+      // The update flash belongs to a body that really changed. Content
+      // updates that repaint the same text (a media refresh, our own echo)
+      // must not blink the bubble.
+      // A pending send's body is still the composer's business — the edit
+      // blink belongs to messages the reader was already looking at.
+      if (target.text != text && !target.isSending) {
+        ++target.contentFlashToken;
+        target.contentFlashAtMillis = DateTime.now().millisecondsSinceEpoch;
+      }
       target.text = text;
       target.textQuoteSource = text;
       target.textQuoteSourceEntities = entities ?? target.textEntities;
@@ -1289,6 +1367,7 @@ extension ChatViewModelUpdates on ChatViewModel {
       _applyKeywordFilter();
       return;
     }
+    sentMessage.localEchoId = pendingMessageId;
     if (pendingMessage != null) {
       sentMessage.inheritLocalMediaFrom(pendingMessage);
     }
@@ -1466,7 +1545,9 @@ extension ChatViewModelUpdates on ChatViewModel {
             m.senderIsPremium == info.isPremium &&
             m.senderIsDeleted == info.isDeleted &&
             m.senderAccentColorId == info.accentColorId &&
-            m.senderEmojiStatusId == info.emojiStatusId) {
+            m.senderBackgroundEmojiId == info.backgroundEmojiId &&
+            m.senderEmojiStatusId == info.emojiStatusId &&
+            m.senderPresence == info.presence) {
           continue;
         }
         m.senderName = info.name;
@@ -1476,22 +1557,42 @@ extension ChatViewModelUpdates on ChatViewModel {
         m.senderIsPremium = info.isPremium;
         m.senderIsDeleted = info.isDeleted;
         m.senderAccentColorId = info.accentColorId;
+        m.senderBackgroundEmojiId = info.backgroundEmojiId;
         m.senderEmojiStatusId = info.emojiStatusId;
+        m.senderPresence = info.presence;
         changed = true;
       }
     }
     // Ghost bubbles never join the id/sender indexes (their ids no longer
     // exist on Telegram's side), so the loop above cannot reach them. Patch
     // the folded ghosts of the resolved senders directly — otherwise a group
-    // ghost stays unattributed until the next full transcript rebuild.
+    // ghost keeps an initials avatar after its sender lookup lands.
     if (allowTelegramTosViolations) {
       for (final m in messages) {
         final entry = m.mirrorEntry;
         if (entry == null) continue;
-        if (!senders.containsKey(entry.senderId)) continue;
-        final name = senders[entry.senderId]!.name;
-        if (m.senderName != name) {
-          m.senderName = name;
+        final info = senders[entry.senderId];
+        if (info == null) continue;
+        if (m.senderName != info.name ||
+            !_sameSenderPhoto(m.senderPhoto, info.photo) ||
+            m.senderRole != info.role ||
+            m.senderTitle != (info.title ?? m.senderTitle) ||
+            m.senderIsPremium != info.isPremium ||
+            m.senderIsDeleted != info.isDeleted ||
+            m.senderAccentColorId != info.accentColorId ||
+            m.senderBackgroundEmojiId != info.backgroundEmojiId ||
+            m.senderEmojiStatusId != info.emojiStatusId ||
+            m.senderPresence != info.presence) {
+          m.senderName = info.name;
+          m.senderPhoto = info.photo;
+          m.senderRole = info.role;
+          m.senderTitle = info.title ?? m.senderTitle;
+          m.senderIsPremium = info.isPremium;
+          m.senderIsDeleted = info.isDeleted;
+          m.senderAccentColorId = info.accentColorId;
+          m.senderBackgroundEmojiId = info.backgroundEmojiId;
+          m.senderEmojiStatusId = info.emojiStatusId;
+          m.senderPresence = info.presence;
           changed = true;
         }
       }
@@ -1604,6 +1705,9 @@ extension ChatViewModelUpdates on ChatViewModel {
     supportsBotTopics = value;
   }
 
+  /// Seeds the topic page as if `getForumTopics` had landed: the shared index
+  /// listener is registered so live additions reach [forumTopics], exactly as
+  /// after a real load.
   @visibleForTesting
   void forumTopicsLoadedForTesting(List<ForumTopicIndexEntry> entries) {
     forumTopicsLoading = false;
@@ -1674,7 +1778,9 @@ extension ChatViewModelUpdates on ChatViewModel {
       isPremium: user.boolean('is_premium') ?? false,
       isDeleted: TDParse.isDeletedUser(user),
       accentColorId: user.integer('accent_color_id') ?? -1,
+      backgroundEmojiId: user.int64('background_custom_emoji_id') ?? 0,
       emojiStatusId: TDParse.emojiStatusCustomEmojiId(user.obj('emoji_status')),
+      presence: TDParse.avatarPresence(user.obj('status')),
     );
   }
 
@@ -2077,38 +2183,21 @@ extension ChatViewModelUpdates on ChatViewModel {
     return title == null || title.isEmpty ? null : title;
   }
 
-  void _setTranslationLoading(int messageId, bool loading) {
-    final target = _messageRefs(messageId);
-    if (target.isEmpty) return;
-    for (final message in target) {
-      message.isTranslating = loading;
-    }
-    _scheduleCoalescedNotify();
-  }
-
   /// Parses one TDLib message with this chat's group/channel label context.
-  ChatMessage? _parseMessage(Map<String, dynamic> raw) =>
-      TDParse.message(raw, isChannel: isChannel);
-
-  /// Re-labels service messages that were parsed before [isChannel] resolved.
-  /// A channel opened from a cold cache can hydrate its first history page in
-  /// parallel with getChat/getSupergroup; those banners must not keep group
-  /// wording once the type is known.
-  void _relabelChannelServiceMessages() {
-    if (!isChannel) return;
-    final seen = <ChatMessage>{};
-    for (final message in [..._allMessages, ...messages, ...pinnedMessages]) {
-      if (!seen.add(message)) continue;
-      final text = TDParse.channelServiceText(message);
-      if (text != null) message.text = text;
+  ChatMessage? _parseMessage(Map<String, dynamic> raw) {
+    final message = TDParse.message(raw, isChannel: isChannel);
+    if (message == null) return null;
+    // TDLib keeps peer-colour identity on the user, not on the message, and
+    // own messages never pass through the sender cache. Stamp our accent and
+    // reply-header emoji here so our own bubbles — and any reply quoting one —
+    // carry our colour. A chat-sent post belongs to the chat, whose accent
+    // this transcript cannot read, so it keeps -1 / 0 instead of borrowing
+    // our identity.
+    if (message.isOutgoing && !message.senderIsChat) {
+      message.senderAccentColorId = meAccentColorId;
+      message.senderBackgroundEmojiId = meBackgroundEmojiId;
     }
-    // Join/leave/boost banners carry an actor name resolved asynchronously.
-    // Re-run that resolution so a banner personalised before the channel type
-    // resolved is rebuilt with channel wording instead of being left as-is.
-    _resolveServiceUsersIfNeeded([
-      for (final message in _allMessages)
-        if (message.isService) message,
-    ]);
+    return message;
   }
 
   /// Fills a reply anchor from the mirror when the quoted message was
@@ -2132,7 +2221,21 @@ extension ChatViewModelUpdates on ChatViewModel {
     m.replyToPreview = body;
     m.replyToDate = entry.date;
     if (entry.senderId != 0) {
-      m.replyToSender = _senderCache[entry.senderId]?.name ?? '';
+      m.replyToSenderId = entry.senderId;
+      final info = _senderCache[entry.senderId];
+      // A kept copy of OUR own message carries our peer colour and
+      // reply-header emoji: our id is never in the sender cache.
+      final own = entry.senderId == accountUserId;
+      m.replyToIsOwnMessage = own;
+      m.replyToSender = own ? meName : (info?.name ?? '');
+      m.replyToSenderAccentColorId = own
+          ? meAccentColorId
+          : (info?.accentColorId ?? -1);
+      m.replyToSenderBackgroundEmojiId = own
+          ? meBackgroundEmojiId
+          : (info?.backgroundEmojiId ?? 0);
+      m.replyToSenderEmojiStatusId = info?.emojiStatusId ?? 0;
+      m.replyToSenderIsPremium = info?.isPremium ?? false;
       if ((m.replyToSender ?? '').isEmpty && entry.senderId > 0) {
         unawaited(_resolveQuotedSender(m, entry.senderId));
       }
@@ -2209,11 +2312,4 @@ extension ChatViewModelUpdates on ChatViewModel {
   }
 
   Iterable<int> debugAllMessageIdsForTesting() => _allMessages.map((m) => m.id);
-
-  /// Settings and mirror flips re-fold the transcript: turning ghosts off
-  /// must remove them, a new deletion must insert one.
-  void _onGhostSourceChanged() {
-    if (_isDisposed) return;
-    _applyKeywordFilter();
-  }
 }

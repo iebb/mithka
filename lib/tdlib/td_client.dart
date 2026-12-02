@@ -21,17 +21,16 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
-
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import '../app/diagnostic_breadcrumbs.dart';
 import '../bot_api/bot_api_account.dart';
 import '../bot_api/bot_api_client.dart';
 import '../bot_api/bot_api_endpoint_config.dart';
 import '../bot_api/bot_api_td_backend.dart';
 import '../config/secrets.dart';
+import '../platform/process_engine.dart';
 import '../settings/downloads_storage/download_storage.dart';
 import '../settings/network_proxy/api_credentials_config.dart';
 import '../settings/network_proxy/proxy_config.dart';
@@ -41,6 +40,7 @@ import 'forum_topic_index.dart';
 import 'gram_js_session.dart';
 import 'json_helpers.dart';
 import 'td_bindings.dart';
+import 'td_image_loader.dart';
 import 'td_session_string.dart';
 import 'td_user_index.dart';
 import 'web_proxy_carrier.dart';
@@ -238,6 +238,18 @@ class TdClient {
   static const defaultQueryTimeout = Duration(seconds: 30);
   WebProxyCarriers? _webProxyCarriers;
 
+  /// The version reported to Telegram in `setTdlibParameters` (Settings ›
+  /// Devices shows it). The bootstrap seeds it from the packaged version as
+  /// soon as the platform channel answers; until then the legacy "1.0"
+  /// placeholder keeps a launch that races the read reporting something.
+  static String? Function()? applicationVersionProvider;
+
+  String _applicationVersion() => applicationVersionProvider?.call() ?? '1.0';
+
+  /// Reads [applicationVersionProvider] the way `_sendParameters` does.
+  @visibleForTesting
+  String debugApplicationVersionForTesting() => _applicationVersion();
+
   /// A private instance for tests that exercise the real restore lifecycle
   /// against synthetic bindings instead of tdjson.
   @visibleForTesting
@@ -307,12 +319,44 @@ class TdClient {
 
   // Receive isolate management — stored as fields so we can restart on resume.
   ReceivePort? _receivePort;
-  StreamSubscription<dynamic>? _receiveSub;
   Isolate? _receiveIsolate;
   Future<void>? _receiveIsolateExited;
   final Set<Future<void>> _receiveIsolateExitFutures = {};
   int _receiveIsolateGeneration = 0;
   bool _receiveIsolateDead = false;
+
+  /// Port the receive isolate listens on for a cooperative shutdown request.
+  SendPort? _receiveControl;
+
+  /// Cancels the parent-side subscription of [_receivePort].
+  StreamSubscription<dynamic>? _receiveSubCancel;
+
+  /// Serialises [spawn]/[retire] so two callers cannot both spawn.
+  Future<void>? _receiveSpawnOperation;
+
+  /// Set when a stop was requested before the isolate announced its control
+  /// port, so the request is replayed instead of being lost.
+  bool _receiveStopRequested = false;
+
+  /// Clients that already received setTdlibParameters. TDLib rejects a second
+  /// one with "Unexpected setTdlibParameters", and the startup path used to
+  /// send three to the same client because both the activation path and the
+  /// waitTdlibParameters push reach here.
+  final Set<int> _parametersSent = {};
+
+  /// Clients retired by an internal database reset (see [resetSlotDatabase]).
+  /// Their `authorizationStateClosed` is bookkeeping for the swap, not a
+  /// logout: the slot is reopened from its exported session a moment later,
+  /// so publishing that state to the active account would drop every UI on
+  /// the login surface for an account that never signed out. Everything the
+  /// retired client still says describes the database that is being deleted.
+  final Set<int> _retiredForReset = {};
+
+  /// Reopened clients whose authorization state is held back until the reset
+  /// verifies they are the same account. The signed-in surface never left
+  /// AuthReady, so a reopened session that turns out to belong to another
+  /// account must not paint the login form on its way to the rollback either.
+  final Set<int> _verifyingResetClients = {};
 
   // Request/response correlation, keyed by the "@extra" we attach.
   final Map<String, _PendingRequest> _pending = {};
@@ -369,9 +413,21 @@ class TdClient {
 
   static const _slotsKey = 'drachma.accountSlots';
   static const _activeKey = 'drachma.activeSlot';
+
+  /// Native client ids this Dart VM created, persisted so the NEXT engine in
+  /// the same process can close them. The key string predates release builds
+  /// writing it (it was a hot-restart aid) and is kept so debug installs'
+  /// leftovers are reclaimed too.
   static const _liveClientIdsKey = 'drachma.debugLiveClientIds';
 
   int get activeSlot => _activeSlot;
+
+  /// Whether a transport is attached, so a query can actually be issued.
+  ///
+  /// Widgets that want to warm a file up in the background ask this first: in
+  /// a widget test (or before startup finishes) there is nobody to answer, and
+  /// a request would only leave a timer pending.
+  bool get hasTransport => _proxyTransport != null || _isRunning;
   int get activeClientId => _activeClientId;
   bool get hasActiveClient => _activeClientId != 0;
 
@@ -594,7 +650,35 @@ class TdClient {
         availableRoots: await DownloadStorage.locations(),
       );
     }
-    if (kDebugMode) await _closeStaleDebugClients();
+    // Start receiving before anything that can need an acknowledgement: the
+    // stale-engine reclaim below waits for authorizationStateClosed, and a
+    // Quit landing in this window must still see every native close.
+    if (kDebugMode) {
+      _startDebugReceivePump();
+    } else {
+      // The spawn retires the previous isolate first and may wait for it to
+      // leave td_receive, so the reclaim below must not run beside it.
+      await _spawnReceiveIsolate();
+    }
+
+    // Android can attach a SECOND FlutterEngine to a process whose previous
+    // engine is gone: finishing the last activity (Back, or the exit after an
+    // icon switch) leaves the process cached, and the next launch re-enters it.
+    // The previous engine's TDLib clients are still alive inside libtdjson —
+    // a Dart VM death never closes them — and each one holds its account's
+    // binlog write lock, so the new client can never leave
+    // authorizationStateWaitTdlibParameters: the app dies on the loading page
+    // and the next launch (fresh process) looks fine. Close them first; debug
+    // builds have always done this after a hot restart.
+    //
+    // Only when the host proves the owning Activity is gone: a configuration
+    // change creates this engine before the previous Activity's onDestroy
+    // returns, and closing a live session's clients would kill a VM still
+    // using them.
+    final engineState = await processEngineState();
+    if (kDebugMode || engineState.mayReclaimPreviousEngine) {
+      await _reclaimStaleEngineClients();
+    }
 
     final storedBotApiAccounts = BotApiAccountRegistry.load(_prefs);
     _botApiEndpoint = BotApiEndpointConfig.load(
@@ -693,16 +777,7 @@ class TdClient {
       }
     }
     _activeClientId = _clientForSlot[active] ?? 0;
-    if (kDebugMode) unawaited(_persistDebugLiveClientIds());
-
-    // Start receiving before the first asynchronous backend startup. If Quit
-    // lands in that window, shutdown must still receive every native
-    // authorizationStateClosed acknowledgement before AppKit exits.
-    if (kDebugMode) {
-      _startDebugReceivePump();
-    } else {
-      _spawnReceiveIsolate();
-    }
+    unawaited(_persistLiveClientIds());
 
     // The first request "activates" each client; TDLib then emits its
     // updateAuthorizationState(authorizationStateWaitTdlibParameters).
@@ -716,12 +791,70 @@ class TdClient {
     }
   }
 
-  void _spawnReceiveIsolate() {
+  /// Retires the current receive isolate without ever letting two threads call
+  /// `td_receive` at the same time.
+  ///
+  /// TDLib treats `td_receive` as single-threaded for the whole process
+  /// (`TdReceiver::receive` in Client.cpp does `LOG(FATAL)` when its lock is
+  /// already held). The isolate spends most of its life BLOCKED inside that
+  /// call for up to a second, and `Isolate.kill(immediate)` cannot unwind a
+  /// native frame — so killing it and spawning a replacement straight away
+  /// starts a second receiver while the first is still inside TDLib, and the
+  /// process aborts. Ask it to stop and wait for it to leave the loop instead.
+  Future<bool> _retireReceiveIsolate() async {
+    final control = _receiveControl;
+    final exited = _receiveIsolateExited;
+    _receiveControl = null;
+    final port = _receivePort;
+    _receivePort = null;
+    await _receiveSubCancel?.cancel();
+    _receiveSubCancel = null;
+    control?.send(_tdReceiveStopCommand);
+    // Unsubscribe only after the stop request is out: the port is what carries
+    // the isolate's last events.
+    port?.close();
+    if (exited == null) {
+      _receiveIsolate = null;
+      return true;
+    }
+    try {
+      await exited.timeout(const Duration(milliseconds: 2500));
+      _receiveIsolate = null;
+      return true;
+    } on TimeoutException {
+      // It is wedged in the native call. Killing it cannot unwind that frame,
+      // but nothing else will make progress, and starting a replacement on top
+      // of a live receiver aborts the process, so take the safer failure: no
+      // pump rather than a double one.
+      debugPrint('🔑 [Mithka] receive isolate ignored the stop request');
+      _receiveIsolate?.kill(priority: Isolate.immediate);
+      _receiveIsolate = null;
+      return false;
+    }
+  }
+
+  Future<void> _spawnReceiveIsolate() {
+    // Serialise: two overlapping calls would each retire and then spawn, and
+    // the second spawn would run beside the first replacement.
+    final existing = _receiveSpawnOperation;
+    if (existing != null) return existing;
+    late final Future<void> operation;
+    operation = _spawnReceiveIsolateLocked().whenComplete(() {
+      if (identical(_receiveSpawnOperation, operation)) {
+        _receiveSpawnOperation = null;
+      }
+    });
+    _receiveSpawnOperation = operation;
+    return operation;
+  }
+
+  Future<void> _spawnReceiveIsolateLocked() async {
     final generation = ++_receiveIsolateGeneration;
-    _receiveIsolate?.kill(priority: Isolate.immediate);
-    _receiveIsolate = null;
-    _receivePort?.close();
-    unawaited(_receiveSub?.cancel());
+    // Only one thread may ever sit in td_receive for this PROCESS: TDLib aborts
+    // on a second one (Client.cpp TdReceiver::receive). The retire waits for the
+    // previous isolate to leave its loop before a replacement spawns.
+    await _retireReceiveIsolate();
+    if (generation != _receiveIsolateGeneration) return;
 
     final port = ReceivePort();
     final exitPort = ReceivePort();
@@ -771,7 +904,18 @@ class TdClient {
             exitPort.close();
           }),
     );
-    _receiveSub = port.listen((message) {
+    _receiveSubCancel = port.listen((message) {
+      // The isolate announces the port it listens on for cooperative shutdown.
+      if (message is Map<String, dynamic> &&
+          message['@type'] == _tdReceiveReadyType) {
+        final control = message['control'];
+        if (control is SendPort) {
+          _receiveControl = control;
+          // A stop requested between spawn and readiness must not be lost.
+          if (_receiveStopRequested) control.send(_tdReceiveStopCommand);
+        }
+        return;
+      }
       // The isolate batches events into one list; the terminal fatal notice is
       // still sent on its own so it can't sit behind a partial batch.
       if (message is List) {
@@ -890,6 +1034,9 @@ class TdClient {
       if (!waiter.isCompleted) waiter.complete();
     }
     _clientClosedWaiters.clear();
+    // Nothing is left to reclaim, so a later engine in this process must not
+    // try to close these ids again.
+    await _prefs.remove(_liveClientIdsKey);
     _clientForSlot.clear();
     _slotForClient.clear();
     _botApiBackendForClient.clear();
@@ -931,28 +1078,12 @@ class TdClient {
     _debugReceiveTimer?.cancel();
     _debugReceiveTimer = null;
 
-    final receiveSubscription = _receiveSub;
-    _receiveSub = null;
-    await receiveSubscription?.cancel();
-    _receivePort?.close();
-    _receivePort = null;
-
-    final exits = Set<Future<void>>.of(_receiveIsolateExitFutures);
-    final isolate = _receiveIsolate;
-    ++_receiveIsolateGeneration;
-    isolate?.kill(priority: Isolate.immediate);
-    if (exits.isEmpty) {
-      _receiveIsolate = null;
-      return true;
-    }
-    try {
-      await Future.wait(exits).timeout(const Duration(seconds: 3));
-      _receiveIsolate = null;
-      _receiveIsolateExited = null;
-      return true;
-    } on TimeoutException {
-      return false;
-    }
+    _receiveStopRequested = true;
+    final stopped = await _retireReceiveIsolate();
+    _receiveStopRequested = false;
+    if (!stopped) return false;
+    _receiveIsolateExited = null;
+    return true;
   }
 
   // MARK: - Account management
@@ -973,7 +1104,7 @@ class TdClient {
     _clientForSlot[newSlot] = cid;
     _slotForClient[cid] = newSlot;
     _persist();
-    if (kDebugMode) unawaited(_persistDebugLiveClientIds());
+    unawaited(_persistLiveClientIds());
     _bindings.send(cid, _tdActivateRequest);
     return newSlot;
   }
@@ -1236,7 +1367,7 @@ class TdClient {
     _activeSlot = slot;
     _activeClientId = newClientId;
     _persist();
-    if (kDebugMode) unawaited(_persistDebugLiveClientIds());
+    unawaited(_persistLiveClientIds());
 
     final waitForPhoneNumber = _updates.stream
         .where((update) => update.type == 'updateAuthorizationState')
@@ -1293,7 +1424,7 @@ class TdClient {
       final cid = _bindings.createClientId();
       _clientForSlot[newSlot] = cid;
       _slotForClient[cid] = newSlot;
-      if (kDebugMode) unawaited(_persistDebugLiveClientIds());
+      unawaited(_persistLiveClientIds());
       _bindings.send(
         cid,
         jsonEncode({'@type': 'getOption', 'name': 'version'}),
@@ -1378,7 +1509,7 @@ class TdClient {
     final cid = _bindings.createClientId();
     _clientForSlot[slot] = cid;
     _slotForClient[cid] = slot;
-    if (kDebugMode) unawaited(_persistDebugLiveClientIds());
+    unawaited(_persistLiveClientIds());
     _bindings.send(cid, _tdActivateRequest);
     await _waitForRestoredSessionReady(slot, cid, userId);
   }
@@ -1390,7 +1521,7 @@ class TdClient {
     await _deleteDirectoryIfPresent(dbDir);
     await Future<void>.delayed(const Duration(milliseconds: 300));
     await _deleteDirectoryIfPresent(dbDir);
-    if (kDebugMode) unawaited(_persistDebugLiveClientIds());
+    unawaited(_persistLiveClientIds());
   }
 
   /// Tears down a session slot whose setup failed with [error], then rethrows
@@ -1428,7 +1559,7 @@ class TdClient {
       final cid = _bindings.createClientId();
       _clientForSlot[newSlot] = cid;
       _slotForClient[cid] = newSlot;
-      if (kDebugMode) unawaited(_persistDebugLiveClientIds());
+      unawaited(_persistLiveClientIds());
       _bindings.send(
         cid,
         jsonEncode({'@type': 'getOption', 'name': 'version'}),
@@ -1814,10 +1945,148 @@ class TdClient {
     if (slot == _activeSlot || !_slots.contains(slot)) return;
     unawaited(_closeAndForgetSlot(slot));
     _persist();
-    if (kDebugMode) unawaited(_persistDebugLiveClientIds());
+    unawaited(_persistLiveClientIds());
   }
 
   /// Deletes the local TDLib data for a forgotten slot without contacting
+  /// The TDLib files directory for [slot] — the media cache the parameters
+  /// hand to TDLib. Shared by [_sendParameters] and the database reset so the
+  /// two can never disagree about what has to be removed.
+  String _filesDirectory(int slot) {
+    final dbDir = _databaseDirectory(slot);
+    return Platform.isAndroid && DownloadStorage.currentRoot != null
+        ? DownloadStorage.filesDirectory(DownloadStorage.currentRoot!, slot)
+        : '$dbDir/files';
+  }
+
+  /// Deletes every live Telegram slot's local database and media cache and
+  /// immediately reopens each one on a fresh database carrying its own session
+  /// string.
+  ///
+  /// TDLib has no API that drops the local message database; deleting the
+  /// directory would also delete the authorization key and sign the account
+  /// out. The supported path is therefore the account-backup one: export the
+  /// slot's session string, write it into a fresh binlog, swap the directories
+  /// while the client is closed, and reopen. Every account stays signed in and
+  /// re-syncs chats, messages and media from the server.
+  ///
+  /// Returns how many slots were reset plus a line per slot that failed. One
+  /// account's failure must not stop the others: each slot owns its database
+  /// and rolls back on its own. Bot-API accounts are skipped on purpose: their
+  /// on-device history is the only copy of what the bot sent, not a cache of a
+  /// server database.
+  Future<({int reset, List<String> failures})> resetLocalDatabases() async {
+    var reset = 0;
+    final failures = <String>[];
+    for (final slot in _clientForSlot.keys.toList(growable: false)) {
+      final clientId = _clientForSlot[slot];
+      if (clientId == null) continue;
+      if (_botApiBackendForClient.containsKey(clientId)) continue;
+      try {
+        await resetSlotDatabase(slot);
+        reset += 1;
+      } catch (error) {
+        failures.add('account slot $slot: $error');
+      }
+    }
+    return (reset: reset, failures: List<String>.unmodifiable(failures));
+  }
+
+  /// One slot's database reset. See [resetLocalDatabases].
+  ///
+  /// The session string is exported and materialized into a staging binlog
+  /// BEFORE the live database is touched, and the swap is a pair of renames;
+  /// if the reopened client cannot reach the account, the old database is put
+  /// back and reopened, so a failed reset never costs the login.
+  Future<void> resetSlotDatabase(int slot) async {
+    _ensureAcceptingNewClients();
+    final clientId = _clientForSlot[slot];
+    if (clientId == null) {
+      throw StateError('Account slot $slot has no live TDLib client');
+    }
+    final me = await queryTo({
+      '@type': 'getMe',
+    }, clientId).timeout(const Duration(seconds: 8));
+    final userId = me.int64('id');
+    if (userId == null) {
+      throw StateError('TDLib did not report the account of slot $slot');
+    }
+    final session = await exportSessionStringForSlot(slot, userId: userId);
+    validateSessionString(session, expectedUserId: userId);
+
+    final dbDir = Directory(_databaseDirectory(slot));
+    final staging = Directory('${dbDir.path}.reset');
+    await _deleteDirectoryIfPresent(staging);
+    await staging.create(recursive: true);
+    _bindings.importSessionString(session, '${staging.path}/td.binlog');
+
+    // The close below is this reset's own bookkeeping. Keep its update stream
+    // — chiefly authorizationStateClosed — off the active account's
+    // subscribers (AuthManager would read it as a logout) until the slot is
+    // reopened and the new client re-announces Ready.
+    final retired = slot == _activeSlot ? clientId : null;
+    if (retired != null) _retiredForReset.add(retired);
+    if (!await _closeClientForSlot(slot)) {
+      await _deleteDirectoryIfPresent(staging);
+      throw TimeoutException('Timed out closing slot $slot');
+    }
+    // The old media cache belongs to the database that is going away.
+    await _deleteDirectoryIfPresent(Directory(_filesDirectory(slot)));
+
+    final previous = Directory('${dbDir.path}.old');
+    await _deleteDirectoryIfPresent(previous);
+    var swapped = false;
+    try {
+      if (await dbDir.exists()) await dbDir.rename(previous.path);
+      await staging.rename(dbDir.path);
+      swapped = true;
+      await _reopenSlotAfterReset(slot, userId);
+    } catch (_) {
+      await _closeClientForSlot(slot);
+      if (swapped) {
+        await _deleteDirectoryIfPresent(dbDir);
+        if (await previous.exists()) await previous.rename(dbDir.path);
+      }
+      try {
+        await _reopenSlotAfterReset(slot, userId);
+      } catch (_) {
+        // The old binlog is back on disk; the next launch reopens it.
+      }
+      await _deleteDirectoryIfPresent(staging);
+      rethrow;
+    }
+    await _deleteDirectoryIfPresent(previous);
+    // Lookup caches are keyed by slot and outlive a client; the fresh database
+    // no longer holds the chats/users they describe.
+    TdUserIndex.shared.clearSlot(slot);
+    ForumTopicIndex.shared.clearSlot(slot);
+    TdFileCenter.shared.clearSlot(slot);
+    unawaited(_persistLiveClientIds());
+  }
+
+  Future<void> _reopenSlotAfterReset(int slot, int userId) async {
+    _ensureAcceptingNewClients();
+    final clientId = _bindings.createClientId();
+    _clientForSlot[slot] = clientId;
+    _slotForClient[clientId] = slot;
+    // The account never signed out, so the reopened client IS the active
+    // one: without this the old id stays in [_activeClientId], every update
+    // of the new client is filtered out as another account's, and the UI
+    // stays on the login surface until the next launch.
+    final wasActive = slot == _activeSlot;
+    if (wasActive) {
+      _activeClientId = clientId;
+      _verifyingResetClients.add(clientId);
+    }
+    unawaited(_persistLiveClientIds());
+    _bindings.send(clientId, _tdActivateRequest);
+    try {
+      await _waitForRestoredSessionReady(slot, clientId, userId);
+    } finally {
+      _verifyingResetClients.remove(clientId);
+    }
+  }
+
   /// Telegram. Slot 0 is the legacy base directory, so keep account-* child
   /// directories for other slots while removing slot-0 files.
   Future<void> deleteSlotData(int slot) async {
@@ -1875,7 +2144,7 @@ class TdClient {
     if (_slots.contains(oldSlot)) {
       unawaited(_closeAndForgetSlot(oldSlot));
       _persist();
-      if (kDebugMode) unawaited(_persistDebugLiveClientIds());
+      unawaited(_persistLiveClientIds());
     }
     return newSlot;
   }
@@ -1991,7 +2260,7 @@ class TdClient {
       _latestTextCompositionStylesByClient.remove(cid);
       _latestCommunitiesByClient.remove(cid);
       _proxyAppliedClients.remove(cid);
-      if (kDebugMode) unawaited(_persistDebugLiveClientIds());
+      unawaited(_persistLiveClientIds());
     }
     if (didClose) _unconfirmedSlotForClient.remove(cid);
     return didClose;
@@ -2065,6 +2334,7 @@ class TdClient {
 
     if (object.type == 'updateAuthorizationState' &&
         object.obj('authorization_state')?.type == 'authorizationStateClosed') {
+      _parametersSent.remove(clientId);
       _webProxyCarriers?.closeClient(clientId);
       TdUserIndex.shared.clearSlot(slot);
       ForumTopicIndex.shared.clearSlot(slot);
@@ -2085,6 +2355,22 @@ class TdClient {
         object.obj('authorization_state')?.type ==
             'authorizationStateWaitTdlibParameters') {
       _sendParameters(clientId);
+    }
+
+    // setTdlibParameters is fire-and-forget, so a rejection arrives without our
+    // "@extra" and no handler would see it: drop the once-only guard so the
+    // next waitTdlibParameters pushes it again.
+    if (object.type == 'error' && extra == null) {
+      _parametersSent.remove(clientId);
+    }
+    // TDLib answers "Request aborted" (500) for a request queued against a
+    // client it no longer has: the client is gone, so a reclaim waiter for it
+    // must stop waiting even though no authorizationStateClosed will follow.
+    if (object.type == 'error' &&
+        object.integer('code') == 500 &&
+        (object.str('message') ?? '').startsWith('Request aborted')) {
+      final waiter = _clientClosedWaiters.remove(clientId);
+      if (waiter != null && !waiter.isCompleted) waiter.complete();
     }
 
     if (object.type == 'updateChatFolders') {
@@ -2117,8 +2403,28 @@ class TdClient {
     }
 
     _dispatchToAllSubscribers(object);
+    // A client retired by an internal database reset is bookkeeping for that
+    // swap, not a logout: the slot is reopened from its own session a moment
+    // later, so its states must not reach the active account's subscribers
+    // (AuthManager would leave every UI on the login surface).
+    final retiredForReset = _retiredForReset.contains(clientId);
+    // A reset in progress leaves the account signed in: its auth states are
+    // bookkeeping, not a new login step.
+    final heldResetAuthState =
+        _verifyingResetClients.contains(clientId) &&
+        object.type == 'updateAuthorizationState';
     // Most UI consumers only need the active account's updates.
-    if (clientId == _activeClientId) _dispatchToActiveSubscribers(object);
+    if (clientId == _activeClientId &&
+        !retiredForReset &&
+        !heldResetAuthState) {
+      _dispatchToActiveSubscribers(object);
+    }
+    if (retiredForReset &&
+        object.type == 'updateAuthorizationState' &&
+        object.obj('authorization_state')?.type == 'authorizationStateClosed') {
+      // The close is acknowledged; the id can never produce another update.
+      _retiredForReset.remove(clientId);
+    }
 
     // Internal: receive isolate reported a fatal error (e.g. td_receive threw
     // after Android background→foreground). Mark it dead so a later resume
@@ -2150,28 +2456,55 @@ class TdClient {
     });
   }
 
-  Future<void> _closeStaleDebugClients() async {
+  /// Closes the native TDLib clients a PREVIOUS FlutterEngine left behind in
+  /// this process, and waits until they confirm the close.
+  ///
+  /// A Dart VM death destroys nothing inside libtdjson: the clients keep their
+  /// threads, their SQLite handles and the write lock on each account's binlog.
+  /// A replacement client opening the same directory can then never finish
+  /// `setTdlibParameters` — the launch sits on the loading page until it dies.
+  /// `authorizationStateClosed` is the only acknowledgement that the native
+  /// client released the directory, so the replacements wait for it.
+  Future<void> _reclaimStaleEngineClients() async {
     final ids = _prefs
         .getStringList(_liveClientIdsKey)
         ?.map(int.tryParse)
         .whereType<int>()
+        .where((id) => id > 0)
         .toList();
-    if (ids == null || ids.isEmpty) return;
-    final closedIds = closeStaleDebugTdlibClients(ids, _bindings.send);
-    if (closedIds.isNotEmpty) {
+    if (ids == null || ids.isEmpty) {
+      return;
+    }
+    final waiters = <Future<void>>[
+      for (final id in ids)
+        (_clientClosedWaiters[id] ??= Completer<void>()).future,
+    ];
+    for (final id in ids) {
+      _bindings.send(id, _tdCloseRequest);
+    }
+    debugPrint(
+      '🔑 [Mithka] closing TDLib clients left by the previous engine: '
+      '${ids.join(', ')}',
+    );
+    try {
+      // Every id answers one way or the other: authorizationStateClosed when a
+      // live previous engine finishes closing, or "Request aborted" when TDLib
+      // has never heard of it (cold process, or that engine already closed it).
+      // Swallowing the second answer is what let a replacement open a binlog in
+      // the middle of a slow close, so both complete the same waiter.
+      await Future.wait<void>(waiters).timeout(const Duration(seconds: 8));
+    } on TimeoutException {
       debugPrint(
-        '🔑 [Mithka] closing stale TDLib clients after hot restart: '
-        '${closedIds.join(', ')}',
+        '🔑 [Mithka] stale TDLib clients did not confirm close in time',
       );
-      // `close` is asynchronous inside TDLib. Give the native clients time to
-      // release their database handles before creating replacements that use
-      // the same account directories.
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    for (final id in ids) {
+      _clientClosedWaiters.remove(id);
     }
     await _prefs.remove(_liveClientIdsKey);
   }
 
-  Future<void> _persistDebugLiveClientIds() {
+  Future<void> _persistLiveClientIds() {
     return _prefs.setStringList(
       _liveClientIdsKey,
       _clientForSlot.values
@@ -2186,11 +2519,12 @@ class TdClient {
     if (_botApiBackendForClient.containsKey(clientId)) return;
     final slot = _slotForClient[clientId];
     if (slot == null) return;
+    // Exactly once per client: TDLib treats a repeat as an error, and every
+    // repeat used to surface as an unhandled "Unexpected setTdlibParameters".
+    if (!_parametersSent.add(clientId)) return;
 
     final dbDir = _databaseDirectory(slot);
-    final filesDir = Platform.isAndroid && DownloadStorage.currentRoot != null
-        ? DownloadStorage.filesDirectory(DownloadStorage.currentRoot!, slot)
-        : '$dbDir/files';
+    final filesDir = _filesDirectory(slot);
     final api = ApiCredentialsConfig.fromPrefs(_prefs);
     final useCustomApi = api.isUsable;
 
@@ -2212,7 +2546,9 @@ class TdClient {
           Platform.isIOS ? 'iPhone' : 'Android',
         ),
         'system_version': api.resolvedSystemVersion(_safeSystemVersion()),
-        'application_version': api.resolvedApplicationVersion('1.0'),
+        'application_version': api.resolvedApplicationVersion(
+          _applicationVersion(),
+        ),
       }),
     );
     // Ask Telegram's transport for an early server acknowledgement. TDLib
@@ -2361,6 +2697,38 @@ class TdClient {
   }
 
   // MARK: - Sending
+
+  /// The active client's last connection state as TDLib reported it
+  /// (`connectionStateReady`, `connectionStateConnecting`, …), or null before
+  /// the first update lands.
+  String? get activeConnectionState =>
+      _latestConnectionStateByClient[_activeClientId]?.obj('state')?.type;
+
+  /// Makes TDLib drop every connection it holds and dial again.
+  ///
+  /// TDLib retries a failed socket on its own, but one orphaned by a network
+  /// change can sit in a long backoff, which reads as "the app never
+  /// reconnects after Wi-Fi or a VPN came back". `setNetworkType` is the
+  /// documented reset: `none` closes the current connections, and the real
+  /// type immediately after brings the client back online with fresh ones.
+  void refreshNetwork() {
+    if (_isShuttingDown || _shutdownComplete) return;
+    final clients = _clientForSlot.values.toSet();
+    for (final clientId in clients) {
+      final slot = _slotForClient[clientId];
+      // A Bot API account talks HTTPS per request and has no TDLib connection
+      // to reset.
+      if (slot == null || isBotApiSlot(slot)) continue;
+      sendTo({
+        '@type': 'setNetworkType',
+        'type': const {'@type': 'networkTypeNone'},
+      }, clientId);
+      sendTo({
+        '@type': 'setNetworkType',
+        'type': const {'@type': 'networkTypeOther'},
+      }, clientId);
+    }
+  }
 
   /// Fire-and-forget request to the active account.
   void send(Map<String, dynamic> request) {
@@ -2732,6 +3100,17 @@ void _receiveEntry(SendPort toMain) {
     return;
   }
 
+  // A port the owner can use to ask for a cooperative shutdown. Killing an
+  // isolate that is blocked inside td_receive cannot unwind the native frame,
+  // and a second receiver entering TDLib alongside it aborts the whole process,
+  // so the loop is left through this flag instead.
+  final commands = ReceivePort();
+  var stopRequested = false;
+  commands.listen((message) {
+    if (message == _tdReceiveStopCommand) stopRequested = true;
+  });
+  toMain.send({'@type': _tdReceiveReadyType, 'control': commands.sendPort});
+
   // One port message per event costs the main isolate one event-loop turn each,
   // and a login sync emits thousands back to back. Batching removes that fixed
   // overhead. The batch is deliberately SMALL: a large one only converts cost
@@ -2751,7 +3130,7 @@ void _receiveEntry(SendPort toMain) {
       ..reset();
   }
 
-  while (true) {
+  while (!stopRequested) {
     Object? event;
     try {
       // Only block when nothing is buffered — a partial batch must not wait a
@@ -2760,6 +3139,7 @@ void _receiveEntry(SendPort toMain) {
     } catch (e) {
       flush();
       toMain.send({'@type': '_tdReceiveFatal', 'error': e.toString()});
+      commands.close();
       return;
     }
     if (event == null) {
@@ -2778,4 +3158,9 @@ void _receiveEntry(SendPort toMain) {
       flush();
     }
   }
+  flush();
+  commands.close();
 }
+
+const String _tdReceiveReadyType = '_tdReceiveReady';
+const String _tdReceiveStopCommand = 'stop';

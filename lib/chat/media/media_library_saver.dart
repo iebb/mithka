@@ -1,9 +1,7 @@
 import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:photo_manager/photo_manager.dart';
-
 import '../../platform/ohos_support.dart';
 import '../../tdlib/td_image_loader.dart';
 import '../../tdlib/td_models.dart';

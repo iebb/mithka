@@ -361,6 +361,7 @@ abstract final class TDParse {
         commentThreadMetadataKnown: interactionInfo != null,
       )
       ..reactions = reactionsFrom(message)
+      ..reactionsCanSeeList = reactionsCanSeeListFrom(message)
       ..forwardOrigin = isContentRestricted ? null : fwdName
       ..forwardAuthorSignature = isContentRestricted ? null : fwdAuthorSignature
       ..forwardFromUserId = isContentRestricted ? null : fwdUserId
@@ -461,6 +462,7 @@ abstract final class TDParse {
           preview.boolean('show_media_above_description') ?? false,
       showAboveText: preview.boolean('show_above_text') ?? false,
       type: type?.type ?? '',
+      instantViewVersion: preview.integer('instant_view_version') ?? 0,
     );
     return link.hasText || link.hasMedia ? link : null;
   }
@@ -584,24 +586,90 @@ abstract final class TDParse {
   }
 
   /// Parses message.interaction_info.reactions into reaction buckets.
+  ///
+  /// TDLib 1.8.69 reports the last senders per bucket as
+  /// `reactionCount.recent_sender_ids` (at most three `MessageSender`s). The
+  /// reference client draws their avatars instead of a small count, so each
+  /// bucket keeps the ids that belong to its own reaction. Older captures —
+  /// and fixtures written against them — still carry the
+  /// `messageReactions.recent_reactions` (`messagePeerReaction`) list, which
+  /// stays as a per-bucket fallback.
   static List<MessageReaction> reactionsFrom(Map<String, dynamic> message) {
-    final list = message
-        .obj('interaction_info')
-        ?.obj('reactions')
-        ?.objects('reactions');
+    final reactions = message.obj('interaction_info')?.obj('reactions');
+    final list = reactions?.objects('reactions');
     if (list == null) return const [];
+    final legacyRecent = reactions?.objects('recent_reactions') ?? const [];
+
+    List<MessageReactor> directReactors(Map<String, dynamic> bucket) {
+      final senders = bucket.objects('recent_sender_ids');
+      if (senders == null || senders.isEmpty) return const [];
+      final out = <MessageReactor>[];
+      for (final sender in senders) {
+        final senderId = switch (sender.type) {
+          'messageSenderUser' => sender.int64('user_id') ?? 0,
+          'messageSenderChat' => sender.int64('chat_id') ?? 0,
+          _ => 0,
+        };
+        if (senderId == 0) continue;
+        out.add(MessageReactor(senderId: senderId));
+      }
+      return out;
+    }
+
+    List<MessageReactor> legacyReactorsFor(String? emoji, int customEmojiId) {
+      final out = <MessageReactor>[];
+      for (final entry in legacyRecent) {
+        final type = entry.obj('reaction') ?? entry.obj('type');
+        final matches = customEmojiId != 0
+            ? type?.type == 'reactionTypeCustomEmoji' &&
+                  (type?.int64('custom_emoji_id') ?? 0) == customEmojiId
+            : type?.type == 'reactionTypeEmoji' && type?.str('emoji') == emoji;
+        if (!matches) continue;
+        final sender = entry.obj('peer_id') ?? entry.obj('sender_id');
+        final senderId = switch (sender?.type) {
+          'messageSenderUser' => sender?.int64('user_id') ?? 0,
+          'messageSenderChat' => sender?.int64('chat_id') ?? 0,
+          _ => 0,
+        };
+        if (senderId == 0) continue;
+        out.add(
+          MessageReactor(senderId: senderId, date: entry.integer('date') ?? 0),
+        );
+      }
+      return out;
+    }
+
     return list.map((r) {
       final type = r.obj('type');
+      final emoji = type?.type == 'reactionTypeEmoji'
+          ? type?.str('emoji')
+          : null;
+      final customEmojiId = type?.type == 'reactionTypeCustomEmoji'
+          ? (type?.int64('custom_emoji_id') ?? 0)
+          : 0;
+      final direct = directReactors(r);
       return MessageReaction(
-        emoji: type?.type == 'reactionTypeEmoji' ? type?.str('emoji') : null,
-        customEmojiId: type?.type == 'reactionTypeCustomEmoji'
-            ? (type?.int64('custom_emoji_id') ?? 0)
-            : 0,
+        emoji: emoji,
+        customEmojiId: customEmojiId,
         count: r.integer('total_count') ?? 0,
         chosen: r.boolean('is_chosen') ?? false,
+        reactors: direct.isNotEmpty
+            ? direct
+            : legacyReactorsFor(emoji, customEmojiId),
       );
     }).toList();
   }
+
+  /// TDLib `messageReactions.can_get_added_reactions`: whether this account may
+  /// enumerate the reactors of [message]. A channel reports false because its
+  /// reactions are anonymous; a message without the flag (Bot API, an older
+  /// capture) keeps the list.
+  static bool reactionsCanSeeListFrom(Map<String, dynamic> message) =>
+      message
+          .obj('interaction_info')
+          ?.obj('reactions')
+          ?.boolean('can_get_added_reactions') ??
+      true;
 
   static List<List<MessageButton>> messageButtonRows(
     Map<String, dynamic>? replyMarkup,
@@ -816,9 +884,11 @@ abstract final class TDParse {
       'thinking' => 'pageBlockThinking',
       'divider' => 'pageBlockDivider',
       'anchor' => 'pageBlockAnchor',
-      'button_row' => 'pageBlockButtonRow',
+      'button_row' || 'buttons' => 'pageBlockButtonRow',
       'list' => 'pageBlockList',
       'blockquote' || 'block_quote' => 'pageBlockBlockQuote',
+      'expandable_blockquote' ||
+      'expandable_block_quote' => 'pageBlockExpandableBlockQuote',
       'pullquote' || 'pull_quote' => 'pageBlockPullQuote',
       'table' => 'pageBlockTable',
       'mathematical_expression' => 'pageBlockMathematicalExpression',
@@ -826,6 +896,7 @@ abstract final class TDParse {
       'video' => 'pageBlockVideo',
       'animation' => 'pageBlockAnimation',
       'audio' => 'pageBlockAudio',
+      'document' => 'pageBlockDocument',
       'voice_note' => 'pageBlockVoiceNote',
       'map' => 'pageBlockMap',
       'collage' => 'pageBlockCollage',
@@ -922,8 +993,13 @@ abstract final class TDParse {
     };
   }
 
+  /// A missing `align` is Telegram's FILL: the row stretches its buttons
+  /// across the message width (pageBlockButtonRow's flagless default). Only
+  /// an explicit left/center/right keeps content-sized buttons.
   static String _richHorizontalAlignment(Object? value) {
+    if (value == null) return 'fill';
     final type = value is Map<String, dynamic> ? value.type : value;
+    if (type == null || '$type'.isEmpty) return 'fill';
     if (type == 'center' || '$type'.toLowerCase().contains('center')) {
       return 'center';
     }
@@ -1024,6 +1100,7 @@ abstract final class TDParse {
       // An expandable quote is the same quote with its body folded; text
       // quotes fold here already, so the two render alike.
       case 'pageBlockExpandableBlockQuote':
+      case 'RichBlockExpandableBlockQuotation':
         final credit = _richBlockText(block['credit']);
         return RichMessageBlock.container(
           kind: RichMessageBlockKind.blockQuote,
@@ -2683,28 +2760,8 @@ abstract final class TDParse {
           );
         }
       case 'messageAudio':
-        final audio = content.obj('audio');
-        if (audio != null) {
-          final mini = decodeMiniThumb(audio.obj('album_cover_minithumbnail'));
-          final title = _cleanString(audio.str('title'));
-          final fileName = _cleanString(audio.str('file_name'));
-          final performer = _cleanString(audio.str('performer'));
-          return MediaAttachment(
-            music: MessageMusic(
-              title:
-                  title ??
-                  fileName ??
-                  AppStrings.t(AppStringKeys.profileDetailMusic),
-              performer: performer,
-              cover: fileRef(
-                audio.obj('album_cover_thumbnail')?.obj('file'),
-                miniThumb: mini,
-              ),
-              file: fileRef(audio.obj('audio')),
-              duration: audio.integer('duration') ?? 0,
-            ),
-          );
-        }
+        final music = musicFromAudio(content.obj('audio'));
+        if (music != null) return MediaAttachment(music: music);
       case 'messageDocument':
         final doc = content.obj('document');
         if (doc != null) {
@@ -2720,11 +2777,37 @@ abstract final class TDParse {
               size: f?.int64('size') ?? 0,
               ext: ext,
               file: fileRef(f),
+              mimeType: doc.str('mime_type'),
             ),
           );
         }
     }
     return const MediaAttachment();
+  }
+
+  /// Parses a TDLib `audio` object into the player's track description.
+  ///
+  /// `messageAudio` content and `userFullInfo.first_profile_audio` carry the
+  /// same object; the profile's saved music has no message around it. The
+  /// title falls back to the file name, then to the generic "Music" label, so
+  /// a track with no metadata is still named instead of blank.
+  static MessageMusic? musicFromAudio(Map<String, dynamic>? audio) {
+    if (audio == null) return null;
+    final mini = decodeMiniThumb(audio.obj('album_cover_minithumbnail'));
+    final title = _cleanString(audio.str('title'));
+    final fileName = _cleanString(audio.str('file_name'));
+    final performer = _cleanString(audio.str('performer'));
+    return MessageMusic(
+      title:
+          title ?? fileName ?? AppStrings.t(AppStringKeys.profileDetailMusic),
+      performer: performer,
+      cover: fileRef(
+        audio.obj('album_cover_thumbnail')?.obj('file'),
+        miniThumb: mini,
+      ),
+      file: fileRef(audio.obj('audio')),
+      duration: audio.integer('duration') ?? 0,
+    );
   }
 
   static String messageText(
@@ -3436,6 +3519,44 @@ abstract final class TDParse {
 
   static bool isUserOnline(Map<String, dynamic> user) =>
       user.obj('status')?.type == 'userStatusOnline';
+
+  /// The avatar-dot presence of a TDLib `User.status`, optionally at a given
+  /// unix time (tests pin [now]).
+  ///
+  /// Mirrors the reference client `AndroidUtil.getOnlineColor`: online now, then a
+  /// yellow / orange / red dot for a last-seen within 15 / 30 / 60 minutes.
+  /// The avatar-dot presence of a TDLib user. Bots never carry one — the
+  /// reference client returns no colour for `user.bot` before it even reads the
+  /// status, so a bot cannot show up as "online" next to the chat list badge.
+  static AvatarPresence userAvatarPresence(
+    Map<String, dynamic>? user, {
+    int? now,
+  }) {
+    if (user == null || isBotUser(user)) return AvatarPresence.none;
+    return avatarPresence(user.obj('status'), now: now);
+  }
+
+  static AvatarPresence avatarPresence(
+    Map<String, dynamic>? status, {
+    int? now,
+  }) {
+    switch (status?.type) {
+      case 'userStatusOnline':
+        return AvatarPresence.online;
+      case 'userStatusOffline':
+        final wasOnline = status?.integer('was_online') ?? 0;
+        if (wasOnline <= 0) return AvatarPresence.none;
+        final seconds =
+            (now ?? DateTime.now().millisecondsSinceEpoch ~/ 1000) - wasOnline;
+        if (seconds < 0) return AvatarPresence.online;
+        if (seconds < 15 * 60) return AvatarPresence.within15Minutes;
+        if (seconds < 30 * 60) return AvatarPresence.within30Minutes;
+        if (seconds < 60 * 60) return AvatarPresence.within60Minutes;
+        return AvatarPresence.none;
+      default:
+        return AvatarPresence.none;
+    }
+  }
 
   static String _lastOnlineText(int unixSeconds) {
     if (unixSeconds <= 0) {

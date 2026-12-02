@@ -8,15 +8,14 @@
 //
 
 import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import '../app/performance_metrics.dart';
 import '../communities/community_models.dart';
 import '../notifications/notification_settings_payload.dart';
 import '../notifications/scope_notification_settings.dart';
+import '../settings/chat_folder_service.dart';
 import '../settings/privacy_security/hidden_sender_store.dart';
 import '../settings/privacy_security/keyword_blocker.dart';
 import '../tdlib/chat_membership.dart';
@@ -104,6 +103,7 @@ class ChatListViewModel extends ChangeNotifier {
     @visibleForTesting this._membershipForTesting,
     @visibleForTesting TdClient? clientForTesting,
     this.accountSlot,
+    this.selectFirstFilterOnLoad = false,
   }) : _client = clientForTesting ?? TdClient.shared {
     // Registered at construction, not onAppear: the scope cache can fill (or
     // refill after an account switch) before the list first appears, and any
@@ -123,6 +123,28 @@ class ChatListViewModel extends ChangeNotifier {
   ChatFilterOption _selectedFilter = const ChatFilterOption(
     title: AppStringKeys.topicChatAllFilter,
   );
+
+  /// Whether the user has picked a folder (a tab, a swipe or the picker).
+  /// Until they do, every folder snapshot lands the list on the first tab —
+  /// which is the folder at `main_chat_list_position` 0, not necessarily
+  /// "All chats". After a pick, updates keep the chosen folder instead of
+  /// yanking the list back to the front.
+  ///
+  /// Only the main chat list opts in ([selectFirstFilterOnLoad]); the picker,
+  /// moments and topic-channel models must keep showing the whole account
+  /// until their own surface asks for a folder.
+  bool _userChosenFilter = false;
+
+  /// The folder this device last chose for this account. The chat list is
+  /// rebuilt whenever the main tab's shell changes (a conversation open in the
+  /// Messages tab swaps the compact stack for the split one), and landing back
+  /// on "All chats" after a tab round-trip was wrong: the reader picked a
+  /// folder, and it should survive the rebuild — and an app restart.
+  int? _rememberedFolderId;
+  bool _rememberedFolderLoaded = false;
+  static const String _folderPrefsPrefix = 'mithka.chatListFolder.v1.slot';
+
+  final bool selectFirstFilterOnLoad;
   String? notice;
   bool _initialLoading = true;
   Timer? _resortTimer;
@@ -207,7 +229,7 @@ class ChatListViewModel extends ChangeNotifier {
 
   /// Flat, recipient-oriented view for pickers (forward/share target
   /// selection): the folder's chats with the archive appended, exactly like
-  /// the reference client's forward picker. Read-only projection — it never
+  /// The reference client's forward picker. Read-only projection — it never
   /// touches the selection, so a picker can call it per build.
   List<ChatSummary> chatsForSelection(int? folderId) => [
     ...chatsForFolder(folderId),
@@ -374,6 +396,7 @@ class ChatListViewModel extends ChangeNotifier {
   void onAppear() {
     if (_disposed || _listening) return;
     _listening = true;
+    unawaited(_loadRememberedFolder());
     _subscribe();
     // The device-only pin switch is live: turning it on re-derives the rows,
     // turning it off releases every row it was holding at the top.
@@ -615,13 +638,44 @@ class ChatListViewModel extends ChangeNotifier {
       const ChatFilterOption(title: AppStringKeys.topicChatAllFilter),
     );
     _filters = folders;
-    if (_selectedFilter.folderId != null &&
+    if (_userChosenFilter) {
+      if (_selectedFilter.folderId != null &&
+          !_filters.any((f) => f.folderId == _selectedFilter.folderId)) {
+        _selectedFilter = _allFilter;
+        _loadChats(_pageSize);
+        _prefetchMainChats();
+        _resort();
+      }
+      _selectedFilter = _filters.firstWhere(
+        (filter) => filter.folderId == _selectedFilter.folderId,
+        orElse: () => _allFilter,
+      );
+    } else if (selectFirstFilterOnLoad) {
+      // Opening the app lands on the first tab. "All chats" is only that tab
+      // when `main_chat_list_position` puts it first; a reordered strip must
+      // open on the folder the user placed at the front, not on All. A folder
+      // this device already chose wins over both once it is known.
+      final remembered = _rememberedFolderLoaded
+          ? _filters
+                .where((filter) => filter.folderId == _rememberedFolderId)
+                .firstOrNull
+          : null;
+      final initial = remembered ?? filters.first;
+      if (initial.folderId != _selectedFilter.folderId) {
+        _selectedFilter = initial;
+        _loadChats(_pageSize);
+        if (initial.isAll) _prefetchMainChats();
+        _resort();
+      }
+    } else if (_selectedFilter.folderId != null &&
         !_filters.any((f) => f.folderId == _selectedFilter.folderId)) {
       _selectedFilter = _allFilter;
       _loadChats(_pageSize);
       _prefetchMainChats();
       _resort();
     }
+    // Refreshed snapshots carry new unread counts and titles; the selection
+    // must point at the current instance, not the one from the last update.
     _selectedFilter = _filters.firstWhere(
       (filter) => filter.folderId == _selectedFilter.folderId,
       orElse: () => _allFilter,
@@ -678,7 +732,58 @@ class ChatListViewModel extends ChangeNotifier {
         });
   }
 
+  String get _folderPrefsKey => '$_folderPrefsPrefix${accountSlot ?? 0}';
+
+  /// Loads the device-preferred folder without booting the rest of the model.
+  @visibleForTesting
+  Future<void> restoreRememberedFolderForTesting() => _loadRememberedFolder();
+
+  Future<void> _loadRememberedFolder() async {
+    final SharedPreferences prefs;
+    try {
+      prefs = await SharedPreferences.getInstance();
+    } catch (_) {
+      // No preference store on this platform (or none registered in a test):
+      // the list simply keeps its default folder.
+      return;
+    }
+    if (_disposed) return;
+    _rememberedFolderLoaded = true;
+    _rememberedFolderId = prefs.getInt(_folderPrefsKey);
+    final remembered = _rememberedFolderId;
+    if (remembered == null || _userChosenFilter || !selectFirstFilterOnLoad) {
+      return;
+    }
+    // Filters may have arrived before this read finished; apply the remembered
+    // folder now if it is one this account still has.
+    final match = _filters
+        .where((filter) => filter.folderId == remembered)
+        .firstOrNull;
+    if (match == null || match.folderId == _selectedFilter.folderId) return;
+    _selectedFilter = match;
+    _loadChats(_pageSize);
+    _resort();
+    _notifyIfAlive();
+  }
+
+  Future<void> _rememberFolder(int? folderId) async {
+    _rememberedFolderId = folderId;
+    _rememberedFolderLoaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (folderId == null) {
+        await prefs.remove(_folderPrefsKey);
+      } else {
+        await prefs.setInt(_folderPrefsKey, folderId);
+      }
+    } catch (_) {
+      // Without a store the choice still lives for this session only.
+    }
+  }
+
   void selectFilter(ChatFilterOption filter) {
+    _userChosenFilter = true;
+    unawaited(_rememberFolder(filter.folderId));
     if (filter.folderId == _selectedFilter.folderId) return;
     _selectedFilter = filter;
     _loadChats(_pageSize);
@@ -689,6 +794,8 @@ class ChatListViewModel extends ChangeNotifier {
   }
 
   void selectAllFilter() {
+    _userChosenFilter = true;
+    unawaited(_rememberFolder(null));
     if (_selectedFilter.isAll) return;
     _selectedFilter = _allFilter;
     _loadChats(_pageSize);
@@ -937,7 +1044,7 @@ class ChatListViewModel extends ChangeNotifier {
   // MARK: - Pinned order (edit-mode drag)
 
   /// Reorders the pinned band by moving [chatId] onto [targetId]'s slot, like
-  /// the reference client's edit-mode drag that swaps two dialogs' pinnedNum and commits
+  /// The reference client's edit-mode drag that swaps two dialogs' pinnedNum and commits
   /// reorderPinnedDialogs on leave.
   ///
   /// The local order maps flip immediately so the list follows the finger;
@@ -2040,6 +2147,147 @@ class ChatListViewModel extends ChangeNotifier {
     });
   }
 
+  // MARK: - Edit-mode batch actions
+
+  /// Marks [chats] unread — the edit-mode counterpart of [markChatsRead].
+  ///
+  /// The command only runs in this direction when nothing in the selection is
+  /// unread (a mixed selection marks read), so no chat loses an unread count.
+  void markChatsUnread(Iterable<ChatSummary> chats) {
+    var changed = false;
+    for (final chat in chats) {
+      if (chat.isMarkedUnread) continue;
+      markUnread(chat);
+      _mutate(chat.id, (s) => s.isMarkedUnread = true);
+      changed = true;
+    }
+    if (changed) _refreshBadges();
+  }
+
+  /// Clears the history of [chats] for this account, leaving every chat in the
+  /// list. Returns how many were cleared; a chat whose history this account may
+  /// not delete is skipped rather than aborting the batch.
+  Future<int> clearHistoryForChats(Iterable<ChatSummary> chats) async {
+    var cleared = 0;
+    for (final chat in chats) {
+      try {
+        if (chat.isSavedMessages) {
+          await clearSavedMessages(chat);
+        } else {
+          await clearChatHistoryForSelf(chatId: chat.id, query: _chatListQuery);
+        }
+        cleared++;
+      } on ChatRemovalUnavailable {
+        continue;
+      }
+    }
+    return cleared;
+  }
+
+  /// Deletes [chats] from this account's list, one row at a time. Each row
+  /// walks the same capability policy as the single-row delete, and one
+  /// stubborn chat must not abort the rest.
+  Future<void> deleteChatsForSelection(Iterable<ChatSummary> chats) async {
+    for (final chat in chats) {
+      try {
+        final isSavedMessages = await resolveIsSavedMessages(chat);
+        if (isSavedMessages == null) continue;
+        if (isSavedMessages) {
+          await clearSavedMessages(chat);
+          continue;
+        }
+        final capabilities = await deleteCapabilities(chat);
+        if (!capabilities.canDelete) continue;
+        await deleteChat(chat);
+      } catch (_) {
+        continue;
+      }
+    }
+  }
+
+  /// Whether [chat] is pinned inside the Archive list. The archive is its own
+  /// TDLib chat list, so its pin is never the main list's [ChatSummary.isPinned].
+  bool isPinnedInArchive(ChatSummary chat) => chat.archivePinned;
+
+  /// Pins/unpins [chat] in the archive list itself, the archive page's
+  /// counterpart of [togglePin].
+  void toggleArchivePin(ChatSummary chat) {
+    final newValue = !chat.archivePinned;
+    _mutate(chat.id, (s) => s.archivePinned = newValue);
+    _resort();
+    _chatListQuery({
+      '@type': 'toggleChatIsPinned',
+      'chat_list': {'@type': 'chatListArchive'},
+      'chat_id': chat.id,
+      'is_pinned': newValue,
+    }).catchError((Object error) async {
+      _mutate(chat.id, (s) => s.archivePinned = !newValue);
+      try {
+        final raw = await _chatListQuery({
+          '@type': 'getChat',
+          'chat_id': chat.id,
+        });
+        final fresh = TDParse.chat(raw);
+        if (fresh != null) _map[chat.id] = fresh;
+      } catch (_) {}
+      notice = _pinErrorNotice(error);
+      _resort();
+      return <String, dynamic>{};
+    });
+  }
+
+  /// Adds [chats] to [folderId]'s explicit inclusions, dropping them from its
+  /// exclusions so a rule-hidden chat becomes visible there again.
+  Future<void> addChatsToFolder(
+    int folderId,
+    Iterable<ChatSummary> chats,
+  ) async {
+    final ids = {for (final chat in chats) chat.id};
+    if (ids.isEmpty) return;
+    final raw = await _chatListQuery({
+      '@type': 'getChatFolder',
+      'chat_folder_id': folderId,
+    });
+    final draft = ChatFolderDraft.fromRaw(raw);
+    await _editFolder(
+      folderId,
+      draft.copyWith(
+        includedChatIds: {...draft.includedChatIds, ...ids},
+        excludedChatIds: {...draft.excludedChatIds}..removeAll(ids),
+      ),
+    );
+  }
+
+  /// Removes [chats] from [folderId]. A chat that only matched by rule becomes
+  /// an explicit exclusion, or the rule would put it straight back.
+  Future<void> removeChatsFromFolder(
+    int folderId,
+    Iterable<ChatSummary> chats,
+  ) async {
+    final ids = {for (final chat in chats) chat.id};
+    if (ids.isEmpty) return;
+    final raw = await _chatListQuery({
+      '@type': 'getChatFolder',
+      'chat_folder_id': folderId,
+    });
+    final draft = ChatFolderDraft.fromRaw(raw);
+    await _editFolder(
+      folderId,
+      draft.copyWith(
+        includedChatIds: {...draft.includedChatIds}..removeAll(ids),
+        excludedChatIds: {...draft.excludedChatIds, ...ids},
+        pinnedChatIds: {...draft.pinnedChatIds}..removeAll(ids),
+      ),
+    );
+  }
+
+  Future<void> _editFolder(int folderId, ChatFolderDraft draft) =>
+      _chatListQuery({
+        '@type': 'editChatFolder',
+        'chat_folder_id': folderId,
+        'folder': draft.toRequest(),
+      });
+
   void clearNotice() {
     if (_disposed) return;
     notice = null;
@@ -2076,6 +2324,7 @@ class ChatListViewModel extends ChangeNotifier {
           'updateSupergroupFullInfo',
           'updateUserFullInfo',
           'updateUser',
+          'updateUserStatus',
         ], allAccounts: accountSlot != null)
         .listen(_apply);
   }
@@ -2338,6 +2587,28 @@ class ChatListViewModel extends ChangeNotifier {
         final id = user?.int64('id');
         if (user == null || id == null) return;
         _applyPeerUser(user);
+
+      case 'updateUserStatus':
+        // Presence only repaints a corner dot: no sort key and no folder
+        // badge depends on it, so the cheap in-place notify is enough.
+        final userId = update.int64('user_id');
+        final status = update.obj('status');
+        if (userId == null || status == null) return;
+        final presence = TDParse.avatarPresence(status);
+        var changed = false;
+        for (final chatId in _chatsByPeerUser[userId] ?? const <int>[]) {
+          final chat = _map[chatId] ?? _communityDirectoryChats[chatId];
+          // A bot's status update never lights the dot, even before its
+          // `updateUser` has told the summary it is a bot.
+          if (chat == null ||
+              chat.kind == ChatKind.bot ||
+              chat.peerPresence == presence) {
+            continue;
+          }
+          chat.peerPresence = presence;
+          changed = true;
+        }
+        if (changed) _scheduleBadgeRefresh();
     }
   }
 
@@ -2414,10 +2685,10 @@ class ChatListViewModel extends ChangeNotifier {
           }
         });
       case 'chatListArchive':
-        _mutate(
-          id,
-          (s) => s.archiveOrder = position.int64('order') ?? s.archiveOrder,
-        );
+        _mutate(id, (s) {
+          s.archiveOrder = position.int64('order') ?? s.archiveOrder;
+          s.archivePinned = position.boolean('is_pinned') ?? s.archivePinned;
+        });
       case 'chatListFolder':
         final folderId = list?.integer('chat_folder_id');
         if (folderId == null) return;
@@ -2843,11 +3114,14 @@ class ChatListViewModel extends ChangeNotifier {
     _filtered = const [];
     final visible = all;
     _archived = visible.where((c) => c.archiveOrder > 0).toList()
-      ..sort(
-        (a, b) => a.archiveOrder != b.archiveOrder
+      ..sort((a, b) {
+        if (a.archivePinned != b.archivePinned) {
+          return a.archivePinned ? -1 : 1;
+        }
+        return a.archiveOrder != b.archiveOrder
             ? b.archiveOrder.compareTo(a.archiveOrder)
-            : b.date.compareTo(a.date),
-      );
+            : b.date.compareTo(a.date);
+      });
     _chats = _projectChats(_selectedFilter.folderId, visible);
     _refreshFolderUnreadCounts();
     _invalidateEntriesCaches();
@@ -3109,7 +3383,9 @@ class ChatListViewModel extends ChangeNotifier {
     final isContact = user.boolean('is_contact') ?? false;
     final phoneNumber = user.str('phone_number');
     final accent = user.integer('accent_color_id') ?? -1;
+    final profileAccent = user.integer('profile_accent_color_id') ?? -1;
     final status = TDParse.emojiStatusCustomEmojiId(user.obj('emoji_status'));
+    final presence = TDParse.userAvatarPresence(user);
     for (final chatId in _chatsByPeerUser[userId] ?? const <int>[]) {
       final chat = _map[chatId] ?? _communityDirectoryChats[chatId];
       if (chat == null) continue;
@@ -3122,7 +3398,9 @@ class ChatListViewModel extends ChangeNotifier {
           chat.peerIsContact == isContact &&
           chat.peerPhoneNumber == phoneNumber &&
           chat.peerAccentColorId == accent &&
+          chat.peerProfileAccentColorId == profileAccent &&
           chat.peerEmojiStatusId == status &&
+          chat.peerPresence == presence &&
           chat.kind == nextKind &&
           chat.supportsBotTopics == supportsBotTopics) {
         continue;
@@ -3131,7 +3409,9 @@ class ChatListViewModel extends ChangeNotifier {
       chat.peerIsContact = isContact;
       chat.peerPhoneNumber = phoneNumber;
       chat.peerAccentColorId = accent;
+      chat.peerProfileAccentColorId = profileAccent;
       chat.peerEmojiStatusId = status;
+      chat.peerPresence = presence;
       chat.kind = nextKind;
       chat.supportsBotTopics = supportsBotTopics;
       changed = true;

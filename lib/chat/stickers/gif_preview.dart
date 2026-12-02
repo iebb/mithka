@@ -6,7 +6,6 @@
 //
 
 import 'package:flutter/material.dart';
-
 import '../../theme/app_theme.dart';
 import '../media/looping_video_view.dart';
 import 'gif_item.dart';

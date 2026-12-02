@@ -15,10 +15,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import 'emoji_store.dart';
 
 /// One recorded emoji. [customEmojiId] is 0 for standard Unicode emoji and the

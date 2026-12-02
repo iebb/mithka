@@ -1,9 +1,7 @@
 import 'dart:async';
 import 'dart:io';
-
 import 'package:flutter/widgets.dart';
 import 'package:multi_window_manager/multi_window_manager.dart';
-
 import 'desktop_image_preview_window_models.dart';
 
 const _pathReadyMethod = 'mithka.image-preview.path-ready';

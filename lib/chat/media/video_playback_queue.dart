@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-
 import '../../tdlib/td_models.dart';
 
 class VideoPlaybackItem {

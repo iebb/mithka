@@ -398,13 +398,15 @@ extension ChatViewModelActions on ChatViewModel {
   }
 
   /// Per-message action availability from `messageProperties`: whether a
-  /// shareable link exists (`can_get_link`) and whether Telegram accepts a
-  /// reply in this chat (`can_be_replied`). Both live only on the server
-  /// object, so one query answers the menu; a property error propagates and
-  /// the caller keeps both entries hidden.
-  Future<({bool canGetLink, bool canBeReplied})> messageActionAvailability(
-    int messageId,
-  ) async {
+  /// shareable link exists (`can_get_link`), whether Telegram accepts a reply
+  /// in this chat (`can_be_replied`) and whether THIS account may delete the
+  /// message (`can_be_deleted_only_for_self` / `can_be_deleted_for_all_users`).
+  /// All of them live only on the server object, so one query answers the
+  /// menu; a property error propagates and the caller keeps the entries
+  /// hidden, which is exactly what the reference client's
+  /// `MessageObject.canDeleteForAll` gate answers.
+  Future<({bool canGetLink, bool canBeReplied, bool canDelete})>
+  messageActionAvailability(int messageId) async {
     final properties = await _client.queryTo({
       '@type': 'getMessageProperties',
       'chat_id': chatId,
@@ -413,6 +415,9 @@ extension ChatViewModelActions on ChatViewModel {
     return (
       canGetLink: properties.boolean('can_get_link') ?? false,
       canBeReplied: properties.boolean('can_be_replied') ?? false,
+      canDelete:
+          (properties.boolean('can_be_deleted_only_for_self') ?? false) ||
+          (properties.boolean('can_be_deleted_for_all_users') ?? false),
     );
   }
 
@@ -470,27 +475,38 @@ extension ChatViewModelActions on ChatViewModel {
   }
 
   Future<void> toggleReaction(ChatMessage m, MessageReaction r) async {
-    if (r.chosen) {
-      // TDLib guarantees that a chosen reaction remains removable even when
-      // the user can no longer add reactions to the message.
-      await _client.queryTo({
-        '@type': 'removeMessageReaction',
-        'chat_id': chatId,
-        'message_id': m.id,
-        'reaction_type': r.type,
-      }, _accountClientId);
-    } else {
-      final reaction = r.customEmojiId != 0
-          ? QuickReactionChoice.custom(r.customEmojiId)
-          : QuickReactionChoice.emoji(r.emoji ?? '');
-      if (_usesBotApiBackend) {
-        // A Bot API message can expose a reaction bucket even though the API
-        // can't enumerate all reactions allowed for that individual message.
-        // Let the server accept or reject that exact existing bucket.
-        await _sendReactionChoice(m.id, reaction);
+    // Same optimistic preview as the class body (this extension mirrors it for
+    // readers of the actions file): paint the reader's toggle, then send.
+    final previous = m.reactions;
+    _applyReactionPreview(m, previous, r);
+    try {
+      if (r.chosen) {
+        // TDLib guarantees that a chosen reaction remains removable even when
+        // the user can no longer add reactions to the message.
+        await _client.queryTo({
+          '@type': 'removeMessageReaction',
+          'chat_id': chatId,
+          'message_id': m.id,
+          'reaction_type': r.type,
+        }, _accountClientId);
       } else {
-        await _addReactionChoice(m.id, reaction);
+        final reaction = r.customEmojiId != 0
+            ? QuickReactionChoice.custom(r.customEmojiId)
+            : QuickReactionChoice.emoji(r.emoji ?? '');
+        if (_usesBotApiBackend) {
+          // A Bot API message can expose a reaction bucket even though the API
+          // can't enumerate all reactions allowed for that individual message.
+          // Let the server accept or reject that exact existing bucket.
+          await _sendReactionChoice(m.id, reaction);
+        } else {
+          await _addReactionChoice(m.id, reaction);
+        }
       }
+    } catch (_) {
+      m.reactions = previous;
+      _bumpMaterializedMessageRevisions([m.id]);
+      _scheduleCoalescedNotify();
+      rethrow;
     }
   }
 
@@ -578,50 +594,6 @@ extension ChatViewModelActions on ChatViewModel {
         MemberRole.member,
         null,
       );
-    }
-  }
-
-  void _restartTypingTimer() {
-    _typingTimer?.cancel();
-    _typingTimer = Timer(const Duration(seconds: 6), () {
-      if (_chatActions.isNotEmpty) {
-        _chatActions.clear();
-        _notifyComposerNeutral();
-      }
-    });
-  }
-
-  String _chatActionLabel(String type) {
-    switch (type) {
-      case 'chatActionRecordingVideo':
-        return AppStrings.t(AppStringKeys.chatActionRecordingVideo);
-      case 'chatActionUploadingVideo':
-        return AppStrings.t(AppStringKeys.chatActionUploadingVideo);
-      case 'chatActionRecordingVoiceNote':
-        return AppStrings.t(AppStringKeys.chatActionRecordingVoice);
-      case 'chatActionUploadingVoiceNote':
-        return AppStrings.t(AppStringKeys.chatActionUploadingVoice);
-      case 'chatActionUploadingPhoto':
-        return AppStrings.t(AppStringKeys.chatActionUploadingPhoto);
-      case 'chatActionUploadingDocument':
-        return AppStrings.t(AppStringKeys.chatActionUploadingFile);
-      case 'chatActionChoosingSticker':
-        return AppStrings.t(AppStringKeys.chatActionChoosingSticker);
-      case 'chatActionChoosingLocation':
-        return AppStrings.t(AppStringKeys.chatActionChoosingLocation);
-      case 'chatActionChoosingContact':
-        return AppStrings.t(AppStringKeys.chatActionChoosingContact);
-      case 'chatActionStartPlayingGame':
-        return AppStrings.t(AppStringKeys.chatActionPlayingGame);
-      case 'chatActionRecordingVideoNote':
-        return AppStrings.t(AppStringKeys.chatActionRecordingVideoNote);
-      case 'chatActionUploadingVideoNote':
-        return AppStrings.t(AppStringKeys.chatActionUploadingVideoNote);
-      case 'chatActionWatchingAnimations':
-        return AppStrings.t(AppStringKeys.chatActionWatchingAnimations);
-      case 'chatActionTyping':
-      default:
-        return AppStrings.t(AppStringKeys.chatTyping);
     }
   }
 }

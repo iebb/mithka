@@ -9,7 +9,6 @@
 //
 
 import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 
 import '../../chat/chat_picker_view.dart';

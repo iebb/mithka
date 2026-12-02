@@ -11,14 +11,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:flutter/scheduler.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka/platform/app_haptics.dart';
 import 'package:provider/provider.dart';
-
 import '../app/adaptive_split_layout.dart';
 import '../app/app_navigator.dart';
 import '../app/bottom_bar_layout.dart';
@@ -26,7 +25,6 @@ import '../app/desktop/desktop_chat_list_title_bar_anchors.dart';
 import '../app/desktop/desktop_chat_window.dart';
 import '../app/horizontal_safe_viewport.dart';
 import '../app/ipad_window_chrome.dart';
-import '../app/top_corner_cluster.dart';
 import '../auth/account_store.dart';
 import '../auth/auth_manager.dart';
 import '../chat/chat_picker_view.dart';
@@ -36,6 +34,7 @@ import '../chat/links_search/link_handler.dart';
 import '../chat/stickers/custom_emoji.dart';
 import '../communities/community_models.dart';
 import '../communities/community_view.dart';
+import '../components/anchored_menu_overlay.dart';
 import '../components/app_anchored_menu.dart';
 import '../components/app_confirm_dialog.dart';
 import '../components/app_icons.dart';
@@ -71,6 +70,8 @@ import 'chat_list_view_model.dart';
 import 'chat_removal_actions.dart';
 import 'chat_row_metrics.dart';
 import 'chat_row_view.dart';
+import 'chat_selection_actions.dart';
+import 'chat_selection_header.dart';
 import 'filtered_chats_view.dart';
 import 'local_folder_order_store.dart';
 import 'qr_scanner_view.dart';
@@ -110,7 +111,12 @@ class _ChatListViewState extends State<ChatListView>
   static const _searchPillExtent =
       AppSpacing.md + AppMetric.searchHeight + AppSpacing.sm;
 
-  final ChatListViewModel _model = ChatListViewModel();
+  final ChatListViewModel _model = ChatListViewModel(
+    selectFirstFilterOnLoad: true,
+    // Folder ids are account-scoped; the remembered folder must not leak
+    // across accounts.
+    accountSlot: TdClient.shared.activeSlot,
+  );
   late final ScrollController _scrollController = _newScrollController();
 
   /// Drives the folder swipe. [_folderDrag] is the live horizontal travel of
@@ -145,10 +151,6 @@ class _ChatListViewState extends State<ChatListView>
 
   /// Where the + menu hangs from, below whichever row holds the +.
   double? _plusMenuTop;
-
-  /// Whether the header follows an iPhone Duo's corner status cluster: the +
-  /// rides on the folder tabs and its menu hangs from wherever it is.
-  bool _duoHeader = false;
   bool _showFilterMenu = false;
   int? _pendingScrollToFirstUnreadRequest;
   bool _pendingScrollShouldToggle = false;
@@ -162,20 +164,26 @@ class _ChatListViewState extends State<ChatListView>
   bool _toggleUnreadTargetNext = true;
   bool _archiveRevealed = false;
 
-  /// Latched when forward scrolling dismisses the leading rows. One latch
-  /// drives both collapses so the search row and the revealed archive row
-  /// leave in a single shared animation; it releases again near the top.
-  bool _leadingControlsDismissed = false;
+  /// Frame timestamp of the top-edge pull that is currently stretching the
+  /// list, or null when the pull is at rest. The reveal needs
+  /// [kArchivePullMinPullingTime] of sustained pull, the same budget the
+  /// reference client enforces before it shows the archive — without it a
+  /// quick flick over the top edge opens the archive by accident.
+  Duration? _archivePullStartedAt;
 
-  /// Scroll-offset compensation for the leading rows' collapse. The collapse
-  /// removes the search row's and the archive row's extent from the layout
-  /// above the first chat; without handing that height back to the offset the
-  /// viewport would land mid-way through the first chat row. The ticker
-  /// subtracts the removed height over the same 180ms clock the AnimatedSize
-  /// collapses run on, so the content stays anchored while the rows fold.
-  AnimationController? _leadingCollapseTicker;
-  double _leadingCollapseTotal = 0;
-  double _leadingCollapseApplied = 0;
+  /// True while a finger is on the list. The reference client only arms its
+  /// archive latch while `isDragging`; keeping the same condition here also
+  /// stops the spring-back after a fast flick from opening the archive a
+  /// third of a second later, when the frame clock finally passes the minimum
+  /// pulling time.
+  bool _archivePullPointerActive = false;
+
+  /// True for the build that removes the archive row from the layout. The
+  /// drop happens off-screen and its extent is handed back to the scroll
+  /// offset in the same frame, so the row must leave instantly instead of
+  /// collapsing over the reveal animation's 180ms clock.
+  bool _archiveDropInstant = false;
+
   double _refreshPullDistance = 0;
   bool _isRefreshing = false;
   bool _viewTickerEnabled = true;
@@ -186,6 +194,19 @@ class _ChatListViewState extends State<ChatListView>
   final ChatListSwipeSession _chatListSwipeSession = ChatListSwipeSession();
   final ScrollController _folderTabScrollController = ScrollController();
   final Map<int?, GlobalKey> _folderTabKeys = {};
+
+  // The tab strip travels with the folder drag, the reference client's
+  // `selectTabWithId(id, progress)`: while the chat list is being pulled
+  // toward a neighbour, the strip slides the same fraction of the way toward
+  // that neighbour's tab instead of waiting for the landing animation.
+  double? _folderTabScrollFrom;
+  double? _folderTabScrollTo;
+  double _folderTabScrollAnchorProgress = 0;
+  int? _folderTabScrollFolderId;
+
+  /// The strip offset a folder drag starts from, so a reversed drag can put
+  /// the tabs back exactly where the finger found them.
+  double? _folderTabDragStartOffset;
   final Map<int?, GlobalKey> _sideFolderKeys = {};
   bool _foldersInSideRail = false;
   int _nextComposerFocusRequestId = 0;
@@ -228,7 +249,11 @@ class _ChatListViewState extends State<ChatListView>
   double _dragProxyTop = 0;
   double _dragProxyHeight = 0;
   double _dragProxyOriginTop = 0;
-  bool _selectionOverflowOpen = false;
+
+  /// The edit-mode bar, keyed so "Add to folder" can hang its folder picker
+  /// off the overflow button.
+  final GlobalKey<ChatSelectionHeaderState> _selectionHeaderKey =
+      GlobalKey<ChatSelectionHeaderState>();
 
   static const double _refreshPullThreshold = 72;
 
@@ -248,6 +273,7 @@ class _ChatListViewState extends State<ChatListView>
       CurveTween(curve: AppMotion.standard),
     );
     _folderSettleController.addListener(_onFolderSettleTick);
+    _folderDrag.addListener(_onFolderDragTabScroll);
     _model.onAppear();
     _model.addListener(_onModel);
     widget.controller?.addListener(_onControllerRequest);
@@ -345,47 +371,27 @@ class _ChatListViewState extends State<ChatListView>
       listen: false,
       width: _lastRowWidth,
     );
-    final archiveMode = effectiveChatListArchiveDisplayMode(
-      theme.archivedChatsDisplayMode,
-    );
-    final archiveEnabled =
-        _model.isAllFilter &&
-        _model.archived.isNotEmpty &&
-        archiveMode == ArchivedChatsDisplayMode.pullDown;
-    final compensating =
-        _leadingCollapseTicker != null && _leadingCollapseTicker!.isAnimating;
-    if (archiveEnabled && position.hasContentDimensions && !compensating) {
+    if (_pullDownArchiveEnabled && position.hasContentDimensions) {
       final pullOffset = chatListTopOverscrollOffset(
         position.pixels,
         minScrollExtent: position.minScrollExtent,
       );
-      if (!_archiveRevealed &&
-          chatListShouldRevealPullDownArchive(
-            pullOffset: pullOffset,
-            rowHeight: rowHeight,
-          )) {
-        // The reference client fires a KEYBOARD_TAP haptic the moment the pull
-        // crosses the snap threshold and the archive becomes showable.
-        // mediumImpact() maps to KEYBOARD_TAP on Android — selectionClick's
-        // CLOCK_TICK is too faint to feel mid-gesture on many devices.
-        unawaited(HapticFeedback.mediumImpact());
-        setState(() {
-          _archiveRevealed = true;
-          _leadingControlsDismissed = false;
-        });
+      if (pullOffset <= 0) {
+        _archivePullStartedAt = null;
+      } else {
+        _archivePullStartedAt ??=
+            SchedulerBinding.instance.currentSystemFrameTimeStamp;
+      }
+      if (_pullDownArchiveArmed(position, rowHeight)) {
+        _revealPullDownArchive();
       } else if (_archiveRevealed &&
           chatListShouldHidePullDownArchive(
             scrollPixels: position.pixels,
             minScrollExtent: position.minScrollExtent,
-            rowHeight: rowHeight,
+            rowHeight: _archiveExtent(),
+            leadingExtent: _leadingListControlsExtent(theme),
           )) {
-        // One setState flips both rows: the archive slot and the search row
-        // collapse on the same shared clock and leave as a single animation.
-        setState(() {
-          _archiveRevealed = false;
-          _leadingControlsDismissed = true;
-        });
-        _startLeadingCollapseCompensation(theme);
+        _dropRevealedPullDownArchive(position);
       }
     }
     if (position.extentAfter < rowHeight * 8) {
@@ -393,10 +399,96 @@ class _ChatListViewState extends State<ChatListView>
     }
   }
 
+  /// The pull-down archive exists at all: the All folder, at least one
+  /// archived chat, and the pull-down display mode.
+  bool get _pullDownArchiveEnabled {
+    final theme = context.read<ThemeController>();
+    return _model.isAllFilter &&
+        _model.archived.isNotEmpty &&
+        effectiveChatListArchiveDisplayMode(theme.archivedChatsDisplayMode) ==
+            ArchivedChatsDisplayMode.pullDown;
+  }
+
+  /// Whether the current pull satisfies the reference client's reveal gates:
+  /// 85% of the row is out (`SNAP_HEIGHT`), the pull has spent
+  /// [kArchivePullMinPullingTime], and a finger still owns the list.
+  ///
+  /// The time is read off the frame clock, which widget tests advance with
+  /// `pump`, so the harness and the device measure the same thing.
+  bool _pullDownArchiveArmed(ScrollPosition position, double rowHeight) {
+    if (_archiveRevealed || !_archivePullPointerActive) return false;
+    if (!_pullDownArchiveEnabled) return false;
+    final startedAt = _archivePullStartedAt;
+    if (startedAt == null) return false;
+    if (SchedulerBinding.instance.currentSystemFrameTimeStamp - startedAt <
+        kArchivePullMinPullingTime) {
+      return false;
+    }
+    return chatListShouldRevealPullDownArchive(
+      pullOffset: chatListTopOverscrollOffset(
+        position.pixels,
+        minScrollExtent: position.minScrollExtent,
+      ),
+      rowHeight: rowHeight,
+    );
+  }
+
+  /// The reference client commits the reveal on ACTION_UP as well: a pull
+  /// that is already past the snap height and the minimum time shows the
+  /// archive when the finger lifts, even if no further scroll event arrives
+  /// to re-check it.
+  void _armPullDownArchiveOnRelease() {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    final rowHeight = chatListRowExtentFor(
+      context,
+      listen: false,
+      width: _lastRowWidth,
+    );
+    if (_pullDownArchiveArmed(position, rowHeight)) {
+      _revealPullDownArchive();
+    }
+  }
+
+  /// Latches the archive row open.
+  ///
+  /// The reference client fires a KEYBOARD_TAP haptic the moment the pull
+  /// passes its snap height and the archive becomes showable — the same
+  /// `performHapticFeedback(KEYBOARD_TAP)` this `tap()` sends.
+  void _revealPullDownArchive() {
+    unawaited(AppHaptics.tap());
+    setState(() {
+      _archiveRevealed = true;
+      _archiveDropInstant = false;
+    });
+  }
+
+  /// Drops the revealed archive row once the user has scrolled it out of the
+  /// list, exactly like the reference client's adapter — the row is an
+  /// ordinary list item, not a sticky header, so it has to be pulled out
+  /// again.
+  ///
+  /// The row leaves the layout while it is already off-screen, so the sliver
+  /// shrinks above the viewport. Handing that height back to the offset in
+  /// the same frame keeps the chat rows exactly where they are. It has to be
+  /// instant: an AnimatedSize collapse would shave the extent over 180ms
+  /// under an offset that was already corrected, dragging the list down.
+  void _dropRevealedPullDownArchive(ScrollPosition position) {
+    final removed = _archiveExtent();
+    setState(() {
+      _archiveRevealed = false;
+      _archiveDropInstant = true;
+    });
+    final target = math.max(
+      position.minScrollExtent,
+      position.pixels - removed,
+    );
+    if (target < position.pixels) position.setPixels(target);
+  }
+
   @override
   void dispose() {
     widget.controller?.clearSideFolders(this);
-    _leadingCollapseTicker?.dispose();
     _dismissDesktopChatMenu();
     _dismissDesktopPlusMenu();
     _userSub?.cancel();
@@ -404,6 +496,7 @@ class _ChatListViewState extends State<ChatListView>
     _activeSlotSub?.cancel();
     widget.controller?.removeListener(_onControllerRequest);
     _folderSettleController.dispose();
+    _folderDrag.removeListener(_onFolderDragTabScroll);
     _folderDrag.dispose();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
@@ -642,7 +735,7 @@ class _ChatListViewState extends State<ChatListView>
     _dismissDesktopPlusMenu();
     if (!widget.desktopSidebar) {
       setState(() {
-        _plusMenuTop = _duoHeader ? _plusMenuTopBelowButton() : null;
+        _plusMenuTop = _plusMenuTopBelowButton();
         _showPlusMenu = true;
         _showFilterMenu = false;
       });
@@ -1092,8 +1185,8 @@ class _ChatListViewState extends State<ChatListView>
       _folderPeek = null;
       _openSwipeChat = null;
       _archiveRevealed = false;
-      _leadingControlsDismissed = false;
-      _leadingCollapseTicker?.stop();
+      _archivePullStartedAt = null;
+      _archiveDropInstant = false;
       _refreshPullDistance = 0;
     });
     _model.selectFilter(filter);
@@ -1141,6 +1234,10 @@ class _ChatListViewState extends State<ChatListView>
     _folderSettleTarget = null;
     // Dropping the travel and swapping the folder in the same frame hands the
     // peek's position straight to the real list, so nothing jumps on landing.
+    // The tab strip's drag travel is dropped first: the same frame resets the
+    // drag notifier to zero, and the strip must stay where the drag left it.
+    _clearFolderTabScrollAnchor();
+    _folderTabDragStartOffset = null;
     _folderDrag.value = 0;
     if (target == null) {
       setState(() => _folderPeek = null);
@@ -1148,6 +1245,93 @@ class _ChatListViewState extends State<ChatListView>
       return;
     }
     _commitFolderSwitch(target, direction: direction);
+  }
+
+  /// Slides the strip with the folder drag. The reference client calls
+  /// `selectTabWithId(next, progress)` on every move; the tab strip smooth
+  /// scrolls to that tab while the list is still under the finger. Here the
+  /// strip follows the same progress fraction, which also covers a target tab
+  /// that is completely outside the viewport (all tabs are built).
+  void _onFolderDragTabScroll() {
+    final from = _folderTabScrollFrom;
+    final to = _folderTabScrollTo;
+    final width = _folderPagerWidth;
+    if (from == null || to == null || width <= 0) return;
+    if (!_folderTabScrollController.hasClients) return;
+    final position = _folderTabScrollController.position;
+    if (!position.hasContentDimensions) return;
+    final progress = (_folderDrag.value.abs() / width).clamp(0.0, 1.0);
+    final anchor = _folderTabScrollAnchorProgress;
+    final t = anchor >= 0.999
+        ? 1.0
+        : ((progress - anchor) / (1 - anchor)).clamp(0.0, 1.0);
+    final offset = ui.lerpDouble(from, to, t)!;
+    final clamped = offset.clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if ((position.pixels - clamped).abs() < 0.1) return;
+    _folderTabScrollController.jumpTo(clamped);
+  }
+
+  /// Anchors the strip's travel for [neighbour] at the drag's current
+  /// [progress]; a null neighbour anchors back to the resting offset.
+  void _anchorFolderTabScroll(ChatFilterOption? neighbour, double progress) {
+    if (!_folderTabScrollController.hasClients) {
+      _clearFolderTabScrollAnchor();
+      return;
+    }
+    if (_folderTabScrollFolderId == neighbour?.folderId &&
+        _folderTabScrollTo != null) {
+      return;
+    }
+    final target = neighbour == null
+        ? _folderTabDragStartOffset
+        : _revealFolderTabOffset(neighbour.folderId);
+    if (target == null) {
+      _clearFolderTabScrollAnchor();
+      return;
+    }
+    final from = _folderTabScrollController.offset;
+    if ((from - target).abs() < 0.5) {
+      _clearFolderTabScrollAnchor();
+      return;
+    }
+    _folderTabScrollFrom = from;
+    _folderTabScrollTo = target;
+    _folderTabScrollAnchorProgress = progress.clamp(0.0, 1.0);
+    _folderTabScrollFolderId = neighbour?.folderId;
+  }
+
+  void _clearFolderTabScrollAnchor() {
+    _folderTabScrollFrom = null;
+    _folderTabScrollTo = null;
+    _folderTabScrollFolderId = null;
+    _folderTabScrollAnchorProgress = 0;
+  }
+
+  /// The minimal strip offset that brings [folderId]'s tab fully into view.
+  /// Requires the tab to be built, which the strip guarantees by laying every
+  /// tab out in a row (the reference can scroll to an unbuilt adapter
+  /// position; a lazy Flutter list cannot).
+  double? _revealFolderTabOffset(int? folderId) {
+    final ctx = _folderTabKeys[folderId]?.currentContext;
+    if (ctx == null) return null;
+    final renderBox = ctx.findRenderObject() as RenderBox?;
+    if (renderBox == null || !renderBox.hasSize) return null;
+    final scrollableState = Scrollable.of(ctx);
+    final viewportBox =
+        scrollableState.context.findRenderObject() as RenderBox?;
+    if (viewportBox == null) return null;
+    final tabPos = renderBox.localToGlobal(Offset.zero);
+    final viewPos = viewportBox.localToGlobal(Offset.zero);
+    final tabLeft = tabPos.dx - viewPos.dx;
+    final tabRight = tabLeft + renderBox.size.width;
+    final viewportWidth = viewportBox.size.width;
+    final current = _folderTabScrollController.offset;
+    if (tabRight > viewportWidth) return current + (tabRight - viewportWidth);
+    if (tabLeft < 0) return current + tabLeft;
+    return current;
   }
 
   void _ensureFolderTabVisible(int? folderId, double direction) {
@@ -1246,7 +1430,9 @@ class _ChatListViewState extends State<ChatListView>
     _pendingScrollShouldToggle = toggle;
     _pendingToggleMayHaveUnread = mayHaveUnread;
     _pendingScrollAttempts = 0;
-    _model.selectAllFilter();
+    // Jump inside the folder the reader is in. Forcing the All folder here
+    // would also forget the remembered one (selectAllFilter clears it), and
+    // The reference client toggles within the open folder too.
     _model.loadMore();
     _tryScrollToFirstUnread();
   }
@@ -1464,20 +1650,8 @@ class _ChatListViewState extends State<ChatListView>
         }
       });
     }
-    final showFolderTabs =
-        !sideFolders &&
-        folderMode == ChatFolderDisplayMode.tabs &&
-        _model.filters.length > 1;
-    // On an iPhone Duo the + rides at the end of the folder tabs; without
-    // them (no folders, folders in the side rail or the menu) it stays on the
-    // profile row. Every other device keeps it on the profile row above a
-    // full-width tab strip.
-    _duoHeader =
-        defaultTargetPlatform == TargetPlatform.iOS &&
-        TopOcclusionGeometry.maybeOf(context)?.hasCornerStatusCluster == true;
-    final addInFolderTabs =
-        _duoHeader && showFolderTabs && !widget.desktopSidebar;
-    // The system back button leaves edit mode before leaving the screen.
+    // The system back button leaves edit mode first (the reference client's action mode
+    // consumes back the same way instead of leaving the screen).
     final Widget contents = Stack(
       clipBehavior: Clip.none,
       children: [
@@ -1486,12 +1660,11 @@ class _ChatListViewState extends State<ChatListView>
           child: Column(
             children: [
               if (!widget.desktopSidebar)
-                if (_selectionMode)
-                  _selectionHeader()
-                else
-                  _header(addInFolderTabs: addInFolderTabs),
-              if (showFolderTabs)
-                _chatFolderTabs(withAddButton: addInFolderTabs),
+                if (_selectionMode) _selectionHeader() else _header(),
+              if (!sideFolders &&
+                  folderMode == ChatFolderDisplayMode.tabs &&
+                  _model.filters.length > 1)
+                _chatFolderTabs(),
               Expanded(
                 child: Listener(
                   behavior: HitTestBehavior.translucent,
@@ -1520,7 +1693,6 @@ class _ChatListViewState extends State<ChatListView>
         _filterMenuOverlay(
           visible: folderMode == ChatFolderDisplayMode.menu && _showFilterMenu,
         ),
-        _selectionOverflowOverlay(),
       ],
     );
     // Wrapping conditionally would swap the subtree root between modes and
@@ -1543,6 +1715,7 @@ class _ChatListViewState extends State<ChatListView>
       position: event.position,
       kind: event.kind,
       mode: context.read<ThemeController>().chatListSwipeMode,
+      timeStamp: event.timeStamp,
     );
     if (tracked &&
         wasSuppressingRows != _chatListSwipeSession.suppressRowSwipes) {
@@ -1555,6 +1728,7 @@ class _ChatListViewState extends State<ChatListView>
     _chatListSwipeSession.pointerMove(
       pointer: event.pointer,
       position: event.position,
+      timeStamp: event.timeStamp,
     );
     _trackFolderDrag(event);
   }
@@ -1581,9 +1755,20 @@ class _ChatListViewState extends State<ChatListView>
     if (travel == null ||
         _folderPagerWidth <= 0 ||
         _model.filters.length < 2 ||
-        folderMode == ChatFolderDisplayMode.hidden ||
-        _chatListSwipeSession.liveDecision(mode).action !=
-            ChatListSwipeAction.switchFolders) {
+        folderMode == ChatFolderDisplayMode.hidden) {
+      return;
+    }
+    // A travelled drag or a short fast flick. The flick has to arm here, while
+    // the finger is still down: at release the row's tap recognizer would have
+    // opened the chat already.
+    final decision = _chatListSwipeSession.liveDecision(mode);
+    final flick =
+        decision.action != ChatListSwipeAction.switchFolders &&
+        _chatListSwipeSession.liveFlick(
+          mode,
+          velocityThreshold: _folderFlickVelocity,
+        );
+    if (decision.action != ChatListSwipeAction.switchFolders && !flick) {
       return;
     }
     if (_folderSettleController.isAnimating) {
@@ -1594,6 +1779,10 @@ class _ChatListViewState extends State<ChatListView>
     }
     _folderDragActive = true;
     _folderDragHandled = true;
+    _clearFolderTabScrollAnchor();
+    _folderTabDragStartOffset = _folderTabScrollController.hasClients
+        ? _folderTabScrollController.offset
+        : null;
     // Once the folder drag owns this contact the list must stop scrolling in
     // the same gesture: the reference client cancels the list's scroll via
     // requestDisallowInterceptTouchEvent, and here swapping to
@@ -1608,8 +1797,21 @@ class _ChatListViewState extends State<ChatListView>
     _applyFolderDragTravel(0);
   }
 
+  /// The reference client's flick threshold in logical pixels per second for the
+  /// current orientation.
+  double get _folderFlickVelocity {
+    final size = MediaQuery.sizeOf(context);
+    return chatListFolderFlickVelocity(
+      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+      landscape: size.width > size.height,
+    );
+  }
+
   void _applyFolderDragTravel(double travel) {
     final neighbour = _folderNeighbour(travel);
+    final progress = _folderPagerWidth <= 0
+        ? 0.0
+        : (_folderDrag.value.abs() / _folderPagerWidth).clamp(0.0, 1.0);
     if (!identical(neighbour, _folderPeek)) {
       setState(() {
         _folderPeek = neighbour;
@@ -1617,9 +1819,9 @@ class _ChatListViewState extends State<ChatListView>
       });
       if (neighbour != null) {
         _model.prefetchFolder(neighbour.folderId);
-        _ensureFolderTabVisible(neighbour.folderId, _folderPeekSide);
       }
     }
+    _anchorFolderTabScroll(neighbour, progress);
     _folderDrag.value = chatListFolderDragOffset(
       travel: travel,
       width: _folderPagerWidth,
@@ -1662,6 +1864,7 @@ class _ChatListViewState extends State<ChatListView>
           offset: _folderDrag.value,
           width: _folderPagerWidth,
           velocity: velocity,
+          velocityThreshold: _folderFlickVelocity,
         );
     _folderSettleTarget = commit ? peek : null;
     if (AppMotion.isReduced(context)) {
@@ -1691,6 +1894,7 @@ class _ChatListViewState extends State<ChatListView>
       pointer: event.pointer,
       position: event.position,
       currentMode: context.read<ThemeController>().chatListSwipeMode,
+      timeStamp: event.timeStamp,
       canceled: canceled,
     );
     if (wasSuppressingRows != _chatListSwipeSession.suppressRowSwipes) {
@@ -1726,203 +1930,171 @@ class _ChatListViewState extends State<ChatListView>
 
   // MARK: - Header
 
-  Widget _header({required bool addInFolderTabs}) {
+  Widget _header() {
     final c = context.colors;
     final theme = context.watch<ThemeController>();
     final appLock = context.watch<LocalAppLockController?>();
     final useFilterMenu =
         theme.chatFolderDisplayMode == ChatFolderDisplayMode.menu;
     final activeFilter = _model.selectedFilter;
-    const rowPadding = EdgeInsets.symmetric(
-      horizontal: AppSpacing.xxl,
-      vertical: AppSpacing.md + AppSpacing.xxs,
-    );
-    final row = Row(
-      children: [
-        GestureDetector(
-          key: const ValueKey('chat-list-header-avatar-hit'),
-          behavior: HitTestBehavior.opaque,
-          onTap: () => context.read<dc.DrawerController>().open(),
-          child: SizedBox(
-            width: AppMetric.chatHeaderHitTarget(),
-            height: AppMetric.chatHeaderHitTarget(),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: PhotoAvatar(
-                title: _meName,
-                photo: _mePhoto,
-                size: AppMetric.chatHeaderAvatarSize(),
-                allowAnimation: false,
+    return Container(
+      color: c.listHeaderTint,
+      padding: headerChromePaddingOf(context),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xxl,
+          vertical: AppSpacing.md + AppSpacing.xxs,
+        ),
+        child: Row(
+          children: [
+            GestureDetector(
+              key: const ValueKey('chat-list-header-avatar-hit'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => context.read<dc.DrawerController>().open(),
+              child: SizedBox(
+                width: AppMetric.chatHeaderHitTarget(),
+                height: AppMetric.chatHeaderHitTarget(),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: PhotoAvatar(
+                    title: _meName,
+                    photo: _mePhoto,
+                    size: AppMetric.chatHeaderAvatarSize(),
+                    allowAnimation: false,
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-        // The larger transparent hit box borrows from the existing 12pt
-        // artwork/name gap, leaving artwork at the same 16pt inset.
-        SizedBox(
-          width:
-              AppSpacing.lg -
-              (AppMetric.chatHeaderHitTarget() -
-                  AppMetric.chatHeaderAvatarSize()),
-        ),
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+            // The larger transparent hit box borrows from the existing 12pt
+            // artwork/name gap, leaving artwork at the same 16pt inset.
+            SizedBox(
+              width:
+                  AppSpacing.lg -
+                  (AppMetric.chatHeaderHitTarget() -
+                      AppMetric.chatHeaderAvatarSize()),
+            ),
+            Expanded(
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Flexible(
-                    child: Text(
-                      _meName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppTextSize.bodyLarge,
-                        fontWeight: FontWeight.w500,
-                        color: c.textPrimary,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          _meName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: AppTextSize.bodyLarge,
+                            fontWeight: FontWeight.w500,
+                            color: c.textPrimary,
+                          ),
+                        ),
                       ),
-                    ),
+                      if (_meStatusId != 0 &&
+                          theme.chatListStatusEmojiMode.visible) ...[
+                        const SizedBox(width: AppSpacing.xs + 1),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => showEmojiStatusPicker(
+                            context,
+                            currentStatusId: _meStatusId,
+                          ),
+                          child: StatusEmojiView(
+                            id: _meStatusId,
+                            size: 18,
+                            color: c.textPrimary,
+                            animate: theme.chatListStatusEmojiMode.animate,
+                          ),
+                        ),
+                      ],
+                      if (_meIsPremium && _meStatusId != 0) ...[
+                        const SizedBox(width: AppSpacing.xs),
+                        AppIcon(
+                          HeroAppIcons.chevronDown,
+                          size: 14,
+                          color: c.textTertiary,
+                        ),
+                      ],
+                    ],
                   ),
-                  if (_meStatusId != 0 &&
-                      theme.chatListStatusEmojiMode.visible) ...[
-                    const SizedBox(width: AppSpacing.xs + 1),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => showEmojiStatusPicker(
-                        context,
-                        currentStatusId: _meStatusId,
-                      ),
-                      child: StatusEmojiView(
-                        id: _meStatusId,
-                        size: 18,
-                        color: c.textPrimary,
-                        animate: theme.chatListStatusEmojiMode.animate,
-                      ),
-                    ),
-                  ],
-                  if (_meIsPremium && _meStatusId != 0) ...[
-                    const SizedBox(width: AppSpacing.xs),
-                    AppIcon(
-                      HeroAppIcons.chevronDown,
-                      size: 14,
-                      color: c.textTertiary,
-                    ),
-                  ],
+                  ChatListConnectionStatusView(status: _connectionStatus),
                 ],
               ),
-              ChatListConnectionStatusView(status: _connectionStatus),
+            ),
+            if (useFilterMenu && !activeFilter.isAll) ...[
+              const SizedBox(width: AppSpacing.md),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 132),
+                child: Text(
+                  activeFilter.title.l10n(context),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontSize: AppTextSize.callout,
+                    color: c.textSecondary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
             ],
-          ),
-        ),
-        if (useFilterMenu && !activeFilter.isAll) ...[
-          const SizedBox(width: AppSpacing.md),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 132),
-            child: Text(
-              activeFilter.title.l10n(context),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                fontSize: AppTextSize.callout,
-                color: c.textSecondary,
+            if (useFilterMenu && _model.filters.isNotEmpty)
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() {
+                  _dismissDesktopPlusMenu();
+                  _showFilterMenu = true;
+                  _showPlusMenu = false;
+                }),
+                child: SizedBox(
+                  width: AppMetric.hitTarget,
+                  height: AppMetric.hitTarget,
+                  child: AppIcon(
+                    HeroAppIcons.folder,
+                    size: AppIconSize.toolbar,
+                    color: c.textPrimary,
+                  ),
+                ),
               ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-        ],
-        if (useFilterMenu && _model.filters.isNotEmpty)
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() {
-              _dismissDesktopPlusMenu();
-              _showFilterMenu = true;
-              _showPlusMenu = false;
-            }),
-            child: SizedBox(
-              width: AppMetric.hitTarget,
-              height: AppMetric.hitTarget,
-              child: AppIcon(
-                HeroAppIcons.folder,
-                size: AppIconSize.toolbar,
-                color: c.textPrimary,
+            if (appLock?.enabled == true) ...[
+              const SizedBox(width: AppSpacing.xs),
+              Semantics(
+                button: true,
+                label: AppStringKeys.appLockLockNow.l10n(context),
+                child: GestureDetector(
+                  key: const ValueKey('chat-list-app-lock'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: appLock!.lock,
+                  child: SizedBox(
+                    width: AppMetric.hitTarget,
+                    height: AppMetric.hitTarget,
+                    child: AppIcon(
+                      HeroAppIcons.lock,
+                      size: AppIconSize.toolbar,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
-        if (appLock?.enabled == true) ...[
-          const SizedBox(width: AppSpacing.xs),
-          Semantics(
-            button: true,
-            label: AppStringKeys.appLockLockNow.l10n(context),
-            child: GestureDetector(
-              key: const ValueKey('chat-list-app-lock'),
+            ],
+            GestureDetector(
+              key: const ValueKey('chat-list-header-add-hit'),
               behavior: HitTestBehavior.opaque,
-              onTap: appLock!.lock,
+              onTap: _openPlusMenu,
               child: SizedBox(
-                width: AppMetric.hitTarget,
-                height: AppMetric.hitTarget,
+                width: AppMetric.chatHeaderHitTarget(),
+                height: AppMetric.chatHeaderHitTarget(),
                 child: AppIcon(
-                  HeroAppIcons.lock,
-                  size: AppIconSize.toolbar,
+                  HeroAppIcons.plus,
+                  size: AppMetric.chatHeaderAddSize(),
                   color: c.textPrimary,
                 ),
               ),
             ),
-          ),
-        ],
-        if (!addInFolderTabs) _addButton(),
-      ],
-    );
-    // Beside a corner status cluster hanging from the top edge (an iPhone
-    // Duo) the row moves up onto the line of the clock, ending a gap before
-    // the cluster; the folder tabs follow right below. In a column beside
-    // the cluster's column the row moves up to the same line.
-    return TopClusterRowBeside(
-      builder: (context, slot) {
-        if (slot == null) {
-          return Container(
-            color: c.listHeaderTint,
-            padding: headerChromePaddingOf(context),
-            child: Padding(padding: rowPadding, child: row),
-          );
-        }
-        final insets = TopClusterInsets.of(context);
-        return ColoredBox(
-          color: c.listHeaderTint,
-          child: TopClusterRow(
-            slot: slot,
-            bottomGap: rowPadding.bottom,
-            child: Padding(
-              padding: EdgeInsets.only(
-                left: math.max(rowPadding.left, slot.insets.left) + insets.left,
-                right:
-                    math.max(rowPadding.right, slot.insets.right) +
-                    insets.right,
-              ),
-              child: row,
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  /// The new chat / group / channel button: icon 29pt in a 44pt target.
-  Widget _addButton() {
-    return GestureDetector(
-      key: const ValueKey('chat-list-header-add-hit'),
-      behavior: HitTestBehavior.opaque,
-      onTap: _openPlusMenu,
-      child: SizedBox(
-        key: _addButtonKey,
-        width: AppMetric.chatHeaderHitTarget(),
-        height: AppMetric.chatHeaderHitTarget(),
-        child: AppIcon(
-          HeroAppIcons.plus,
-          size: AppMetric.chatHeaderAddSize(),
-          color: context.colors.textPrimary,
+          ],
         ),
       ),
     );
@@ -1972,249 +2144,144 @@ class _ChatListViewState extends State<ChatListView>
   );
 
   /// The edit-mode header (the reference client's dialog action mode bar): close button,
-  /// selection count, and direct commands — pin, mute, archive, delete — plus
-  /// an overflow column for the less frequent read/select-all.
+  /// selection count, direct commands — pin, mute, archive, delete — and the
+  /// overflow column the reference client keeps the rest of the dialog actions in.
   ///
-  /// Sits in the same slot as [_header], with the same chrome padding and a
-  /// content row exactly one hit-target tall, so entering edit mode does not
-  /// shift the list beneath it. the reference client keeps one ActionBar height for both
-  /// states the same way.
+  /// The bar itself is [ChatSelectionHeader], shared with the archive page so
+  /// both lists enter the same control height and draw the same 24px glyphs.
   Widget _selectionHeader() {
-    final c = context.colors;
     final chats = _selectedChats;
     final hasSelection = chats.isNotEmpty;
     final allPinned = _selectionAllPinnedInList(chats);
     final allMuted = hasSelection && chats.every((chat) => chat.isMuted);
-    final hitTarget = AppMetric.chatHeaderHitTarget();
-    return Container(
-      key: const ValueKey('chat-list-selection-header'),
-      color: c.listHeaderTint,
-      padding: headerChromePaddingOf(context),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.md + AppSpacing.xxs,
-        ),
-        child: SizedBox(
-          height: hitTarget,
-          child: Row(
-            children: [
-              AppInteractiveSurface(
-                key: const ValueKey('chat-list-close-selection'),
-                semanticLabel: AppStringKeys.countryPickerCancel.l10n(context),
-                onTap: _exitSelectionMode,
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                child: SizedBox(
-                  width: hitTarget,
-                  height: hitTarget,
-                  child: Center(
-                    child: AppIcon(
-                      HeroAppIcons.chevronLeft,
-                      size: AppIconSize.nav,
-                      color: c.textPrimary,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Text(
-                  '${_selectedChatIds.length}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: AppTextSize.bodyLarge,
-                    fontWeight: FontWeight.w600,
-                    color: c.textPrimary,
-                    decoration: TextDecoration.none,
-                  ),
-                ),
-              ),
-              _selectionHeaderCommand(
-                key: const ValueKey('chat-list-selection-pin'),
-                label: AppStrings.t(
-                  allPinned
-                      ? AppStringKeys.chatListUnpin
-                      : AppStringKeys.chatInfoPin,
-                ),
-                icon: HeroAppIcons.pin,
-                onTap: _selectionTogglePin,
-              ),
-              _selectionHeaderCommand(
-                key: const ValueKey('chat-list-selection-mute'),
-                label: AppStrings.t(
-                  allMuted ? AppStringKeys.chatUnmute : AppStringKeys.callMute,
-                ),
-                icon: allMuted ? HeroAppIcons.bell : HeroAppIcons.bellSlash,
-                onTap: _selectionToggleMute,
-              ),
-              _selectionHeaderCommand(
-                key: const ValueKey('chat-list-selection-archive'),
-                label: AppStrings.t(AppStringKeys.chatListArchive),
-                icon: HeroAppIcons.archiveBox,
-                onTap: _selectionArchive,
-              ),
-              _selectionHeaderCommand(
-                key: const ValueKey('chat-list-selection-delete'),
-                label: AppStrings.t(AppStringKeys.chatDelete),
-                icon: HeroAppIcons.trash,
-                destructive: true,
-                onTap: () => unawaited(_selectionDelete()),
-              ),
-              _selectionOverflowButton(),
-            ],
+    final anyUnread = chats.any(
+      (chat) => chat.unreadCount > 0 || chat.isMarkedUnread,
+    );
+    final folders = [
+      for (final filter in _model.filters)
+        if (!filter.isAll && filter.folderId != null) filter,
+    ];
+    return ChatSelectionHeader(
+      key: _selectionHeaderKey,
+      count: _selectedChatIds.length,
+      onClose: _exitSelectionMode,
+      commands: [
+        ChatSelectionCommand(
+          id: 'pin',
+          label: AppStrings.t(
+            allPinned ? AppStringKeys.chatListUnpin : AppStringKeys.chatInfoPin,
           ),
+          icon: HeroAppIcons.pin,
+          onTap: _selectionTogglePin,
         ),
-      ),
+        ChatSelectionCommand(
+          id: 'mute',
+          label: AppStrings.t(
+            allMuted ? AppStringKeys.chatUnmute : AppStringKeys.callMute,
+          ),
+          icon: allMuted ? HeroAppIcons.bell : HeroAppIcons.bellSlash,
+          onTap: _selectionToggleMute,
+        ),
+        ChatSelectionCommand(
+          id: 'archive',
+          label: AppStrings.t(AppStringKeys.chatListArchive),
+          icon: HeroAppIcons.archiveBox,
+          onTap: _selectionArchive,
+        ),
+        ChatSelectionCommand(
+          id: 'delete',
+          label: AppStrings.t(AppStringKeys.chatDelete),
+          icon: HeroAppIcons.trash,
+          destructive: true,
+          onTap: () => unawaited(_selectionDelete()),
+        ),
+      ],
+      overflow: [
+        ChatSelectionCommand(
+          id: 'read',
+          label: AppStrings.t(
+            anyUnread
+                ? AppStringKeys.channelDirectMessagesMarkRead
+                : AppStringKeys.chatListMarkUnread,
+          ),
+          icon: anyUnread ? HeroAppIcons.circleCheck : HeroAppIcons.eyeSlash,
+          onTap: _selectionToggleRead,
+        ),
+        ChatSelectionCommand(
+          id: 'clear-history',
+          label: AppStrings.t(AppStringKeys.chatInfoClearHistory),
+          icon: HeroAppIcons.circleMinus,
+          onTap: () => unawaited(_selectionClearHistory()),
+        ),
+        if (chatSelectionAllBlockable(chats))
+          ChatSelectionCommand(
+            id: 'block',
+            label: AppStrings.t(AppStringKeys.chatListBlockUser),
+            icon: HeroAppIcons.ban,
+            destructive: true,
+            onTap: () => unawaited(_selectionBlockUsers()),
+          ),
+        if (folders.isNotEmpty)
+          ChatSelectionCommand(
+            id: 'add-to-folder',
+            label: AppStrings.t(AppStringKeys.chatListAddToFolder),
+            icon: HeroAppIcons.folder,
+            onTap: _selectionAddToFolder,
+          ),
+        if (_model.selectedFilter.folderId != null)
+          ChatSelectionCommand(
+            id: 'remove-from-folder',
+            label: AppStrings.t(AppStringKeys.chatListRemoveFromFolder),
+            icon: HeroAppIcons.folder,
+            onTap: () => unawaited(_selectionRemoveFromFolder()),
+          ),
+        ChatSelectionCommand(
+          id: 'select-all',
+          label: AppStrings.t(AppStringKeys.chatListSelectAll),
+          icon: HeroAppIcons.check,
+          onTap: _selectAllVisible,
+        ),
+      ],
     );
   }
 
-  Widget _selectionHeaderCommand({
-    required Key key,
-    required String label,
-    required AppIconData icon,
-    required VoidCallback onTap,
-    bool destructive = false,
-  }) {
-    final c = context.colors;
-    final hitTarget = AppMetric.chatHeaderHitTarget();
-    return AppInteractiveSurface(
-      key: key,
-      semanticLabel: label,
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      child: SizedBox(
-        width: hitTarget,
-        height: hitTarget,
-        child: Center(
-          child: AppIcon(
-            icon,
-            size: AppIconSize.toolbar,
-            color: destructive ? AppTheme.tagRed : c.textPrimary,
-          ),
-        ),
-      ),
-    );
+  void _selectionToggleRead() {
+    final chats = _selectedChats;
+    if (chats.isEmpty) return;
+    toggleChatSelectionRead(_model, chats);
+    _exitSelectionMode();
   }
 
-  Widget _selectionOverflowButton() {
-    final c = context.colors;
-    final hitTarget = AppMetric.chatHeaderHitTarget();
-    return AppInteractiveSurface(
-      key: const ValueKey('chat-list-selection-overflow'),
-      semanticLabel: AppStringKeys.chatMenu.l10n(context),
-      onTap: () => setState(() => _selectionOverflowOpen = true),
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      child: SizedBox(
-        width: hitTarget,
-        height: hitTarget,
-        child: Center(
-          child: AppIcon(
-            HeroAppIcons.ellipsisVertical,
-            size: AppIconSize.toolbar,
-            color: c.textPrimary,
-          ),
-        ),
-      ),
-    );
+  Future<void> _selectionClearHistory() async {
+    final chats = _selectedChats;
+    if (chats.isEmpty) return;
+    final cleared = await clearChatSelectionHistory(context, _model, chats);
+    if (mounted && cleared) _exitSelectionMode();
   }
 
-  /// The overflow column opens as the same anchored popup the plus and folder
-  /// menus use (the reference client's ic_ab_other opens an ActionBarPopupWindowLayout,
-  /// not a dialog), hugging its labels instead of spanning the screen.
-  Widget _selectionOverflowOverlay() {
-    return _AnimatedAnchoredMenuOverlay(
-      visible: _selectionMode && _selectionOverflowOpen,
-      top: MediaQuery.paddingOf(context).top + 48,
-      onDismiss: () => setState(() => _selectionOverflowOpen = false),
-      child: _selectionOverflowMenu(),
-    );
+  Future<void> _selectionBlockUsers() async {
+    final chats = _selectedChats;
+    if (chats.isEmpty) return;
+    final blocked = await blockChatSelection(context, chats);
+    if (mounted && blocked) _exitSelectionMode();
   }
 
-  Widget _selectionOverflowMenu() {
-    final c = context.colors;
-    Widget row({
-      required Key key,
-      required String label,
-      required AppIconData icon,
-      required VoidCallback onTap,
-    }) => AppInteractiveSurface(
-      key: key,
-      semanticLabel: label,
-      onTap: () {
-        setState(() => _selectionOverflowOpen = false);
-        onTap();
-      },
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: SizedBox(
-        height: AppMetric.popupMenuRowHeight(),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: AppMetric.popupMenuInset()),
-          child: Row(
-            children: [
-              AppIcon(
-                icon,
-                size: AppMetric.popupMenuIconSlot(),
-                color: c.textPrimary,
-              ),
-              const SizedBox(width: AppSpacing.lg),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: AppMetric.popupMenuTextSize(),
-                    fontWeight: FontWeight.w500,
-                    color: c.textPrimary,
-                    decoration: TextDecoration.none,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    // Same width the plus and folder popups draw at, so the three anchored
-    // menus read as one family.
-    return Container(
-      key: const ValueKey('chat-list-selection-overflow-menu'),
-      width: AppMetric.popupMenuWidth(),
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: c.divider, width: 0.75),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.15),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          row(
-            key: const ValueKey('chat-list-selection-overflow-mark-read'),
-            label: AppStrings.t(AppStringKeys.chatListMarkAllRead),
-            icon: HeroAppIcons.circleCheck,
-            onTap: _selectionMarkRead,
-          ),
-          row(
-            key: const ValueKey('chat-list-selection-overflow-select-all'),
-            label: AppStrings.t(AppStringKeys.chatListSelectAll),
-            icon: HeroAppIcons.check,
-            onTap: _selectAllVisible,
-          ),
-        ],
-      ),
-    );
+  void _selectionAddToFolder() {
+    final chats = _selectedChats;
+    if (chats.isEmpty) return;
+    final anchor = _selectionHeaderKey.currentState?.overflowButtonRect();
+    _exitSelectionMode();
+    unawaited(addChatSelectionToFolder(context, _model, chats, anchor: anchor));
   }
 
-  Widget _chatFolderTabs({required bool withAddButton}) {
+  Future<void> _selectionRemoveFromFolder() async {
+    final chats = _selectedChats;
+    if (chats.isEmpty) return;
+    _exitSelectionMode();
+    await removeChatSelectionFromFolder(context, _model, chats);
+  }
+
+  Widget _chatFolderTabs() {
     final c = context.colors;
     final theme = context.watch<ThemeController>();
     final showBadges = theme.showFolderUnreadBadges;
@@ -2227,186 +2294,125 @@ class _ChatListViewState extends State<ChatListView>
       base: 44,
       lines: const [AppTextSize.callout],
     );
-    final decoration = BoxDecoration(
-      color: c.listHeaderTint,
-      border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
-    );
-    // The + keeps the profile row's 16pt end inset and 44pt target; tabs
-    // scroll on underneath it, fading out over 16pt before they reach it.
-    const addEndInset = AppSpacing.xxl;
-    const addFade = AppSpacing.xxl;
-    final addTarget = AppMetric.chatHeaderHitTarget();
-    final addReserve = addEndInset + addTarget;
-    final tabs = ListView.separated(
-      controller: _folderTabScrollController,
-      scrollDirection: Axis.horizontal,
-      padding: EdgeInsetsDirectional.only(
-        start: AppSpacing.lg,
-        end: withAddButton ? addReserve + addFade : AppSpacing.lg,
-      ),
-      itemCount: _model.filters.length,
-      separatorBuilder: (_, _) => const SizedBox(width: 28),
-      itemBuilder: (context, index) {
-        final filter = _model.filters[index];
-        final selected = filter.folderId == selectedFolderId;
-        final peeked = filter.folderId == _folderPeek?.folderId;
-        final key = _folderTabKeys.putIfAbsent(filter.folderId, GlobalKey.new);
-        return GestureDetector(
-          key: key,
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _selectFilter(filter),
-          onLongPress: () => _showFolderMenu(filter, _folderTabRect(key)),
-          child: SizedBox(
-            height: tabHeight,
-            child: AnimatedBuilder(
-              animation: _folderDrag,
-              builder: (context, _) {
-                final highlight = _folderTabHighlight(
-                  selected: selected,
-                  peeked: peeked,
-                );
-                final accent = Color.lerp(
-                  c.textSecondary,
-                  AppTheme.brand,
-                  highlight,
-                );
-                return Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ChatFolderIcon(
-                          filter.isAll ? 'All' : filter.iconName,
-                          size: 17,
-                          color: accent ?? c.textSecondary,
-                        ),
-                        const SizedBox(width: AppSpacing.xs + 1),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 168),
-                          child: Text(
-                            filter.title.l10n(context),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: AppTextSize.callout,
-                              fontWeight: selected
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
-                              color: c.textPrimary,
-                            ),
-                          ),
-                        ),
-                        if (showBadges &&
-                            !filter.isAll &&
-                            filter.unreadChatCount > 0) ...[
-                          const SizedBox(width: 5),
-                          FolderUnreadBadge(
-                            label: badgeOverflow.format(filter.unreadChatCount),
-                            accent: filter.hasUnmutedUnread,
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 7),
-                    Container(
-                      width: 38,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppTheme.brand.withValues(alpha: highlight),
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        );
-      },
-    )._withChatFolderMouseDrag(context);
-    // The tint and divider span the screen edge to edge, whatever width the
-    // scrolling tabs measure.
-    if (!withAddButton) {
-      return Container(
-        width: double.infinity,
-        height: tabHeight,
-        decoration: decoration,
-        child: tabs,
-      );
-    }
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    // Centre the target on the tab labels, which sit 7pt above the 4pt
-    // selection indicator at the bottom of the strip.
-    final labelCentreFromBottom = 4 + 7 + _folderTabLabelHeight() / 2;
     return Container(
       width: double.infinity,
       height: tabHeight,
-      decoration: decoration,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned.fill(
-            child: ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (bounds) {
-                final width = bounds.width;
-                final clear = width <= 0
-                    ? 0.0
-                    : ((width - addReserve) / width).clamp(0.0, 1.0);
-                final solid = width <= 0
-                    ? 0.0
-                    : ((width - addReserve - addFade) / width).clamp(
-                        0.0,
-                        clear,
-                      );
-                return LinearGradient(
-                  begin: rtl ? Alignment.centerRight : Alignment.centerLeft,
-                  end: rtl ? Alignment.centerLeft : Alignment.centerRight,
-                  colors: const [
-                    Color(0xFFFFFFFF),
-                    Color(0xFFFFFFFF),
-                    Color(0x00FFFFFF),
-                    Color(0x00FFFFFF),
-                  ],
-                  stops: [0, solid, clear, 1],
-                ).createShader(bounds);
-              },
-              child: tabs,
-            ),
-          ),
-          PositionedDirectional(
-            end: addEndInset,
-            bottom: labelCentreFromBottom - addTarget / 2,
-            child: _addButton(),
-          ),
-        ],
+      decoration: BoxDecoration(
+        color: c.listHeaderTint,
+        border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
       ),
+      // Every tab is laid out, not lazily built: a folder swipe can target a
+      // tab that is entirely outside the viewport, and a lazy horizontal list
+      // has no render object for it, so the strip could not travel to it (the
+      // reported "目标文件夹在屏幕外时没反应"). A row also keeps the drag's
+      // finger-locked scroll in [_onFolderDragTabScroll] addressable at once.
+      child: SingleChildScrollView(
+        key: const ValueKey('chat-folder-tabs'),
+        controller: _folderTabScrollController,
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+        child: Row(
+          children: [
+            for (var index = 0; index < _model.filters.length; index++) ...[
+              if (index > 0) const SizedBox(width: 28),
+              _chatFolderTabItem(
+                _model.filters[index],
+                tabHeight: tabHeight,
+                selectedFolderId: selectedFolderId,
+                showBadges: showBadges,
+                badgeOverflow: badgeOverflow,
+                c: c,
+              ),
+            ],
+          ],
+        ),
+      )._withChatFolderMouseDrag(context),
     );
   }
 
-  /// Height of a folder tab's label line: its 17pt icon or its text,
-  /// measured with the same font, weight and OS scaler as the label.
-  double _folderTabLabelHeight() {
-    final style = AppTextStyle.forSystemBoldTextMeasurement(
-      DefaultTextStyle.of(context).style.merge(
-        const TextStyle(
-          fontSize: AppTextSize.callout,
-          fontWeight: FontWeight.w600,
+  Widget _chatFolderTabItem(
+    ChatFilterOption filter, {
+    required double tabHeight,
+    required int? selectedFolderId,
+    required bool showBadges,
+    required UnreadBadgeOverflowMode badgeOverflow,
+    required AppColors c,
+  }) {
+    final selected = filter.folderId == selectedFolderId;
+    final peeked = filter.folderId == _folderPeek?.folderId;
+    final key = _folderTabKeys.putIfAbsent(filter.folderId, GlobalKey.new);
+    return GestureDetector(
+      key: key,
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _selectFilter(filter),
+      onLongPress: () => _showFolderMenu(filter, _folderTabRect(key)),
+      child: SizedBox(
+        height: tabHeight,
+        child: AnimatedBuilder(
+          animation: _folderDrag,
+          builder: (context, _) {
+            final highlight = _folderTabHighlight(
+              selected: selected,
+              peeked: peeked,
+            );
+            final accent = Color.lerp(
+              c.textSecondary,
+              AppTheme.brand,
+              highlight,
+            );
+            return Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ChatFolderIcon(
+                      filter.isAll ? 'All' : filter.iconName,
+                      size: 17,
+                      color: accent ?? c.textSecondary,
+                    ),
+                    const SizedBox(width: AppSpacing.xs + 1),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 168),
+                      child: Text(
+                        filter.title.l10n(context),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppTextSize.callout,
+                          fontWeight: selected
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: c.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if (showBadges &&
+                        !filter.isAll &&
+                        filter.unreadChatCount > 0) ...[
+                      const SizedBox(width: 5),
+                      FolderUnreadBadge(
+                        label: badgeOverflow.format(filter.unreadChatCount),
+                        accent: filter.hasUnmutedUnread,
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 7),
+                Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppTheme.brand.withValues(alpha: highlight),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
-      boldText: MediaQuery.boldTextOf(context),
     );
-    final painter = TextPainter(
-      text: TextSpan(text: 'Ag', style: style),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      locale: Localizations.maybeLocaleOf(context),
-      maxLines: 1,
-    )..layout();
-    final height = math.max(17.0, painter.height);
-    painter.dispose();
-    return height;
   }
 
   // MARK: - Search
@@ -2774,6 +2780,7 @@ class _ChatListViewState extends State<ChatListView>
               physics: _chatListScrollPhysics(
                 hasPullDownArchiveSlot,
                 folderDragActive: _folderDragActive,
+                rowHeight: rowH,
               ),
               padding: EdgeInsets.only(bottom: BottomBarInset.of(context)),
               itemCount:
@@ -2789,10 +2796,7 @@ class _ChatListViewState extends State<ChatListView>
                         chatListPullDownArchiveItemIndex(
                           showSearch: showLeadingControls,
                         )) {
-                  return _pullDownArchiveSlot(
-                    rowHeight: rowH,
-                    visible: showPulledDownArchive,
-                  );
+                  return _pullDownArchiveSlot(visible: showPulledDownArchive);
                 }
                 return const _ChatRowPlaceholder();
               },
@@ -2803,15 +2807,13 @@ class _ChatListViewState extends State<ChatListView>
               physics: _chatListScrollPhysics(
                 hasPullDownArchiveSlot,
                 folderDragActive: _folderDragActive,
+                rowHeight: rowH,
               ),
               padding: EdgeInsets.only(bottom: BottomBarInset.of(context)),
               children: [
                 if (showLeadingControls) _pinnedSearchPill(),
                 if (hasPullDownArchiveSlot)
-                  _pullDownArchiveSlot(
-                    rowHeight: rowH,
-                    visible: showPulledDownArchive,
-                  ),
+                  _pullDownArchiveSlot(visible: showPulledDownArchive),
                 SizedBox(
                   height: math.max(
                     180,
@@ -2830,6 +2832,7 @@ class _ChatListViewState extends State<ChatListView>
               physics: _chatListScrollPhysics(
                 hasPullDownArchiveSlot,
                 folderDragActive: _folderDragActive,
+                rowHeight: rowH,
               ),
               padding: EdgeInsets.only(bottom: BottomBarInset.of(context)),
               itemCount:
@@ -2857,10 +2860,7 @@ class _ChatListViewState extends State<ChatListView>
                 }
                 final contentIndex = showLeadingControls ? index - 1 : index;
                 if (hasPullDownArchiveSlot && contentIndex == 0) {
-                  return _pullDownArchiveSlot(
-                    rowHeight: rowH,
-                    visible: showPulledDownArchive,
-                  );
+                  return _pullDownArchiveSlot(visible: showPulledDownArchive);
                 }
                 final contentAfterPullDownArchive =
                     contentIndex - (hasPullDownArchiveSlot ? 1 : 0);
@@ -2888,9 +2888,23 @@ class _ChatListViewState extends State<ChatListView>
             );
           }
 
-          return NotificationListener<ScrollNotification>(
-            onNotification: _handleChatListPull,
-            child: list,
+          return Listener(
+            // Read-only: the pointer records whether the top-edge pull is a
+            // live drag. A Listener never joins the gesture arena, so the
+            // list's own recognizers are unaffected.
+            onPointerDown: (_) {
+              _archivePullPointerActive = true;
+              _archivePullStartedAt = null;
+            },
+            onPointerUp: (_) {
+              _armPullDownArchiveOnRelease();
+              _archivePullPointerActive = false;
+            },
+            onPointerCancel: (_) => _archivePullPointerActive = false,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _handleChatListPull,
+              child: list,
+            ),
           );
         },
       ),
@@ -2928,87 +2942,36 @@ class _ChatListViewState extends State<ChatListView>
     return showFolder ? _searchPillExtent : 0;
   }
 
-  /// The search row leads every chat-list page, so any top overscroll — the
-  /// pull-down archive reveal on the All folder, or plain rubber-banding on a
-  /// folder tab or an empty folder — moves it down with the viewport. The pin
-  /// cancels that travel so the row stays under the folder strip and the rows
-  /// below are what stretch.
+  /// The search row leads every chat-list page as an ordinary list item, so a
+  /// top overscroll — the pull-down archive reveal on the All folder, or
+  /// plain rubber-banding on a folder tab or an empty folder — would drag it
+  /// down with the viewport. The pin cancels that travel so the row stays
+  /// under the folder strip and the rows below are what stretch. Scrolling
+  /// forward is untouched: the row simply scrolls away like any other item.
   Widget _pinnedSearchPill() {
-    final archiveMode = effectiveChatListArchiveDisplayMode(
-      context.read<ThemeController>().archivedChatsDisplayMode,
-    );
-    final archiveEnabled =
-        _model.isAllFilter &&
-        _model.archived.isNotEmpty &&
-        archiveMode == ArchivedChatsDisplayMode.pullDown;
     return ChatListTopOverscrollPin(
       controller: _scrollController,
-      child: AnimatedSize(
-        duration: _chatListLeadingCollapseDuration(context),
-        curve: Curves.easeOutCubic,
-        // The search row folds upward out of view: with bottom alignment the
-        // row's bottom edge stays put and the top edge collapses down past the
-        // viewport's top, so the row slides up behind the folder strip.
-        alignment: Alignment.bottomCenter,
-        child: archiveEnabled && _leadingControlsDismissed
-            ? const SizedBox(width: double.infinity)
-            : _searchPill(),
-      ),
+      child: _searchPill(),
     );
   }
 
-  /// One shared clock for the search row and the archive row's collapse, so
-  /// the two rows leave in a single animation instead of two staged moves.
-  Duration _chatListLeadingCollapseDuration(BuildContext context) {
-    return MediaQuery.maybeOf(context)?.disableAnimations ?? false
-        ? Duration.zero
-        : const Duration(milliseconds: 180);
-  }
+  /// The archive row's slot grows over one clock, matching the reference
+  /// client sliding the row out on release (250ms `EASE_OUT_QUINT`).
+  ///
+  /// Null means "no animation": a reduced-motion session, and the off-screen
+  /// drop, which must take the row out of the layout in a single frame.
+  Duration? _pullDownArchiveRevealDuration(BuildContext context) =>
+      AppMotion.isReduced(context) ? null : AppMotion.deliberate;
 
-  /// Runs alongside the shared collapse clock, handing the removed leading
-  /// height back to the scroll offset frame by frame: [ScrollPosition
-  /// .setPixels] mutates the offset without idling the position, so a drag
-  /// still in flight keeps its own deltas on top of the compensation.
-  void _startLeadingCollapseCompensation(ThemeController theme) {
-    if (!_scrollController.hasClients) return;
-    final position = _scrollController.position;
-    final removed = _leadingListControlsExtent(theme) + _archiveExtent();
-    final travel = position.pixels - position.minScrollExtent;
-    final amount = math.min(travel, removed);
-    if (amount <= 0) return;
-    _leadingCollapseTicker?.dispose();
-    _leadingCollapseTotal = amount;
-    _leadingCollapseApplied = 0;
-    _leadingCollapseTicker = AnimationController(
-      vsync: this,
-      duration: _chatListLeadingCollapseDuration(context),
-    )..addListener(_onLeadingCollapseTick);
-    _leadingCollapseTicker!.forward();
-  }
-
-  void _onLeadingCollapseTick() {
-    final ticker = _leadingCollapseTicker;
-    if (ticker == null || !_scrollController.hasClients) return;
-    final position = _scrollController.position;
-    final target =
-        _leadingCollapseTotal * Curves.easeOutCubic.transform(ticker.value);
-    final delta = target - _leadingCollapseApplied;
-    if (delta <= 0) return;
-    _leadingCollapseApplied = target;
-    final next = math.max(position.minScrollExtent, position.pixels - delta);
-    if (next < position.pixels) position.setPixels(next);
-  }
-
-  Widget _pullDownArchiveSlot({
-    required double rowHeight,
-    required bool visible,
-  }) {
+  Widget _pullDownArchiveSlot({required bool visible}) {
     return ChatListPullDownArchiveSlot(
       controller: _scrollController,
       rowHeight: _archiveExtent(),
       visible: visible,
-      duration: _chatListLeadingCollapseDuration(context),
-      child: _assistantRow(),
+      duration: _archiveDropInstant
+          ? null
+          : _pullDownArchiveRevealDuration(context),
+      child: ChatListPullDownArchiveReveal(child: _assistantRow()),
     );
   }
 
@@ -3153,7 +3116,16 @@ class _ChatListViewState extends State<ChatListView>
       rowId: chat.id,
       openRowId: _openSwipeChat,
       onOpenChanged: (id) => setState(() => _openSwipeChat = id),
-      onTap: () => _selectionMode ? _toggleSelected(chat) : _openChat(chat),
+      // A live folder drag owns this contact: the row's release must switch
+      // folders, not open the chat it happens to be over.
+      tapEnabled: !_folderDragActive,
+      onTap: () {
+        // The pager can claim the contact on the same frame as the release,
+        // before the row rebuilds without its tap recognizer; the release
+        // must still switch folders instead of opening the chat.
+        if (_folderDragActive) return;
+        _selectionMode ? _toggleSelected(chat) : _openChat(chat);
+      },
       onLongPress: desktopContextMenu
           ? null
           : () {
@@ -3232,7 +3204,7 @@ class _ChatListViewState extends State<ChatListView>
         _dragProxyOriginTop = localTop;
         _dragProxyHeight = size.height;
       });
-      unawaited(HapticFeedback.mediumImpact());
+      unawaited(AppHaptics.tap());
     };
   }
 
@@ -3256,10 +3228,9 @@ class _ChatListViewState extends State<ChatListView>
     final projected = index + (_dragSlotsById[chat.id] ?? 0) + slots;
     if (projected < 0 || projected >= band.length) return;
     _dragSlotsById[chat.id] = (_dragSlotsById[chat.id] ?? 0) + slots;
-    // KEYBOARD_TAP strength on Android — selectionClick maps to CLOCK_TICK,
-    // which most devices render as barely there and the system touch-vibration
-    // toggle silences outright.
-    unawaited(HapticFeedback.mediumImpact());
+    // The same KEYBOARD_TAP the reference client fires while a drag crosses
+    // rows — its ItemTouchHelper tick, not a clock tick.
+    unawaited(AppHaptics.tap());
     setState(() {});
   }
 
@@ -3294,7 +3265,7 @@ class _ChatListViewState extends State<ChatListView>
     _model.reorderPinnedChat(chatId: id, targetChatId: band[target].id);
   }
 
-  /// The lifted row's pixels, following the finger above the list. the reference client
+  /// The lifted row's pixels, following the finger above the list. The reference client
   /// renders this through ItemTouchHelper: elevation raises the dragged cell
   /// over its siblings and its translation tracks the finger — Flutter's
   /// ListView has no child Z order, so the proxy draws in this Stack above
@@ -3400,7 +3371,7 @@ class _ChatListViewState extends State<ChatListView>
         .toList();
   }
 
-  /// the reference client's hit split: a long press inside the avatar column peeks the
+  /// The reference client's hit split: a long press inside the avatar column peeks the
   /// conversation; anywhere else on the row enters the multi-select edit mode.
   ///
   /// The avatar column spans the leading inset plus the avatar (49pt on
@@ -3408,7 +3379,7 @@ class _ChatListViewState extends State<ChatListView>
   void _handleRowLongPress(ChatSummary chat, Offset localPosition) {
     if (_selectionMode) {
       // In edit mode a pinned row's long-press belongs to the drag alone:
-      // the reference client's onItemLongClick returns early (no toggle) when the
+      // The reference client's onItemLongClick returns early (no toggle) when the
       // action mode is showing AND the dialog is pinned — the gesture can
       // only reorder, so lifting it without crossing rows changes nothing.
       if (!_model.isPinnedInSelectedList(chat)) {
@@ -3579,7 +3550,10 @@ class _ChatListViewState extends State<ChatListView>
   /// Long-press on a row's body: enter edit mode with that chat selected.
   void _beginSelectionMode(ChatSummary chat) {
     if (_openSwipeChat != null) setState(() => _openSwipeChat = null);
-    unawaited(HapticFeedback.mediumImpact());
+    // A list long-press is a KEYBOARD_TAP, the same tick the pull-down archive
+    // reveal fires. LONG_PRESS thumped noticeably harder than the archive and
+    // read as a misfire; list actions stay on the light tick.
+    unawaited(AppHaptics.tap());
     setState(() {
       _selectionMode = true;
       _pendingSelectionModeChatId = chat.id;
@@ -3606,7 +3580,6 @@ class _ChatListViewState extends State<ChatListView>
     _selectionEntryGestureDown = false;
     setState(() {
       _selectionMode = false;
-      _selectionOverflowOpen = false;
       _selectedChatIds.clear();
     });
   }
@@ -3677,49 +3650,11 @@ class _ChatListViewState extends State<ChatListView>
     _exitSelectionMode();
   }
 
-  void _selectionMarkRead() {
-    final chats = _selectedChats;
-    if (chats.isEmpty) return;
-    _model.markChatsRead(chats);
-    _exitSelectionMode();
-  }
-
   Future<void> _selectionDelete() async {
     final chats = _selectedChats;
     if (chats.isEmpty) return;
-    final confirmed = await showAppConfirmDialog(
-      context,
-      title: AppStringKeys.chatListDeleteChatQuestion,
-      message: AppStrings.t(AppStringKeys.chatListSelectedCountValue1, {
-        'value1': '${chats.length}',
-      }),
-      confirmText: AppStringKeys.chatDelete.l10n(context),
-      destructive: true,
-    );
-    if (!mounted || !confirmed) return;
-    _exitSelectionMode();
-    for (final chat in chats) {
-      unawaited(_deleteSelectedChat(chat));
-    }
-  }
-
-  /// Single-chat leg of the batch delete: each row walks the same two-step
-  /// capability policy. Groups and channels leave (self scope), everything
-  /// else deletes for self — the row-level toasts already cover singles.
-  Future<void> _deleteSelectedChat(ChatSummary chat) async {
-    try {
-      final isSavedMessages = await _model.resolveIsSavedMessages(chat);
-      if (isSavedMessages == null) return;
-      if (isSavedMessages) {
-        await _model.clearSavedMessages(chat);
-        return;
-      }
-      final capabilities = await _model.deleteCapabilities(chat);
-      if (!capabilities.canDelete) return;
-      await _model.deleteChat(chat);
-    } catch (_) {
-      // A batch must not abort on one stubborn row.
-    }
+    final deleted = await deleteChatSelection(context, _model, chats);
+    if (mounted && deleted) _exitSelectionMode();
   }
 
   Future<void> _confirmDeleteChat(ChatSummary chat) async {
@@ -3805,27 +3740,11 @@ class _ChatListViewState extends State<ChatListView>
   void _openArchivedChats() {
     final onOpenArchived = widget.onOpenArchived;
     if (onOpenArchived != null) {
-      onOpenArchived(
-        ArchivedChatListSelection(
-          chatsProvider: () => _model.archived,
-          updates: _model,
-          onClearUnread: _model.markRead,
-          onUnarchive: _model.unarchive,
-          onToggleMute: _model.toggleMute,
-        ),
-      );
+      onOpenArchived(ArchivedChatListSelection(model: _model));
       return;
     }
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => LiveArchivedChatsView(
-          updates: _model,
-          chatsProvider: () => _model.archived,
-          onClearUnread: _model.markRead,
-          onUnarchive: _model.unarchive,
-          onToggleMute: _model.toggleMute,
-        ),
-      ),
+      MaterialPageRoute(builder: (_) => LiveArchivedChatsView(model: _model)),
     );
   }
 
@@ -3849,8 +3768,8 @@ class _ChatListViewState extends State<ChatListView>
   // MARK: - "+" dropdown
 
   /// The menu's top just under the + artwork, in this view's coordinates:
-  /// on an iPhone Duo the + moves between the profile row and the folder
-  /// tabs, and the row itself moves up beside the corner status cluster.
+  /// the + moves between the profile row and the folder tabs, and the row
+  /// itself moves up beside a corner status cluster.
   double? _plusMenuTopBelowButton() {
     final button = _addButtonKey.currentContext?.findRenderObject();
     final view = context.findRenderObject();
@@ -3869,7 +3788,7 @@ class _ChatListViewState extends State<ChatListView>
   }
 
   Widget _plusMenuOverlay({required bool visible}) {
-    return _AnimatedAnchoredMenuOverlay(
+    return AnchoredMenuOverlay(
       visible: visible,
       top: _plusMenuTop ?? MediaQuery.paddingOf(context).top + 48,
       onDismiss: () => setState(() => _showPlusMenu = false),
@@ -3883,7 +3802,7 @@ class _ChatListViewState extends State<ChatListView>
   }
 
   Widget _filterMenuOverlay({required bool visible}) {
-    return _AnimatedAnchoredMenuOverlay(
+    return AnchoredMenuOverlay(
       visible: visible,
       top: MediaQuery.paddingOf(context).top + 48,
       onDismiss: () => setState(() => _showFilterMenu = false),

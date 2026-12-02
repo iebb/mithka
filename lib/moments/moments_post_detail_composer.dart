@@ -50,13 +50,22 @@ class _MomentsComposerHeader extends StatelessWidget {
                       : Stack(
                           fit: StackFit.expand,
                           children: [
-                            RepaintBoundary(
-                              child: ImageFiltered(
-                                imageFilter: ui.ImageFilter.blur(
-                                  sigmaX: 28,
-                                  sigmaY: 28,
+                            // A sigma-28 gaussian spreads about 3σ (84 px)
+                            // past the child and ImageFiltered does not clip
+                            // its output, so the banner's blur painted a dark
+                            // halo below the 166 px band while the scrim
+                            // stopped at the band — the two layers showed
+                            // different heights. Clip the blur to the band so
+                            // both cover the same rect.
+                            ClipRect(
+                              child: RepaintBoundary(
+                                child: ImageFiltered(
+                                  imageFilter: ui.ImageFilter.blur(
+                                    sigmaX: 28,
+                                    sigmaY: 28,
+                                  ),
+                                  child: TDImage(photo: photo, cornerRadius: 0),
                                 ),
-                                child: TDImage(photo: photo, cornerRadius: 0),
                               ),
                             ),
                             ColoredBox(

@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-
 import 'quick_reaction_choice.dart';
 
 final RegExp _variationSelectors = RegExp('[\uFE0E\uFE0F]');

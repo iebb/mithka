@@ -8,13 +8,10 @@
 //
 
 import 'dart:async';
-
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/notifications/scope_notification_settings.dart';
 import 'package:provider/provider.dart';
-
 import '../../app/primary_chat_launcher.dart';
 import '../../chats/chat_delete_dialog.dart';
 import '../../chats/chat_delete_policy.dart';
@@ -27,10 +24,12 @@ import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../config/build_flags.dart';
+import '../../history/message_history_settings.dart';
 import '../../history/message_history_store.dart';
 import '../../history/message_history_view.dart';
 import '../../moments/story_management_view.dart';
 import '../../notifications/notification_settings_payload.dart';
+import '../../profile/profile_detail_view.dart';
 import '../../profile/qr_code_view.dart';
 import '../../settings/chat_folder_service.dart';
 import '../../settings/privacy_security/hidden_sender_store.dart';
@@ -405,6 +404,14 @@ class _ChatInfoViewState extends State<ChatInfoView> {
     super.dispose();
   }
 
+  void _openMemberProfile(ChatMember member) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ProfileDetailView(userId: member.id, name: member.name),
+      ),
+    );
+  }
+
   void _openMembers() {
     if (!_vm.isGroup) return;
     Navigator.of(context).push(
@@ -733,19 +740,25 @@ class _ChatInfoViewState extends State<ChatInfoView> {
             onTap: _openMembers,
             child: Row(
               children: [
-                Text(
-                  AppStrings.t(
-                    _vm.isChannel
-                        ? AppStringKeys.topicChatChannelMembers
-                        : AppStringKeys.chatInfoGroupMembers,
-                  ),
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    color: c.textPrimary,
+                // The label flexes: with a subtitle count beside it, a long
+                // localized label ("Subscribers") overflowed the card on a
+                // phone-width page instead of ellipsizing.
+                Expanded(
+                  child: Text(
+                    AppStrings.t(
+                      _vm.isChannel
+                          ? AppStringKeys.topicChatChannelMembers
+                          : AppStringKeys.chatInfoGroupMembers,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: c.textPrimary,
+                    ),
                   ),
                 ),
-                const Spacer(),
                 if (_vm.memberCount > 0)
                   Text(
                     AppStrings.plural(
@@ -777,7 +790,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
                 children: [
                   for (final m in shown)
                     GestureDetector(
-                      onTap: _openMembers,
+                      onTap: () => _openMemberProfile(m),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -1210,8 +1223,11 @@ class _ChatInfoViewState extends State<ChatInfoView> {
           leadingInset: 14,
         ),
         // Telegram §1.4 feature: the kept-message mirror ships only in
-        // opted-in self-builds; this row is the per-chat entry.
-        if (allowTelegramTosViolations) ...[
+        // opted-in self-builds, and only while the master switch is on — with
+        // recording off there is nothing to browse, so the entry and its
+        // per-chat switch stay hidden.
+        if (allowTelegramTosViolations &&
+            MessageHistorySettings.shared.enableAll) ...[
           const InsetDivider(leadingInset: 14),
           SettingsRow(
             key: const ValueKey('chatInfoKeptMessages'),
@@ -1283,20 +1299,57 @@ class _ChatInfoViewState extends State<ChatInfoView> {
       (AppStrings.t(AppStringKeys.chatInfoAutoDeleteSevenDays), 604800),
       (AppStrings.t(AppStringKeys.chatInfoAutoDeleteOneMonth), 2592000),
     ];
-    final selected = await showAppCupertinoModalPopup<int>(
+    final selected = await showAppModalSheet<int>(
       context: context,
-      builder: (context) => CupertinoActionSheet(
-        title: Text(AppStrings.t(AppStringKeys.chatInfoAutoDeleteMessages)),
-        actions: [
-          for (final option in options)
-            CupertinoActionSheetAction(
-              onPressed: () => Navigator.of(context).pop(option.$2),
-              child: Text(option.$1),
-            ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(AppStrings.t(AppStringKeys.countryPickerCancel)),
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: SettingsPanel(
+          key: const ValueKey('chatInfoAutoDeleteSheet'),
+          margin: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            0,
+            AppSpacing.lg,
+            AppSpacing.lg,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.xxl,
+                  AppSpacing.lg,
+                  AppSpacing.xxl,
+                  AppSpacing.md,
+                ),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    AppStrings.t(AppStringKeys.chatInfoAutoDeleteMessages),
+                    style: AppTextStyle.callout(
+                      context.colors.textSecondary,
+                    ).copyWith(fontWeight: AppTextWeight.semibold),
+                  ),
+                ),
+              ),
+              const SettingsDivider(),
+              for (final option in options)
+                SettingsRow(
+                  key: ValueKey('chatInfoAutoDeleteOption-${option.$2}'),
+                  title: option.$1,
+                  showChevron: false,
+                  trailing: _vm.autoDeleteTime == option.$2
+                      ? AppIcon(
+                          HeroAppIcons.check,
+                          size: AppIconSize.lg,
+                          color: AppTheme.brand,
+                        )
+                      : null,
+                  onTap: () => Navigator.of(sheetContext).pop(option.$2),
+                ),
+            ],
+          ),
         ),
       ),
     );

@@ -1,7 +1,5 @@
 import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart';
-
 import '../../theme/message_bubble_background.dart';
 
 /// Paints either a normal color bubble or a center-sliced PNG bubble.

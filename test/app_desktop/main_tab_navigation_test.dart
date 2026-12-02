@@ -22,6 +22,16 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('only a second tap on the open Messages tab toggles the jump', () {
+    // Tapping Messages while Contacts is open must not touch the list: the
+    // toggle jumps to the first unread (and used to force the All folder),
+    // which threw away the folder the reader had picked.
+    expect(toggleMessagesListOnTabSelect(0, 0), isTrue);
+    expect(toggleMessagesListOnTabSelect(0, 2), isFalse);
+    expect(toggleMessagesListOnTabSelect(2, 2), isFalse);
+    expect(toggleMessagesListOnTabSelect(1, 1), isFalse);
+  });
+
   testWidgets('simultaneous shells own independent navigator keys', (
     tester,
   ) async {

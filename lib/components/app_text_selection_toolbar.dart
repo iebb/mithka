@@ -26,11 +26,9 @@
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-
 import 'app_icons.dart';
 
 const double _kToolbarHeight = 44.0;
@@ -107,7 +105,7 @@ class AppTextSelectionToolbar extends StatelessWidget {
   /// this toolbar's owned overflow affordances. iOS/macOS keep the Cupertino
   /// toolbar (it pages with dots, not icons), and desktop keeps the framework
   /// desktop toolbar. Every other platform, including the HarmonyOS fork's
-  /// extra TargetPlatform.ohos, takes the Android path, as the fork does.
+  /// extra TargetPlatform.ohos, takes the Android path.
   static Widget fromButtonItems({
     required BuildContext context,
     required TextSelectionToolbarAnchors anchors,

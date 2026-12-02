@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mithka/settings/appearance/appearance_view.dart';
 import 'package:provider/provider.dart';
 
 import '../app/adaptive_split_layout.dart';
@@ -33,7 +34,6 @@ import 'about_view.dart';
 import 'advanced_settings_view.dart';
 import 'ai_translation/ai_settings_view.dart';
 import 'ai_translation/translation_settings_view.dart';
-import 'appearance/appearance_view.dart';
 import 'chat_folder_management_view.dart';
 import 'desktop_hotkey_settings_view.dart';
 import 'developer_mode_controller.dart';
@@ -804,6 +804,8 @@ class _SettingsViewState extends State<SettingsView> {
           'devices',
           'passkeys',
           'delete account',
+          'scheduled deletion',
+          'auto-delete',
         ],
       ),
       _SettingsDestination(

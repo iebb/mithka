@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
-
 import '../chat/appearance/chat_wallpaper.dart';
 import '../chat/appearance/chat_wallpaper_color_view.dart';
 import '../components/app_confirm_dialog.dart';

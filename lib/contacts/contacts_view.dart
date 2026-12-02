@@ -7,11 +7,9 @@
 //
 
 import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
-
 import '../app/app_navigator.dart';
 import '../app/bottom_bar_layout.dart';
 import '../app/ipad_window_chrome.dart';

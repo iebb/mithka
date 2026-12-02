@@ -1,5 +1,4 @@
 import 'dart:async';
-
 import 'desktop_image_preview_window_models.dart';
 
 bool get supportsDesktopImagePreviewWindows => false;

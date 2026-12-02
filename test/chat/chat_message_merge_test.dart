@@ -133,4 +133,39 @@ void main() {
       isFalse,
     );
   });
+
+  test('a refreshed message keeps its resolved reply-to-me styling', () {
+    final existing =
+        ChatMessage(
+            id: 1,
+            isOutgoing: false,
+            text: 'reply',
+            date: 10,
+            replyToMessageId: 2,
+            replyToChatId: 3,
+          )
+          ..replyToPreview = 'my original'
+          ..replyToIsOwnMessage = true
+          ..replyToSenderId = 9
+          ..replyToSenderAccentColorId = 5
+          ..replyToSenderBackgroundEmojiId = 99
+          ..replyToSenderEmojiStatusId = 77
+          ..replyToSenderIsPremium = true;
+    final refreshed = ChatMessage(
+      id: 1,
+      isOutgoing: false,
+      text: 'reply edited',
+      date: 10,
+      replyToMessageId: 2,
+      replyToChatId: 3,
+    )..replyToPreview = 'my original';
+
+    final merged = mergeChatMessages([existing], [refreshed]).single;
+    expect(merged.replyToIsOwnMessage, isTrue);
+    expect(merged.replyToSenderId, 9);
+    expect(merged.replyToSenderAccentColorId, 5);
+    expect(merged.replyToSenderBackgroundEmojiId, 99);
+    expect(merged.replyToSenderEmojiStatusId, 77);
+    expect(merged.replyToSenderIsPremium, isTrue);
+  });
 }

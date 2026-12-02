@@ -37,6 +37,13 @@
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"
         tools:node="remove" />
+    <!-- UI haptics go straight to the Vibrator (see HapticsPlugin.kt): the
+         system touch-vibration switch only gates performHapticFeedback. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- In-app push mode and the UnifiedPush fallback hold a Telegram socket
+         from a foreground service, and restart it after a reboot. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Keeps music playback alive while the app is backgrounded. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -45,6 +52,7 @@
         android:label="Mithka"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:theme="@style/LaunchTheme"
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -55,6 +63,28 @@
         <receiver
             android:name="com.gurfdev.light_compressor_v2.CompressionCancelReceiver"
             tools:node="remove" />
+        <!-- Keeps the TDLib connection alive for the in-app push mode and as
+             the UnifiedPush fallback. -->
+        <service
+            android:name=".PushKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="remoteMessaging" />
+        <!-- UnifiedPush distributor callbacks. The connector starts this
+             service by explicit intent, including from a cold process. -->
+        <service
+            android:name=".MithkaUnifiedPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".PushBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <!-- Media notification buttons for the in-app music player. -->
         <receiver
             android:name=".NowPlayingActionReceiver"

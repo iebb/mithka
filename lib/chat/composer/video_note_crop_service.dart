@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-
 import 'package:flutter/services.dart';
 
 /// Crops a recorded video note down to the centred square the recorder preview

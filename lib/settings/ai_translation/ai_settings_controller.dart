@@ -1,10 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import 'ai_endpoint_style.dart';
 import 'ai_http_client.dart';
 import 'apple_pcc_api.dart';
@@ -335,9 +333,14 @@ class AiSettingsController extends ChangeNotifier {
       'ai.feature.reply.model_candidate.v1';
   static const replyPromptPreferenceKey = 'ai.feature.reply.prompt.v1';
   static const replyPromptMaximumCharacters = 1000;
+
+  /// Whether the composer offers its AI Reply button beside the input.
+  ///
+  /// Off by default: the feature writes straight into the composer, so it
+  /// stays an opt-in surface rather than a permanent control in every chat.
   static const showComposerAiButtonPreferenceKey =
       'ai.feature.reply.composer_button.v1';
-  static const defaultShowComposerAiButton = true;
+  static const defaultShowComposerAiButton = false;
   static const bypassProxyForLocalNetworksPreferenceKey =
       'ai.network.bypass_proxy_local_networks.v1';
   static const defaultBypassProxyForLocalNetworks = true;
