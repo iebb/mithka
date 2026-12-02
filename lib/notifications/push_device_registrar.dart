@@ -482,6 +482,26 @@ class PushDeviceRegistrar {
     return null;
   }
 
+  /// Registration runs when something changes — a token, a preference, an
+  /// account — but a transient failure (a timeout, an account that is not
+  /// ready yet) had no second chance until the user touched settings.
+  static const _retryDelays = [
+    Duration(seconds: 30),
+    Duration(minutes: 2),
+    Duration(minutes: 10),
+  ];
+  int _retryAttempt = 0;
+  Timer? _retryTimer;
+
+  void _scheduleRetry() {
+    if (_retryAttempt >= _retryDelays.length) return;
+    final delay = _retryDelays[_retryAttempt++];
+    _retryTimer?.cancel();
+    _retryTimer = Timer(delay, () {
+      if (_running) unawaited(_registerIfPossible());
+    });
+  }
+
   int? _clientIdForPushUserId(int? userId) {
     if (userId == null) return null;
     for (final entry in _knownUserIdsByClient.entries) {
@@ -630,7 +650,13 @@ class PushDeviceRegistrar {
           ))
             entry.key: entry.value,
       };
-      if (usersByClient.isEmpty) return;
+      if (usersByClient.isEmpty) {
+        // No account can receive a push right now. The previous mapping may
+        // name a client that has since been signed out, and routing a push
+        // to it drops the message.
+        _knownUserIdsByClient.clear();
+        return;
+      }
       final userIds = usersByClient.values.toSet().toList()..sort();
       _knownUserIdsByClient
         ..clear()
@@ -729,6 +755,9 @@ class PushDeviceRegistrar {
       }
       _lastRegistrationSignature = signature;
       await _saveLastRegistrationRecord({'kind': kind.name, 'tokens': tokens});
+      _retryAttempt = 0;
+      _retryTimer?.cancel();
+      _retryTimer = null;
       await _setFallbackKeepAlive(false);
       _pushStatus.update(registered: true, keepAlive: false, clearError: true);
       // The service extension stamps the slot onto a delivered push, so it
@@ -741,6 +770,7 @@ class PushDeviceRegistrar {
       // Nothing is delivering through this transport, so fall back to holding
       // the connection open rather than leaving the device silent.
       await _setFallbackKeepAlive(true);
+      _scheduleRetry();
     }
   }
 
@@ -875,6 +905,9 @@ class PushDeviceRegistrar {
     _fcmRetryTimer?.cancel();
     _fcmRetryTimer = null;
     _fcmRetryCount = 0;
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _retryAttempt = 0;
     _fcmBootstrapPending = false;
     _running = false;
     _fcmStarted = false;

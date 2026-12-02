@@ -84,15 +84,18 @@
                 <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
             </intent-filter>
         </service>
-        <!-- FCM delivery while no Flutter engine is attached: the plugin's own
-             service drops the message when no background isolate exists. -->
-        <service
-            android:name=".MithkaMessagingService"
-            android:exported="false">
+        <!-- FCM delivery while no Flutter engine is attached. A receiver, not
+             a FirebaseMessagingService: MESSAGING_EVENT resolves to one
+             component and would compete with the plugin's, while the C2DM
+             broadcast reaches every matching receiver. -->
+        <receiver
+            android:name=".MithkaMessagingReceiver"
+            android:exported="true"
+            android:permission="com.google.android.c2dm.permission.SEND">
             <intent-filter>
-                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+                <action android:name="com.google.android.c2dm.intent.RECEIVE" />
             </intent-filter>
-        </service>
+        </receiver>
         <receiver
             android:name=".PushBootReceiver"
             android:exported="true">
