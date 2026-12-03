@@ -46,8 +46,8 @@ All of these must hold:
 2. The **actual iebb account (user ID 2127498)** has an `APPROVED` review on
    **this exact head**. A newer head, dismissal or later change request revokes
    eligibility. Comments, labels, display names and model answers are not
-   approvals. An iebb-authored PR needs manual handling because GitHub does not
-   allow self-approval.
+   approvals. For an iebb-authored PR, an explicit owner dispatch on `master` with the
+   matching PR number and reviewed head satisfies this gate.
 3. The contribution template has one allowed Terms classification and all
    applicable basic/exception checks completed. All review threads are resolved,
    no reviewer still requests changes, and exact-head Quality and other current
@@ -86,17 +86,18 @@ permanent rejection. Larger/uncertain changes remain open for human revision.
 ### Explicit owner-reviewed publication
 
 The maintainer may delegate source review and recording of exact-head approvals
-to an assistant. This is not an approval inferred from a model answer or PR text:
-the actual authenticated `iebb` account must still submit the `APPROVED` review.
+to an assistant. For another author’s PR, the authenticated `iebb` account
+submits an `APPROVED` review.
+For their own PR, the maintainer authorizes the exact head through the dispatch itself.
 After independently verifying a genuine improvement, dispatch **PR Review** on
-`master` with both `pr_number` and `reviewed_head` set to the reviewed current SHA.
+`master` with `pr_number` set to the PR number and `reviewed_head` set to the full reviewed commit SHA.
 Only an initial `iebb` actor ID and an `iebb` triggering actor on `master` can
 select this explicit manual-review path. It does not invoke OpenRouter or claim
 two model reviews completed. Every deterministic gate, exact tested merge,
 fresh validation/publication recheck and post-merge Quality requirement remains.
-Missing approval, unresolved findings, incomplete checklist, protected-path edits,
+Missing owner authorization, unresolved findings, incomplete checklist, protected-path edits,
 failed tests and changed heads/bases still block publication. A new head needs
-a new approval and dispatch; this does not preapprove future incoming PRs.
+a fresh owner decision and dispatch; this does not preapprove future incoming PRs.
 
 The review workflow's own orchestration checks are excluded from head CI only
 after checking the real GitHub Actions app, repository, workflow ID/path, event,
