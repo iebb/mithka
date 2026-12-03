@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -74,6 +75,7 @@ void main() {
   late List<Map<String, dynamic>> history;
   late Map<String, dynamic> me;
   var firstPageServed = false;
+  Future<Map<String, dynamic>> Function(Map<String, dynamic>, int)? news;
 
   setUpAll(() async {
     supportDir = await Directory.systemTemp.createTemp('mithka-channel-feed');
@@ -90,6 +92,20 @@ void main() {
       queryOverride: (request, clientId) async {
         requests.add(Map<String, dynamic>.from(request));
         switch (request['@type']) {
+          case 'getMithkaNewsFeed':
+            return news?.call(request, clientId) ??
+                Future.value({
+                  '@type': 'foundMessages',
+                  'messages': [],
+                  'next_offset': '',
+                });
+          case 'getChat':
+            return {
+              '@type': 'chat',
+              'id': request['chat_id'],
+              'title': 'Bakery Oven',
+              'type': {'@type': 'chatTypeSupergroup', 'is_channel': true},
+            };
           case 'getChatHistory':
             final from = request['from_message_id'] as int;
             final newestFirst = history.reversed.toList();
@@ -131,6 +147,7 @@ void main() {
 
   setUp(() {
     requests = [];
+    news = null;
     me = {'@type': 'user', 'id': 42, 'first_name': 'Me'};
     firstPageServed = false;
     history = [
@@ -138,6 +155,127 @@ void main() {
       for (var id = 2; id <= 5; id++) _photo(id, 1001),
       _text(6, 2000, 'Tonight'),
     ];
+  });
+
+  Future<void> openFeed(WidgetTester tester, {required bool forYou}) async {
+    tester.view.physicalSize = const Size(800, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final theme = ThemeController(await SharedPreferences.getInstance());
+    addTearDown(theme.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: theme,
+        child: MaterialApp(
+          theme: ThemeData(extensions: [AppColors.light]),
+          locale: const Locale('en'),
+          localizationsDelegates: const [AppLocalizations.delegate],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ChannelMomentsView(forYou: forYou),
+        ),
+      ),
+    );
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+  }
+
+  testWidgets(
+    'For You keeps the server ranking across albums and duplicate batches',
+    (tester) async {
+      news = (request, _) async => {
+        '@type': 'foundMessages',
+        'messages': [
+          _photo(3, 300),
+          _photo(4, 300),
+          _text(1, 100, 'First recommendation'),
+          _text(2, 1000, 'Newest'),
+        ],
+        'next_offset': '',
+      };
+      await openFeed(tester, forYou: true);
+      final rows = tester.widgetList<ChannelPostRow>(
+        find.byType(ChannelPostRow),
+      );
+      expect(rows.map((r) => r.post.messages.map((m) => m.id).toList()), [
+        [3, 4],
+        [1],
+        [2],
+      ]);
+      final reads = requests.where((r) => r['@type'] == 'getMithkaNewsFeed');
+      expect(reads, hasLength(2));
+      expect(
+        reads.every((r) => r['for_you'] == true && r['offset'] == ''),
+        isTrue,
+      );
+      expect(requests.any((r) => r['@type'] == 'getChatHistory'), isFalse);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 5));
+    },
+  );
+
+  testWidgets(
+    'Following retries the same native cursor and keeps earlier posts',
+    (tester) async {
+      var failed = false;
+      news = (request, _) async {
+        if (request['offset'] == '') {
+          return {
+            'messages': [_text(10, 100, 'First')],
+            'next_offset': 'opaque',
+          };
+        }
+        if (!failed) {
+          failed = true;
+          throw StateError('offline');
+        }
+        return {
+          'messages': [_text(9, 90, 'Second')],
+          'next_offset': '',
+        };
+      };
+      await openFeed(tester, forYou: false);
+      expect(find.text('First', findRichText: true), findsOneWidget);
+      await tester.tap(find.textContaining('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Second', findRichText: true), findsOneWidget);
+      final reads = requests.where((r) => r['@type'] == 'getMithkaNewsFeed');
+      expect(reads.map((r) => r['offset']), ['', 'opaque', 'opaque']);
+      expect(reads.every((r) => r['for_you'] == false), isTrue);
+      expect(requests.any((r) => r['@type'] == 'getChatHistory'), isFalse);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 5));
+    },
+  );
+
+  testWidgets('switching accounts discards an in-flight recommendation page', (
+    tester,
+  ) async {
+    final client = TdClient.shared;
+    final oldSlot = client.activeSlot, oldId = client.activeClientId;
+    final slow = Completer<Map<String, dynamic>>();
+    news = (request, id) async => id == oldId
+        ? slow.future
+        : {
+            'messages': [_text(20, 100, 'New account')],
+            'next_offset': '',
+          };
+    await openFeed(tester, forYou: true);
+    final next = client.addSlot();
+    client.debugSetActiveAccountForTesting(next, client.clientId(next)!);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    slow.complete({
+      'messages': [_text(19, 90, 'Previous account')],
+      'next_offset': '',
+    });
+    await tester.pump();
+    expect(find.text('Previous account', findRichText: true), findsNothing);
+    expect(find.text('New account', findRichText: true), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    client.debugSetActiveAccountForTesting(oldSlot, oldId);
+    await tester.pump(const Duration(minutes: 5));
   });
 
   testWidgets(

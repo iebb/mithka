@@ -2556,6 +2556,8 @@
     <string name="momentsCommentPlaceholder">Di algo...</string>
     <string name="momentsCreatePostTitle">Publicar actualización</string>
     <string name="momentsDetails">Detalles</string>
+    <string name="momentsFeedLoadFailed">Para ti</string>
+    <string name="momentsForYou">No se pudo cargar el feed</string>
     <string name="momentsLikeFailed">No se pudo dar Me gusta: {value1}</string>
     <string name="momentsLiked">Te gusta</string>
     <string name="momentsLikedByCount">A {value1} personas les gusta</string>

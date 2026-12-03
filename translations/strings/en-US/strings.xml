@@ -2556,6 +2556,8 @@
     <string name="momentsCommentPlaceholder">Say something...</string>
     <string name="momentsCreatePostTitle">Create post</string>
     <string name="momentsDetails">Details</string>
+    <string name="momentsFeedLoadFailed">For You</string>
+    <string name="momentsForYou">Couldn’t load the feed</string>
     <string name="momentsLikeFailed">Like failed: {value1}</string>
     <string name="momentsLiked">Liked</string>
     <string name="momentsLikedByCount">Liked by {value1}</string>
