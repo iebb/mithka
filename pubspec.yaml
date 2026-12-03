@@ -14,6 +14,7 @@ dependencies:
 
   # State management — mirrors SwiftUI's ObservableObject / @Published.
   provider: ^6.1.2
+  visibility_detector: ^0.4.0+2
 
   # Persisted preferences (UserDefaults equivalent).
   shared_preferences: ^2.3.2

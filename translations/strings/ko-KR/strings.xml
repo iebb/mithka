@@ -2550,6 +2550,8 @@
     <string name="momentsCommentPlaceholder">무엇이든 남겨보세요...</string>
     <string name="momentsCreatePostTitle">새 게시물</string>
     <string name="momentsDetails">상세</string>
+    <string name="momentsFeedLoadFailed">피드를 불러오지 못했어요</string>
+    <string name="momentsForYou">추천</string>
     <string name="momentsLikeFailed">좋아요 실패: {value1}</string>
     <string name="momentsLiked">좋아요 완료</string>
     <string name="momentsLikedByCount">{value1}명이 좋아합니다</string>

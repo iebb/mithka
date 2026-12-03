@@ -14,6 +14,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 import '../app/app_navigator.dart';
 import '../app/bottom_bar_layout.dart';
@@ -55,7 +56,6 @@ import '../media/app_asset_picker.dart';
 import '../platform/adaptive_platform.dart';
 import '../profile/adaptive_profile_launcher.dart';
 import '../profile/profile_header_background.dart';
-import '../tdlib/chat_membership.dart';
 import '../tdlib/display_text.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
@@ -306,28 +306,6 @@ Future<ChannelHistoryLoad> loadChannelHistory({
   );
 }
 
-/// The date the merged feed is complete after: every post newer than it is
-/// loaded.
-///
-/// Each channel has been read back to its own boundary. Below the newest of
-/// those, a channel that still has unread history may own posts that sort
-/// between the ones already loaded, so rendering them would show a gap that
-/// later fills in above the reader. Channels whose start was reached impose
-/// no boundary. The boundary second itself is not complete: an album shares
-/// one date, and a page can end inside it.
-@visibleForTesting
-int channelFeedCompleteSince(
-  Map<int, int> loadedSinceByChannel,
-  Set<int> exhaustedChannels,
-) {
-  var since = 0;
-  for (final entry in loadedSinceByChannel.entries) {
-    if (exhaustedChannels.contains(entry.key)) continue;
-    if (entry.value > since) since = entry.value;
-  }
-  return since;
-}
-
 class _MomentsFeedScrollAnchor {
   const _MomentsFeedScrollAnchor({required this.key, required this.leading});
 
@@ -337,34 +315,54 @@ class _MomentsFeedScrollAnchor {
 
 final Map<String, double> _channelMomentsScrollOffsets = {};
 
+class _FeedPosition {
+  const _FeedPosition(this.date, this.chatId, this.messageId);
+
+  final int date;
+  final int chatId;
+  final int messageId;
+
+  bool isAfter(_FeedPosition? other) =>
+      other == null ||
+      date > other.date ||
+      (date == other.date && messageId > other.messageId);
+
+  static _FeedPosition? fromJson(Map<String, dynamic>? json) {
+    final date = json?.integer('date');
+    final chatId = json?.int64('chat_id');
+    final id = json?.int64('message_id');
+    if (date == null ||
+        date <= 0 ||
+        chatId == null ||
+        chatId == 0 ||
+        id == null ||
+        id <= 0) {
+      return null;
+    }
+    return _FeedPosition(date, chatId, id);
+  }
+}
+
 class _MomentsHistorySnapshot {
   const _MomentsHistorySnapshot(
     this.posts,
     this.offset,
     this.nonMutedOnly,
     this.postableChannels,
-    this.completeSince,
+    this.nextOffset,
+    this.hasMore,
+    this.readPosition,
+    this.recommendationHead,
   );
 
   final List<ChannelPost> posts;
   final double offset;
   final bool nonMutedOnly;
   final List<ChatSummary> postableChannels;
-
-  /// The retained posts are every loaded post newer than this date, so each
-  /// restored channel is complete back to it.
-  final int completeSince;
-}
-
-String _channelMomentsScrollKey({
-  required int accountSlot,
-  required bool isRootTab,
-  required List<ChatSummary> initialChannels,
-  ChatSummary? channel,
-}) {
-  if (channel != null) return '$accountSlot:channel:${channel.id}';
-  final ids = initialChannels.map((channel) => channel.id).toList()..sort();
-  return '$accountSlot:$isRootTab:${ids.join(',')}';
+  final String nextOffset;
+  final bool hasMore;
+  final _FeedPosition? readPosition;
+  final Set<(int, int)> recommendationHead;
 }
 
 class ChannelPostComment {
@@ -411,13 +409,13 @@ bool _isChannelSelfPost(ChannelPost post) {
   return senderTitle == post.channel.title.trim();
 }
 
-Future<bool> _canPostToChannel(ChatSummary channel, int meId) async {
+Future<bool> _canPostToChannel(ChatSummary channel, int meId, int slot) async {
   try {
-    final member = await TdClient.shared.query({
+    final member = await TdClient.shared.queryForSlot({
       '@type': 'getChatMember',
       'chat_id': channel.id,
       'member_id': {'@type': 'messageSenderUser', 'user_id': meId},
-    });
+    }, slot);
     final status = member.obj('status');
     switch (status?.type) {
       case 'chatMemberStatusCreator':
@@ -597,15 +595,15 @@ class _MomentsViewState extends State<MomentsView> {
     }
   }
 
-  void _openChannelMoments() {
+  void _openChannelMoments({bool forYou = false}) {
     _openDetail(
       ChannelMomentsView(
+        forYou: forYou,
         historyStorage: _channelHistory,
         isRootTab: widget.onOpenDetail != null,
         title: widget.onOpenDetail == null
             ? AppStrings.t(AppStringKeys.tabMoments)
             : AppStrings.t(AppStringKeys.tabFriendMoments),
-        initialChannels: _allChannels,
       ),
     );
   }
@@ -671,6 +669,12 @@ class _MomentsViewState extends State<MomentsView> {
                         title: AppStrings.t(AppStringKeys.tabMoments),
                         trailing: _channelActivity(),
                         onTap: _openChannelMoments,
+                      ),
+                      _menuRow(
+                        icon: HeroAppIcons.heart.data,
+                        iconColor: const Color(0xFFE65776),
+                        title: AppStrings.t(AppStringKeys.momentsForYou),
+                        onTap: () => _openChannelMoments(forYou: true),
                       ),
                     ],
                   ),
@@ -766,6 +770,13 @@ class _MomentsViewState extends State<MomentsView> {
                     title: AppStringKeys.tabFriendMoments.l10n(context),
                     trailing: _channelActivity(),
                     onTap: _openChannelMoments,
+                  ),
+                  _desktopMenuRow(
+                    key: const ValueKey('desktop-moments-for-you'),
+                    icon: HeroAppIcons.heart,
+                    iconColor: const Color(0xFFE65776),
+                    title: AppStringKeys.momentsForYou.l10n(context),
+                    onTap: () => _openChannelMoments(forYou: true),
                   ),
                 ]),
                 const SizedBox(height: AppSpacing.md),
@@ -883,13 +894,14 @@ class _MomentsViewState extends State<MomentsView> {
             const SizedBox(width: AppSpacing.xl),
             SizedBox(width: 36, child: Icon(icon, size: 25, color: iconColor)),
             const SizedBox(width: AppSpacing.md),
-            Text(
-              title.l10n(context),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 16, color: c.textPrimary),
+            Expanded(
+              child: Text(
+                title.l10n(context),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 16, color: c.textPrimary),
+              ),
             ),
-            const Spacer(),
             if (trailing != null) ...[
               const SizedBox(width: AppSpacing.md),
               ConstrainedBox(
@@ -954,32 +966,63 @@ class _MomentsViewState extends State<MomentsView> {
   }
 }
 
-class ChannelMomentsView extends StatefulWidget {
+class ChannelMomentsView extends StatelessWidget {
   const ChannelMomentsView({
     super.key,
     this.isRootTab = false,
+    this.forYou = false,
     this.title = AppStringKeys.tabMoments,
-    this.initialChannels = const [],
     this.channel,
     this.onOpenDetail,
     this.historyStorage,
   });
 
   final bool isRootTab;
+  final bool forYou;
   final String title;
-  final List<ChatSummary> initialChannels;
 
-  /// Shows only this channel — its whole history as one feed — instead of
-  /// merging every joined channel. [title] and [initialChannels] are unused.
+  /// Opens one channel’s full history when entered from its chat.
   final ChatSummary? channel;
   final ValueChanged<Widget>? onOpenDetail;
   final PageStorageBucket? historyStorage;
 
   @override
-  State<ChannelMomentsView> createState() => _ChannelMomentsViewState();
+  Widget build(BuildContext context) => StreamBuilder<int>(
+    stream: TdClient.shared.subscribeActiveSlotChanges(),
+    builder: (context, _) {
+      final slot = TdClient.shared.activeSlot;
+      return _ChannelMomentsFeed(
+        key: ValueKey((slot, forYou, channel?.id)),
+        view: this,
+        accountSlot: slot,
+      );
+    },
+  );
 }
 
-class _ChannelMomentsViewState extends State<ChannelMomentsView> {
+class _ChannelMomentsFeed extends StatefulWidget {
+  const _ChannelMomentsFeed({
+    super.key,
+    required this.view,
+    required this.accountSlot,
+  });
+  final ChannelMomentsView view;
+  final int accountSlot;
+
+  @override
+  State<_ChannelMomentsFeed> createState() => _ChannelMomentsViewState();
+}
+
+class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
+    with WidgetsBindingObserver {
+  final _visible = <Key, _FeedPosition>{};
+  _FeedPosition? _readPosition;
+  Timer? _readTimer;
+  bool _sendingRead = false;
+  bool _activeRoute = false;
+  bool get _following => _scopedChannel == null && !view.forYou;
+
+  ChannelMomentsView get view => widget.view;
   final _model = ChatListViewModel();
   final _replyController = TextEditingController();
   final _replyFocus = FocusNode();
@@ -989,23 +1032,22 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   final Map<String, GlobalKey> _postWidgetKeys = {};
   double? _pendingScrollOffset;
   bool _scrollRestoreScheduled = false;
+  bool _seekingAnchor = false;
   StreamSubscription? _tdSub;
   Timer? _refreshTimer;
   Timer? _metadataHydrationTimer;
   Timer? _windowHydrationTimer;
-  final Map<int, List<ChannelPost>> _postsByChannel = {};
-  final Map<int, int> _oldestMessageByChannel = {};
-
-  /// Per channel, the date of the oldest message read; see
-  /// [channelFeedCompleteSince].
-  final Map<int, int> _loadedSinceByChannel = {};
-  final Set<int> _loadingChannels = {};
-  final Set<int> _exhaustedChannels = {};
+  final _entries = <(int, int), ChannelPost>{};
+  String _nextOffset = '';
+  Set<(int, int)> _recommendationHead = const {};
+  int _oldestMessageId = 0;
+  bool _hasMore = true;
+  bool _loadFailed = false;
+  bool _failedLoadingOlder = false;
   final Set<String> _loadingLikeNames = {};
   final Set<String> _loadingComments = {};
   final Set<String> _loadingReplyQuotes = {};
   final Set<String> _loadingThreadTargets = {};
-  final Map<int, bool> _joinedChannelCache = {};
   List<ChatSummary> _postableChannels = const [];
   String _postableSignature = '';
   ChannelPost? _replyPost;
@@ -1020,62 +1062,54 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   bool _meIsPremium = false;
   bool _loadingPosts = false;
   bool _loadingPostableChannels = false;
-  bool _refreshingLiveUpdates = false;
   bool _refreshingLatest = false;
   bool _nonMutedOnly = false;
-  int _feedLoadGeneration = 0;
   int _lastBuiltPostIndex = 0;
   int _hydratedWindowStart = 0;
   int _hydratedWindowEnd = 0;
   static const _perChannelPageSize = 30;
   static const _metadataHydrationLimit = 60;
   static const _feedLimit = 500;
-  static const _olderChannelsPerRound = 4;
 
-  ChatSummary? get _scopedChannel => widget.channel;
+  ChatSummary? get _scopedChannel => view.channel;
 
-  /// One channel's own feed has no cap: it is that channel's whole history.
-  int? get _postLimit => _scopedChannel == null ? _feedLimit : null;
+  bool get _current =>
+      mounted && widget.accountSlot == TdClient.shared.activeSlot;
 
   @override
   void initState() {
     super.initState();
-    _scrollSessionKey = _channelMomentsScrollKey(
-      accountSlot: TdClient.shared.activeSlot,
-      isRootTab: widget.isRootTab,
-      initialChannels: widget.initialChannels,
-      channel: _scopedChannel,
-    );
+    WidgetsBinding.instance.addObserver(this);
+    _scrollSessionKey =
+        '${widget.accountSlot}:${_scopedChannel?.id ?? (view.forYou ? "for-you" : "following")}';
     // A channel's own feed opens at its newest post, like its chat does.
     _pendingScrollOffset = _scopedChannel == null
         ? _channelMomentsScrollOffsets[_scrollSessionKey]
         : null;
-    final saved = widget.historyStorage?.readState(
+    final saved = view.historyStorage?.readState(
       context,
       identifier: _scrollSessionKey,
     );
     if (saved is _MomentsHistorySnapshot) {
       for (final post in saved.posts) {
-        (_postsByChannel[post.channel.id] ??= []).add(post);
-        _oldestMessageByChannel.update(
-          post.channel.id,
-          (id) => math.min(id, post.message.id),
-          ifAbsent: () => post.message.id,
-        );
-        _loadedSinceByChannel[post.channel.id] = saved.completeSince;
+        _entries[(post.channel.id, post.message.id)] = post;
       }
+      _readPosition = saved.readPosition;
+      _hasMore = saved.hasMore;
+      _nextOffset = saved.nextOffset;
+      _recommendationHead = saved.recommendationHead;
       _nonMutedOnly = saved.nonMutedOnly;
       _postableChannels = saved.postableChannels;
       _lastScrollOffset = saved.offset;
       _pendingScrollOffset = null;
     }
     _scroll = ScrollController(initialScrollOffset: _lastScrollOffset);
-    // A single channel needs no chat list; loading one would only invalidate
-    // and reload this feed every time any chat moved.
-    if (_scopedChannel == null) _model.addListener(_onModel);
+    // Only Following needs joined chats for its composer and mute filter.
+    if (_scopedChannel == null && !view.forYou) _model.addListener(_onModel);
     _scroll.addListener(_onScroll);
     _tdSub = TdClient.shared
-        .updatesOfAny(const [
+        .updatesOfAny([
+          if (_following) 'updateMithkaNewsFeedRead',
           'updateNewMessage',
           'updateMessageContent',
           'updateMessageEdited',
@@ -1089,20 +1123,17 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
           'updateProfileAccentColors',
         ])
         .listen(_handleTdUpdate);
-    if (_scopedChannel == null) _model.onAppear();
+    if (_scopedChannel == null && !view.forYou) _model.onAppear();
     _loadMe();
-    if (widget.initialChannels.isNotEmpty || _scopedChannel != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (saved is _MomentsHistorySnapshot) {
-          // The first frame already contains the same rows and metadata. New
-          // history then merges using the existing visible-post anchor.
-          unawaited(_refreshLatest());
-        } else {
-          unawaited(_loadChannelPosts());
-        }
-      });
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_current) return;
+      if (saved is _MomentsHistorySnapshot && saved.posts.isNotEmpty) {
+        _schedulePostMetadataHydration();
+        unawaited(_loadChannelPosts(refresh: true, restoring: true));
+      } else {
+        unawaited(_loadChannelPosts());
+      }
+    });
     _scheduleScrollRestore();
   }
 
@@ -1112,43 +1143,22 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
       _channelMomentsScrollOffsets[_scrollSessionKey] = _scroll.offset;
       _lastScrollOffset = _scroll.offset;
     }
-    // Retain exactly the rendered feed, including every member of its albums.
-    // Capping raw messages at 500 would truncate a 500-post album-heavy feed.
-    final rendered = _posts;
-    final retainedIds = {
-      for (final post in rendered)
-        for (final message in post.messages) (post.channel.id, message.id),
-    };
-    var completeSince = channelFeedCompleteSince(
-      _loadedSinceByChannel,
-      _exhaustedChannels,
-    );
-    final limit = _postLimit;
-    if (limit != null && rendered.length >= limit) {
-      // The cap cut the feed inside its complete range: only posts newer
-      // than the last rendered one are all retained.
-      completeSince = math.max(
-        completeSince,
-        rendered.last.messages.map((message) => message.date).reduce(math.min),
-      );
-    }
-    final retained = _postsByChannel.values
-        .expand((posts) => posts)
-        .where(
-          (post) => retainedIds.contains((post.channel.id, post.message.id)),
-        )
-        .toList();
-    widget.historyStorage?.writeState(
+    view.historyStorage?.writeState(
       context,
       _MomentsHistorySnapshot(
-        retained,
+        _entries.values.toList(),
         _lastScrollOffset,
         _nonMutedOnly,
         List.of(_postableChannels),
-        completeSince,
+        _nextOffset,
+        _hasMore,
+        _readPosition,
+        _recommendationHead,
       ),
       identifier: _scrollSessionKey,
     );
+    WidgetsBinding.instance.removeObserver(this);
+    _readTimer?.cancel();
     _model.removeListener(_onModel);
     _model.dispose();
     _scroll.removeListener(_onScroll);
@@ -1162,11 +1172,94 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     super.dispose();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _activeRoute =
+        TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
+    _scheduleRead();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _scheduleRead();
+
+  bool get _canReport =>
+      _current &&
+      _following &&
+      _activeRoute &&
+      !_seekingAnchor &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+      _pendingScrollOffset == null;
+
+  Widget _trackVisibleMessage(ChatMessage message, Widget child) {
+    final chatId = message.chatId;
+    if (chatId == null) return child;
+    final key = ValueKey((this, chatId, message.id));
+    return VisibilityDetector(
+      key: key,
+      onVisibilityChanged: (info) {
+        if (!_current) return;
+        if (info.visibleFraction > 0) {
+          _visible[key] = _FeedPosition(message.date, chatId, message.id);
+        } else {
+          _visible.remove(key);
+        }
+        _scheduleRead();
+      },
+      child: child,
+    );
+  }
+
+  void _scheduleRead() {
+    _readTimer?.cancel();
+    if (!_canReport || _visible.isEmpty || _sendingRead) return;
+    _readTimer = Timer(const Duration(milliseconds: 500), _reportVisibleRead);
+  }
+
+  Future<void> _reportVisibleRead() async {
+    if (!_canReport || _sendingRead) return;
+    // A scroll or a clipped album tile can have a pending paint notification.
+    VisibilityDetectorController.instance.notifyNow();
+    _FeedPosition? newest;
+    for (final position in _visible.values) {
+      if (position.isAfter(_readPosition) && position.isAfter(newest)) {
+        newest = position;
+      }
+    }
+    if (newest == null) return;
+    _sendingRead = true;
+    try {
+      final result = await TdClient.shared.queryForSlot({
+        '@type': 'readMithkaNewsFeed',
+        'position': {
+          '@type': 'mithkaFeedPosition',
+          'date': newest.date,
+          'chat_id': newest.chatId,
+          'message_id': newest.messageId,
+        },
+      }, widget.accountSlot);
+      if (!_current || result.type != 'ok') return;
+      if (newest.isAfter(_readPosition)) _readPosition = newest;
+    } catch (_) {
+      // A later visibility change, resume or refresh retries the unacknowledged position.
+      return;
+    } finally {
+      _sendingRead = false;
+    }
+    _scheduleRead();
+  }
+
   void _onScroll() {
+    _scheduleRead();
     if (!_scroll.hasClients) return;
     _lastScrollOffset = _scroll.offset;
     _channelMomentsScrollOffsets[_scrollSessionKey] = _scroll.offset;
-    if (_scroll.position.extentAfter < 600) _loadChannelPosts(loadOlder: true);
+    if (!_seekingAnchor &&
+        _canLoadOlder &&
+        _scroll.position.extentAfter < 600) {
+      _loadChannelPosts(loadOlder: true);
+    }
   }
 
   void _scheduleScrollRestore() {
@@ -1181,8 +1274,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
       // Initial history loads arrive asynchronously. Do not clamp a saved
       // position to the first short page; wait for the feed to finish loading
       // so reopening lands at the same history location.
-      if (pending > position.maxScrollExtent &&
-          (_loadingPosts || (_posts.isEmpty && _channels.isNotEmpty))) {
+      if (pending > position.maxScrollExtent && _loadingPosts) {
         _scheduleScrollRestore();
         return;
       }
@@ -1197,6 +1289,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
       );
       _scroll.jumpTo(next);
       _pendingScrollOffset = null;
+      _scheduleRead();
       _channelMomentsScrollOffsets[_scrollSessionKey] = next;
     });
   }
@@ -1223,33 +1316,70 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     _MomentsFeedScrollAnchor? anchor,
     double fallbackOffset,
   ) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      var next = fallbackOffset;
+    if (fallbackOffset <= 0 ||
+        !_scroll.hasClients ||
+        _scroll.offset != fallbackOffset) {
+      return;
+    }
+    _seekingAnchor = true;
+    void restore(Duration _) {
+      if (!_current || !_scroll.hasClients) {
+        _seekingAnchor = false;
+        return;
+      }
+      final position = _scroll.position;
       final render = anchor?.key.currentContext?.findRenderObject();
+      var next = fallbackOffset;
+      if (position.isScrollingNotifier.value) {
+        // A gesture takes precedence over restoring the pre-refresh layout.
+        _seekingAnchor = false;
+        _scheduleRead();
+        return;
+      }
       if (render != null && render.attached) {
         final viewport = RenderAbstractViewport.of(render);
         next = viewport.getOffsetToReveal(render, 0).offset - anchor!.leading;
+      } else if (anchor != null && _feedIndexByKey.containsKey(anchor.key)) {
+        // After a large prepend, a lazy list has no RenderBox for the old
+        // anchor. Move a viewport at a time until its actual bounds exist.
+        final visible = _captureFeedScrollAnchor();
+        final currentIndex = _feedIndexByKey[visible?.key];
+        final targetIndex = _feedIndexByKey[anchor.key]!;
+        if (currentIndex != null && currentIndex != targetIndex) {
+          final direction = targetIndex > currentIndex ? 1 : -1;
+          final step =
+              (position.pixels + direction * position.viewportDimension).clamp(
+                position.minScrollExtent,
+                position.maxScrollExtent,
+              );
+          if (step != position.pixels) {
+            _scroll.jumpTo(step);
+            WidgetsBinding.instance.addPostFrameCallback(restore);
+            return;
+          }
+        }
       }
-      final position = _scroll.position;
       next = next.clamp(position.minScrollExtent, position.maxScrollExtent);
       _scroll.jumpTo(next);
-      _channelMomentsScrollOffsets[_scrollSessionKey] = next;
-    });
+      _seekingAnchor = false;
+      _scheduleRead();
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback(restore);
   }
 
   void _onModel() {
-    _feedChatIds = null; // channel set may have changed
-    _invalidateChannels();
+    _channelsCache = null;
+    _invalidateFeed();
     if (mounted) setState(() {});
-    _scheduleScrollRestore();
-    _loadChannelPosts();
     _loadPostableChannels();
   }
 
   Future<void> _loadMe() async {
     try {
-      final me = await TdClient.shared.query({'@type': 'getMe'});
+      final me = await TdClient.shared.queryForSlot({
+        '@type': 'getMe',
+      }, widget.accountSlot);
       if (!mounted) return;
       setState(() => _applyMe(me));
       unawaited(_loadPostableChannels());
@@ -1268,8 +1398,17 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     _meIsPremium = me.boolean('is_premium') ?? false;
   }
 
+  void _applyServerReadPosition(Map<String, dynamic>? json) {
+    final read = _FeedPosition.fromJson(json);
+    if (read != null && read.isAfter(_readPosition)) _readPosition = read;
+  }
+
   void _handleTdUpdate(Map<String, dynamic> update) {
+    if (!_current) return;
     switch (update.type) {
+      case 'updateMithkaNewsFeedRead':
+        _applyServerReadPosition(update.obj('position'));
+
       case 'updateAccentColors':
       case 'updateProfileAccentColors':
         if (mounted) setState(() {});
@@ -1282,24 +1421,42 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
       case 'updateDeleteMessages':
         if (!_touchesMomentsFeed(update)) return;
         _invalidateCachedInteractions(update);
-        _markChatDirty(update);
-        _scheduleLiveRefresh();
+        final chatId =
+            update.int64('chat_id') ?? update.obj('message')?.int64('chat_id');
+        if (update.type == 'updateDeleteMessages') {
+          final deleted = update.int64Array('message_ids') ?? const [];
+          for (final id in deleted) {
+            _entries.remove((chatId, id));
+          }
+          _invalidateFeed();
+          setState(() {});
+        } else if (_scopedChannel != null ||
+            (!view.forYou &&
+                update.type == 'updateNewMessage' &&
+                _lastScrollOffset < 1)) {
+          _refreshTimer?.cancel();
+          _refreshTimer = Timer(
+            const Duration(milliseconds: 450),
+            _refreshLatest,
+          );
+        } else {
+          final id = update.int64('message_id');
+          if (chatId != null &&
+              id != null &&
+              _entries.containsKey((chatId, id))) {
+            unawaited(_reloadFeedMessage(chatId, id));
+          }
+          _schedulePostMetadataHydration();
+        }
 
-      // Membership changed: the joined/exhausted caches for that chat are
-      // stale — a left channel kept feeding posts, and a newly joined one
-      // could never load until the view was rebuilt.
       case 'updateChatAddedToList':
       case 'updateChatRemovedFromList':
-        final chatId = update.int64('chat_id');
-        if (chatId == null) return;
-        if (_joinedChannelCache.remove(chatId) == null) return;
-        _invalidateChannels();
-        _exhaustedChannels.remove(chatId);
-        _invalidateFeed();
-        if (update.type == 'updateChatRemovedFromList') {
-          _postsByChannel.remove(chatId);
-          _loadedSinceByChannel.remove(chatId);
-          if (mounted) setState(() {});
+        if (_scopedChannel == null && !view.forYou) {
+          _refreshTimer?.cancel();
+          _refreshTimer = Timer(
+            const Duration(milliseconds: 450),
+            _refreshLatest,
+          );
         }
 
       // A color, profile icon or status changed in another view or on another
@@ -1320,7 +1477,8 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
 
   Set<int> get _feedChatIdSet => _feedChatIds ??= {
     for (final chat in _channels) chat.id,
-    for (final post in _postsByChannel.values.expand((items) => items))
+    for (final post in _entries.values) post.channel.id,
+    for (final post in _entries.values)
       if (post.threadTarget != null) post.threadTarget!.chatId,
   };
 
@@ -1336,7 +1494,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     final chatId = update.int64('chat_id') ?? rawMessage?.int64('chat_id');
     final messageId = update.int64('message_id') ?? rawMessage?.int64('id');
     if (chatId == null) return;
-    for (final post in _postsByChannel.values.expand((items) => items)) {
+    for (final post in _entries.values) {
       if (post.channel.id == chatId &&
           (messageId == null || post.message.id == messageId)) {
         post.likeNames = null;
@@ -1348,113 +1506,34 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     }
   }
 
-  // Which chats changed during the debounce window. A single incoming message
-  // used to refetch 30 messages of history for EVERY joined channel and
-  // re-parse them all; only the chats that actually moved need a refetch.
-  final Set<int> _dirtyChatIds = {};
-  bool _dirtyAllChannels = false;
-
-  void _markChatDirty(Map<String, dynamic> update) {
-    final chatId =
-        update.int64('chat_id') ?? update.obj('message')?.int64('chat_id');
-    if (chatId == null) {
-      _dirtyAllChannels = true;
-      return;
-    }
-    _dirtyChatIds.add(chatId);
-  }
-
-  void _scheduleLiveRefresh() {
-    _refreshTimer?.cancel();
-    _refreshTimer = Timer(const Duration(milliseconds: 450), _refreshFeedNow);
-  }
-
-  Future<void> _refreshFeedNow() async {
-    if (!mounted) return;
-    if (_refreshingLiveUpdates) {
-      // A refresh now only covers the chats it drained, so dropping this tick
-      // would strand whatever was marked dirty while it was in flight.
-      if (_dirtyAllChannels || _dirtyChatIds.isNotEmpty) _scheduleLiveRefresh();
-      return;
-    }
-    final channels = _channels;
-    if (channels.isEmpty) return;
-    final List<ChatSummary> targets;
-    if (_dirtyAllChannels) {
-      targets = channels;
-    } else {
-      final dirty = Set<int>.of(_dirtyChatIds);
-      targets = channels
-          .where((channel) => dirty.contains(channel.id))
-          .toList(growable: false);
-    }
-    _dirtyChatIds.clear();
-    _dirtyAllChannels = false;
-    if (targets.isEmpty) {
-      // The update landed in a discussion chat, not a feed channel: the cached
-      // likes/comments were already dropped, so a rehydrate is the whole job.
-      _schedulePostMetadataHydration();
-      if (mounted) setState(() {});
-      return;
-    }
-    final anchor = _captureFeedScrollAnchor();
-    final fallbackOffset = _scroll.hasClients ? _scroll.offset : 0.0;
-    _refreshingLiveUpdates = true;
-    _loadingPosts = true;
-    if (mounted) setState(() {});
-    final futures = <Future<void>>[];
-    for (final channel in targets) {
-      if (!await _isJoinedChannel(channel)) continue;
-      if (!_loadingChannels.add(channel.id)) continue;
-      futures.add(
-        _loadPostsForChannel(channel, fromMessageId: 0, notify: false),
-      );
-    }
+  Future<void> _reloadFeedMessage(int chatId, int id) async {
+    final key = (chatId, id);
+    final previous = _entries[key];
+    if (previous == null) return;
     try {
-      await Future.wait(futures);
-    } finally {
-      _refreshingLiveUpdates = false;
-      _loadingPosts = _loadingChannels.isNotEmpty;
-      if (mounted) setState(() {});
-      _restoreFeedScrollAnchor(anchor, fallbackOffset);
-    }
-  }
-
-  Future<void> _refreshLatest() async {
-    if (_refreshingLatest || _refreshingLiveUpdates) return;
-    final channels = _channels;
-    if (channels.isEmpty) return;
-    final anchor = _captureFeedScrollAnchor();
-    final fallbackOffset = _scroll.hasClients ? _scroll.offset : 0.0;
-    _refreshingLatest = true;
-    _loadingPosts = true;
-    if (mounted) setState(() {});
-    final futures = <Future<void>>[];
-    for (final channel in channels) {
-      if (!await _isJoinedChannel(channel)) continue;
-      if (!_loadingChannels.add(channel.id)) continue;
-      futures.add(
-        _loadPostsForChannel(channel, fromMessageId: 0, notify: false),
-      );
-    }
-    try {
-      await Future.wait(futures);
+      final raw = await TdClient.shared.queryForSlot({
+        '@type': 'getMessage',
+        'chat_id': chatId,
+        'message_id': id,
+      }, widget.accountSlot);
+      if (!_current || !identical(previous, _entries[key])) return;
+      final message = TDParse.message(raw, isChannel: true);
+      if (message == null) return;
+      setState(() {
+        _entries[key] = ChannelPost(
+          channel: previous.channel,
+          message: message,
+          accountSlot: widget.accountSlot,
+        );
+        _invalidateFeed();
+      });
       _schedulePostMetadataHydration();
-    } finally {
-      _refreshingLatest = false;
-      _loadingPosts = _loadingChannels.isNotEmpty;
-      if (mounted) setState(() {});
-      _restoreFeedScrollAnchor(anchor, fallbackOffset);
-    }
+    } catch (_) {}
   }
 
-  // Memoized: this getter used to rebuild the dedup map on every access, and
-  // it is read from build() and the per-update feed paths. Every site that
-  // changes its inputs (model chats, joined cache, mute filter) already
-  // clears _feedChatIds — _invalidateChannels() piggybacks on those.
+  Future<void> _refreshLatest() => _loadChannelPosts(refresh: true);
+
   List<ChatSummary>? _channelsCache;
-
-  void _invalidateChannels() => _channelsCache = null;
 
   List<ChatSummary> get _channels {
     final cached = _channelsCache;
@@ -1462,26 +1541,15 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     final scoped = _scopedChannel;
     if (scoped != null) return _channelsCache = [scoped];
     final byId = <int, ChatSummary>{};
-    for (final chat in widget.initialChannels) {
-      if (chat.kind == ChatKind.channel &&
-          (_joinedChannelCache[chat.id] ?? true) &&
-          (!_nonMutedOnly || !chat.isMuted)) {
-        byId[chat.id] = chat;
-      }
-    }
     for (final chat in [..._model.chats, ..._model.archived]) {
-      if (chat.kind == ChatKind.channel &&
-          (_joinedChannelCache[chat.id] ?? true) &&
-          (!_nonMutedOnly || !chat.isMuted)) {
+      if (chat.kind == ChatKind.channel) {
         byId[chat.id] = chat;
       }
     }
     return _channelsCache = byId.values.toList(growable: false);
   }
 
-  // Flattening + sorting + album-grouping the whole feed is O(n log n) with
-  // allocations; this getter is hit from build(), so cache until a
-  // _postsByChannel mutation invalidates it.
+  // Keep grouped rows stable while their metadata is being hydrated.
   List<ChannelPost>? _postsCache;
   Map<Key, int>? _postIndexByKey;
 
@@ -1494,49 +1562,29 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   List<ChannelPost> get _posts {
     final cached = _postsCache;
     if (cached != null) return cached;
-    final completeSince = channelFeedCompleteSince(
-      _loadedSinceByChannel,
-      _exhaustedChannels,
-    );
-    final posts =
-        _postsByChannel.values
-            .expand((items) => items)
-            .where((post) => post.message.date > completeSince)
-            // A service banner or a payload the row cannot draw must not
-            // become an empty card in the feed.
-            .where(
-              (post) => !post.message.isService && channelPostHasBody(post),
-            )
-            .toList()
-          ..sort((a, b) => b.message.date.compareTo(a.message.date));
-    final grouped = _groupPostAlbums(posts);
-    final limit = _postLimit;
-    return _postsCache = limit == null ? grouped : grouped.take(limit).toList();
+    final muteStates = {
+      if (_nonMutedOnly)
+        for (final chat in _channels) chat.id: chat.isMuted,
+    };
+    final posts = _entries.values
+        .where(
+          (post) =>
+              !post.message.isService &&
+              (!_nonMutedOnly ||
+                  !(muteStates[post.channel.id] ?? post.channel.isMuted)) &&
+              channelPostHasBody(post),
+        )
+        .toList();
+    if (_scopedChannel != null) {
+      posts.sort((a, b) => b.message.id.compareTo(a.message.id));
+    }
+    return _postsCache = _groupPostAlbums(posts);
   }
 
-  /// Whether paging older history can still extend the rendered feed.
-  bool get _canLoadOlder {
-    final limit = _postLimit;
-    if (limit != null && _posts.length >= limit) return false;
-    return _channels.any((channel) => !_exhaustedChannels.contains(channel.id));
-  }
-
-  /// The channels whose read history ends nearest to now. They hold the
-  /// feed's completeness boundary up, so paging them is what extends it;
-  /// paging every channel at each scroll end fetched history the feed could
-  /// not show yet.
-  Set<int> _channelsBoundingFeed() {
-    final open =
-        _loadedSinceByChannel.entries
-            .where(
-              (entry) =>
-                  !_exhaustedChannels.contains(entry.key) &&
-                  !_loadingChannels.contains(entry.key),
-            )
-            .toList()
-          ..sort((a, b) => b.value.compareTo(a.value));
-    return {for (final entry in open.take(_olderChannelsPerRound)) entry.key};
-  }
+  bool get _canLoadOlder =>
+      !_loadFailed &&
+      _hasMore &&
+      (_scopedChannel != null || _posts.length < _feedLimit);
 
   GlobalKey _postKey(ChannelPost post) {
     final identity = 'post-${post.channel.id}-${post.message.id}';
@@ -1548,8 +1596,9 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   /// Feed-list index per child key (composer header at 0, posts at i+1), so
   /// keyed rows are reused when a refresh prepends new posts.
   Map<Key, int> get _feedIndexByKey => _postIndexByKey ??= <Key, int>{
-    _composerHeaderKey: 0,
-    for (var i = 0; i < _posts.length; i++) _postKey(_posts[i]): i + 1,
+    if (!view.forYou) _composerHeaderKey: 0,
+    for (var i = 0; i < _posts.length; i++)
+      _postKey(_posts[i]): i + (view.forYou ? 0 : 1),
   };
 
   List<ChannelPost> _groupPostAlbums(List<ChannelPost> posts) {
@@ -1558,15 +1607,15 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     final consumed = <String>{};
     for (final post in posts) {
       final key = _postAlbumKey(post);
-      if (key == null) {
-        grouped.add(post);
-      } else {
-        (albums[key] ??= <ChannelPost>[]).add(post);
-      }
+      if (key != null) (albums[key] ??= <ChannelPost>[]).add(post);
     }
     for (final post in posts) {
       final key = _postAlbumKey(post);
-      if (key == null || !consumed.add(key)) continue;
+      if (key == null) {
+        grouped.add(post);
+        continue;
+      }
+      if (!consumed.add(key)) continue;
       final album = albums[key] ?? const <ChannelPost>[];
       album.sort((a, b) {
         final date = a.message.date.compareTo(b.message.date);
@@ -1617,7 +1666,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
 
   Future<void> _loadPostableChannels() async {
     final meId = _meUserId;
-    if (meId == null || _loadingPostableChannels) return;
+    if (view.forYou || meId == null || _loadingPostableChannels) return;
     final channels = _channels;
     final signature = '$meId:${channels.map((c) => c.id).join(',')}';
     if (signature == _postableSignature) return;
@@ -1625,7 +1674,10 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     _loadingPostableChannels = true;
     final postable = <ChatSummary>[];
     for (final channel in channels) {
-      if (await _canPostToChannel(channel, meId)) postable.add(channel);
+      if (!_current) return;
+      if (await _canPostToChannel(channel, meId, widget.accountSlot)) {
+        postable.add(channel);
+      }
     }
     _loadingPostableChannels = false;
     if (!mounted) return;
@@ -1640,196 +1692,218 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     });
   }
 
-  Future<void> _loadChannelPosts({bool loadOlder = false}) async {
-    final allChannels = _channels;
-    if (allChannels.isEmpty) {
-      _loadingPosts = false;
-      return;
-    }
-    if (loadOlder && !_canLoadOlder) return;
-    final channels = allChannels;
-    final generation = _feedLoadGeneration;
-    final olderTargets = loadOlder ? _channelsBoundingFeed() : const <int>{};
-    final loads = <Future<bool>>[];
-    for (final channel in channels) {
-      if (!await _isJoinedChannel(channel)) continue;
-      final hasLoaded = _postsByChannel.containsKey(channel.id);
-      if (_loadingChannels.contains(channel.id) ||
-          _exhaustedChannels.contains(channel.id) ||
-          (hasLoaded && !loadOlder)) {
-        continue;
-      }
-      // Older pages go only to the channels holding the boundary up. One
-      // whose last read failed has no boundary yet and is retried.
-      if (hasLoaded &&
-          _loadedSinceByChannel.containsKey(channel.id) &&
-          !olderTargets.contains(channel.id)) {
-        continue;
-      }
-      _loadingChannels.add(channel.id);
-      loads.add(
-        _loadPostsForChannel(
-          channel,
-          fromMessageId: loadOlder
-              ? (_oldestMessageByChannel[channel.id] ?? 0)
-              : 0,
-          generation: generation,
-        ),
-      );
-    }
-    if (loads.isNotEmpty) {
-      unawaited(_continueAfterLoads(loads, generation));
-    }
-    // Near the bottom of the feed the scroll listener calls this on every
-    // tick; only a changed spinner state is worth a rebuild.
-    final loading = _loadingChannels.isNotEmpty;
-    if (loading == _loadingPosts) return;
-    _loadingPosts = loading;
-    if (mounted) setState(() {});
-  }
-
-  /// A round that moved the completeness boundary can still leave the end of
-  /// the feed on screen — one busy channel holds the boundary just above the
-  /// last rendered post. No scroll event follows then, so keep paging while
-  /// the end is in reach.
-  Future<void> _continueAfterLoads(
-    List<Future<bool>> loads,
-    int generation,
-  ) async {
-    final progressed = (await Future.wait(loads)).any((moved) => moved);
-    if (!progressed || !mounted || generation != _feedLoadGeneration) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      if (_pendingScrollOffset != null) return; // the restore pages itself
-      if (_scroll.position.extentAfter < 600) {
-        _loadChannelPosts(loadOlder: true);
-      }
-    });
-  }
-
-  Future<bool> _isJoinedChannel(ChatSummary channel) async {
-    // A channel's own feed reads whatever its chat can show, joined or not.
-    if (_scopedChannel != null) return true;
-    final cached = _joinedChannelCache[channel.id];
-    if (cached != null) return cached;
-    final joined = await isJoinedGroupOrChannelChat(channel.id);
-    _joinedChannelCache[channel.id] = joined;
-    _feedChatIds = null; // joined-state feeds the _channels filter
-    _invalidateChannels();
-    if (!joined) {
-      _postsByChannel.remove(channel.id);
-      _oldestMessageByChannel.remove(channel.id);
-      _loadedSinceByChannel.remove(channel.id);
-      _exhaustedChannels.add(channel.id);
-      _invalidateFeed();
-      if (mounted) setState(() {});
-    }
-    return joined;
-  }
-
-  /// Reads one round of [channel]'s history into the feed and reports whether
-  /// the feed can now show more than before.
-  ///
-  /// [fromMessageId] 0 reads from the newest message: the first read of a
-  /// channel, or a refresh that pages down until it meets the loaded posts.
-  Future<bool> _loadPostsForChannel(
-    ChatSummary channel, {
-    required int fromMessageId,
-    int? generation,
-    bool notify = true,
+  Future<void> _loadChannelPosts({
+    bool loadOlder = false,
+    bool refresh = false,
+    bool restoring = false,
   }) async {
-    final accountSlot = TdClient.shared.activeSlot;
-    bool isCurrent() =>
-        mounted && (generation == null || generation == _feedLoadGeneration);
-    final known = _postsByChannel[channel.id];
-    final knownNewest = fromMessageId == 0 && known != null && known.isNotEmpty
-        ? known.map((post) => post.message.id).reduce(math.max)
-        : null;
+    if (!_current || _loadingPosts || (loadOlder && !_hasMore)) return;
+    final slot = widget.accountSlot;
+    final scoped = _scopedChannel;
+    final anchor = refresh ? _captureFeedScrollAnchor() : null;
+    final offset = _scroll.hasClients ? _scroll.offset : 0.0;
+    setState(() {
+      _loadingPosts = true;
+      _refreshingLatest = refresh;
+      _loadFailed = false;
+    });
     try {
-      final load = await loadChannelHistory(
-        query: (request) => TdClient.shared.queryForSlot(request, accountSlot),
-        chatId: channel.id,
-        fromMessageId: fromMessageId,
-        wanted: _perChannelPageSize,
-        knownNewestMessageId: knownNewest,
-        cancelled: () => !isCurrent(),
-      );
-      if (!isCurrent()) return false;
-      final previousSince = channelFeedCompleteSince(
-        _loadedSinceByChannel,
-        _exhaustedChannels,
-      );
-      final knownIds = {for (final post in known ?? const []) post.message.id};
-      final posts = load.messages
-          .where((message) => !message.isService)
-          .map(
-            (message) => ChannelPost(
-              channel: channel,
-              message: message,
-              accountSlot: accountSlot,
-            ),
-          )
-          .toList();
-      final added = posts.any((post) => !knownIds.contains(post.message.id));
-      _appendPosts(channel.id, posts);
-      final oldestId = load.oldestMessageId;
-      final oldestDate = load.oldestDate;
-      if (oldestId != null && oldestDate != null) {
-        // A refresh that ran out of pages before meeting the loaded posts
-        // left a gap below it. Move the boundary up to what this walk read;
-        // the next older read starts there and fills the gap.
-        final gap =
-            knownNewest != null && !load.reconnected && !load.reachedStart;
-        final previousId = _oldestMessageByChannel[channel.id];
-        final previousDate = _loadedSinceByChannel[channel.id];
-        _oldestMessageByChannel[channel.id] = gap || previousId == null
-            ? oldestId
-            : math.min(previousId, oldestId);
-        _loadedSinceByChannel[channel.id] = gap || previousDate == null
-            ? oldestDate
-            : math.min(previousDate, oldestDate);
+      if (scoped != null) {
+        final page = await loadChannelHistory(
+          query: (request) => TdClient.shared.queryForSlot(request, slot),
+          chatId: scoped.id,
+          fromMessageId: loadOlder ? _oldestMessageId : 0,
+          wanted: _perChannelPageSize,
+          knownNewestMessageId: refresh && _entries.isNotEmpty
+              ? _entries.values.map((p) => p.message.id).reduce(math.max)
+              : null,
+          cancelled: () => !_current,
+        );
+        if (!_current) return;
+        if (refresh && !page.reconnected) _entries.clear();
+        for (final message in page.messages) {
+          _entries[(scoped.id, message.id)] = ChannelPost(
+            channel: scoped,
+            message: message,
+            accountSlot: slot,
+          );
+        }
+        if (!refresh || !page.reconnected) {
+          _oldestMessageId = page.oldestMessageId ?? _oldestMessageId;
+          _hasMore = !page.reachedStart;
+        }
       } else {
-        // An empty channel still has a boundary: it has nothing to wait for.
-        _loadedSinceByChannel.putIfAbsent(channel.id, () => 0);
+        await _loadNativePosts(
+          loadOlder: loadOlder,
+          refresh: refresh,
+          restoring: restoring,
+        );
+        if (!_current) return;
       }
-      if (load.reachedStart) _exhaustedChannels.add(channel.id);
       _invalidateFeed();
       _schedulePostMetadataHydration();
-      return added ||
-          channelFeedCompleteSince(_loadedSinceByChannel, _exhaustedChannels) !=
-              previousSince;
+      if (refresh) _restoreFeedScrollAnchor(anchor, offset);
     } catch (_) {
-      if (!isCurrent()) return false;
-      _postsByChannel.putIfAbsent(channel.id, () => const []);
-      _invalidateFeed();
-      return false;
+      if (_current) {
+        _loadFailed = true;
+        _failedLoadingOlder = loadOlder;
+      }
     } finally {
-      if (generation == null || generation == _feedLoadGeneration) {
-        _loadingChannels.remove(channel.id);
-        _loadingPosts = _loadingChannels.isNotEmpty;
-        // A batched refresh rebuilds once when the whole batch lands.
-        if (notify && mounted) setState(() {});
+      if (_current) {
+        setState(() {
+          _loadingPosts = false;
+          _refreshingLatest = false;
+        });
         _scheduleScrollRestore();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!_current ||
+              !_canLoadOlder ||
+              !_scroll.hasClients ||
+              _pendingScrollOffset != null) {
+            return;
+          }
+          if (_scroll.position.extentAfter < 600) {
+            _loadChannelPosts(loadOlder: true);
+          }
+        });
       }
     }
+  }
+
+  Future<void> _loadNativePosts({
+    required bool loadOlder,
+    required bool refresh,
+    required bool restoring,
+  }) async {
+    final slot = widget.accountSlot;
+    final chats = {
+      for (final post in _entries.values) post.channel.id: post.channel,
+      for (final chat in _channels) chat.id: chat,
+    };
+    final fresh = <(int, int), ChannelPost>{};
+    final seenCursors = <String>{};
+    final oldest = _entries.values.lastOrNull;
+    var cursor = loadOlder ? _nextOffset : '';
+    Set<(int, int)>? recommendationHead;
+    var hasNewRecommendations = false;
+    // Collect the refresh before replacing any rows. A failed continuation
+    // leaves the displayed window and its pagination cursor intact.
+    while (_current && (view.forYou || seenCursors.add(cursor))) {
+      final previousSize = fresh.length;
+      final response = await TdClient.shared.queryForSlot({
+        '@type': 'getMithkaNewsFeed',
+        'for_you': view.forYou,
+        'offset': cursor,
+        'limit': _perChannelPageSize,
+      }, slot);
+      if (!_current) return;
+      if (_following) _applyServerReadPosition(response.obj('read_position'));
+      final raw = response.objects('messages');
+      if (raw == null) throw const FormatException('Missing feed messages');
+      final missing = raw
+          .map((m) => m.int64('chat_id'))
+          .whereType<int>()
+          .where((id) => !chats.containsKey(id))
+          .toSet();
+      await Future.wait(
+        missing.map((id) async {
+          final chat = TDParse.chat(
+            await TdClient.shared.queryForSlot({
+              '@type': 'getChat',
+              'chat_id': id,
+            }, slot),
+          );
+          if (chat != null) chats[id] = chat;
+        }),
+      );
+      if (!_current) return;
+      (int, int)? overlap;
+      for (final item in raw) {
+        final chat = chats[item.int64('chat_id')];
+        final message = TDParse.message(item, isChannel: true);
+        if (chat == null || message == null) continue;
+        final key = (chat.id, message.id);
+        if (_entries.containsKey(key)) overlap = key;
+        fresh[key] = ChannelPost(
+          channel: chat,
+          message: message,
+          accountSlot: slot,
+        );
+      }
+      if (view.forYou) {
+        if (!loadOlder) recommendationHead ??= fresh.keys.toSet();
+        hasNewRecommendations =
+            fresh.length > previousSize &&
+            (!loadOlder || fresh.keys.any((key) => !_entries.containsKey(key)));
+        if (restoring &&
+            hasNewRecommendations &&
+            fresh.length < _entries.length) {
+          continue;
+        }
+        break;
+      }
+      cursor = response.str('next_offset') ?? '';
+      if (!refresh ||
+          oldest == null ||
+          cursor.isEmpty ||
+          seenCursors.contains(cursor)) {
+        break;
+      }
+      if (restoring) {
+        // Edits and deletions could have arrived anywhere in the cached range
+        // while the view was closed. Re-read through its oldest post.
+        if (fresh.containsKey((oldest.channel.id, oldest.message.id)) ||
+            fresh.isNotEmpty &&
+                fresh.values.last.message.date < oldest.message.date) {
+          break;
+        }
+      } else if (overlap != null) {
+        final tail = _entries.entries
+            .skipWhile((entry) => entry.key != overlap)
+            .skip(1);
+        if (tail.isNotEmpty) {
+          for (final entry in tail) {
+            fresh.putIfAbsent(entry.key, () => entry.value);
+          }
+          _entries
+            ..clear()
+            ..addAll(fresh);
+          _scheduleRead();
+          return; // Keep the cursor belonging to the retained tail.
+        }
+        break;
+      }
+    }
+    if (!_current) return;
+    if (view.forYou) {
+      _hasMore = hasNewRecommendations;
+      if (!loadOlder) {
+        // For You has no cursor. Keep previously paged recommendations after
+        // the newly ranked head, but retire superseded first-batch entries.
+        if (refresh && !restoring) {
+          for (final entry in _entries.entries) {
+            if (!_recommendationHead.contains(entry.key)) {
+              fresh.putIfAbsent(entry.key, () => entry.value);
+            }
+          }
+        }
+        _recommendationHead = recommendationHead ?? const {};
+      }
+    } else {
+      _hasMore = cursor.isNotEmpty && !seenCursors.contains(cursor);
+    }
+    if (!loadOlder) _entries.clear();
+    _entries.addAll(fresh);
+    _nextOffset = cursor;
+    _scheduleRead();
   }
 
   void _toggleNonMutedOnly() {
     setState(() {
       _nonMutedOnly = !_nonMutedOnly;
-      _invalidateChannels();
-      _feedLoadGeneration += 1;
-      _postsByChannel.clear();
       _invalidateFeed();
-      _oldestMessageByChannel.clear();
-      _loadedSinceByChannel.clear();
-      _exhaustedChannels.clear();
-      _loadingChannels.clear();
-      _postableSignature = '';
-      _loadingPosts = true;
     });
-    _loadChannelPosts();
-    _loadPostableChannels();
+    if (_canLoadOlder && _posts.isEmpty) _loadChannelPosts(loadOlder: true);
   }
 
   // Hydration resolves one post at a time; a setState here rebuilt every
@@ -2085,52 +2159,6 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     // The comment text is shown trimmed; keep the formatting by re-addressing
     // the entities to the trimmed string instead of dropping them all.
     return trimTextForDisplay(message.text, message.textEntities).entities;
-  }
-
-  void _appendPosts(int channelId, List<ChannelPost> posts) {
-    final existing = _postsByChannel[channelId] ?? const <ChannelPost>[];
-    final byId = <int, ChannelPost>{
-      for (final post in existing) post.message.id: post,
-    };
-    for (final post in posts) {
-      final previous = byId[post.message.id];
-      if (previous != null) {
-        post.threadTarget = previous.threadTarget;
-        if (_isChannelSelfPost(post)) {
-          post.authorName = null;
-          post.authorPhoto = null;
-        } else {
-          post.authorName = previous.authorName;
-          post.authorPhoto = previous.authorPhoto;
-        }
-        if (post.message.replyToMessageId ==
-                previous.message.replyToMessageId &&
-            post.message.replyToChatId == previous.message.replyToChatId) {
-          post.message.replyToSender ??= previous.message.replyToSender;
-          if (!post.message.isContentRestricted) {
-            post.message.replyToPreview ??= previous.message.replyToPreview;
-            post.message.replyToImage ??= previous.message.replyToImage;
-            post.message.replyToImageWidth ??=
-                previous.message.replyToImageWidth;
-            post.message.replyToImageHeight ??=
-                previous.message.replyToImageHeight;
-          }
-        }
-        final likesChanged =
-            _reactionCount(previous.message) != _reactionCount(post.message);
-        final commentsChanged =
-            previous.message.commentCount != post.message.commentCount ||
-            previous.message.lastCommentMessageId !=
-                post.message.lastCommentMessageId;
-        post.likeNames = likesChanged ? null : previous.likeNames;
-        post.comments = commentsChanged ? null : previous.comments;
-      }
-      byId[post.message.id] = post;
-    }
-    final merged = byId.values.toList()
-      ..sort((a, b) => b.message.date.compareTo(a.message.date));
-    _postsByChannel[channelId] = merged;
-    _invalidateFeed();
   }
 
   void _loadLikeNames(List<ChannelPost> posts) {
@@ -2404,10 +2432,10 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   void _openPostDetail(ChannelPost post) {
     final detail = ChannelPostDetailView(
       post: post,
-      showBackButton: widget.onOpenDetail == null,
+      showBackButton: view.onOpenDetail == null,
     );
-    if (widget.onOpenDetail != null) {
-      widget.onOpenDetail!(detail);
+    if (view.onOpenDetail != null) {
+      view.onOpenDetail!(detail);
       return;
     }
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => detail));
@@ -2425,16 +2453,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     );
   }
 
-  void _refreshAfterPost() {
-    for (final channel in _postableChannels) {
-      _exhaustedChannels.remove(channel.id);
-      _oldestMessageByChannel.remove(channel.id);
-      _loadedSinceByChannel.remove(channel.id);
-      _postsByChannel.remove(channel.id);
-    }
-    _invalidateFeed();
-    _loadChannelPosts();
-  }
+  void _refreshAfterPost() => unawaited(_refreshLatest());
 
   /// Telegram's profile color for the signed-in user, or their name color when
   /// no profile color is set. A single channel keeps its photo background.
@@ -2464,13 +2483,17 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
       child: Column(
         children: [
           NavHeader(
-            title: scoped?.title ?? widget.title.l10n(context),
-            onBack: widget.isRootTab ? null : () => Navigator.of(context).pop(),
+            title:
+                scoped?.title ??
+                (view.forYou ? AppStringKeys.momentsForYou : view.title).l10n(
+                  context,
+                ),
+            onBack: view.isRootTab ? null : () => Navigator.of(context).pop(),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 // Muting filters which channels merge; one channel has none.
-                if (scoped == null) ...[
+                if (scoped == null && !view.forYou) ...[
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: _toggleNonMutedOnly,
@@ -2501,18 +2524,19 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.lg),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _openSearch,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 0, 8),
-                    child: AppIcon(
-                      HeroAppIcons.magnifyingGlass,
-                      size: 25,
-                      color: c.textPrimary,
+                if (!view.forYou)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _openSearch,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 0, 8),
+                      child: AppIcon(
+                        HeroAppIcons.magnifyingGlass,
+                        size: 25,
+                        color: c.textPrimary,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -2525,16 +2549,18 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
 
   Widget _feed(List<ChannelPost> posts, {required bool useDesktopLayout}) {
     final c = context.colors;
+    final headerCount = view.forYou ? 0 : 1;
     final list = ListView.builder(
       controller: _scroll,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: useDesktopLayout
           ? const EdgeInsets.symmetric(vertical: AppSpacing.lg)
           : EdgeInsets.zero,
-      itemCount: posts.isEmpty ? 2 : posts.length + 1,
+      itemCount:
+          headerCount + posts.length + (posts.isEmpty || _loadFailed ? 1 : 0),
       findChildIndexCallback: (key) => _feedIndexByKey[key],
       itemBuilder: (context, i) {
-        if (i == 0) {
+        if (headerCount == 1 && i == 0) {
           // A channel's own feed is headed by the channel, like a profile.
           final scoped = _scopedChannel;
           final composer = _MomentsComposerHeader(
@@ -2557,12 +2583,30 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
             child: useDesktopLayout ? _desktopFeedCard(composer) : composer,
           );
         }
+        if (_loadFailed && i == headerCount + posts.length) {
+          return Center(
+            child: AppInteractiveSurface(
+              onTap: () => _loadChannelPosts(
+                loadOlder: _failedLoadingOlder,
+                refresh: !_failedLoadingOlder,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Text(
+                  '${AppStringKeys.momentsFeedLoadFailed.l10n(context)} · ${AppStringKeys.groupManagementRetry.l10n(context)}',
+                  style: TextStyle(color: AppTheme.brand),
+                ),
+              ),
+            ),
+          );
+        }
         if (posts.isEmpty) {
           final empty = SizedBox(height: 260, child: _empty());
           return useDesktopLayout ? _desktopFeedCard(empty) : empty;
         }
-        final post = posts[i - 1];
-        _noteBuiltPost(i - 1);
+        final index = i - headerCount;
+        final post = posts[index];
+        _noteBuiltPost(index);
         // Listening to the post's own revision keeps metadata hydration from
         // rebuilding (and re-laying out the rich text of) every other row.
         final row = ValueListenableBuilder<int>(
@@ -2571,19 +2615,26 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
             post: post,
             meName: _meName,
             mePhoto: _mePhoto,
+            albumTileBuilder: _following && post.messages.length > 1
+                ? _trackVisibleMessage
+                : null,
             onOpenPost: _openPostDetail,
             onComment: _beginReplyFromInline,
           ),
         );
+        final tracked = _following && post.messages.length == 1
+            ? _trackVisibleMessage(post.message, row)
+            : row;
         return KeyedSubtree(
           key: _postKey(post),
           child: useDesktopLayout
-              ? _desktopFeedCard(row)
+              ? _desktopFeedCard(tracked)
               : Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    row,
-                    if (i != posts.length) const InsetDivider(leadingInset: 0),
+                    tracked,
+                    if (index + 1 < posts.length)
+                      const InsetDivider(leadingInset: 0),
                   ],
                 ),
         );
@@ -2740,7 +2791,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
 
   Widget _empty() {
     final c = context.colors;
-    final loading = _loadingPosts || _loadingChannels.isNotEmpty;
+    final loading = _loadingPosts;
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
