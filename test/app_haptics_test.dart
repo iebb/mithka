@@ -239,7 +239,9 @@ void main() {
   });
 
   test('the appearance settings row drives the same switch', () {
-    final source = File('lib/settings/appearance_view.dart').readAsStringSync();
+    final source = File(
+      'lib/settings/appearance/appearance_view.dart',
+    ).readAsStringSync();
     expect(source, contains("ValueKey('settings-haptics')"));
     expect(source, contains('AppHaptics.shared.setEnabled'));
     expect(source, contains('AppStringKeys.hapticsTitle'));

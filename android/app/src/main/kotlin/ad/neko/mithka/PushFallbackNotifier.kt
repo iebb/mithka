@@ -63,9 +63,18 @@ object PushFallbackNotifier {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        // Dart redacts the chat name and marks the notification SECRET when the
+        // user turns names off on the lock screen. This path runs with no Dart
+        // side, so it has to read the same preference itself — otherwise a cold
+        // push reveals exactly what the user asked to hide.
+        val namesAllowed = lockScreenNamesAllowed(app)
         val notification = NotificationCompat.Builder(app, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_push)
-            .setContentTitle(parsed.title)
+            .setContentTitle(if (namesAllowed) parsed.title else app.getString(R.string.app_name))
+            .setVisibility(
+                if (namesAllowed) NotificationCompat.VISIBILITY_PRIVATE
+                else NotificationCompat.VISIBILITY_SECRET,
+            )
             .setContentText(parsed.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(parsed.body))
             .setAutoCancel(true)
@@ -99,6 +108,18 @@ object PushFallbackNotifier {
             }
         }
         prefs.edit().remove(KEY_POSTED).apply()
+    }
+
+    /**
+     * The same switch `NotificationPreferences.namesOnLockScreen` reads in
+     * Dart. Flutter's legacy shared preferences live in `FlutterSharedPreferences`
+     * with a `flutter.` key prefix; the default matches Dart's (names shown).
+     */
+    private fun lockScreenNamesAllowed(context: Context): Boolean = try {
+        context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            .getBoolean("flutter.mithka.notifications.namesOnLockScreen.v1", true)
+    } catch (_: Throwable) {
+        true
     }
 
     private fun ensureChannel(context: Context) {

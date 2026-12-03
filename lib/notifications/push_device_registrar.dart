@@ -59,6 +59,10 @@ Map<String, dynamic>? telegramPushPayloadFromFCMData(
         return decoded.map((key, value) => MapEntry(key.toString(), value));
       }
     } catch (_) {}
+    // An encrypted registration delivers `p` as the base64url MTProto packet,
+    // not as JSON. TDLib holds the key and decrypts it in
+    // processPushNotification, so the envelope has to reach it intact.
+    return {'p': outerPayload};
   }
   if (data.containsKey('loc_key') || data.containsKey('custom')) {
     return _withDecodedCustom(data);
@@ -280,6 +284,7 @@ class PushDeviceRegistrar {
 
   void _pushSettingsChanged() {
     _lastRegistrationSignature = null;
+    _resetRetryBudget();
     _pushStatus.update(activeKind: _pushSettings.kind, clearError: true);
     unawaited(_applyNativePushMode());
     final kind = _pushSettings.kind;
@@ -482,6 +487,32 @@ class PushDeviceRegistrar {
     return null;
   }
 
+  /// Registration runs when something changes — a token, a preference, an
+  /// account — but a transient failure (a timeout, an account that is not
+  /// ready yet) had no second chance until the user touched settings.
+  static const _retryDelays = [
+    Duration(seconds: 30),
+    Duration(minutes: 2),
+    Duration(minutes: 10),
+  ];
+  int _retryAttempt = 0;
+  Timer? _retryTimer;
+
+  void _resetRetryBudget() {
+    _retryAttempt = 0;
+    _retryTimer?.cancel();
+    _retryTimer = null;
+  }
+
+  void _scheduleRetry() {
+    if (_retryAttempt >= _retryDelays.length) return;
+    final delay = _retryDelays[_retryAttempt++];
+    _retryTimer?.cancel();
+    _retryTimer = Timer(delay, () {
+      if (_running) unawaited(_registerIfPossible());
+    });
+  }
+
   int? _clientIdForPushUserId(int? userId) {
     if (userId == null) return null;
     for (final entry in _knownUserIdsByClient.entries) {
@@ -496,6 +527,7 @@ class PushDeviceRegistrar {
 
   void _preferencesChanged() {
     _lastRegistrationSignature = null;
+    _resetRetryBudget();
     unawaited(_registerIfPossible());
   }
 
@@ -589,6 +621,9 @@ class PushDeviceRegistrar {
 
   void _setDeviceToken(String? token) {
     final normalized = token?.trim();
+    // A new token is a new registration problem: the delays spent on the old
+    // one must not silence the retries for this one.
+    if (normalized != _deviceToken) _resetRetryBudget();
     if (normalized == null || normalized.isEmpty) {
       // A revoked token is a lost registration: keep handing the old one to
       // the server and every push lands nowhere. Drop it so the next pass
@@ -630,7 +665,16 @@ class PushDeviceRegistrar {
           ))
             entry.key: entry.value,
       };
-      if (usersByClient.isEmpty) return;
+      if (usersByClient.isEmpty) {
+        // An empty result is ambiguous: every slot may have failed its probe
+        // (transient, the mapping is still right) or the accounts may really
+        // be gone. Drop only the entries whose client no longer exists.
+        final live = _client.registeredClientIds.toSet();
+        _knownUserIdsByClient.removeWhere(
+          (clientId, _) => !live.contains(clientId),
+        );
+        return;
+      }
       final userIds = usersByClient.values.toSet().toList()..sort();
       _knownUserIdsByClient
         ..clear()
@@ -649,7 +693,11 @@ class PushDeviceRegistrar {
                   deviceTokenRequestFor(
                     platform: debugPlatformName(),
                     token: _deviceToken!,
-                    encrypt: false,
+                    // TDLib generates a 256-byte MTProto auth key, sends it as
+                    // the registerDevice secret and decrypts the payload in
+                    // processPushNotification. A process with no engine cannot
+                    // read it, which is what the fallback notification assumes.
+                    encrypt: true,
                     // Sandbox is a signing question, not a debug one: a
                     // profile build is signed for development and gets a
                     // sandbox token too.
@@ -729,6 +777,9 @@ class PushDeviceRegistrar {
       }
       _lastRegistrationSignature = signature;
       await _saveLastRegistrationRecord({'kind': kind.name, 'tokens': tokens});
+      _retryAttempt = 0;
+      _retryTimer?.cancel();
+      _retryTimer = null;
       await _setFallbackKeepAlive(false);
       _pushStatus.update(registered: true, keepAlive: false, clearError: true);
       // The service extension stamps the slot onto a delivered push, so it
@@ -741,6 +792,7 @@ class PushDeviceRegistrar {
       // Nothing is delivering through this transport, so fall back to holding
       // the connection open rather than leaving the device silent.
       await _setFallbackKeepAlive(true);
+      _scheduleRetry();
     }
   }
 
@@ -875,6 +927,9 @@ class PushDeviceRegistrar {
     _fcmRetryTimer?.cancel();
     _fcmRetryTimer = null;
     _fcmRetryCount = 0;
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _retryAttempt = 0;
     _fcmBootstrapPending = false;
     _running = false;
     _fcmStarted = false;

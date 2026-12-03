@@ -2521,6 +2521,9 @@
     <string name="mithkaProTitle">개발 지원</string>
     <string name="mithkaProYearly">연간</string>
     <string name="pushServiceTitle">푸시 서비스</string>
+    <string name="pushServiceBattery">배터리 최적화</string>
+    <string name="pushServiceBatteryExempt">제한 없음</string>
+    <string name="pushServiceBatteryRestricted">제한됨</string>
     <string name="pushServiceMode">전송 방식</string>
     <string name="pushServiceInApp">앱 내</string>
     <string name="pushServiceFcm">Google FCM</string>

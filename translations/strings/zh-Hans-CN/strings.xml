@@ -2521,6 +2521,9 @@
     <string name="mithkaProTitle">支持我们</string>
     <string name="mithkaProYearly">年度</string>
     <string name="pushServiceTitle">推送服务</string>
+    <string name="pushServiceBattery">电池优化</string>
+    <string name="pushServiceBatteryExempt">不受限制</string>
+    <string name="pushServiceBatteryRestricted">受限制</string>
     <string name="pushServiceMode">推送方式</string>
     <string name="pushServiceInApp">内置通知</string>
     <string name="pushServiceFcm">Google FCM</string>

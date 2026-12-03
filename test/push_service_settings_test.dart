@@ -5,9 +5,11 @@
 //
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka/notifications/battery_optimization.dart';
 import 'package:mithka/notifications/push_service_settings.dart';
 import 'package:mithka/settings/push_service_section.dart';
 import 'package:mithka/theme/theme_controller.dart';
@@ -50,6 +52,33 @@ void main() {
     SharedPreferences.setMockInitialValues(const {});
     final prefs = await SharedPreferences.getInstance();
     PushServiceSettings.shared.initialize(prefs);
+  });
+
+  testWidgets('the battery exemption row appears when the platform answers', (
+    tester,
+  ) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('mithka/push'), (
+          call,
+        ) async {
+          if (call.method == 'isIgnoringBatteryOptimizations') return false;
+          if (call.method == 'requestIgnoreBatteryOptimizations') return null;
+          return null;
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(const MethodChannel('mithka/push'), null);
+    });
+
+    await _pumpSection(tester);
+    await BatteryOptimizationStatus.shared.refresh();
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('mithka-push-battery-optimization')),
+      findsOneWidget,
+    );
+    expect(find.text('Restricted'), findsOneWidget);
   });
 
   test('fresh installs default to the in-app connection', () async {
