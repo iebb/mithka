@@ -2529,6 +2529,9 @@
     <string name="mithkaProTitle">Apóyanos</string>
     <string name="mithkaProYearly">Anual</string>
     <string name="pushServiceTitle">Servicio push</string>
+    <string name="pushServiceBattery">Optimización de batería</string>
+    <string name="pushServiceBatteryExempt">Sin restricciones</string>
+    <string name="pushServiceBatteryRestricted">Restringido</string>
     <string name="pushServiceMode">Método de entrega</string>
     <string name="pushServiceInApp">En la app</string>
     <string name="pushServiceFcm">Google FCM</string>
