@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/stickers/custom_emoji.dart';
+import 'package:mithka/components/app_icons.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/moments/moments_view.dart';
 import 'package:mithka/profile/profile_header_background.dart';
@@ -17,7 +18,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
-const _channelId = -100500;
+const _channelId = -1000000000500;
 
 Map<String, dynamic> _text(int id, int date, String text) => {
   '@type': 'message',
@@ -275,6 +276,178 @@ void main() {
       expect(reads.map((r) => r['offset']), ['', 'opaque', 'opaque']);
       expect(reads.every((r) => r['for_you'] == false), isTrue);
       expect(requests.any((r) => r['@type'] == 'getChatHistory'), isFalse);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 5));
+    },
+  );
+
+  testWidgets(
+    'Following refresh reconnects to loaded history and revalidates cached pages on reopen',
+    (tester) async {
+      final storage = PageStorageBucket();
+      var version = 0;
+      news = (request, _) async {
+        final cursor = request['offset'];
+        if (version == 0) {
+          return cursor == ''
+              ? {
+                  'messages': [_text(3, 30, 'Original head')],
+                  'next_offset': 'older',
+                }
+              : {
+                  'messages': [
+                    _text(2, 20, 'Will be deleted'),
+                    _text(1, 10, 'History'),
+                  ],
+                };
+        }
+        if (cursor == '') {
+          return {
+            'messages': [_text(4, 40, 'New head')],
+            'next_offset': 'overlap',
+          };
+        }
+        if (cursor == 'overlap') {
+          return {
+            'messages': [_text(3, 30, 'Edited head')],
+            'next_offset': 'recheck-tail',
+          };
+        }
+        return {
+          'messages': [_text(1, 10, 'Edited history')],
+        };
+      };
+      await openFeed(tester, forYou: false, storage: storage);
+      version++;
+      await tester.tap(find.byKey(const ValueKey('moments-refresh-latest')));
+      await tester.pumpAndSettle();
+      expect(find.text('New head', findRichText: true), findsOneWidget);
+      expect(find.text('Edited head', findRichText: true), findsOneWidget);
+      expect(find.text('History', findRichText: true), findsOneWidget);
+      expect(requests.where((r) => r['offset'] == 'recheck-tail'), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      await openFeed(tester, forYou: false, storage: storage);
+      expect(find.text('Edited history', findRichText: true), findsOneWidget);
+      expect(find.text('Will be deleted', findRichText: true), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 5));
+    },
+  );
+
+  testWidgets(
+    'Following keeps the visible post when new pages precede its scroll anchor',
+    (tester) async {
+      var refresh = false;
+      news = (request, _) async {
+        final cursor = request['offset'];
+        final top = cursor == 'older'
+            ? 30
+            : refresh && cursor == ''
+            ? 90
+            : 60;
+        return {
+          'messages': [
+            for (var i = top; i > top - 30; i--) _text(i, i, 'Anchor $i'),
+          ],
+          'next_offset': top == 90
+              ? 'middle'
+              : top == 60
+              ? 'older'
+              : '',
+        };
+      };
+      await openFeed(tester, forYou: false, height: 800);
+      await tester.scrollUntilVisible(
+        find.text('Anchor 18', findRichText: true),
+        600,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      final anchor = find.text('Anchor 18', findRichText: true);
+      final before = tester.getTopLeft(anchor).dy;
+      refresh = true;
+      await tester.tap(find.byKey(const ValueKey('moments-refresh-latest')));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(anchor).dy, closeTo(before, 1));
+      tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .jumpTo(0);
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 5));
+    },
+  );
+
+  testWidgets('For You refreshes the ranked head when reopened', (
+    tester,
+  ) async {
+    final storage = PageStorageBucket();
+    var version = 1;
+    news = (_, _) async => {
+      'messages': [_text(version, version, 'Ranked $version')],
+    };
+    await openFeed(tester, forYou: true, storage: storage);
+    expect(find.text('Ranked 1', findRichText: true), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    version++;
+    await openFeed(tester, forYou: true, storage: storage);
+    expect(find.text('Ranked 1', findRichText: true), findsNothing);
+    expect(find.text('Ranked 2', findRichText: true), findsOneWidget);
+    expect(reads(), isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 5));
+  });
+
+  testWidgets(
+    'Following applies live channel mute settings to retained posts',
+    (tester) async {
+      news = (_, _) async => {
+        'messages': [_text(1, 1, 'Mutable channel')],
+      };
+      await openFeed(tester, forYou: false);
+      await tester.tap(find.byIcon(HeroAppIcons.bellSlash.data));
+      await tester.pump();
+      expect(find.text('Mutable channel', findRichText: true), findsOneWidget);
+      final client = TdClient.shared;
+      final mute = {
+        '@type': 'chatNotificationSettings',
+        'use_default_mute_for': false,
+        'mute_for': 999,
+      };
+      client.routeUpdateForTesting({
+        '@type': 'updateNewChat',
+        '@client_id': client.activeClientId,
+        'chat': {
+          '@type': 'chat',
+          'id': _channelId,
+          'title': 'Bakery Oven',
+          'type': {'@type': 'chatTypeSupergroup', 'is_channel': true},
+          'notification_settings': mute,
+          'positions': [
+            {
+              '@type': 'chatPosition',
+              'list': {'@type': 'chatListMain'},
+              'order': 100,
+            },
+          ],
+          'last_message': _text(1, 1, 'Mutable channel'),
+        },
+      });
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(find.text('Mutable channel', findRichText: true), findsNothing);
+      client.routeUpdateForTesting({
+        '@type': 'updateChatNotificationSettings',
+        '@client_id': client.activeClientId,
+        'chat_id': _channelId,
+        'notification_settings': {...mute, 'mute_for': 0},
+      });
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(find.text('Mutable channel', findRichText: true), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(minutes: 5));
     },

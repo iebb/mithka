@@ -352,6 +352,7 @@ class _MomentsHistorySnapshot {
     this.nextOffset,
     this.hasMore,
     this.readPosition,
+    this.recommendationHead,
   );
 
   final List<ChannelPost> posts;
@@ -361,6 +362,7 @@ class _MomentsHistorySnapshot {
   final String nextOffset;
   final bool hasMore;
   final _FeedPosition? readPosition;
+  final Set<(int, int)> recommendationHead;
 }
 
 class ChannelPostComment {
@@ -1030,12 +1032,14 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
   final Map<String, GlobalKey> _postWidgetKeys = {};
   double? _pendingScrollOffset;
   bool _scrollRestoreScheduled = false;
+  bool _seekingAnchor = false;
   StreamSubscription? _tdSub;
   Timer? _refreshTimer;
   Timer? _metadataHydrationTimer;
   Timer? _windowHydrationTimer;
   final _entries = <(int, int), ChannelPost>{};
   String _nextOffset = '';
+  Set<(int, int)> _recommendationHead = const {};
   int _oldestMessageId = 0;
   bool _hasMore = true;
   bool _loadFailed = false;
@@ -1093,6 +1097,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
       _readPosition = saved.readPosition;
       _hasMore = saved.hasMore;
       _nextOffset = saved.nextOffset;
+      _recommendationHead = saved.recommendationHead;
       _nonMutedOnly = saved.nonMutedOnly;
       _postableChannels = saved.postableChannels;
       _lastScrollOffset = saved.offset;
@@ -1124,6 +1129,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
       if (!_current) return;
       if (saved is _MomentsHistorySnapshot && saved.posts.isNotEmpty) {
         _schedulePostMetadataHydration();
+        unawaited(_loadChannelPosts(refresh: true, restoring: true));
       } else {
         unawaited(_loadChannelPosts());
       }
@@ -1147,6 +1153,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
         _nextOffset,
         _hasMore,
         _readPosition,
+        _recommendationHead,
       ),
       identifier: _scrollSessionKey,
     );
@@ -1181,6 +1188,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
       _current &&
       _following &&
       _activeRoute &&
+      !_seekingAnchor &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
       _pendingScrollOffset == null;
 
@@ -1247,7 +1255,9 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
     if (!_scroll.hasClients) return;
     _lastScrollOffset = _scroll.offset;
     _channelMomentsScrollOffsets[_scrollSessionKey] = _scroll.offset;
-    if (_canLoadOlder && _scroll.position.extentAfter < 600) {
+    if (!_seekingAnchor &&
+        _canLoadOlder &&
+        _scroll.position.extentAfter < 600) {
       _loadChannelPosts(loadOlder: true);
     }
   }
@@ -1306,19 +1316,56 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
     _MomentsFeedScrollAnchor? anchor,
     double fallbackOffset,
   ) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      var next = fallbackOffset;
+    if (fallbackOffset <= 0 ||
+        !_scroll.hasClients ||
+        _scroll.offset != fallbackOffset) {
+      return;
+    }
+    _seekingAnchor = true;
+    void restore(Duration _) {
+      if (!_current || !_scroll.hasClients) {
+        _seekingAnchor = false;
+        return;
+      }
+      final position = _scroll.position;
       final render = anchor?.key.currentContext?.findRenderObject();
+      var next = fallbackOffset;
+      if (position.isScrollingNotifier.value) {
+        // A gesture takes precedence over restoring the pre-refresh layout.
+        _seekingAnchor = false;
+        _scheduleRead();
+        return;
+      }
       if (render != null && render.attached) {
         final viewport = RenderAbstractViewport.of(render);
         next = viewport.getOffsetToReveal(render, 0).offset - anchor!.leading;
+      } else if (anchor != null && _feedIndexByKey.containsKey(anchor.key)) {
+        // After a large prepend, a lazy list has no RenderBox for the old
+        // anchor. Move a viewport at a time until its actual bounds exist.
+        final visible = _captureFeedScrollAnchor();
+        final currentIndex = _feedIndexByKey[visible?.key];
+        final targetIndex = _feedIndexByKey[anchor.key]!;
+        if (currentIndex != null && currentIndex != targetIndex) {
+          final direction = targetIndex > currentIndex ? 1 : -1;
+          final step =
+              (position.pixels + direction * position.viewportDimension).clamp(
+                position.minScrollExtent,
+                position.maxScrollExtent,
+              );
+          if (step != position.pixels) {
+            _scroll.jumpTo(step);
+            WidgetsBinding.instance.addPostFrameCallback(restore);
+            return;
+          }
+        }
       }
-      final position = _scroll.position;
       next = next.clamp(position.minScrollExtent, position.maxScrollExtent);
       _scroll.jumpTo(next);
-      _channelMomentsScrollOffsets[_scrollSessionKey] = next;
-    });
+      _seekingAnchor = false;
+      _scheduleRead();
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback(restore);
   }
 
   void _onModel() {
@@ -1515,11 +1562,16 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
   List<ChannelPost> get _posts {
     final cached = _postsCache;
     if (cached != null) return cached;
+    final muteStates = {
+      if (_nonMutedOnly)
+        for (final chat in _channels) chat.id: chat.isMuted,
+    };
     final posts = _entries.values
         .where(
           (post) =>
               !post.message.isService &&
-              (!_nonMutedOnly || !post.channel.isMuted) &&
+              (!_nonMutedOnly ||
+                  !(muteStates[post.channel.id] ?? post.channel.isMuted)) &&
               channelPostHasBody(post),
         )
         .toList();
@@ -1643,6 +1695,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
   Future<void> _loadChannelPosts({
     bool loadOlder = false,
     bool refresh = false,
+    bool restoring = false,
   }) async {
     if (!_current || _loadingPosts || (loadOlder && !_hasMore)) return;
     final slot = widget.accountSlot;
@@ -1680,55 +1733,12 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
           _hasMore = !page.reachedStart;
         }
       } else {
-        final cursor = loadOlder ? _nextOffset : '';
-        final response = await TdClient.shared.queryForSlot({
-          '@type': 'getMithkaNewsFeed',
-          'for_you': view.forYou,
-          'offset': cursor,
-          'limit': _perChannelPageSize,
-        }, slot);
-        if (!_current) return;
-        if (_following) _applyServerReadPosition(response.obj('read_position'));
-        _scheduleRead();
-        final raw = response.objects('messages');
-        if (raw == null) throw const FormatException('Missing feed messages');
-        final chats = {
-          for (final post in _entries.values) post.channel.id: post.channel,
-          for (final chat in _channels) chat.id: chat,
-        };
-        final missing = raw
-            .map((m) => m.int64('chat_id'))
-            .whereType<int>()
-            .where((id) => !chats.containsKey(id))
-            .toSet();
-        await Future.wait(
-          missing.map((id) async {
-            final chat = TDParse.chat(
-              await TdClient.shared.queryForSlot({
-                '@type': 'getChat',
-                'chat_id': id,
-              }, slot),
-            );
-            if (chat != null) chats[id] = chat;
-          }),
+        await _loadNativePosts(
+          loadOlder: loadOlder,
+          refresh: refresh,
+          restoring: restoring,
         );
         if (!_current) return;
-        if (!loadOlder) _entries.clear();
-        final previousCount = _entries.length;
-        for (final item in raw) {
-          final chat = chats[item.int64('chat_id')];
-          final message = TDParse.message(item, isChannel: true);
-          if (chat == null || message == null) continue;
-          _entries[(chat.id, message.id)] = ChannelPost(
-            channel: chat,
-            message: message,
-            accountSlot: slot,
-          );
-        }
-        _nextOffset = response.str('next_offset') ?? '';
-        _hasMore = view.forYou
-            ? _entries.length > previousCount
-            : _nextOffset.isNotEmpty && _nextOffset != cursor;
       }
       _invalidateFeed();
       _schedulePostMetadataHydration();
@@ -1758,6 +1768,134 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
         });
       }
     }
+  }
+
+  Future<void> _loadNativePosts({
+    required bool loadOlder,
+    required bool refresh,
+    required bool restoring,
+  }) async {
+    final slot = widget.accountSlot;
+    final chats = {
+      for (final post in _entries.values) post.channel.id: post.channel,
+      for (final chat in _channels) chat.id: chat,
+    };
+    final fresh = <(int, int), ChannelPost>{};
+    final seenCursors = <String>{};
+    final oldest = _entries.values.lastOrNull;
+    var cursor = loadOlder ? _nextOffset : '';
+    Set<(int, int)>? recommendationHead;
+    var hasNewRecommendations = false;
+    // Collect the refresh before replacing any rows. A failed continuation
+    // leaves the displayed window and its pagination cursor intact.
+    while (_current && (view.forYou || seenCursors.add(cursor))) {
+      final previousSize = fresh.length;
+      final response = await TdClient.shared.queryForSlot({
+        '@type': 'getMithkaNewsFeed',
+        'for_you': view.forYou,
+        'offset': cursor,
+        'limit': _perChannelPageSize,
+      }, slot);
+      if (!_current) return;
+      if (_following) _applyServerReadPosition(response.obj('read_position'));
+      final raw = response.objects('messages');
+      if (raw == null) throw const FormatException('Missing feed messages');
+      final missing = raw
+          .map((m) => m.int64('chat_id'))
+          .whereType<int>()
+          .where((id) => !chats.containsKey(id))
+          .toSet();
+      await Future.wait(
+        missing.map((id) async {
+          final chat = TDParse.chat(
+            await TdClient.shared.queryForSlot({
+              '@type': 'getChat',
+              'chat_id': id,
+            }, slot),
+          );
+          if (chat != null) chats[id] = chat;
+        }),
+      );
+      if (!_current) return;
+      (int, int)? overlap;
+      for (final item in raw) {
+        final chat = chats[item.int64('chat_id')];
+        final message = TDParse.message(item, isChannel: true);
+        if (chat == null || message == null) continue;
+        final key = (chat.id, message.id);
+        if (_entries.containsKey(key)) overlap = key;
+        fresh[key] = ChannelPost(
+          channel: chat,
+          message: message,
+          accountSlot: slot,
+        );
+      }
+      if (view.forYou) {
+        if (!loadOlder) recommendationHead ??= fresh.keys.toSet();
+        hasNewRecommendations =
+            fresh.length > previousSize &&
+            (!loadOlder || fresh.keys.any((key) => !_entries.containsKey(key)));
+        if (restoring &&
+            hasNewRecommendations &&
+            fresh.length < _entries.length) {
+          continue;
+        }
+        break;
+      }
+      cursor = response.str('next_offset') ?? '';
+      if (!refresh ||
+          oldest == null ||
+          cursor.isEmpty ||
+          seenCursors.contains(cursor)) {
+        break;
+      }
+      if (restoring) {
+        // Edits and deletions could have arrived anywhere in the cached range
+        // while the view was closed. Re-read through its oldest post.
+        if (fresh.containsKey((oldest.channel.id, oldest.message.id)) ||
+            fresh.isNotEmpty &&
+                fresh.values.last.message.date < oldest.message.date) {
+          break;
+        }
+      } else if (overlap != null) {
+        final tail = _entries.entries
+            .skipWhile((entry) => entry.key != overlap)
+            .skip(1);
+        if (tail.isNotEmpty) {
+          for (final entry in tail) {
+            fresh.putIfAbsent(entry.key, () => entry.value);
+          }
+          _entries
+            ..clear()
+            ..addAll(fresh);
+          _scheduleRead();
+          return; // Keep the cursor belonging to the retained tail.
+        }
+        break;
+      }
+    }
+    if (!_current) return;
+    if (view.forYou) {
+      _hasMore = hasNewRecommendations;
+      if (!loadOlder) {
+        // For You has no cursor. Keep previously paged recommendations after
+        // the newly ranked head, but retire superseded first-batch entries.
+        if (refresh && !restoring) {
+          for (final entry in _entries.entries) {
+            if (!_recommendationHead.contains(entry.key)) {
+              fresh.putIfAbsent(entry.key, () => entry.value);
+            }
+          }
+        }
+        _recommendationHead = recommendationHead ?? const {};
+      }
+    } else {
+      _hasMore = cursor.isNotEmpty && !seenCursors.contains(cursor);
+    }
+    if (!loadOlder) _entries.clear();
+    _entries.addAll(fresh);
+    _nextOffset = cursor;
+    _scheduleRead();
   }
 
   void _toggleNonMutedOnly() {
