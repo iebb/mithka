@@ -2559,8 +2559,8 @@
     <string name="momentsCommentPlaceholder">Écrivez quelque chose...</string>
     <string name="momentsCreatePostTitle">Publier un moment</string>
     <string name="momentsDetails">Détails</string>
-    <string name="momentsFeedLoadFailed">Pour vous</string>
-    <string name="momentsForYou">Impossible de charger le fil</string>
+    <string name="momentsFeedLoadFailed">Impossible de charger le fil</string>
+    <string name="momentsForYou">Pour vous</string>
     <string name="momentsLikeFailed">Échec du J’aime : {value1}</string>
     <string name="momentsLiked">Aimé</string>
     <string name="momentsLikedByCount">{value1} personnes aiment</string>

@@ -14,6 +14,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 import '../app/app_navigator.dart';
 import '../app/bottom_bar_layout.dart';
@@ -314,6 +315,34 @@ class _MomentsFeedScrollAnchor {
 
 final Map<String, double> _channelMomentsScrollOffsets = {};
 
+class _FeedPosition {
+  const _FeedPosition(this.date, this.chatId, this.messageId);
+
+  final int date;
+  final int chatId;
+  final int messageId;
+
+  bool isAfter(_FeedPosition? other) =>
+      other == null ||
+      date > other.date ||
+      (date == other.date && messageId > other.messageId);
+
+  static _FeedPosition? fromJson(Map<String, dynamic>? json) {
+    final date = json?.integer('date');
+    final chatId = json?.int64('chat_id');
+    final id = json?.int64('message_id');
+    if (date == null ||
+        date <= 0 ||
+        chatId == null ||
+        chatId == 0 ||
+        id == null ||
+        id <= 0) {
+      return null;
+    }
+    return _FeedPosition(date, chatId, id);
+  }
+}
+
 class _MomentsHistorySnapshot {
   const _MomentsHistorySnapshot(
     this.posts,
@@ -322,6 +351,7 @@ class _MomentsHistorySnapshot {
     this.postableChannels,
     this.nextOffset,
     this.hasMore,
+    this.readPosition,
   );
 
   final List<ChannelPost> posts;
@@ -330,6 +360,7 @@ class _MomentsHistorySnapshot {
   final List<ChatSummary> postableChannels;
   final String nextOffset;
   final bool hasMore;
+  final _FeedPosition? readPosition;
 }
 
 class ChannelPostComment {
@@ -861,13 +892,14 @@ class _MomentsViewState extends State<MomentsView> {
             const SizedBox(width: AppSpacing.xl),
             SizedBox(width: 36, child: Icon(icon, size: 25, color: iconColor)),
             const SizedBox(width: AppSpacing.md),
-            Text(
-              title.l10n(context),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 16, color: c.textPrimary),
+            Expanded(
+              child: Text(
+                title.l10n(context),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 16, color: c.textPrimary),
+              ),
             ),
-            const Spacer(),
             if (trailing != null) ...[
               const SizedBox(width: AppSpacing.md),
               ConstrainedBox(
@@ -979,7 +1011,15 @@ class _ChannelMomentsFeed extends StatefulWidget {
   State<_ChannelMomentsFeed> createState() => _ChannelMomentsViewState();
 }
 
-class _ChannelMomentsViewState extends State<_ChannelMomentsFeed> {
+class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
+    with WidgetsBindingObserver {
+  final _visible = <Key, _FeedPosition>{};
+  _FeedPosition? _readPosition;
+  Timer? _readTimer;
+  bool _sendingRead = false;
+  bool _activeRoute = false;
+  bool get _following => _scopedChannel == null && !view.forYou;
+
   ChannelMomentsView get view => widget.view;
   final _model = ChatListViewModel();
   final _replyController = TextEditingController();
@@ -1035,6 +1075,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scrollSessionKey =
         '${widget.accountSlot}:${_scopedChannel?.id ?? (view.forYou ? "for-you" : "following")}';
     // A channel's own feed opens at its newest post, like its chat does.
@@ -1049,6 +1090,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed> {
       for (final post in saved.posts) {
         _entries[(post.channel.id, post.message.id)] = post;
       }
+      _readPosition = saved.readPosition;
       _hasMore = saved.hasMore;
       _nextOffset = saved.nextOffset;
       _nonMutedOnly = saved.nonMutedOnly;
@@ -1103,9 +1145,12 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed> {
         List.of(_postableChannels),
         _nextOffset,
         _hasMore,
+        _readPosition,
       ),
       identifier: _scrollSessionKey,
     );
+    WidgetsBinding.instance.removeObserver(this);
+    _readTimer?.cancel();
     _model.removeListener(_onModel);
     _model.dispose();
     _scroll.removeListener(_onScroll);
@@ -1119,7 +1164,85 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed> {
     super.dispose();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _activeRoute =
+        TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
+    _scheduleRead();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _scheduleRead();
+
+  bool get _canReport =>
+      _current &&
+      _following &&
+      _activeRoute &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+      _pendingScrollOffset == null;
+
+  Widget _trackVisibleMessage(ChatMessage message, Widget child) {
+    final chatId = message.chatId;
+    if (chatId == null) return child;
+    final key = ValueKey((this, chatId, message.id));
+    return VisibilityDetector(
+      key: key,
+      onVisibilityChanged: (info) {
+        if (!_current) return;
+        if (info.visibleFraction > 0) {
+          _visible[key] = _FeedPosition(message.date, chatId, message.id);
+        } else {
+          _visible.remove(key);
+        }
+        _scheduleRead();
+      },
+      child: child,
+    );
+  }
+
+  void _scheduleRead() {
+    _readTimer?.cancel();
+    if (!_canReport || _visible.isEmpty || _sendingRead) return;
+    _readTimer = Timer(const Duration(milliseconds: 500), _reportVisibleRead);
+  }
+
+  Future<void> _reportVisibleRead() async {
+    if (!_canReport || _sendingRead) return;
+    // A scroll or a clipped album tile can have a pending paint notification.
+    VisibilityDetectorController.instance.notifyNow();
+    _FeedPosition? newest;
+    for (final position in _visible.values) {
+      if (position.isAfter(_readPosition) && position.isAfter(newest)) {
+        newest = position;
+      }
+    }
+    if (newest == null) return;
+    _sendingRead = true;
+    try {
+      final result = await TdClient.shared.queryForSlot({
+        '@type': 'readMithkaNewsFeed',
+        'position': {
+          '@type': 'mithkaFeedPosition',
+          'date': newest.date,
+          'chat_id': newest.chatId,
+          'message_id': newest.messageId,
+        },
+      }, widget.accountSlot);
+      if (!_current || result.type != 'ok') return;
+      if (newest.isAfter(_readPosition)) _readPosition = newest;
+    } catch (_) {
+      // A later visibility change, resume or refresh retries the unacknowledged position.
+      return;
+    } finally {
+      _sendingRead = false;
+    }
+    _scheduleRead();
+  }
+
   void _onScroll() {
+    _scheduleRead();
     if (!_scroll.hasClients) return;
     _lastScrollOffset = _scroll.offset;
     _channelMomentsScrollOffsets[_scrollSessionKey] = _scroll.offset;
@@ -1155,6 +1278,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed> {
       );
       _scroll.jumpTo(next);
       _pendingScrollOffset = null;
+      _scheduleRead();
       _channelMomentsScrollOffsets[_scrollSessionKey] = next;
     });
   }
@@ -1554,6 +1678,11 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed> {
           'limit': _perChannelPageSize,
         }, slot);
         if (!_current) return;
+        final read = _FeedPosition.fromJson(response.obj('read_position'));
+        if (_following && read != null && read.isAfter(_readPosition)) {
+          _readPosition = read;
+        }
+        _scheduleRead();
         final raw = response.objects('messages');
         if (raw == null) throw const FormatException('Missing feed messages');
         final chats = {
@@ -2341,18 +2470,24 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed> {
             post: post,
             meName: _meName,
             mePhoto: _mePhoto,
+            albumTileBuilder: _following && post.messages.length > 1
+                ? _trackVisibleMessage
+                : null,
             onOpenPost: _openPostDetail,
             onComment: _beginReplyFromInline,
           ),
         );
+        final tracked = _following && post.messages.length == 1
+            ? _trackVisibleMessage(post.message, row)
+            : row;
         return KeyedSubtree(
           key: _postKey(post),
           child: useDesktopLayout
-              ? _desktopFeedCard(row)
+              ? _desktopFeedCard(tracked)
               : Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    row,
+                    tracked,
                     if (index + 1 < posts.length)
                       const InsetDivider(leadingInset: 0),
                   ],

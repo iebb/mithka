@@ -15,6 +15,7 @@ import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 const _channelId = -100500;
 
@@ -75,9 +76,16 @@ void main() {
   late List<Map<String, dynamic>> history;
   late Map<String, dynamic> me;
   var firstPageServed = false;
+  Future<Map<String, dynamic>> Function(Map<String, dynamic>, int)? report;
+  Iterable<Map<String, dynamic>> reads() =>
+      requests.where((r) => r['@type'] == 'readMithkaNewsFeed');
   Future<Map<String, dynamic>> Function(Map<String, dynamic>, int)? news;
 
   setUpAll(() async {
+    final visibility = VisibilityDetectorController.instance;
+    final interval = visibility.updateInterval;
+    visibility.updateInterval = Duration.zero;
+    addTearDown(() => visibility.updateInterval = interval);
     supportDir = await Directory.systemTemp.createTemp('mithka-channel-feed');
     addTearDown(() {
       if (supportDir.existsSync()) supportDir.deleteSync(recursive: true);
@@ -92,10 +100,13 @@ void main() {
       queryOverride: (request, clientId) async {
         requests.add(Map<String, dynamic>.from(request));
         switch (request['@type']) {
+          case 'readMithkaNewsFeed':
+            return report?.call(request, clientId) ??
+                Future.value({'@type': 'ok'});
           case 'getMithkaNewsFeed':
             return news?.call(request, clientId) ??
                 Future.value({
-                  '@type': 'foundMessages',
+                  '@type': 'mithkaNewsFeed',
                   'messages': [],
                   'next_offset': '',
                 });
@@ -148,6 +159,7 @@ void main() {
   setUp(() {
     requests = [];
     news = null;
+    report = null;
     me = {'@type': 'user', 'id': 42, 'first_name': 'Me'};
     firstPageServed = false;
     history = [
@@ -157,8 +169,15 @@ void main() {
     ];
   });
 
-  Future<void> openFeed(WidgetTester tester, {required bool forYou}) async {
-    tester.view.physicalSize = const Size(800, 4000);
+  Future<void> openFeed(
+    WidgetTester tester, {
+    required bool forYou,
+    double height = 4000,
+    ValueNotifier<bool>? visible,
+    PageStorageBucket? storage,
+  }) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    tester.view.physicalSize = Size(800, height);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final theme = ThemeController(await SharedPreferences.getInstance());
@@ -171,7 +190,19 @@ void main() {
           locale: const Locale('en'),
           localizationsDelegates: const [AppLocalizations.delegate],
           supportedLocales: AppLocalizations.supportedLocales,
-          home: ChannelMomentsView(forYou: forYou),
+          home: visible == null
+              ? ChannelMomentsView(forYou: forYou, historyStorage: storage)
+              : ValueListenableBuilder<bool>(
+                  valueListenable: visible,
+                  builder: (_, on, child) => Offstage(
+                    offstage: !on,
+                    child: TickerMode(enabled: on, child: child!),
+                  ),
+                  child: ChannelMomentsView(
+                    forYou: forYou,
+                    historyStorage: storage,
+                  ),
+                ),
         ),
       ),
     );
@@ -184,7 +215,7 @@ void main() {
     'For You keeps the server ranking across albums and duplicate batches',
     (tester) async {
       news = (request, _) async => {
-        '@type': 'foundMessages',
+        '@type': 'mithkaNewsFeed',
         'messages': [
           _photo(3, 300),
           _photo(4, 300),
@@ -209,6 +240,7 @@ void main() {
         isTrue,
       );
       expect(requests.any((r) => r['@type'] == 'getChatHistory'), isFalse);
+      expect(requests.any((r) => r['@type'] == 'readMithkaNewsFeed'), isFalse);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(minutes: 5));
     },
@@ -247,6 +279,178 @@ void main() {
       await tester.pump(const Duration(minutes: 5));
     },
   );
+
+  testWidgets(
+    'Following reports the newest visible album tile and restores the acknowledgement',
+    (tester) async {
+      final storage = PageStorageBucket();
+      news = (_, _) async => {
+        'messages': [
+          _text(30 << 20, 100, 'Older'),
+          for (var i = 1; i <= 10; i++) _photo(i << 20, 300),
+        ],
+      };
+      await openFeed(tester, forYou: false, storage: storage);
+      // The tenth album member has a count badge but no visible tile.
+      expect(reads().single['position'], {
+        '@type': 'mithkaFeedPosition',
+        'date': 300,
+        'chat_id': _channelId,
+        'message_id': 9 << 20,
+      });
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 5));
+      await openFeed(tester, forYou: false, storage: storage);
+      expect(reads(), hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 5));
+    },
+  );
+
+  testWidgets(
+    'Following respects the highest server position across refreshes',
+    (tester) async {
+      var first = true;
+      news = (_, _) async {
+        final date = first ? 400 : 100;
+        first = false;
+        return {
+          'messages': [_text(12 << 20, 200, 'Already read')],
+          'read_position': {
+            'date': date,
+            'chat_id': _channelId,
+            'message_id': 10 << 20,
+          },
+        };
+      };
+      await openFeed(tester, forYou: false);
+      await tester.tap(find.byKey(const ValueKey('moments-refresh-latest')));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      expect(reads(), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 30));
+    },
+  );
+
+  testWidgets(
+    'Following skips hidden and prefetched posts and resumes after a failed report',
+    (tester) async {
+      final visible = ValueNotifier(false);
+      addTearDown(visible.dispose);
+      news = (_, _) async => {
+        'messages': [
+          for (var i = 1; i <= 30; i++) _text(i << 20, i, 'Post $i'),
+        ],
+      };
+      var failed = false;
+      report = (_, _) async {
+        if (!failed) {
+          failed = true;
+          throw StateError('offline');
+        }
+        return {'@type': 'ok'};
+      };
+      await openFeed(tester, forYou: false, height: 800, visible: visible);
+      expect(reads(), isEmpty);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      visible.value = true;
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      expect(reads(), isEmpty);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      final visiblePosts = tester
+          .widgetList<ChannelPostRow>(find.byType(ChannelPostRow).hitTestable())
+          .map((r) => r.post.message.date);
+      expect(visiblePosts, isNotEmpty);
+      final first = reads().single['position'] as Map;
+      expect(first['date'], lessThan(30));
+      expect(first['date'], greaterThanOrEqualTo(visiblePosts.last));
+      await tester.tap(find.byKey(const ValueKey('moments-refresh-latest')));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      expect(reads().map((r) => r['position']), [first, first]);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 30));
+    },
+  );
+
+  testWidgets(
+    'Following serializes updates and waits for a covering route to close',
+    (tester) async {
+      var date = 1;
+      news = (_, _) async => {
+        'messages': [_text(date << 20, date, 'Visible $date')],
+      };
+      final first = Completer<Map<String, dynamic>>();
+      report = (_, _) =>
+          reads().length == 1 ? first.future : Future.value({'@type': 'ok'});
+      await openFeed(tester, forYou: false);
+      date = 2;
+      await tester.tap(find.byKey(const ValueKey('moments-refresh-latest')));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(reads(), hasLength(1));
+      final navigator = Navigator.of(
+        tester.element(find.byType(ChannelMomentsView)),
+      );
+      unawaited(
+        navigator.push<void>(
+          MaterialPageRoute(builder: (_) => const SizedBox.expand()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      first.complete({'@type': 'ok'});
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      expect(reads(), hasLength(1));
+      navigator.pop();
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(reads().map((r) => r['position']['date']), [1, 2]);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 30));
+    },
+  );
+
+  testWidgets('switching accounts cancels a pending Following report', (
+    tester,
+  ) async {
+    final client = TdClient.shared;
+    final oldSlot = client.activeSlot, oldId = client.activeClientId;
+    final visible = ValueNotifier(false);
+    addTearDown(visible.dispose);
+    final reportedClients = <int>[];
+    news = (_, id) async => {
+      'messages': [_text(id << 20, 100, 'Account $id')],
+    };
+    report = (_, id) async {
+      reportedClients.add(id);
+      return {'@type': 'ok'};
+    };
+    await openFeed(tester, forYou: false, visible: visible);
+    visible.value = true;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final next = client.addSlot(), nextId = client.clientId(next)!;
+    client.debugSetActiveAccountForTesting(next, nextId);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(reportedClients, [nextId]);
+    expect(reads().single['position']['message_id'], nextId << 20);
+    await tester.pumpWidget(const SizedBox());
+    client.debugSetActiveAccountForTesting(oldSlot, oldId);
+    await tester.pump(const Duration(seconds: 30));
+  });
 
   testWidgets('switching accounts discards an in-flight recommendation page', (
     tester,
@@ -325,6 +529,7 @@ void main() {
         (request) => request['@type'] == 'getChatHistory',
       );
       expect(historyReads, isNotEmpty);
+      expect(reads(), isEmpty);
       expect(historyReads.map((request) => request['chat_id']).toSet(), {
         _channelId,
       });

@@ -88,6 +88,12 @@ void main() {
     return (json['strings'] as Map<String, dynamic>).cast<String, String>();
   }
 
+  test('For You and the feed error have distinct Chinese labels', () async {
+    final zh = await catalogue('zh-Hans-CN');
+    expect(zh['momentsForYou'], '空友爱看');
+    expect(zh['momentsFeedLoadFailed'], '动态加载失败');
+  });
+
   test('the covered groups carry no English leftovers', () async {
     final source = await catalogue('en-US');
     final keys = source.keys

@@ -2550,8 +2550,8 @@
     <string name="momentsCommentPlaceholder">說點什麼吧...</string>
     <string name="momentsCreatePostTitle">發布動態</string>
     <string name="momentsDetails">詳情</string>
-    <string name="momentsFeedLoadFailed">空友愛看</string>
-    <string name="momentsForYou">動態載入失敗</string>
+    <string name="momentsFeedLoadFailed">動態載入失敗</string>
+    <string name="momentsForYou">空友愛看</string>
     <string name="momentsLikeFailed">按讚失敗：{value1}</string>
     <string name="momentsLiked">已按讚</string>
     <string name="momentsLikedByCount">{value1} 人按讚</string>

@@ -2550,8 +2550,8 @@
     <string name="momentsCommentPlaceholder">说点什么吧...</string>
     <string name="momentsCreatePostTitle">发布动态</string>
     <string name="momentsDetails">详情</string>
-    <string name="momentsFeedLoadFailed">空友爱看</string>
-    <string name="momentsForYou">动态加载失败</string>
+    <string name="momentsFeedLoadFailed">动态加载失败</string>
+    <string name="momentsForYou">空友爱看</string>
     <string name="momentsLikeFailed">点赞失败：{value1}</string>
     <string name="momentsLiked">已赞</string>
     <string name="momentsLikedByCount">{value1} 人赞了</string>

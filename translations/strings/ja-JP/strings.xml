@@ -2550,8 +2550,8 @@
     <string name="momentsCommentPlaceholder">コメントを入力...</string>
     <string name="momentsCreatePostTitle">投稿を作成</string>
     <string name="momentsDetails">詳細</string>
-    <string name="momentsFeedLoadFailed">おすすめ</string>
-    <string name="momentsForYou">フィードを読み込めませんでした</string>
+    <string name="momentsFeedLoadFailed">フィードを読み込めませんでした</string>
+    <string name="momentsForYou">おすすめ</string>
     <string name="momentsLikeFailed">いいねに失敗しました: {value1}</string>
     <string name="momentsLiked">いいね済み</string>
     <string name="momentsLikedByCount">{value1} 人がいいねしました</string>
