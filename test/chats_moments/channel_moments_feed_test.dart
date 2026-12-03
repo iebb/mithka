@@ -334,6 +334,30 @@ void main() {
     },
   );
 
+  testWidgets('Following respects a live read update from another device', (
+    tester,
+  ) async {
+    final visible = ValueNotifier(false);
+    addTearDown(visible.dispose);
+    news = (_, _) async => {
+      'messages': [_text(11 << 20, 100, 'Read elsewhere')],
+    };
+    await openFeed(tester, forYou: false, visible: visible);
+    TdClient.shared.routeUpdateForTesting({
+      '@type': 'updateMithkaNewsFeedRead',
+      '@client_id': TdClient.shared.activeClientId,
+      'position': {'date': 100, 'chat_id': _channelId, 'message_id': 12 << 20},
+    });
+    await tester.pump();
+    visible.value = true;
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(reads(), isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 30));
+  });
+
   testWidgets(
     'Following skips hidden and prefetched posts and resumes after a failed report',
     (tester) async {

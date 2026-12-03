@@ -1103,7 +1103,8 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
     if (_scopedChannel == null && !view.forYou) _model.addListener(_onModel);
     _scroll.addListener(_onScroll);
     _tdSub = TdClient.shared
-        .updatesOfAny(const [
+        .updatesOfAny([
+          if (_following) 'updateMithkaNewsFeedRead',
           'updateNewMessage',
           'updateMessageContent',
           'updateMessageEdited',
@@ -1350,8 +1351,17 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
     _meIsPremium = me.boolean('is_premium') ?? false;
   }
 
+  void _applyServerReadPosition(Map<String, dynamic>? json) {
+    final read = _FeedPosition.fromJson(json);
+    if (read != null && read.isAfter(_readPosition)) _readPosition = read;
+  }
+
   void _handleTdUpdate(Map<String, dynamic> update) {
+    if (!_current) return;
     switch (update.type) {
+      case 'updateMithkaNewsFeedRead':
+        _applyServerReadPosition(update.obj('position'));
+
       case 'updateAccentColors':
       case 'updateProfileAccentColors':
         if (mounted) setState(() {});
@@ -1678,10 +1688,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
           'limit': _perChannelPageSize,
         }, slot);
         if (!_current) return;
-        final read = _FeedPosition.fromJson(response.obj('read_position'));
-        if (_following && read != null && read.isAfter(_readPosition)) {
-          _readPosition = read;
-        }
+        if (_following) _applyServerReadPosition(response.obj('read_position'));
         _scheduleRead();
         final raw = response.objects('messages');
         if (raw == null) throw const FormatException('Missing feed messages');
