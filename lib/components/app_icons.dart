@@ -413,6 +413,7 @@ class HeroAppIcons {
   const HeroAppIcons._();
 
   static const angleDown = AppIconData(HeroiconsOutline.chevronDown);
+  static const battery = AppIconData(HeroiconsOutline.bolt);
   static const arrowDown = AppIconData(HeroiconsOutline.arrowDown);
   static const arrowLeft = AppIconData(HeroiconsOutline.arrowLeft);
   static const arrowRight = AppIconData(HeroiconsOutline.arrowRight);

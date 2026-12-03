@@ -242,6 +242,15 @@ void main() {
         ),
         isNotEmpty,
       );
+      // Mithka's Firebase project holds the push credentials, so the token is
+      // registered encrypted: TDLib generates the key and decrypts the body.
+      final fcmRegistration = requests.firstWhere(
+        (request) =>
+            request['@type'] == 'registerDevice' &&
+            request['device_token']['@type'] ==
+                'deviceTokenFirebaseCloudMessaging',
+      );
+      expect(fcmRegistration['device_token']['encrypt'], isTrue);
     },
   );
 
