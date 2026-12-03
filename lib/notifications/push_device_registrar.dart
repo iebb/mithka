@@ -59,6 +59,10 @@ Map<String, dynamic>? telegramPushPayloadFromFCMData(
         return decoded.map((key, value) => MapEntry(key.toString(), value));
       }
     } catch (_) {}
+    // An encrypted registration delivers `p` as the base64url MTProto packet,
+    // not as JSON. TDLib holds the key and decrypts it in
+    // processPushNotification, so the envelope has to reach it intact.
+    return {'p': outerPayload};
   }
   if (data.containsKey('loc_key') || data.containsKey('custom')) {
     return _withDecodedCustom(data);
@@ -689,7 +693,11 @@ class PushDeviceRegistrar {
                   deviceTokenRequestFor(
                     platform: debugPlatformName(),
                     token: _deviceToken!,
-                    encrypt: false,
+                    // TDLib generates a 256-byte MTProto auth key, sends it as
+                    // the registerDevice secret and decrypts the payload in
+                    // processPushNotification. A process with no engine cannot
+                    // read it, which is what the fallback notification assumes.
+                    encrypt: true,
                     // Sandbox is a signing question, not a debug one: a
                     // profile build is signed for development and gets a
                     // sandbox token too.
