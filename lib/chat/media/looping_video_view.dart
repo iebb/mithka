@@ -8,10 +8,8 @@
 
 import 'dart:async';
 import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
-
 import '../../components/photo_avatar.dart';
 import '../../media/inline_video_motion_guard.dart';
 import '../../media/looping_media_playback.dart';

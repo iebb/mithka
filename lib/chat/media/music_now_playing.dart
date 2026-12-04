@@ -8,10 +8,8 @@
 //
 
 import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-
 import '../../l10n/app_localizations.dart';
 import '../../platform/ohos_support.dart';
 import '../../tdlib/td_image_loader.dart';

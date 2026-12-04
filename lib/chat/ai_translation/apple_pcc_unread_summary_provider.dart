@@ -1,5 +1,4 @@
 import 'dart:convert';
-
 import 'package:flutter/services.dart';
 
 import '../../settings/ai_translation/apple_pcc_api.dart';

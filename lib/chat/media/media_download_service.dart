@@ -8,10 +8,8 @@
 //
 
 import 'dart:io';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
-
 import '../../l10n/app_localizations.dart';
 import '../../platform/adaptive_platform.dart';
 import '../../tdlib/td_image_loader.dart';

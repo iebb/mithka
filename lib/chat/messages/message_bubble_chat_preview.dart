@@ -1,7 +1,5 @@
 import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
-
 import '../../components/photo_avatar.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';

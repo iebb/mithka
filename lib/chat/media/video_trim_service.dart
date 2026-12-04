@@ -1,5 +1,4 @@
 import 'package:flutter/services.dart';
-
 import '../../l10n/app_localizations.dart';
 
 abstract final class VideoTrimService {

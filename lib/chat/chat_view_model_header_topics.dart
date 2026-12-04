@@ -103,6 +103,11 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     canDeleteMessagesBySender = false;
     canManageTopics = false;
     canDeleteForumTopics = false;
+    canManageGroup = false;
+    isChatCreator = false;
+    canClearHistory = chatDeleteCapabilities(chat).canDeleteForSelf;
+    canCallPeer = false;
+    canVideoCallPeer = false;
     sendDisabledReason = '';
     isPeerRestricted = false;
     isPeerPornographicRestricted = false;
@@ -148,6 +153,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
             }
             _applyPeerBotCapabilities(user, notify: false);
             peerOnline = TDParse.isUserOnline(user);
+            peerPresence = TDParse.userAvatarPresence(user);
             peerStatusText = TDParse.userStatus(user);
             firstContactInfo = firstContactInfo?.withUser(user);
           } catch (error) {
@@ -255,12 +261,18 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
   /// topic transcript of the same chat can paint a full-height header on its
   /// first frame instead of growing one async query later.
   void _storeHeaderSnapshot() {
-    if (!isForum) return;
+    // Forums and bot topic chats both rebuild their transcript on a topic
+    // switch; only ordinary chats have nothing to carry across.
+    if (!supportsTopics) return;
     final existing = ChatHeaderStateCache.read(_accountSlot, chatId);
     ChatHeaderStateCache.write(
       ChatHeaderSnapshot(
         accountSlot: _accountSlot,
         chatId: chatId,
+        isForum: isForum,
+        hasForumTabs: hasForumTabs,
+        supportsBotTopics: supportsBotTopics,
+        botTopicsManageable: botTopicsManageable,
         isGroup: isGroup,
         isChannel: isChannel,
         isBotApiAccount: isBotApiAccount,
@@ -278,6 +290,8 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
         chatLanguageDetectedAt: existing?.chatLanguageDetectedAt,
         chatLanguageDetectionNewestMessageId:
             existing?.chatLanguageDetectionNewestMessageId,
+        chatTranslatable: existing?.chatTranslatable ?? false,
+        translationSettingsKey: existing?.translationSettingsKey ?? '',
       ),
     );
   }
@@ -384,13 +398,13 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       });
       if (_isDisposed || peerSupergroupId != supergroupId) return;
       memberCount = full.integer('member_count') ?? memberCount;
-      linkedDiscussionChatId = isChannel
-          ? (full.int64('linked_chat_id') ?? 0)
-          : 0;
+      // Both ids come straight from the payload: a basic group's full info has
+      // neither field, and deriving them from the (asynchronously refreshed)
+      // `isChannel` flag lost the channel's own ids whenever a second header
+      // load reset the flag between the request and its response.
+      linkedDiscussionChatId = full.int64('linked_chat_id') ?? 0;
       hasLinkedDiscussion = linkedDiscussionChatId != 0;
-      directMessagesChatId = isChannel
-          ? (full.int64('direct_messages_chat_id') ?? 0)
-          : 0;
+      directMessagesChatId = full.int64('direct_messages_chat_id') ?? 0;
       _setPaidMessageStarCount(_paidMessageStars(full), notify: false);
       notifyListeners();
       if (isChannel) {
@@ -469,6 +483,8 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     var restrictsNewChats = false;
     var isUnavailable = false;
     var voiceMessagesForbidden = false;
+    var calls = false;
+    var videoCalls = false;
     try {
       final full = await _client.query({
         '@type': 'getUserFullInfo',
@@ -477,6 +493,8 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       next = _paidMessageStars(full);
       voiceMessagesForbidden =
           full.boolean('has_restricted_voice_and_video_note_messages') ?? false;
+      calls = full.boolean('can_be_called') ?? false;
+      videoCalls = full.boolean('supports_video_calls') ?? false;
     } catch (_) {}
     try {
       final result = await _client.query({
@@ -505,11 +523,19 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
         peerIsUnavailable != isUnavailable;
     final voiceRestrictionChanged =
         canSendVoiceNotes != !voiceMessagesForbidden;
+    final callsChanged = canCallPeer != calls;
+    final videoCallsChanged = canVideoCallPeer != videoCalls;
     peerRequiresPremiumOrContact = restrictsNewChats;
     peerIsUnavailable = isUnavailable;
     canSendVoiceNotes = !voiceMessagesForbidden;
+    canCallPeer = calls;
+    canVideoCallPeer = videoCalls;
     _setPaidMessageStarCount(next, notify: false);
-    if (paidCountChanged || requirementChanged || voiceRestrictionChanged) {
+    if (paidCountChanged ||
+        requirementChanged ||
+        voiceRestrictionChanged ||
+        callsChanged ||
+        videoCallsChanged) {
       notifyListeners();
     }
   }
@@ -846,6 +872,45 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       ),
     );
     await loadForumTopics();
+  }
+
+  /// Persists a new pinned-topic order, the way the reference client's FilterReorder
+  /// does (`setPinnedForumTopics`). The strip, the rail and the topic list are
+  /// reordered optimistically; a rejected request reloads the server's order
+  /// and returns the error text for the caller's toast.
+  Future<String?> reorderPinnedForumTopics(List<int> pinnedTopicIds) async {
+    if (!canReorderPinnedTopics || pinnedTopicIds.length < 2) return null;
+    final byId = {for (final topic in forumTopics) topic.id: topic};
+    final ordered = <ForumTopicOption>[];
+    for (final id in pinnedTopicIds) {
+      final topic = byId[id];
+      if (topic != null && topic.isPinned) ordered.add(topic);
+    }
+    if (ordered.length < 2) return null;
+    final orderedIds = {for (final topic in ordered) topic.id};
+    final rest = [
+      for (final topic in forumTopics)
+        if (!orderedIds.contains(topic.id)) topic,
+    ];
+    final previous = forumTopics;
+    forumTopics = [...ordered, ...rest];
+    ForumTopicIndex.shared.reorderPinned(_accountSlot, chatId, [
+      for (final topic in ordered) topic.id,
+    ]);
+    notifyListeners();
+    try {
+      await _topicAccountQuery({
+        '@type': 'setPinnedForumTopics',
+        'chat_id': chatId,
+        'forum_topic_ids': [for (final topic in ordered) topic.id],
+      });
+      await loadForumTopics();
+      return null;
+    } catch (error) {
+      forumTopics = previous;
+      await loadForumTopics();
+      return '$error';
+    }
   }
 
   Future<void> setForumTopicMuted(
@@ -1331,6 +1396,8 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
         canDeleteMessagesBySender = true;
         canManageTopics = true;
         canDeleteForumTopics = true;
+        canManageGroup = true;
+        isChatCreator = true;
         isMember = true;
         canSendMessages = true;
       case 'chatMemberStatusAdministrator':
@@ -1339,6 +1406,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
         canManageTopics =
             status?.obj('rights')?.boolean('can_manage_topics') ?? false;
         canDeleteForumTopics = canDeleteMessagesBySender;
+        canManageGroup = true;
         isMember = true;
         canSendMessages = true;
       case 'chatMemberStatusMember':
@@ -1389,19 +1457,47 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
   /// Mute / unmute notifications — the bottom-bar action for a channel you're
   /// subscribed to but can't post in (mirrors the official client).
   Future<void> toggleMute() async {
-    final target = isMuted;
-    isMuted = !isMuted;
+    await setMuteFor(isMuted ? 0 : 2147483647);
+  }
+
+  /// Applies a mute duration (0 = unmute). The header menu's 1h / 8h / 2d /
+  /// forever rows all land here.
+  Future<void> setMuteFor(int seconds) async {
+    final previous = isMuted;
+    final target = seconds != 0;
+    isMuted = target;
     notifyListeners();
     try {
       await _client.query({
         '@type': 'setChatNotificationSettings',
         'chat_id': chatId,
         'notification_settings': inheritedChatNotificationSettings(
-          muteFor: target ? 0 : 2147483647,
+          muteFor: seconds,
         ),
       });
     } catch (_) {
-      isMuted = target; // revert on failure
+      isMuted = previous;
+      notifyListeners();
+    }
+  }
+
+  /// Sets the chat's auto-delete timer (`setChatMessageAutoDeleteTime`); 0
+  /// turns it off. Private and secret chats only.
+  Future<void> setMessageAutoDeleteTime(int seconds) async {
+    final previous = messageAutoDeleteTime;
+    messageAutoDeleteTime = seconds;
+    notifyListeners();
+    try {
+      await _client.query({
+        '@type': 'setChatMessageAutoDeleteTime',
+        'chat_id': chatId,
+        'message_auto_delete_time': {
+          '@type': 'messageAutoDeleteTime',
+          'time': seconds,
+        },
+      });
+    } catch (_) {
+      messageAutoDeleteTime = previous;
       notifyListeners();
     }
   }
@@ -1586,13 +1682,17 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     notifyListeners();
   }
 
-  Future<void> pinTodo(ChatMessage message) async {
+  Future<void> pinTodo(
+    ChatMessage message, {
+    bool notify = false,
+    bool onlyForSelf = false,
+  }) async {
     await _topicAccountQuery({
       '@type': 'pinChatMessage',
       'chat_id': chatId,
       'message_id': message.id,
-      'disable_notification': true,
-      'only_for_self': false,
+      'disable_notification': !notify,
+      'only_for_self': onlyForSelf,
     });
     pinnedMessage = message;
     pinnedMessages = [
@@ -1635,24 +1735,6 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     pinnedMessage = pinnedMessages[pinnedMessageIndex];
     // Unpinning never reopens a closed bar.
     _applyPinnedDismissal();
-    notifyListeners();
-  }
-
-  /// Whether this transcript is the mixed "All" view of a bot topic chat: a
-  /// private chat with a topics-enabled bot, no General topic, no topic
-  /// selected. Nothing can be posted there as-is — every send has to start or
-  /// join a topic.
-  bool get _inBotTopicAllView =>
-      supportsBotTopics && !isForum && !isForumTopicTranscript;
-
-  /// Hands the topic a send just started to the transcript host, once the send
-  /// outcome is known: the host switches afterwards, so a failed message is
-  /// retried inside its topic instead of starting yet another one.
-  void _announceStartedBotTopic(int? topicId) {
-    if (topicId == null || _isDisposed) return;
-    // A multi-segment send announces the same topic once per segment.
-    if (_pendingBotTopicOpen == topicId) return;
-    _pendingBotTopicOpen = topicId;
     notifyListeners();
   }
 }

@@ -206,7 +206,7 @@ test('live snapshots authenticate self-check provenance before passing it to eve
   assert.ok(deterministicGates(await collectSnapshot(api, 7)).some(reason => reason.includes('checks')));
 });
 
-const ownerDispatch = { eventName: 'workflow_dispatch', actorId: String(OWNER.id), triggeringActor: OWNER.login, ref: 'refs/heads/master' };
+const ownerDispatch = { number: 7, head: HEAD, eventName: 'workflow_dispatch', actorId: String(OWNER.id), triggeringActor: OWNER.login, ref: 'refs/heads/master' };
 
 test('an explicit owner dispatch selects the independently approved exact head without claiming model consensus', async () => {
   const api = fixtureApi();
@@ -224,6 +224,43 @@ test('owner-reviewed selection rejects non-owner, non-master, automatic and reru
     await assert.rejects(selectOwnerReviewedMerge(api, { number: 7, head: HEAD }, { ...ownerDispatch, ...overrides }), /iebb dispatch from master/);
     assert.equal(api.calls.length, 0);
   }
+});
+
+function selfReviewedPR() {
+  const s = snapshot();
+  s.pr.user = { ...OWNER, type: 'User' };
+  s.reviews = [];
+  return s;
+}
+
+test('the owner can select, validate and publish their own explicitly reviewed head', async () => {
+  const api = fixtureApi(selfReviewedPR());
+  const target = { number: 7, head: HEAD, base: BASE, merge: MERGE, dispatch: ownerDispatch };
+  assert.equal((await selectOwnerReviewedMerge(api, target, ownerDispatch)).eligible, true);
+  assert.equal(await verifyTestedResult(api, target), MERGE);
+  assert.equal(await publishMerge(api, target, fakeGit(api.state).run, () => {}), MERGE);
+});
+
+test('self-review is bound to the dispatch actors, ref, PR number, author and reviewed head', () => {
+  const s = selfReviewedPR();
+  for (const dispatch of [undefined, ...[
+    { number: 8 }, { head: OTHER }, { eventName: 'push' }, { actorId: '999' },
+    { ref: 'refs/heads/other' }, { triggeringActor: 'other' },
+  ].map(change => ({ ...ownerDispatch, ...change }))]) {
+    assert.ok(deterministicGates(s, dispatch).some(reason => reason.includes('approve')));
+  }
+  for (const user of [{ id: 999 }, { login: 'other' }, { type: 'Bot' }]) {
+    s.pr.user = { ...OWNER, type: 'User', ...user };
+    assert.ok(deterministicGates(s, ownerDispatch).some(reason => reason.includes('approve')));
+  }
+});
+
+test('new feedback during the fetch blocks even an owner self-reviewed merge', async () => {
+  const api = fixtureApi(selfReviewedPR());
+  const git = fakeGit(api.state, { onFetch: () => { api.state.threads = [{ isResolved: false }]; } });
+  await assert.rejects(publishMerge(api, { number: 7, head: HEAD, base: BASE, merge: MERGE, dispatch: ownerDispatch },
+    git.run, () => {}), /Final publication gates changed/);
+  assert.ok(git.calls.every(args => args[0] !== 'push'));
 });
 
 test('owner-reviewed selection cannot bypass real exact-head approval, feedback, Terms, protected paths or current CI', async () => {

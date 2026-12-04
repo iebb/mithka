@@ -13,9 +13,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/l10n/preview_texts.dart';
 import 'package:path_provider/path_provider.dart';
@@ -29,6 +27,7 @@ import '../../chat/messages/image_media_album_bubble.dart';
 import '../../chat/messages/message_action_menu.dart';
 import '../../chat/messages/message_bubble.dart';
 import '../../chat/messages/message_bubble_chat_preview.dart';
+import '../../chat/messages/message_double_tap_action.dart';
 import '../../chat/messages/quick_reaction_choice.dart';
 import '../../chat/stickers/emoji_store.dart';
 import '../../components/app_icons.dart';
@@ -36,6 +35,7 @@ import '../../components/app_interactive_surface.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../platform/adaptive_platform.dart';
+import '../../platform/app_haptics.dart';
 import '../../platform/system_ui.dart';
 import '../../pro/mithka_pro_view.dart';
 import '../../tdlib/td_models.dart';
@@ -45,13 +45,15 @@ import '../../theme/emoji_font_catalog.dart';
 import '../../theme/global_theme_view.dart';
 import '../../theme/message_bubble_background.dart';
 import '../../theme/message_name_colors.dart';
+import '../../theme/platform_font_defaults.dart';
 import '../../theme/system_font_catalog.dart';
 import '../../theme/theme_controller.dart';
 import '../quick_reaction_settings_view.dart';
-import 'app_icon_controller.dart';
-import 'content_size_settings_view.dart';
-import 'interface_scale_control.dart';
-import 'message_bubble_settings_view.dart';
+import './app_icon_controller.dart';
+import './content_size_settings_view.dart';
+import './interface_scale_control.dart';
+import './message_bubble_settings_view.dart';
+import './sticker_size_settings_view.dart';
 
 part 'appearance_app_icon_view.dart';
 part 'appearance_display_views.dart';
@@ -94,10 +96,11 @@ class AppearanceView extends StatelessWidget {
                 ),
                 preview: currentIcon == null
                     ? null
-                    // Standard icons preview their real background, as in
-                    // the picker; penguins keep their background-free art.
+                    // Plated icons (motifs) preview
+                    // their real background, as in the picker; sticker icons
+                    // keep their background-free art.
                     : currentIcon.isStandard
-                    ? _StandardAppIconImage(
+                    ? _PlatedAppIconImage(
                         key: const ValueKey('appearance-app-icon-preview'),
                         variant: currentIcon,
                         size: AppIconSize.nav,
@@ -129,6 +132,25 @@ class AppearanceView extends StatelessWidget {
                   icon: HeroAppIcons.wandMagicSparkles,
                 ),
                 onChanged: (value) => theme.liquidGlassBottomBar = value,
+              ),
+            ],
+          ),
+          // One switch for every tick in the app. The row listens to the store
+          // itself: the page only watches ThemeController, so a plain
+          // StatelessWidget row would paint the old state after a tap.
+          SettingsSection(
+            titleKey: AppStringKeys.hapticsSection,
+            rows: [
+              ListenableBuilder(
+                listenable: AppHaptics.shared,
+                builder: (context, _) => SettingsSwitchRow(
+                  key: const ValueKey('settings-haptics'),
+                  title: AppStringKeys.hapticsTitle,
+                  subtitle: AppStringKeys.hapticsHint,
+                  value: AppHaptics.shared.enabled,
+                  leading: const SettingsLeadingIcon(icon: HeroAppIcons.flash),
+                  onChanged: AppHaptics.shared.setEnabled,
+                ),
               ),
             ],
           ),
@@ -629,6 +651,57 @@ class MobileMessageActionMenuSettingsView extends StatelessWidget {
                   AppStrings.t(style.label),
                   theme.mobileMessageActionMenuStyle == style,
                   () => theme.mobileMessageActionMenuStyle = style,
+                ),
+              ),
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
+/// Incoming / outgoing double-tap action picker (the reference client `DoubleTapIncoming`
+/// / `DoubleTapOutgoing`).
+class DoubleTapActionSettingsView extends StatelessWidget {
+  const DoubleTapActionSettingsView({super.key, required this.outgoing});
+
+  final bool outgoing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.watch<ThemeController>();
+    const appearance = AppearanceView();
+    final selected = outgoing
+        ? theme.doubleTapOutgoing
+        : theme.doubleTapIncoming;
+    return SettingsPageScaffold(
+      key: ValueKey('double-tap-action-page-${outgoing ? 'out' : 'in'}'),
+      title: AppStrings.t(
+        outgoing
+            ? AppStringKeys.doubleTapOutgoing
+            : AppStringKeys.doubleTapIncoming,
+      ),
+      onBack: () => Navigator.of(context).pop(),
+      child: SettingsListView(
+        children: [
+          appearance._card(context, [
+            for (final action in MessageDoubleTapAction.values)
+              KeyedSubtree(
+                key: ValueKey(
+                  'double-tap-${outgoing ? 'out' : 'in'}-${action.name}',
+                ),
+                child: appearance._choiceRow(
+                  context,
+                  action.icon,
+                  AppStrings.t(action.label),
+                  selected == action,
+                  () {
+                    if (outgoing) {
+                      theme.doubleTapOutgoing = action;
+                    } else {
+                      theme.doubleTapIncoming = action;
+                    }
+                  },
                 ),
               ),
           ]),

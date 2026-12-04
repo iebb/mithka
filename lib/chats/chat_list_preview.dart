@@ -1,11 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka/platform/app_haptics.dart';
 import 'package:provider/provider.dart';
-
 import '../chat/admin/group_remark_controller.dart';
 import '../chat/messages/message_bubble.dart';
 import '../components/app_icons.dart';
@@ -63,7 +61,7 @@ class ChatListPreviewGeometry {
 const double chatListPreviewMenuRowHeight = 44;
 
 /// The menu's content width hugs its longest label between these bounds —
-/// the reference client sets a 160dp minimum on every item; the cap keeps a long
+/// The reference client sets a 160dp minimum on every item; the cap keeps a long
 /// localized label from spanning the whole preview card.
 const double chatListPreviewMenuMinWidth = 196;
 const double chatListPreviewMenuMaxWidth = 300;
@@ -129,7 +127,7 @@ Future<void> showChatListPreview(
   ChatPreviewAccounts accounts = _tdChatPreviewAccounts,
   bool? pinned,
 }) async {
-  unawaited(HapticFeedback.mediumImpact());
+  unawaited(AppHaptics.tap());
   final owner = accounts.pinActiveOwner();
   final reduceMotion = AppMotion.isReduced(context);
   final route = RawDialogRoute<ChatListPreviewAction>(
@@ -735,7 +733,7 @@ final class _ChatListPreviewSurfaceState extends State<ChatListPreviewSurface> {
   Widget _actionMenu(BuildContext context) {
     final c = context.colors;
     // Measure the widest localized label so the menu hugs its content like
-    // the reference client's popup instead of stretching to a fixed sheet width.
+    // The reference client's popup instead of stretching to a fixed sheet width.
     const labelStyle = TextStyle(
       fontSize: AppTextSize.body,
       fontWeight: FontWeight.w500,

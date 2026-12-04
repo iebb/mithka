@@ -14,6 +14,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
@@ -36,7 +37,11 @@ import '../channels/topic_list_actions.dart';
 import '../channels/topic_list_host.dart';
 import '../channels/topic_list_row.dart';
 import '../channels/topic_navigation.dart';
+import '../channels/topic_tabs_placement.dart';
+import '../chats/chat_delete_dialog.dart';
+import '../chats/chat_delete_policy.dart';
 import '../chats/chat_list_view.dart';
+import '../chats/chat_removal_actions.dart';
 import '../chats/search_token_views.dart';
 import '../communities/community_models.dart';
 import '../communities/community_view.dart';
@@ -55,11 +60,13 @@ import '../config/build_flags.dart';
 import '../history/message_history_revision_view.dart';
 import '../history/message_history_settings.dart';
 import '../history/message_history_store.dart';
+import '../history/message_history_view.dart';
 import '../media/app_asset_picker.dart';
 import '../media/media_metadata.dart';
 import '../moments/moments_view.dart' show ChannelMomentsView;
 import '../moments/story_viewer_view.dart';
 import '../notifications/notification_controller.dart';
+import '../platform/app_haptics.dart';
 import '../platform/desktop_clipboard_images.dart';
 import '../profile/profile_detail_view.dart';
 import '../settings/ai_translation/ai_settings_controller.dart';
@@ -86,10 +93,12 @@ import '../theme/theme_controller.dart';
 import 'admin/channel_direct_messages_service.dart';
 import 'admin/channel_direct_messages_view.dart';
 import 'admin/chat_info_view.dart';
+import 'admin/group_management_view.dart';
 import 'admin/group_remark_controller.dart';
 import 'ai_translation/ai_chat_translation_service.dart';
 import 'ai_translation/apple_pcc_unread_summary_provider.dart';
 import 'ai_translation/auto_translate_policy.dart';
+import 'ai_translation/chat_translation_language_cache.dart';
 import 'ai_translation/chat_translation_panel.dart';
 import 'ai_translation/message_translation_cache.dart';
 import 'ai_translation/openai_compatible_unread_summary_provider.dart';
@@ -131,9 +140,11 @@ import 'links_search/link_handler.dart';
 import 'media/image_preview.dart';
 import 'media/media_download_service.dart';
 import 'media/media_library_saver.dart';
+import 'media/media_prefetch.dart';
 import 'media/music_player_controller.dart';
 import 'media/video_playback_queue.dart';
 import 'media/video_player_view.dart';
+import 'message_navigation_glow.dart';
 import 'messages/blocked_message_runs.dart';
 import 'messages/chat_community_service_card.dart';
 import 'messages/forward_markdown.dart';
@@ -144,8 +155,11 @@ import 'messages/media_album_layout.dart';
 import 'messages/media_spoiler.dart';
 import 'messages/message_action_menu.dart';
 import 'messages/message_action_menu_presentation.dart';
+import 'messages/message_arrival.dart';
 import 'messages/message_bubble.dart';
 import 'messages/message_bubble_repository_view.dart';
+import 'messages/message_double_tap_action.dart';
+import 'messages/message_preview_label.dart';
 import 'messages/message_quote_selection_dialog.dart';
 import 'messages/message_reaction_availability.dart';
 import 'messages/message_replies_sheet.dart';
@@ -153,9 +167,11 @@ import 'messages/message_swipe_reply.dart';
 import 'messages/message_text_quote.dart';
 import 'messages/poll_results_view.dart';
 import 'messages/quick_reaction_choice.dart';
+import 'messages/sender_name_run.dart';
 import 'messages/shared_contact_sheet.dart';
 import 'mini_apps/bot_api_access_warning.dart';
 import 'mini_apps/telegram_mini_app_view.dart';
+import 'pinned_messages_view.dart';
 import 'protected_forward.dart';
 import 'stickers/custom_emoji.dart';
 import 'stickers/emoji_store.dart';
@@ -169,6 +185,7 @@ import 'widgets/message_widget_view.dart';
 part 'chat_view_actions_moderation.dart';
 part 'chat_view_chrome_topics_search.dart';
 part 'chat_view_dialogs.dart';
+part 'chat_view_header_menu.dart';
 part 'chat_view_scroll_session.dart';
 part 'chat_view_transcript_overlay.dart';
 part 'chat_view_translation_summary.dart';
@@ -757,6 +774,12 @@ class _KeyboardInsetProbe extends StatelessWidget {
 class _ChatViewState extends State<ChatView> {
   void _updateState(VoidCallback fn) => setState(fn);
 
+  /// How long a reply jump keeps the destination row washed, then how long
+  /// the wash takes to fade out: the reference client holds the unselect highlight for
+  /// 1000 ms and `ChatMessageCell.setHighlighted` fades it over 300 ms.
+  static const _linkedMessageHighlightHold = Duration(milliseconds: 1000);
+  static const _linkedMessageHighlightFade = Duration(milliseconds: 300);
+
   late final bool _openAtLatest;
   late final ({int accountSlot, int chatId, int? forumTopicId}) _sessionKey;
   late _ChatScrollSnapshot? _sessionScrollSnapshot;
@@ -787,6 +810,12 @@ class _ChatViewState extends State<ChatView> {
 
   Map<int, _TranscriptEntry> _trackedTranscriptEntries = const {};
 
+  /// Off-screen warm window bookkeeping for the transcript: the entry range
+  /// already prefetched, and the entry starts that were on screen last pass.
+  (int, int)? _prefetchedRange;
+  final Set<int> _visibleEntryStarts = <int>{};
+  final Set<int> _visibleEntryStartsThisPass = <int>{};
+
   final Map<int, RenderBox> _mountedTranscriptEntries = {};
 
   bool _bottomGapCorrectionScheduled = false;
@@ -806,6 +835,22 @@ class _ChatViewState extends State<ChatView> {
 
   bool _unreadProgressUpdateScheduled = false;
 
+  /// Floating date pill: the reference client pins a date plate at the top of
+  /// the transcript while the list is scrolling and fades it out 500 ms after
+  /// the scroll stops. The date follows the topmost visible message.
+  int? _floatingDateUnix;
+  bool _floatingDateVisible = false;
+  int? _floatingTopicId;
+  bool _floatingTopicVisible = false;
+  bool _floatingDateScrolling = false;
+  bool _floatingDateUpdateScheduled = false;
+  Timer? _floatingDateHideTimer;
+
+  /// Whether the row's own date separator sits directly above its message, so
+  /// the floating plate can leave the real separator on screen instead of
+  /// painting a second copy over it.
+  final Map<int, bool> _entryHasDateSeparator = {};
+
   bool _viewTickerEnabled = true;
 
   bool _modelDirtyWhileInactive = false;
@@ -818,6 +863,15 @@ class _ChatViewState extends State<ChatView> {
   Rect? _actionRect; // bounds in the action-overlay Stack's coordinate space
 
   final GlobalKey _actionOverlayKey = GlobalKey();
+
+  /// The bot-topic rail when it is docked beside the transcript; the action
+  /// menu measures it so its surfaces start where the messages do.
+  final GlobalKey _sideTopicTabsKey = GlobalKey();
+
+  /// Horizontal band (overlay coordinates) the action surfaces may use. The
+  /// full overlay width unless a side rail narrows the transcript.
+  double _actionBandLeft = 0;
+  double _actionBandRight = 0;
   GlobalKey<SelectionAreaState>? _mobileTextSelectionAreaKey;
   int? _mobileTextSelectionMessageId;
 
@@ -840,6 +894,11 @@ class _ChatViewState extends State<ChatView> {
   bool? _actionMessageLinkAvailable;
   bool? _actionCanReply;
 
+  /// `messageProperties.can_be_deleted_*`. Null while the query is in flight
+  /// and whenever it failed: the menu keeps its Delete row hidden until the
+  /// server says this account may delete the message.
+  bool? _actionCanDelete;
+
   int _actionPropertiesGeneration = 0;
   Offset?
   _actionAnchor; // overlay-space point the HUD grows from / collapses to
@@ -852,7 +911,7 @@ class _ChatViewState extends State<ChatView> {
   bool _showJumpDown = false; // scrolled up → show jump-to-bottom button
 
   bool _bannerDismissed = false; // "N条新消息" banner dismissed / caught up
-  Timer? _bannerTimer; // auto-hides the banner a few seconds after it appears
+  Timer? _bannerTimer; // legacy auto-hide timer; no longer armed
   Timer? _readSyncTimer;
   Timer? _handoffUpdateTimer;
   Timer? _linkedMessageHighlightFadeTimer;
@@ -882,6 +941,22 @@ class _ChatViewState extends State<ChatView> {
   int _transcriptGestureGeneration = 0;
   int? _lastNewestMessageId;
   int? _lastOldestMessageId;
+
+  /// Live arrivals whose row still owes the entrance animation. The transcript
+  /// sync fills this right before it rebuilds, and the next frame drains it, so
+  /// exactly the rows built for that arrival animate — never a row that was
+  /// already on screen, and never one that scrolls in later.
+  final Set<int> _arrivalAnimationIds = <int>{};
+  bool _arrivalAnimationDrainScheduled = false;
+
+  /// Frame-clock moment each live arrival (incoming message or own send)
+  /// reached the transcript, by TDLib id. A row reads its own moment back on
+  /// every build — directly, or through the local echo id of a send that has
+  /// settled onto its server id since — so the entrance continues across that
+  /// rebuild instead of restarting or cutting. Entries age out after the
+  /// entrance window.
+  final Map<int, Duration> _arrivalAnimationStartedAt = <int, Duration>{};
+  static const Duration _arrivalAnimationRetention = Duration(seconds: 5);
 
   final ChatUnreadProgress _unreadProgress = ChatUnreadProgress();
 
@@ -922,6 +997,10 @@ class _ChatViewState extends State<ChatView> {
 
   bool _linkedMessageHighlightActive = false;
 
+  /// Restarts the light sweep when the same message is jumped to again while
+  /// its first highlight is still on screen.
+  int _linkedMessageHighlightEpoch = 0;
+
   double _keyboardInset = 0;
 
   // Bumped once per ChatView build; the shell LayoutBuilder reuses its subtree
@@ -933,6 +1012,19 @@ class _ChatViewState extends State<ChatView> {
   int _cachedShellLayoutGeneration = -1;
 
   double _cachedShellLayoutWidth = double.nan;
+
+  /// Where this chat's topic tabs sit: the reference client keeps the tabs position per
+  /// dialog, so a forum can move its strip above the composer without
+  /// dragging every other chat's tabs along.
+  TopicTabsPlacement _topicTabsPlacement = TopicTabsPlacement.top;
+
+  /// Pinned-tab reorder mode; the strip shows its Done control while set.
+  bool _reorderingTopicTabs = false;
+
+  /// Message ids the transcript is actually painting right now. The automatic
+  /// translation pass reads it so the reader's viewport is translated before
+  /// the background walk continues through older loaded pages.
+  final Set<int> _viewportMessageIds = <int>{};
   Widget? _cachedShellLayout;
 
   bool _shortTranscriptFillScheduled = false;
@@ -1032,6 +1124,16 @@ class _ChatViewState extends State<ChatView> {
   DateTime? _chatLanguageDetectedAt;
   String? _detectedChatLanguage;
 
+  /// Whether the classifier found this chat's messages to be in a language
+  /// the user translates. This is the reference client's `isDialogTranslatable`: a
+  /// per-message language verdict, not a comparison of one dominant language
+  /// with the target (which misread ML Kit's `zh` answer as foreign to
+  /// `zh-Hans` and offered translate-all in Chinese chats).
+  bool _chatTranslatable = false;
+
+  /// The target/ignored-language pair [_chatTranslatable] was decided with.
+  String _chatTranslationSettingsKey = '';
+
   bool _autoTranslationRunning = false;
 
   bool _autoTranslationPassPending = false;
@@ -1105,6 +1207,7 @@ class _ChatViewState extends State<ChatView> {
       _onRevealLatestRequested,
     );
     _wallpaperController.addListener(_onWallpaperChanged);
+    ChatDeepLinkController.shared.messageRevealHandler = _revealMessageInPlace;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(_wallpaperController.load(widget.chatId));
@@ -1118,6 +1221,11 @@ class _ChatViewState extends State<ChatView> {
       chatId: widget.chatId,
       forumTopicId: widget.forumTopicId,
     );
+    _topicTabsPlacement = TopicTabsPlacementStore.shared.placementFor(
+      _sessionKey.accountSlot,
+      widget.chatId,
+    );
+    unawaited(_loadTopicTabsPlacement());
     _sessionRenderState = widget.initialMessageId == null
         ? _sessionCache.read(
             accountSlot: _sessionKey.accountSlot,
@@ -1135,6 +1243,8 @@ class _ChatViewState extends State<ChatView> {
     if (headerSnapshot != null &&
         headerSnapshot.chatLanguageDetectionComplete) {
       _detectedChatLanguage = headerSnapshot.detectedChatLanguage;
+      _chatTranslatable = headerSnapshot.chatTranslatable;
+      _chatTranslationSettingsKey = headerSnapshot.translationSettingsKey;
       _chatLanguageDetectionComplete = true;
       _chatLanguageDetectedAt = headerSnapshot.chatLanguageDetectedAt;
       _chatLanguageDetectionNewestMessageId =
@@ -1274,6 +1384,10 @@ class _ChatViewState extends State<ChatView> {
     _vm.addListener(_onModel);
     _vm.addListener(_publishTopicList);
     _setScrollTarget(widget.initialMessageId);
+    // A link that names a message lands the way a tapped reply marker does:
+    // the destination row gets the same landing glow once it is on screen.
+    final initialTarget = widget.initialMessageId;
+    if (initialTarget != null) _scheduleInitialTargetHighlight(initialTarget);
     _adoptExternalReplyHandoff();
     _adoptForwardHandoff();
     _vm.onAppear();
@@ -1304,6 +1418,14 @@ class _ChatViewState extends State<ChatView> {
       // reading position, this one included.
       _forgetJumpOrigin();
     }
+    if (oldWidget.chatId != widget.chatId) {
+      _reorderingTopicTabs = false;
+      _topicTabsPlacement = TopicTabsPlacementStore.shared.placementFor(
+        _sessionKey.accountSlot,
+        widget.chatId,
+      );
+      unawaited(_loadTopicTabsPlacement());
+    }
     if (!identical(oldWidget.exitController, widget.exitController)) {
       _detachExitController?.call();
       _detachExitController = widget.exitController?.register(
@@ -1333,6 +1455,12 @@ class _ChatViewState extends State<ChatView> {
         _sessionKey.accountSlot,
         widget.chatId,
       );
+
+  /// Where the topic tabs actually sit: only a bot topic chat offers the
+  /// position control (the reference client's bot forum), so every other topic chat
+  /// keeps the default top bar even if an older build stored another spot.
+  TopicTabsPlacement get _effectiveTopicTabsPlacement =>
+      _vm.isBotTopicChat ? _topicTabsPlacement : TopicTabsPlacement.top;
 
   // The split shell's topic-list relay: while this transcript lives in a
 
@@ -1729,8 +1857,15 @@ class _ChatViewState extends State<ChatView> {
   ChatInitialViewportTarget _initialViewportTarget() {
     final i = _firstUnreadIndex();
     final boundaryLoaded = _isUnreadBoundaryLoaded();
+    final newestLoaded = _vm.messages.isEmpty ? null : _vm.messages.last.id;
+    final explicitIsNewest =
+        widget.initialMessageId != null &&
+        _vm.historyReachesLatest &&
+        newestLoaded != null &&
+        newestLoaded <= widget.initialMessageId!;
     return resolveChatInitialViewportTarget(
       explicitMessageId: widget.initialMessageId,
+      explicitTargetIsNewest: explicitIsNewest,
       pendingMessageId: _scrollTargetId,
       openAtBottom: _shouldOpenAtBottom,
       anchoredHistory: _vm.anchoredHistory,
@@ -1757,8 +1892,23 @@ class _ChatViewState extends State<ChatView> {
 
   bool get _isSelecting => _selectionAnchorId != null;
 
+  /// Reveals [messageId] inside THIS transcript when it is the route the
+  /// reader is looking at; returns false so the caller falls back to opening
+  /// the conversation. The music player uses it to avoid stacking a second
+  /// copy of the chat it is already playing in.
+  bool _revealMessageInPlace(int chatId, int messageId) {
+    if (!mounted || chatId != widget.chatId) return false;
+    if (ModalRoute.of(context)?.isCurrent != true) return false;
+    _setScrollTarget(messageId, forceNavigation: true);
+    return true;
+  }
+
   @override
   void dispose() {
+    if (ChatDeepLinkController.shared.messageRevealHandler ==
+        _revealMessageInPlace) {
+      ChatDeepLinkController.shared.messageRevealHandler = null;
+    }
     _prepareExitState();
     _detachPaneBackHandler?.call();
     _detachExitController?.call();
@@ -1767,6 +1917,7 @@ class _ChatViewState extends State<ChatView> {
     ActiveConversation.shared.unregister(this);
     _wallpaperController.removeListener(_onWallpaperChanged);
     _bannerTimer?.cancel();
+    _floatingDateHideTimer?.cancel();
     _readSyncTimer?.cancel();
     _handoffUpdateTimer?.cancel();
     _linkedMessageHighlightFadeTimer?.cancel();
@@ -1836,6 +1987,95 @@ class _ChatViewState extends State<ChatView> {
   /// 「始终显示消息时间」), so a row that started flush with the message above
 
   /// would have its badge plate painted over that timestamp.
+
+  /// Entrance/exit of a floating date/topic plate: it rises a few points,
+  /// scales up from 94% and fades, then reverses on the way out. The reference
+  /// client only fades, but the plate also moves with the separator it takes
+  /// over, so a stationary fade read as a pop.
+  Widget _floatingPillTransition({
+    required bool visible,
+    required Widget child,
+    Key? animationKey,
+  }) {
+    final reduced = AppMotion.isReduced(context);
+    return AnimatedSlide(
+      offset: visible ? Offset.zero : const Offset(0, -0.25),
+      duration: reduced ? Duration.zero : const Duration(milliseconds: 180),
+      curve: AppMotion.standard,
+      child: AnimatedOpacity(
+        key: animationKey,
+        opacity: visible ? 1 : 0,
+        duration: reduced ? Duration.zero : const Duration(milliseconds: 150),
+        curve: AppMotion.standard,
+        child: AnimatedScale(
+          scale: visible ? 1 : 0.94,
+          duration: reduced ? Duration.zero : const Duration(milliseconds: 180),
+          curve: AppMotion.standard,
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  /// The topic plate for an all-topics transcript. It mirrors the inline
+  /// section header, adds the reference client's forward chevron and opens the
+  /// topic when tapped. Its key is separate from the inline header so a test
+  /// can tell the floating copy from the one in the transcript.
+  Widget _floatingTopicPill(int topicId) {
+    final c = context.colors;
+    final display = _topicSectionDisplay(topicId);
+    final plate = servicePlateBackground(c);
+    final foreground = servicePlateForeground(plate);
+    return GestureDetector(
+      key: const ValueKey('chat-floating-topic'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _openTopicTranscript(topicId),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: plate,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (display.isGeneral && _vm.peerTitle.isNotEmpty)
+              PhotoAvatar(
+                title: _vm.peerTitle,
+                photo: _vm.peerPhoto,
+                size: 16,
+                square: true,
+                allowAnimation: false,
+              )
+            else
+              TopicIconSurface(
+                size: 16,
+                iconCustomEmojiId: display.iconCustomEmojiId,
+                tint: display.iconColor == 0
+                    ? foreground
+                    : Color(0xFF000000 | (display.iconColor & 0xFFFFFF)),
+              ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                display.name,
+                key: const ValueKey('chat-floating-topic-label'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.caption(foreground),
+              ),
+            ),
+            const SizedBox(width: 2),
+            AppIcon(
+              HeroAppIcons.chevronRight,
+              size: 12,
+              color: foreground.withValues(alpha: 0.7),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _topicSectionHeader(int topicId) {
     final c = context.colors;
@@ -1949,6 +2189,8 @@ class _ChatViewState extends State<ChatView> {
     List<ChatMessage> groupedMedia = const <ChatMessage>[],
     int? targetMediaMessageId,
     GlobalKey? targetMediaKey,
+    bool showSenderName = true,
+    bool showAvatar = true,
   }) {
     if (groupedMedia.isEmpty) {
       _vm.ensureMessageCapabilities(message);
@@ -1971,6 +2213,8 @@ class _ChatViewState extends State<ChatView> {
         groupedMedia: groupedMedia,
         targetMediaMessageId: targetMediaMessageId,
         targetMediaKey: targetMediaKey,
+        showSenderName: showSenderName,
+        showAvatar: showAvatar,
       ),
     );
   }
@@ -1985,6 +2229,8 @@ class _ChatViewState extends State<ChatView> {
     required List<ChatMessage> groupedMedia,
     required int? targetMediaMessageId,
     required GlobalKey? targetMediaKey,
+    bool showSenderName = true,
+    bool showAvatar = true,
   }) {
     final mobileSelectionKey =
         !_vm.hasProtectedContent && _mobileTextSelectionMessageId == message.id
@@ -2001,6 +2247,8 @@ class _ChatViewState extends State<ChatView> {
       peerTitle: _vm.peerTitle,
       peerPhoto: _vm.peerPhoto,
       isGroup: _vm.isGroup,
+      showSenderName: showSenderName,
+      showAvatar: showAvatar,
       meName: _vm.meName,
       mePhoto: _vm.mePhoto,
       meId: _vm.meId,
@@ -2026,6 +2274,7 @@ class _ChatViewState extends State<ChatView> {
         }
       },
       onOpenReply: _openReplyMessage,
+      onOpenReplyInChat: _openReplyInOtherChat,
       onOpenForwarded: _openForwardedMessage,
       onTapViaBot: (m) => unawaited(_activateMessageViaBot(m)),
       onOpenComments: _openMessageComments,
@@ -2035,6 +2284,11 @@ class _ChatViewState extends State<ChatView> {
       channelHasLinkedDiscussion: _vm.hasLinkedDiscussion,
       showChannelPostStats:
           _vm.isChannel && context.read<ThemeController>().showChannelPostStats,
+      showAvatarOnlineStatus: context
+          .read<ThemeController>()
+          .showAvatarOnlineStatus,
+      peerPresence: _vm.peerPresence,
+      onDoubleTap: _doubleTapCallback(message),
       onOpenImage: _openImage,
       onOpenImageGallery: _openImageGallery,
       onApplyMessageBubble: offersMessageBubbleApplyAction(message)
@@ -2047,6 +2301,7 @@ class _ChatViewState extends State<ChatView> {
             )
           : null,
       onOpenSticker: _openSticker,
+      onOpenAnimation: _openAnimation,
       onPlayVideo: _playVideo,
       onPlayMusic: _playMusicMessage,
       onButtonTap: _pressMessageButton,
@@ -2060,7 +2315,7 @@ class _ChatViewState extends State<ChatView> {
       messageColors: _effectiveMessageColors(),
       hasCustomChatTheme: _hasCustomChatTheme,
       onToggleReaction: (r) => unawaited(_toggleMessageReaction(message, r)),
-      onShowReactionUsers: _showReactionUsers,
+      onShowReactionUsers: _vm.isChannel ? null : _showReactionUsers,
       onRedial: _startCall,
       onOpenContact: _openSharedContact,
       onVotePoll: (message, optionIndex) =>
@@ -2142,11 +2397,30 @@ class _ChatViewState extends State<ChatView> {
     return mask != 0 && _dismissedBotApiWarningMask != mask;
   }
 
+  /// The reference client refuses the dialog-level translation feature for secret chats
+  /// and the self chat; neither has messages Telegram will translate.
+  bool get _chatTranslationSupported =>
+      !_vm.isSecretChat && !_vm.isSavedMessages;
+
   bool get _automaticTranslationEnabled =>
       _hasAvailableTranslationOption &&
+      _chatTranslationSupported &&
       _translation.translateChats &&
-      _translation.autoTranslateEnabledFor(widget.chatId) &&
-      _translation.shouldTranslateLanguage(_detectedChatLanguage);
+      _translation.autoTranslateEnabledFor(widget.chatId);
+
+  /// The chat's messages carry a language the user translates, judged from
+  /// per-message detections (the reference client's `isDialogTranslatable`). A chat
+  /// already in the target language, and a chat whose samples could not be
+  /// identified, both come back false.
+  bool get _chatNeedsTranslation =>
+      _chatLanguageDetectionComplete && _chatTranslatable;
+
+  /// What the classifier's `shouldTranslate` answer depends on. A change
+  /// invalidates a cached verdict even when no message arrived.
+  String get _translationSettingsKey {
+    final ignored = _translation.ignoredLanguageCodes.toList()..sort();
+    return '${_translation.targetLanguageCode}|${ignored.join(',')}';
+  }
 
   bool get _hasIncomingTranslatableMessages => _vm.messages.any(
     (message) =>
@@ -2156,21 +2430,21 @@ class _ChatViewState extends State<ChatView> {
   );
 
   bool get _showsChatTranslationPanel {
-    if (!_hasAvailableTranslationOption) return false;
+    if (!_hasAvailableTranslationOption || !_chatTranslationSupported) {
+      return false;
+    }
     if (_automaticTranslationEnabled) return true;
     if (!_translation.translateChats ||
         _translation.autoTranslateSuggestionDismissedFor(widget.chatId) ||
-        !_hasIncomingTranslatableMessages ||
-        !_chatLanguageDetectionComplete) {
+        !_hasIncomingTranslatableMessages) {
       return false;
     }
-    return _translation.shouldTranslateLanguage(_detectedChatLanguage);
+    return _chatNeedsTranslation;
   }
 
   Widget _chatTranslationPanel() => ChatTranslationPanel(
     active: _automaticTranslationEnabled,
     targetLanguageLabel: _translation.targetLanguageLabel.l10n(context),
-    isTranslating: _autoTranslationRunning,
     onToggle: _toggleAutomaticTranslation,
     onChooseLanguage: () => unawaited(_showChatTranslationLanguagePicker()),
     onDismiss: _dismissAutomaticTranslation,
@@ -2337,6 +2611,37 @@ class _ChatViewState extends State<ChatView> {
                               final searchPane = _searchUsesResultsPane(width);
                               _searchResultsPaneVisible = searchPane;
                               final searching = _search.isActive;
+                              // The strip can sit under the header, docked at
+                              // the conversation's left edge, or above the
+                              // composer (the reference client's per-chat tabs
+                              // position); the host places it so it never
+                              // becomes a sibling of the composer.
+                              final placement = _effectiveTopicTabsPlacement;
+                              final topicTabs = _topicTabsOrNull(
+                                themeController,
+                              );
+                              final sideTabs =
+                                  placement == TopicTabsPlacement.side
+                                  ? topicTabs
+                                  : null;
+                              final transcriptColumn = Column(
+                                children: [
+                                  // The chat-level translation bar
+                                  // belongs to the transcript, not
+                                  // the header (search and selection
+                                  // swap the header out, so it hides
+                                  // with them).
+                                  if (_showsChatTranslationPanel &&
+                                      !searching &&
+                                      !_isSelecting)
+                                    _chatTranslationPanel(),
+                                  Expanded(
+                                    child: _transcriptLayer(
+                                      searchPane: searchPane,
+                                    ),
+                                  ),
+                                ],
+                              );
                               final shell = ChatHeaderTrailingPaneLayout(
                                 header: showPeerRestrictionBlock
                                     ? _header()
@@ -2347,27 +2652,54 @@ class _ChatViewState extends State<ChatView> {
                                           : _header()),
                                 body: showPeerRestrictionBlock
                                     ? _restrictedPeerBlockPage()
-                                    : _topicTabStrip(
-                                        _withTopicNavigation(
-                                          Column(
-                                            children: [
-                                              Expanded(
-                                                child: _transcriptLayer(
-                                                  searchPane: searchPane,
-                                                ),
-                                              ),
-                                              _chatMusicPlayer(),
-                                              // A narrow chat trades the composer
-                                              // for the hit navigator; a wide one
-                                              // keeps composing beside the results.
-                                              if (searching && !searchPane)
-                                                _searchNavigator()
-                                              else if (_isSelecting)
-                                                _selectionActionBar()
-                                              else
-                                                _composerArea(),
-                                            ],
-                                          ),
+                                    : _withTopicNavigation(
+                                        Column(
+                                          children: [
+                                            if (topicTabs != null &&
+                                                placement ==
+                                                    TopicTabsPlacement.top)
+                                              topicTabs,
+                                            Expanded(
+                                              child: sideTabs == null
+                                                  ? transcriptColumn
+                                                  : Row(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .stretch,
+                                                      children: [
+                                                        // Keyed so the
+                                                        // long-press overlay
+                                                        // can measure the
+                                                        // rail and keep the
+                                                        // action menu out of
+                                                        // it.
+                                                        KeyedSubtree(
+                                                          key:
+                                                              _sideTopicTabsKey,
+                                                          child: sideTabs,
+                                                        ),
+                                                        Expanded(
+                                                          child:
+                                                              transcriptColumn,
+                                                        ),
+                                                      ],
+                                                    ),
+                                            ),
+                                            _chatMusicPlayer(),
+                                            if (topicTabs != null &&
+                                                placement ==
+                                                    TopicTabsPlacement.bottom)
+                                              topicTabs,
+                                            // A narrow chat trades the composer
+                                            // for the hit navigator; a wide one
+                                            // keeps composing beside the results.
+                                            if (searching && !searchPane)
+                                              _searchNavigator()
+                                            else if (_isSelecting)
+                                              _selectionActionBar()
+                                            else
+                                              _composerArea(),
+                                          ],
                                         ),
                                       ),
                                 trailingPane: searchPane
@@ -2609,10 +2941,82 @@ class _ChatViewState extends State<ChatView> {
             ),
           ),
         ),
-        if (shouldShowTranscriptSkeleton(
-          initialTranscriptReady: transcriptReady,
-        ))
-          Positioned.fill(child: _transcriptSkeleton()),
+        // The skeleton fades out when the first page lands instead of
+        // vanishing under the transcript, so a topic swap that outlasts the
+        // route fade still resolves into the conversation smoothly.
+        Positioned.fill(
+          child: AnimatedSwitcher(
+            duration: AppMotion.quick,
+            child:
+                shouldShowTranscriptSkeleton(
+                  initialTranscriptReady: transcriptReady,
+                )
+                ? _transcriptSkeleton()
+                : const SizedBox.shrink(),
+          ),
+        ),
+        // Reference client's floating date and topic: the date (and, in an
+        // all-topics forum view, the topmost message's topic) hangs at the top
+        // of the transcript while it scrolls, animates in and out, and fades
+        // 500 ms after the scroll stops. The topic plate is tappable and
+        // opens that topic's own transcript.
+        if (transcriptReady)
+          Positioned(
+            top: showPinnedTodo ? 64 : 0,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(
+              ignoring: !(_floatingDateVisible || _floatingTopicVisible),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _floatingPillTransition(
+                    animationKey: const ValueKey(
+                      'chat-floating-date-animation',
+                    ),
+                    visible: _floatingDateVisible,
+                    child: _floatingDateUnix == null
+                        ? const SizedBox.shrink()
+                        : AnimatedSwitcher(
+                            key: const ValueKey('chat-floating-date'),
+                            duration: const Duration(milliseconds: 150),
+                            switchInCurve: AppMotion.standard,
+                            switchOutCurve: AppMotion.standard,
+                            transitionBuilder: (child, animation) =>
+                                FadeTransition(
+                                  opacity: animation,
+                                  child: SlideTransition(
+                                    position: Tween<Offset>(
+                                      begin: const Offset(0, 0.25),
+                                      end: Offset.zero,
+                                    ).animate(animation),
+                                    child: child,
+                                  ),
+                                ),
+                            child: TimeSeparator(
+                              key: ValueKey(_floatingDateUnix!),
+                              unix: _floatingDateUnix!,
+                            ),
+                          ),
+                  ),
+                  if (_floatingTopicId != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: IgnorePointer(
+                        ignoring: !_floatingTopicVisible,
+                        child: _floatingPillTransition(
+                          animationKey: const ValueKey(
+                            'chat-floating-topic-animation',
+                          ),
+                          visible: _floatingTopicVisible,
+                          child: _floatingTopicPill(_floatingTopicId!),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
         if (showPinnedTodo)
           Positioned(
             top: 12,
@@ -3020,10 +3424,10 @@ class _ChatViewState extends State<ChatView> {
             label: AppStrings.t(AppStringKeys.notificationReactions),
             opening: _openingUnreadReaction,
             onTap: _openUnreadReaction,
-            // the reference client clears reactions on the long press itself, without
+            // The reference client clears reactions on the long press itself, without
             // the read-all menu it shows for mentions.
             onLongPress: (_) {
-              unawaited(HapticFeedback.mediumImpact());
+              unawaited(AppHaptics.tap());
               unawaited(_markAllReactionsRead());
             },
           ),
@@ -3531,13 +3935,12 @@ class _ChatViewState extends State<ChatView> {
                       icon: HeroAppIcons.tableCells,
                       onTap: () => unawaited(_openBotMenuApp(_vm.botMenu!)),
                     ),
-                  if (_canSearchMessages)
-                    _ChatHeaderAction(
-                      key: const ValueKey('chatHeaderSearch'),
-                      label: AppStringKeys.chatSearchInThisChat.l10n(context),
-                      icon: HeroAppIcons.magnifyingGlass,
-                      onTap: _openSearch,
-                    ),
+                  _ChatHeaderAction(
+                    key: const ValueKey('chatHeaderSearch'),
+                    label: AppStringKeys.chatSearchInThisChat.l10n(context),
+                    icon: HeroAppIcons.magnifyingGlass,
+                    onTap: _openSearch,
+                  ),
                   if (_canViewAsMoments)
                     _ChatHeaderAction(
                       key: const ValueKey('chatHeaderViewAsMoments'),
@@ -3555,37 +3958,32 @@ class _ChatViewState extends State<ChatView> {
                           ? null
                           : _handleInfoPressed,
                       onOpenFullInfo: _handleFullInfoPressed,
-                    )
-                  else
-                    _ChatHeaderAction(
-                      key: const ValueKey('chatHeaderInfo'),
-                      label: AppStringKeys.chatInfoTitle.l10n(context),
-                      icon: widget.onOpenFullInfo == null
-                          ? HeroAppIcons.bars
-                          : HeroAppIcons.gear,
-                      onTap: widget.onOpenFullInfo == null
-                          ? _handleInfoPressed
-                          : _handleFullInfoPressed,
                     ),
-                  if (_showsTopicSurfaces) ...[
+                  if (_showsTopicSurfaces)
                     _ChatHeaderAction(
+                      // The title opens the details page now, so the list of
+                      // topics needs its own control.
                       key: const ValueKey('chatHeaderTopics'),
                       label: AppStringKeys.topicChatAllTopics.l10n(context),
                       icon: HeroAppIcons.hashtag,
-                      onTap: () {
-                        // A shell overlay the user dismissed comes back from
-                        // the header; other shells pick from the sheet.
-                        final host = _topicListOverlaid
-                            ? _shellTopicListHost
-                            : null;
-                        if (host != null && host.listHidden) {
-                          host.showList();
-                          return;
-                        }
-                        unawaited(_showTopicSelector());
-                      },
+                      onTap: _openTopicList,
                     ),
-                  ],
+                  if (_showsTopicSurfaces && _vm.canCreateForumTopics)
+                    _ChatHeaderAction(
+                      // A chat whose rights refuse creation shows no button at
+                      // all rather than a dimmed one.
+                      key: const ValueKey('chatHeaderNewTopic'),
+                      label: AppStringKeys.groupAdministrationNewTopic.l10n(
+                        context,
+                      ),
+                      icon: HeroAppIcons.plus,
+                      onTap: () => unawaited(_openCreateTopicDialog()),
+                    ),
+                  if (_showsChatMenu)
+                    _ChatHeaderMenuButton(
+                      onPressed: (anchor) =>
+                          unawaited(_showChatHeaderMenu(anchor)),
+                    ),
                 ],
               ),
             ),
@@ -3677,7 +4075,7 @@ class _ChatViewState extends State<ChatView> {
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (_showsTopicSurfaces)
+        if (_showsTopicSurfaces && !_vm.isBotTopicChat)
           Row(
             children: [
               Expanded(child: title),
@@ -3707,21 +4105,12 @@ class _ChatViewState extends State<ChatView> {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: text,
     );
-    if (_showsTopicSurfaces) {
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _showTopicSelector,
-        child: content,
-      );
-    }
-    if ((_vm.peerUserId ?? 0) > 0) {
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _openPeerProfile,
-        child: content,
-      );
-    }
-    return content;
+    return GestureDetector(
+      key: const ValueKey('chatHeaderTitle'),
+      behavior: HitTestBehavior.opaque,
+      onTap: _openChatDetails,
+      child: content,
+    );
   }
 
   /// Opens a topic, or the whole chat for null, as the ordinary chat
@@ -3928,14 +4317,23 @@ class _ChatViewState extends State<ChatView> {
 
   Widget _pinnedBar(ChatMessage pinned) {
     final c = context.colors;
-    final text = pinned.text.trim().isEmpty
-        ? AppStrings.t(AppStringKeys.chatSearchMessageResultLabel)
-        : pinned.text.replaceAll('\n', ' ');
+    final raw = pinned.text.trim();
+    final generic = AppStrings.t(AppStringKeys.chatSearchMessageResultLabel);
+    final text = raw.isEmpty || raw == generic
+        ? messagePreviewLabel(pinned)
+        : raw.replaceAll('\n', ' ');
     final canPrevious = _vm.hasPreviousPinnedMessage;
     final canNext = _vm.hasNextPinnedMessage;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => _openPinnedFromBar(pinned),
+      // The reference client opens the whole pinned list from a long press on the top
+      // bar (`pinnedMessageView` long-click → `openPinnedMessagesList`); the
+      // tap stays "scroll to the pinned message".
+      onLongPress: () {
+        unawaited(AppHaptics.tap());
+        unawaited(_openPinnedMessages());
+      },
       child: Container(
         key: const ValueKey('chatPinnedBar'),
         height: 48,
@@ -4325,12 +4723,43 @@ class _ChatViewState extends State<ChatView> {
     );
   }
 
+  /// Telegram's name rhythm: a run of consecutive messages from one sender
+  /// carries the name once, on its first bubble. The album's own header uses
+  /// the same answer as its owner's.
+  bool _showsSenderName(_TranscriptEntry entry, List<ChatMessage> messages) =>
+      showsSenderNameForMessage(
+        messages: messages,
+        index: entry.startIndex,
+        isGroup: _vm.isGroup,
+        isChannel: _vm.isChannel,
+        separatorGap: _ChatViewState._separatorGap,
+      );
+
+  /// Channel posts always carry their author; a group paints one portrait per
+  /// message, so a run from one member never leaves a blank lane.
+  bool _showsAvatar(_TranscriptEntry entry, List<ChatMessage> messages) =>
+      showsAvatarForMessage(
+        messages: messages,
+        index: entry.startIndex,
+        separatorGap: _ChatViewState._separatorGap,
+      );
+
   Widget _buildTranscriptEntry(
     _TranscriptEntry entry,
     List<ChatMessage> messages,
   ) {
     final message = entry.first;
     final messageIndex = entry.startIndex;
+    final needsDateSeparator = _needsSeparator(
+      messageIndex,
+      messages: messages,
+    );
+    // The floating date plate leaves a real separator on screen instead of
+    // painting a second copy over it; the boundary below is keyed by the
+    // entry's LAST message, so the flag is stored under the same id.
+    _entryHasDateSeparator[entry.last.id] = needsDateSeparator;
+    final showsSenderName = _showsSenderName(entry, messages);
+    final showsAvatar = _showsAvatar(entry, messages);
     final isTarget = entry.messages.any((m) => m.id == _scrollTargetId);
     final isPinned = entry.messages.any((m) => m.id == _vm.pinnedMessage?.id);
     final targetMessageId = isTarget
@@ -4372,6 +4801,8 @@ class _ChatViewState extends State<ChatView> {
           entry.messages,
           targetMessageId: targetMessageId,
           targetKey: targetKey,
+          showSenderName: showsSenderName,
+          showAvatar: showsAvatar,
         ),
       );
     } else if (entry.isDocumentGroup) {
@@ -4381,12 +4812,19 @@ class _ChatViewState extends State<ChatView> {
           entry,
           targetMessageId: targetMessageId,
           targetKey: targetKey,
+          showSenderName: showsSenderName,
+          showAvatar: showsAvatar,
         ),
       );
     } else {
       messageBody = _selectionEntry(
         entry,
-        _messageBubble(message, messageIndex),
+        _messageBubble(
+          message,
+          messageIndex,
+          showSenderName: showsSenderName,
+          showAvatar: showsAvatar,
+        ),
       );
     }
     final positionedMessageBody = usesExactMediaTarget || targetKey == null
@@ -4396,6 +4834,7 @@ class _ChatViewState extends State<ChatView> {
       entry.last.id,
       GlobalKey.new,
     );
+    final arrivalStartedAt = _arrivalAnimationStartedAtFor(entry);
     return KeyedSubtree(
       key: entry.key,
       child: Column(
@@ -4406,7 +4845,7 @@ class _ChatViewState extends State<ChatView> {
               key: _unreadKey,
               child: ContentSizeScope(child: _unreadDivider()),
             ),
-          if (_needsSeparator(messageIndex, messages: messages))
+          if (needsDateSeparator)
             ContentSizeScope(child: TimeSeparator(unix: message.date)),
           if (_needsTopicSeparator(messageIndex, messages: messages))
             ContentSizeScope(
@@ -4418,18 +4857,50 @@ class _ChatViewState extends State<ChatView> {
             key: visibilityKey,
             messageId: entry.last.id,
             mountedEntries: _mountedTranscriptEntries,
-            child: _messageNavigationHighlight(entry, positionedMessageBody),
+            child: MessageArrival(
+              // A live arrival rises in — incoming messages and own sends
+              // alike; every other build of this row opens at rest, so
+              // scrolling and re-syncs never replay it.
+              animate:
+                  (arrivalStartedAt != null ||
+                      _arrivalAnimationIds.any(
+                        (id) => entry.messages.any((m) => m.id == id),
+                      )) &&
+                  !MediaQuery.disableAnimationsOf(context),
+              startedAt: arrivalStartedAt,
+              outgoing: message.isOutgoing,
+              child: _messageNavigationHighlight(entry, positionedMessageBody),
+            ),
           ),
         ],
       ),
     );
   }
 
+  /// When [entry]'s entrance started, if it is playing (or was, a moment
+  /// ago). The lookup follows the local echo of an own send: the row is
+  /// rebuilt under its server id the moment the send settles, and it must
+  /// finish the entrance the pending bubble started rather than cut to rest.
+  Duration? _arrivalAnimationStartedAtFor(_TranscriptEntry entry) {
+    if (_arrivalAnimationStartedAt.isEmpty) return null;
+    for (final message in entry.messages) {
+      final startedAt = _arrivalAnimationStartedAt[message.id];
+      if (startedAt != null) return startedAt;
+      if (message.localEchoId != 0) {
+        final echoStartedAt = _arrivalAnimationStartedAt[message.localEchoId];
+        if (echoStartedAt != null) return echoStartedAt;
+      }
+    }
+    return null;
+  }
+
   /// Washes the row holding a search hit or a just-opened reply destination.
 
   /// A full-width tint makes an album or document run read as one destination;
 
-  /// reply navigation holds the stronger tint for 650 ms, then fades it out.
+  /// reply navigation holds the stronger tint for 1000 ms on every platform,
+
+  /// then fades it out over 300 ms.
 
   Widget _messageNavigationHighlight(_TranscriptEntry entry, Widget content) {
     final searchHighlighted =
@@ -4439,16 +4910,47 @@ class _ChatViewState extends State<ChatView> {
         _linkedMessageHighlightId != null &&
         entry.messages.any((m) => m.id == _linkedMessageHighlightId);
     if (!searchHighlighted && !linkedHighlighted) return content;
-    final alpha = linkedHighlighted && _linkedMessageHighlightActive
-        ? 0.18
+    final targetAlpha = linkedHighlighted && _linkedMessageHighlightActive
+        ? 0.06
         : searchHighlighted
         ? 0.12
         : 0.0;
-    return AnimatedContainer(
-      duration: AppMotion.duration(context, AppMotion.deliberate),
+    final wash = AnimatedContainer(
+      key: ValueKey('messageNavigationHighlight-${entry.last.id}'),
+      duration: AppMotion.isReduced(context)
+          ? Duration.zero
+          : _linkedMessageHighlightFade,
       curve: AppMotion.standard,
-      color: AppTheme.brand.withValues(alpha: alpha),
+      color: AppTheme.brand.withValues(alpha: targetAlpha),
       child: content,
+    );
+    if (!linkedHighlighted) return wash;
+    // The flat wash is only the resting tint; the landing mark is a brand
+    // light that sweeps right-to-left once, then fades with the row.
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        wash,
+        Positioned.fill(
+          child: AnimatedOpacity(
+            opacity: _linkedMessageHighlightActive ? 1 : 0,
+            duration: AppMotion.isReduced(context)
+                ? Duration.zero
+                : _linkedMessageHighlightFade,
+            curve: AppMotion.standard,
+            child: MessageNavigationGlow(
+              key: ValueKey(
+                'messageNavigationGlow-${entry.last.id}-'
+                '$_linkedMessageHighlightEpoch',
+              ),
+              color: AppTheme.brand,
+              duration: AppMotion.isReduced(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 800),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -4568,6 +5070,8 @@ class _ChatViewState extends State<ChatView> {
     _TranscriptEntry entry, {
     int? targetMessageId,
     GlobalKey? targetKey,
+    bool showSenderName = true,
+    bool showAvatar = true,
   }) {
     for (final member in entry.messages) {
       _vm.ensureMessageCapabilities(member);
@@ -4588,6 +5092,8 @@ class _ChatViewState extends State<ChatView> {
           groupedMedia: entry.messages,
           targetMediaMessageId: targetMessageId,
           targetMediaKey: targetKey,
+          showSenderName: showSenderName,
+          showAvatar: showAvatar,
         );
       },
     );
@@ -4597,6 +5103,8 @@ class _ChatViewState extends State<ChatView> {
     List<ChatMessage> group, {
     int? targetMessageId,
     GlobalKey? targetKey,
+    bool showSenderName = true,
+    bool showAvatar = true,
   }) {
     return _ActiveChatListenableBuilder(
       listenable: Listenable.merge([
@@ -4606,6 +5114,7 @@ class _ChatViewState extends State<ChatView> {
         group,
         targetMessageId: targetMessageId,
         targetKey: targetKey,
+        showSenderName: showSenderName,
       ),
     );
   }
@@ -4614,6 +5123,8 @@ class _ChatViewState extends State<ChatView> {
     List<ChatMessage> group, {
     required int? targetMessageId,
     required GlobalKey? targetKey,
+    bool showSenderName = true,
+    bool showAvatar = true,
   }) {
     ChatMessage? captionMessage;
     for (final message in group) {
@@ -4638,6 +5149,8 @@ class _ChatViewState extends State<ChatView> {
         peerTitle: _vm.peerTitle,
         peerPhoto: _vm.peerPhoto,
         isGroup: _vm.isGroup,
+        showSenderName: showSenderName,
+        showAvatar: showAvatar,
         meName: _vm.meName,
         mePhoto: _vm.mePhoto,
         meId: _vm.meId,
@@ -4669,11 +5182,13 @@ class _ChatViewState extends State<ChatView> {
         onOpenImage: _openImage,
         onPlayVideo: _playVideo,
         onEditCaption: (message) => unawaited(_editMessageText(message)),
+        onOpenReply: _openReplyMessage,
+        onOpenReplyInChat: _openReplyInOtherChat,
         onOpenComments: _openMessageComments,
         onLongPress: _showActionMenuForMessage,
         onToggleReaction: (message, reaction) =>
             unawaited(_toggleMessageReaction(message, reaction)),
-        onShowReactionUsers: _showReactionUsers,
+        onShowReactionUsers: _vm.isChannel ? null : _showReactionUsers,
         onDesktopQuoteChanged: _handleDesktopQuoteChanged,
         mobileTextSelectionAreaKey: mobileSelectionKey,
         onMobileTextSelectionChanged: _handleMobileTextSelectionChanged,
@@ -4755,6 +5270,13 @@ class _ChatViewState extends State<ChatView> {
     final safeArea = MediaQuery.paddingOf(context);
     final screenW = screenSize.width;
     final screenH = screenSize.height;
+    // The transcript's band: the full overlay unless a side rail narrows it.
+    final bandLeft = _actionBandLeft.clamp(0.0, screenW);
+    final bandRight = _actionBandRight > bandLeft
+        ? _actionBandRight.clamp(bandLeft, screenW)
+        : screenW;
+    final bandWidth = math.max(1.0, bandRight - bandLeft);
+    final bandInsetRight = screenW - bandRight;
     final topSafe = safeArea.top + 8;
     final bottomSafe = screenH - safeArea.bottom - 8;
     final outgoing = target.isOutgoing;
@@ -4768,6 +5290,9 @@ class _ChatViewState extends State<ChatView> {
             MobileMessageActionMenuStyle.dropdown;
     final verticalMenu = desktopMenu || mobileDropdown;
     final reactionAvailability = _actionReactionAvailability;
+    final expandedReactionSize = reactionAvailability == null
+        ? Size.zero
+        : _expandedReactionSize(reactionAvailability);
     final showReactions = messageActionShowsReactionControls(
       isCall: target.isCall,
       availability: reactionAvailability,
@@ -4798,6 +5323,7 @@ class _ChatViewState extends State<ChatView> {
       allowHideSender: _canHideSender(target),
       allowCopyMessageLink:
           !target.isCall && _actionMessageLinkAvailable == true,
+      allowDelete: _actionCanDelete == true,
       allowViewEdits: _actionTargetHasEdits(target),
       source: _actionSource,
       showingOriginalTranslation: _showOriginalTranslationMessageIds.contains(
@@ -4824,7 +5350,7 @@ class _ChatViewState extends State<ChatView> {
     final reactionH = !showReactions
         ? 0.0
         : _reactionExpanded
-        ? _expandedPickerSize.height
+        ? expandedReactionSize.height
         : QuickReactionBar.heightFor(context);
     final preferredMenuH = actionMenu.preferredHeightFor(context);
     double reactionTop, menuTop, menuH;
@@ -4859,7 +5385,7 @@ class _ChatViewState extends State<ChatView> {
     final align = outgoing ? Alignment.centerRight : Alignment.centerLeft;
     final verticalMenuWidth = math.min(
       actionMenu.preferredWidthFor(context),
-      math.max(0.0, screenW - 20),
+      math.max(0.0, bandWidth - 20),
     );
     final boundedActionMenu = verticalMenu
         ? SizedBox(width: verticalMenuWidth, height: menuH, child: actionMenu)
@@ -4869,12 +5395,22 @@ class _ChatViewState extends State<ChatView> {
             pointer: rect?.topLeft ?? Offset(10, topSafe),
             viewport: screenSize,
             menuSize: _reactionExpanded
-                ? _expandedPickerSize
+                ? expandedReactionSize
                 : Size(verticalMenuWidth, desktopStripH + menuH),
             topSafe: topSafe,
             bottomSafe: bottomSafe,
           )
         : Offset.zero;
+    // Keep a desktop menu inside the transcript's band too, so it never
+    // slides over the side rail either.
+    final desktopDx = desktopMenu
+        ? desktopOrigin.dx
+              .clamp(
+                bandLeft + 10,
+                math.max(bandLeft + 10, bandRight - verticalMenuWidth - 10),
+              )
+              .toDouble()
+        : 0.0;
 
     return Stack(
       children: [
@@ -4882,25 +5418,40 @@ class _ChatViewState extends State<ChatView> {
         if (showReactions)
           Positioned(
             top: desktopMenu ? desktopOrigin.dy : reactionTop,
-            left: desktopMenu ? desktopOrigin.dx : 10,
-            right: desktopMenu ? null : 10,
+            left: desktopMenu ? desktopDx : bandLeft + 10,
+            right: desktopMenu ? null : bandInsetRight + 10,
             child: AnimatedBuilder(
               animation: EmojiStore.shared,
               builder: (context, _) {
                 final availability = reactionAvailability!;
                 if (expandedReactions) {
-                  final picker = _expandedReactionPicker(availability);
+                  final picker = _expandedReactionPicker(
+                    availability,
+                    expandedReactionSize,
+                  );
                   return desktopMenu
                       ? picker
                       : Align(alignment: align, child: picker);
                 }
-                final reactions = _quickReactionChoices(availability);
+                // One row that already holds every reaction the message
+                // allows needs no expand button: the picker would only
+                // reopen the same set.
+                final capacity = desktopMenu
+                    ? MenuReactionBar.maxReactionCount
+                    : QuickReactionBar.fittedCapacity(bandWidth - 24);
+                final fitsAll =
+                    availability.choices.isNotEmpty &&
+                    availability.choices.length <= capacity;
+                final reactions = fitsAll
+                    ? availability.choices
+                    : _quickReactionChoices(availability);
                 if (desktopMenu) {
                   return SizedBox(
                     width: verticalMenuWidth,
                     child: MenuReactionBar(
                       reactions: reactions,
                       onReaction: _reactQuick,
+                      showExpand: !fitsAll,
                       onExpand: () => setState(() => _reactionExpanded = true),
                     ),
                   );
@@ -4910,6 +5461,7 @@ class _ChatViewState extends State<ChatView> {
                   child: QuickReactionBar(
                     reactions: reactions,
                     onReaction: _reactQuick,
+                    showExpand: !fitsAll,
                     onExpand: () => setState(() => _reactionExpanded = true),
                   ),
                 );
@@ -4919,8 +5471,8 @@ class _ChatViewState extends State<ChatView> {
         if (showActionMenu)
           Positioned(
             top: desktopMenu ? desktopOrigin.dy + desktopStripH : menuTop,
-            left: desktopMenu ? desktopOrigin.dx : 10,
-            right: desktopMenu ? null : 10,
+            left: desktopMenu ? desktopDx : bandLeft + 10,
+            right: desktopMenu ? null : bandInsetRight + 10,
             child: desktopMenu
                 ? boundedActionMenu
                 : Align(alignment: align, child: boundedActionMenu),
@@ -4935,17 +5487,59 @@ class _ChatViewState extends State<ChatView> {
 
   static const _menuReactionGap = 4.0;
 
-  static const _expandedPickerSize = Size(300, 268);
+  /// The expanded picker is a 7-column grid that hugs the emoji it actually
+  /// has: a message whose availability lists two reactions used to open a
+  /// 300pt card with two emoji in one corner. Cell size and padding mirror the
+  /// grid below, and the tab strip keeps its fixed height.
+  static const double _reactionCellExtent = 40;
+  static const double _reactionGridPadding = 10;
+  static const double _reactionTabStripHeight = 46;
+  static const int _reactionGridColumns = 7;
 
-  Widget _expandedReactionPicker(MessageReactionAvailability availability) {
+  /// The emoji shown on the active tab of the expanded picker (the standard
+  /// set, or the selected custom pack).
+  int _expandedReactionCount(
+    MessageReactionAvailability availability,
+    List<CustomEmojiPack> packs,
+  ) {
+    if (_reactionTab == 'standard') return availability.choices.length;
+    final id = int.tryParse(_reactionTab);
+    for (final pack in packs) {
+      if (pack.id != id) continue;
+      return pack.emoji.where((item) => item.customEmojiId != 0).length;
+    }
+    return availability.choices.length;
+  }
+
+  Size _expandedReactionSize(MessageReactionAvailability availability) {
+    final packs = availability.allowArbitraryCustom
+        ? EmojiStore.shared.customPacks
+        : const <CustomEmojiPack>[];
+    final count = _expandedReactionCount(availability, packs);
+    final columns = math.min(_reactionGridColumns, math.max(1, count));
+    final rows = math.max(1, (count / columns).ceil());
+    return Size(
+      _reactionGridPadding * 2 + columns * _reactionCellExtent,
+      _reactionGridPadding * 2 +
+          rows * _reactionCellExtent +
+          _reactionTabStripHeight,
+    );
+  }
+
+  Widget _expandedReactionPicker(
+    MessageReactionAvailability availability,
+    Size size,
+  ) {
     final store = EmojiStore.shared;
     final palette = MessageActionPalette.of(context);
     final packs = availability.allowArbitraryCustom
         ? store.customPacks
         : const <CustomEmojiPack>[];
+    final count = _expandedReactionCount(availability, packs);
+    final columns = math.min(_reactionGridColumns, math.max(1, count));
     return Container(
-      width: _expandedPickerSize.width,
-      height: _expandedPickerSize.height,
+      width: size.width,
+      height: size.height,
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -4954,7 +5548,9 @@ class _ChatViewState extends State<ChatView> {
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          Expanded(child: _reactionContent(packs, availability, palette)),
+          Expanded(
+            child: _reactionContent(packs, availability, palette, columns),
+          ),
           _reactionTabStrip(packs, palette),
         ],
       ),
@@ -4965,6 +5561,7 @@ class _ChatViewState extends State<ChatView> {
     List<CustomEmojiPack> packs,
     MessageReactionAvailability availability,
     MessageActionPalette palette,
+    int columns,
   ) {
     const reactionEmojiSize = 26.0;
     if (_reactionTab != 'standard') {
@@ -4978,8 +5575,8 @@ class _ChatViewState extends State<ChatView> {
       }
       if (pack != null) {
         return GridView.count(
-          crossAxisCount: 7,
-          padding: const EdgeInsets.all(10),
+          crossAxisCount: columns,
+          padding: const EdgeInsets.all(_reactionGridPadding),
           children: [
             for (final item in pack.emoji)
               if (item.customEmojiId != 0)
@@ -4999,8 +5596,8 @@ class _ChatViewState extends State<ChatView> {
       }
     }
     return GridView.count(
-      crossAxisCount: 7,
-      padding: const EdgeInsets.all(10),
+      crossAxisCount: columns,
+      padding: const EdgeInsets.all(_reactionGridPadding),
       children: [
         for (final reaction in availability.choices)
           GestureDetector(

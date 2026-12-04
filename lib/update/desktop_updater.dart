@@ -20,11 +20,9 @@
 import 'dart:async';
 import 'dart:ffi' show Abi;
 import 'dart:io';
-
 import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
-
 import '../platform/appimage_host_environment.dart';
 import 'release_feed.dart';
 
@@ -437,7 +435,7 @@ abstract final class DesktopUpdater {
   ];
 
   static String get launcherFileName =>
-      Platform.isWindows ? 'mithka.exe' : 'mithka';
+      Platform.isWindows ? 'mithka.exe' : 'Mithka';
 
   /// Why an in-place update is unavailable here, or null when one can run.
   static DesktopUpdateBlock? inspectInstall() {

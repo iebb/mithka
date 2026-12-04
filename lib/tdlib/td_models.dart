@@ -6,7 +6,6 @@
 //
 
 import 'dart:convert';
-
 import 'package:dlibphonenumber/dlibphonenumber.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mithka/l10n/app_localizations.dart';
@@ -386,7 +385,7 @@ class RichMessageBlock {
 
   const RichMessageBlock.buttonRow(
     List<MessageButton> buttons, {
-    String horizontalAlignment = 'left',
+    String horizontalAlignment = 'fill',
   }) : this._(
          kind: RichMessageBlockKind.buttonRow,
          buttons: buttons,
@@ -532,11 +531,18 @@ class MessageReaction {
     this.customEmojiId = 0,
     required this.count,
     required this.chosen,
+    this.reactors = const [],
   });
   final String? emoji;
   final int customEmojiId;
   final int count;
   final bool chosen;
+
+  /// The senders behind this bucket as TDLib reports them in
+  /// `messageReactions.recent_reactions` (id only; names/photos resolve
+  /// lazily). The reference client replaces a small count with these
+  /// reactors' avatars, which is why the ids are kept.
+  final List<MessageReactor> reactors;
 
   /// The TDLib reaction_type for add/removeMessageReaction.
   Map<String, dynamic> get type => customEmojiId != 0
@@ -545,6 +551,30 @@ class MessageReaction {
           'custom_emoji_id': customEmojiId.toString(),
         }
       : {'@type': 'reactionTypeEmoji', 'emoji': emoji};
+
+  MessageReaction copyWith({
+    String? emoji,
+    int? customEmojiId,
+    int? count,
+    bool? chosen,
+    List<MessageReactor>? reactors,
+  }) => MessageReaction(
+    emoji: emoji ?? this.emoji,
+    customEmojiId: customEmojiId ?? this.customEmojiId,
+    count: count ?? this.count,
+    chosen: chosen ?? this.chosen,
+    reactors: reactors ?? this.reactors,
+  );
+}
+
+/// One sender inside a reaction bucket (`messagePeerReaction`).
+class MessageReactor {
+  const MessageReactor({required this.senderId, this.date = 0});
+
+  final int senderId;
+
+  /// Unix seconds when the reaction was added.
+  final int date;
 }
 
 /// A sender's role in a group/channel.
@@ -571,6 +601,7 @@ class ChatSummary {
     this.isPinned = false,
     this.isVerified = false,
     this.archiveOrder = 0,
+    this.archivePinned = false,
     this.isMarkedUnread = false,
     this.draftText = '',
     this.peerUserId,
@@ -578,7 +609,9 @@ class ChatSummary {
     this.peerPhoneNumber,
     this.peerIsPremium = false,
     this.peerAccentColorId = -1,
+    this.peerProfileAccentColorId = -1,
     this.peerEmojiStatusId = 0,
+    this.peerPresence = AvatarPresence.none,
     this.isForum = false,
     this.supportsBotTopics = false,
     this.lastChatMessage,
@@ -612,14 +645,27 @@ class ChatSummary {
   bool isPinned;
   bool isVerified;
   int archiveOrder; // > 0 when the chat is in the Archive list
+
+  /// Pinned inside the Archive list. TDLib keeps one pin state per chat list,
+  /// so an archived chat's pin is its own — never the main list's [isPinned].
+  bool archivePinned;
   bool isMarkedUnread; // "标为未读" with no unread count
   String draftText; // unsent draft; shown as "[草稿]" prefix when non-empty
   int? peerUserId; // private/secret chat peer, used for chat-list identity UI
   bool peerIsContact;
   String? peerPhoneNumber;
   bool peerIsPremium;
-  int peerAccentColorId;
+  int peerAccentColorId; // the peer's name color id, -1 when unset
+
+  /// The peer's profile color (主页颜色) id, -1 when unset. Independent of
+  /// [peerAccentColorId]: the profile page draws its cover from this one, so
+  /// the chat-list name follows it whenever the peer chose one.
+  int peerProfileAccentColorId;
   int peerEmojiStatusId;
+
+  /// Private-chat peer's avatar-dot presence. Groups and channels never have
+  /// one: a chat has no status of its own.
+  AvatarPresence peerPresence;
   bool isForum;
   bool supportsBotTopics;
   ChatMessage? lastChatMessage;
@@ -765,7 +811,9 @@ class ChatMessage {
     this.senderIsPremium = false,
     this.senderIsDeleted = false,
     this.senderAccentColorId = -1,
+    this.senderBackgroundEmojiId = 0,
     this.senderEmojiStatusId = 0,
+    this.senderPresence = AvatarPresence.none,
     this.mediaAlbumId = 0,
     this.animatedSticker,
     this.videoSticker,
@@ -804,6 +852,12 @@ class ChatMessage {
     this.replyToImage,
     this.replyToImageWidth,
     this.replyToImageHeight,
+    this.replyToSenderAccentColorId = -1,
+    this.replyToSenderBackgroundEmojiId = 0,
+    this.replyToSenderEmojiStatusId = 0,
+    this.replyToSenderIsPremium = false,
+    this.replyToSenderId = 0,
+    this.replyToIsOwnMessage = false,
     this.serviceUserIds = const [],
     this.appearancePreview,
     this.communityPreview,
@@ -893,7 +947,17 @@ class ChatMessage {
   bool senderIsPremium;
   bool senderIsDeleted;
   int senderAccentColorId;
+
+  /// `user.background_custom_emoji_id`: the custom emoji drawn on the peer
+  /// colour's reply header and link-preview background. It is NOT the
+  /// account's emoji status; 0 when the colour carries no emoji or the sender
+  /// is a chat (chats have no user record to read it from).
+  int senderBackgroundEmojiId;
   int senderEmojiStatusId;
+
+  /// The sender's avatar-dot presence at resolve time; refreshed in place by
+  /// `updateUserStatus` through the sender cache.
+  AvatarPresence senderPresence;
   int mediaAlbumId;
   TdFileRef? animatedSticker; // .tgs (Lottie) sticker file
   TdFileRef? videoSticker; // .webm video sticker file
@@ -959,6 +1023,23 @@ class ChatMessage {
   int? replyToImageWidth;
   int? replyToImageHeight;
 
+  /// The quoted author's identity styling, so a reply marker can use the
+  /// ORIGINAL sender's colour and custom emoji instead of the current
+  /// message's. -1 / 0 mean the quote has no resolved peer styling.
+  int replyToSenderAccentColorId;
+  int replyToSenderBackgroundEmojiId;
+  int replyToSenderEmojiStatusId;
+  bool replyToSenderIsPremium;
+
+  /// The quoted message's sender id (0 when unknown). Own messages are never
+  /// in the sender cache, so this is what lets a late getMe recognise an own
+  /// quote that arrived through getMessages without its outgoing flag.
+  int replyToSenderId;
+
+  /// The quoted message is one of ours. Kept so a late getMe can patch the
+  /// marker's accent/emoji without guessing from the sender name.
+  bool replyToIsOwnMessage;
+
   // Service messages such as member joins may carry affected user ids, resolved
   // by the chat view model once TDLib can provide display names.
   List<int> serviceUserIds;
@@ -983,8 +1064,27 @@ class ChatMessage {
   bool richMessageIsFull;
 
   bool isEdited; // shows a "已编辑" tag
+
+  /// Bumped when an in-place content update actually changed this message's
+  /// body (a bot or another device edited it). The bubble plays a short
+  /// update flash when the value it last painted differs, which is what tells
+  /// the reader the text under their eyes just changed.
+  int contentFlashToken = 0;
+
+  /// Wall-clock moment of the last [contentFlashToken] bump. A bubble that
+  /// only mounts later (scrolled to after the edit) must not blink for an
+  /// update the reader never saw arrive.
+  int contentFlashAtMillis = 0;
+
   bool isSending;
   bool isSendAcknowledged;
+
+  /// The temporary id TDLib gave this message while it was only a local echo
+  /// of an own send; 0 for every message that never was one. A send settles
+  /// onto its server id by replacing the row, so this is the only handle that
+  /// follows the bubble across that swap (the entrance it is playing).
+  int localEchoId = 0;
+
   int viewCount;
   int forwardCount;
   bool hasCommentThread;
@@ -1003,6 +1103,14 @@ class ChatMessage {
   /// "hide blocked user messages" feature is on.
   bool blockedByUser;
   List<MessageReaction> reactions = const [];
+
+  /// TDLib `messageReactions.can_get_added_reactions`: whether this account may
+  /// enumerate who reacted. Channels report `false` — reactions there are
+  /// anonymous, `getMessageAddedReactions` answers nothing, and the reactor
+  /// list must stay behind a hidden long press. Defaults to true so a message
+  /// that never carried the flag (Bot API rows, test fakes) keeps the list.
+  bool reactionsCanSeeList = true;
+
   String? forwardOrigin; // name of the original author when forwarded
   String? forwardAuthorSignature; // signed author within the origin channel
   int? forwardFromUserId; // origin user, resolved lazily to forwardOrigin
@@ -1297,6 +1405,7 @@ class MessageLinkPreview {
     this.showMediaAboveDescription = false,
     this.showAboveText = false,
     this.type = '',
+    this.instantViewVersion = 0,
   });
 
   final String url;
@@ -1315,6 +1424,12 @@ class MessageLinkPreview {
   final bool showAboveText;
   final String type;
 
+  /// Telegram's Instant View version for the page (1 or 2); 0 means the
+  /// preview has no native article.
+  final int instantViewVersion;
+
+  bool get hasInstantView => instantViewVersion > 0;
+
   bool get hasText =>
       siteName.isNotEmpty ||
       title.isNotEmpty ||
@@ -1330,11 +1445,18 @@ class MessageDocument {
     required this.size,
     required this.ext,
     required this.file,
+    this.mimeType,
   });
   final String fileName;
   final int size;
   final String ext;
   final TdFileRef? file;
+
+  /// The MIME the sender declared. Opening a file with the handler for the
+  /// extension alone can pick the wrong app (an `.xml` is `text/xml` by
+  /// extension but `application/xml` or `application/octet-stream` in
+  /// practice), so the opener prefers this and falls back to the extension.
+  final String? mimeType;
 }
 
 class MessageMusic {
@@ -1607,6 +1729,21 @@ class MessageSummaryCard {
   final String detail;
   final TdFileRef? image;
   final TdFileRef? video;
+}
+
+/// A peer's presence as the avatar corner dot draws it.
+///
+/// The reference client derives four colours from the user's status
+/// (`AndroidUtil.getOnlineColor`): online, and offline for under 15 / 30 / 60
+/// minutes. TDLib's coarser `userStatusRecently` / `LastWeek` / `LastMonth`
+/// carry no minute, so they draw nothing — the same way the reference client draws
+/// nothing for a status without an expiry.
+enum AvatarPresence {
+  none,
+  online,
+  within15Minutes,
+  within30Minutes,
+  within60Minutes,
 }
 
 class Contact {

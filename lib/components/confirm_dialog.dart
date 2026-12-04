@@ -6,7 +6,6 @@
 //
 
 import 'package:flutter/widgets.dart';
-
 import '../l10n/app_localizations.dart';
 import 'app_confirm_dialog.dart';
 

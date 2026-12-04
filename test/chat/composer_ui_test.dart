@@ -436,6 +436,8 @@ void main() {
         find.text(AppStrings.t(AppStringKeys.historyDeletedLabel)),
         findsOneWidget,
       );
+      // The band keeps the edited pen, the reply count and the deleted chip
+      // side by side.
       final edited = find.byKey(const ValueKey('messageDeliveryEdited'));
       expect(edited, findsOneWidget);
       final replies = find.byKey(const ValueKey('messageCompactReplies-1'));
@@ -448,7 +450,14 @@ void main() {
       expect(
         badgeLeft,
         greaterThan(rowRight),
-        reason: 'order on the row: replies, edited, deleted (right to left)',
+        reason: 'order on the row: replies then deleted (right to left)',
+      );
+      // The pen is a chip of the same band, not ink inside the bubble.
+      expect(
+        (tester.getRect(edited).center.dy - tester.getRect(replies).center.dy)
+            .abs(),
+        lessThan(2),
+        reason: 'the pen and the reply badge share one chip row',
       );
 
       // Same chip geometry: the deleted chip's container and the reply
@@ -485,9 +494,10 @@ void main() {
       final surfaceRect = tester.getRect(
         find.byKey(const ValueKey('messageTextBubble-1')),
       );
-      expect(deletedRect.left, greaterThanOrEqualTo(surfaceRect.left - 1));
+      // An incoming band opens at the bubble's left edge, not its right.
+      expect(deletedRect.right, greaterThan(surfaceRect.left));
       expect(
-        (deletedRect.right - surfaceRect.right).abs(),
+        (surfaceRect.left - tester.getRect(replyChip).left).abs(),
         lessThan(1),
         reason: 'the band flushes with the bubble right edge',
       );
@@ -593,10 +603,13 @@ void main() {
           )
           .first;
       final deletedRect = tester.getRect(deletedChip);
+      // The band hugs its content: the cluster ends on the bubble's own edge
+      // rather than reserving room for a mark that is not showing.
+      expect(deletedRect.right, greaterThan(surface.left));
       expect(
-        (deletedRect.right - surface.right).abs(),
-        lessThan(1),
-        reason: 'the band flushes with the bubble right edge',
+        (deletedRect.bottom - surface.bottom).abs(),
+        lessThan(40),
+        reason: 'the band hangs under the bubble with a few dp of air',
       );
       expect(
         deletedRect.bottom,
@@ -605,12 +618,11 @@ void main() {
       );
     });
 
-    testWidgets('the read tick stays on the bubble corner, not the band', (
+    testWidgets('the read tick stays on the bubble corner, outside the band', (
       tester,
     ) async {
-      // A plain read outgoing message carries no band mark: the read
-      // circle is ink on the bubble's inside corner, and the band never
-      // reserves a strip for it.
+      // The send time floats under the row; the tick is ink on the bubble's
+      // inside corner and never reserves a strip of its own.
       final message = bandMessage(outgoing: true);
       await pumpBand(tester, message, isRead: true);
 
@@ -630,7 +642,12 @@ void main() {
         lessThanOrEqualTo(surface.right + 1),
         reason: 'the read tick never passes the bubble border',
       );
-      // Nothing renders below the bubble: no band, no reserved strip.
+      // The timestamp is armed by the setting, a tap or hover — never by
+      // default, so this plain bubble carries none.
+      expect(
+        find.byKey(const ValueKey('messageTappedTimestamp')),
+        findsNothing,
+      );
       expect(
         find.byKey(const ValueKey('messageCompactReplies-1')),
         findsNothing,

@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 /// A fixed-width scrolling meter. Silent/missing samples stay on the baseline;

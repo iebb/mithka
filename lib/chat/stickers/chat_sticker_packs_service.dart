@@ -16,11 +16,9 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path_provider/path_provider.dart';
-
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import 'custom_emoji.dart';

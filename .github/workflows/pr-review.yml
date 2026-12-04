@@ -21,7 +21,7 @@ on:
         required: false
         type: string
       reviewed_head:
-        description: 'Optional exact head already source-reviewed and APPROVED by iebb; enables explicit owner-reviewed publication'
+        description: 'Exact head reviewed by iebb. This dispatch authorizes publication for an iebb-authored PR.'
         required: false
         type: string
 
@@ -32,6 +32,10 @@ concurrency:
   cancel-in-progress: false
 
 permissions: {}
+
+env:
+  DISPATCH_PR_NUMBER: ${{ inputs.pr_number }}
+  DISPATCH_REVIEWED_HEAD: ${{ inputs.reviewed_head }}
 
 jobs:
   review:

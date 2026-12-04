@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../../components/app_interactive_surface.dart';
 import '../../components/photo_avatar.dart';
 import '../../l10n/app_localizations.dart';

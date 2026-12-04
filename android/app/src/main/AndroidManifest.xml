@@ -37,6 +37,16 @@
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"
         tools:node="remove" />
+    <!-- UI haptics go straight to the Vibrator (see HapticsPlugin.kt): the
+         system touch-vibration switch only gates performHapticFeedback. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- In-app push mode and the UnifiedPush fallback hold a Telegram socket
+         from a foreground service, and restart it after a reboot. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- The settings row opens the system's per-app battery exemption dialog;
+         without this declaration the dialog intent is refused outright. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Keeps music playback alive while the app is backgrounded. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -45,6 +55,7 @@
         android:label="Mithka"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:theme="@style/LaunchTheme"
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -55,6 +66,52 @@
         <receiver
             android:name="com.gurfdev.light_compressor_v2.CompressionCancelReceiver"
             tools:node="remove" />
+        <!-- Keeps the TDLib connection alive for the in-app push mode and as
+             the UnifiedPush fallback. -->
+        <service
+            android:name=".PushKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="remoteMessaging" />
+        <!-- Periodic restart for the keep-alive; an alarm cannot start a
+             foreground service from the background on Android 12+. -->
+        <service
+            android:name=".PushKeepAliveJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- UnifiedPush distributor callbacks. The connector starts this
+             service by explicit intent, including from a cold process. -->
+        <!-- Not exported on purpose: the connector ships an exported
+             MessagingReceiverImpl that runs in this app's process and forwards
+             distributor events here, and its documentation requires the
+             PushService itself to be android:exported="false". Exporting it
+             would let any app on the device fake push events. -->
+        <service
+            android:name=".MithkaUnifiedPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- FCM delivery while no Flutter engine is attached. A receiver, not
+             a FirebaseMessagingService: MESSAGING_EVENT resolves to one
+             component and would compete with the plugin's, while the C2DM
+             broadcast reaches every matching receiver. -->
+        <receiver
+            android:name=".MithkaMessagingReceiver"
+            android:exported="true"
+            android:permission="com.google.android.c2dm.permission.SEND">
+            <intent-filter>
+                <action android:name="com.google.android.c2dm.intent.RECEIVE" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".PushBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <!-- Media notification buttons for the in-app music player. -->
         <receiver
             android:name=".NowPlayingActionReceiver"

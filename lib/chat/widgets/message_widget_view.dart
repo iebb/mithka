@@ -15,6 +15,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 import '../../components/app_icons.dart';
 import '../../components/confirm_dialog.dart';
 import '../../components/toast.dart';
+import '../../platform/app_haptics.dart';
 import '../../platform/ohos_support.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -670,26 +671,20 @@ class _MessageWidgetViewState extends State<MessageWidgetView>
     switch (kind) {
       case 'impact':
         switch (style) {
-          case 'light':
-            HapticFeedback.lightImpact();
-          case 'heavy' || 'rigid':
-            HapticFeedback.heavyImpact();
-          case 'soft':
-            HapticFeedback.selectionClick();
-          case 'medium':
-            HapticFeedback.mediumImpact();
+          case 'light' || 'soft':
+            AppHaptics.tap();
+          case 'heavy' || 'rigid' || 'medium':
+            AppHaptics.longPress();
         }
       case 'notification':
         switch (style) {
           case 'error':
-            HapticFeedback.vibrate();
-          case 'warning':
-            HapticFeedback.mediumImpact();
-          case 'success':
-            HapticFeedback.lightImpact();
+            AppHaptics.error();
+          case 'warning' || 'success':
+            AppHaptics.tap();
         }
       case 'selection':
-        HapticFeedback.selectionClick();
+        AppHaptics.tap();
     }
   }
 

@@ -9,14 +9,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka/platform/app_haptics.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import '../app/chat_deep_link_controller.dart';
 import '../settings/privacy_security/country_chat_blocker.dart';
 import '../settings/privacy_security/hidden_sender_store.dart';
@@ -129,7 +128,11 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
   AppLifecycleState _state = AppLifecycleState.resumed;
   bool _ready = false;
   bool _notificationsAvailable = true;
-  int _notificationSeed = 0;
+
+  /// False once the OS refused (or the user denied) notification permission;
+  /// remote push is pointless in that state and the push transport falls back
+  /// to the in-app connection.
+  bool get systemNotificationsAvailable => _notificationsAvailable;
   NotificationTarget? _lastOpenedTarget;
   DateTime? _lastOpenedAt;
   SharedPreferences? _preferences;
@@ -457,7 +460,7 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
         unawaited(SystemSound.play(SystemSoundType.alert));
       }
       if (_notificationPreferences.inAppVibrate) {
-        unawaited(HapticFeedback.mediumImpact());
+        unawaited(AppHaptics.longPress());
       }
       return;
     }
@@ -497,11 +500,11 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
         ? await _senderLabel(raw, chat, clientId) ?? title
         : title;
 
-    _notificationSeed = (_notificationSeed + 1) & 0x7fffffff;
+    final notificationId = _notificationIdFor(clientId, chatId);
     try {
       if (defaultTargetPlatform == TargetPlatform.iOS) {
         await _iosCommunicationNotifications.show(
-          id: _notificationSeed,
+          id: notificationId,
           title: title,
           body: body,
           conversationIdentifier: '${_client.slotForClient(clientId)}:$chatId',
@@ -515,7 +518,7 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
         return;
       }
       await _plugin.show(
-        id: _notificationSeed,
+        id: notificationId,
         title: title,
         body: body,
         notificationDetails: systemNotificationDetailsForChatIcon(
@@ -533,7 +536,7 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
         'Native communication notification bridge unavailable: $error',
       );
       await _showFallbackSystemNotification(
-        id: _notificationSeed,
+        id: notificationId,
         title: title,
         body: body,
         payload: payload,
@@ -549,7 +552,7 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
       if (defaultTargetPlatform == TargetPlatform.iOS &&
           !_isNotificationAuthorizationError(error)) {
         await _showFallbackSystemNotification(
-          id: _notificationSeed,
+          id: notificationId,
           title: title,
           body: body,
           payload: payload,
@@ -591,6 +594,14 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
       }
       debugPrint('Fallback local notification display failed: $error');
     }
+  }
+
+  /// One notification per conversation instead of one per message: a new
+  /// message replaces its chat's notification in place, so the shade shows the
+  /// latest line of each conversation rather than the last N messages.
+  int _notificationIdFor(int clientId, int chatId) {
+    final slot = _client.slotForClient(clientId) ?? 0;
+    return Object.hash(slot, chatId) & 0x7fffffff;
   }
 
   Future<String?> _prepareIOSChatIcon(

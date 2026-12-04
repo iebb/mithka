@@ -17,14 +17,14 @@
 //
 
 import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
-
 import '../app/app_version.dart';
 import '../tdlib/td_client.dart';
+import 'android_apk_installer.dart';
 import 'desktop_updater.dart';
 import 'release_feed.dart';
 import 'update_progress_dialog.dart';
@@ -40,6 +40,11 @@ class UpdateChecker {
   UpdateChecker._();
 
   static const _isGooglePlayBuild = bool.fromEnvironment('GOOGLE_PLAY_BUILD');
+
+  /// About's "check pre-release builds" switch. Off means the update check
+  /// only follows official releases; the reference client ships the same
+  /// choice as an opt-in.
+  static const includePrereleasesKey = 'update.includePrereleases.v1';
   static const _channel = MethodChannel('mithka/app_info');
   static bool _checkedThisLaunch = false;
 
@@ -102,7 +107,9 @@ class UpdateChecker {
     final current = await _installedVersion();
     if (current.isEmpty) return UpdateCheckOutcome.unavailable;
 
-    final release = await fetchLatestRelease();
+    final release = await fetchLatestRelease(
+      includePrereleases: await _includePrereleases(),
+    );
     if (release == null) return UpdateCheckOutcome.unavailable;
     if (compareReleaseVersions(release.version, current) <= 0) {
       return UpdateCheckOutcome.upToDate;
@@ -113,6 +120,15 @@ class UpdateChecker {
       return _offerAndroidApk(context, release, current);
     }
     return _offerDesktopPackage(context, release, current, unasked: unasked);
+  }
+
+  static Future<bool> _includePrereleases() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(includePrereleasesKey) ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// The running build's version, from the Android host or package metadata.
@@ -136,21 +152,38 @@ class UpdateChecker {
   ) async {
     final abis = await _deviceAbis();
     if (abis.isEmpty) return UpdateCheckOutcome.unavailable;
-    final url = _apkFor(release, abis);
+    final asset = _apkAssetFor(release, abis);
     // A newer release with no APK for this architecture is not something the
     // user can act on, so it is not reported as available.
-    if (url == null) return UpdateCheckOutcome.unavailable;
+    if (asset == null) return UpdateCheckOutcome.unavailable;
+    // An APK that cannot be verified is never handed to the installer.
+    final digest =
+        asset.sha256 ?? await fetchPublishedDigest(release, asset.name);
     if (!context.mounted) return UpdateCheckOutcome.updateAvailable;
+    if (digest == null) {
+      await _offerManualDownload(context, release, current, null);
+      return UpdateCheckOutcome.updateAvailable;
+    }
 
     final ok = await showUpdatePromptDialog(
       context,
       title: AppStrings.t(AppStringKeys.updateNewVersionFound),
       current: current,
       latest: release.version,
-      confirmText: AppStrings.t(AppStringKeys.updateAction),
+      confirmText: AppStrings.t(AppStringKeys.updateInstallAction),
     );
-    if (ok && context.mounted) {
-      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    if (!ok || !context.mounted) return UpdateCheckOutcome.updateAvailable;
+
+    final result = await runAndroidUpdate(
+      context,
+      asset: asset,
+      sha256Hex: digest,
+      version: release.version,
+    );
+    if (result.kind == AndroidUpdateResultKind.failed && context.mounted) {
+      // The verified download could not be produced (offline, truncated,
+      // unreadable cache): the release page is the actionable fallback.
+      await _offerManualDownload(context, release, current, null);
     }
     return UpdateCheckOutcome.updateAvailable;
   }
@@ -241,11 +274,11 @@ class UpdateChecker {
   }
 
   /// The release's APK for the device's preferred ABI, first match wins.
-  static String? _apkFor(ReleaseInfo release, List<String> abis) {
+  static ReleaseAsset? _apkAssetFor(ReleaseInfo release, List<String> abis) {
     for (final abi in abis) {
       for (final asset in release.assets) {
         if (asset.name.endsWith('.apk') && asset.name.contains(abi)) {
-          return asset.url;
+          return asset;
         }
       }
     }

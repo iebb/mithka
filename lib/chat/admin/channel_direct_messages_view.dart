@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-
 import 'package:flutter/material.dart';
-
 import '../../chats/chat_delete_dialog.dart';
 import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';

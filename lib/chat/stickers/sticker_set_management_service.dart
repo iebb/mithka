@@ -1,11 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
-
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:image/image.dart' as image_lib;
-
 import '../../l10n/app_localizations.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';

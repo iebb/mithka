@@ -51,6 +51,7 @@ import '../../media/app_asset_picker.dart';
 import '../../media/camera_capture.dart';
 import '../../media/media_metadata.dart';
 import '../../platform/adaptive_platform.dart';
+import '../../platform/app_haptics.dart';
 import '../../platform/desktop_clipboard_images.dart';
 import '../../platform/desktop_screenshot.dart';
 import '../../platform/keyboard_image_paste.dart';
@@ -77,10 +78,12 @@ import '../ai_translation/ai_reply_service.dart';
 import '../ai_translation/telegram_ai_editor_view.dart';
 import '../ai_translation/telegram_ai_service.dart';
 import '../chat_view_model.dart';
+import '../composer_link_preview_options_sheet.dart';
 import '../composer_reply_options_sheet.dart';
 import '../favorite_sticker_store.dart';
 import '../forward_handoff.dart';
 import '../links_search/link_handler.dart';
+import '../links_search/link_preview_fixer.dart';
 import '../media/audio_search_view.dart';
 import '../media/image_edit_view.dart';
 import '../media/media_download_service.dart';
@@ -88,6 +91,7 @@ import '../media/media_library_saver.dart';
 import '../media_tile_action_sheet.dart';
 import '../messages/bot_button_presentation.dart';
 import '../messages/forward_options.dart' show isForwardProtectedError;
+import '../messages/message_preview_text.dart';
 import '../mini_apps/bot_platform_service.dart';
 import '../mini_apps/telegram_mini_app_view.dart';
 import '../stickers/custom_emoji.dart';
@@ -126,12 +130,12 @@ import 'voice_note_trimmer.dart';
 import 'voice_recording_clock.dart';
 import 'voice_recording_session.dart';
 
-part 'chat_input_bar_overlays_dialogs.dart';
-part 'chat_input_bar_voice.dart';
-part 'chat_input_bar_bots_mentions.dart';
 part 'chat_input_bar_ai_send.dart';
 part 'chat_input_bar_attachments_pickers.dart';
+part 'chat_input_bar_bots_mentions.dart';
+part 'chat_input_bar_overlays_dialogs.dart';
 part 'chat_input_bar_panels_rows.dart';
+part 'chat_input_bar_voice.dart';
 
 enum _Panel { none, function, emoji, sticker, voice }
 
@@ -1033,6 +1037,15 @@ class _ChatInputBarState extends State<ChatInputBar>
 
   late bool _hasText = vm.draft.trim().isNotEmpty;
 
+  /// The link-preview panel above the input (the reference client's link
+  /// preview row): the first previewable URL in the draft, whether this
+  /// message carries a preview at all, and which side of the text its card
+  /// sits on. All three feed `vm.composerLinkPreview`, which the send path
+  /// applies as `linkPreviewOptions`.
+  String? _linkPreviewUrl;
+  bool _linkPreviewEnabled = true;
+  bool _linkPreviewAbove = false;
+
   /// Assigned in [initState], never lazily: a `late` initializer would first
 
   /// run inside the very [_syncFromVm] call it exists to compare against, and
@@ -1352,6 +1365,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       }
       if (mounted) setState(() {});
     }
+    _refreshLinkPreview(_controller.text, entities);
     if (applyingAiReplyDraft) return;
     if (vm.editingMessage != null) {
       _mentionSearchTimer?.cancel();
@@ -1805,6 +1819,12 @@ class _ChatInputBarState extends State<ChatInputBar>
                       _forwardBanner(vm.pendingForward!)
                     else if (vm.replyTo != null)
                       _replyBanner(vm.replyTo!),
+                    // The link preview row sits exactly where the reply row
+                    // does — above the field, one strip, no overlay.
+                    if (editingMessage == null &&
+                        vm.pendingForward == null &&
+                        _linkPreviewUrl != null)
+                      _linkPreviewBanner(_linkPreviewUrl!),
                     if (editingMessage == null)
                       if (_inlineBotResults != null)
                         _inlineBotResultMenu()
@@ -2539,6 +2559,162 @@ class _ChatInputBarState extends State<ChatInputBar>
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Re-reads the draft's first previewable link. The panel only exists while
+  /// the text carries a link Telegram can preview; hiding it the moment the
+  /// link is edited away keeps a stale "off" from silencing the next link.
+  void _refreshLinkPreview(String text, List<Map<String, dynamic>> entities) {
+    final url = LinkPreviewFixer.shared.previewableUrlForFormatted({
+      '@type': 'formattedText',
+      'text': text,
+      'entities': entities,
+    });
+    final urlChanged = url != _linkPreviewUrl;
+    if (urlChanged) {
+      _linkPreviewUrl = url;
+      // A new link starts from the same defaults the reference client picks:
+      // preview on, card under the text. The chosen side is a reading
+      // preference and survives; the on/off switch is per link.
+      _linkPreviewEnabled = true;
+    }
+    _syncLinkPreviewChoice();
+    if (urlChanged && mounted) setState(() {});
+  }
+
+  void _syncLinkPreviewChoice() {
+    final url = _linkPreviewUrl;
+    vm.composerLinkPreview = url == null
+        ? null
+        : ComposerLinkPreviewChoice(
+            enabled: _linkPreviewEnabled,
+            showAboveText: _linkPreviewAbove,
+          );
+  }
+
+  void _setLinkPreviewEnabled(bool enabled) {
+    if (_linkPreviewEnabled == enabled) return;
+    setState(() => _linkPreviewEnabled = enabled);
+    _syncLinkPreviewChoice();
+  }
+
+  void _toggleLinkPreviewPosition() {
+    setState(() => _linkPreviewAbove = !_linkPreviewAbove);
+    _syncLinkPreviewChoice();
+  }
+
+  String _linkPreviewHost(String url) {
+    final uri = Uri.tryParse(url);
+    final host = uri?.host ?? '';
+    return host.isEmpty ? url : host;
+  }
+
+  /// Opens the link-preview panel — the reply-options sheet's shape, with the
+  /// link itself in the preview slot. Toggles apply the moment they are
+  /// tapped, so the banner behind the sheet already reads the new state.
+  Future<void> _openLinkPreviewMenu() async {
+    final url = _linkPreviewUrl;
+    if (url == null) return;
+    await showAppModalSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (_) => ComposerLinkPreviewOptionsSheet(
+        url: url,
+        enabled: _linkPreviewEnabled,
+        showAboveText: _linkPreviewAbove,
+        onEnabledChanged: _setLinkPreviewEnabled,
+        onPositionChanged: (above) {
+          if (_linkPreviewAbove == above) return;
+          _toggleLinkPreviewPosition();
+        },
+      ),
+    );
+  }
+
+  final GlobalKey _linkPreviewAnchorKey = GlobalKey();
+
+  /// The link preview row: the same 46dp strip as the reply banner, with the
+  /// link's glyph in the reference client's icon slot, the host as its title
+  /// and the URL as its subtitle. Tapping it opens the preview options; the
+  /// trailing X turns the preview off for this message.
+  Widget _linkPreviewBanner(String url) {
+    final c = context.colors;
+    final enabled = _linkPreviewEnabled;
+    final title = enabled
+        ? AppStrings.t(AppStringKeys.composerLinkPreviewTitle)
+        : AppStrings.t(AppStringKeys.composerLinkPreviewOff);
+    return SizedBox(
+      key: const ValueKey('composerLinkPreviewBanner'),
+      height: 46,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 52,
+            height: 46,
+            child: Center(
+              child: AppIcon(
+                HeroAppIcons.link,
+                size: 19,
+                color: enabled ? c.linkBlue : c.textTertiary,
+              ),
+            ),
+          ),
+          Expanded(
+            child: GestureDetector(
+              key: _linkPreviewAnchorKey,
+              behavior: HitTestBehavior.opaque,
+              onTap: () => unawaited(_openLinkPreviewMenu()),
+              child: SizedBox(
+                height: 46,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyle.body(
+                          enabled ? c.linkBlue : c.textTertiary,
+                          weight: AppTextWeight.semibold,
+                        ),
+                      ),
+                      Text(
+                        _linkPreviewHost(url),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyle.body(c.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 52,
+            height: 46,
+            child: AppInteractiveSurface(
+              key: const ValueKey('composerLinkPreviewClose'),
+              semanticLabel: AppStringKeys.composerLinkPreviewDisable.l10n(
+                context,
+              ),
+              onTap: () => _setLinkPreviewEnabled(false),
+              borderRadius: BorderRadius.circular(19),
+              child: Center(
+                child: AppIcon(
+                  HeroAppIcons.xmark,
+                  size: 17,
+                  color: c.textTertiary,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

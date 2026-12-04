@@ -1,7 +1,5 @@
 import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
-
 import '../chat/appearance/chat_wallpaper.dart';
 import '../theme/app_theme.dart';
 

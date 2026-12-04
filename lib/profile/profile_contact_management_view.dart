@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-
 import 'package:flutter/material.dart';
-
 import '../chat/chat_picker_view.dart';
 import '../chat/media/image_edit_view.dart';
 import '../components/app_dialog.dart';

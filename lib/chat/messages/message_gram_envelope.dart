@@ -7,10 +7,8 @@
 //
 
 import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
-
 import '../../components/app_icons.dart';
 import '../../l10n/gram_amount.dart';
 import '../../tdlib/json_helpers.dart';

@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:heroicons_flutter/heroicons_flutter.dart';
@@ -414,6 +413,7 @@ class HeroAppIcons {
   const HeroAppIcons._();
 
   static const angleDown = AppIconData(HeroiconsOutline.chevronDown);
+  static const battery = AppIconData(HeroiconsOutline.bolt);
   static const arrowDown = AppIconData(HeroiconsOutline.arrowDown);
   static const arrowLeft = AppIconData(HeroiconsOutline.arrowLeft);
   static const arrowRight = AppIconData(HeroiconsOutline.arrowRight);

@@ -282,12 +282,12 @@ extension _ChatInputBarVoice on _ChatInputBarState {
     // A live recording keeps its status line; the failed action (pause or
     // resume) leaves the recording as it was, so only the haptic reports it.
     if (_recording) {
-      unawaited(HapticFeedback.heavyImpact());
+      unawaited(AppHaptics.longPress());
       return;
     }
     if (_voiceInlineError == error) return;
     _updateState(() => _voiceInlineError = error);
-    unawaited(HapticFeedback.heavyImpact());
+    unawaited(AppHaptics.longPress());
   }
 
   void _clearVoiceInlineError() {
@@ -390,7 +390,7 @@ extension _ChatInputBarVoice on _ChatInputBarState {
     }
     if (_voiceDisposed || !mounted) return;
     _updateState(() => _recording = true);
-    unawaited(HapticFeedback.mediumImpact());
+    unawaited(AppHaptics.longPress());
     await _recProgress?.cancel();
     final clock = VoiceRecordingClock();
     _recProgress = r.onProgress?.listen((event) {

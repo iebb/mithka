@@ -1,5 +1,4 @@
 import 'package:flutter/widgets.dart';
-
 import '../../app/chat_deep_link_controller.dart';
 
 typedef InternalChatMessageOpener = Future<void> Function(int messageId);

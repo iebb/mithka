@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../chat/media/video_playback_preferences.dart';
 import '../components/app_icons.dart';
 import '../components/ui_components.dart';

@@ -7,7 +7,6 @@
 //
 
 import 'package:flutter/widgets.dart';
-
 import '../../components/app_interactive_surface.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_motion.dart';

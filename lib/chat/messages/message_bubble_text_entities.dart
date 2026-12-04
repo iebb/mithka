@@ -151,17 +151,13 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
     );
   }
 
-  Color _replyQuoteBackground(bool outgoing) {
-    if (_messageColors != null) {
-      return _messageAccentFill(_messageReplyLineColor(outgoing));
-    }
-    final base = outgoing ? _outgoingBubbleColor : _incomingBubbleColor;
-    final dark = _brightness == Brightness.dark;
-    return Color.lerp(base, dark ? Colors.white : Colors.black, 0.10)!;
-  }
-
   /// Trailing inline meta: delivery progress, replaced by edit status.
+  ///
+  /// With the always-on clock the trailing span is instead an invisible
+  /// reservation exactly the clock's size, so the bubble grows just enough to
+  /// hold `text + 12:34` on one line and the painted clock lands on it.
   InlineSpan _metaSpan(bool outgoing) {
+    if (_showsClockInside) return _clockReservationSpan(outgoing);
     final faint = _messageTimeColor(outgoing);
     // At most one glyph, so it needs no flex row to hold it.
     final Widget glyph;
@@ -206,8 +202,10 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
     bool outgoing,
     bool appendMeta, [
     List<MessageTextEntity>? entities,
+    bool clockInline = false,
     double fontSize = 15,
     bool bodyLeading = true,
+    int? maxLines,
   ]) {
     final resolvedFontSize = fontSize == AppTextSize.body
         ? AppTextSize.messageBody()
@@ -234,6 +232,8 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
           entities: sourceEntities,
           fontSize: resolvedFontSize,
           bodyLeading: bodyLeading,
+          maxLines: maxLines,
+          clockInline: clockInline,
         ),
       ];
     }
@@ -242,25 +242,36 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
     var cursor = 0;
     var metaAdded = false;
     for (final block in blocks) {
-      final start = block.offset.clamp(0, sourceText.length).toInt();
-      final end = block.end.clamp(start, sourceText.length).toInt();
-      if (end <= cursor) continue;
+      final rawStart = block.offset.clamp(0, sourceText.length).toInt();
+      final rawEnd = block.end.clamp(rawStart, sourceText.length).toInt();
+      if (rawEnd <= cursor) continue;
+      final (start, end) = trimmedMessageBlockRange(
+        sourceText,
+        rawStart,
+        rawEnd,
+      );
       if (start > cursor) {
-        widgets.add(
-          _richText(
-            sourceText,
-            base,
-            link,
-            cursor,
-            start,
-            outgoing,
-            false,
-            entities: sourceEntities,
-            fontSize: resolvedFontSize,
-            bodyLeading: bodyLeading,
-          ),
-        );
-        widgets.add(const SizedBox(height: 5));
+        // The run between two blocks keeps only real content: a leftover
+        // fence newline would otherwise paint the blank line that was just
+        // trimmed from the block, this time above it.
+        if (sourceText.substring(cursor, start).trim().isNotEmpty) {
+          widgets.add(
+            _richText(
+              sourceText,
+              base,
+              link,
+              cursor,
+              start,
+              outgoing,
+              false,
+              entities: sourceEntities,
+              fontSize: resolvedFontSize,
+              bodyLeading: bodyLeading,
+              maxLines: maxLines,
+            ),
+          );
+          widgets.add(const SizedBox(height: 5));
+        }
       }
       widgets.add(
         block.isPreBlock
@@ -287,9 +298,10 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
                 bodyLeading,
               ),
       );
-      cursor = end;
+      cursor = rawEnd;
     }
-    if (cursor < sourceText.length) {
+    if (cursor < sourceText.length &&
+        sourceText.substring(cursor).trim().isNotEmpty) {
       widgets.add(const SizedBox(height: 5));
       widgets.add(
         _richText(
@@ -303,19 +315,38 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
           entities: sourceEntities,
           fontSize: resolvedFontSize,
           bodyLeading: bodyLeading,
+          maxLines: maxLines,
+          clockInline: clockInline,
         ),
       );
-      metaAdded = appendMeta;
+      metaAdded = appendMeta || clockInline;
     }
     if (appendMeta && !metaAdded) {
       widgets.add(
-        Align(
-          alignment: Alignment.centerRight,
-          child: RichText(
-            textScaler: MediaQuery.textScalerOf(context),
-            text: TextSpan(children: [_metaSpan(outgoing)]),
-          ),
-        ),
+        clockInline
+            // A block ended the text: the clock follows it as its own line,
+            // flush with the block, where the words end.
+            ? Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(
+                    top: 2,
+                    left: _MessageBubbleState._insideClockGap,
+                  ),
+                  child: _insideClockRow(outgoing),
+                ),
+              )
+            : _showsClockInside
+            // A block ended the text: no line to share. The strip under the
+            // content is where the corner clock goes.
+            ? const SizedBox(height: _MessageBubbleState._insideClockHeight)
+            : Align(
+                alignment: Alignment.centerRight,
+                child: RichText(
+                  textScaler: MediaQuery.textScalerOf(context),
+                  text: TextSpan(children: [_metaSpan(outgoing)]),
+                ),
+              ),
       );
     }
     return widgets;
@@ -338,8 +369,9 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
     Color link,
     List<MessageTextEntity> sourceEntities,
     double fontSize,
-    bool outgoing,
-  ) {
+    bool outgoing, {
+    bool textOnly = false,
+  }) {
     final entities =
         sourceEntities
             .where((e) => !e.isBlockQuote && e.offset < end && e.end > start)
@@ -366,21 +398,37 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
         continue;
       }
       spans.addAll(
-        _textSegmentSpans(segment, active, base, link, fontSize, outgoing),
+        _textSegmentSpans(
+          segment,
+          active,
+          base,
+          link,
+          fontSize,
+          outgoing,
+          textOnly: textOnly,
+        ),
       );
       cursor = next;
     }
     return spans;
   }
 
+  /// [textOnly] builds plain text where a rendered run would be an inline
+  /// widget — an inline-code pill, a formula, a custom emoji, an inline button.
+  /// A TextPainter that only measures (the clock's fit check, for one) has no
+  /// placeholder dimensions to give those widgets, and asking it to lay one out
+  /// throws: an assertion in a debug build, a null check on the missing
+  /// dimensions in a release one — which is how a message carrying monospace
+  /// became a grey box.
   List<InlineSpan> _textSegmentSpans(
     String segment,
     List<MessageTextEntity> active,
     Color base,
     Color link,
     double fontSize,
-    bool outgoing,
-  ) {
+    bool outgoing, {
+    bool textOnly = false,
+  }) {
     final spoilerKey = active.spoilerKey;
     final spoilerHidden =
         spoilerKey != null && !_revealedSpoilers.contains(spoilerKey);
@@ -407,6 +455,7 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
               .toList(growable: false);
     final style = _entityStyle(effectiveActive, base, link);
     final inlineButton = _inlineButton(effectiveActive);
+    if (textOnly) return [TextSpan(text: segment, style: style)];
     if (inlineButton != null) {
       return [
         WidgetSpan(
@@ -462,17 +511,34 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
       if (widget.bubble.onHashtagTap == null) {
         return [TextSpan(text: segment, style: style)];
       }
-      final recognizer = TapGestureRecognizer()
-        ..onTap = () =>
-            widget.bubble.onHashtagTap?.call(normalizedHashtag(segment));
+      final recognizer =
+          _MessageLinkRecognizer(
+              kind: MessageLinkKind.hashtag,
+              copyValue: segment,
+              onOpen: () =>
+                  widget.bubble.onHashtagTap?.call(normalizedHashtag(segment)),
+            )
+            ..onTap = () =>
+                widget.bubble.onHashtagTap?.call(normalizedHashtag(segment));
       _linkRecognizers.add(recognizer);
       return [TextSpan(text: segment, style: style, recognizer: recognizer)];
     }
     if (target != null) {
-      final recognizer = TapGestureRecognizer()
-        ..onTap = () => openLink(context, target);
+      final copyValue = _linkCopyValueFor(target, segment);
+      final recognizer = _MessageLinkRecognizer(
+        kind: _linkKindFor(target),
+        copyValue: copyValue,
+        qrValue: _linkQrValueFor(target),
+        onOpen: () => openLink(context, target),
+      )..onTap = () => openLink(context, target);
       _linkRecognizers.add(recognizer);
-      return [TextSpan(text: segment, style: style, recognizer: recognizer)];
+      return [
+        TextSpan(
+          text: segment,
+          style: _pressedLinkStyle(style, copyValue, link),
+          recognizer: recognizer,
+        ),
+      ];
     }
     if (_hasPreCode(active)) return [TextSpan(text: segment, style: style)];
     return _linkSpansStyled(segment, style, link);
@@ -492,7 +558,14 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
             color: _codeBackgroundColor,
             borderRadius: BorderRadius.circular(AppRadius.sm),
           ),
-          child: Text(segment, style: style.copyWith(fontSize: fontSize)),
+          child: Text(
+            segment,
+            // `CodeHighlighting.Span(smallerSize: true)`: inline code sits
+            // below the body by its own length's decrement.
+            style: style.copyWith(
+              fontSize: AppTextSize.messageInlineCode(fontSize, segment.length),
+            ),
+          ),
         ),
       ),
     );
@@ -666,19 +739,40 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
         last = m.end;
         continue;
       }
-      final recognizer = TapGestureRecognizer()
-        ..onTap = () {
-          if (isHashtag) {
-            widget.bubble.onHashtagTap?.call(normalizedHashtag(matched));
-          } else {
-            openLink(context, target);
-          }
-        };
+      final copyValue = isHashtag || isMention ? matched : target;
+      final recognizer =
+          _MessageLinkRecognizer(
+              kind: isHashtag
+                  ? MessageLinkKind.hashtag
+                  : isMention
+                  ? MessageLinkKind.mention
+                  : MessageLinkKind.url,
+              copyValue: copyValue,
+              qrValue: isHashtag ? null : _linkQrValueFor(target),
+              onOpen: () {
+                if (isHashtag) {
+                  widget.bubble.onHashtagTap?.call(normalizedHashtag(matched));
+                } else {
+                  openLink(context, target);
+                }
+              },
+            )
+            ..onTap = () {
+              if (isHashtag) {
+                widget.bubble.onHashtagTap?.call(normalizedHashtag(matched));
+              } else {
+                openLink(context, target);
+              }
+            };
       _linkRecognizers.add(recognizer);
       spans.add(
         TextSpan(
           text: matched,
-          style: _autoLinkStyle(baseStyle, link),
+          style: _pressedLinkStyle(
+            _autoLinkStyle(baseStyle, link),
+            copyValue,
+            link,
+          ),
           recognizer: recognizer,
         ),
       );
@@ -688,6 +782,34 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
       spans.add(TextSpan(text: text.substring(last), style: baseStyle));
     }
     return spans;
+  }
+
+  /// A mail or phone target is not a URL; the copy item names what it is.
+  MessageLinkKind _linkKindFor(String target) {
+    final lower = target.toLowerCase();
+    if (lower.startsWith('mailto:')) return MessageLinkKind.email;
+    if (lower.startsWith('tel:')) return MessageLinkKind.phone;
+    return MessageLinkKind.url;
+  }
+
+  /// A URL copies as itself; a mail or phone run copies the readable value,
+  /// the way the reference client's CopyLink/CopyMail items do.
+  String _linkCopyValueFor(String target, String visible) {
+    final lower = target.toLowerCase();
+    if (lower.startsWith('mailto:')) return target.substring(7);
+    if (lower.startsWith('tel:')) return visible;
+    return target;
+  }
+
+  /// Only a real web address can be shared as a QR code.
+  String? _linkQrValueFor(String target) {
+    final lower = target.toLowerCase();
+    if (lower.startsWith('http://') || lower.startsWith('https://')) {
+      return target;
+    }
+    if (lower.startsWith('www.')) return 'https://$target';
+    if (lower.startsWith('t.me/')) return 'https://$target';
+    return null;
   }
 
   TextStyle _autoLinkStyle(TextStyle baseStyle, Color link) {
@@ -708,4 +830,27 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
       decorationThickness: 1.0,
     );
   }
+}
+
+/// [start]..[end] without the line breaks that framed a fence or opened and
+/// closed a quote.
+///
+/// A block entity keeps the newline that ended the fence's opening line and
+/// the one before its closing line; laid out as-is, each paints a full empty
+/// line — the blank strip under a quote or code plate. Telegram draws none of
+/// that space, so the range is trimmed before layout.
+@visibleForTesting
+(int, int) trimmedMessageBlockRange(String text, int start, int end) {
+  final limit = text.length;
+  var from = start.clamp(0, limit).toInt();
+  var to = end.clamp(from, limit).toInt();
+  while (from < to &&
+      (text.codeUnitAt(from) == 0x0A || text.codeUnitAt(from) == 0x0D)) {
+    from++;
+  }
+  while (to > from &&
+      (text.codeUnitAt(to - 1) == 0x0A || text.codeUnitAt(to - 1) == 0x0D)) {
+    to--;
+  }
+  return (from, to);
 }

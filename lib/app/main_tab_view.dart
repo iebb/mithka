@@ -9,20 +9,19 @@
 
 import 'dart:async';
 import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import '../auth/account_store.dart';
 import '../auth/auth_manager.dart';
 import '../channels/topic_channels_view.dart';
 import '../channels/topic_list_host.dart';
 import '../chat/admin/chat_info_view.dart';
 import '../chat/admin/chat_members_view.dart';
+import '../chat/appearance/chat_wallpaper.dart';
 import '../chat/chat_picker_view.dart';
 import '../chat/chat_view.dart';
 import '../chat/composer/media_send_preview_view.dart';
@@ -35,7 +34,9 @@ import '../chats/chat_list_view.dart';
 import '../communities/community_view.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
+import '../components/brand_mark.dart';
 import '../components/drawer_controller.dart' as dc;
+import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../config/build_flags.dart';
 import '../contacts/contacts_view.dart';
@@ -61,6 +62,7 @@ import '../theme/theme_controller.dart';
 import '../update/update_checker.dart';
 import 'account_picker_sheet.dart';
 import 'adaptive_split_layout.dart';
+import 'android_share_intake.dart';
 import 'app_navigator.dart';
 import 'bottom_bar_layout.dart';
 import 'chat_deep_link_controller.dart';
@@ -70,7 +72,8 @@ import 'desktop/desktop_navigation_rail.dart';
 import 'desktop/desktop_utility_window.dart';
 import 'detail_content_reveal.dart';
 import 'horizontal_safe_viewport.dart';
-import 'liquid_glass_bottom_bar.dart' show LiquidGlassBottomBar;
+import 'liquid_glass_bottom_bar.dart'
+    show LiquidGlassBottomBar, glassSelectionCurve, glassSelectionDuration;
 import 'native_glass_surface.dart';
 import 'native_tab_bar.dart';
 import 'primary_chat_launcher.dart';
@@ -97,6 +100,15 @@ List<GlobalKey<NavigatorState>> createTabNavigatorKeys() =>
 /// instance-scoped testing hook, invoked exactly once per mounted shell.
 typedef TabNavigatorKeysHost =
     void Function(List<GlobalKey<NavigatorState>> keys);
+
+/// Whether tapping the tab at [tabIndex] should toggle the chat list's jump
+/// target (first unread, then top).
+///
+/// Only a second tap on the Messages tab counts: switching to it from another
+/// tab must leave the list exactly as the reader left it, folder included.
+@visibleForTesting
+bool toggleMessagesListOnTabSelect(int tabIndex, int previousSelection) =>
+    tabIndex == 0 && tabIndex == previousSelection;
 
 class MainTabView extends StatefulWidget {
   const MainTabView({super.key, this.keysHost});
@@ -125,7 +137,8 @@ class _MainTabViewState extends _MainRootViewState<MainTabView> {
 
 class _MainSplitRootViewState extends _MainRootViewState<MainSplitRootView> {}
 
-abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
+abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
+    with WidgetsBindingObserver {
   static const _desktopSidebarWidthKey = 'mithka.desktopSplitSidebarWidth.v1';
 
   bool get checkForUpdates => false;
@@ -161,7 +174,12 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
   bool? _wasUsingSplitSelection;
   DesktopHotkeyRegistration? _newChatHotkeyRegistration;
   final _androidShareIntent = AndroidShareIntentController.shared;
-  bool _presentingAndroidShare = false;
+  late final AndroidShareIntake _androidShareIntake = AndroidShareIntake(
+    pickChat: _pickAndroidShareChat,
+    sendText: _sendAndroidShareText,
+    sendFiles: _sendAndroidShareFiles,
+    reportFailure: _reportAndroidShareFailure,
+  );
 
   @override
   void initState() {
@@ -173,11 +191,11 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
         split.keysHost?.call(_navKeys);
     }
     if (_androidShareIntent.supported) {
+      WidgetsBinding.instance.addObserver(this);
       _androidShareIntent.addListener(_handleAndroidShareIntentChanged);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        unawaited(_androidShareIntent.start());
-        unawaited(_presentPendingAndroidShare());
+        unawaited(_startAndroidShareIntake());
       });
     }
     if (isDesktopTargetPlatform()) {
@@ -268,6 +286,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
     _observedAccounts?.removeListener(_handleAccountStoreChanged);
     _chatDeepLinks?.removeListener(_handlePendingChatDeepLink);
     _androidShareIntent.removeListener(_handleAndroidShareIntentChanged);
+    WidgetsBinding.instance.removeObserver(this);
     _chatListController.dispose();
     _unread.dispose();
     _tabBar.dispose();
@@ -276,107 +295,118 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // A share always brings this app to the front. Polling here recovers a
+    // payload whose push delivery was dropped (the platform channel does not
+    // buffer a call made while Dart had no handler) without waiting for a
+    // remount, and it is idempotent: the payload id de-duplicates it.
+    if (state == AppLifecycleState.resumed && _androidShareIntent.supported) {
+      unawaited(_startAndroidShareIntake());
+    }
+  }
+
   void _handleAndroidShareIntentChanged() {
     if (!mounted || !_androidShareIntent.hasPending) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_presentPendingAndroidShare());
+      if (mounted) unawaited(_androidShareIntake.presentPending(context));
     });
   }
 
-  Future<void> _presentPendingAndroidShare() async {
-    if (!mounted || !_androidShareIntent.supported || _presentingAndroidShare) {
+  /// The platform keeps the share that opened this window, so asking again here
+  /// recovers a delivery that landed before this surface (or this Dart handler)
+  /// existed. `start()` is idempotent and keeps the pending payload.
+  Future<void> _startAndroidShareIntake() async {
+    await _androidShareIntent.start();
+    if (!mounted) return;
+    await _androidShareIntake.presentPending(context);
+  }
+
+  Future<ChatSummary?> _pickAndroidShareChat(BuildContext context) {
+    return Navigator.of(context, rootNavigator: true).push<ChatSummary>(
+      MaterialPageRoute(
+        builder: (_) => const ChatPickerView(
+          title: AppStringKeys.topicChatShare,
+          showFolders: true,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _sendAndroidShareText(
+    BuildContext context,
+    ChatSummary chat,
+    String text,
+  ) async {
+    await TdClient.shared.query(
+      setTextChatDraftRequest(
+        chatId: chat.id,
+        formattedText: {'@type': 'formattedText', 'text': text},
+        date: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      ),
+    );
+    if (!context.mounted) return;
+    await openChatFromCurrentWindow(
+      context,
+      chatId: chat.id,
+      title: chat.title,
+    );
+  }
+
+  Future<void> _sendAndroidShareFiles(
+    BuildContext context,
+    ChatSummary chat,
+    List<AndroidSharedFile> files,
+    String caption,
+  ) async {
+    final attachments = [
+      for (final file in files)
+        OutgoingAttachment(
+          path: file.path,
+          kind: file.attachmentKind,
+          fileName: file.fileName,
+        ),
+    ];
+    final preview = await Navigator.of(context, rootNavigator: true)
+        .push<MediaSendPreviewResult>(
+          MaterialPageRoute(
+            fullscreenDialog: true,
+            builder: (_) => MediaSendPreviewView(
+              attachments: attachments,
+              initialCaption: caption,
+            ),
+          ),
+        );
+    if (!context.mounted || preview == null || preview.attachments.isEmpty) {
       return;
     }
-    final payload = _androidShareIntent.takePending();
-    if (payload == null) return;
-    _presentingAndroidShare = true;
-    final copiedPaths = <String>[];
-    try {
-      final sharedFiles = await _androidShareIntent.copyFiles(payload.uris);
-      copiedPaths.addAll(sharedFiles.map((file) => file.path));
-      if (!mounted) return;
-      if (sharedFiles.isEmpty && payload.text.trim().isEmpty) return;
-
-      final picked = await Navigator.of(context, rootNavigator: true)
-          .push<ChatSummary>(
-            MaterialPageRoute(
-              builder: (_) => const ChatPickerView(
-                title: AppStringKeys.topicChatShare,
-                showFolders: true,
-              ),
-            ),
-          );
-      if (!mounted || picked == null) return;
-
-      if (sharedFiles.isEmpty) {
-        await TdClient.shared.query(
-          setTextChatDraftRequest(
-            chatId: picked.id,
-            formattedText: {'@type': 'formattedText', 'text': payload.text},
-            date: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-          ),
-        );
-        if (!mounted) return;
-        await openChatFromCurrentWindow(
-          context,
-          chatId: picked.id,
-          title: picked.title,
-        );
-        return;
-      }
-
-      final attachments = [
-        for (final file in sharedFiles)
-          OutgoingAttachment(
-            path: file.path,
-            kind: file.attachmentKind,
-            fileName: file.fileName,
-          ),
-      ];
-      final preview = await Navigator.of(context, rootNavigator: true)
-          .push<MediaSendPreviewResult>(
-            MaterialPageRoute(
-              fullscreenDialog: true,
-              builder: (_) => MediaSendPreviewView(
-                attachments: attachments,
-                initialCaption: payload.text,
-              ),
-            ),
-          );
-      if (!mounted || preview == null || preview.attachments.isEmpty) return;
-      // Read the switch before the await below: the caption is plain text, so
-      // 盘古之白 has no entities to move.
-      final spaceCaption = context.read<ThemeController>().panguOnSend;
-      final resolved = await resolveAttachmentListDimensions(
-        preview.attachments,
-      );
-      final spacedCaption = spaceCaption
-          ? PanguSpacing.transformUnannotated(preview.caption).text
-          : preview.caption;
-      final requests = buildAttachmentSendRequests(
-        chatId: picked.id,
-        attachments: resolved,
-        caption: spacedCaption,
-        sendConfiguration: preview.sendConfiguration,
-      );
-      for (final request in requests) {
-        await TdClient.shared.query(request);
-      }
-      if (!mounted) return;
-      await openChatFromCurrentWindow(
-        context,
-        chatId: picked.id,
-        title: picked.title,
-      );
-    } finally {
-      await _androidShareIntent.deleteFiles(copiedPaths);
-      _presentingAndroidShare = false;
-      if (mounted && _androidShareIntent.hasPending) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) unawaited(_presentPendingAndroidShare());
-        });
-      }
+    // Read the switch before the await below: the caption is plain text, so
+    // 盘古之白 has no entities to move.
+    final spaceCaption = context.read<ThemeController>().panguOnSend;
+    final resolved = await resolveAttachmentListDimensions(preview.attachments);
+    final spacedCaption = spaceCaption
+        ? PanguSpacing.transformUnannotated(preview.caption).text
+        : preview.caption;
+    final requests = buildAttachmentSendRequests(
+      chatId: chat.id,
+      attachments: resolved,
+      caption: spacedCaption,
+      sendConfiguration: preview.sendConfiguration,
+    );
+    for (final request in requests) {
+      await TdClient.shared.query(request);
     }
+    if (!context.mounted) return;
+    await openChatFromCurrentWindow(
+      context,
+      chatId: chat.id,
+      title: chat.title,
+    );
+  }
+
+  void _reportAndroidShareFailure(BuildContext context) {
+    if (!context.mounted) return;
+    showToast(context, AppStringKeys.androidShareFailed);
   }
 
   void _runChatListHotkey(VoidCallback action) {
@@ -408,7 +438,12 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
   List<GlobalKey<NavigatorState>> get tabNavigatorKeys => _navKeys;
 
   static const _allTabs = [
-    _MainTabItem(0, AppStringKeys.tabMessages, HeroAppIcons.solidMessage),
+    _MainTabItem(
+      0,
+      AppStringKeys.tabMessages,
+      HeroAppIcons.message,
+      selectedIcon: HeroAppIcons.solidMessage,
+    ),
     _MainTabItem(
       1,
       AppStringKeys.tabChannels,
@@ -424,8 +459,8 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
     _MainTabItem(
       3,
       AppStringKeys.tabMoments,
-      HeroAppIcons.circleNotch,
-      selectedIcon: HeroAppIcons.solidCircleNotch,
+      HeroAppIcons.star,
+      selectedIcon: HeroAppIcons.solidStar,
     ),
   ];
 
@@ -500,7 +535,13 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
     );
     if (i < 0 || i >= tabs.length) return;
     final tabIndex = tabs[i].index;
-    final shouldToggleMessages = tabIndex == 0;
+    // Only a second tap on the open Messages tab toggles its jump target.
+    // Switching to it from Contacts (or anywhere else) must leave the list
+    // exactly as the reader left it — same folder, same scroll.
+    final shouldToggleMessages = toggleMessagesListOnTabSelect(
+      tabIndex,
+      _selection,
+    );
     if (tabIndex == _selection) {
       // Tapping the active tab pops to its root.
       if (_usesSplitSelection(context) &&
@@ -518,7 +559,6 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
       _messageChatExitController.prepareExit();
     }
     setState(() => _selection = tabIndex);
-    if (shouldToggleMessages) _toggleMessagesListTarget(theme);
   }
 
   void _toggleMessagesListTarget(ThemeController theme) {
@@ -1091,7 +1131,16 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
         id: 'default',
         label: AppStrings.t(AppStringKeys.globalThemeDefault),
         selected: activeCloudTheme == null,
-        onTap: () => theme.clearCloudTheme(themeBrightness),
+        onTap: () => unawaited(() async {
+          theme.clearCloudTheme(themeBrightness);
+          // The official theme brings no wallpaper of its own: put the one in
+          // force before the theme back, exactly like the settings theme page.
+          try {
+            await ChatWallpaperController.shared.restoreThemeWallpaper(
+              dark: themeBrightness == Brightness.dark,
+            );
+          } catch (_) {}
+        }()),
       ),
       for (final cloudTheme in theme.installedCloudThemes)
         DesktopMenuChoice(
@@ -1576,12 +1625,8 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
           const SizedBox.shrink()
         else
           LiveArchivedChatsView(
-            updates: archivedSelection.updates,
-            chatsProvider: archivedSelection.chatsProvider,
+            model: archivedSelection.model,
             selectedChatId: _selectedMessageChat?.chatId,
-            onClearUnread: archivedSelection.onClearUnread,
-            onUnarchive: archivedSelection.onUnarchive,
-            onToggleMute: archivedSelection.onToggleMute,
             onBack: () => setState(() => _selectedArchivedChats = null),
             onChatSelected: (chat) {
               _showMessageChat(ChatListSelection.fromChat(chat));
@@ -2065,12 +2110,7 @@ class _MessageEmptyPane extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Image.asset(
-                'assets/penguin.png',
-                width: 92,
-                height: 92,
-                filterQuality: FilterQuality.high,
-              ),
+              const BrandMark(size: 92),
               const SizedBox(width: 18),
               // The 64 pt wordmark plus the mark overflows narrow panes; scale
               // the pair down as one unit instead of clipping the text.
@@ -2485,7 +2525,9 @@ class _MainBottomBar extends StatelessWidget {
                             alignment: Alignment.center,
                             children: [
                               AppIcon(
-                                items[i].icon,
+                                selection == i
+                                    ? items[i].selectedIcon
+                                    : items[i].icon,
                                 size: 24,
                                 color: selection == i
                                     ? c.linkBlue
@@ -2603,11 +2645,15 @@ class _MainBottomBar extends StatelessWidget {
                                 alignment: Alignment.center,
                                 children: [
                                   TweenAnimationBuilder<double>(
-                                    duration: AppMotion.duration(
-                                      context,
-                                      AppMotion.responsive,
-                                    ),
-                                    curve: AppMotion.standard,
+                                    duration: glass
+                                        ? glassSelectionDuration(context)
+                                        : AppMotion.duration(
+                                            context,
+                                            AppMotion.responsive,
+                                          ),
+                                    curve: glass
+                                        ? glassSelectionCurve
+                                        : AppMotion.standard,
                                     tween: Tween<double>(
                                       end: selection == i ? 1 : 0,
                                     ),
@@ -2616,19 +2662,56 @@ class _MainBottomBar extends StatelessWidget {
                                           offset: Offset(0, -value),
                                           child: Transform.scale(
                                             scale: 1 + value * 0.08,
-                                            child: AppIcon(
-                                              glass && selection == i
-                                                  ? items[i].selectedIcon
-                                                  : items[i].icon,
-                                              size: 24,
-                                              color: Color.lerp(
-                                                glass
-                                                    ? c.textPrimary
-                                                    : c.textTertiary,
-                                                AppTheme.brand,
-                                                value,
-                                              ),
-                                            ),
+                                            // The glyph swap is a crossfade,
+                                            // not a one-frame silhouette
+                                            // pop: the solid icon used to
+                                            // appear while the capsule was
+                                            // still travelling, so the bar
+                                            // showed a filled tab with no
+                                            // selection under it.
+                                            child: glass
+                                                ? AnimatedSwitcher(
+                                                    duration:
+                                                        glassSelectionDuration(
+                                                          context,
+                                                        ),
+                                                    switchInCurve:
+                                                        glassSelectionCurve,
+                                                    switchOutCurve:
+                                                        glassSelectionCurve,
+                                                    child: AppIcon(
+                                                      key: ValueKey(
+                                                        selection == i,
+                                                      ),
+                                                      selection == i
+                                                          ? items[i]
+                                                                .selectedIcon
+                                                          : items[i].icon,
+                                                      size: 24,
+                                                      color: Color.lerp(
+                                                        c.textPrimary,
+                                                        AppTheme.brand,
+                                                        value,
+                                                      ),
+                                                    ),
+                                                  )
+                                                : AppIcon(
+                                                    // The picked tab fills in
+                                                    // on every host, glass or
+                                                    // not: the outline glyph is
+                                                    // the quiet state, the
+                                                    // solid one the selected
+                                                    // state.
+                                                    selection == i
+                                                        ? items[i].selectedIcon
+                                                        : items[i].icon,
+                                                    size: 24,
+                                                    color: Color.lerp(
+                                                      c.textTertiary,
+                                                      AppTheme.brand,
+                                                      value,
+                                                    ),
+                                                  ),
                                           ),
                                         ),
                                   ),
@@ -2651,11 +2734,15 @@ class _MainBottomBar extends StatelessWidget {
                             if (drawsTabLabel) ...[
                               const SizedBox(height: 2),
                               AnimatedDefaultTextStyle(
-                                duration: AppMotion.duration(
-                                  context,
-                                  AppMotion.responsive,
-                                ),
-                                curve: AppMotion.standard,
+                                duration: glass
+                                    ? glassSelectionDuration(context)
+                                    : AppMotion.duration(
+                                        context,
+                                        AppMotion.responsive,
+                                      ),
+                                curve: glass
+                                    ? glassSelectionCurve
+                                    : AppMotion.standard,
                                 style: TextStyle(
                                   fontSize: _labelSize,
                                   fontWeight: selection == i

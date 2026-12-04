@@ -1,5 +1,38 @@
 part of 'appearance_view.dart';
 
+class ChannelBottomBarSettingsView extends StatelessWidget {
+  const ChannelBottomBarSettingsView({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.watch<ThemeController>();
+    const appearance = AppearanceView();
+    return SettingsPageScaffold(
+      key: const ValueKey('channel-bottom-bar-settings-page'),
+      title: AppStrings.t(AppStringKeys.channelBottomBar),
+      onBack: () => Navigator.of(context).pop(),
+      child: SettingsListView(
+        children: [
+          appearance._card(context, [
+            for (final mode in ChannelBottomBarMode.values)
+              KeyedSubtree(
+                key: ValueKey('channel-bottom-bar-${mode.name}'),
+                child: appearance._choiceRow(
+                  context,
+                  mode.icon.data,
+                  AppStrings.t(mode.label),
+                  theme.channelBottomBarMode == mode,
+                  () => theme.channelBottomBarMode = mode,
+                ),
+              ),
+          ]),
+          SettingsNote(text: AppStrings.t(AppStringKeys.channelBottomBarNote)),
+        ],
+      ),
+    );
+  }
+}
+
 class FontSettingsView extends StatelessWidget {
   const FontSettingsView({super.key});
 
@@ -137,17 +170,26 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
   Set<String> _activeGoogleFamilies(ThemeController theme) {
     final googleFamilies = GoogleFonts.asMap().keys.toSet();
     final active = <String>{};
-    void addIfGoogle(String? family) {
+    void addIfGoogle(String? family, {bool explicitGoogle = false}) {
       final value = family?.trim();
       if (value == null || value.isEmpty) return;
-      final decoded = decodeGoogleFontFamily(value) ?? value;
-      if (googleFamilies.contains(decoded)) active.add(decoded);
+      if (explicitGoogle) {
+        if (googleFamilies.contains(value)) active.add(value);
+        return;
+      }
+      final decoded = decodeGoogleFontFamily(value);
+      if (decoded != null) {
+        if (googleFamilies.contains(decoded)) active.add(decoded);
+        return;
+      }
+      if (theme.isLocalFontFamily(value)) return;
+      if (googleFamilies.contains(value)) active.add(value);
     }
 
     for (final family in theme.fontFallbackChain) {
       addIfGoogle(family);
     }
-    addIfGoogle(theme.monospaceFontChoice.googleFamily);
+    addIfGoogle(theme.monospaceFontChoice.googleFamily, explicitGoogle: true);
     if (theme.monospaceFontChoice.isCustom) {
       addIfGoogle(theme.customMonospaceFontFamily);
     }
@@ -632,26 +674,33 @@ Future<Set<String>> _cachedGoogleFontFamilies() async {
   return cached;
 }
 
-List<String> _fontTitleFallback() {
-  return switch (defaultTargetPlatform) {
-    TargetPlatform.iOS || TargetPlatform.macOS => [
-      AppFontChoice.apple.fontFamily,
-      'SF Pro',
-      'Helvetica Neue',
-      'Arial',
-    ],
-    TargetPlatform.android => const ['sans-serif', 'Roboto', 'Noto Sans'],
-    _ => const ['sans-serif', 'Arial'],
-  };
+ThemeController? _maybeThemeController(BuildContext context) {
+  try {
+    return Provider.of<ThemeController>(context, listen: false);
+  } on ProviderNotFoundException {
+    return null;
+  }
 }
 
-TextStyle _fontTitleStyle(
+List<String> _fontTitleFallback([BuildContext? context]) {
+  if (context == null) return PlatformFontDefaults.effectiveFontChain();
+  final theme = _maybeThemeController(context);
+  return PlatformFontDefaults.effectiveFontChain(
+    appLocale:
+        theme?.effectiveTypographyLocale ??
+        Localizations.maybeLocaleOf(context),
+    systemLocale: WidgetsBinding.instance.platformDispatcher.locale,
+  );
+}
+
+TextStyle _buildFontCandidateStyle(
   String family,
   TextStyle base, {
+  BuildContext? context,
   String? googleFamily,
   bool googleLoaded = false,
 }) {
-  final fallback = _fontTitleFallback();
+  final fallback = _fontTitleFallback(context);
   if (googleFamily != null && googleLoaded) {
     return GoogleFonts.getFont(
       googleFamily,
@@ -665,94 +714,45 @@ TextStyle _fontTitleStyle(
   );
 }
 
+TextStyle _fontTitleStyle(
+  String family,
+  TextStyle base, {
+  BuildContext? context,
+  String? googleFamily,
+  bool googleLoaded = false,
+}) => _buildFontCandidateStyle(
+  family,
+  base,
+  context: context,
+  googleFamily: googleFamily,
+  googleLoaded: googleLoaded,
+);
+
+TextStyle _fontPreviewStyle(
+  String family,
+  TextStyle base, {
+  BuildContext? context,
+  String? googleFamily,
+  bool googleLoaded = false,
+}) => _buildFontCandidateStyle(
+  family,
+  base,
+  context: context,
+  googleFamily: googleFamily,
+  googleLoaded: googleLoaded,
+);
+
 String _fontPreviewSample() => appFontPreviewText;
 
-int _popularSystemFontPriority(String family) {
-  final popular = switch (defaultTargetPlatform) {
-    TargetPlatform.iOS || TargetPlatform.macOS => [
-      AppFontChoice.apple.fontFamily,
-      'SF Pro',
-      'Helvetica Neue',
-      'Helvetica',
-      'Avenir Next',
-      'Avenir',
-      'Futura',
-      'Gill Sans',
-      'Optima',
-      'Palatino',
-      'Georgia',
-      'Times New Roman',
-      'Didot',
-      'American Typewriter',
-      'Courier New',
-      'Menlo',
-      'PingFang SC',
-      'PingFang TC',
-      'PingFang HK',
-      'Hiragino Sans',
-    ],
-    TargetPlatform.android => const [
-      'sans',
-      'sans-serif',
-      'Roboto',
-      'Noto Sans',
-      'Noto Serif',
-      'Droid Sans',
-      'monospace',
-      'serif',
-    ],
-    TargetPlatform.windows => const [
-      'Segoe UI',
-      'Segoe UI Variable',
-      'Yu Gothic UI',
-      'Microsoft YaHei UI',
-      'Malgun Gothic',
-      'Calibri',
-      'Arial',
-      'Cambria',
-      'Georgia',
-      'Times New Roman',
-      'Consolas',
-      'Cascadia Mono',
-      'Courier New',
-    ],
-    TargetPlatform.linux => const [
-      'Ubuntu',
-      'Cantarell',
-      'Noto Sans',
-      'DejaVu Sans',
-      'Liberation Sans',
-      'Noto Serif',
-      'DejaVu Serif',
-      'DejaVu Sans Mono',
-      'Liberation Mono',
-      'Ubuntu Mono',
-      'monospace',
-      'sans-serif',
-      'serif',
-    ],
-    _ => const [
-      'Arial',
-      'Helvetica',
-      'Verdana',
-      'Tahoma',
-      'Georgia',
-      'Times New Roman',
-      'Courier New',
-      'monospace',
-      'sans-serif',
-      'serif',
-    ],
-  };
-  final exact = popular.indexWhere(
-    (font) => font.toLowerCase() == family.toLowerCase(),
-  );
-  if (exact >= 0) return exact;
-  final prefix = popular.indexWhere(
-    (font) => family.toLowerCase().startsWith(font.toLowerCase()),
-  );
-  return prefix >= 0 ? prefix : popular.length + 1;
-}
+int _popularSystemFontPriority(
+  String family, {
+  Locale? appLocale,
+  Locale? systemLocale,
+}) => PlatformFontDefaults.rankSystemFontFamily(
+  family,
+  appLocale: appLocale,
+  systemLocale: systemLocale,
+);
 
 const _googleMonospaceFamilies = {
   'Anonymous Pro',
@@ -826,6 +826,202 @@ bool _isSystemMonospaceFontFamily(String family) {
       normalized.contains('inconsolata');
 }
 
+bool _isSystemMonospaceEntry(SystemFontEntry entry) =>
+    entry.isMonospace ?? _isSystemMonospaceFontFamily(entry.family);
+
+/// Consumes any error from a reload future assigned to a `FutureBuilder` so
+/// refreshing local fonts never emits an unhandled async error on a derived
+/// future, while still clearing loading state once it settles.
+Future<void> _consumeFontReload<T>(
+  Future<T> future,
+  VoidCallback onSettled,
+) async {
+  try {
+    await future;
+  } catch (_) {
+    // FutureBuilder surfaces snapshot errors from [future] directly.
+  } finally {
+    onSettled();
+  }
+}
+
+class _VirtualCardRow extends StatelessWidget {
+  const _VirtualCardRow({
+    required this.first,
+    required this.last,
+    required this.child,
+  });
+
+  final bool first;
+  final bool last;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    const radius = Radius.circular(AppRadius.card);
+    return ClipRRect(
+      borderRadius: BorderRadius.vertical(
+        top: first ? radius : Radius.zero,
+        bottom: last ? radius : Radius.zero,
+      ),
+      child: ColoredBox(color: context.colors.card, child: child),
+    );
+  }
+}
+
+class _FontEmptyOrErrorPanel extends StatelessWidget {
+  const _FontEmptyOrErrorPanel({
+    required this.message,
+    this.onRetry,
+    this.onSwitchOnline,
+  });
+
+  final String message;
+  final VoidCallback? onRetry;
+  final VoidCallback? onSwitchOnline;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return ListView(
+      padding: AppInsets.screen.copyWith(top: AppSpacing.sm),
+      children: [
+        SettingsPanel(
+          padding: const EdgeInsets.all(AppSpacing.xxl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                message,
+                style: TextStyle(
+                  fontSize: AppTextSize.body,
+                  color: c.textSecondary,
+                ),
+              ),
+              if (onRetry != null || onSwitchOnline != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    if (onRetry != null)
+                      SettingsFilterChip(
+                        label: AppStrings.t(
+                          AppStringKeys.appearanceReloadFonts,
+                        ),
+                        selected: false,
+                        onTap: onRetry!,
+                      ),
+                    if (onSwitchOnline != null)
+                      SettingsFilterChip(
+                        label: AppStrings.t(
+                          AppStringKeys.appearanceOnlineFonts,
+                        ),
+                        selected: true,
+                        onTap: onSwitchOnline!,
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+enum _FontSourceTab { local, online }
+
+class _FontSourceFilterBar extends StatelessWidget {
+  const _FontSourceFilterBar({
+    required this.selected,
+    required this.localCount,
+    required this.onlineCount,
+    required this.onSelected,
+    this.onRefreshLocal,
+    this.isRefreshingLocal = false,
+  });
+
+  final _FontSourceTab selected;
+  final int localCount;
+  final int onlineCount;
+  final ValueChanged<_FontSourceTab> onSelected;
+  final VoidCallback? onRefreshLocal;
+  final bool isRefreshingLocal;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  SettingsFilterChip(
+                    label: AppStrings.t(AppStringKeys.appearanceLocalFonts),
+                    trailingLabel: '$localCount',
+                    selected: selected == _FontSourceTab.local,
+                    onTap: () => onSelected(_FontSourceTab.local),
+                  ),
+                  SettingsFilterChip(
+                    label: AppStrings.t(AppStringKeys.appearanceOnlineFonts),
+                    trailingLabel: '$onlineCount',
+                    selected: selected == _FontSourceTab.online,
+                    onTap: () => onSelected(_FontSourceTab.online),
+                  ),
+                ],
+              ),
+            ),
+            if (selected == _FontSourceTab.local && onRefreshLocal != null)
+              AppInteractiveSurface(
+                onTap: () {
+                  if (!isRefreshingLocal) onRefreshLocal!();
+                },
+                borderRadius: BorderRadius.circular(AppRadius.control),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: AppSpacing.xs,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isRefreshingLocal) ...[
+                        const AppActivityIndicator(size: 12),
+                        const SizedBox(width: AppSpacing.xs),
+                      ],
+                      Text(
+                        AppStrings.t(AppStringKeys.appearanceReloadFonts),
+                        style: AppTextStyle.footnote(
+                          isRefreshingLocal ? c.textTertiary : c.linkBlue,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          AppStrings.t(
+            selected == _FontSourceTab.local
+                ? AppStringKeys.appearanceLocalFontsDescription
+                : AppStringKeys.appearanceOnlineFontsDescription,
+          ),
+          style: AppTextStyle.footnote(c.textTertiary).copyWith(height: 1.35),
+        ),
+      ],
+    );
+  }
+}
+
 class TextFontView extends StatelessWidget {
   const TextFontView({super.key});
 
@@ -890,12 +1086,6 @@ class TextFontView extends StatelessWidget {
     final c = context.colors;
     final googleFamily = decodeGoogleFontFamily(family);
     final displayFamily = displayStoredFontFamily(family);
-    TextStyle previewStyle(TextStyle base) {
-      if (googleFamily != null) {
-        return GoogleFonts.getFont(googleFamily, textStyle: base);
-      }
-      return base.copyWith(fontFamily: family);
-    }
 
     return SizedBox(
       height: AppMetric.menuRowHeight + AppSpacing.md,
@@ -928,6 +1118,7 @@ class TextFontView extends StatelessWidget {
                         color: c.textPrimary,
                         fontWeight: FontWeight.w500,
                       ),
+                      context: context,
                       googleFamily: googleFamily,
                       googleLoaded: googleFamily != null,
                     ),
@@ -937,11 +1128,15 @@ class TextFontView extends StatelessWidget {
                     _fontPreviewSample(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: previewStyle(
+                    style: _fontPreviewStyle(
+                      family,
                       TextStyle(
                         fontSize: AppTextSize.footnote,
                         color: c.textSecondary,
                       ),
+                      context: context,
+                      googleFamily: googleFamily,
+                      googleLoaded: googleFamily != null,
                     ),
                   ),
                 ],
@@ -983,7 +1178,10 @@ class TextFontView extends StatelessWidget {
               MaterialPageRoute(builder: (_) => const FontAddView()),
             );
             if (family == null || !context.mounted) return;
-            context.read<ThemeController>().addFontToFallbackChain(family);
+            context.read<ThemeController>().addFontToFallbackChain(
+              family,
+              isLocal: decodeGoogleFontFamily(family) == null,
+            );
           },
         ),
         if (theme.fontFallbackChain.isNotEmpty) ...[
@@ -1041,32 +1239,68 @@ class TextFontView extends StatelessWidget {
 }
 
 class EmojiFontPickerView extends StatefulWidget {
-  const EmojiFontPickerView({super.key});
+  const EmojiFontPickerView({super.key, this.manifestOverride});
+
+  /// Test seam: serve the picker from a fixed manifest instead of the
+  /// network. Production always leaves this null.
+  final Future<List<EmojiFontManifestEntry>>? manifestOverride;
 
   @override
   State<EmojiFontPickerView> createState() => _EmojiFontPickerViewState();
 }
 
 class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
-  static const _fallbackPreviewAsset = 'assets/emoji_preview/noto.svg';
   static const _previewAssets = {
+    'apple': 'assets/emoji_preview/apple.png',
     'noto': 'assets/emoji_preview/noto.svg',
     'noto-mono': 'assets/emoji_preview/noto-mono.svg',
     'blobmoji': 'assets/emoji_preview/blobmoji.svg',
-    'fluent': 'assets/emoji_preview/fluent.png',
-    'fluent-flat': 'assets/emoji_preview/fluent-flat.svg',
-    'fluent-mono': 'assets/emoji_preview/fluent-mono.svg',
     'twemoji': 'assets/emoji_preview/twemoji.svg',
     'openmoji': 'assets/emoji_preview/openmoji.svg',
     'emojitwo': 'assets/emoji_preview/emojitwo.svg',
     'tossface': 'assets/emoji_preview/tossface.svg',
   };
+  static const _appleKey = 'apple';
 
-  late final Future<List<EmojiFontManifestEntry>> _fonts = EmojiFontCatalog
-      .shared
-      .loadManifest(forceRefresh: true);
+  late final Future<List<EmojiFontManifestEntry>> _fonts =
+      widget.manifestOverride ?? EmojiFontCatalog.shared.loadManifest();
   String? _loadingKey;
   String? _failedKey;
+
+  /// 0..1 while the current download reports progress; null renders the
+  /// indeterminate spinner (pre-flight steps, unknown total size).
+  double? _loadingProgress;
+  // Cache sizes per key, refreshed after every download/delete so the row
+  // captions flip between 未下载 / 已下载 · size live.
+  Map<String, int>? _downloadedSizes;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshDownloadedSizes();
+  }
+
+  Future<void> _refreshDownloadedSizes() async {
+    final entries = await _fonts;
+    final sizes = <String, int>{};
+    for (final entry in entries) {
+      final size = await EmojiFontCatalog.shared.cachedFontSize(entry.key);
+      if (size != null) sizes[entry.key] = size;
+    }
+    if (mounted) setState(() => _downloadedSizes = sizes);
+  }
+
+  /// 系统默认 first, Apple second (the default face), everything else
+  /// alphabetically by label.
+  List<EmojiFontManifestEntry> _sorted(List<EmojiFontManifestEntry> entries) {
+    final apple = <EmojiFontManifestEntry>[];
+    final rest = <EmojiFontManifestEntry>[];
+    for (final entry in entries) {
+      (entry.key == _appleKey ? apple : rest).add(entry);
+    }
+    rest.sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+    return [...apple, ...rest];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1092,7 +1326,9 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
               ),
             );
           }
-          final entries = snapshot.data ?? const <EmojiFontManifestEntry>[];
+          final entries = _sorted(
+            snapshot.data ?? const <EmojiFontManifestEntry>[],
+          );
           return SettingsListView(
             children: [
               SettingsCard.rows(
@@ -1101,11 +1337,6 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
                   _systemRow(context, theme),
                   for (final entry in entries) _entryRow(context, entry, theme),
                 ],
-              ),
-              SettingsNote(
-                text: AppStrings.t(
-                  AppStringKeys.appearanceEmojiFontCatalogDescription,
-                ),
               ),
             ],
           );
@@ -1117,12 +1348,17 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
   Widget _systemRow(BuildContext context, ThemeController theme) {
     return _row(
       context,
+      key: 'system',
       title: EmojiFontChoice.system.label,
       subtitle: AppStrings.t(AppStringKeys.appearanceSystemEmojiFont),
-      preview: const _SystemEmojiPreview(),
+      preview: const _PenguinFallbackIcon(),
+      // The selection itself is the render policy — no override switch.
       selected: theme.emojiFontChoice.isSystem,
       loading: false,
+      loadingProgress: null,
       failed: false,
+      downloadedBytes: null,
+      deletable: false,
       onTap: () {
         context.read<ThemeController>().useSystemEmojiFont();
         setState(() {
@@ -1138,128 +1374,334 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
     EmojiFontManifestEntry entry,
     ThemeController theme,
   ) {
+    final downloadedBytes = _downloadedSizes?[entry.key];
     return _row(
       context,
+      key: entry.key,
       title: entry.label,
-      subtitle: [
-        entry.license,
-        if (entry.emojiVersion.isNotEmpty) 'Emoji ${entry.emojiVersion}',
-      ].where((part) => part.isNotEmpty).join(' · '),
-      preview: _EmojiPreviewImage(asset: _previewAssetForKey(entry.key)),
+      preview: _EntryEmojiPreview(
+        asset: _previewAssetForKey(entry.key),
+        entry: entry,
+      ),
       selected: theme.emojiFontChoice.key == entry.key,
       loading: _loadingKey == entry.key,
+      loadingProgress: _loadingKey == entry.key ? _loadingProgress : null,
       failed: _failedKey == entry.key,
+      // Every pack except the system row downloads on demand: the caption
+      // carries 未下载 / 已下载 · size so the storage cost is visible before
+      // the tap.
+      downloadedBytes: downloadedBytes,
+      deletable: downloadedBytes != null,
       onTap: () async {
         if (_loadingKey != null) return;
         setState(() {
           _loadingKey = entry.key;
+          _loadingProgress = null;
           _failedKey = null;
         });
         try {
-          await context.read<ThemeController>().setEmojiFont(entry);
+          await context.read<ThemeController>().setEmojiFont(
+            entry,
+            onProgress: (progress) {
+              if (!mounted || _loadingKey != entry.key) return;
+              setState(() => _loadingProgress = progress);
+            },
+          );
+          await _refreshDownloadedSizes();
         } catch (_) {
           if (mounted) setState(() => _failedKey = entry.key);
         } finally {
-          if (mounted) setState(() => _loadingKey = null);
+          if (mounted) {
+            setState(() {
+              _loadingKey = null;
+              _loadingProgress = null;
+            });
+          }
         }
       },
+      onSwipeDelete: downloadedBytes == null
+          ? null
+          : () async {
+              await EmojiFontCatalog.shared.deleteCachedFont(entry.key);
+              await _refreshDownloadedSizes();
+            },
     );
   }
 
   Widget _row(
     BuildContext context, {
+    required String key,
     required String title,
-    required String subtitle,
+    String? subtitle,
     required Widget preview,
     required bool selected,
     required bool loading,
+    required double? loadingProgress,
     required bool failed,
+    required int? downloadedBytes,
+    required bool deletable,
     required VoidCallback onTap,
+    VoidCallback? onSwipeDelete,
   }) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(
-        height: AppMetric.menuRowHeight + AppSpacing.md,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 30,
-                child: Semantics(
-                  label: AppStringKeys.emojiPreviewFaceWithTearsOfJoy.l10n(
-                    context,
+    late final String caption;
+    if (failed) {
+      caption = AppStrings.t(AppStringKeys.appearanceFontDownloadFailedName, {
+        'value1': title,
+      });
+    } else if (subtitle != null && subtitle.isNotEmpty) {
+      caption = subtitle;
+    } else if (downloadedBytes != null) {
+      caption = _bytesLabel(downloadedBytes);
+    } else {
+      caption = AppStrings.t(AppStringKeys.emojiFontNotDownloaded);
+    }
+    final swipeRow = _EmojiFontSwipeRow(
+      rowKey: key,
+      deleteEnabled: onSwipeDelete != null,
+      onDelete: onSwipeDelete,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          height: AppMetric.menuRowHeight + AppSpacing.md,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 30,
+                  child: Semantics(
+                    label: AppStringKeys.emojiPreviewFaceWithTearsOfJoy.l10n(
+                      context,
+                    ),
+                    image: true,
+                    child: ExcludeSemantics(child: preview),
                   ),
-                  image: true,
-                  child: ExcludeSemantics(child: preview),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.lg),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title.l10n(context),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppTextSize.bodyLarge,
-                        color: c.textPrimary,
-                        fontWeight: FontWeight.w500,
+                const SizedBox(width: AppSpacing.lg),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title.l10n(context),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppTextSize.bodyLarge,
+                          color: c.textPrimary,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      failed
-                          ? AppStrings.t(
-                              AppStringKeys.appearanceFontDownloadFailedName,
-                              {'value1': subtitle},
-                            )
-                          : subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppTextSize.footnote,
-                        color: c.textSecondary,
-                      ),
-                    ),
-                  ],
+                      if (caption.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          caption,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: AppTextSize.footnote,
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
-              if (loading)
-                const SizedBox(
-                  width: AppIconSize.lg,
-                  height: AppIconSize.lg,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              else if (selected)
-                AppIcon(
-                  HeroAppIcons.check,
-                  size: AppIconSize.lg,
-                  color: AppTheme.brand,
-                ),
-            ],
+                if (loading)
+                  SizedBox(
+                    width: AppIconSize.lg,
+                    height: AppIconSize.lg,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      // A determinate ring once the first poll reports
+                      // bytes; null keeps the indeterminate spin for the
+                      // message/metadata phase.
+                      value: loadingProgress,
+                    ),
+                  )
+                else if (selected)
+                  AppIcon(
+                    HeroAppIcons.check,
+                    size: AppIconSize.lg,
+                    color: AppTheme.brand,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
     );
+    return swipeRow;
   }
 
-  String _previewAssetForKey(String key) =>
-      _previewAssets[key] ?? _fallbackPreviewAsset;
+  String _bytesLabel(int bytes) {
+    final downloaded = AppStrings.t(AppStringKeys.emojiFontDownloaded);
+    final size = formatByteSize(bytes);
+    return '$downloaded · $size';
+  }
+
+  /// Keys the bundled asset map never heard of get no bundled picture —
+  /// they preview through the channel image or the system 🐧 emoji.
+  String? _previewAssetForKey(String key) => _previewAssets[key];
+}
+
+/// Formats a byte count the way the update dialog does (1 KB / 9.8 MB …).
+String formatByteSize(int bytes) {
+  if (bytes < 1024) return '$bytes B';
+  final kb = bytes / 1024;
+  if (kb < 1024) return '${kb.toStringAsFixed(kb < 10 ? 1 : 0)} KB';
+  final mb = kb / 1024;
+  if (mb < 1024) return '${mb.toStringAsFixed(mb < 10 ? 1 : 0)} MB';
+  final gb = mb / 1024;
+  return '${gb.toStringAsFixed(gb < 10 ? 1 : 0)} GB';
+}
+
+/// One row of the emoji font list: swipe LEFT on a downloaded pack to reveal
+/// a 删除 block that clears its cached font file. Reuses the chat-list swipe
+/// geometry (flush full-height block, snaps open/closed) at a smaller width.
+class _EmojiFontSwipeRow extends StatefulWidget {
+  const _EmojiFontSwipeRow({
+    required this.rowKey,
+    required this.deleteEnabled,
+    required this.onDelete,
+    required this.child,
+  });
+
+  final String rowKey;
+  final bool deleteEnabled;
+  final VoidCallback? onDelete;
+  final Widget child;
+
+  @override
+  State<_EmojiFontSwipeRow> createState() => _EmojiFontSwipeRowState();
+}
+
+class _EmojiFontSwipeRowState extends State<_EmojiFontSwipeRow>
+    with SingleTickerProviderStateMixin {
+  static const double _buttonWidth = 72;
+  // Created eagerly in initState so the Ticker is bound while the context is
+  // active (a lazy late initializer would run first in dispose and crash on
+  // a deactivated-ancestor TickerMode lookup).
+  late final AnimationController _controller;
+  double _offset = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: AppMotion.responsive,
+    );
+  }
+
+  void _animateTo(double target) {
+    _controller
+      ..stop()
+      ..value = 0
+      ..addStatusListener(_onceCompleted);
+    _controller.animateTo(target == 0 ? 0 : 1, curve: Curves.easeOutCubic);
+  }
+
+  void _onceCompleted(AnimationStatus status) {
+    if (status == AnimationStatus.completed) {
+      _controller.removeStatusListener(_onceCompleted);
+      if (!mounted) return;
+      setState(() => _offset = _targetFor(_controller.value));
+    }
+  }
+
+  double _targetFor(double t) => -_buttonWidth * t;
+
+  void _settle(double velocity) {
+    if (velocity < -520 ||
+        (velocity <= 360 && _offset < -_buttonWidth * 0.38)) {
+      _animateTo(-_buttonWidth);
+    } else {
+      _animateTo(0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.deleteEnabled) return widget.child;
+    final actionsRevealed = _offset != 0;
+    return ClipRect(
+      child: Stack(
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: (_) {},
+            onHorizontalDragUpdate: (details) {
+              setState(
+                () => _offset = (_offset + details.delta.dx).clamp(
+                  -_buttonWidth,
+                  0.0,
+                ),
+              );
+            },
+            onHorizontalDragEnd: (details) =>
+                _settle(details.primaryVelocity ?? 0),
+            child: Transform.translate(
+              offset: Offset(_offset, 0),
+              child: widget.child,
+            ),
+          ),
+          // Must sit ABOVE the row's opaque gesture detector: below it, the
+          // row swallowed every tap and the revealed 删除 block never fired.
+          if (actionsRevealed)
+            Positioned.fill(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: SizedBox(
+                  width: _buttonWidth,
+                  child: GestureDetector(
+                    onTap: () {
+                      widget.onDelete?.call();
+                      _animateTo(0);
+                    },
+                    child: Container(
+                      width: _buttonWidth,
+                      color: const Color(0xFFFA5151),
+                      alignment: Alignment.center,
+                      child: Text(
+                        AppStrings.t(AppStringKeys.chatDelete),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: AppTextSize.body,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Draws the preview glyph with the platform emoji font itself, so the row
 /// shows what the system default actually looks like instead of a bundled
 /// picture of somebody else's emoji set.
 class _SystemEmojiPreview extends StatelessWidget {
-  const _SystemEmojiPreview();
+  const _SystemEmojiPreview({this.glyph = _faceWithTearsOfJoy});
 
   static const _faceWithTearsOfJoy = '\u{1F602}';
+  static const penguin = '\u{1F427}';
+
+  /// The glyph drawn with the platform emoji font.
+  final String glyph;
 
   @override
   Widget build(BuildContext context) {
@@ -1269,7 +1711,7 @@ class _SystemEmojiPreview extends StatelessWidget {
       height: 26,
       child: Center(
         child: Text(
-          _faceWithTearsOfJoy,
+          glyph,
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 22,
@@ -1283,113 +1725,69 @@ class _SystemEmojiPreview extends StatelessWidget {
   }
 }
 
-class _EmojiPreviewImage extends StatelessWidget {
-  const _EmojiPreviewImage({required this.asset});
-
-  final String asset;
+/// The last-resort preview face: the system's own 🐧 emoji glyph — a
+/// penguin, but drawn by the platform emoji font, never the app logo.
+class _PenguinFallbackIcon extends StatelessWidget {
+  const _PenguinFallbackIcon();
 
   @override
   Widget build(BuildContext context) {
-    if (asset.endsWith('.svg')) {
-      return SvgPicture.asset(
-        asset,
+    return const _SystemEmojiPreview(glyph: _SystemEmojiPreview.penguin);
+  }
+}
+
+/// A row preview that prefers the pack's real channel preview image (the
+/// @mithka_metadata preview PNG named by the catalog message) and falls back
+/// to the bundled asset map — the system 🐧 emoji when even that misses.
+/// This is what keeps channel-served packs with keys the bundled map never
+/// heard of (blob, google, cursed…) from rendering as a branded logo.
+class _EntryEmojiPreview extends StatefulWidget {
+  const _EntryEmojiPreview({required this.asset, required this.entry});
+
+  final String? asset;
+  final EmojiFontManifestEntry entry;
+
+  @override
+  State<_EntryEmojiPreview> createState() => _EntryEmojiPreviewState();
+}
+
+class _EntryEmojiPreviewState extends State<_EntryEmojiPreview> {
+  String? _channelPath;
+  bool _resolved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadChannelPreview();
+  }
+
+  Future<void> _loadChannelPreview() async {
+    final file = await EmojiFontCatalog.shared.channelPreviewFile(widget.entry);
+    if (!mounted) return;
+    setState(() {
+      _resolved = true;
+      if (file != null) _channelPath = file.path;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_resolved) {
+      return const SizedBox(width: 26, height: 26);
+    }
+    final channelPath = _channelPath;
+    if (channelPath != null) {
+      return Image.file(
+        File(channelPath),
         width: 26,
         height: 26,
-        placeholderBuilder: (_) => const _TearJoyFallbackIcon(),
-        errorBuilder: (_, _, _) => const _TearJoyFallbackIcon(),
+        errorBuilder: (_, _, _) => const _PenguinFallbackIcon(),
       );
     }
-    return Image.asset(
-      asset,
-      width: 26,
-      height: 26,
-      errorBuilder: (_, _, _) => const _TearJoyFallbackIcon(),
-    );
+    // No channel preview: always fall back to the system 🐧 emoji, never a
+    // bundled branded asset (which may render 😂 etc.).
+    return const _PenguinFallbackIcon();
   }
-}
-
-class _TearJoyFallbackIcon extends StatelessWidget {
-  const _TearJoyFallbackIcon();
-
-  @override
-  Widget build(BuildContext context) {
-    return const SizedBox(
-      width: 26,
-      height: 26,
-      child: CustomPaint(painter: _TearJoyFallbackPainter()),
-    );
-  }
-}
-
-class _TearJoyFallbackPainter extends CustomPainter {
-  const _TearJoyFallbackPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final face = Paint()..color = const Color(0xFFFFD447);
-    final stroke = Paint()
-      ..color = const Color(0xFF5A3210)
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = size.width * 0.08;
-    final tear = Paint()..color = const Color(0xFF37A8FF);
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.shortestSide * 0.43;
-    canvas.drawCircle(center, radius, face);
-
-    canvas.drawArc(
-      Rect.fromCenter(
-        center: Offset(size.width * 0.34, size.height * 0.39),
-        width: size.width * 0.28,
-        height: size.height * 0.18,
-      ),
-      0.15,
-      2.6,
-      false,
-      stroke,
-    );
-    canvas.drawArc(
-      Rect.fromCenter(
-        center: Offset(size.width * 0.66, size.height * 0.39),
-        width: size.width * 0.28,
-        height: size.height * 0.18,
-      ),
-      0.4,
-      2.6,
-      false,
-      stroke,
-    );
-    canvas.drawArc(
-      Rect.fromCenter(
-        center: Offset(size.width * 0.5, size.height * 0.55),
-        width: size.width * 0.48,
-        height: size.height * 0.34,
-      ),
-      0.1,
-      2.95,
-      false,
-      stroke,
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(size.width * 0.18, size.height * 0.58),
-        width: size.width * 0.18,
-        height: size.height * 0.28,
-      ),
-      tear,
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(size.width * 0.82, size.height * 0.58),
-        width: size.width * 0.18,
-        height: size.height * 0.28,
-      ),
-      tear,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class FontAddView extends StatefulWidget {
@@ -1400,12 +1798,20 @@ class FontAddView extends StatefulWidget {
 }
 
 class _FontAddViewState extends State<FontAddView> {
-  late final Future<List<_FontCandidate>> _fonts = _loadFonts();
+  Future<List<_FontCandidate>>? _fonts;
+  bool _reloadingLocalFonts = false;
+  _FontSourceTab _sourceTab = _FontSourceTab.local;
   String _query = '';
   String? _loadingGoogleFamily;
   String? _failedGoogleFamily;
   Timer? _searchDebounce;
   final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _fonts ??= _loadFontsForContext();
+  }
 
   @override
   void dispose() {
@@ -1414,17 +1820,50 @@ class _FontAddViewState extends State<FontAddView> {
     super.dispose();
   }
 
-  Future<List<_FontCandidate>> _loadFonts() async {
-    final systemFonts = await SystemFontCatalog.loadFonts();
+  void _reloadLocalFonts() {
+    if (_reloadingLocalFonts) return;
+    final next = _loadFontsForContext();
+    setState(() {
+      _reloadingLocalFonts = true;
+      _fonts = next;
+    });
+    unawaited(
+      _consumeFontReload(next, () {
+        if (mounted) setState(() => _reloadingLocalFonts = false);
+      }),
+    );
+  }
+
+  Future<List<_FontCandidate>> _loadFontsForContext() {
+    final theme = _maybeThemeController(context);
+    return _loadFonts(
+      appLocale:
+          theme?.effectiveTypographyLocale ??
+          Localizations.maybeLocaleOf(context),
+      systemLocale: WidgetsBinding.instance.platformDispatcher.locale,
+    );
+  }
+
+  Future<List<_FontCandidate>> _loadFonts({
+    Locale? appLocale,
+    Locale? systemLocale,
+  }) async {
+    final systemEntries = await SystemFontCatalog.loadFontEntries();
     final cachedGoogleFamilies = await _cachedGoogleFontFamilies();
     final candidates = <_FontCandidate>[
-      for (final font in systemFonts)
+      for (final entry in systemEntries)
         _FontCandidate(
-          label: font,
-          family: font,
+          label: entry.displayName != entry.family
+              ? '${entry.displayName} (${entry.family})'
+              : entry.displayName,
+          family: entry.family,
           preview: _fontPreviewSample(),
           source: AppStringKeys.appearanceSystem,
-          priority: _popularSystemFontPriority(font),
+          priority: _popularSystemFontPriority(
+            entry.family,
+            appLocale: appLocale,
+            systemLocale: systemLocale,
+          ),
         ),
       for (final family in GoogleFonts.asMap().keys)
         _FontCandidate(
@@ -1450,75 +1889,111 @@ class _FontAddViewState extends State<FontAddView> {
     return SettingsPageScaffold(
       title: AppStrings.t(AppStringKeys.appearanceAddFont),
       onBack: () => Navigator.of(context).pop(),
-      child: Column(
-        children: [
-          Padding(
-            padding: AppInsets.screen.copyWith(bottom: AppSpacing.sm),
-            child: SettingsSearchField(
-              controller: _searchController,
-              hintText: AppStringKeys.appearanceSearchFont,
-              // Each filter pass scans the ~1900 Google families; a keystroke
-              // burst should only pay for the query the user settles on.
-              onChanged: (value) {
-                final next = value.trim();
-                _searchDebounce?.cancel();
-                if (next == _query) return;
-                _searchDebounce = Timer(
-                  const Duration(milliseconds: 150),
-                  () => setState(() => _query = next),
-                );
-              },
-            ),
-          ),
-          Expanded(
-            child: FutureBuilder<List<_FontCandidate>>(
-              future: _fonts,
-              builder: (context, snapshot) {
-                if (!snapshot.hasData) {
-                  return const Center(child: AppActivityIndicator(size: 24));
-                }
-                final query = _query.toLowerCase();
-                final fonts = snapshot.data!
-                    .where(
-                      (font) =>
-                          query.isEmpty ||
-                          font.lowerLabel.contains(query) ||
-                          font.lowerFamily.contains(query),
-                    )
-                    .toList();
-                return _fontList(context, fonts);
-              },
-            ),
-          ),
-        ],
+      child: FutureBuilder<List<_FontCandidate>>(
+        future: _fonts,
+        builder: (context, snapshot) {
+          final allCandidates = snapshot.data ?? const <_FontCandidate>[];
+          final query = _query.toLowerCase();
+          final localMatches = <_FontCandidate>[];
+          final onlineMatches = <_FontCandidate>[];
+          var totalLocalCount = 0;
+          for (final font in allCandidates) {
+            if (!font.google) totalLocalCount++;
+            final matches =
+                query.isEmpty ||
+                font.lowerLabel.contains(query) ||
+                font.lowerFamily.contains(query);
+            if (!matches) continue;
+            (font.google ? onlineMatches : localMatches).add(font);
+          }
+          final visibleFonts = _sourceTab == _FontSourceTab.local
+              ? localMatches
+              : onlineMatches;
+          return Column(
+            children: [
+              Padding(
+                padding: AppInsets.screen.copyWith(bottom: AppSpacing.sm),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SettingsSearchField(
+                      controller: _searchController,
+                      hintText: AppStringKeys.appearanceSearchFont,
+                      // Each filter pass scans the ~1900 Google families; a
+                      // keystroke burst should only pay for the query the user
+                      // settles on.
+                      onChanged: (value) {
+                        final next = value.trim();
+                        _searchDebounce?.cancel();
+                        if (next == _query) return;
+                        _searchDebounce = Timer(
+                          const Duration(milliseconds: 150),
+                          () => setState(() => _query = next),
+                        );
+                      },
+                    ),
+                    if (snapshot.hasData) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _FontSourceFilterBar(
+                        selected: _sourceTab,
+                        localCount: localMatches.length,
+                        onlineCount: onlineMatches.length,
+                        onSelected: (tab) => setState(() => _sourceTab = tab),
+                        onRefreshLocal: _reloadLocalFonts,
+                        isRefreshingLocal: _reloadingLocalFonts,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Expanded(
+                child: snapshot.hasError && !snapshot.hasData
+                    ? _FontEmptyOrErrorPanel(
+                        message: AppStrings.t(
+                          AppStringKeys.appearanceNoLocalFonts,
+                        ),
+                        onRetry: _reloadLocalFonts,
+                      )
+                    : !snapshot.hasData
+                    ? const Center(child: AppActivityIndicator(size: 24))
+                    : _fontList(
+                        context,
+                        visibleFonts,
+                        hasAnyLocalFonts: totalLocalCount > 0,
+                      ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _fontList(BuildContext context, List<_FontCandidate> fonts) {
+  Widget _fontList(
+    BuildContext context,
+    List<_FontCandidate> fonts, {
+    required bool hasAnyLocalFonts,
+  }) {
     final c = context.colors;
     if (fonts.isEmpty) {
-      return ListView(
-        padding: AppInsets.screen.copyWith(top: AppSpacing.sm),
-        children: [
-          SettingsPanel(
-            padding: const EdgeInsets.all(AppSpacing.xxl),
-            child: Text(
-              AppStrings.t(AppStringKeys.appearanceNoMatchingFonts),
-              style: TextStyle(
-                fontSize: AppTextSize.body,
-                color: c.textSecondary,
-              ),
-            ),
-          ),
-        ],
+      final isMissingLocal =
+          _sourceTab == _FontSourceTab.local && !hasAnyLocalFonts;
+      return _FontEmptyOrErrorPanel(
+        message: AppStrings.t(
+          isMissingLocal
+              ? AppStringKeys.appearanceNoLocalFonts
+              : AppStringKeys.appearanceNoMatchingFonts,
+        ),
+        onRetry: isMissingLocal ? _reloadLocalFonts : null,
+        onSwitchOnline: isMissingLocal
+            ? () => setState(() => _sourceTab = _FontSourceTab.online)
+            : null,
       );
     }
     return ListView.separated(
       padding: AppInsets.screen.copyWith(top: AppSpacing.sm),
       itemCount: fonts.length,
-      itemBuilder: (context, index) => _virtualRow(
-        context,
+      itemBuilder: (context, index) => _VirtualCardRow(
         first: index == 0,
         last: index == fonts.length - 1,
         child: _fontRow(context, fonts[index]),
@@ -1527,22 +2002,6 @@ class _FontAddViewState extends State<FontAddView> {
         color: c.card,
         child: const InsetDivider(leadingInset: AppSpacing.xxl),
       ),
-    );
-  }
-
-  Widget _virtualRow(
-    BuildContext context, {
-    required bool first,
-    required bool last,
-    required Widget child,
-  }) {
-    const radius = Radius.circular(AppRadius.card);
-    return ClipRRect(
-      borderRadius: BorderRadius.vertical(
-        top: first ? radius : Radius.zero,
-        bottom: last ? radius : Radius.zero,
-      ),
-      child: ColoredBox(color: context.colors.card, child: child),
     );
   }
 
@@ -1569,6 +2028,7 @@ class _FontAddViewState extends State<FontAddView> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: font.titleStyle(
+                        context,
                         TextStyle(
                           fontSize: AppTextSize.bodyLarge,
                           color: c.textPrimary,
@@ -1582,6 +2042,7 @@ class _FontAddViewState extends State<FontAddView> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: font.previewStyle(
+                        context,
                         TextStyle(
                           fontSize: AppTextSize.footnote,
                           color: c.textSecondary,
@@ -1674,20 +2135,24 @@ class _FontCandidate {
   String get selectionFamily =>
       google ? encodeGoogleFontFamily(family) : family;
 
-  TextStyle titleStyle(TextStyle base) {
+  TextStyle titleStyle(BuildContext context, TextStyle base) {
     return _fontTitleStyle(
       family,
       base,
+      context: context,
       googleFamily: google ? family : null,
       googleLoaded: downloaded,
     );
   }
 
-  TextStyle previewStyle(TextStyle base) {
-    if (google) {
-      return downloaded ? GoogleFonts.getFont(family, textStyle: base) : base;
-    }
-    return base.copyWith(fontFamily: family);
+  TextStyle previewStyle(BuildContext context, TextStyle base) {
+    return _fontPreviewStyle(
+      family,
+      base,
+      context: context,
+      googleFamily: google ? family : null,
+      googleLoaded: downloaded,
+    );
   }
 
   int get sourceOrder => switch (source) {
@@ -1727,18 +2192,29 @@ class _MonoFontCandidate {
     return 'system:$family';
   }
 
-  TextStyle previewStyle(TextStyle base, {required bool selected}) {
-    if (google && (selected || downloaded)) {
-      return GoogleFonts.getFont(family, textStyle: base);
-    }
-    if (google) return base;
-    return base.copyWith(fontFamily: family);
+  TextStyle previewStyle(
+    BuildContext context,
+    TextStyle base, {
+    required bool selected,
+  }) {
+    return _fontPreviewStyle(
+      family,
+      base,
+      context: context,
+      googleFamily: google ? family : null,
+      googleLoaded: selected || downloaded,
+    );
   }
 
-  TextStyle titleStyle(TextStyle base, {required bool selected}) {
+  TextStyle titleStyle(
+    BuildContext context,
+    TextStyle base, {
+    required bool selected,
+  }) {
     return _fontTitleStyle(
       family,
       base,
+      context: context,
       googleFamily: google ? family : null,
       googleLoaded: selected || downloaded,
     );
@@ -1754,43 +2230,110 @@ class MonospaceFontPickerView extends StatefulWidget {
 }
 
 class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
-  late final Future<List<_MonoFontCandidate>> _fonts = _loadFonts();
+  late Future<List<_MonoFontCandidate>> _fonts = _loadFonts();
+  bool _reloadingLocalFonts = false;
+  _FontSourceTab? _sourceTab;
   String? _loadingGoogleFamily;
   String? _failedGoogleFamily;
+
+  void _reloadLocalFonts() {
+    if (_reloadingLocalFonts) return;
+    final next = _loadFonts();
+    setState(() {
+      _reloadingLocalFonts = true;
+      _fonts = next;
+    });
+    unawaited(
+      _consumeFontReload(next, () {
+        if (mounted) setState(() => _reloadingLocalFonts = false);
+      }),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = context.watch<ThemeController>();
     final selectedKey = _selectedKey(theme);
+    final activeTab =
+        _sourceTab ??
+        (selectedKey.startsWith('google:')
+            ? _FontSourceTab.online
+            : _FontSourceTab.local);
     return SettingsPageScaffold(
       title: AppStrings.t(AppStringKeys.appearanceMonospaceFont),
       onBack: () => Navigator.of(context).pop(),
       child: FutureBuilder<List<_MonoFontCandidate>>(
         future: _fonts,
         builder: (context, snapshot) {
+          if (snapshot.hasError && !snapshot.hasData) {
+            return _FontEmptyOrErrorPanel(
+              message: AppStrings.t(AppStringKeys.appearanceNoLocalFonts),
+              onRetry: _reloadLocalFonts,
+            );
+          }
           if (!snapshot.hasData) {
             return const Center(child: AppActivityIndicator(size: 24));
           }
-          return _fontList(context, snapshot.data!, selectedKey);
+          final allFonts = snapshot.data!;
+          final localFonts = <_MonoFontCandidate>[];
+          final onlineFonts = <_MonoFontCandidate>[];
+          for (final font in allFonts) {
+            (font.google ? onlineFonts : localFonts).add(font);
+          }
+          final visibleFonts = activeTab == _FontSourceTab.local
+              ? localFonts
+              : onlineFonts;
+          return Column(
+            children: [
+              Padding(
+                padding: AppInsets.screen.copyWith(bottom: AppSpacing.sm),
+                child: _FontSourceFilterBar(
+                  selected: activeTab,
+                  localCount: localFonts.length,
+                  onlineCount: onlineFonts.length,
+                  onSelected: (tab) => setState(() => _sourceTab = tab),
+                  onRefreshLocal: _reloadLocalFonts,
+                  isRefreshingLocal: _reloadingLocalFonts,
+                ),
+              ),
+              Expanded(
+                child: _fontList(
+                  context,
+                  visibleFonts,
+                  selectedKey,
+                  isLocalTab: activeTab == _FontSourceTab.local,
+                ),
+              ),
+            ],
+          );
         },
       ),
     );
   }
 
   Future<List<_MonoFontCandidate>> _loadFonts() async {
-    final systemFonts = await SystemFontCatalog.loadFonts();
+    final systemEntries = await SystemFontCatalog.loadFontEntries();
     final cachedGoogleFamilies = await _cachedGoogleFontFamilies();
+    final preferredLocal = _preferredPlatformMonospaceFonts();
+    final seenLocalFamilies = {
+      for (final item in preferredLocal)
+        if (item.choice != AppMonospaceFontChoice.system)
+          item.family.toLowerCase(),
+    };
     final candidates = <_MonoFontCandidate>[
-      ..._preferredPlatformMonospaceFonts(),
+      ...preferredLocal,
       ..._googleMonospaceFonts(cachedGoogleFamilies),
-      for (final family in systemFonts.where(_isSystemMonospaceFontFamily))
-        _MonoFontCandidate(
-          label: family,
-          family: family,
-          preview: appMonospaceFontPreviewText,
-          source: AppStringKeys.appearanceSystem,
-          priority: _systemMonospacePriority(family),
-        ),
+      for (final entry in systemEntries.where(_isSystemMonospaceEntry))
+        if (seenLocalFamilies.add(entry.family.toLowerCase()))
+          _MonoFontCandidate(
+            label: entry.displayName != entry.family
+                ? '${entry.displayName} (${entry.family})'
+                : entry.displayName,
+            family: entry.family,
+            preview: appMonospaceFontPreviewText,
+            source: AppStringKeys.appearanceSystem,
+            priority: _systemMonospacePriority(entry.family),
+          ),
     ];
     final byKey = <String, _MonoFontCandidate>{};
     for (final candidate in candidates) {
@@ -1808,6 +2351,7 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
   List<_MonoFontCandidate> _preferredPlatformMonospaceFonts() {
     final choices = switch (defaultTargetPlatform) {
       TargetPlatform.iOS || TargetPlatform.macOS => const [
+        AppMonospaceFontChoice.system,
         AppMonospaceFontChoice.sfMono,
         AppMonospaceFontChoice.menlo,
         AppMonospaceFontChoice.courierNew,
@@ -1935,9 +2479,23 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
   Widget _fontList(
     BuildContext context,
     List<_MonoFontCandidate> fonts,
-    String selectedKey,
-  ) {
+    String selectedKey, {
+    required bool isLocalTab,
+  }) {
     final c = context.colors;
+    if (fonts.isEmpty) {
+      return _FontEmptyOrErrorPanel(
+        message: AppStrings.t(
+          isLocalTab
+              ? AppStringKeys.appearanceNoLocalFonts
+              : AppStringKeys.appearanceNoMatchingFonts,
+        ),
+        onRetry: isLocalTab ? _reloadLocalFonts : null,
+        onSwitchOnline: isLocalTab
+            ? () => setState(() => _sourceTab = _FontSourceTab.online)
+            : null,
+      );
+    }
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
@@ -1948,8 +2506,7 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
       itemCount: fonts.length,
       itemBuilder: (context, index) {
         final font = fonts[index];
-        return _virtualRow(
-          context,
+        return _VirtualCardRow(
           first: index == 0,
           last: index == fonts.length - 1,
           child: _fontRow(
@@ -1966,10 +2523,10 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
                 _trackGoogleFontLoad(null);
                 return;
               }
-              theme.customMonospaceFontFamily = font.google
-                  ? encodeGoogleFontFamily(font.family)
-                  : font.family;
-              theme.monospaceFontChoice = AppMonospaceFontChoice.custom;
+              theme.setCustomMonospaceFont(
+                font.google ? encodeGoogleFontFamily(font.family) : font.family,
+                isLocal: !font.google,
+              );
               _trackGoogleFontLoad(font.google ? font.family : null);
             },
           ),
@@ -1979,22 +2536,6 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
         color: c.card,
         child: const InsetDivider(leadingInset: AppSpacing.xxl),
       ),
-    );
-  }
-
-  Widget _virtualRow(
-    BuildContext context, {
-    required bool first,
-    required bool last,
-    required Widget child,
-  }) {
-    const radius = Radius.circular(AppRadius.card);
-    return ClipRRect(
-      borderRadius: BorderRadius.vertical(
-        top: first ? radius : Radius.zero,
-        bottom: last ? radius : Radius.zero,
-      ),
-      child: ColoredBox(color: context.colors.card, child: child),
     );
   }
 
@@ -2026,6 +2567,7 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: font.titleStyle(
+                        context,
                         TextStyle(
                           fontSize: AppTextSize.bodyLarge,
                           color: c.textPrimary,
@@ -2040,6 +2582,7 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: font.previewStyle(
+                        context,
                         TextStyle(
                           fontSize: AppTextSize.footnote,
                           color: c.textSecondary,
@@ -2062,8 +2605,8 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
                   color: c.textTertiary,
                 ),
               ),
-              const SizedBox(width: AppSpacing.md),
               if (loading) ...[
+                const SizedBox(width: AppSpacing.md),
                 SizedBox(
                   width: 48,
                   child: LinearProgressIndicator(
@@ -2072,24 +2615,15 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
                     backgroundColor: c.divider,
                   ),
                 ),
-                const SizedBox(width: AppSpacing.md),
               ],
-              if (!loading && failed) ...[
-                Text(
-                  AppStrings.t(AppStringKeys.appearanceDownloadFailed),
-                  style: TextStyle(
-                    fontSize: AppTextSize.footnote,
-                    color: c.textTertiary,
-                  ),
-                ),
+              if (selected) ...[
                 const SizedBox(width: AppSpacing.md),
-              ],
-              if (selected)
                 AppIcon(
                   HeroAppIcons.check,
                   size: AppIconSize.lg,
                   color: AppTheme.brand,
                 ),
+              ],
             ],
           ),
         ),
@@ -2133,39 +2667,6 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
           _failedGoogleFamily = googleFamily;
         });
       },
-    );
-  }
-}
-
-class ChannelBottomBarSettingsView extends StatelessWidget {
-  const ChannelBottomBarSettingsView({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.watch<ThemeController>();
-    const appearance = AppearanceView();
-    return SettingsPageScaffold(
-      key: const ValueKey('channel-bottom-bar-settings-page'),
-      title: AppStrings.t(AppStringKeys.channelBottomBar),
-      onBack: () => Navigator.of(context).pop(),
-      child: SettingsListView(
-        children: [
-          appearance._card(context, [
-            for (final mode in ChannelBottomBarMode.values)
-              KeyedSubtree(
-                key: ValueKey('channel-bottom-bar-${mode.name}'),
-                child: appearance._choiceRow(
-                  context,
-                  mode.icon.data,
-                  AppStrings.t(mode.label),
-                  theme.channelBottomBarMode == mode,
-                  () => theme.channelBottomBarMode = mode,
-                ),
-              ),
-          ]),
-          SettingsNote(text: AppStrings.t(AppStringKeys.channelBottomBarNote)),
-        ],
-      ),
     );
   }
 }

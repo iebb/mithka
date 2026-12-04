@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-
 import 'package:http/http.dart' as http;
 
 import '../../settings/ai_translation/ai_endpoint_style.dart';

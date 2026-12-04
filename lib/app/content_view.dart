@@ -20,6 +20,7 @@ import '../chat/stickers/custom_emoji.dart';
 import '../chats/search_view.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
+import '../components/brand_mark.dart';
 import '../components/vip_badge.dart';
 import '../l10n/app_localizations.dart';
 import '../platform/adaptive_platform.dart';
@@ -74,29 +75,46 @@ class ContentView extends StatefulWidget {
 
 class _ContentViewState extends State<ContentView> {
   bool _seenLoginSurface = false;
+  bool _showedReadySurface = false;
 
   @override
   Widget build(BuildContext context) {
     final step = context.watch<AuthManager>().step;
+    final account = context.watch<AccountStore>();
+    final readyDuringReload =
+        step is AuthReloading &&
+        !account.hasPendingAdd &&
+        account.activeUserId != null;
+    final showsReadySurface = step is AuthReady || readyDuringReload;
     // Only a login → main hand-off earns the crossfade: a login-family step
     // was on screen and then auth completed. A cold start goes splash → main
-    // without ever showing login, keeping its deliberate jump cut.
-    final animated = gateAnimatesHandOff(
-      step,
-      seenLoginSurface: _seenLoginSurface,
-    );
+    // without ever showing login, keeping its deliberate jump cut. A switch
+    // between two READY surfaces (sidebar account switch) is a jump cut too:
+    // cross-fading two full shells left elements of both accounts stacked
+    // for 250 ms — the flicker the switcher showed.
+    final animated =
+        !(showsReadySurface && _showedReadySurface) &&
+        gateAnimatesHandOff(step, seenLoginSurface: _seenLoginSurface);
     _seenLoginSurface = AuthGateTracker.sawLoginSurface(step);
+    _showedReadySurface = showsReadySurface;
     // The account identity gates what the ready surface shows (and the
     // upstream shell keys on it via main.dart's KeyedSubtree); rebinding the
     // ready surface per identity keeps its inner state scoped to one account
     // WITHOUT tearing down this gate — the AnimatedSwitcher below must
     // survive the slot change to crossfade the add-account hand-off.
-    final account = context.watch<AccountStore>();
+    final Widget readyChild = KeyedSubtree(
+      key: ValueKey((account.activeSlot, account.activeUserId)),
+      child: const MainTabView(),
+    );
     final Widget child = switch (step) {
-      AuthReady() => KeyedSubtree(
-        key: ValueKey((account.activeSlot, account.activeUserId)),
-        child: const MainTabView(),
-      ),
+      AuthReady() => readyChild,
+      // A reload of an ALREADY-SIGNED-IN account (account switch, cancel of a
+      // pending add) is not a form change: TDLib is re-reading the same
+      // ready client. Painting LoginView for those frames flashed the phone
+      // form (and tore the shell down) on every sidebar switch. Keep the
+      // ready surface; an add-account reload has a pending slot and falls
+      // through to the login surface as before.
+      AuthReloading() when readyDuringReload => readyChild,
       // A real cold start (and a logout) paints the splash. AuthReloading is a
       // re-read of an already-running client — account switch or add account —
       // and the login surface is what the user asked for, so it stays on screen.
@@ -727,18 +745,10 @@ class _MacosTitleBarAvatar extends StatelessWidget {
   final String name;
   final double size;
 
-  Widget _fallback() {
+  Widget _fallback(BuildContext context) {
     final trimmedName = name.trim();
     if (trimmedName.isEmpty || trimmedName == 'Mithka') {
-      // The icon is 1024x1024: 4 MB of RGBA for a 24 pt slot without a decode
-      // hint. Width only, so the square aspect survives.
-      return Image.asset(
-        'assets/app_icon.png',
-        width: size,
-        height: size,
-        cacheWidth: (size * 4).round(),
-        fit: BoxFit.cover,
-      );
+      return BrandMark(size: size);
     }
     return Container(
       width: size,
@@ -760,7 +770,7 @@ class _MacosTitleBarAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final path = this.path?.trim();
-    if (path == null || path.isEmpty) return _fallback();
+    if (path == null || path.isEmpty) return _fallback(context);
     return Image.file(
       File(path),
       key: const ValueKey('macos-title-bar-account-avatar-file'),
@@ -771,7 +781,7 @@ class _MacosTitleBarAvatar extends StatelessWidget {
       // against is unchanged.
       cacheWidth: (size * 4).round(),
       fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => _fallback(),
+      errorBuilder: (context, _, _) => _fallback(context),
     );
   }
 }
@@ -929,12 +939,12 @@ class _DesktopTitleBarProfilePopup extends StatelessWidget {
 
 /// The screen shown while the session starts.
 ///
-/// The shipped default keeps the brand gradient with the transparent penguin,
-/// which is the mark Mithka opens with. Any other chosen icon is drawn the
-/// way the icon picker draws it, centred on the app background over a 24 pt
-/// spinner in the tertiary text colour: a standard icon as a 160 pt tile with
-/// 36 pt corners, a penguin as its 192 pt background-free art. Android 12+
-/// opens the app with the chosen icon on that same background.
+/// The shipped default keeps the brand gradient with the mark, which is what
+/// Mithka opens with. Any other chosen icon is drawn the way the icon picker
+/// draws it, centred on the app background over a 24 pt spinner in the
+/// tertiary text colour: a standard icon as a 160 pt tile with 36 pt corners,
+/// a penguin as its 192 pt background-free art. Android 12+ opens the app with
+/// the chosen icon on that same background.
 class SplashView extends StatelessWidget {
   const SplashView({super.key});
 
@@ -949,8 +959,8 @@ class SplashView extends StatelessWidget {
     } on ProviderNotFoundException {
       return null;
     }
-    // Upstream's defaultIcon draws the brand screen; only an icon chosen
-    // away from it is drawn as itself.
+    // The shipped default draws the brand screen; only an icon chosen away
+    // from it is drawn as itself.
     return current == null || current == AppIconVariant.defaultIcon
         ? null
         : current;
@@ -966,14 +976,14 @@ class SplashView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // The asset is 1254x1254 and would otherwise decode at full size
-            // (6.3 MB of RGBA) for a 192 pt slot. Width only keeps it square.
-            Image(
-              image: ResizeImage(AssetImage('assets/penguin.png'), width: 576),
-              width: AppMetric.splashPenguinSize,
-              height: AppMetric.splashPenguinSize,
-              filterQuality: FilterQuality.high,
-            ),
+            // Same body as everywhere else: the cold-start screen is the one
+            // place a reader sees the mark before any theme loads, so it must
+            // not be a second, paler logo.
+            //
+            // The mark's body and the page are both the brand ladder, so a
+            // white ring is what separates them; it is drawn inside the mark's
+            // box (the box itself is transparent), hugging the ink.
+            BrandMark(size: AppMetric.splashMarkSize),
             SizedBox(height: AppSpacing.lg + AppSpacing.sm),
             SizedBox(
               width: AppMetric.splashSpinnerSize,
@@ -1013,8 +1023,8 @@ class SplashView extends StatelessWidget {
         // the default penguin's 192 pt.
         : Image.asset(
             icon.pickerAsset,
-            width: AppMetric.splashPenguinSize,
-            height: AppMetric.splashPenguinSize,
+            width: AppMetric.splashMarkSize,
+            height: AppMetric.splashMarkSize,
             fit: BoxFit.contain,
           );
     return ColoredBox(

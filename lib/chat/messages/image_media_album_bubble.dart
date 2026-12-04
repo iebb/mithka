@@ -1,10 +1,8 @@
 import 'dart:math' as math;
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:provider/provider.dart';
-
 import '../../components/app_icons.dart';
 import '../../components/photo_avatar.dart';
 import '../../l10n/app_localizations.dart';
@@ -18,6 +16,7 @@ import '../../theme/message_name_colors.dart';
 import '../../theme/telegram_cloud_theme.dart';
 import '../../theme/theme_controller.dart';
 import '../appearance/chat_appearance_preview.dart';
+import 'bubble_band_layout.dart';
 import 'desktop_message_quote_source.dart';
 import 'desktop_message_text_selection.dart';
 import 'media_album_layout.dart';
@@ -29,6 +28,7 @@ import 'message_direction.dart';
 import 'message_reaction_chips.dart';
 import 'message_reply_count_badge.dart';
 import 'mobile_message_text_selection.dart';
+import 'reply_quote_bar.dart';
 import 'telegram_rich_text.dart';
 
 typedef MediaAlbumImageBuilder =
@@ -42,12 +42,42 @@ typedef MediaAlbumImageBuilder =
 /// The production visual-media album row shared by chats and appearance
 /// previews. Keeping the preview on this renderer ensures album geometry,
 /// sender titles, name treatments, timestamps, and bubble colors stay honest.
+/// Arms the album's clock while the pointer is over it. The album is stateless
+/// and its time used to be unconditional; hover is the only local state this
+/// needs, so it lives in this one small box instead of the album's fields.
+class _AlbumHover extends StatefulWidget {
+  const _AlbumHover({required this.builder});
+
+  final Widget Function(BuildContext context, bool hovering) builder;
+
+  @override
+  State<_AlbumHover> createState() => _AlbumHoverState();
+}
+
+class _AlbumHoverState extends State<_AlbumHover> {
+  bool _hovering = false;
+
+  void _setHovering(bool value) {
+    if (_hovering == value) return;
+    setState(() => _hovering = value);
+  }
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => _setHovering(true),
+    onExit: (_) => _setHovering(false),
+    child: widget.builder(context, _hovering),
+  );
+}
+
 class ImageMediaAlbumBubble extends StatelessWidget {
   const ImageMediaAlbumBubble({
     super.key,
     required this.messages,
     required this.peerTitle,
     required this.isGroup,
+    this.showSenderName = true,
+    this.showAvatar = true,
     this.peerPhoto,
     this.meName = AppStringKeys.chatMeLabel,
     this.mePhoto,
@@ -72,6 +102,8 @@ class ImageMediaAlbumBubble extends StatelessWidget {
     this.onOpenImage,
     this.onPlayVideo,
     this.onEditCaption,
+    this.onOpenReply,
+    this.onOpenReplyInChat,
     this.onOpenComments,
     this.onLongPress,
     this.onToggleReaction,
@@ -93,6 +125,14 @@ class ImageMediaAlbumBubble extends StatelessWidget {
   final String peerTitle;
   final TdFileRef? peerPhoto;
   final bool isGroup;
+
+  /// False when this album continues a run from the same sender; the run's
+  /// first bubble already carries the name.
+  final bool showSenderName;
+
+  /// False while the sender's run is open; only its first album keeps the
+  /// avatar.
+  final bool showAvatar;
   final String meName;
   final TdFileRef? mePhoto;
   final int? meId;
@@ -119,6 +159,11 @@ class ImageMediaAlbumBubble extends StatelessWidget {
   final ValueChanged<ChatMessage>? onOpenImage;
   final ValueChanged<ChatMessage>? onPlayVideo;
   final ValueChanged<ChatMessage>? onEditCaption;
+  final ValueChanged<int>? onOpenReply;
+
+  /// Opens a quoted message that lives in another chat (see MessageBubble).
+  final void Function(int chatId, int messageId, String? title)?
+  onOpenReplyInChat;
   final ValueChanged<ChatMessage>? onOpenComments;
   final void Function(
     ChatMessage message,
@@ -148,10 +193,15 @@ class ImageMediaAlbumBubble extends StatelessWidget {
   ChatMessage get _first => messages.first;
 
   @override
-  Widget build(BuildContext context) =>
-      ContentSizeScope(child: Builder(builder: _buildContent));
+  Widget build(BuildContext context) => ContentSizeScope(
+    child: _AlbumHover(
+      builder: (context, hovering) => Builder(
+        builder: (context) => _buildContent(context, hovering: hovering),
+      ),
+    ),
+  );
 
-  Widget _buildContent(BuildContext context) {
+  Widget _buildContent(BuildContext context, {required bool hovering}) {
     final first = _first;
     final outgoing = isOutgoingTranscriptMessage(first, meId);
     final avatarTitle = outgoing
@@ -183,8 +233,13 @@ class ImageMediaAlbumBubble extends StatelessWidget {
         final chatWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
+        // The clock joins the outside band (with the reply/forward/views
+        // chips) instead of hanging on a line of its own.
+        final albumTheme = context.watch<ThemeController>();
+        final showsAlbumTime = albumTheme.alwaysShowMessageTime || hovering;
         final gallery = _gallery(
           context,
+          showsTime: showsAlbumTime,
           outgoing: outgoing,
           captionMessage: captionMessage,
           // An album is chat media like any other: a wide transcript must not
@@ -213,18 +268,26 @@ class ImageMediaAlbumBubble extends StatelessWidget {
                         : (reaction) =>
                               onToggleReaction!(reactionOwner, reaction),
                     onShowUsers: onShowReactionUsers,
+                    canSeeReactorList: reactionOwner.reactionsCanSeeList,
+                    meId: meId,
+                    meName: meName.l10n(context),
+                    mePhoto: mePhoto,
+                    peerTitle: peerTitle,
+                    peerPhoto: peerPhoto,
                   ),
                 ],
               );
+        // The album follows the bubble's rules: the clock shares the sender's
+        // line when there is one, and otherwise hangs under the card at its
+        // own edge. It is armed by the always-show setting or by hover —
+        // exactly what arms a bubble's floating label.
+        final hasSenderRow =
+            showSenderName && !outgoing && isGroup && first.senderName != null;
         final body = outgoing
             ? media
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (isGroup && first.senderName != null)
-                    _senderHeader(context),
-                  media,
-                ],
+                children: [if (hasSenderRow) _senderHeader(context), media],
               );
 
         return Padding(
@@ -242,10 +305,22 @@ class ImageMediaAlbumBubble extends StatelessWidget {
                         child: body,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    avatar(),
+                    if (showAvatar) ...[const SizedBox(width: 8), avatar()],
+                    if (!showAvatar)
+                      // Keep the avatar lane so a run without a face still
+                      // lines up with the album above/below it.
+                      SizedBox(
+                        width: 38 * ContentSizeScope.of(context).appScale + 8,
+                      ),
                   ]
-                : [avatar(), const SizedBox(width: 8), Flexible(child: body)],
+                : [
+                    if (showAvatar) ...[avatar(), const SizedBox(width: 8)],
+                    if (!showAvatar)
+                      SizedBox(
+                        width: 38 * ContentSizeScope.of(context).appScale + 8,
+                      ),
+                    Flexible(child: body),
+                  ],
           ),
         );
       },
@@ -273,6 +348,7 @@ class ImageMediaAlbumBubble extends StatelessWidget {
       ),
       nameColorsDisabledFallback:
           cloudTheme?.senderNameColor ?? colors.linkBlue,
+      brightness: Theme.of(context).brightness,
     );
     final bubbleBackground = theme.effectiveMessageBubbleBackgroundSpecFor(
       outgoing: false,
@@ -309,35 +385,35 @@ class ImageMediaAlbumBubble extends StatelessWidget {
               roleAfterName: isDesktopTargetPlatform(),
             ),
           ),
-          if (theme.alwaysShowMessageTime) ...[
-            const SizedBox(width: 5),
-            SizedBox(
-              width: 96,
-              height: 14,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  DateText.messageDetailLabel(first.date),
-                  key: const ValueKey('messageTappedTimestamp'),
-                  maxLines: 1,
-                  textScaler: TextScaler.noScaling,
-                  style: TextStyle(
-                    fontSize: 10,
-                    height: 1.2,
-                    color: colors.textTertiary,
-                  ),
-                ),
-              ),
-            ),
-          ],
         ],
       ),
+    );
+  }
+
+  Color _albumReplyLine(
+    BuildContext context, {
+    required bool outgoing,
+    required Color fallback,
+  }) {
+    final accent = _first.replyToSenderAccentColorId;
+    if (accent < 0) return fallback;
+    final theme = context.watch<ThemeController>();
+    final cloud = theme.cloudThemeFor(Theme.of(context).brightness);
+    return messageNameColorForSender(
+      theme: cloud,
+      accentColorId: accent,
+      showNameColors: theme.chatNameColorAudience.shows(
+        isPremium: _first.replyToSenderIsPremium,
+      ),
+      nameColorsDisabledFallback: cloud?.senderNameColor ?? fallback,
+      brightness: Theme.of(context).brightness,
     );
   }
 
   Widget _gallery(
     BuildContext context, {
     required bool outgoing,
+    required bool showsTime,
     required ChatMessage? captionMessage,
     required double maxWidth,
   }) {
@@ -449,6 +525,41 @@ class ImageMediaAlbumBubble extends StatelessWidget {
               ),
               child: _viaBotHeader(context, _first),
             ),
+          if (_first.replyPreviewText != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(padding, padding, padding, 0),
+              child: ReplyQuoteBar(
+                key: ValueKey('messageAlbumReplyQuote-${_first.id}'),
+                message: _first,
+                line: _albumReplyLine(
+                  context,
+                  outgoing: outgoing,
+                  fallback: outgoing ? outgoingText : incomingText,
+                ),
+                faded: baseTextColor.withValues(alpha: 0.72),
+                width: layout.width,
+                onTap:
+                    _first.replyToMessageId == null ||
+                        (onOpenReply == null && onOpenReplyInChat == null)
+                    ? null
+                    : () {
+                        final originChatId = _first.replyToChatId;
+                        final currentChatId = _first.chatId;
+                        if (originChatId != null &&
+                            currentChatId != null &&
+                            originChatId != currentChatId &&
+                            onOpenReplyInChat != null) {
+                          onOpenReplyInChat!(
+                            originChatId,
+                            _first.replyToMessageId!,
+                            _first.replyToSender,
+                          );
+                          return;
+                        }
+                        onOpenReply?.call(_first.replyToMessageId!);
+                      },
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.all(padding),
             child: Column(
@@ -504,76 +615,86 @@ class ImageMediaAlbumBubble extends StatelessWidget {
                             },
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(6, 7, 6, 3),
-                        child: Builder(
-                          builder: (context) {
-                            final selectionContent = Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                DesktopMessageQuoteSource(
-                                  key: ValueKey((
-                                    captionMessage.id,
-                                    captionText,
-                                  )),
-                                  message: captionMessage,
-                                  displayedText: replacesOriginal
-                                      ? ''
-                                      : captionText,
-                                  onChanged: onDesktopQuoteChanged,
-                                  child: _captionText(
-                                    captionText,
-                                    captionEntities,
-                                    displayedTextColor,
-                                    displayedLinkColor,
-                                    replacesOriginal: replacesOriginal,
-                                  ),
-                                ),
-                                if (showsTranslationBlock) ...[
-                                  const SizedBox(height: 7),
-                                  _translationBlock(
-                                    context,
-                                    captionMessage,
-                                    outgoing: outgoing,
-                                    baseTextColor: baseTextColor,
-                                    linkColor: baseLinkColor,
-                                  ),
-                                ],
-                              ],
-                            );
-                            if (!selecting &&
-                                isDesktopTargetPlatform(
-                                  Theme.of(context).platform,
-                                )) {
-                              return Listener(
-                                onPointerDown: (event) {
-                                  if (event.buttons == kSecondaryMouseButton) {
-                                    onLongPress?.call(
-                                      captionMessage,
-                                      Rect.fromLTWH(
-                                        event.position.dx,
-                                        event.position.dy,
-                                        0,
-                                        0,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Builder(
+                              builder: (context) {
+                                final selectionContent = Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    DesktopMessageQuoteSource(
+                                      key: ValueKey((
+                                        captionMessage.id,
+                                        captionText,
+                                      )),
+                                      message: captionMessage,
+                                      displayedText: replacesOriginal
+                                          ? ''
+                                          : captionText,
+                                      onChanged: onDesktopQuoteChanged,
+                                      child: _captionText(
+                                        captionText,
+                                        captionEntities,
+                                        displayedTextColor,
+                                        displayedLinkColor,
+                                        replacesOriginal: replacesOriginal,
                                       ),
-                                      MessageActionSource.normal,
-                                    );
-                                  }
-                                },
-                                child: DesktopMessageTextSelectionArea(
+                                    ),
+                                    if (showsTranslationBlock) ...[
+                                      const SizedBox(height: 7),
+                                      _translationBlock(
+                                        context,
+                                        captionMessage,
+                                        outgoing: outgoing,
+                                        baseTextColor: baseTextColor,
+                                        linkColor: baseLinkColor,
+                                      ),
+                                    ],
+                                  ],
+                                );
+                                if (!selecting &&
+                                    isDesktopTargetPlatform(
+                                      Theme.of(context).platform,
+                                    )) {
+                                  return Listener(
+                                    onPointerDown: (event) {
+                                      if (event.buttons ==
+                                          kSecondaryMouseButton) {
+                                        onLongPress?.call(
+                                          captionMessage,
+                                          Rect.fromLTWH(
+                                            event.position.dx,
+                                            event.position.dy,
+                                            0,
+                                            0,
+                                          ),
+                                          MessageActionSource.normal,
+                                        );
+                                      }
+                                    },
+                                    child: DesktopMessageTextSelectionArea(
+                                      child: selectionContent,
+                                    ),
+                                  );
+                                }
+                                final selectionKey = mobileTextSelectionAreaKey;
+                                if (selectionKey == null) {
+                                  return selectionContent;
+                                }
+                                return MobileMessageTextSelectionArea(
+                                  selectionAreaKey: selectionKey,
+                                  onSelectionChanged:
+                                      onMobileTextSelectionChanged,
+                                  onDisposed:
+                                      onMobileTextSelectionDisposed ?? () {},
                                   child: selectionContent,
-                                ),
-                              );
-                            }
-                            final selectionKey = mobileTextSelectionAreaKey;
-                            if (selectionKey == null) return selectionContent;
-                            return MobileMessageTextSelectionArea(
-                              selectionAreaKey: selectionKey,
-                              onSelectionChanged: onMobileTextSelectionChanged,
-                              onDisposed:
-                                  onMobileTextSelectionDisposed ?? () {},
-                              child: selectionContent,
-                            );
-                          },
+                                );
+                              },
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -605,6 +726,7 @@ class ImageMediaAlbumBubble extends StatelessWidget {
         !interactionOwner.isService &&
         !interactionOwner.isContentRestricted;
     final bandChips = <Widget>[
+      if (showsTime) _albumMetaRow(context, interactionOwner),
       if (stats && interactionOwner.viewCount > 0)
         MessageChannelStatChip(
           key: ValueKey('messageViews-${interactionOwner.id}'),
@@ -639,13 +761,17 @@ class ImageMediaAlbumBubble extends StatelessWidget {
         ),
     ];
     if (bandChips.isEmpty) return card;
-    return Stack(
-      clipBehavior: Clip.none,
+    // The band flows under the card with the same 4dp of air a sticker's
+    // outside clock gets — no reserved strip, the message spacing owns the rest
+    // of the gap — and the clock and counters close on the picture's right edge.
+    return BubbleBandLayout(
+      air: 4,
+      alignEnd: outgoing,
       children: [
-        Padding(padding: const EdgeInsets.only(bottom: 19), child: card),
-        Positioned(
-          right: 0,
-          bottom: 0,
+        card,
+        Align(
+          // The clock closes the band on the picture's right edge.
+          alignment: Alignment.centerRight,
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: Row(
@@ -660,6 +786,21 @@ class ImageMediaAlbumBubble extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  /// The album's send time, clock only, floating under the card.
+  Widget _albumMetaRow(BuildContext context, ChatMessage owner) {
+    return Text(
+      DateText.clockLabel(owner.date),
+      key: const ValueKey('messageTappedTimestamp'),
+      maxLines: 1,
+      textScaler: TextScaler.noScaling,
+      style: TextStyle(
+        fontSize: 10,
+        height: 1.2,
+        color: context.colors.textTertiary,
+      ),
     );
   }
 
@@ -709,7 +850,7 @@ class ImageMediaAlbumBubble extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: AppTextSize.chatSecondary(AppTextSize.messageBody()),
                 fontWeight: FontWeight.w500,
                 color: colors.linkBlue,
               ),
@@ -737,7 +878,7 @@ class ImageMediaAlbumBubble extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: AppTextSize.chatSecondary(AppTextSize.messageBody()),
                 fontWeight: FontWeight.w500,
                 color: colors.linkBlue,
               ),

@@ -71,10 +71,29 @@ export function templateGate(body = '') {
   return { classification, reasons };
 }
 
+function isOwner(user) {
+  return user?.id === OWNER.id && user.login === OWNER.login && user.type === 'User';
+}
+
+function workflowDispatch() {
+  return {
+    eventName: process.env.GITHUB_EVENT_NAME,
+    actorId: process.env.GITHUB_ACTOR_ID,
+    triggeringActor: process.env.GITHUB_TRIGGERING_ACTOR,
+    ref: process.env.GITHUB_REF,
+    number: Number(process.env.DISPATCH_PR_NUMBER),
+    head: process.env.DISPATCH_REVIEWED_HEAD,
+  };
+}
+
+function isOwnerDispatch(dispatch) {
+  return dispatch?.eventName === 'workflow_dispatch' && String(dispatch.actorId) === String(OWNER.id) &&
+    dispatch.triggeringActor === OWNER.login && dispatch.ref === 'refs/heads/master';
+}
+
 export function hasOwnerApproval(reviews, head) {
   const decisive = reviews.filter(review =>
-    review.user?.id === OWNER.id && review.user?.login === OWNER.login &&
-    review.user?.type === 'User' &&
+    isOwner(review.user) &&
     ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(review.state));
   decisive.sort((a, b) => a.id - b.id);
   const latest = decisive.at(-1);
@@ -126,14 +145,16 @@ export async function reviewOrchestrationCheckIds(api, checks) {
   return ids;
 }
 
-export function deterministicGates(snapshot, { requireApproval = true } = {}) {
+export function deterministicGates(snapshot, dispatch) {
   const { pr, reviews, files, statuses, quality, threads, base } = snapshot;
   const reasons = [];
   if (pr.state !== 'open' || pr.draft) reasons.push('PR must be open and ready for review.');
   if (pr.base?.repo?.full_name !== REPOSITORY || pr.base?.ref !== 'master') reasons.push('Only iebb/mithka master is eligible.');
   if (!SHA.test(pr.head?.sha ?? '') || !SHA.test(base ?? '')) reasons.push('Invalid immutable head/base.');
   if (pr.mergeable !== true) reasons.push('GitHub has not confirmed a conflict-free merge.');
-  if (requireApproval && !hasOwnerApproval(reviews, pr.head.sha)) reasons.push('Waiting for iebb to approve this exact current head.');
+  const ownerSelfReview = isOwnerDispatch(dispatch) && isOwner(pr.user) &&
+    dispatch.number === pr.number && dispatch.head === pr.head.sha;
+  if (!ownerSelfReview && !hasOwnerApproval(reviews, pr.head.sha)) reasons.push('Waiting for iebb to approve this exact current head.');
   reasons.push(...templateGate(pr.body ?? '').reasons);
   if (files.some(file => manualPath(file.filename) || (file.previous_filename && manualPath(file.previous_filename)))) {
     reasons.push('Workflow, controller, policy, or credential-file changes require a manual merge.');
@@ -534,12 +555,12 @@ export async function reviewAll(api, { number = '', force = false, key, policy }
 
 const git = args => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000 }).trim();
 
-export async function publishMerge(api, { number, head, base, merge }, runGit = git, setupGit = () => {
+export async function publishMerge(api, { number, head, base, merge, dispatch }, runGit = git, setupGit = () => {
   execFileSync('gh', ['auth', 'setup-git', '--hostname', 'github.com'], { stdio: 'pipe', timeout: 30_000 });
 }) {
   if (!Number.isSafeInteger(number) || number <= 0 || ![head, base, merge].every(value => SHA.test(value ?? ''))) throw new Error('Invalid validated merge identity.');
   const snapshot = await collectSnapshot(api, number);
-  const reasons = deterministicGates(snapshot);
+  const reasons = deterministicGates(snapshot, dispatch);
   if (snapshot.pr.head.sha !== head || snapshot.base !== base) reasons.push('PR head or master changed since the LLM decision/tests.');
   if (snapshot.quality?.merge_identity?.merge !== merge) reasons.push('Quality no longer attests the selected merge commit.');
   if (reasons.length) throw new Error(`Publication blocked: ${reasons.join(' ')}`);
@@ -553,7 +574,7 @@ export async function publishMerge(api, { number, head, base, merge }, runGit = 
   }
   // Final live owner/review/CI check after the fetch, immediately before push.
   const final = await collectSnapshot(api, number);
-  if (final.pr.head.sha !== head || final.base !== base || final.quality?.merge_identity?.merge !== merge || deterministicGates(final).length) throw new Error('Final publication gates changed.');
+  if (final.pr.head.sha !== head || final.base !== base || final.quality?.merge_identity?.merge !== merge || deterministicGates(final, dispatch).length) throw new Error('Final publication gates changed.');
   // A normal FF push, never --force or --force-with-lease. A competing master
   // advance rejects the push rather than merging a different, untested tree.
   runGit(['push', 'origin', `${merge}:refs/heads/master`]);
@@ -575,32 +596,23 @@ export async function publishMerge(api, { number, head, base, merge }, runGit = 
   return merge;
 }
 
-export async function verifyTestedResult(api, { number, head, base, merge }) {
+export async function verifyTestedResult(api, { number, head, base, merge, dispatch }) {
   if (!Number.isSafeInteger(number) || number <= 0 || ![head, base, merge].every(value => SHA.test(value ?? ''))) throw new Error('Invalid validation identity.');
   const snapshot = await collectSnapshot(api, number);
-  if (snapshot.pr.head.sha !== head || snapshot.base !== base || snapshot.quality?.merge_identity?.merge !== merge || deterministicGates(snapshot).length) {
+  if (snapshot.pr.head.sha !== head || snapshot.base !== base || snapshot.quality?.merge_identity?.merge !== merge || deterministicGates(snapshot, dispatch).length) {
     throw new Error('Exact merged-result Quality evidence or owner approval is no longer current.');
   }
   output({ merge_sha: merge });
   return merge;
 }
 
-export async function selectOwnerReviewedMerge(api, { number, head }, {
-  eventName = process.env.GITHUB_EVENT_NAME,
-  actorId = process.env.GITHUB_ACTOR_ID,
-  triggeringActor = process.env.GITHUB_TRIGGERING_ACTOR,
-  ref = process.env.GITHUB_REF,
-} = {}) {
-  // An explicit maintainer dispatch is a manual source-review decision, not
-  // an LLM verdict or an authority inferred from a PR comment/label. The real
-  // exact-head APPROVED review and every deterministic gate still apply.
-  if (eventName !== 'workflow_dispatch' || String(actorId) !== String(OWNER.id) ||
-      triggeringActor !== OWNER.login || ref !== 'refs/heads/master') {
+export async function selectOwnerReviewedMerge(api, { number, head }, dispatch = workflowDispatch()) {
+  if (!isOwnerDispatch(dispatch)) {
     throw new Error('Owner-reviewed publication requires an iebb dispatch from master.');
   }
   if (!Number.isSafeInteger(number) || number <= 0 || !SHA.test(head ?? '')) throw new Error('Invalid owner-reviewed PR/head.');
   const snapshot = await collectSnapshot(api, number);
-  const reasons = deterministicGates(snapshot);
+  const reasons = deterministicGates(snapshot, dispatch);
   if (snapshot.pr.head.sha !== head) reasons.push('The manually reviewed head changed.');
   if (reasons.length) throw new Error(`Owner-reviewed publication blocked: ${reasons.join(' ')}`);
   const candidate = { eligible: true, pr_number: number, head_sha: head,
@@ -622,10 +634,10 @@ async function main() {
     console.log(`Owner-reviewed PR #${candidate.pr_number}: exact-head approval and current merged-result Quality verified. Explicit owner review selected.`);
   } else if (process.argv[2] === 'merge') {
     const number = Number(process.env.REVIEW_PR_NUMBER);
-    const merged = await publishMerge(api, { number, head: process.env.EXPECTED_HEAD, base: process.env.EXPECTED_BASE, merge: process.env.VALIDATED_MERGE });
+    const merged = await publishMerge(api, { number, head: process.env.EXPECTED_HEAD, base: process.env.EXPECTED_BASE, merge: process.env.VALIDATED_MERGE, dispatch: workflowDispatch() });
     console.log(`Verified remote master and GitHub MERGED state: PR #${number}, ${merged}. Post-merge Quality requested separately.`);
   } else if (process.argv[2] === 'verify') {
-    await verifyTestedResult(api, { number: Number(process.env.REVIEW_PR_NUMBER), head: process.env.EXPECTED_HEAD, base: process.env.EXPECTED_BASE, merge: process.env.VALIDATED_MERGE });
+    await verifyTestedResult(api, { number: Number(process.env.REVIEW_PR_NUMBER), head: process.env.EXPECTED_HEAD, base: process.env.EXPECTED_BASE, merge: process.env.VALIDATED_MERGE, dispatch: workflowDispatch() });
   } else throw new Error('Expected review, owner-review, verify or merge mode.');
 }
 

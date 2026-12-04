@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-
 import 'package:flutter/material.dart';
-
 import '../chat/media/image_edit_view.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';

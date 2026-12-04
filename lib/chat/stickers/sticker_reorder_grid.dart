@@ -25,9 +25,7 @@
 //
 
 import 'dart:async';
-
 import 'package:flutter/material.dart';
-
 import '../../theme/app_theme.dart';
 
 /// Persists a reorder; [newIndex] is the final position of the dragged item

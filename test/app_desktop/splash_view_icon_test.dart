@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/app/content_view.dart' show SplashView;
+import 'package:mithka/components/brand_mark.dart';
 import 'package:mithka/settings/appearance/app_icon_controller.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:provider/provider.dart';
@@ -83,7 +84,7 @@ void main() {
     final asset = AppIconVariant.aurora.standardPickerAsset(Brightness.light);
     expect(imageOf(asset), findsOneWidget);
     expectBundledEverywhere(asset);
-    expect(imageOf('assets/penguin.png'), findsNothing);
+    expect(find.byType(BrandMark), findsNothing);
     final background = tester.widget<ColoredBox>(
       find
           .ancestor(
@@ -117,19 +118,11 @@ void main() {
     }
   });
 
-  testWidgets('the default icon keeps the gradient penguin screen', (
+  testWidgets('the default icon keeps the gradient mark screen', (
     tester,
   ) async {
     await pumpSplash(tester, icon: 'default');
-    expect(imageOf('assets/penguin.png'), findsOneWidget);
-    expect(find.byKey(const ValueKey('splash-icon-default')), findsNothing);
-  });
-
-  testWidgets('the fork\'s shipped mark keeps the brand screen too', (
-    tester,
-  ) async {
-    await pumpSplash(tester, icon: 'default');
-    expect(imageOf('assets/penguin.png'), findsOneWidget);
+    expect(find.byType(BrandMark), findsOneWidget);
     expect(find.byKey(const ValueKey('splash-icon-default')), findsNothing);
   });
 
@@ -137,6 +130,6 @@ void main() {
     tester,
   ) async {
     await pumpSplash(tester);
-    expect(imageOf('assets/penguin.png'), findsOneWidget);
+    expect(find.byType(BrandMark), findsOneWidget);
   });
 }

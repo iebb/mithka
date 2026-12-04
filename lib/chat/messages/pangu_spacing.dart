@@ -1,7 +1,5 @@
 import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
-
 import '../../tdlib/td_models.dart';
 import '../links_search/pangu_url_tlds.dart';
 

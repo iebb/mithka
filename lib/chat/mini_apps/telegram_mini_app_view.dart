@@ -9,11 +9,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka/platform/app_haptics.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -1918,19 +1918,21 @@ class _TelegramMiniAppViewState extends State<TelegramMiniAppView>
   }
 
   Future<void> _triggerHaptic(Map<String, dynamic> data) {
+    // A bot asks for an impact style; the app only has the reference client's
+    // three ticks, so the lighter styles share its key tap, the harder ones its
+    // long press, and an error keeps the double buzz.
     return switch (data['type']) {
       'impact' => switch (data['impact_style']) {
-        'light' => HapticFeedback.lightImpact(),
-        'heavy' || 'rigid' => HapticFeedback.heavyImpact(),
-        'soft' => HapticFeedback.selectionClick(),
-        _ => HapticFeedback.mediumImpact(),
+        'light' || 'soft' => AppHaptics.tap(),
+        'heavy' || 'rigid' => AppHaptics.longPress(),
+        _ => AppHaptics.longPress(),
       },
       'notification' => switch (data['notification_type']) {
-        'error' => HapticFeedback.vibrate(),
-        'warning' => HapticFeedback.mediumImpact(),
-        _ => HapticFeedback.lightImpact(),
+        'error' => AppHaptics.error(),
+        'warning' => AppHaptics.longPress(),
+        _ => AppHaptics.tap(),
       },
-      _ => HapticFeedback.selectionClick(),
+      _ => AppHaptics.tap(),
     };
   }
 
