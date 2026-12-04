@@ -54,9 +54,13 @@ class AndroidUpdateResult {
 }
 
 class AndroidUpdateException implements Exception {
-  const AndroidUpdateException(this.message);
+  const AndroidUpdateException(this.message, {this.retryable = false});
 
   final String message;
+
+  /// Whether a later attempt can plausibly succeed. Dropped connections and
+  /// 5xx answers retry; a missing asset or an unreadable cache does not.
+  final bool retryable;
 
   @override
   String toString() => 'AndroidUpdateException: $message';
@@ -65,10 +69,19 @@ class AndroidUpdateException implements Exception {
 /// Cooperative cancellation for a download the user backed out of.
 class AndroidUpdateCancellation {
   bool _cancelled = false;
+  final Completer<void> _signal = Completer<void>();
 
   bool get isCancelled => _cancelled;
 
-  void cancel() => _cancelled = true;
+  /// Resolves as soon as [cancel] is called, so a retry wait can stop
+  /// immediately instead of sleeping out its backoff.
+  Future<void> get whenCancelled => _signal.future;
+
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    if (!_signal.isCompleted) _signal.complete();
+  }
 }
 
 /// Downloads [asset] into the app cache and verifies it against [sha256Hex].
@@ -78,62 +91,269 @@ class AndroidUpdateCancellation {
 /// tampered download can never be handed to the installer. [onProgress]
 /// receives the received and total byte counts (total is 0 when the server
 /// sends no length).
+///
+/// A lost connection is not the end of the download: the partial file is kept
+/// and the next attempt resumes it with an HTTP Range request. Transient
+/// failures (dropped sockets, timeouts, 5xx responses) retry with a backoff
+/// until [cancellation] fires, because a user who did not press cancel is
+/// still waiting for the update. Only an error that cannot recover on its own
+/// (a missing asset, an unreadable cache) is reported as a failure — and a
+/// checksum mismatch restarts the download a bounded number of times.
 Future<File> downloadReleaseApk({
   required ReleaseAsset asset,
   required String sha256Hex,
   AndroidUpdateCancellation? cancellation,
   Directory? destination,
   void Function(int received, int total)? onProgress,
+  void Function(AndroidUpdateRetryEvent event)? onRetry,
+  Duration Function(int retry)? retryDelay = _defaultRetryDelay,
+  int integrityAttempts = 3,
+  Duration stallTimeout = const Duration(seconds: 45),
+  @visibleForTesting int maxAttempts = 0,
 }) async {
   final directory = destination ?? await getTemporaryDirectory();
   final target = File('${directory.path}/mithka-update-${asset.name}');
   final part = File('${target.path}.part');
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
-  IOSink? sink;
-  try {
-    final request = await client.getUrl(Uri.parse(asset.url));
-    request.headers.set(HttpHeaders.userAgentHeader, releaseFeedUserAgent);
-    final response = await request.close();
-    if (response.statusCode != HttpStatus.ok) {
-      throw AndroidUpdateException('HTTP ${response.statusCode}');
+  final normalizedDigest = sha256Hex.toLowerCase();
+  var attempt = 0;
+  var integrityFailures = 0;
+
+  while (true) {
+    attempt++;
+    if (cancellation?.isCancelled ?? false) {
+      await _deleteQuietly(part);
+      throw const AndroidUpdateCancellationException();
     }
-    final total = response.contentLength > 0
-        ? response.contentLength
-        : asset.size;
-    sink = part.openWrite();
-    var received = 0;
-    await for (final chunk in response) {
+    var offset = await _fileLength(part);
+    if (asset.size > 0 && offset > asset.size) {
+      // A stale or corrupt partial file is not a range the server can answer.
+      await _deleteQuietly(part);
+      offset = 0;
+    }
+
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 12);
+    IOSink? sink;
+    try {
+      final request = await client.getUrl(Uri.parse(asset.url));
+      request.headers.set(HttpHeaders.userAgentHeader, releaseFeedUserAgent);
+      if (offset > 0) {
+        request.headers.set(HttpHeaders.rangeHeader, 'bytes=$offset-');
+      }
+      final response = await request.close().timeout(
+        const Duration(seconds: 20),
+      );
+      final status = response.statusCode;
+      if (status == HttpStatus.requestedRangeNotSatisfiable && offset > 0) {
+        // The server no longer has the range we kept — start over.
+        await _deleteQuietly(part);
+        continue;
+      }
+      if (status != HttpStatus.ok && status != HttpStatus.partialContent) {
+        throw AndroidUpdateException(
+          'HTTP $status',
+          retryable: _retryableStatus(status),
+        );
+      }
+      final resumed = status == HttpStatus.partialContent && offset > 0;
+      if (!resumed && offset > 0) {
+        // The server ignored the Range header, so the bytes already on disk
+        // belong to a different response and cannot be appended to.
+        await _deleteQuietly(part);
+        offset = 0;
+      }
+      var received = offset;
+      final length = response.contentLength;
+      final total = length > 0
+          ? received + length
+          : (asset.size > 0 ? asset.size : 0);
+      onProgress?.call(received, total);
+      sink = part.openWrite(mode: resumed ? FileMode.append : FileMode.write);
+      await for (final chunk in response.timeout(stallTimeout)) {
+        if (cancellation?.isCancelled ?? false) {
+          throw const AndroidUpdateCancellationException();
+        }
+        sink.add(chunk);
+        received += chunk.length;
+        onProgress?.call(received, total);
+      }
+      await sink.flush();
+      await sink.close();
+      sink = null;
       if (cancellation?.isCancelled ?? false) {
         throw const AndroidUpdateCancellationException();
       }
-      sink.add(chunk);
-      received += chunk.length;
-      onProgress?.call(received, total);
+      if (length > 0 && received != offset + length) {
+        throw const HttpException('Download ended before its content length');
+      }
+      final actualLength = await part.length();
+      if (asset.size > 0 && actualLength < asset.size) {
+        throw HttpException('Downloaded $actualLength of ${asset.size} bytes');
+      }
+      final computed = await sha256.bind(part.openRead()).first;
+      if (computed.toString() != normalizedDigest) {
+        await _deleteQuietly(part);
+        integrityFailures++;
+        if (integrityFailures >= integrityAttempts) {
+          throw const AndroidUpdateException('SHA-256 mismatch');
+        }
+        onRetry?.call(
+          AndroidUpdateRetryEvent(
+            attempt: attempt,
+            delay: Duration.zero,
+            reason: 'checksum',
+          ),
+        );
+        continue;
+      }
+      if (await target.exists()) await target.delete();
+      await part.rename(target.path);
+      return target;
+    } on AndroidUpdateCancellationException {
+      await _closeQuietly(sink);
+      await _deleteQuietly(part);
+      rethrow;
+    } on AndroidUpdateException catch (error) {
+      await _closeQuietly(sink);
+      if (!error.retryable) {
+        await _deleteQuietly(part);
+        rethrow;
+      }
+      if (maxAttempts > 0 && attempt >= maxAttempts) {
+        await _deleteQuietly(part);
+        throw AndroidUpdateException(
+          'Gave up after $attempt attempts: ${error.message}',
+          retryable: true,
+        );
+      }
+      final delay = retryDelay?.call(attempt) ?? Duration.zero;
+      onRetry?.call(
+        AndroidUpdateRetryEvent(
+          attempt: attempt,
+          delay: delay,
+          reason: error.message,
+        ),
+      );
+      if (await _waitBeforeRetry(delay, cancellation)) {
+        await _deleteQuietly(part);
+        throw const AndroidUpdateCancellationException();
+      }
+    } on FileSystemException catch (error) {
+      // A full or unreadable cache will not heal by waiting.
+      await _closeQuietly(sink);
+      await _deleteQuietly(part);
+      throw AndroidUpdateException(error.message);
+    } on IOException catch (error) {
+      // A dropped connection, a reset socket, a TLS hiccup: the partial file
+      // is good, so the next attempt continues from where this one stopped.
+      await _closeQuietly(sink);
+      if (maxAttempts > 0 && attempt >= maxAttempts) {
+        await _deleteQuietly(part);
+        throw AndroidUpdateException('Gave up after $attempt attempts: $error');
+      }
+      final delay = retryDelay?.call(attempt) ?? Duration.zero;
+      onRetry?.call(
+        AndroidUpdateRetryEvent(
+          attempt: attempt,
+          delay: delay,
+          reason: '$error',
+        ),
+      );
+      if (await _waitBeforeRetry(delay, cancellation)) {
+        await _deleteQuietly(part);
+        throw const AndroidUpdateCancellationException();
+      }
+    } on TimeoutException catch (error) {
+      await _closeQuietly(sink);
+      if (maxAttempts > 0 && attempt >= maxAttempts) {
+        await _deleteQuietly(part);
+        throw AndroidUpdateException('Gave up after $attempt attempts: $error');
+      }
+      final delay = retryDelay?.call(attempt) ?? Duration.zero;
+      onRetry?.call(
+        AndroidUpdateRetryEvent(
+          attempt: attempt,
+          delay: delay,
+          reason: '$error',
+        ),
+      );
+      if (await _waitBeforeRetry(delay, cancellation)) {
+        await _deleteQuietly(part);
+        throw const AndroidUpdateCancellationException();
+      }
+    } finally {
+      client.close(force: true);
     }
-    await sink.flush();
-    await sink.close();
-    sink = null;
-    if (cancellation?.isCancelled ?? false) {
-      throw const AndroidUpdateCancellationException();
-    }
-    final computed = await sha256.bind(part.openRead()).first;
-    if (computed.toString() != sha256Hex.toLowerCase()) {
-      throw const AndroidUpdateException('SHA-256 mismatch');
-    }
-    if (await target.exists()) await target.delete();
-    await part.rename(target.path);
-    return target;
-  } catch (_) {
-    try {
-      await sink?.close();
-    } catch (_) {}
-    try {
-      if (await part.exists()) await part.delete();
-    } catch (_) {}
-    rethrow;
-  } finally {
-    client.close(force: true);
   }
+}
+
+/// Why a download attempt is about to be retried.
+class AndroidUpdateRetryEvent {
+  const AndroidUpdateRetryEvent({
+    required this.attempt,
+    required this.delay,
+    required this.reason,
+  });
+
+  /// The attempt that just failed, 1-based.
+  final int attempt;
+  final Duration delay;
+  final String reason;
+}
+
+/// Backoff between attempts: quick enough that a transient drop recovers
+/// before the user notices, capped so a long outage settles into one retry
+/// per minute instead of hammering the server.
+Duration _defaultRetryDelay(int retry) {
+  const seconds = [1, 2, 4, 8, 15, 30, 60];
+  return Duration(seconds: seconds[(retry - 1).clamp(0, seconds.length - 1)]);
+}
+
+/// HTTP statuses that a later attempt can plausibly satisfy.
+bool _retryableStatus(int status) =>
+    status == HttpStatus.requestTimeout ||
+    status == 425 || // Too Early
+    status == HttpStatus.tooManyRequests ||
+    (status >= 500 && status <= 599);
+
+Future<int> _fileLength(File file) async {
+  try {
+    return await file.exists() ? await file.length() : 0;
+  } catch (_) {
+    return 0;
+  }
+}
+
+Future<void> _deleteQuietly(File file) async {
+  try {
+    if (await file.exists()) await file.delete();
+  } catch (_) {}
+}
+
+Future<void> _closeQuietly(IOSink? sink) async {
+  try {
+    await sink?.close();
+  } catch (_) {}
+}
+
+/// Sleeps out a backoff, waking immediately when the user cancels.
+/// Returns whether the download was cancelled during the wait.
+Future<bool> _waitBeforeRetry(
+  Duration delay,
+  AndroidUpdateCancellation? cancellation,
+) async {
+  if (cancellation == null) {
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
+    return false;
+  }
+  if (cancellation.isCancelled) return true;
+  if (delay > Duration.zero) {
+    await Future.any<void>([
+      Future<void>.delayed(delay),
+      cancellation.whenCancelled,
+    ]);
+  }
+  return cancellation.isCancelled;
 }
 
 class AndroidUpdateCancellationException implements Exception {
@@ -142,9 +362,10 @@ class AndroidUpdateCancellationException implements Exception {
 
 /// Runs the download behind a progress sheet, then opens the installer.
 ///
-/// Returns [AndroidUpdateResultKind.cancelled] when the sheet was dismissed
-/// before the bytes landed, and [AndroidUpdateResultKind.failed] when the
-/// caller should offer the release page instead.
+/// Returns [AndroidUpdateResultKind.cancelled] when the user backed out, and
+/// [AndroidUpdateResultKind.failed] only when the download cannot recover on
+/// its own (a missing asset, an unreadable cache) — the caller then offers the
+/// release page. A network interruption keeps the sheet open and retries.
 Future<AndroidUpdateResult> runAndroidUpdate(
   BuildContext context, {
   required ReleaseAsset asset,
@@ -193,12 +414,21 @@ class _AndroidUpdateSheetState extends State<_AndroidUpdateSheet> {
   final _cancellation = AndroidUpdateCancellation();
   int _received = 0;
   int _total = 0;
+  int _retryAttempt = 0;
   bool _settled = false;
 
   @override
   void initState() {
     super.initState();
     unawaited(_run());
+  }
+
+  @override
+  void dispose() {
+    // A route popped without the cancel button (system back) must stop the
+    // retry loop too, otherwise the download keeps running with no UI.
+    _cancellation.cancel();
+    super.dispose();
   }
 
   void _settle(AndroidUpdateResultKind kind, {String? path}) {
@@ -218,7 +448,13 @@ class _AndroidUpdateSheetState extends State<_AndroidUpdateSheet> {
           setState(() {
             _received = received;
             _total = total;
+            // Bytes are flowing again: the retry note has done its job.
+            _retryAttempt = 0;
           });
+        },
+        onRetry: (event) {
+          if (!mounted) return;
+          setState(() => _retryAttempt = event.attempt);
         },
       );
       if (_settled || !mounted) return;
@@ -246,7 +482,11 @@ class _AndroidUpdateSheetState extends State<_AndroidUpdateSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            AppStrings.t(AppStringKeys.updateStageDownloading),
+            _retryAttempt > 0
+                ? AppStrings.t(AppStringKeys.updateDownloadRetrying, {
+                    'value1': '$_retryAttempt',
+                  })
+                : AppStrings.t(AppStringKeys.updateStageDownloading),
             textAlign: TextAlign.center,
             style: AppTextStyle.body(c.dialogText),
           ),

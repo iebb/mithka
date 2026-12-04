@@ -1485,6 +1485,14 @@ class _DesktopCompactSearchThumb extends StatelessWidget {
   );
 }
 
+/// Which chat list this search belongs to.
+///
+/// the reference client searches the folder it was opened from: the main list searches
+/// `folder_id = 0`, the archive searches `folder_id = 1`, and the local dialog
+/// query is filtered by that id — so a chat archived behind the archive row is
+/// invisible to the main list's search, while the archive's own search finds it.
+enum ChatSearchScope { main, archive }
+
 class SearchView extends StatefulWidget {
   const SearchView({
     super.key,
@@ -1492,6 +1500,7 @@ class SearchView extends StatefulWidget {
     this.initialTab,
     this.showBackButton = true,
     this.historyStore,
+    this.scope = ChatSearchScope.main,
   });
 
   final String initialQuery;
@@ -1503,6 +1512,9 @@ class SearchView extends StatefulWidget {
 
   /// Injectable for tests; defaults to the shared store.
   final SearchHistoryStore? historyStore;
+
+  /// The chat list this screen was opened from.
+  final ChatSearchScope scope;
 
   @override
   State<SearchView> createState() => _SearchViewState();
@@ -1536,6 +1548,7 @@ class _SearchViewState extends State<SearchView> {
     _query = widget.initialQuery.trim();
     _controller = TextEditingController(text: _query);
     _vm.addListener(() => setState(() {}));
+    _vm.scope = widget.scope;
     _vm.search(_query, _tab);
     _history.addListener(_handleHistoryChanged);
     unawaited(_loadHistory());
@@ -1600,12 +1613,77 @@ class _SearchViewState extends State<SearchView> {
     final chats = <ChatSummary>[];
     for (final id in ids) {
       final chat = _recentChatCache[id];
-      if (chat != null) chats.add(chat);
+      // The history list follows the same folder as the results: a chat
+      // archived since the last search must not resurface as a "recent" hit on
+      // the main list, and vice versa.
+      if (chat != null && (chat.archiveOrder > 0) == _archiveScope) {
+        chats.add(chat);
+      }
     }
     setState(() {
       _recentChats = chats;
       _historyLoaded = true;
     });
+  }
+
+  bool get _archiveScope => _vm.scope == ChatSearchScope.archive;
+
+  /// Turns this archive-scoped search into the ordinary one in place.
+  ///
+  /// The archive tag is a label, not a control, so a hold on it is the hidden
+  /// way back to the main list's search: the placeholder, the discovery button
+  /// and every section request (chat list, message search) switch with it.
+  void _switchToMainScope() {
+    if (!_archiveScope) return;
+    _vm.scope = ChatSearchScope.main;
+    // Drop the archive's results and retire their in-flight runs before the
+    // main query starts, so an older page can never land on the new scope.
+    _vm.clearTabs(SearchTab.values);
+    setState(() {});
+    _vm.search(_query, _tab);
+    unawaited(_loadHistory());
+  }
+
+  /// The scope tag beside the field: it names the search as the archive's
+  /// instead of offering public discovery, which the archive scope excludes.
+  Widget _archiveTag() {
+    return GestureDetector(
+      key: const ValueKey('search-archive-tag'),
+      behavior: HitTestBehavior.opaque,
+      onLongPress: _switchToMainScope,
+      child: SizedBox(
+        height: 34,
+        child: Center(
+          child: Container(
+            height: 24,
+            padding: const EdgeInsets.symmetric(horizontal: 9),
+            decoration: BoxDecoration(
+              color: AppTheme.brand.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppIcon(
+                  HeroAppIcons.archiveBox,
+                  size: 12,
+                  color: AppTheme.brand,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  AppStringKeys.chatListArchive.l10n(context),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: AppTextWeight.medium,
+                    color: AppTheme.brand,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<ChatSummary?> _fetchRecentChat(int id) async {
@@ -1778,7 +1856,9 @@ class _SearchViewState extends State<SearchView> {
                                 color: c.textPrimary,
                               ),
                               placeholder: AppStrings.t(
-                                AppStringKeys.topicChatSearch,
+                                _archiveScope
+                                    ? AppStringKeys.archiveSearchPlaceholder
+                                    : AppStringKeys.topicChatSearch,
                               ),
                               placeholderStyle: TextStyle(
                                 fontSize: isTouchTargetPlatform() ? 16 : 15,
@@ -1810,29 +1890,32 @@ class _SearchViewState extends State<SearchView> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      _focus.unfocus();
-                      Navigator.of(context).push(
-                        CupertinoPageRoute(
-                          builder: (_) =>
-                              PublicDiscoveryView(initialQuery: _query),
-                        ),
-                      );
-                    },
-                    child: SizedBox(
-                      width: 34,
-                      height: 34,
-                      child: Center(
-                        child: AppIcon(
-                          HeroAppIcons.globe,
-                          size: 21,
-                          color: AppTheme.brand,
+                  if (_archiveScope)
+                    _archiveTag()
+                  else
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        _focus.unfocus();
+                        Navigator.of(context).push(
+                          CupertinoPageRoute(
+                            builder: (_) =>
+                                PublicDiscoveryView(initialQuery: _query),
+                          ),
+                        );
+                      },
+                      child: SizedBox(
+                        width: 34,
+                        height: 34,
+                        child: Center(
+                          child: AppIcon(
+                            HeroAppIcons.globe,
+                            size: 21,
+                            color: AppTheme.brand,
+                          ),
                         ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -2072,6 +2155,10 @@ class _SearchViewState extends State<SearchView> {
   }
 
   Widget _tabBar() {
+    // The archive search carries the same sections the main one does: a
+    // reaction to a message in the archive has to be findable from there, and
+    // its message/media sections are scoped to the archive chat list (see
+    // `_runMessages`), so switching sections never leaves the folder.
     final c = context.colors;
     return Container(
       height: 44,
@@ -2237,6 +2324,19 @@ enum SearchTab {
 }
 
 class _SearchViewModel extends ChangeNotifier {
+  /// The chat list this search belongs to; see [ChatSearchScope].
+  ChatSearchScope scope = ChatSearchScope.main;
+
+  bool get _searchesArchive => scope == ChatSearchScope.archive;
+
+  /// Whether a chat may appear in this search's results.
+  ///
+  /// `archiveOrder` is TDLib's own chat-list position: a chat is either in the
+  /// archive list or it is not, which is exactly the split the reference client's
+  /// `folder_id` gives its local dialog query.
+  bool _inScope(ChatSummary summary) =>
+      (summary.archiveOrder > 0) == _searchesArchive;
+
   /// When set, message categories query this chat's history instead of every
   /// chat list — the `in: <chat>` scope of the desktop inline search.
   int? scopeChatId;
@@ -2352,7 +2452,7 @@ class _SearchViewModel extends ChangeNotifier {
             'chat_id': id,
           });
           final s = TDParse.chat(chat);
-          if (s == null) return;
+          if (s == null || !_inScope(s)) return;
           out.add(_SearchHit.chat(s, subtitle: subtitle));
           final uid = s.peerUserId;
           if (uid != null) seenUsers.add(uid);
@@ -2380,9 +2480,19 @@ class _SearchViewModel extends ChangeNotifier {
       if (!_isCurrent(tab, runId, trimmed)) return;
       for (final s in localChats) {
         if (s == null || out.length >= resultLimit) continue;
+        // the reference client's local search filters by folder_id: the archive searches
+        // only archived chats, the main list only the rest.
+        if (!_inScope(s)) continue;
         out.add(_SearchHit.chat(s));
         final uid = s.peerUserId;
         if (uid != null) seenUsers.add(uid);
+      }
+
+      // Contacts and public chats are not part of the archive: the reference client's
+      // folder-scoped search lists archived chats, not people.
+      if (_searchesArchive) {
+        _finish(tab, runId, trimmed, out.take(resultLimit).toList());
+        return;
       }
 
       try {
@@ -2501,20 +2611,20 @@ class _SearchViewModel extends ChangeNotifier {
             ),
         ]);
       } else {
-        pages = await Future.wait([
-          _searchMessagesInList(
+        // One folder at a time, like the dialog section: the archive's
+        // message, media, file and link sections read the archive chat list,
+        // the main search reads the main one. `searchMessages` takes exactly
+        // one `chat_list`, so the scope cannot be lost in a merge of results.
+        pages = [
+          await _searchMessagesInList(
             query: trimmed,
             filter: filter,
-            chatList: {'@type': 'chatListMain'},
+            chatList: {
+              '@type': _searchesArchive ? 'chatListArchive' : 'chatListMain',
+            },
             limit: resultLimit,
           ),
-          _searchMessagesInList(
-            query: trimmed,
-            filter: filter,
-            chatList: {'@type': 'chatListArchive'},
-            limit: resultLimit,
-          ),
-        ]);
+        ];
       }
       if (!_isCurrent(tab, runId, trimmed)) return;
       final raw = <Map<String, dynamic>>[for (final page in pages) ...page]

@@ -2059,7 +2059,7 @@ class TdClient {
     // Lookup caches are keyed by slot and outlive a client; the fresh database
     // no longer holds the chats/users they describe.
     TdUserIndex.shared.clearSlot(slot);
-    ForumTopicIndex.shared.clearSlot(slot);
+    ForumTopicIndex.shared.forgetSlot(slot);
     TdFileCenter.shared.clearSlot(slot);
     unawaited(_persistLiveClientIds());
   }
@@ -2097,6 +2097,9 @@ class TdClient {
   }
 
   Future<void> _deleteSlotDataNow(int slot) async {
+    // The account this cache belongs to is going away; a later account in the
+    // same slot must not inherit its topic tabs.
+    ForumTopicIndex.shared.forgetSlot(slot);
     final downloadsRoot = DownloadStorage.currentRoot;
     if (Platform.isAndroid &&
         downloadsRoot != null &&

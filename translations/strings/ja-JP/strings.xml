@@ -464,6 +464,10 @@
     <string name="appearanceCacheFiles">キャッシュファイル</string>
     <string name="appearanceCacheRefreshed">更新しました</string>
     <string name="appearanceCapUnreadCountAt99">未読数を 99+ で制限</string>
+    <string name="appearanceOpenLastFolder">起動時に前回のフォルダーを開く</string>
+    <string name="appearanceOpenLastFolderHint">最初のフォルダーではなく、前回いたフォルダーに戻ります</string>
+    <string name="appearanceRoundUnreadCounts">未読数の数字を丸める</string>
+    <string name="appearanceRoundUnreadCountsHint">4777 を 4.7K と表示</string>
     <string name="appearanceChatFolders">チャットフォルダ</string>
     <string name="appearanceChatFoldersHidden">表示しない</string>
     <string name="appearanceChatFoldersMenu">右上のフォルダ</string>
@@ -3213,6 +3217,7 @@
     <string name="secretChatStartFailed">シークレットチャットを作成できませんでした: {value1}</string>
     <string name="secretChatStartMessage">シークレットチャットのメッセージはエンドツーエンドで暗号化され、作成した端末でのみ読むことができます。</string>
     <string name="secretChatStartTitle">シークレットチャットを開始しますか？</string>
+    <string name="secretChatSelfDestructTitle">自壊タイマー</string>
     <string name="secretChatWaiting">シークレットチャットの準備ができるまで待機しています…</string>
     <string name="sensitiveContentChoiceEnable">オンにする</string>
     <string name="sensitiveContentChoiceKeepOff">オフのまま</string>
@@ -3990,6 +3995,7 @@
     <string name="updateNewVersionFound">新しいバージョンがあります</string>
     <string name="updateOpenReleasePage">リリースページを開く</string>
     <string name="updateProgressOfTotal">{value1} / {value2}</string>
+    <string name="updateDownloadRetrying">接続が切断されました。再試行中（{value1}）…</string>
     <string name="updateStageDownloading">ダウンロード中…</string>
     <string name="updateStageExtracting">展開中…</string>
     <string name="updateStageStaging">再起動の準備中…</string>
@@ -4232,4 +4238,19 @@
     <string name="autoDownloadChatChannels">チャンネル</string>
     <string name="settingsResetDatabaseDone">データベースをリセットしました</string>
     <string name="settingsResetDatabaseFailed">一部のアカウントをリセットできませんでした。そのデータベースは変更されていません。</string>
-</resources>
+    <string name="archiveSettingsTitle">アーカイブ設定</string>
+    <string name="archiveSearchPlaceholder">アーカイブを検索</string>
+    <string name="archiveSettingsRetry">再試行</string>
+    <string name="archiveSettingsStale">最後に判明した設定を表示しています。サーバーから更新できませんでした。</string>
+    <string name="archiveSettingsOpen">アーカイブ設定</string>
+    <string name="archiveSettingsUnmutedChats">ミュートされていないチャット</string>
+    <string name="archiveSettingsUnmutedChatsAlways">常にアーカイブに保存</string>
+    <string name="archiveSettingsUnmutedChatsInfo">ミュートされていないチャットに新着メッセージが届いても、アーカイブに残します。</string>
+    <string name="archiveSettingsFolderChats">フォルダーのチャット</string>
+    <string name="archiveSettingsFolderChatsAlways">常にアーカイブに保存</string>
+    <string name="archiveSettingsFolderChatsInfo">フォルダーのチャットがミュートされておらず新着メッセージが届いても、アーカイブに残します。</string>
+    <string name="archiveSettingsUnknownChats">不明なユーザーからの新しいチャット</string>
+    <string name="archiveSettingsUnknownChatsAlways">自動的にアーカイブ</string>
+    <string name="archiveSettingsUnknownChatsInfo">連絡先以外からの新しいチャット、グループ、チャンネルを自動的にアーカイブしてミュートします。</string>
+    <string name="archiveSettingsSaveFailed">設定を保存できませんでした。もう一度お試しください。</string>
+    <string name="archiveSettingsLoadFailed">アーカイブ設定を読み込めませんでした。</string></resources>

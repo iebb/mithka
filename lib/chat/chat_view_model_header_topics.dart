@@ -15,9 +15,13 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     }
     if (_chatOpenWorkIsStale) return;
     if (isForumTopicTranscript) {
-      final topic = await _loadForumTopic();
+      // getForumTopic is a server read. Offline it never answers, and awaiting
+      // it used to hold the whole transcript at its loading state; paint from
+      // the cached topic page instead and keep the locally cached messages.
+      final topic = _accountIsOnline ? await _loadForumTopic() : null;
       if (_chatOpenWorkIsStale) return;
       chat = forumTopicChatSnapshot(chat, topic);
+      if (topic == null) _applyIndexedTopicReadState(chat);
     }
     peerTitle = chat.str('title') ?? peerTitle;
     _messageSenderFromChat = chat.obj('message_sender_id');
@@ -551,6 +555,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       ForumTopicIndex.shared.addListener(_onForumTopicIndexChanged);
       _forumTopicIndexListening = true;
     }
+    final previous = forumTopics;
     try {
       final response = await _client.query({
         '@type': 'getForumTopics',
@@ -650,7 +655,18 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       }
       unawaited(_resolveTopicPreviewSenders(previewMessages));
     } catch (_) {
-      forumTopics = const [];
+      // getForumTopics is a network request. Offline, the last known page —
+      // seeded from the index on construction, or cached on disk across
+      // restarts — is still a valid topic list; clearing it made every topic
+      // tab vanish exactly when the reader could not reload.
+      final stored = ForumTopicIndex.shared.topicsFor(_accountSlot, chatId);
+      if (stored.isNotEmpty) {
+        forumTopics = [for (final entry in stored) _optionFromIndex(entry)];
+      } else if (previous.isNotEmpty) {
+        forumTopics = previous;
+      } else {
+        forumTopics = const [];
+      }
     } finally {
       forumTopicsLoading = false;
       _forumTopicsLoaded = true;
@@ -1090,6 +1106,69 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     notifyListeners();
   }
 
+  /// Folds a single message into the topic rows.
+  ///
+  /// Both a live arrival and a settled send move the same fields; the update
+  /// type only decides which stream carried the message.
+  void _foldTopicMessageRow(Map<String, dynamic>? raw) {
+    if (raw == null || raw.int64('chat_id') != chatId) return;
+    final message = _parseMessage(raw);
+    if (message == null) return;
+    final topicRef = raw.obj('topic_id');
+    // A message outside any topic belongs to General (id 1) — but only
+    // in a real forum. A bot topic chat has no General topic and every
+    // one of its messages carries an explicit topic reference, so a
+    // missing one is unattributable traffic, not General.
+    final topicId = topicRef?.type == 'messageTopicForum'
+        ? topicRef?.integer('forum_topic_id')
+        : isForum
+        ? 1
+        : null;
+    if (topicId == null) return;
+    final index = forumTopics.indexWhere((topic) => topic.id == topicId);
+    if (index < 0) {
+      // Traffic in a topic the page predates: ask TDLib for its identity
+      // so the tab strip and topic list gain it without a reload.
+      _requestForumTopicInfo(topicId);
+      return;
+    }
+    final topic = forumTopics[index];
+    if (topic.lastMessageId != 0 &&
+        (message.date < topic.lastMessageDate ||
+            message.id < topic.lastMessageId)) {
+      return;
+    }
+    forumTopics[index] = ForumTopicOption(
+      id: topic.id,
+      name: topic.name,
+      iconCustomEmojiId: topic.iconCustomEmojiId,
+      iconColor: topic.iconColor,
+      unreadCount: topic.unreadCount,
+      isMuted: topic.isMuted,
+      isPinned: topic.isPinned,
+      isGeneral: topic.isGeneral,
+      isClosed: topic.isClosed,
+      creatorId: topic.creatorId,
+      lastPreview: message.text.trim(),
+      lastSender: _topicPreviewSender(topic.id, message),
+      lastMessageDate: message.date,
+      lastMessageId: message.id,
+    );
+    // The strip orders by newest activity: move the topic now instead of
+    // waiting for the index notification, so a live update that reaches
+    // this pane first cannot paint the old order.
+    forumTopics = orderForumTopics(
+      forumTopics,
+      isPinned: (option) => option.isPinned,
+      lastMessageId: (option) => option.lastMessageId,
+    );
+    notifyListeners();
+    unawaited(_resolveTopicPreviewSenders([message]));
+    // New traffic can cross the 12-message or other-user boundary of the
+    // creator deletion carve-out.
+    _invalidateCreatorDeletionForTopic(topicId);
+  }
+
   /// Folds live updates into the topic rows so previews, pins, closes and
   /// renames move without a full getForumTopics round-trip. Runs for every
   /// update of this chat — including topics other than the open transcript.
@@ -1097,63 +1176,14 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     if (!supportsTopics) return;
     switch (update.type) {
       case 'updateNewMessage':
-        final raw = update.obj('message');
-        if (raw?.int64('chat_id') != chatId) return;
-        final message = _parseMessage(raw!);
-        if (message == null) return;
-        final topicRef = raw.obj('topic_id');
-        // A message outside any topic belongs to General (id 1) — but only
-        // in a real forum. A bot topic chat has no General topic and every
-        // one of its messages carries an explicit topic reference, so a
-        // missing one is unattributable traffic, not General.
-        final topicId = topicRef?.type == 'messageTopicForum'
-            ? topicRef?.integer('forum_topic_id')
-            : isForum
-            ? 1
-            : null;
-        if (topicId == null) return;
-        final index = forumTopics.indexWhere((topic) => topic.id == topicId);
-        if (index < 0) {
-          // Traffic in a topic the page predates: ask TDLib for its identity
-          // so the tab strip and topic list gain it without a reload.
-          _requestForumTopicInfo(topicId);
-          return;
-        }
-        final topic = forumTopics[index];
-        if (topic.lastMessageId != 0 &&
-            (message.date < topic.lastMessageDate ||
-                message.id < topic.lastMessageId)) {
-          return;
-        }
-        forumTopics[index] = ForumTopicOption(
-          id: topic.id,
-          name: topic.name,
-          iconCustomEmojiId: topic.iconCustomEmojiId,
-          iconColor: topic.iconColor,
-          unreadCount: topic.unreadCount,
-          isMuted: topic.isMuted,
-          isPinned: topic.isPinned,
-          isGeneral: topic.isGeneral,
-          isClosed: topic.isClosed,
-          creatorId: topic.creatorId,
-          lastPreview: message.text.trim(),
-          lastSender: _topicPreviewSender(topic.id, message),
-          lastMessageDate: message.date,
-          lastMessageId: message.id,
-        );
-        // The strip orders by newest activity: move the topic now instead of
-        // waiting for the index notification, so a live update that reaches
-        // this pane first cannot paint the old order.
-        forumTopics = orderForumTopics(
-          forumTopics,
-          isPinned: (option) => option.isPinned,
-          lastMessageId: (option) => option.lastMessageId,
-        );
-        notifyListeners();
-        unawaited(_resolveTopicPreviewSenders([message]));
-        // New traffic can cross the 12-message or other-user boundary of the
-        // creator deletion carve-out.
-        _invalidateCreatorDeletionForTopic(topicId);
+        _foldTopicMessageRow(update.obj('message'));
+
+      case 'updateMessageSendSucceeded':
+        // A send that TDLib settles after the send request returns only
+        // arrives as this update; without folding it the topic's row keeps
+        // the old preview and order even though the transcript shows the
+        // message.
+        _foldTopicMessageRow(update.obj('message'));
 
       case 'updateForumTopic':
         if (update.int64('chat_id') != chatId) return;
@@ -1491,10 +1521,9 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       await _client.query({
         '@type': 'setChatMessageAutoDeleteTime',
         'chat_id': chatId,
-        'message_auto_delete_time': {
-          '@type': 'messageAutoDeleteTime',
-          'time': seconds,
-        },
+        // The per-chat field is a plain int32 in TDLib; only the account-wide
+        // default (setDefaultMessageAutoDeleteTime) takes the object form.
+        'message_auto_delete_time': seconds,
       });
     } catch (_) {
       messageAutoDeleteTime = previous;

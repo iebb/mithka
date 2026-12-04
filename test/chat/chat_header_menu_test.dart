@@ -1,13 +1,13 @@
 //
 //  chat_header_menu_test.dart
 //
-//  The chat header's `⋮` menu — exteraless's chat_menu_options column:
+//  The chat header's `⋮` menu — the reference client's chat_menu_options column:
 //
 //  * every chat type carries it, so search has one predictable home;
 //  * search leads the column and no longer holds a header glyph of its own;
 //  * the column is the HEADER family (48px rows, 16sp labels, right edge under
 //    the button) and stays visually distinct from the chat-info control;
-//  * the commands exteraless puts there exist here too, gated by the same
+//  * the commands the reference client puts there exist here too, gated by the same
 //    rights: mute with durations, translation, linked chat, channel direct
 //    messages, private calls, auto-delete, management, chat appearance, the
 //    jump to the beginning, and the destructive tail (clear / leave / delete /
@@ -574,7 +574,7 @@ void main() {
     await closeChat(tester);
   });
 
-  testWidgets('a private chat offers exteraless\'s chat commands in blocks', (
+  testWidgets('a private chat offers the reference client commands in blocks', (
     tester,
   ) async {
     await openChat(tester);
@@ -610,7 +610,7 @@ void main() {
     expect(clearY, greaterThan(muteY));
     expect(deleteY, greaterThan(clearY));
 
-    // exteraless splits the column with one gap per block: 9px (a hairline
+    // the reference client splits the column with one gap per block: 9px (a hairline
     // plus breathing room) where a block starts, nothing between its rows.
     double gapAfter(String above, String below) =>
         tester.getTopLeft(row(below)).dy - tester.getBottomLeft(row(above)).dy;
@@ -669,7 +669,7 @@ void main() {
 
     await tester.tap(row('mute'));
     await tester.pumpAndSettle();
-    // exteraless's durations, inside the menu card rather than a sheet.
+    // the reference client's durations, inside the menu card rather than a sheet.
     expect(find.text('For 1 hour'), findsOneWidget);
     expect(find.text('For 8 hours'), findsOneWidget);
     expect(find.text('For 2 days'), findsOneWidget);
@@ -678,7 +678,7 @@ void main() {
       find.byKey(const ValueKey('app-anchored-menu-back')),
       findsOneWidget,
     );
-    // exteraless's submenu items are text-only: the back chevron is the only
+    // the reference client's submenu items are text-only: the back chevron is the only
     // glyph left in the card.
     expect(
       find.descendant(
@@ -726,7 +726,7 @@ void main() {
       28800,
     );
 
-    // The row names what the next tap does, exteraless's state-paired label.
+    // The row names what the next tap does, the reference client's state-paired label.
     await openMenu(tester);
     expect(find.text('Unmute'), findsOneWidget);
     await tester.tap(row('mute'));
@@ -786,10 +786,9 @@ void main() {
       (response) => response['@type'] == 'setChatMessageAutoDeleteTime',
     );
     expect(request['chat_id'], _privateChatId);
-    expect(
-      (request['message_auto_delete_time'] as Map<String, dynamic>)['time'],
-      604800,
-    );
+    // TDLib's per-chat field is an int32; the object form fails to parse and
+    // silently left the timer unchanged.
+    expect(request['message_auto_delete_time'], 604800);
 
     await closeChat(tester);
   });

@@ -464,6 +464,10 @@
     <string name="appearanceCacheFiles">Archivos de caché</string>
     <string name="appearanceCacheRefreshed">Actualizado</string>
     <string name="appearanceCapUnreadCountAt99">Limitar no leídos a 99+</string>
+    <string name="appearanceOpenLastFolder">Abrir la última carpeta al iniciar</string>
+    <string name="appearanceOpenLastFolderHint">Volver a la carpeta donde estabas en lugar de la primera</string>
+    <string name="appearanceRoundUnreadCounts">Redondear las cifras de no leídos</string>
+    <string name="appearanceRoundUnreadCountsHint">Mostrar 4777 como 4.7K</string>
     <string name="appearanceChatFolders">Carpetas de chats</string>
     <string name="appearanceChatFoldersHidden">No mostrar</string>
     <string name="appearanceChatFoldersMenu">Carpeta arriba a la derecha</string>
@@ -3224,6 +3228,7 @@
     <string name="secretChatStartFailed">No se pudo crear el chat secreto: {value1}</string>
     <string name="secretChatStartMessage">Los mensajes de los chats secretos están cifrados de extremo a extremo y solo se pueden leer en los dispositivos donde se crearon.</string>
     <string name="secretChatStartTitle">¿Iniciar un chat secreto?</string>
+    <string name="secretChatSelfDestructTitle">Temporizador de autodestrucción</string>
     <string name="secretChatWaiting">Esperando a que el chat secreto esté listo…</string>
     <string name="sensitiveContentChoiceEnable">Activar</string>
     <string name="sensitiveContentChoiceKeepOff">Mantener desactivado</string>
@@ -4003,6 +4008,7 @@
     <string name="updateNewVersionFound">Nueva versión disponible</string>
     <string name="updateOpenReleasePage">Abrir versiones</string>
     <string name="updateProgressOfTotal">{value1} de {value2}</string>
+    <string name="updateDownloadRetrying">Conexión interrumpida: reintentando ({value1})…</string>
     <string name="updateStageDownloading">Descargando…</string>
     <string name="updateStageExtracting">Descomprimiendo…</string>
     <string name="updateStageStaging">Preparando el reinicio…</string>
@@ -4250,4 +4256,19 @@
     <string name="autoDownloadChatChannels">Canales</string>
     <string name="settingsResetDatabaseDone">Base de datos restablecida</string>
     <string name="settingsResetDatabaseFailed">Algunas cuentas no se pudieron restablecer; sus bases de datos quedaron intactas.</string>
-</resources>
+    <string name="archiveSettingsTitle">Ajustes del archivo</string>
+    <string name="archiveSearchPlaceholder">Buscar en el archivo</string>
+    <string name="archiveSettingsRetry">Reintentar</string>
+    <string name="archiveSettingsStale">Se muestran los últimos ajustes conocidos. No se pudo actualizar desde el servidor.</string>
+    <string name="archiveSettingsOpen">Ajustes del archivo</string>
+    <string name="archiveSettingsUnmutedChats">Chats sin silenciar</string>
+    <string name="archiveSettingsUnmutedChatsAlways">Mantener siempre en el archivo</string>
+    <string name="archiveSettingsUnmutedChatsInfo">Mantener los chats archivados en el archivo aunque no estén silenciados y reciban un mensaje nuevo.</string>
+    <string name="archiveSettingsFolderChats">Chats de carpetas</string>
+    <string name="archiveSettingsFolderChatsAlways">Mantener siempre en el archivo</string>
+    <string name="archiveSettingsFolderChatsInfo">Mantener en el archivo los chats archivados de carpetas aunque no estén silenciados y reciban un mensaje nuevo.</string>
+    <string name="archiveSettingsUnknownChats">Chats nuevos de usuarios desconocidos</string>
+    <string name="archiveSettingsUnknownChatsAlways">Archivar automáticamente</string>
+    <string name="archiveSettingsUnknownChatsInfo">Archivar y silenciar automáticamente los chats, grupos y canales nuevos de personas que no son contactos.</string>
+    <string name="archiveSettingsSaveFailed">No se pudo guardar ese ajuste. Inténtalo de nuevo.</string>
+    <string name="archiveSettingsLoadFailed">No se pudo cargar los ajustes del archivo.</string></resources>

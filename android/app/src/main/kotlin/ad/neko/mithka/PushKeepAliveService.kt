@@ -97,8 +97,16 @@ class PushKeepAliveService : Service() {
     /// reaching startForeground() is what the system punishes five seconds
     /// later.
     private fun goForeground(reason: String): Boolean {
-        val resident = PushServiceStore.resident(this)
-        val channelId = if (resident) CHANNEL_VISIBLE else CHANNEL_QUIET
+        // A fallback start is a silent safety net: it must stay invisible even
+        // when the user's resident-notification switch is on. Only a
+        // user-chosen in-app keep-alive may show the resident notification.
+        val resident = PushServiceStore.resident(this) &&
+            !PushServiceStore.keepAliveFallback(this)
+        // Android never allows a foreground service without a notification.
+        // The switch is about *seeing* it: when it is off the service enters
+        // the foreground on a channel created at IMPORTANCE_NONE, which the
+        // platform accepts but never shows in the shade or the status bar.
+        val channelId = if (resident) CHANNEL_VISIBLE else CHANNEL_HIDDEN
         val notification = buildNotification(channelId, resident)
         val entered = enterForeground(notification, reason)
         isForeground = entered
@@ -171,7 +179,19 @@ class PushKeepAliveService : Service() {
             setShowBadge(false)
             setSound(null, null)
         }
-        manager.createNotificationChannels(listOf(visible, quiet))
+        // IMPORTANCE_NONE is a real channel importance: startForeground() is
+        // satisfied, the notification is never rendered. A fresh id, because
+        // the importance of an existing channel belongs to the user once it
+        // has been created and cannot be lowered from code.
+        val hidden = NotificationChannel(
+            CHANNEL_HIDDEN,
+            getString(R.string.push_keepalive_channel_hidden),
+            NotificationManager.IMPORTANCE_NONE,
+        ).apply {
+            setShowBadge(false)
+            setSound(null, null)
+        }
+        manager.createNotificationChannels(listOf(visible, quiet, hidden))
     }
 
     /**
@@ -214,6 +234,7 @@ class PushKeepAliveService : Service() {
         private const val TAG = "MithkaPush"
         private const val CHANNEL_VISIBLE = "mithka_push_keepalive"
         private const val CHANNEL_QUIET = "mithka_push_keepalive_quiet"
+        private const val CHANNEL_HIDDEN = "mithka_push_keepalive_hidden"
         private const val NOTIFICATION_ID = 0x4D58
         private const val JOB_ID = 0x4D59
         private const val RESTART_INTERVAL_MS = 15 * 60 * 1000L

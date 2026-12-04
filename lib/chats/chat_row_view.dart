@@ -138,7 +138,11 @@ class ChatRowView extends StatelessWidget {
         : GestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
-            onTap: onSelect,
+            // Holding the trailing column starts edit mode: it is where the
+            // reader reaches for time/pin/mute, and a hold must not fall
+            // through to the row's peek preview. A plain tap is left to the
+            // row, which opens the chat.
+            onLongPress: onSelect,
             child: child,
           );
 
@@ -250,7 +254,7 @@ class ChatRowView extends StatelessWidget {
     if (onSelect == null) return row;
 
     // Keep an edge target even with no metadata. The widgets above also
-    // handle taps wherever the visible text and badges actually end up.
+    // handle taps and holds wherever the visible text and badges land.
     final trailingWidth = math.max(
       48.0,
       metrics.timeBelow
@@ -275,7 +279,7 @@ class ChatRowView extends StatelessWidget {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               excludeFromSemantics: true,
-              onTap: onSelect,
+              onLongPress: onSelect,
             ),
           ),
         ),

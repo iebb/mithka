@@ -7,6 +7,13 @@ typedef SecretChatQuery =
 
 enum SecretChatReadiness { unknown, pending, ready, closed }
 
+/// Self-destruct presets a secret chat accepts, in seconds.
+///
+/// A secret chat's timer is the encrypted conversation's message lifetime, not
+/// the cloud chats' days-long auto-delete: the reference client offers seconds through a
+/// week (MessageLifetime), and Telegram rejects longer values. 0 disables it.
+const kSecretChatTtlOptions = <int>[0, 1, 5, 10, 30, 60, 3600, 86400, 604800];
+
 class SecretChatDestination {
   const SecretChatDestination({required this.id, required this.title});
 
