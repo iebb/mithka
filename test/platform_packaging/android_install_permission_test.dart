@@ -17,5 +17,9 @@ void main() {
       contains('android.permission.REQUEST_INSTALL_PACKAGES'),
     );
     expect(preparationScript, contains('sed -i.bak'));
+    expect(
+      preparationScript,
+      contains('android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING'),
+    );
   });
 }
