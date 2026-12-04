@@ -625,7 +625,6 @@ class ChatSwipeRow extends StatefulWidget {
     required this.onTap,
     required this.child,
     this.onLongPress,
-    this.onLongPressAt,
     this.dragReorderEnabled = false,
     this.onDragReorderStart,
     this.onDragReorderMove,
@@ -636,7 +635,6 @@ class ChatSwipeRow extends StatefulWidget {
     this.requiresLongPressDrag = false,
     this.horizontalSwipeEnabled = true,
     this.pressRippleEnabled = true,
-    this.suppressEndLongPress = false,
     this.tapEnabled = true,
   });
 
@@ -647,10 +645,6 @@ class ChatSwipeRow extends StatefulWidget {
   final VoidCallback onTap;
   final Widget child;
   final VoidCallback? onLongPress;
-
-  /// Long-press with the press coordinates, so the host can split the gesture
-  /// by hit region (the reference client peeks only from the avatar).
-  final void Function(Offset localPosition)? onLongPressAt;
 
   /// Edit-mode pinned reorder (the reference client's action-mode ItemTouchHelper drag):
   /// when enabled, a long press that moves vertically drags the row over its
@@ -684,12 +678,6 @@ class ChatSwipeRow extends StatefulWidget {
   final bool horizontalSwipeEnabled;
   final bool pressRippleEnabled;
 
-  /// The reference client's allowMoving split: the long press that OPENS edit mode must
-  /// do nothing when the finger lifts (the mode stays); only later presses
-  /// toggle membership or drag. The host sets this on the row whose press
-  /// opened the mode, for the lifetime of that one gesture.
-  final bool suppressEndLongPress;
-
   /// False while another gesture owns the contact (the folder pager): the tap
   /// recognizer is removed so the release cannot open the chat. The reference client
   /// gets the same effect by intercepting the touch stream; a raw listener
@@ -711,7 +699,6 @@ class _ChatSwipeRowState extends State<ChatSwipeRow>
   VoidCallback? _animationListener;
   double _offset = 0;
   double _longPressStartOffset = 0;
-  Offset? _pendingLongPressAt;
   double _dragConsumed = 0;
   bool _dragReorderActive = false;
   int? _desktopTouchPointer;
@@ -855,16 +842,17 @@ class _ChatSwipeRowState extends State<ChatSwipeRow>
     widget.onDragReorderEnd?.call();
   }
 
+  void _handleTap(VoidCallback action) {
+    if (_offset != 0) {
+      _close();
+    } else {
+      action();
+    }
+  }
+
   void _handleContextRequest() {
     if (_offset != 0) {
       _close();
-      return;
-    }
-    final position = _pendingLongPressAt;
-    _pendingLongPressAt = null;
-    final longPressAt = widget.onLongPressAt;
-    if (longPressAt != null && position != null) {
-      longPressAt(position);
       return;
     }
     widget.onLongPress?.call();
@@ -985,9 +973,7 @@ class _ChatSwipeRowState extends State<ChatSwipeRow>
         !desktopTouchGestures;
     final rowGestureRaw = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: !widget.tapEnabled
-          ? null
-          : () => _offset != 0 ? _close() : widget.onTap(),
+      onTap: !widget.tapEnabled ? null : () => _handleTap(widget.onTap),
       onLongPress:
           desktopTouchGestures ||
               widget.requiresLongPressDrag ||
@@ -997,26 +983,10 @@ class _ChatSwipeRowState extends State<ChatSwipeRow>
       onSecondaryTapDown: widget.onSecondaryTapDown == null
           ? null
           : _handleSecondaryTapDown,
-      onLongPressStart: (details) {
+      onLongPressStart: (_) {
         _stopAnimation();
         _longPressStartOffset = _offset;
-        // The reference client splits the row's long press by hit region: the avatar
-        // peeks, the body selects. The plain onLongPress callback stays for
-        // hosts that did not opt into the split.
-        if (!desktopTouchGestures &&
-            !widget.requiresLongPressDrag &&
-            widget.onLongPress != null &&
-            widget.onLongPressAt != null) {
-          _pendingLongPressAt = details.localPosition;
-        } else {
-          _pendingLongPressAt = null;
-        }
       },
-      // Wired unconditionally: the recognizer keeps the closure from the
-      // build that saw the pointer down, but the State's widget is always
-      // the latest — the handler re-reads the flags on every event, so a
-      // long press that enters edit mode at its deadline can still drag in
-      // the same gesture.
       onLongPressMoveUpdate: (details) {
         if (widget.requiresLongPressDrag) {
           setState(() {
@@ -1033,11 +1003,6 @@ class _ChatSwipeRowState extends State<ChatSwipeRow>
           _settle(details.velocity.pixelsPerSecond.dx);
         } else if (_dragReorderActive) {
           _endDragReorder();
-        } else if (widget.dragReorderEnabled && !widget.suppressEndLongPress) {
-          // A press that never crossed into a drag still owes its long-press
-          // behaviour (edit mode: toggle membership) — except the press that
-          // opened the mode: lifting it must keep the mode (allowMoving).
-          widget.onLongPress?.call();
         }
       },
       onHorizontalDragStart: !horizontalDragEnabled

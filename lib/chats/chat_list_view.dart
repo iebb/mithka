@@ -213,20 +213,10 @@ class _ChatListViewState extends State<ChatListView>
   OverlayEntry? _desktopChatMenuEntry;
   OverlayEntry? _desktopPlusMenuEntry;
 
-  // Multi-select edit mode (the reference client's dialog action mode): a long press on
-  // a row's body enters selection instead of opening the peek; a long press on
-  // the avatar still peeks. Rows toggle membership, and the header becomes a
-  // command bar over the selected set.
+  // Tapping a row's trailing metadata starts multi-select. Rows toggle
+  // membership, and the header becomes a command bar over the selected set.
   final Set<int> _selectedChatIds = {};
   bool _selectionMode = false;
-
-  /// The chat whose long press opened edit mode. Its row is drag-enabled
-  /// from that same gesture, before the mode flag rebuilds the list.
-  int? _pendingSelectionModeChatId;
-
-  /// True while the gesture that opened edit mode is still down — the reference client's
-  /// allowMoving: lifting it must neither toggle membership nor drag.
-  bool _selectionEntryGestureDown = false;
 
   /// Edit-mode pinned drag: the dragged chat and the net slots it has
   /// crossed, shown as row shifts until the drop commits one reorder.
@@ -3130,8 +3120,7 @@ class _ChatListViewState extends State<ChatListView>
           ? null
           : () {
               if (_selectionMode) {
-                // Pinned rows in edit mode: drag-only gesture (no toggle on
-                // lift) — mirrors _handleRowLongPress and the reference client.
+                // Pinned rows in edit mode reserve long press for drag.
                 if (!_model.isPinnedInSelectedList(chat)) {
                   _toggleSelected(chat);
                 }
@@ -3139,22 +3128,11 @@ class _ChatListViewState extends State<ChatListView>
                 _showChatPreview(chat);
               }
             },
-      onLongPressAt: desktopContextMenu
-          ? null
-          : (localPosition) => _handleRowLongPress(chat, localPosition),
-      dragReorderEnabled:
-          (_selectionMode || _pendingSelectionModeChatId == chat.id) &&
-          pinnedInList &&
-          !desktopContextMenu,
-      suppressEndLongPress:
-          _selectionEntryGestureDown && _pendingSelectionModeChatId == chat.id,
+      dragReorderEnabled: _selectionMode && pinnedInList && !desktopContextMenu,
       onDragReorderStart: _handleDragProxyStart(chat),
       onDragReorderMove: _handleDragProxyMove,
       onDragReorderSlot: (slots) => _handleDragReorderSlot(chat, slots),
-      onDragReorderEnd: () {
-        _selectionEntryGestureEnded();
-        _commitPinnedOrder(chatId: chat.id);
-      },
+      onDragReorderEnd: () => _commitPinnedOrder(chatId: chat.id),
       contentVisible: _dragProxyChatId != chat.id,
       onSecondaryTapDown: desktopContextMenu
           ? (details) => _showDesktopChatMenu(chat, details.globalPosition)
@@ -3173,6 +3151,18 @@ class _ChatListViewState extends State<ChatListView>
           chat: chat,
           selected: selected,
           pinned: _model.isPinnedInSelectedList(chat),
+          onSelectFromTrailing:
+              desktopContextMenu ||
+                  _selectionMode ||
+                  _folderDragActive ||
+                  _openSwipeChat == chat.id
+              ? null
+              : (rowContext) {
+                  if (_folderDragActive) return;
+                  rowContext
+                      .findAncestorStateOfType<_ChatSwipeRowState>()
+                      ?._handleTap(() => _beginSelectionMode(chat));
+                },
           onClearUnread: () => _model.markRead(chat),
           avatarBadge: _communityBadge(
             chat,
@@ -3371,33 +3361,6 @@ class _ChatListViewState extends State<ChatListView>
         .toList();
   }
 
-  /// The reference client's hit split: a long press inside the avatar column peeks the
-  /// conversation; anywhere else on the row enters the multi-select edit mode.
-  ///
-  /// The avatar column spans the leading inset plus the avatar (49pt on
-  /// phones) and one row gap, matching the cell's own isPointInsideAvatar.
-  void _handleRowLongPress(ChatSummary chat, Offset localPosition) {
-    if (_selectionMode) {
-      // In edit mode a pinned row's long-press belongs to the drag alone:
-      // The reference client's onItemLongClick returns early (no toggle) when the
-      // action mode is showing AND the dialog is pinned — the gesture can
-      // only reorder, so lifting it without crossing rows changes nothing.
-      if (!_model.isPinnedInSelectedList(chat)) {
-        _toggleSelected(chat);
-      }
-      return;
-    }
-    final avatarHitExtent =
-        AppMetric.chatRowHorizontalInset() +
-        AppMetric.chatListAvatarSize() +
-        AppSpacing.lg;
-    if (localPosition.dx <= avatarHitExtent) {
-      _showChatPreview(chat);
-    } else {
-      _beginSelectionMode(chat);
-    }
-  }
-
   void _dismissDesktopChatMenu() {
     final entry = _desktopChatMenuEntry;
     _desktopChatMenuEntry = null;
@@ -3547,37 +3510,20 @@ class _ChatListViewState extends State<ChatListView>
 
   // MARK: - Multi-select edit mode
 
-  /// Long-press on a row's body: enter edit mode with that chat selected.
+  /// Enter edit mode with the chat whose trailing metadata was tapped.
   void _beginSelectionMode(ChatSummary chat) {
-    if (_openSwipeChat != null) setState(() => _openSwipeChat = null);
-    // A list long-press is a KEYBOARD_TAP, the same tick the pull-down archive
-    // reveal fires. LONG_PRESS thumped noticeably harder than the archive and
-    // read as a misfire; list actions stay on the light tick.
     unawaited(AppHaptics.tap());
     setState(() {
+      _openSwipeChat = null;
       _selectionMode = true;
-      _pendingSelectionModeChatId = chat.id;
-      _selectionEntryGestureDown = true;
       _selectedChatIds
         ..clear()
         ..add(chat.id);
     });
   }
 
-  /// The gesture that opened edit mode has fully ended — later presses may
-  /// toggle membership or drag (allowMoving becomes true on ACTION_UP).
-  void _selectionEntryGestureEnded() {
-    if (!_selectionEntryGestureDown) return;
-    _selectionEntryGestureDown = false;
-    // The row keeps rendering with the flag on for the rest of this gesture;
-    // clear it now that the finger is up so the next press starts fresh.
-    if (mounted) setState(() {});
-  }
-
   void _exitSelectionMode() {
     if (!_selectionMode) return;
-    _pendingSelectionModeChatId = null;
-    _selectionEntryGestureDown = false;
     setState(() {
       _selectionMode = false;
       _selectedChatIds.clear();

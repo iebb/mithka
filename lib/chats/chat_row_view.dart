@@ -7,6 +7,8 @@
 //  and the mute bell at the row's bottom-right. Port of the Swift `ChatRowView`.
 //
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../chat/admin/group_remark_controller.dart';
@@ -32,6 +34,7 @@ class ChatRowView extends StatelessWidget {
     this.archived = false,
     this.selected = false,
     this.onClearUnread,
+    this.onSelectFromTrailing,
     this.avatarBuilder,
     this.avatarBadge,
     this.titleTrailing,
@@ -42,6 +45,10 @@ class ChatRowView extends StatelessWidget {
   final bool archived;
   final bool selected;
   final VoidCallback? onClearUnread;
+
+  /// Main-list shortcut into selection mode. Null leaves the whole row tap
+  /// to its host, including when already selecting or on native desktop.
+  final ValueChanged<BuildContext>? onSelectFromTrailing;
   final Widget Function(double size)? avatarBuilder;
 
   /// Marker pinned to the avatar's bottom-right corner. It lives inside the
@@ -121,14 +128,26 @@ class ChatRowView extends StatelessWidget {
         !showSavedMessagesIdentity &&
         theme.chatListStatusEmojiMode.visible &&
         chat.peerEmojiStatusId != 0;
-    return Container(
+    final horizontalInset = AppMetric.chatRowHorizontalInset();
+    final selectFromTrailing = onSelectFromTrailing;
+    final onSelect = selectFromTrailing == null
+        ? null
+        : () => selectFromTrailing(context);
+    Widget selectableMetadata(Widget child) => onSelect == null
+        ? child
+        : GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: onSelect,
+            child: child,
+          );
+
+    final row = Container(
       height: rowHeight,
       color: selected
           ? c.listHeaderTint
           : (_pinned ? c.pinnedRow : c.background),
-      padding: EdgeInsets.symmetric(
-        horizontal: AppMetric.chatRowHorizontalInset(),
-      ),
+      padding: EdgeInsets.symmetric(horizontal: horizontalInset),
       child: Row(
         children: [
           _avatar(
@@ -187,12 +206,12 @@ class ChatRowView extends StatelessWidget {
                 ],
               ),
               time: !metrics.timeBelow && chat.date > 0
-                  ? _time(context, timestampFontSize)
+                  ? selectableMetadata(_time(context, timestampFontSize))
                   : null,
               timeWidth: metrics.timestampWidth,
               indicators: metrics.timeBelow || !_hasIndicators
                   ? null
-                  : _indicators(context),
+                  : selectableMetadata(_indicators(context)),
               body: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -212,14 +231,14 @@ class ChatRowView extends StatelessWidget {
                           chatRowSizing: isTouchTargetPlatform(),
                         ),
                   if (metrics.timeBelow && chat.date > 0)
-                    _time(context, timestampFontSize),
+                    selectableMetadata(_time(context, timestampFontSize)),
                   if (folderTags.isNotEmpty) ...[
                     const SizedBox(height: AppSpacing.xxs),
                     _folderTags(context, folderTags),
                   ],
                   if (metrics.timeBelow) ...[
                     const SizedBox(height: 4),
-                    _indicators(context),
+                    selectableMetadata(_indicators(context)),
                   ],
                 ],
               ),
@@ -227,6 +246,40 @@ class ChatRowView extends StatelessWidget {
           ),
         ],
       ),
+    );
+    if (onSelect == null) return row;
+
+    // Keep an edge target even with no metadata. The widgets above also
+    // handle taps wherever the visible text and badges actually end up.
+    final trailingWidth = math.max(
+      48.0,
+      metrics.timeBelow
+          ? 0.0
+          : metrics.timestampWidth +
+                horizontalInset +
+                ChatRowTextColumn.trailingGap,
+    );
+    return Stack(
+      children: [
+        row,
+        PositionedDirectional(
+          end: 0,
+          top: 0,
+          bottom: 0,
+          width: math.min(trailingWidth, ChatRowWidth.of(context) / 3),
+          child: Semantics(
+            label:
+                '$title, ${AppStringKeys.messageActionMultiSelect.l10n(context)}',
+            button: true,
+            onTap: onSelect,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: onSelect,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
