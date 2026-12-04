@@ -8,6 +8,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// method channel unchanged.
 enum PushServiceKind { inApp, fcm, unifiedPush, microG }
 
+/// Whether this build carries the in-app keep-alive foreground service.
+///
+/// Google Play builds ship without it (scripts/prepare-google-play-manifest.sh):
+/// Play admits the remoteMessaging service type only for cross-device message
+/// handoff, and those builds always have FCM.
+const kPushKeepAliveAvailable = !bool.fromEnvironment('GOOGLE_PLAY_BUILD');
+
+/// The transports this build offers, in picker order.
+List<PushServiceKind> availablePushServiceKinds({
+  bool keepAliveAvailable = kPushKeepAliveAvailable,
+}) => [
+  if (keepAliveAvailable) PushServiceKind.inApp,
+  PushServiceKind.fcm,
+  PushServiceKind.microG,
+  PushServiceKind.unifiedPush,
+];
+
 extension PushServiceKindLabel on PushServiceKind {
   String get l10nKey => switch (this) {
     PushServiceKind.inApp => 'pushServiceInApp',
@@ -40,8 +57,13 @@ class PushServiceSettings extends ChangeNotifier {
   SharedPreferences? _preferences;
 
   /// In-app by default: a self-built app has no Firebase project, so an FCM
-  /// default would sit in "unavailable" until the user switched it.
-  PushServiceKind _kind = PushServiceKind.inApp;
+  /// default would sit in "unavailable" until the user switched it. Google
+  /// Play builds have no in-app mode and always ship Firebase.
+  static const _defaultKind = kPushKeepAliveAvailable
+      ? PushServiceKind.inApp
+      : PushServiceKind.fcm;
+
+  PushServiceKind _kind = _defaultKind;
   String _gateway = kDefaultUnifiedPushGateway;
   bool _residentNotification = false;
 
@@ -78,9 +100,9 @@ class PushServiceSettings extends ChangeNotifier {
     final previousResident = _residentNotification;
     _preferences = preferences;
     final storedKind = preferences.getString(_kindKey);
-    _kind = PushServiceKind.values.firstWhere(
+    _kind = availablePushServiceKinds().firstWhere(
       (kind) => kind.name == storedKind,
-      orElse: () => PushServiceKind.inApp,
+      orElse: () => _defaultKind,
     );
     _gateway = preferences.getString(_gatewayKey) ?? kDefaultUnifiedPushGateway;
     _residentNotification = preferences.getBool(_residentKey) ?? false;
