@@ -101,6 +101,7 @@ import 'settings/privacy_security/hidden_sender_store.dart';
 import 'settings/privacy_security/keyword_blocker.dart';
 import 'settings/privacy_security/safety_notice_controller.dart';
 import 'settings/privacy_security/sensitive_content_controller.dart';
+import 'tdlib/forum_topic_index.dart';
 import 'tdlib/td_client.dart';
 import 'theme/app_motion.dart';
 import 'theme/app_theme.dart';
@@ -311,6 +312,9 @@ Future<void> _bootstrapAndRunApp() async {
   unawaited(SensitiveContentController.shared.initialize());
   MusicPlayerController.shared.initialize(prefs);
   GiftTintCache.shared.initialize(prefs);
+  // The topic index is cached on disk so a bot forum's tabs and transcripts
+  // stay reachable after an offline restart (getForumTopics needs the network).
+  ForumTopicIndex.shared.initialize(prefs);
   // Telegram §1.4 exception: the deleted/edited message mirror exists only in
   // opted-in self-builds — with the flag off nothing is subscribed, read or
   // written, and old saved state stays inert.

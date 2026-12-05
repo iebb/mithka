@@ -77,6 +77,7 @@ class ChatFolderRail extends StatelessWidget {
     this.highlights = const {},
     this.showUnreadBadges = false,
     this.badgeOverflowMode = UnreadBadgeOverflowMode.capped,
+    this.roundUnreadCounts = false,
   });
   final List<ChatFilterOption> filters;
   final int? selectedFolderId;
@@ -96,6 +97,10 @@ class ChatFolderRail extends StatelessWidget {
   /// Formats the badge count; capped by default like every other unread
   /// badge until the user asks for exact numbers.
   final UnreadBadgeOverflowMode badgeOverflowMode;
+
+  /// Whether four-digit counts shorten to `4.7K`, matching the unread-badge
+  /// rounding switch.
+  final bool roundUnreadCounts;
 
   double _highlight(ChatFilterOption filter) =>
       highlights[filter.folderId] ??
@@ -171,6 +176,7 @@ class ChatFolderRail extends StatelessWidget {
                                 child: FolderUnreadBadge(
                                   label: badgeOverflowMode.format(
                                     filter.unreadChatCount,
+                                    round: roundUnreadCounts,
                                   ),
                                   accent: filter.hasUnmutedUnread,
                                 ),

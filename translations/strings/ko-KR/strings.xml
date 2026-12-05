@@ -464,6 +464,10 @@
     <string name="appearanceCacheFiles">캐시 파일</string>
     <string name="appearanceCacheRefreshed">새로 고침됨</string>
     <string name="appearanceCapUnreadCountAt99">읽지 않음 수 99+ 제한</string>
+    <string name="appearanceOpenLastFolder">시작 시 마지막 폴더 열기</string>
+    <string name="appearanceOpenLastFolderHint">첫 번째 폴더 대신 마지막으로 있던 폴더로 돌아갑니다</string>
+    <string name="appearanceRoundUnreadCounts">읽지 않음 숫자 반올림</string>
+    <string name="appearanceRoundUnreadCountsHint">4777을 4.7K로 표시</string>
     <string name="appearanceChatFolders">채팅 폴더</string>
     <string name="appearanceChatFoldersHidden">표시 안 함</string>
     <string name="appearanceChatFoldersMenu">오른쪽 위 폴더</string>
@@ -3213,6 +3217,7 @@
     <string name="secretChatStartFailed">비밀 대화를 만들 수 없음: {value1}</string>
     <string name="secretChatStartMessage">비밀 대화의 메시지는 종단 간 암호화되며 대화를 만든 기기에서만 읽을 수 있습니다.</string>
     <string name="secretChatStartTitle">비밀 대화를 시작할까요?</string>
+    <string name="secretChatSelfDestructTitle">자폭 타이머</string>
     <string name="secretChatWaiting">비밀 대화가 준비되기를 기다리는 중…</string>
     <string name="sensitiveContentChoiceEnable">켜기</string>
     <string name="sensitiveContentChoiceKeepOff">계속 끄기</string>
@@ -3990,6 +3995,7 @@
     <string name="updateNewVersionFound">새 버전 발견</string>
     <string name="updateOpenReleasePage">릴리스 페이지 열기</string>
     <string name="updateProgressOfTotal">{value1} / {value2}</string>
+    <string name="updateDownloadRetrying">연결이 끊어졌습니다. 다시 시도 중({value1})…</string>
     <string name="updateStageDownloading">다운로드 중…</string>
     <string name="updateStageExtracting">압축 푸는 중…</string>
     <string name="updateStageStaging">재시작 준비 중…</string>
@@ -4232,4 +4238,19 @@
     <string name="autoDownloadChatChannels">채널</string>
     <string name="settingsResetDatabaseDone">데이터베이스를 초기화했습니다</string>
     <string name="settingsResetDatabaseFailed">일부 계정은 초기화하지 못했으며 해당 데이터베이스는 그대로 남아 있습니다.</string>
-</resources>
+    <string name="archiveSettingsTitle">보관 설정</string>
+    <string name="archiveSearchPlaceholder">보관에서 검색</string>
+    <string name="archiveSettingsRetry">다시 시도</string>
+    <string name="archiveSettingsStale">마지막으로 확인된 설정을 표시합니다. 서버에서 새로 고칠 수 없습니다.</string>
+    <string name="archiveSettingsOpen">보관 설정</string>
+    <string name="archiveSettingsUnmutedChats">음소거되지 않은 채팅</string>
+    <string name="archiveSettingsUnmutedChatsAlways">항상 보관함에 유지</string>
+    <string name="archiveSettingsUnmutedChatsInfo">음소거되지 않은 채팅에 새 메시지가 와도 보관함에 유지합니다.</string>
+    <string name="archiveSettingsFolderChats">폴더의 채팅</string>
+    <string name="archiveSettingsFolderChatsAlways">항상 보관함에 유지</string>
+    <string name="archiveSettingsFolderChatsInfo">폴더의 채팅이 음소거되지 않았고 새 메시지가 와도 보관함에 유지합니다.</string>
+    <string name="archiveSettingsUnknownChats">알 수 없는 사용자의 새 채팅</string>
+    <string name="archiveSettingsUnknownChatsAlways">자동으로 보관</string>
+    <string name="archiveSettingsUnknownChatsInfo">연락처가 아닌 사용자의 새 채팅, 그룹, 채널을 자동으로 보관하고 음소거합니다.</string>
+    <string name="archiveSettingsSaveFailed">설정을 저장하지 못했습니다. 다시 시도하세요.</string>
+    <string name="archiveSettingsLoadFailed">보관 설정을 불러오지 못했습니다.</string></resources>

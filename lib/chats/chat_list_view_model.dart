@@ -23,6 +23,7 @@ import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../tdlib/td_user_index.dart';
+import '../theme/theme_controller.dart';
 import 'chat_delete_policy.dart';
 import 'chat_list_preview.dart';
 import 'chat_removal_actions.dart';
@@ -139,10 +140,24 @@ class ChatListViewModel extends ChangeNotifier {
   /// rebuilt whenever the main tab's shell changes (a conversation open in the
   /// Messages tab swaps the compact stack for the split one), and landing back
   /// on "All chats" after a tab round-trip was wrong: the reader picked a
-  /// folder, and it should survive the rebuild — and an app restart.
+  /// folder, and it should survive the rebuild — and, when the reader asks for
+  /// it, an app restart.
   int? _rememberedFolderId;
-  bool _rememberedFolderLoaded = false;
+
+  /// Whether [_rememberedFolderId] was actually restored. Null stored alone is
+  /// also the "All chats" choice, so a boolean separates "chose All" from
+  /// "never chose".
+  bool _rememberedFolderKnown = false;
   static const String _folderPrefsPrefix = 'mithka.chatListFolder.v1.slot';
+
+  /// `-1` records the explicit "All chats" choice; folder ids are positive.
+  static const int _allFolderSentinel = -1;
+  static const String _folderEpochSuffix = '.epoch';
+
+  /// Identifies this app process. A folder written by an earlier session has a
+  /// different epoch, which is what lets a cold launch ignore it while a
+  /// rebuilt list in the same session still restores it.
+  static final int _processEpoch = DateTime.now().microsecondsSinceEpoch;
 
   final bool selectFirstFilterOnLoad;
   String? notice;
@@ -655,7 +670,7 @@ class ChatListViewModel extends ChangeNotifier {
       // when `main_chat_list_position` puts it first; a reordered strip must
       // open on the folder the user placed at the front, not on All. A folder
       // this device already chose wins over both once it is known.
-      final remembered = _rememberedFolderLoaded
+      final remembered = _rememberedFolderKnown
           ? _filters
                 .where((filter) => filter.folderId == _rememberedFolderId)
                 .firstOrNull
@@ -748,10 +763,20 @@ class ChatListViewModel extends ChangeNotifier {
       return;
     }
     if (_disposed) return;
-    _rememberedFolderLoaded = true;
-    _rememberedFolderId = prefs.getInt(_folderPrefsKey);
+    final stored = prefs.getInt(_folderPrefsKey);
+    if (stored == null) return;
+    // A folder chosen in THIS process must survive a list rebuild; one left by
+    // an earlier session only comes back when the reader asked for it.
+    final storedEpoch = prefs.getInt('$_folderPrefsKey$_folderEpochSuffix');
+    final chosenThisSession =
+        storedEpoch != null && storedEpoch == _processEpoch;
+    final restoreOnLaunch =
+        prefs.getBool(ThemeController.restoreLastFolderOnLaunchKey) ?? false;
+    if (!chosenThisSession && !restoreOnLaunch) return;
+    _rememberedFolderKnown = true;
+    _rememberedFolderId = stored == _allFolderSentinel ? null : stored;
     final remembered = _rememberedFolderId;
-    if (remembered == null || _userChosenFilter || !selectFirstFilterOnLoad) {
+    if (_userChosenFilter || !selectFirstFilterOnLoad) {
       return;
     }
     // Filters may have arrived before this read finished; apply the remembered
@@ -768,14 +793,11 @@ class ChatListViewModel extends ChangeNotifier {
 
   Future<void> _rememberFolder(int? folderId) async {
     _rememberedFolderId = folderId;
-    _rememberedFolderLoaded = true;
+    _rememberedFolderKnown = true;
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (folderId == null) {
-        await prefs.remove(_folderPrefsKey);
-      } else {
-        await prefs.setInt(_folderPrefsKey, folderId);
-      }
+      await prefs.setInt(_folderPrefsKey, folderId ?? _allFolderSentinel);
+      await prefs.setInt('$_folderPrefsKey$_folderEpochSuffix', _processEpoch);
     } catch (_) {
       // Without a store the choice still lives for this session only.
     }
@@ -2119,6 +2141,18 @@ class ChatListViewModel extends ChangeNotifier {
     ChatSummary chat, {
     ChatDeleteScope scope = ChatDeleteScope.self,
   }) async {
+    // A secret chat has no "delete for me" history operation: TDLib's
+    // deleteChatHistory(revoke: true) only flushes the encrypted messages and
+    // leaves the dialog in the list, which is why deleting one looked dead.
+    // deleteChat discards the encryption (messages.discardEncryption) and
+    // removes the conversation from both sides.
+    if (chat.kind == ChatKind.secret) {
+      await _client.query({'@type': 'deleteChat', 'chat_id': chat.id});
+      // Secret chat cancellation happens inside TDLib; removing the row here
+      // keeps the list honest even if the closing update arrives late.
+      _client.emitLocalUpdate(chatLeftLocalUpdate(chat.id));
+      return;
+    }
     final leavesChat = shouldLeaveBeforeDeletingChat(chat.kind, scope);
     if (leavesChat) {
       await leaveChatAndRemoveFromList(

@@ -19,6 +19,7 @@ import 'package:mithka/chat/chat_view_model.dart';
 import 'package:mithka/chats/chat_list_view.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/settings/ai_translation/translation_controller.dart';
+import 'package:mithka/tdlib/forum_topic_index.dart';
 import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/theme/app_motion.dart';
 import 'package:mithka/theme/app_theme.dart';
@@ -56,12 +57,20 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   final updates = StreamController<Map<String, dynamic>>.broadcast();
+  final sent = <Map<String, dynamic>>[];
+  var includeTopic42 = false;
+
+  setUp(() {
+    sent.clear();
+    includeTopic42 = false;
+  });
 
   setUpAll(() {
     TdClient.shared.configureProxy(
       TdClientProxyTransport(
         accountSlot: 0,
         query: (request) async {
+          sent.add(request);
           switch (request['@type']) {
             case 'getChat':
               return {
@@ -91,8 +100,28 @@ void main() {
             case 'getForumTopics':
               return {
                 '@type': 'forumTopics',
-                'topics': [_topic(1, 'General'), _topic(50, 'Announcements')],
-                'total_count': 2,
+                'topics': [
+                  _topic(1, 'General'),
+                  if (includeTopic42) _topic(42, 'Unread topic'),
+                  _topic(50, 'Announcements'),
+                ],
+                'total_count': 3,
+              };
+            case 'sendMessage':
+              // TDLib normally returns a pending local echo; the positive id
+              // arrives later through updateMessageSendSucceeded.
+              return {
+                '@type': 'message',
+                'id': -900,
+                'chat_id': _forumChatId,
+                'date': 1700000100,
+                'is_outgoing': true,
+                'topic_id': {
+                  '@type': 'messageTopicForum',
+                  'forum_topic_id': 42,
+                },
+                'sending_state': {'@type': 'messageSendingStatePending'},
+                'content': request['input_message_content'],
               };
             case 'getMe':
               return {'@type': 'user', 'id': 1, 'first_name': 'Test'};
@@ -104,6 +133,13 @@ void main() {
         updates: updates.stream,
       ),
     );
+    // These fixtures exercise the server topic snapshot; declare the
+    // connection ready so the header may read it (an unknown state is treated
+    // as offline and the cached topic page wins instead).
+    updates.add({
+      '@type': 'updateConnectionState',
+      'state': {'@type': 'connectionStateReady'},
+    });
   });
   tearDownAll(() async {
     await TdClient.shared.closeProxy();
@@ -126,6 +162,102 @@ void main() {
     expect(model.unreadCount, 120);
     expect(model.lastReadInboxId, 200);
     expect(model.unreadSummarySnapshot, isNull);
+  });
+
+  testWidgets('sending inside a topic scopes the send and folds the echo', (
+    tester,
+  ) async {
+    final model = ChatViewModel(
+      chatId: _forumChatId,
+      title: 'Forum Group',
+      markReadOnOpen: false,
+      forumTopicId: 42,
+    );
+    addTearDown(model.dispose);
+    model.onAppear();
+    await tester.pump();
+
+    model.setDraft('hello topic');
+    expect(await model.send(), isTrue);
+    final request = sent.lastWhere(
+      (request) => request['@type'] == 'sendMessage',
+    );
+    expect(
+      request['topic_id'],
+      {'@type': 'messageTopicForum', 'forum_topic_id': 42},
+      reason: 'an in-topic send must not fall back to General',
+    );
+
+    updates.add({
+      '@type': 'updateNewMessage',
+      'message': {
+        '@type': 'message',
+        'id': 501,
+        'chat_id': _forumChatId,
+        'date': 1700000100,
+        'is_outgoing': true,
+        'topic_id': {'@type': 'messageTopicForum', 'forum_topic_id': 42},
+        'sender_id': {'@type': 'messageSenderUser', 'user_id': 1},
+        'content': {
+          '@type': 'messageText',
+          'text': {'@type': 'formattedText', 'text': 'hello topic'},
+        },
+      },
+    });
+    await tester.pump();
+    expect(
+      model.messages.map((message) => message.text),
+      contains('hello topic'),
+      reason: 'the echo belongs to the open topic transcript',
+    );
+  });
+
+  testWidgets('a settled topic send moves the topic row and the index', (
+    tester,
+  ) async {
+    includeTopic42 = true;
+    final model = ChatViewModel(
+      chatId: _forumChatId,
+      title: 'Forum Group',
+      markReadOnOpen: false,
+      forumTopicId: 42,
+    );
+    addTearDown(model.dispose);
+    model.onAppear();
+    await tester.pump();
+
+    model.setDraft('settled in topic');
+    expect(await model.send(), isTrue);
+    updates.add({
+      '@type': 'updateMessageSendSucceeded',
+      'old_message_id': -900,
+      'message': {
+        '@type': 'message',
+        'id': 502,
+        'chat_id': _forumChatId,
+        'date': 1700000200,
+        'is_outgoing': true,
+        'topic_id': {'@type': 'messageTopicForum', 'forum_topic_id': 42},
+        'sender_id': {'@type': 'messageSenderUser', 'user_id': 1},
+        'content': {
+          '@type': 'messageText',
+          'text': {'@type': 'formattedText', 'text': 'settled in topic'},
+        },
+      },
+    });
+    await tester.pump();
+
+    final row = model.forumTopics.firstWhere((topic) => topic.id == 42);
+    expect(row.lastMessageId, 502);
+    expect(row.lastPreview, 'settled in topic');
+    expect(
+      ForumTopicIndex.shared
+          .topicsFor(0, _forumChatId)
+          .firstWhere((entry) => entry.id == 42)
+          .lastMessageId,
+      502,
+      reason: 'the topic index owns the next offline page anchor',
+    );
   });
 
   testWidgets('chat list opens a forum group straight into its transcript', (

@@ -173,6 +173,7 @@ import 'mini_apps/bot_api_access_warning.dart';
 import 'mini_apps/telegram_mini_app_view.dart';
 import 'pinned_messages_view.dart';
 import 'protected_forward.dart';
+import 'secret_chat_service.dart';
 import 'stickers/custom_emoji.dart';
 import 'stickers/emoji_store.dart';
 import 'stickers/sticker_set_detail_view.dart';

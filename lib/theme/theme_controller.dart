@@ -68,10 +68,38 @@ enum UnreadBadgeOverflowMode {
 
   IconData get icon => _icon.data;
 
-  String format(int count) => switch (this) {
-    UnreadBadgeOverflowMode.capped => count > 99 ? '99+' : '$count',
-    UnreadBadgeOverflowMode.exact => '$count',
-  };
+  /// Formats one unread count.
+  ///
+  /// [round] shortens four-digit counts and above (`4777` → `4.7K`) the way
+  /// the reference client's number rounding does. Below a thousand there is
+  /// nothing to shorten, so the cap/exact choice still applies.
+  String format(int count, {bool round = false}) {
+    if (round && count >= 1000) return formatShortCount(count);
+    return switch (this) {
+      UnreadBadgeOverflowMode.capped => count > 99 ? '99+' : '$count',
+      UnreadBadgeOverflowMode.exact => '$count',
+    };
+  }
+}
+
+/// Shortens a count: `4777` → `4.7K`, `1234567` → `1.2M`.
+///
+/// The fraction is the hundreds digit, truncated rather than rounded up, and
+/// dropped when it is zero (`1000` → `1K`). Mirrors the reference client's
+/// number rounding (`LocaleController.formatShortNumber`).
+String formatShortCount(int count) {
+  if (count < 1000) return '$count';
+  const units = ['K', 'M', 'B', 'T'];
+  var value = count;
+  var fraction = 0;
+  var unit = 0;
+  while (value >= 1000 && unit < units.length) {
+    fraction = (value % 1000) ~/ 100;
+    value ~/= 1000;
+    unit++;
+  }
+  final suffix = units[unit - 1];
+  return fraction == 0 ? '$value$suffix' : '$value.$fraction$suffix';
 }
 
 enum ArchivedChatsDisplayMode {
@@ -1174,7 +1202,7 @@ class ThemeController extends ChangeNotifier {
         _prefs.getBool(_preserveSenderWhenRepeatingKey) ?? true;
     // Markdown detection is heuristic, so rich-text forwarding stays opt-in.
     _forwardRichMarkdown = _prefs.getBool(_forwardRichMarkdownKey) ?? false;
-    // Viewer media facts are on by default, like the Swift Nagram setting.
+    // Viewer media facts are on by default, like the Swift reference setting.
     _mediaMetadataEnabled = _prefs.getBool(_mediaMetadataEnabledKey) ?? true;
     // 盘古之白 changes how text reads, never what a message says, so all three
     // directions stay opt-in.
@@ -1231,6 +1259,9 @@ class ThemeController extends ChangeNotifier {
       (m) => m.name == _prefs.getString(_unreadBadgeOverflowModeKey),
       orElse: () => UnreadBadgeOverflowMode.capped,
     );
+    _roundUnreadCounts = _prefs.getBool(_roundUnreadCountsKey) ?? true;
+    _restoreLastFolderOnLaunch =
+        _prefs.getBool(restoreLastFolderOnLaunchKey) ?? false;
     _showFolderUnreadBadges =
         _prefs.getBool(_showFolderUnreadBadgesKey) ?? true;
     _hideAllChatsFolder = _prefs.getBool(_hideAllChatsFolderKey) ?? false;
@@ -1337,6 +1368,11 @@ class ThemeController extends ChangeNotifier {
   static const _archivedChatsDisplayModeKey = 'archivedChatsDisplayMode';
   static const _unreadBadgeModeKey = 'unreadBadgeMode';
   static const _unreadBadgeOverflowModeKey = 'unreadBadgeOverflowMode';
+  static const _roundUnreadCountsKey = 'roundUnreadCounts';
+
+  /// Shared with ChatListViewModel, which restores the last folder before the
+  /// settings page exists.
+  static const restoreLastFolderOnLaunchKey = 'restoreLastFolderOnLaunch';
   static const _showFolderUnreadBadgesKey = 'showFolderUnreadBadges';
   static const _hideAllChatsFolderKey = 'hideAllChatsFolder';
 
@@ -1450,6 +1486,8 @@ class ThemeController extends ChangeNotifier {
   late ArchivedChatsDisplayMode _archivedChatsDisplayMode;
   late UnreadBadgeMode _unreadBadgeMode;
   late UnreadBadgeOverflowMode _unreadBadgeOverflowMode;
+  late bool _roundUnreadCounts;
+  late bool _restoreLastFolderOnLaunch;
   late bool _showFolderUnreadBadges;
   late bool _hideAllChatsFolder;
 
@@ -2041,6 +2079,20 @@ class ThemeController extends ChangeNotifier {
       _unreadBadgeOverflowMode;
   bool get capUnreadBadgeAt99 =>
       _unreadBadgeOverflowMode == UnreadBadgeOverflowMode.capped;
+
+  /// Whether a four-digit unread count is shortened (`4.7K`) instead of
+  /// printed in full. On by default, matching the reference client's
+  /// number-rounding default.
+  bool get roundUnreadCounts => _roundUnreadCounts;
+
+  /// The label for one unread count: the overflow choice below a thousand
+  /// and, when rounding is on, a shortened form above it.
+  String formatUnreadCount(int count) =>
+      _unreadBadgeOverflowMode.format(count, round: _roundUnreadCounts);
+
+  /// Whether a cold launch reopens the folder the reader left last time.
+  /// Off by default; the list opens on its first tab unless this is on.
+  bool get restoreLastFolderOnLaunch => _restoreLastFolderOnLaunch;
   bool get showFolderUnreadBadges => _showFolderUnreadBadges;
 
   /// Whether the folder tabs, menu, and rail omit the "All" entry once the
@@ -3374,6 +3426,20 @@ class ThemeController extends ChangeNotifier {
     unreadBadgeOverflowMode = value
         ? UnreadBadgeOverflowMode.capped
         : UnreadBadgeOverflowMode.exact;
+  }
+
+  set roundUnreadCounts(bool value) {
+    if (_roundUnreadCounts == value) return;
+    _roundUnreadCounts = value;
+    _prefs.setBool(_roundUnreadCountsKey, value);
+    notifyListeners();
+  }
+
+  set restoreLastFolderOnLaunch(bool value) {
+    if (_restoreLastFolderOnLaunch == value) return;
+    _restoreLastFolderOnLaunch = value;
+    _prefs.setBool(restoreLastFolderOnLaunchKey, value);
+    notifyListeners();
   }
 
   set showFolderUnreadBadges(bool value) {

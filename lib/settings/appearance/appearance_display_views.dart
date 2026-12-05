@@ -283,6 +283,16 @@ class ChatListAppearanceSettingsView extends StatelessWidget {
                 theme.capUnreadBadgeAt99,
                 (value) => theme.capUnreadBadgeAt99 = value,
               ),
+              appearance._toggleRow(
+                context,
+                HeroAppIcons.solidBell.data,
+                AppStrings.t(AppStringKeys.appearanceRoundUnreadCounts),
+                theme.roundUnreadCounts,
+                (value) => theme.roundUnreadCounts = value,
+                subtitle: AppStrings.t(
+                  AppStringKeys.appearanceRoundUnreadCountsHint,
+                ),
+              ),
             ]),
           ),
         ],
@@ -702,6 +712,16 @@ class ChatFolderSettingsView extends StatelessWidget {
                 theme.hideAllChatsFolder,
                 (value) => theme.hideAllChatsFolder = value,
               ),
+              const AppearanceView()._toggleRow(
+                context,
+                HeroAppIcons.folder.data,
+                AppStrings.t(AppStringKeys.appearanceOpenLastFolder),
+                theme.restoreLastFolderOnLaunch,
+                (value) => theme.restoreLastFolderOnLaunch = value,
+                subtitle: AppStrings.t(
+                  AppStringKeys.appearanceOpenLastFolderHint,
+                ),
+              ),
             ]),
           const AppearanceView()._label(
             context,
@@ -721,6 +741,16 @@ class ChatFolderSettingsView extends StatelessWidget {
               AppStrings.t(AppStringKeys.appearanceCapUnreadCountAt99),
               theme.capUnreadBadgeAt99,
               (value) => theme.capUnreadBadgeAt99 = value,
+            ),
+            const AppearanceView()._toggleRow(
+              context,
+              HeroAppIcons.solidBell.data,
+              AppStrings.t(AppStringKeys.appearanceRoundUnreadCounts),
+              theme.roundUnreadCounts,
+              (value) => theme.roundUnreadCounts = value,
+              subtitle: AppStrings.t(
+                AppStringKeys.appearanceRoundUnreadCountsHint,
+              ),
             ),
           ]),
         ],

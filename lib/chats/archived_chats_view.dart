@@ -22,11 +22,14 @@ import '../platform/adaptive_platform.dart';
 import '../platform/system_ui.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
+import 'archive_settings_view.dart';
+import 'chat_list_search_pill.dart';
 import 'chat_list_view.dart' show ChatListSelectionHighlight;
 import 'chat_list_view_model.dart';
 import 'chat_row_view.dart';
 import 'chat_selection_actions.dart';
 import 'chat_selection_header.dart';
+import 'search_view.dart';
 
 /// The archive/assistant avatar's amber. Also the tone of the pull-down
 /// reveal's inner glow, so the bloom reads as light coming off that avatar.
@@ -259,6 +262,7 @@ class _ArchivedChatsViewState extends State<ArchivedChatsView> {
         body: Column(
           children: [
             if (selectionMode) _selectionHeader(context) else _normalHeader(),
+            if (!selectionMode) _archiveSearchPill(),
             Expanded(child: _chatsList(context, selectionMode: selectionMode)),
           ],
         ),
@@ -286,6 +290,76 @@ class _ArchivedChatsViewState extends State<ArchivedChatsView> {
           onUnarchive: () => widget.model.unarchive(chat),
         );
       },
+    );
+  }
+
+  /// The archive's own search.
+  ///
+  /// The main list's search cannot see archived chats — the reference client scopes both
+  /// its local dialog query and its server search to the folder the screen was
+  /// opened from — so the archive carries its own field to find them.
+  void _openSearch() {
+    // The archive's search and settings are plain navigation surfaces; the
+    // reference client fires no haptic for them. The pull-down reveal keeps
+    // its tick, the entries behind it do not.
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const SearchView(scope: ChatSearchScope.archive),
+      ),
+    );
+  }
+
+  /// The search entry above the archive's rows.
+  ///
+  /// The main list draws the same pill; this one names the archive as its scope
+  /// so the field says what it searches before it is opened.
+  Widget _archiveSearchPill() => ChatListSearchPill(
+    key: const ValueKey('archived-chats-search'),
+    keyPrefix: 'archived-chats',
+    placeholderKey: AppStringKeys.archiveSearchPlaceholder,
+    onTap: _openSearch,
+  );
+
+  /// the reference client's ArchiveSettingsActivity, reached from the archive's action bar.
+  void _openArchiveSettings() {
+    final hasFolders = widget.model.filters.any(
+      (filter) => !filter.isAll && filter.folderId != null,
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ArchiveSettingsView(
+          showFolderChats: hasFolders,
+          accountSlot: widget.model.accountSlot,
+        ),
+      ),
+    );
+  }
+
+  /// One header action: the same hit target and ink as the back chevron.
+  Widget _headerAction({
+    required Key key,
+    required AppIconData icon,
+    required String semanticLabel,
+    required VoidCallback onTap,
+  }) {
+    final c = context.colors;
+    final pointerDense = isDesktopTargetPlatform();
+    return AppInteractiveSurface(
+      key: key,
+      semanticLabel: semanticLabel.l10n(context),
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: SizedBox(
+        width: AppMetric.chatHeaderHitTarget(),
+        height: AppMetric.chatHeaderHitTarget(),
+        child: Center(
+          child: AppIcon(
+            icon,
+            size: pointerDense ? AppIconSize.lg : AppIconSize.nav,
+            color: c.textPrimary,
+          ),
+        ),
+      ),
     );
   }
 
@@ -345,6 +419,21 @@ class _ArchivedChatsViewState extends State<ArchivedChatsView> {
                           )
                         : AppTextStyle.title(c.textPrimary),
                   ),
+                ),
+                // The pill above the list is the main entry; the action bar
+                // keeps its magnifier too, the way Telegram's archive does.
+                _headerAction(
+                  key: const ValueKey('archived-chats-search-action'),
+                  icon: HeroAppIcons.magnifyingGlass,
+                  semanticLabel: AppStringKeys.topicChatSearch,
+                  onTap: _openSearch,
+                ),
+                const SizedBox(width: AppSpacing.xxs),
+                _headerAction(
+                  key: const ValueKey('archived-chats-settings'),
+                  icon: HeroAppIcons.gear,
+                  semanticLabel: AppStringKeys.archiveSettingsOpen,
+                  onTap: _openArchiveSettings,
                 ),
               ],
             ),

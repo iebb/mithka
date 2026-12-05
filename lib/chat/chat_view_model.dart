@@ -105,6 +105,16 @@ class ChatViewModel extends ChangeNotifier {
     if (indexed.isNotEmpty) {
       forumTopics = [for (final entry in indexed) _optionFromIndex(entry)];
     }
+    if (isForumTopicTranscript) {
+      // The header must name the topic on the first frame — and offline
+      // getForumTopic cannot answer, so the cached name is the only one.
+      final entry = ForumTopicIndex.shared.entryFor(
+        _accountSlot,
+        chatId,
+        forumTopicId!,
+      );
+      if (entry != null) forumTopicName = entry.name;
+    }
     // Same chat, different topic: inherit the header facts the previous
     // transcript resolved (presence, member count, bot identity) so the
     // header paints at full height immediately and the pinned topic strip
@@ -221,11 +231,178 @@ class ChatViewModel extends ChangeNotifier {
   ) async {
     final scoped = _scopedHistoryRequest(request);
     if (scoped.type != 'getForumTopicHistory') return _client.query(scoped);
+    // Both getForumTopicHistory and getMessageThreadHistory are server-side
+    // searches with no local mode. A local-only page (the transcript's first
+    // paint, or the local older-page path) must be built from the database
+    // directly: rewriting it into the topic search made an offline open wait
+    // on a request TDLib could not answer.
+    if (request['only_local'] == true) return _localTopicHistory(scoped);
+    // Offline the same request simply never answers; the cached page is the
+    // only usable transcript. Online, keep TDLib's own topic search.
+    if (!_accountIsOnline) return _localTopicHistory(scoped);
     try {
       return await _client.query(scoped);
     } catch (_) {
-      return _client.query(forumTopicThreadHistoryRequest(scoped));
+      // Keep the thread form for builds that answer it, then fall back to the
+      // local database so an offline topic still shows its cached messages.
+      // A successful thread page is authoritative even when it is empty: an
+      // empty topic or the end of history must not be re-read from stale local
+      // rows (which would duplicate messages and never clear `_hasOlderHistory`).
+      try {
+        return await _client.query(forumTopicThreadHistoryRequest(scoped));
+      } catch (_) {
+        return _localTopicHistory(scoped);
+      }
     }
+  }
+
+  /// Whether this transcript's account can reach the server right now.
+  ///
+  /// TDLib queues a server-only request while the connection is down instead
+  /// of failing it, so callers that need a fallback must check this BEFORE
+  /// issuing the request.
+  bool get _accountIsOnline =>
+      _client
+          .latestConnectionStateUpdateForClient(_accountClientId)
+          ?.obj('state')
+          ?.type ==
+      'connectionStateReady';
+
+  /// A topic transcript's page built from TDLib's local chat history.
+  ///
+  /// `getChatHistory` with `only_local: true` never touches the network; the
+  /// rows are the whole chat's, so this walks backwards and keeps the ones
+  /// stamped with the topic until it has a page (or runs out of history).
+  Future<Map<String, dynamic>> _localTopicHistory(
+    Map<String, dynamic> request,
+  ) async {
+    final topicId = (request['forum_topic_id'] as num?)?.toInt() ?? 0;
+    final limit = ((request['limit'] as num?)?.toInt() ?? 40).clamp(1, 100);
+    final requestedFrom = (request['from_message_id'] as num?)?.toInt() ?? 0;
+    // The cached topic page knows the topic's newest message. Starting the
+    // local walk there skips the other topics' traffic — essential for a topic
+    // that sits deeper than the walk's row bound in a busy bot chat.
+    var from = requestedFrom;
+    if (from == 0 && topicId > 0) {
+      final entry = ForumTopicIndex.shared.entryFor(
+        _accountSlot,
+        chatId,
+        topicId,
+      );
+      final anchor = entry?.lastMessageId ?? 0;
+      if (anchor > 0) from = anchor;
+    }
+
+    final requestedOffset = (request['offset'] as num?)?.toInt() ?? 0;
+
+    Future<Map<String, dynamic>> walk(int start) async {
+      var cursor = start;
+      final collected = <int, Map<String, dynamic>>{};
+      // Bounded: a quiet topic can sit behind thousands of other topics'
+      // messages, and a transcript page must not walk the whole database.
+      for (var page = 0; page < 12 && collected.length < limit; page++) {
+        final response = await _client.query({
+          '@type': 'getChatHistory',
+          'chat_id': request['chat_id'],
+          'from_message_id': cursor,
+          'offset': page == 0 ? 0 : -1,
+          'limit': 100,
+          'only_local': true,
+        });
+        final raws =
+            response.objects('messages') ?? const <Map<String, dynamic>>[];
+        if (raws.isEmpty) break;
+        for (final raw in topicMessagesInHistoryPage(
+          raws,
+          forumTopicId: topicId,
+          isForum: isForum,
+        )) {
+          final id = raw.int64('id') ?? raw.integer('id') ?? 0;
+          if (id != 0) collected.putIfAbsent(id, () => raw);
+          if (collected.length >= limit) break;
+        }
+        final oldest = raws.last;
+        final oldestId = oldest.int64('id') ?? oldest.integer('id') ?? 0;
+        if (oldestId == 0 || oldestId == cursor) break;
+        cursor = oldestId;
+      }
+      final messages = collected.values.toList();
+      return {
+        '@type': 'messages',
+        'total_count': messages.length,
+        'messages': messages,
+      };
+    }
+
+    /// Walks toward newer messages.
+    ///
+    /// `loadNewer` and `loadAroundMessage` ask with a negative offset, which
+    /// TDLib answers with the anchor plus that many newer rows. A local page
+    /// must walk in the same direction; the backward [walk] would return the
+    /// read boundary and older rows, and `loadNewer` would never reach cached
+    /// messages above the window.
+    Future<Map<String, dynamic>> walkForward(int start) async {
+      var cursor = start;
+      final collected = <int, Map<String, dynamic>>{};
+      for (var page = 0; page < 12 && collected.length < limit; page++) {
+        final response = await _client.query({
+          '@type': 'getChatHistory',
+          'chat_id': request['chat_id'],
+          'from_message_id': cursor,
+          // The anchor plus up to 100 newer rows; -offset must be <= limit.
+          'offset': -100,
+          'limit': 100,
+          'only_local': true,
+        });
+        final raws =
+            response.objects('messages') ?? const <Map<String, dynamic>>[];
+        if (raws.isEmpty) break;
+        for (final raw in topicMessagesInHistoryPage(
+          raws,
+          forumTopicId: topicId,
+          isForum: isForum,
+        )) {
+          final id = raw.int64('id') ?? raw.integer('id') ?? 0;
+          if (id != 0) collected.putIfAbsent(id, () => raw);
+          if (collected.length >= limit) break;
+        }
+        final newest = raws.first;
+        final newestId = newest.int64('id') ?? newest.integer('id') ?? 0;
+        // No newer row means the window reached the latest local message.
+        if (newestId == 0 || newestId <= cursor) break;
+        cursor = newestId;
+      }
+      final messages = collected.values.toList();
+      return {
+        '@type': 'messages',
+        'total_count': messages.length,
+        'messages': messages,
+      };
+    }
+
+    if (requestedOffset < 0 && from != 0) return walkForward(from);
+
+    if (from != 0) {
+      try {
+        final anchored = await walk(from);
+        if ((anchored.objects('messages') ?? const []).isNotEmpty) {
+          return anchored;
+        }
+      } catch (_) {
+        // The anchor may have been deleted or never downloaded on this
+        // device; the plain walk still knows the locally cached page.
+      }
+      // Only a latest-page request may fall back to the whole-chat walk:
+      // an older-page cursor must never jump back to the newest messages.
+      if (requestedFrom != 0) {
+        return {
+          '@type': 'messages',
+          'total_count': 0,
+          'messages': const <Map<String, dynamic>>[],
+        };
+      }
+    }
+    return walk(0);
   }
 
   Future<Map<String, dynamic>?> _loadForumTopic() async {
@@ -238,8 +415,32 @@ class ChatViewModel extends ChangeNotifier {
       forumTopicName = topic.obj('info')?.str('name') ?? forumTopicName;
       return topic;
     } catch (_) {
+      // Offline: keep the name the cached topic list already knows instead of
+      // letting the header fall back to the whole chat's title.
+      final entry = ForumTopicIndex.shared.entryFor(
+        _accountSlot,
+        chatId,
+        forumTopicId!,
+      );
+      if (entry != null) forumTopicName = entry.name;
       return null;
     }
+  }
+
+  /// Restores the topic's read state from the cached topic page when the
+  /// server copy could not be read.
+  ///
+  /// [forumTopicChatSnapshot] zeroes the chat-wide read state (a whole-chat
+  /// read boundary would position the topic wrongly), so offline the cached
+  /// per-topic counter and read position are the only honest values left.
+  void _applyIndexedTopicReadState(Map<String, dynamic> chat) {
+    final id = forumTopicId;
+    if (id == null) return;
+    final entry = ForumTopicIndex.shared.entryFor(_accountSlot, chatId, id);
+    if (entry == null) return;
+    if (entry.name.isNotEmpty) forumTopicName = entry.name;
+    chat['unread_count'] = entry.unreadCount;
+    chat['last_read_inbox_message_id'] = entry.lastReadInboxMessageId;
   }
 
   final int? initialMessageId;

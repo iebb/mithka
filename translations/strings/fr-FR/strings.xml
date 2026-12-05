@@ -464,6 +464,10 @@
     <string name="appearanceCacheFiles">Fichiers en cache</string>
     <string name="appearanceCacheRefreshed">Actualisé</string>
     <string name="appearanceCapUnreadCountAt99">Limiter les non-lus à 99+</string>
+    <string name="appearanceOpenLastFolder">Ouvrir le dernier dossier au démarrage</string>
+    <string name="appearanceOpenLastFolderHint">Revenir au dossier quitté au lieu du premier dossier</string>
+    <string name="appearanceRoundUnreadCounts">Arrondir les nombres de non-lus</string>
+    <string name="appearanceRoundUnreadCountsHint">Afficher 4777 comme 4.7K</string>
     <string name="appearanceChatFolders">Dossiers de discussions</string>
     <string name="appearanceChatFoldersHidden">Ne pas afficher</string>
     <string name="appearanceChatFoldersMenu">Dossier en haut à droite</string>
@@ -3224,6 +3228,7 @@
     <string name="secretChatStartFailed">Impossible de créer la discussion secrète : {value1}</string>
     <string name="secretChatStartMessage">Les messages des discussions secrètes sont chiffrés de bout en bout et ne peuvent être lus que sur les appareils qui les ont créées.</string>
     <string name="secretChatStartTitle">Démarrer une discussion secrète ?</string>
+    <string name="secretChatSelfDestructTitle">Minuterie d’autodestruction</string>
     <string name="secretChatWaiting">En attente de la disponibilité de la discussion secrète…</string>
     <string name="sensitiveContentChoiceEnable">Activer</string>
     <string name="sensitiveContentChoiceKeepOff">Garder désactivé</string>
@@ -4003,6 +4008,7 @@
     <string name="updateNewVersionFound">Nouvelle version disponible</string>
     <string name="updateOpenReleasePage">Ouvrir les versions</string>
     <string name="updateProgressOfTotal">{value1} sur {value2}</string>
+    <string name="updateDownloadRetrying">Connexion interrompue — nouvelle tentative ({value1})…</string>
     <string name="updateStageDownloading">Téléchargement…</string>
     <string name="updateStageExtracting">Décompression…</string>
     <string name="updateStageStaging">Préparation du redémarrage…</string>
@@ -4250,4 +4256,19 @@
     <string name="autoDownloadChatChannels">Canaux</string>
     <string name="settingsResetDatabaseDone">Base de données réinitialisée</string>
     <string name="settingsResetDatabaseFailed">Certains comptes n’ont pas pu être réinitialisés ; leurs bases de données sont restées intactes.</string>
-</resources>
+    <string name="archiveSettingsTitle">Paramètres de l’archive</string>
+    <string name="archiveSearchPlaceholder">Rechercher dans l’archive</string>
+    <string name="archiveSettingsRetry">Réessayer</string>
+    <string name="archiveSettingsStale">Affichage des derniers réglages connus. Impossible d’actualiser depuis le serveur.</string>
+    <string name="archiveSettingsOpen">Paramètres de l’archive</string>
+    <string name="archiveSettingsUnmutedChats">Discussions non muettes</string>
+    <string name="archiveSettingsUnmutedChatsAlways">Toujours conserver dans l’archive</string>
+    <string name="archiveSettingsUnmutedChatsInfo">Conserver les discussions archivées dans l’archive même si elles ne sont pas muettes et reçoivent un nouveau message.</string>
+    <string name="archiveSettingsFolderChats">Discussions des dossiers</string>
+    <string name="archiveSettingsFolderChatsAlways">Toujours conserver dans l’archive</string>
+    <string name="archiveSettingsFolderChatsInfo">Conserver dans l’archive les discussions archivées des dossiers même si elles ne sont pas muettes et reçoivent un nouveau message.</string>
+    <string name="archiveSettingsUnknownChats">Nouvelles discussions d’utilisateurs inconnus</string>
+    <string name="archiveSettingsUnknownChatsAlways">Archiver automatiquement</string>
+    <string name="archiveSettingsUnknownChatsInfo">Archiver et masquer automatiquement les nouvelles discussions, groupes et canaux provenant de personnes hors de vos contacts.</string>
+    <string name="archiveSettingsSaveFailed">Impossible d’enregistrer ce paramètre. Réessayez.</string>
+    <string name="archiveSettingsLoadFailed">Impossible de charger les paramètres de l’archive.</string></resources>

@@ -19,13 +19,18 @@ void main() {
   late Directory scratch;
   late HttpServer server;
   late List<int> payload;
+  late List<String?> ranges;
+  late Map<String, int> hits;
 
   setUp(() async {
     scratch = Directory.systemTemp.createTempSync('apk_installer_test');
     payload = List<int>.generate(256 * 1024, (i) => i % 251);
+    ranges = <String?>[];
+    hits = <String, int>{};
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     unawaited(() async {
       await for (final request in server) {
+        hits.update(request.uri.path, (n) => n + 1, ifAbsent: () => 1);
         if (request.uri.path == '/release.apk') {
           request.response.headers.contentLength = payload.length;
           // Two chunks so the progress callback is exercised twice.
@@ -38,6 +43,26 @@ void main() {
           // No declared length: the body simply ends early, which is what a
           // dropped connection delivers to the client.
           request.response.add(payload.sublist(0, 1000));
+        } else if (request.uri.path == '/resume.apk') {
+          final range = request.headers.value(HttpHeaders.rangeHeader);
+          ranges.add(range);
+          if (range == null) {
+            // A dropped connection: half the bytes, then EOF. No declared
+            // length, so the client only knows the body ended early.
+            request.response.add(payload.sublist(0, payload.length ~/ 2));
+          } else {
+            final start = int.parse(
+              RegExp(r'bytes=(\d+)-').firstMatch(range)!.group(1)!,
+            );
+            final rest = payload.sublist(start);
+            request.response.statusCode = HttpStatus.partialContent;
+            request.response.headers.contentLength = rest.length;
+            request.response.headers.set(
+              HttpHeaders.contentRangeHeader,
+              'bytes $start-${payload.length - 1}/${payload.length}',
+            );
+            request.response.add(rest);
+          }
         } else if (request.uri.path == '/SHA256SUMS') {
           final digest = sha256.convert(payload);
           request.response.write(
@@ -132,14 +157,71 @@ void main() {
     );
   });
 
-  test('a truncated body fails the download and leaves no APK', () async {
+  test('a truncated body retries, then fails and leaves no APK', () async {
     await expectLater(
       downloadReleaseApk(
         asset: asset('/short.apk'),
         sha256Hex: sha256.convert(payload).toString(),
         destination: scratch,
+        retryDelay: (_) => Duration.zero,
+        maxAttempts: 2,
       ),
-      throwsA(anyOf(isA<AndroidUpdateException>(), isA<HttpException>())),
+      throwsA(isA<AndroidUpdateException>()),
+    );
+    expect(hits['/short.apk'], 2);
+    expect(
+      scratch.listSync().whereType<File>().where(
+        (f) => f.path.contains('mithka-update-'),
+      ),
+      isEmpty,
+    );
+  });
+
+  test(
+    'a dropped connection resumes from the partial file with a Range request',
+    () async {
+      final file = await downloadReleaseApk(
+        asset: asset('/resume.apk'),
+        sha256Hex: sha256.convert(payload).toString(),
+        destination: scratch,
+        retryDelay: (_) => Duration.zero,
+      );
+
+      expect(await file.readAsBytes(), payload);
+      expect(ranges, [
+        null,
+        'bytes=${payload.length ~/ 2}-',
+      ], reason: 'the second attempt must continue, not restart');
+    },
+  );
+
+  test('a missing asset is permanent and is not retried', () async {
+    await expectLater(
+      downloadReleaseApk(
+        asset: asset('/missing.apk'),
+        sha256Hex: sha256.convert(payload).toString(),
+        destination: scratch,
+        retryDelay: (_) => Duration.zero,
+      ),
+      throwsA(isA<AndroidUpdateException>()),
+    );
+    expect(hits['/missing.apk'], 1);
+  });
+
+  test('cancelling while a retry waits deletes the partial file', () async {
+    final cancellation = AndroidUpdateCancellation();
+    await expectLater(
+      downloadReleaseApk(
+        asset: asset('/short.apk'),
+        sha256Hex: sha256.convert(payload).toString(),
+        destination: scratch,
+        cancellation: cancellation,
+        retryDelay: (_) {
+          cancellation.cancel();
+          return const Duration(seconds: 30);
+        },
+      ),
+      throwsA(isA<AndroidUpdateCancellationException>()),
     );
     expect(
       scratch.listSync().whereType<File>().where(

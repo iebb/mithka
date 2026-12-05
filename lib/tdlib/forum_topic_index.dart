@@ -5,8 +5,16 @@
 //  for another topic renders its rail from this index on the first frame,
 //  instead of collapsing to a lone "All" chip until getForumTopics returns.
 //
+//  The index is also cached on disk. getForumTopics is a network request, so
+//  an offline launch otherwise had no topic tabs at all and no way into any
+//  topic's transcript; the last known page keeps both reachable.
+//
+
+import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'json_helpers.dart';
 
 /// One topic's display identity plus its live unread counter.
@@ -218,6 +226,110 @@ class ForumTopicIndex extends ChangeNotifier {
   /// announces must wait for its page instead of being inserted.
   final Set<(int, int)> _loadedChats = {};
 
+  /// The last known page of each chat, keyed by `slot:chatId`. Memory is
+  /// bounded for panes; this cache is what survives an app restart and feeds
+  /// the offline launch. Insertion order is freshness order.
+  final Map<String, List<ForumTopicIndexEntry>> _persisted = {};
+
+  SharedPreferences? _prefs;
+
+  static const String _storageKey = 'mithka.forumTopics.v1';
+
+  /// Enough chats that a reader's regular forums all survive a restart,
+  /// while one pathological session cannot grow the preference without bound.
+  static const int _persistedChatCapacity = 48;
+
+  void initialize(SharedPreferences prefs) {
+    _prefs = prefs;
+    _persisted.clear();
+    final raw = prefs.getString(_storageKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      for (final entry in decoded.entries) {
+        final key = entry.key;
+        final value = entry.value;
+        if (key is! String || value is! List) continue;
+        final topics = <ForumTopicIndexEntry>[];
+        for (final item in value) {
+          final topic = _entryFromJson(item);
+          if (topic != null) topics.add(topic);
+        }
+        if (topics.isNotEmpty) _persisted[key] = topics;
+      }
+    } catch (_) {
+      // A corrupt cache must never block the client; the first page replaces
+      // it on the next online visit.
+      _persisted.clear();
+    }
+  }
+
+  String _chatKey(int slot, int chatId) => '$slot:$chatId';
+
+  void _rememberTopics(
+    int slot,
+    int chatId,
+    List<ForumTopicIndexEntry> entries,
+  ) {
+    final key = _chatKey(slot, chatId);
+    _persisted.remove(key);
+    if (entries.isNotEmpty) _persisted[key] = List.of(entries);
+    while (_persisted.length > _persistedChatCapacity) {
+      _persisted.remove(_persisted.keys.first);
+    }
+    _writePersisted();
+  }
+
+  /// Updates the disk cache from the live map. Used by the paths that mutate
+  /// the index outside a complete page (a new topic, a name edit, a pin move).
+  void _persistFromMemory(int slot, int chatId) {
+    final topics = _topics[(slot, chatId)];
+    if (topics == null) return;
+    _rememberTopics(slot, chatId, topics.values.toList());
+  }
+
+  void _writePersisted() {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    final encoded = jsonEncode({
+      for (final entry in _persisted.entries)
+        entry.key: [for (final topic in entry.value) _entryToJson(topic)],
+    });
+    unawaited(prefs.setString(_storageKey, encoded));
+  }
+
+  static Map<String, Object?> _entryToJson(ForumTopicIndexEntry entry) => {
+    'id': entry.id,
+    'name': entry.name,
+    'iconCustomEmojiId': entry.iconCustomEmojiId,
+    'iconColor': entry.iconColor,
+    'unreadCount': entry.unreadCount,
+    'isMuted': entry.isMuted,
+    'isPinned': entry.isPinned,
+    'lastMessageId': entry.lastMessageId,
+    'lastReadInboxMessageId': entry.lastReadInboxMessageId,
+  };
+
+  static ForumTopicIndexEntry? _entryFromJson(Object? value) {
+    if (value is! Map) return null;
+    final id = (value['id'] as num?)?.toInt();
+    final name = value['name'];
+    if (id == null || id == 0 || name is! String || name.isEmpty) return null;
+    return ForumTopicIndexEntry(
+      id: id,
+      name: name,
+      iconCustomEmojiId: (value['iconCustomEmojiId'] as num?)?.toInt() ?? 0,
+      iconColor: (value['iconColor'] as num?)?.toInt() ?? 0,
+      unreadCount: _nonNegative((value['unreadCount'] as num?)?.toInt()),
+      isMuted: value['isMuted'] == true,
+      isPinned: value['isPinned'] == true,
+      lastMessageId: (value['lastMessageId'] as num?)?.toInt() ?? 0,
+      lastReadInboxMessageId:
+          (value['lastReadInboxMessageId'] as num?)?.toInt() ?? 0,
+    );
+  }
+
   /// The topics in display order — the order the tab strip, the rail and the
   /// topic list paint.
   ///
@@ -225,8 +337,21 @@ class ForumTopicIndex extends ChangeNotifier {
   /// follow newest-activity-first. A new message moves its topic up without a
   /// `getForumTopics` round-trip, so the strip reorders as traffic lands.
   List<ForumTopicIndexEntry> topicsFor(int slot, int chatId) {
-    final entries = _topics[(slot, chatId)];
-    if (entries == null) return const [];
+    final key = (slot, chatId);
+    var entries = _topics[key];
+    if (entries == null || entries.isEmpty) {
+      // The chat's page may predate this app run; hydrate the last known page
+      // so an offline launch still draws its tabs.
+      final cached = _persisted[_chatKey(slot, chatId)];
+      if (cached != null && cached.isNotEmpty) {
+        entries = {for (final entry in cached) entry.id: entry};
+        _topics[key] = entries;
+        _topicChats.putIfAbsent(slot, () => {}).add(chatId);
+        _loadedChats.add(key);
+        _evictStaleChats();
+      }
+    }
+    if (entries == null || entries.isEmpty) return const [];
     return _inDisplayOrder(entries);
   }
 
@@ -234,7 +359,8 @@ class ForumTopicIndex extends ChangeNotifier {
       _topics[(slot, chatId)]?[topicId];
 
   bool knowsTopics(int slot, int chatId) =>
-      (_topics[(slot, chatId)]?.isNotEmpty) ?? false;
+      ((_topics[(slot, chatId)]?.isNotEmpty) ?? false) ||
+      (_persisted[_chatKey(slot, chatId)]?.isNotEmpty ?? false);
 
   /// Adds a topic the paged list predates — one created by the bot or on
   /// another device after the page loaded. New topics lead the list: they
@@ -251,6 +377,7 @@ class ForumTopicIndex extends ChangeNotifier {
     _topics[key] = {entry.id: entry, ...?topics};
     _topicChats.putIfAbsent(slot, () => {}).add(chatId);
     _evictStaleChats();
+    _persistFromMemory(slot, chatId);
     notifyListeners();
     return true;
   }
@@ -263,6 +390,7 @@ class ForumTopicIndex extends ChangeNotifier {
     if (entries.isEmpty) {
       final removed = _topics.remove(key) != null;
       _topicChats[slot]?.remove(chatId);
+      _rememberTopics(slot, chatId, const []);
       if (removed) notifyListeners();
       return;
     }
@@ -300,6 +428,11 @@ class ForumTopicIndex extends ChangeNotifier {
     _topics[key] = topics;
     _topicChats.putIfAbsent(slot, () => {}).add(chatId);
     _evictStaleChats();
+    // Persist the merged page: an app restart must still know this chat's
+    // topics when getForumTopics cannot answer offline.
+    _rememberTopics(slot, chatId, [
+      for (final entry in entries) topics[entry.id] ?? entry,
+    ]);
     // Chats whose page was empty never enter _topicChats, so bound their
     // bookkeeping separately; a dropped chat re-registers on its next page.
     while (_loadedChats.length > _chatCapacity * 4) {
@@ -329,6 +462,7 @@ class ForumTopicIndex extends ChangeNotifier {
     _topics[(slot, chatId)] = {
       for (final entry in [...pinned, ...rest]) entry.id: entry,
     };
+    _persistFromMemory(slot, chatId);
     notifyListeners();
   }
 
@@ -357,6 +491,11 @@ class ForumTopicIndex extends ChangeNotifier {
   void observe(int slot, Map<String, dynamic> object) {
     switch (object.type) {
       case 'updateNewMessage':
+        _observeNewMessage(slot, object.obj('message'));
+      case 'updateMessageSendSucceeded':
+        // A settled send is a new newest message too. TDLib may deliver the
+        // positive id only through this update, so the topic's cached anchor,
+        // preview ordering and persistence have to follow it.
         _observeNewMessage(slot, object.obj('message'));
       case 'updateForumTopic':
         _observeForumTopic(
@@ -413,6 +552,7 @@ class ForumTopicIndex extends ChangeNotifier {
     // is what [topicsFor] orders by.
     final orderChanged = next.lastMessageId > previous.lastMessageId;
     topics[topicId] = next;
+    _persistFromMemory(slot, chatId);
     if (displayChanged || orderChanged) notifyListeners();
   }
 
@@ -452,6 +592,7 @@ class ForumTopicIndex extends ChangeNotifier {
     // over-counts.
     final displayChanged = next != previous;
     topics[topicId] = next;
+    _persistFromMemory(slot, chatId);
     if (displayChanged) notifyListeners();
   }
 
@@ -494,6 +635,7 @@ class ForumTopicIndex extends ChangeNotifier {
     );
     if (next == previous) return;
     _topics[(slot, chatId)]![topicId] = next;
+    _persistFromMemory(slot, chatId);
     notifyListeners();
   }
 
@@ -534,6 +676,7 @@ class ForumTopicIndex extends ChangeNotifier {
     // keeps a later stale page from regressing the read position.
     final displayChanged = next != previous;
     topics[topicId] = next;
+    _persistFromMemory(slot, chatId);
     if (displayChanged) notifyListeners();
   }
 
@@ -574,6 +717,7 @@ class ForumTopicIndex extends ChangeNotifier {
     }
     if (entry.unreadCount == restoreCount) return true;
     topics![topicId] = entry.copyWith(unreadCount: _nonNegative(restoreCount));
+    _persistFromMemory(slot, chatId);
     notifyListeners();
     return true;
   }
@@ -593,7 +737,10 @@ class ForumTopicIndex extends ChangeNotifier {
       );
       changed = true;
     }
-    if (changed) notifyListeners();
+    if (changed) {
+      _persistFromMemory(slot, chatId);
+      notifyListeners();
+    }
     return changed;
   }
 
@@ -606,8 +753,24 @@ class ForumTopicIndex extends ChangeNotifier {
     if (hadAny) notifyListeners();
   }
 
+  /// Drops the slot's cached pages from disk as well. Only an account removal
+  /// or a database reset may do this: a client close (including every app
+  /// shutdown) must keep the cache the next offline launch needs.
+  void forgetSlot(int slot) {
+    clearSlot(slot);
+    final prefix = '$slot:';
+    final persistedRemoved = _persisted.keys
+        .where((key) => key.startsWith(prefix))
+        .toList();
+    for (final key in persistedRemoved) {
+      _persisted.remove(key);
+    }
+    if (persistedRemoved.isNotEmpty) _writePersisted();
+  }
+
   void clear() {
     _topics.clear();
     _topicChats.clear();
+    _persisted.clear();
   }
 }

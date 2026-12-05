@@ -464,6 +464,10 @@
     <string name="appearanceCacheFiles">Cache Files</string>
     <string name="appearanceCacheRefreshed">Refreshed</string>
     <string name="appearanceCapUnreadCountAt99">Cap unread count at 99+</string>
+    <string name="appearanceOpenLastFolder">Open Last Folder on Launch</string>
+    <string name="appearanceOpenLastFolderHint">Return to the folder you left instead of the first folder</string>
+    <string name="appearanceRoundUnreadCounts">Round Unread Numbers</string>
+    <string name="appearanceRoundUnreadCountsHint">Show 4777 as 4.7K</string>
     <string name="appearanceChatFolders">Chat Folders</string>
     <string name="appearanceChatFoldersHidden">Do Not Display</string>
     <string name="appearanceChatFoldersMenu">Top-right Folder</string>
@@ -3224,6 +3228,7 @@
     <string name="secretChatStartFailed">Could not create secret chat: {value1}</string>
     <string name="secretChatStartMessage">Messages in secret chats are end-to-end encrypted and can only be read on the devices that created them.</string>
     <string name="secretChatStartTitle">Start a Secret Chat?</string>
+    <string name="secretChatSelfDestructTitle">Self-destruct timer</string>
     <string name="secretChatWaiting">Waiting for the secret chat to become ready…</string>
     <string name="sensitiveContentChoiceEnable">Turn On</string>
     <string name="sensitiveContentChoiceKeepOff">Keep Off</string>
@@ -4003,6 +4008,7 @@
     <string name="updateNewVersionFound">New Version Available</string>
     <string name="updateOpenReleasePage">Open Releases</string>
     <string name="updateProgressOfTotal">{value1} of {value2}</string>
+    <string name="updateDownloadRetrying">Connection lost — retrying ({value1})…</string>
     <string name="updateStageDownloading">Downloading…</string>
     <string name="updateStageExtracting">Unpacking…</string>
     <string name="updateStageStaging">Preparing to restart…</string>
@@ -4250,4 +4256,19 @@
     <string name="autoDownloadChatChannels">Channels</string>
     <string name="settingsResetDatabaseDone">Database reset</string>
     <string name="settingsResetDatabaseFailed">Some accounts could not be reset; their databases were left untouched.</string>
-</resources>
+    <string name="archiveSettingsTitle">Archive Settings</string>
+    <string name="archiveSearchPlaceholder">Search archive</string>
+    <string name="archiveSettingsRetry">Retry</string>
+    <string name="archiveSettingsStale">Showing the last known settings. Couldn’t refresh from the server.</string>
+    <string name="archiveSettingsOpen">Archive settings</string>
+    <string name="archiveSettingsUnmutedChats">Unmuted chats</string>
+    <string name="archiveSettingsUnmutedChatsAlways">Always keep archived</string>
+    <string name="archiveSettingsUnmutedChatsInfo">Keep archived chats in the Archive even if they are unmuted and get a new message.</string>
+    <string name="archiveSettingsFolderChats">Chats from folders</string>
+    <string name="archiveSettingsFolderChatsAlways">Always keep archived</string>
+    <string name="archiveSettingsFolderChatsInfo">Keep archived chats from folders in the Archive even if they are unmuted and get a new message.</string>
+    <string name="archiveSettingsUnknownChats">New chats from unknown users</string>
+    <string name="archiveSettingsUnknownChatsAlways">Automatically archive</string>
+    <string name="archiveSettingsUnknownChatsInfo">Automatically archive and mute new chats, groups and channels from non-contacts.</string>
+    <string name="archiveSettingsSaveFailed">Couldn’t save that setting. Try again.</string>
+    <string name="archiveSettingsLoadFailed">Couldn’t load archive settings.</string></resources>
