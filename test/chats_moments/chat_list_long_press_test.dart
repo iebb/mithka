@@ -7,16 +7,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/auth/account_store.dart';
 import 'package:mithka/chats/chat_list_preview.dart';
 import 'package:mithka/chats/chat_list_view.dart';
+import 'package:mithka/chats/chat_row_view.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/theme/app_theme.dart';
+import 'package:mithka/theme/date_text.dart';
 import 'package:mithka/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// Long-press behavior on the chat list, mirroring exteraless's split:
-// a press inside the avatar column peeks the conversation; a press anywhere
-// else enters the multi-select edit mode with that chat selected.
+const _mobilePlatforms = TargetPlatformVariant({
+  TargetPlatform.iOS,
+  TargetPlatform.android,
+});
 
 void main() {
   final updates = StreamController<Map<String, dynamic>>.broadcast();
@@ -73,21 +76,49 @@ void main() {
       );
       await _dispose(tester);
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
+    variant: _mobilePlatforms,
   );
 
+  testWidgets('long press on the row body opens the peek preview', (
+    tester,
+  ) async {
+    await pumpChatList(tester, updates);
+    sent.clear();
+    await tester.longPressAt(rowBodyCenter(tester, 'Chat 1'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('chat-list-preview-card')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('chat-list-selection-header')),
+      findsNothing,
+    );
+    expect(
+      sent.where(
+        (r) => r['@type'] == 'openChat' || r['@type'] == 'viewMessages',
+      ),
+      isEmpty,
+      reason: 'peeking never opens the chat or marks messages read',
+    );
+    await _dispose(tester);
+  }, variant: _mobilePlatforms);
+
   testWidgets(
-    'long press on the row body enters multi-select edit mode',
+    'tapping the timestamp selects the chat; ordinary taps toggle membership',
     (tester) async {
       await pumpChatList(tester, updates);
-      final bodyCenter = rowBodyCenter(tester, 'Chat 1');
-      await tester.startGesture(bodyCenter);
-      await tester.pump(kLongPressTimeout);
+      final timestamp = find.text(DateText.listLabel(10));
+      await tester.tapAt(tester.getCenter(timestamp));
       await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('chat-list-preview-card')),
+        findsNothing,
+      );
       expect(
         find.byKey(const ValueKey('chat-list-selection-header')),
         findsOneWidget,
-        reason: 'a long press on the row body must enter edit mode',
+        reason: 'tapping the timestamp must enter edit mode',
       );
       expect(find.text('1'), findsWidgets);
       expect(
@@ -111,7 +142,91 @@ void main() {
       );
       await _dispose(tester);
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
+    variant: _mobilePlatforms,
+  );
+
+  testWidgets(
+    'holding the trailing area opens peek instead of multi-select',
+    (tester) async {
+      await pumpChatList(tester, updates);
+      await tester.longPressAt(rowTrailingCenter(tester, 'Chat 1'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('chat-list-preview-card')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('chat-list-selection-header')),
+        findsNothing,
+      );
+      await _dispose(tester);
+    },
+    variant: _mobilePlatforms,
+  );
+
+  testWidgets(
+    'a body tap opens the chat; the empty trailing edge still selects it',
+    (tester) async {
+      final opened = <int>[];
+      await pumpChatList(
+        tester,
+        updates,
+        onChatSelected: (selection) => opened.add(selection.chatId),
+      );
+      await tester.tapAt(rowBodyCenter(tester, 'Chat 2'));
+      await tester.pumpAndSettle();
+      expect(opened, [102]);
+      await _selectFromTrailing(tester, 'Chat 2');
+      expect(
+        find.byKey(const ValueKey('chat-list-selection-header')),
+        findsOneWidget,
+      );
+      expect(find.text('1'), findsWidgets);
+      expect(opened, [102], reason: 'a trailing tap must not open the chat');
+      await _dispose(tester);
+    },
+    variant: _mobilePlatforms,
+  );
+
+  testWidgets(
+    'the leftmost trailing counter selects an undated row',
+    (tester) async {
+      await pumpChatList(tester, updates, withUnreadActivity: true);
+      final counter = tester.getCenter(
+        find.byKey(const ValueKey('chat-row-unread-mention')),
+      );
+      // Two counters can extend past the fallback tap strip on a row without
+      // a date. The actual indicator widget must handle that outer tap.
+      expect(
+        rowTrailingCenter(tester, 'Chat 2').dx - counter.dx,
+        greaterThan(40),
+      );
+      await tester.tapAt(counter);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('chat-list-selection-header')),
+        findsOneWidget,
+      );
+      await _dispose(tester);
+    },
+    variant: _mobilePlatforms,
+  );
+
+  testWidgets(
+    'a timestamp moved below the preview remains tappable',
+    (tester) async {
+      await pumpChatList(tester, updates, width: 300);
+      final timestamp = tester.getCenter(find.text(DateText.listLabel(10)));
+      expect(timestamp.dx, lessThan(170), reason: 'the date moved to the body');
+      await tester.tapAt(timestamp);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('chat-list-selection-header')),
+        findsOneWidget,
+      );
+      await _dispose(tester);
+    },
+    variant: _mobilePlatforms,
   );
 
   testWidgets(
@@ -143,10 +258,7 @@ void main() {
       final normal = tester
           .getSize(find.byKey(const ValueKey('chat-list-header-avatar-hit')))
           .height;
-      final bodyCenter = rowBodyCenter(tester, 'Chat 1');
-      await tester.startGesture(bodyCenter);
-      await tester.pump(kLongPressTimeout);
-      await tester.pumpAndSettle();
+      await _selectFromTrailing(tester, 'Chat 1');
       final editRow = tester
           .getSize(find.byKey(const ValueKey('chat-list-selection-pin')))
           .height;
@@ -160,10 +272,7 @@ void main() {
     'overflow menu opens as a compact anchored popup and select-all works',
     (tester) async {
       await pumpChatList(tester, updates);
-      final bodyCenter = rowBodyCenter(tester, 'Chat 1');
-      await tester.startGesture(bodyCenter);
-      await tester.pump(kLongPressTimeout);
-      await tester.pumpAndSettle();
+      await _selectFromTrailing(tester, 'Chat 1');
       await tester.tap(
         find.byKey(const ValueKey('chat-list-selection-overflow')),
       );
@@ -186,10 +295,7 @@ void main() {
     'overflow clear history confirms and clears without leaving the list',
     (tester) async {
       await pumpChatList(tester, updates);
-      final bodyCenter = rowBodyCenter(tester, 'Chat 1');
-      await tester.startGesture(bodyCenter);
-      await tester.pump(kLongPressTimeout);
-      await tester.pumpAndSettle();
+      await _selectFromTrailing(tester, 'Chat 1');
       await tester.tap(
         find.byKey(const ValueKey('chat-list-selection-overflow')),
       );
@@ -223,10 +329,7 @@ void main() {
     'overflow block confirms once and blocks every selected user',
     (tester) async {
       await pumpChatList(tester, updates);
-      final bodyCenter = rowBodyCenter(tester, 'Chat 1');
-      await tester.startGesture(bodyCenter);
-      await tester.pump(kLongPressTimeout);
-      await tester.pumpAndSettle();
+      await _selectFromTrailing(tester, 'Chat 1');
       await tester.tapAt(rowBodyCenter(tester, 'Chat 2'));
       await tester.pumpAndSettle();
       await tester.tap(
@@ -270,9 +373,11 @@ void main() {
       await tester.pumpAndSettle();
       sent.clear();
 
-      // Enter edit mode via body long press on Pinned A.
-      final start = rowBodyCenter(tester, 'Pinned A');
-      final gesture = await tester.startGesture(start);
+      await _selectFromTrailing(tester, 'Pinned A');
+      // Once in edit mode, a separate hold can pick up the pinned row.
+      final gesture = await tester.startGesture(
+        rowBodyCenter(tester, 'Pinned A'),
+      );
       await tester.pump(kLongPressTimeout + const Duration(milliseconds: 30));
       await tester.pumpAndSettle();
       expect(
@@ -317,8 +422,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 80));
       await tester.pumpAndSettle();
 
-      final start = rowBodyCenter(tester, 'Proxy A');
-      final gesture = await tester.startGesture(start);
+      await _selectFromTrailing(tester, 'Proxy A');
+      final gesture = await tester.startGesture(
+        rowBodyCenter(tester, 'Proxy A'),
+      );
       await tester.pump(kLongPressTimeout + const Duration(milliseconds: 30));
       await tester.pumpAndSettle();
       final rowHeight = tester.getSize(find.text('Proxy A')).height + 28;
@@ -390,40 +497,6 @@ void main() {
   );
 
   testWidgets(
-    'lifting the finger after entering edit mode keeps the mode',
-    (tester) async {
-      await pumpChatList(tester, updates);
-      updates.add(pinnedChatFixture(221, 'Keep A', 300));
-      updates.add(pinnedChatFixture(222, 'Keep B', 200));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 80));
-      await tester.pumpAndSettle();
-
-      // Long press enters edit mode; lifting the SAME finger must keep it —
-      // exteraless's allowMoving: the opening gesture never toggles or drags.
-      final gesture = await tester.startGesture(
-        rowBodyCenter(tester, 'Keep A'),
-      );
-      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 30));
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('chat-list-selection-header')),
-        findsOneWidget,
-      );
-      await gesture.up();
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('chat-list-selection-header')),
-        findsOneWidget,
-        reason: 'releasing the opening long press must stay in edit mode',
-      );
-      expect(find.text('1'), findsWidgets);
-      await _dispose(tester);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
-
-  testWidgets(
     'a long press on a selected pinned row keeps it selected',
     (tester) async {
       await pumpChatList(tester, updates);
@@ -434,11 +507,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Enter edit mode on Keep A (it becomes selected)...
-      final first = await tester.startGesture(rowBodyCenter(tester, 'Keep A'));
-      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 30));
-      await tester.pumpAndSettle();
-      await first.up();
-      await tester.pumpAndSettle();
+      await _selectFromTrailing(tester, 'Keep A');
       expect(
         find.byKey(const ValueKey('chat-list-selection-header')),
         findsOneWidget,
@@ -482,8 +551,8 @@ void main() {
 
       // Enter edit mode on Sel A (now selected), then long press it again and
       // drag: membership must not block the drag.
-      final start = rowBodyCenter(tester, 'Sel A');
-      final gesture = await tester.startGesture(start);
+      await _selectFromTrailing(tester, 'Sel A');
+      final gesture = await tester.startGesture(rowBodyCenter(tester, 'Sel A'));
       await tester.pump(kLongPressTimeout + const Duration(milliseconds: 30));
       await tester.pumpAndSettle();
       expect(find.text('1'), findsWidgets);
@@ -504,6 +573,19 @@ void main() {
   );
 }
 
+Future<void> _selectFromTrailing(WidgetTester tester, String title) async {
+  await tester.tapAt(rowTrailingCenter(tester, title));
+  await tester.pumpAndSettle();
+}
+
+Offset rowTrailingCenter(WidgetTester tester, String title) {
+  final row = find.ancestor(
+    of: find.text(title),
+    matching: find.byType(ChatRowView),
+  );
+  return tester.getRect(row).centerRight - const Offset(8, 0);
+}
+
 Offset rowAvatarCenter(WidgetTester tester, String title) {
   final text = tester.getTopLeft(find.text(title));
   // The title starts after inset(16) + avatar(49) + gap(12) = 77pt; the
@@ -518,9 +600,12 @@ Offset rowBodyCenter(WidgetTester tester, String title) {
 
 Future<void> pumpChatList(
   WidgetTester tester,
-  StreamController<Map<String, dynamic>> updates,
-) async {
-  tester.view.physicalSize = const Size(1170, 2532);
+  StreamController<Map<String, dynamic>> updates, {
+  ValueChanged<ChatListSelection>? onChatSelected,
+  bool withUnreadActivity = false,
+  double width = 390,
+}) async {
+  tester.view.physicalSize = Size(width * 3, 2532);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
 
@@ -542,7 +627,7 @@ Future<void> pumpChatList(
         localizationsDelegates: const [AppLocalizations.delegate],
         supportedLocales: AppLocalizations.supportedLocales,
         theme: ThemeData(extensions: [AppColors.light]),
-        home: const Scaffold(body: ChatListView()),
+        home: Scaffold(body: ChatListView(onChatSelected: onChatSelected)),
       ),
     ),
   );
@@ -586,11 +671,13 @@ Future<void> pumpChatList(
       'id': 102,
       'title': 'Chat 2',
       'type': {'@type': 'chatTypePrivate', 'user_id': 8},
+      if (withUnreadActivity) 'unread_mention_count': 93,
+      if (withUnreadActivity) 'unread_reaction_count': 54,
       'last_message': {
         '@type': 'message',
         'id': 11,
         'chat_id': 102,
-        'date': 11,
+        'date': 0,
         'is_outgoing': false,
         'content': {
           '@type': 'messageText',

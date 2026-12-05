@@ -214,7 +214,7 @@ jobs:
           storeFile=upload-keystore.jks
           EOF
 
-      - name: Remove direct APK install permission from Play build
+      - name: Remove direct-APK and keep-alive declarations from Play build
         run: bash scripts/prepare-google-play-manifest.sh
 
       - name: Build signed release AAB

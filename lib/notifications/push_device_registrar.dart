@@ -860,6 +860,7 @@ class PushDeviceRegistrar {
 
   Future<void> _setFallbackKeepAlive(bool enabled) async {
     if (debugPlatformName() != 'android') return;
+    if (!kPushKeepAliveAvailable) return;
     if (_pushSettings.kind == PushServiceKind.inApp) return;
     // The mirror is process-local and starts false, while the service state
     // survives in native prefs: a fallback a previous run left on could never
