@@ -866,9 +866,15 @@ class _EditProfileViewState extends State<EditProfileView> {
                     photo: _photo,
                     size: _heroAvatarSize,
                   ),
+                  // A ring in the CARD colour around a badge that sits ON the
+                  // avatar's edge reads as a frame drawn around it — the badge
+                  // is only 28dp, so two of those pixels eat most of its rim
+                  // and the round avatar behind shows through the rest. Keep
+                  // the badge a solid disc, inset so the avatar's own rim is
+                  // still visible past it.
                   Positioned(
-                    right: 0,
-                    bottom: 0,
+                    right: -1,
+                    bottom: -1,
                     child: Container(
                       width: _cameraBadgeSize,
                       height: _cameraBadgeSize,
@@ -876,7 +882,6 @@ class _EditProfileViewState extends State<EditProfileView> {
                       decoration: BoxDecoration(
                         color: AppTheme.brand,
                         shape: BoxShape.circle,
-                        border: Border.all(color: c.card, width: 2),
                       ),
                       child: const AppIcon(
                         HeroAppIcons.camera,

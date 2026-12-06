@@ -1008,11 +1008,19 @@ class _SideTopicTab extends StatelessWidget {
                   // 32dp and sits above the glyph, so Clip.none let it push
                   // the row (and therefore the whole rail) taller than its
                   // siblings whenever a topic was unread.
+                  //
+                  // Nothing may CLIP that slot. The pill's visual sits in the
+                  // top-right of its own 32dp hit box, and the rail is only
+                  // 64dp wide, so a `Clip.antiAlias` here cut the badge's top
+                  // and right edge off — the reported "the side rail's unread
+                  // badge is cut off". The pill paints itself outside its box
+                  // by design (`Clip.none` inside `UnreadBadge`), so the slot
+                  // has to let it through too.
                   SizedBox(
                     width: double.infinity,
                     height: 34,
                     child: Stack(
-                      clipBehavior: Clip.antiAlias,
+                      clipBehavior: Clip.none,
                       alignment: Alignment.center,
                       children: [
                         if (iconId != 0)
@@ -1026,7 +1034,7 @@ class _SideTopicTab extends StatelessWidget {
                         if (showUnreadBadge && !isAll && unread > 0)
                           Positioned(
                             top: -2,
-                            right: AppSpacing.xs,
+                            right: 0,
                             child: UnreadBadge(
                               key: ValueKey('topic-tab-unread-${topic!.id}'),
                               count: unread,
