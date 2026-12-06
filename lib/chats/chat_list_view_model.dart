@@ -8,6 +8,7 @@
 //
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -164,6 +165,20 @@ class ChatListViewModel extends ChangeNotifier {
   bool _initialLoading = true;
   Timer? _resortTimer;
   int _pendingResortSignals = 0;
+
+  /// Chats whose sort keys or membership changed since the last resort. When
+  /// every pending signal named its chat, the scheduled resort moves just
+  /// these rows instead of re-sorting the whole account.
+  final Set<int> _resortDirtyIds = {};
+
+  /// Set by a pending signal that could not name its chat (community grouping,
+  /// a local pin pass, ...). The next resort is then a full one.
+  bool _resortNeedsFull = false;
+
+  /// The folder [_chats] was last fully projected for. An incremental resort
+  /// only patches a projection of the folder that is still selected.
+  int? _projectedFolderId;
+  bool _hasProjection = false;
 
   /// Debounces the badge refresh that in-place summary updates need. Kept apart
   /// from [_resortTimer] so a burst of them can never cancel a resort that
@@ -2446,7 +2461,7 @@ class ChatListViewModel extends ChangeNotifier {
           }
         });
         _resolveSenderIfNeeded(id, update.obj('last_message'));
-        _scheduleResort();
+        _scheduleResort(chatId: id);
 
       case 'updateChatPosition':
         final id = update.int64('chat_id');
@@ -2455,7 +2470,7 @@ class ChatListViewModel extends ChangeNotifier {
         _applyPosition(id, position);
         unawaited(_ensureChatLoaded(id));
         if (LocalPinStore.shared.unlimitedEnabled) _scheduleLocalPinSync();
-        _scheduleResort();
+        _scheduleResort(chatId: id);
 
       case 'updateChatAddedToList':
         final id = update.int64('chat_id');
@@ -2470,7 +2485,7 @@ class ChatListViewModel extends ChangeNotifier {
             _mutate(id, (s) => s.folderIds.add(folderId));
           }
         }
-        _scheduleResort();
+        _scheduleResort(chatId: id);
 
       case 'updateChatRemovedFromList':
         final id = update.int64('chat_id');
@@ -2491,7 +2506,7 @@ class ChatListViewModel extends ChangeNotifier {
               _mutate(id, (s) => s.folderIds.remove(folderId));
             }
         }
-        _scheduleResort();
+        _scheduleResort(chatId: id);
 
       case 'mithkaChatLeft':
         final id = update.int64('chat_id');
@@ -2509,7 +2524,7 @@ class ChatListViewModel extends ChangeNotifier {
         for (final pins in _folderPins.values) {
           pins.remove(id);
         }
-        _scheduleResort();
+        _scheduleResort(chatId: id);
 
       case 'updateChatDraftMessage':
         final id = update.int64('chat_id');
@@ -2519,7 +2534,7 @@ class ChatListViewModel extends ChangeNotifier {
           id,
           (s) => s.draftText = TDParse.draftText(update.obj('draft_message')),
         );
-        _scheduleResort();
+        _scheduleResort(chatId: id);
 
       case 'updateChatReadInbox':
         final id = update.int64('chat_id');
@@ -2849,7 +2864,7 @@ class ChatListViewModel extends ChangeNotifier {
       if (communityId != null) {
         _verifyCommunityChatIsPublic(summary.id, communityId);
       }
-      _scheduleResort();
+      _scheduleResort(chatId: summary.id);
       return;
     }
 
@@ -2866,7 +2881,7 @@ class ChatListViewModel extends ChangeNotifier {
     _resolvePeerIfNeeded(summary);
     _applyPositions(summary.id, raw.objects('positions'));
     _resolveSenderIfNeeded(summary.id, raw.obj('last_message'));
-    _scheduleResort();
+    _scheduleResort(chatId: summary.id);
 
     if (summary.kind != ChatKind.group && summary.kind != ChatKind.channel) {
       return;
@@ -2886,7 +2901,7 @@ class ChatListViewModel extends ChangeNotifier {
     if (communityId != null) {
       _verifyCommunityChatIsPublic(summary.id, communityId);
     }
-    _scheduleResort();
+    _scheduleResort(chatId: summary.id);
   }
 
   void _resolveForumIfNeeded(ChatSummary summary, Map<String, dynamic> raw) {
@@ -3160,7 +3175,14 @@ class ChatListViewModel extends ChangeNotifier {
 
   // MARK: - Sorting
 
-  void _resort() {
+  /// Re-sorts the whole account. Every direct caller wants this: filter
+  /// switches, loads, pin gestures and other changes that do not name a chat.
+  void _resort() => _runResort(incremental: false);
+
+  /// The debounced resort behind [_scheduleResort].
+  void _resortScheduled() => _runResort(incremental: true);
+
+  void _runResort({required bool incremental}) {
     final stopwatch = Stopwatch()..start();
     final coalescedUpdates = _pendingResortSignals > 0
         ? _pendingResortSignals
@@ -3168,30 +3190,123 @@ class ChatListViewModel extends ChangeNotifier {
     _pendingResortSignals = 0;
     _resortTimer?.cancel();
     _resortTimer = null;
+    final dirty = Set<int>.of(_resortDirtyIds);
+    final needsFull = _resortNeedsFull;
+    _resortDirtyIds.clear();
+    _resortNeedsFull = false;
     if (_disposed) return;
-    final all = _visibleChats();
     _filtered = const [];
-    final visible = all;
-    _archived = visible.where((c) => c.archiveOrder > 0).toList()
-      ..sort((a, b) {
-        if (a.archivePinned != b.archivePinned) {
-          return a.archivePinned ? -1 : 1;
-        }
-        return a.archiveOrder != b.archiveOrder
-            ? b.archiveOrder.compareTo(a.archiveOrder)
-            : b.date.compareTo(a.date);
-      });
-    _chats = _projectChats(_selectedFilter.folderId, visible);
+    final folderId = _selectedFilter.folderId;
+    final patched =
+        incremental &&
+        !needsFull &&
+        _hasProjection &&
+        _projectedFolderId == folderId &&
+        dirty.length <= math.max(8, _map.length ~/ 16) &&
+        _resortIncrementally(dirty, folderId);
+    if (patched) {
+      _incrementalResorts++;
+    } else {
+      final visible = _visibleChats();
+      _archived = visible.where((c) => c.archiveOrder > 0).toList()
+        ..sort(_compareArchived);
+      _chats = _projectChats(folderId, visible);
+      _projectedFolderId = folderId;
+      _hasProjection = true;
+    }
     _refreshFolderUnreadCounts();
     _invalidateEntriesCaches();
     stopwatch.stop();
     AppPerformanceMetrics.chatListResorted(
       elapsed: stopwatch.elapsed,
-      chatCount: all.length,
+      chatCount: _map.length,
       coalescedUpdates: coalescedUpdates,
-      folderSelected: _selectedFilter.folderId != null,
+      folderSelected: folderId != null,
     );
     _notifyIfAlive();
+  }
+
+  /// Moves only the [dirty] chats in [_chats] and [_archived]: drop them,
+  /// then binary-insert each one that still belongs. Returns false, changing
+  /// nothing, when the rest of either list is no longer a sorted projection
+  /// (a key or membership changed without naming its chat); the caller then
+  /// re-sorts everything, so a missed signal can never leave a wrong order.
+  bool _resortIncrementally(Set<int> dirty, int? folderId) {
+    final folderOrders = folderId == null
+        ? null
+        : (_folderOrders[folderId] ?? const <int, int>{});
+    final folderPins = folderId == null
+        ? null
+        : (_folderPins[folderId] ?? const <int, bool>{});
+    bool inChats(ChatSummary c) =>
+        folderOrders == null ? c.order > 0 : (folderOrders[c.id] ?? 0) > 0;
+    final compareChats = folderId == null
+        ? _compare
+        : (ChatSummary a, ChatSummary b) =>
+              _compareInFolder(a, b, folderOrders!, folderPins!);
+    final chats = _patchProjection(_chats, dirty, inChats, compareChats);
+    if (chats == null) return false;
+    final archived = _patchProjection(
+      _archived,
+      dirty,
+      (c) => c.archiveOrder > 0,
+      _compareArchived,
+    );
+    if (archived == null) return false;
+    _chats = chats;
+    _archived = archived;
+    return true;
+  }
+
+  List<ChatSummary>? _patchProjection(
+    List<ChatSummary> current,
+    Set<int> dirty,
+    bool Function(ChatSummary) belongs,
+    int Function(ChatSummary, ChatSummary) compare,
+  ) {
+    // A new list every time: the view and the entry caches key on identity.
+    final next = <ChatSummary>[];
+    ChatSummary? previous;
+    for (final chat in current) {
+      if (dirty.contains(chat.id)) continue;
+      if (!identical(_map[chat.id], chat) ||
+          _joinedChatCache[chat.id] == false ||
+          !belongs(chat) ||
+          (previous != null && compare(previous, chat) > 0)) {
+        return null;
+      }
+      next.add(chat);
+      previous = chat;
+    }
+    for (final id in dirty) {
+      final chat = _map[id];
+      if (chat == null || _joinedChatCache[id] == false || !belongs(chat)) {
+        continue;
+      }
+      var low = 0;
+      var high = next.length;
+      while (low < high) {
+        final mid = (low + high) >> 1;
+        if (compare(next[mid], chat) <= 0) {
+          low = mid + 1;
+        } else {
+          high = mid;
+        }
+      }
+      next.insert(low, chat);
+    }
+    return next;
+  }
+
+  int _compareArchived(ChatSummary a, ChatSummary b) {
+    if (a.archivePinned != b.archivePinned) {
+      return a.archivePinned ? -1 : 1;
+    }
+    if (a.archiveOrder != b.archiveOrder) {
+      return b.archiveOrder.compareTo(a.archiveOrder);
+    }
+    if (a.date != b.date) return b.date.compareTo(a.date);
+    return b.id.compareTo(a.id);
   }
 
   List<ChatSummary> _visibleChats() =>
@@ -3257,24 +3372,38 @@ class ChatListViewModel extends ChangeNotifier {
     if (folderId == null) {
       return visible.where((c) => c.order > 0).toList()..sort(_compare);
     }
-    final folderOrders = _folderOrders[folderId] ?? const {};
-    final folderPins = _folderPins[folderId] ?? const {};
-    bool pinnedInFolder(ChatSummary chat) => folderPins[chat.id] ?? false;
+    final folderOrders = _folderOrders[folderId] ?? const <int, int>{};
+    final folderPins = _folderPins[folderId] ?? const <int, bool>{};
     return visible.where((c) => (folderOrders[c.id] ?? 0) > 0).toList()
-      ..sort((a, b) {
-        final ap = pinnedInFolder(a);
-        final bp = pinnedInFolder(b);
-        if (ap != bp) return ap ? -1 : 1;
-        final ao = folderOrders[a.id] ?? 0;
-        final bo = folderOrders[b.id] ?? 0;
-        if (ao != bo) return bo.compareTo(ao);
-        if (a.date != b.date) return b.date.compareTo(a.date);
-        return b.id.compareTo(a.id);
-      });
+      ..sort((a, b) => _compareInFolder(a, b, folderOrders, folderPins));
   }
 
-  void _scheduleResort() {
+  static int _compareInFolder(
+    ChatSummary a,
+    ChatSummary b,
+    Map<int, int> folderOrders,
+    Map<int, bool> folderPins,
+  ) {
+    final ap = folderPins[a.id] ?? false;
+    final bp = folderPins[b.id] ?? false;
+    if (ap != bp) return ap ? -1 : 1;
+    final ao = folderOrders[a.id] ?? 0;
+    final bo = folderOrders[b.id] ?? 0;
+    if (ao != bo) return bo.compareTo(ao);
+    if (a.date != b.date) return b.date.compareTo(a.date);
+    return b.id.compareTo(a.id);
+  }
+
+  /// Debounces a resort. A caller that changed one chat names it with
+  /// [chatId], which lets the resort move just that row; without it the
+  /// resort re-sorts the whole account.
+  void _scheduleResort({int? chatId}) {
     if (_disposed) return;
+    if (chatId == null) {
+      _resortNeedsFull = true;
+    } else {
+      _resortDirtyIds.add(chatId);
+    }
     // Community grouping (collapse, access, membership) is mutated in place by
     // callers that then schedule a resort, so drop the projection here too.
     _invalidateEntriesCaches();
@@ -3286,7 +3415,7 @@ class ChatListViewModel extends ChangeNotifier {
     if (_resortTimer != null) return;
     // TDLib can deliver many dependent updates in one burst. A 50 ms window
     // keeps the list responsive while avoiding a full sort/rebuild per frame.
-    _resortTimer = Timer(const Duration(milliseconds: 50), _resort);
+    _resortTimer = Timer(const Duration(milliseconds: 50), _resortScheduled);
   }
 
   /// Debounces the refresh owed by an update that mutates summaries in place
@@ -3328,6 +3457,12 @@ class ChatListViewModel extends ChangeNotifier {
 
   @visibleForTesting
   void scheduleResortForTesting() => _scheduleResort();
+
+  int _incrementalResorts = 0;
+
+  /// How many scheduled resorts moved only the changed rows.
+  @visibleForTesting
+  int get incrementalResortsForTesting => _incrementalResorts;
 
   @visibleForTesting
   void seedChatForTesting(ChatSummary chat) {
@@ -3476,7 +3611,10 @@ class ChatListViewModel extends ChangeNotifier {
       changed = true;
     }
     _resolveBotCommunityIfNeeded(userId, user);
-    if (changed) _scheduleResort();
+    if (!changed) return;
+    for (final chatId in _chatsByPeerUser[userId] ?? const <int>[]) {
+      _scheduleResort(chatId: chatId);
+    }
   }
 
   // MARK: - Last-message sender resolution (groups & channels)
