@@ -2504,7 +2504,12 @@ class _ChatViewState extends State<ChatView> {
       InternalChatLinkTarget(
         chatId: widget.chatId,
         accountSlot: _sessionKey.accountSlot,
-        openMessage: _scrollToMessage,
+        // A message link that names THIS chat is a jump like any other: it
+        // has to land with the same sweep a tapped reply marker paints, or the
+        // reader cannot tell which row the link picked. Both go through the
+        // same scroll-and-select path; `_openReplyMessage` is this view's
+        // equivalent with no source row to return to.
+        openMessage: _openReplyMessage,
       );
 
   @override
