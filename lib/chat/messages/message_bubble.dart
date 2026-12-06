@@ -388,6 +388,11 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
 
   void _updateState(VoidCallback fn) => setState(fn);
 
+  /// One stable key per file in a document album. A key created during build
+  /// fails `canUpdate` on every rebuild, which tears down each file row and
+  /// its [TDImage] (reloading the file and restarting a GIF).
+  final Map<int, GlobalKey> _fileItemKeys = {};
+
   final VoicePlayer _voice = VoicePlayer();
 
   /// The edit blink: when a bot (or another device) rewrites a message in
@@ -6942,7 +6947,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   }) {
     final doc = source.document!;
     final isGif = _isGifDocument(doc);
-    final itemKey = GlobalKey();
+    final itemKey = _fileItemKeys.putIfAbsent(source.id, GlobalKey.new);
     final layoutKey =
         source.id == widget.bubble.targetMediaMessageId &&
             widget.bubble.targetMediaKey != null

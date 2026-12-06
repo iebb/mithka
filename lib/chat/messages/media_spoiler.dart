@@ -118,26 +118,39 @@ class _MediaSpoilerState extends State<MediaSpoiler>
             setState(() => _revealed = true);
             _syncAnimation();
           },
-          child: RepaintBoundary(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                const ColoredBox(color: Color(0xFF9B9692)),
-                if (widget.miniThumbnail case final bytes?
-                    when bytes.isNotEmpty)
-                  ImageFiltered(
-                    imageFilter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                    child: Image.memory(
-                      bytes,
-                      fit: BoxFit.cover,
-                      excludeFromSemantics: true,
-                      errorBuilder: (_, _, _) => const SizedBox.expand(),
-                    ),
-                  ),
-                const ColoredBox(color: Color(0x667B7672)),
-                CustomPaint(painter: _SpoilerDust(_animation)),
-              ],
-            ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // The cover never changes while the dust animates. In its own
+              // layer the sigma-18 blur is recorded once instead of on every
+              // frame of the dust animation.
+              RepaintBoundary(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    const ColoredBox(color: Color(0xFF9B9692)),
+                    if (widget.miniThumbnail case final bytes?
+                        when bytes.isNotEmpty)
+                      ImageFiltered(
+                        imageFilter: ui.ImageFilter.blur(
+                          sigmaX: 18,
+                          sigmaY: 18,
+                        ),
+                        child: Image.memory(
+                          bytes,
+                          fit: BoxFit.cover,
+                          excludeFromSemantics: true,
+                          errorBuilder: (_, _, _) => const SizedBox.expand(),
+                        ),
+                      ),
+                    const ColoredBox(color: Color(0x667B7672)),
+                  ],
+                ),
+              ),
+              RepaintBoundary(
+                child: CustomPaint(painter: _SpoilerDust(_animation)),
+              ),
+            ],
           ),
         ),
       ),
@@ -213,17 +226,37 @@ class _SpoilerDust extends CustomPainter {
 
   final Animation<double> animation;
 
-  @override
-  void paint(Canvas canvas, Size size) {
+  /// The particles come from a fixed seed, so they depend only on the size.
+  /// Each one is (x, y, phase offset, radius). Drawing them is the per-frame
+  /// work; regenerating up to 1800 of them every frame is not needed.
+  Size? _particlesSize;
+  Float64List _particles = Float64List(0);
+
+  Float64List _particlesFor(Size size) {
+    if (size == _particlesSize) return _particles;
     final random = math.Random(43);
     final count = (size.width * size.height / 90).round().clamp(24, 1800);
+    final particles = Float64List(count * 4);
+    for (var i = 0; i < count; i++) {
+      particles[i * 4] = random.nextDouble() * size.width;
+      particles[i * 4 + 1] = random.nextDouble() * size.height;
+      particles[i * 4 + 2] = random.nextDouble() * math.pi * 2;
+      particles[i * 4 + 3] = 0.6 + random.nextDouble() * 0.7;
+    }
+    _particlesSize = size;
+    return _particles = particles;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final particles = _particlesFor(size);
     final phase = animation.value * math.pi * 2;
     final paint = Paint();
-    for (var i = 0; i < count; i++) {
-      final x = random.nextDouble() * size.width;
-      final y = random.nextDouble() * size.height;
-      final offset = random.nextDouble() * math.pi * 2;
-      final radius = 0.6 + random.nextDouble() * 0.7;
+    for (var i = 0; i < particles.length; i += 4) {
+      final x = particles[i];
+      final y = particles[i + 1];
+      final offset = particles[i + 2];
+      final radius = particles[i + 3];
       paint.color = const Color(
         0xFFFFFFFF,
       ).withValues(alpha: 0.25 + (math.sin(phase + offset) + 1) * 0.27);

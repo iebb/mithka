@@ -773,7 +773,7 @@ class _ChatListViewState extends State<ChatListView>
           onSelect: _selectPlusMenuItem,
           showCommunities:
               context.read<ThemeController>().communitiesEnabled &&
-              _model.availableCommunities.isNotEmpty,
+              _model.hasAvailableCommunities,
         ),
       ),
     );
@@ -1625,7 +1625,7 @@ class _ChatListViewState extends State<ChatListView>
         sideFolders &&
             folderMode == ChatFolderDisplayMode.tabs &&
             _model.filters.length > 1
-        ? _chatFolderRail()
+        ? _memoizedChatFolderRail()
         : null;
     final controller = widget.controller;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2099,6 +2099,36 @@ class _ChatListViewState extends State<ChatListView>
     final progress = (_folderDrag.value.abs() / width).clamp(0.0, 1.0);
     if (selected) return 1 - progress;
     return peeked ? progress : 0;
+  }
+
+  Widget? _sideRail;
+  List<ChatFilterOption>? _sideRailFilters;
+  int? _sideRailSelectedFolderId;
+  ChatFilterOption? _sideRailPeek;
+  double? _sideRailPagerWidth;
+
+  /// The side rail is published into a [ValueNotifier] after every chat-list
+  /// build, and a new widget makes the desktop navigation rail rebuild in the
+  /// next frame. Reuse the published instance until an input the rail reads
+  /// outside its own listeners changes; the drag offset and the theme are
+  /// already listened to inside [_chatFolderRail].
+  Widget _memoizedChatFolderRail() {
+    final filters = _model.filters;
+    final selectedFolderId = _model.selectedFilter.folderId;
+    final peek = _folderPeek;
+    final cached = _sideRail;
+    if (cached != null &&
+        identical(filters, _sideRailFilters) &&
+        selectedFolderId == _sideRailSelectedFolderId &&
+        identical(peek, _sideRailPeek) &&
+        _folderPagerWidth == _sideRailPagerWidth) {
+      return cached;
+    }
+    _sideRailFilters = filters;
+    _sideRailSelectedFolderId = selectedFolderId;
+    _sideRailPeek = peek;
+    _sideRailPagerWidth = _folderPagerWidth;
+    return _sideRail = _chatFolderRail();
   }
 
   Widget _chatFolderRail() => AnimatedBuilder(
@@ -3234,6 +3264,10 @@ class _ChatListViewState extends State<ChatListView>
       }
     }
     return AnimatedSlide(
+      // The sliver only reads the item's top-level key. Keying the row inside
+      // would leave [findChildIndexCallback] unused, so a chat that moves to
+      // the top would rebuild every row above its old slot from scratch.
+      key: ValueKey(chat.id),
       offset: Offset(0, shift),
       // The commit frame re-slots the neighbours AND clears their offsets in
       // one build; animating that clear would stack both motions (a one-row
@@ -3639,7 +3673,7 @@ class _ChatListViewState extends State<ChatListView>
         onSelect: _selectPlusMenuItem,
         showCommunities:
             context.watch<ThemeController>().communitiesEnabled &&
-            _model.availableCommunities.isNotEmpty,
+            _model.hasAvailableCommunities,
       ),
     );
   }

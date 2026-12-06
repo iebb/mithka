@@ -3574,13 +3574,8 @@ class _ChatInputBarState extends State<ChatInputBar>
                                         return true;
                                       },
                                       child: SizeChangedLayoutNotifier(
-                                        child: ConstrainedBox(
-                                          constraints: desktop
-                                              ? const BoxConstraints()
-                                              : BoxConstraints(
-                                                  maxHeight:
-                                                      _touchTextFieldMaxHeight(),
-                                                ),
+                                        child: _TouchComposerHeightCap(
+                                          enabled: !desktop,
                                           child: TextField(
                                             controller: _controller,
                                             focusNode: _focus,

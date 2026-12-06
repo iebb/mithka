@@ -450,6 +450,25 @@ class ChatListViewModel extends ChangeNotifier {
     return communities;
   }
 
+  /// Whether [availableCommunities] would be non-empty, without building and
+  /// sorting a chat list per community. The chat list asks this on every
+  /// rebuild to decide whether the + menu offers communities.
+  bool get hasAvailableCommunities {
+    if (_communities.isEmpty) return false;
+    for (final MapEntry(key: chatId, value: communityId)
+        in _communityByChat.entries) {
+      if (_communities[communityId]?.haveAccess != true) continue;
+      if (_map.containsKey(chatId) && (_joinedChatCache[chatId] ?? true)) {
+        return true;
+      }
+      if (_communityDirectoryChats.containsKey(chatId) &&
+          _viewableCommunityChatIds.contains(chatId)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   List<ChatSummary> chatsInCommunity(int communityId) {
     final chats = _map.values
         .where(
@@ -897,7 +916,13 @@ class ChatListViewModel extends ChangeNotifier {
     _loadAndHydrateChatList({'@type': 'chatListArchive'}, limit);
   }
 
-  void loadMore() => _loadChats(_pageSize);
+  /// Called on every scroll tick near the end of the list. Once TDLib has
+  /// reported the list exhausted, the page that reported it was hydrated and
+  /// there is nothing left to fetch; [refresh] clears the flag.
+  void loadMore() {
+    if (_exhaustedChatLists.contains(_chatListKey(_activeChatList))) return;
+    _loadChats(_pageSize);
+  }
 
   /// [loadMore] for a caller that has to know when the page has landed.
   ///

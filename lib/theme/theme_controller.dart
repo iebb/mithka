@@ -2526,16 +2526,28 @@ class ThemeController extends ChangeNotifier {
       if (theme.slug.isEmpty || theme.slug.startsWith('builtin:')) continue;
       refreshed[theme.slug] = theme;
     }
+    final light = _lightCloudTheme;
+    final nextLight = light != null && refreshed.containsKey(light.slug)
+        ? refreshed[light.slug]
+        : light;
+    final dark = _darkCloudTheme;
+    final nextDark = dark != null && refreshed.containsKey(dark.slug)
+        ? refreshed[dark.slug]
+        : dark;
+    // Every shell mount (launch and each account switch) hydrates the same
+    // themes again. Every row and the open chat watch this controller, so an
+    // unchanged sync must not rebuild the whole UI or rewrite three prefs.
+    String encode(Iterable<TelegramCloudTheme?> themes) =>
+        jsonEncode([for (final theme in themes) theme?.toJson()]);
+    if (encode(refreshed.values) == encode(_installedCloudThemes) &&
+        encode([nextLight, nextDark]) ==
+            encode([_lightCloudTheme, _darkCloudTheme])) {
+      return;
+    }
     _installedCloudThemes = refreshed.values.toList(growable: true);
     _installedCloudThemeRevision += 1;
-    final light = _lightCloudTheme;
-    if (light != null && refreshed.containsKey(light.slug)) {
-      _lightCloudTheme = refreshed[light.slug];
-    }
-    final dark = _darkCloudTheme;
-    if (dark != null && refreshed.containsKey(dark.slug)) {
-      _darkCloudTheme = refreshed[dark.slug];
-    }
+    _lightCloudTheme = nextLight;
+    _darkCloudTheme = nextDark;
     _persistCloudThemes();
     notifyListeners();
   }

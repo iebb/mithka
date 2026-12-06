@@ -411,40 +411,6 @@ extension _ChatInputBarPanels on _ChatInputBarState {
     }
   }
 
-  double _touchTextFieldMaxHeight() {
-    // Read above Scaffold's resized body: its descendant MediaQuery has already
-    // removed the keyboard inset, but still reports the full screen size.
-    final viewportContext = Scaffold.maybeOf(context)?.context ?? context;
-    final viewportElement = viewportContext
-        .getElementForInheritedWidgetOfExactType<MediaQuery>();
-    // Subscribe THIS composer to the original metrics, not Scaffold's context:
-    // cached chat shells otherwise keep a stale cap during keyboard resizing.
-    final viewport = viewportElement == null
-        ? MediaQuery.of(context)
-        : (context.dependOnInheritedElement(viewportElement) as MediaQuery)
-              .data;
-    final availableHeight = math.max(
-      0.0,
-      viewport.size.height - viewport.viewInsets.bottom,
-    );
-    final data = ContentSizeScope.of(context);
-    final fontSize = data.systemTextScaler.scale(
-      AppTextSize.messageBody(Theme.of(context).platform) * data.appScale,
-    );
-    final painter = TextPainter(
-      text: TextSpan(
-        text: ' ',
-        style: Theme.of(
-          context,
-        ).textTheme.bodyLarge?.copyWith(fontSize: fontSize),
-      ),
-      textDirection: Directionality.of(context),
-    )..layout();
-    final lineHeight = painter.preferredLineHeight;
-    painter.dispose();
-    return math.max(lineHeight, availableHeight * .35);
-  }
-
   bool _usesNativeDesktopComposer(BuildContext context) {
     if (kIsWeb) return false;
     return switch (Theme.of(context).platform) {
@@ -1329,5 +1295,75 @@ extension _ChatInputBarPanels on _ChatInputBarState {
       if (!mounted) return;
       showToast(context, AppStrings.t(AppStringKeys.chatSaveToPhotosFailed));
     }
+  }
+}
+
+/// Caps the touch composer's field at 35% of the height the keyboard leaves.
+///
+/// That height changes on every frame of the keyboard animation. The
+/// dependency lives here, not in [ChatInputBar], so those frames rebuild this
+/// box and reuse the same [child] instead of rebuilding the whole composer.
+class _TouchComposerHeightCap extends StatelessWidget {
+  const _TouchComposerHeightCap({required this.enabled, required this.child});
+
+  final bool enabled;
+  final Widget child;
+
+  static TextStyle? _lineHeightStyle;
+  static TextDirection? _lineHeightDirection;
+  static double _lineHeight = 0;
+
+  static double _lineHeightFor(TextStyle? style, TextDirection direction) {
+    if (style == _lineHeightStyle &&
+        direction == _lineHeightDirection &&
+        _lineHeight > 0) {
+      return _lineHeight;
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: ' ', style: style),
+      textDirection: direction,
+    )..layout();
+    _lineHeight = painter.preferredLineHeight;
+    painter.dispose();
+    _lineHeightStyle = style;
+    _lineHeightDirection = direction;
+    return _lineHeight;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled) {
+      return ConstrainedBox(constraints: const BoxConstraints(), child: child);
+    }
+    // Read above Scaffold's resized body: its descendant MediaQuery has already
+    // removed the keyboard inset, but still reports the full screen size.
+    final viewportContext = Scaffold.maybeOf(context)?.context ?? context;
+    final viewportElement = viewportContext
+        .getElementForInheritedWidgetOfExactType<MediaQuery>();
+    // Subscribe to the original metrics, not Scaffold's context: cached chat
+    // shells otherwise keep a stale cap during keyboard resizing.
+    final viewport = viewportElement == null
+        ? MediaQuery.of(context)
+        : (context.dependOnInheritedElement(viewportElement) as MediaQuery)
+              .data;
+    final availableHeight = math.max(
+      0.0,
+      viewport.size.height - viewport.viewInsets.bottom,
+    );
+    final data = ContentSizeScope.of(context);
+    final theme = Theme.of(context);
+    final fontSize = data.systemTextScaler.scale(
+      AppTextSize.messageBody(theme.platform) * data.appScale,
+    );
+    final lineHeight = _lineHeightFor(
+      theme.textTheme.bodyLarge?.copyWith(fontSize: fontSize),
+      Directionality.of(context),
+    );
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: math.max(lineHeight, availableHeight * .35),
+      ),
+      child: child,
+    );
   }
 }
