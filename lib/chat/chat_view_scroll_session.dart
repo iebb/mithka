@@ -687,21 +687,57 @@ extension _ChatViewScrollSession on _ChatViewState {
     });
   }
 
+  /// Whether the reader's offset is flush with the measured loaded bottom.
+  ///
+  /// The page-down button follows the adapter state
+  /// (`firstVisibleItem == 0 && forwardEndReached`), not the reason the window
+  /// was loaded. A jump that happens to load the newest message leaves the
+  /// reader at the same edge as a plain scroll to the bottom, so
+  /// `anchoredHistory` only says "a jump chose this window", never "the newest
+  /// message is not here".
   bool _isAtLoadedBottom([double threshold = 24]) {
-    return _vm.historyReachesLatest &&
-        !_vm.anchoredHistory &&
-        _isNearBottom(threshold);
+    return _vm.historyReachesLatest && _isNearBottom(threshold);
+  }
+
+  /// The reader is standing on the newest message.
+  ///
+  /// The offset is not enough on its own: a center-keyed sliver clamps
+  /// `maxScrollExtent`, so a window whose final arm is shorter than the
+  /// viewport can leave the newest row flush with the bottom of the screen
+  /// while `pixels` never reaches the computed offset. The row is what the
+  /// reader sees, so the row decides.
+  bool _isAtNewestEdge() {
+    if (!_vm.historyReachesLatest) return false;
+    if (_isAtLoadedBottom()) return true;
+    final latestId = _transcriptCache?.lastOrNull?.last.id;
+    return latestId != null && _isMessageRowVisible(latestId);
+  }
+
+  /// A jump can anchor a window that happens to run all the way to the newest
+  /// message. Once the reader stands at that edge, hand the window back to the
+  /// live tail: the arrow retires and arriving messages follow again instead
+  /// of the pane staying frozen on a jump that already ended.
+  void _resumeLatestHistoryAtEdge() {
+    if (!mounted || _scrollTargetId != null) return;
+    if (!_vm.anchoredHistory || !_vm.historyReachesLatest) return;
+    if (!_isAtNewestEdge()) return;
+    _vm.resumeLatestHistoryIfLoaded();
   }
 
   void _clearBottomIndicatorsIfNeeded() {
-    if (!_scroll.hasClients || !_isAtLoadedBottom()) return;
+    if (!_scroll.hasClients) return;
+    _resumeLatestHistoryAtEdge();
     var changed = false;
-    if (_showJumpDown && _scrollTargetId == null) {
+    if (_showJumpDown && _scrollTargetId == null && _isAtNewestEdge()) {
       _showJumpDown = false;
       changed = true;
       // The arrow is gone, so the return target it offered goes with it —
       // The reference client clears `returnToMessageId` in the same place.
       _forgetJumpOrigin();
+    }
+    if (!_isAtLoadedBottom()) {
+      if (changed && mounted) _updateState(() {});
+      return;
     }
     if (_liveNewMessageCount > 0) {
       _unreadProgress.clearLiveMessages();
@@ -900,8 +936,9 @@ extension _ChatViewScrollSession on _ChatViewState {
   /// from the newest edge — not only after their next scroll tick.
   void _refreshJumpDownVisibility() {
     if (!mounted || !_scroll.hasClients) return;
+    _resumeLatestHistoryAtEdge();
     final show =
-        !_isAtLoadedBottom() &&
+        !_isAtNewestEdge() &&
         (_vm.anchoredHistory || distanceToLatest(_scroll.position) > 120);
     if (show == _showJumpDown) return;
     if (!show) {
@@ -1031,9 +1068,12 @@ extension _ChatViewScrollSession on _ChatViewState {
 
   Future<bool> _restoreJumpOrigin(_ChatJumpOrigin origin) async {
     if (!mounted || !_scroll.hasClients) return false;
-    if (!_vm.messages.any((message) => message.id == origin.messageId)) {
-      return false;
-    }
+    // The jump that recorded this origin may have replaced the whole loaded
+    // window (moving from a reply near the newest message to a quote far
+    // behind it drops the source row from memory). Bailing out here sent the
+    // arrow to the newest message instead of back to the row that carried the
+    // marker; `_scrollToMessageAndReport` already knows how to load around a
+    // message that is no longer in the window, so the return takes that path.
     _cancelSessionScrollAnchorMaintenance();
     _maintainRestoredBottom = false;
     _restoredPositionGuard.cancel();
