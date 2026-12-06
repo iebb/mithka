@@ -36,3 +36,14 @@ flutter build hap --target-platform ohos-arm64 --release
 - `AppScope/`：应用级配置（bundleName、版本、图标、名称）
 - `entry/`：入口 HAP 模块；`entry/libs/arm64-v8a/` 是 tdjson 安装目标
 - `hvigorfile.ts` / `hvigor/` / `build-profile.json5`：hvigor 构建配置
+
+## 启动图标
+
+`artwork/mithka-launcher.svg` 是企鹅图标的矢量原稿。更新原稿后，在仓库根目录重新生成应用、桌面和启动页共用的 PNG，并一同提交。
+
+```sh
+rsvg-convert -w 1024 -h 1024 ohos/artwork/mithka-launcher.svg \
+  -o ohos/AppScope/resources/base/media/mithka_launcher.png
+```
+
+AppGallery 提交流程从待发布的 HAP 读取此图标，缩放为 216 × 216 像素后用于各语言和设备的商店页面。
