@@ -312,7 +312,6 @@ class PlusMenu extends StatelessWidget {
 
   static const _baseItems = [
     (HeroAppIcons.magnifyingGlass, AppStringKeys.topicChatSearch),
-    (HeroAppIcons.qrcode, AppStringKeys.chatListScanQrCode),
     (HeroAppIcons.circlePlus, AppStringKeys.chatListCreateGroup),
     (HeroAppIcons.grip, AppStringKeys.chatListCreateChannel),
     (HeroAppIcons.userPlus, AppStringKeys.chatListAddFriendOrGroup),
@@ -324,6 +323,7 @@ class PlusMenu extends StatelessWidget {
     _baseItems.first,
     if (showCommunities)
       (HeroAppIcons.objectGroup, AppStringKeys.communityTitle),
+    if (!isOhos) (HeroAppIcons.qrcode, AppStringKeys.chatListScanQrCode),
     ..._baseItems.skip(1),
   ];
 

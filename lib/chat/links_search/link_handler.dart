@@ -24,6 +24,7 @@ import '../../contacts/contacts_view.dart';
 import '../../contacts/create_group_view.dart';
 import '../../moments/story_authoring_view.dart';
 import '../../moments/story_viewer_view.dart';
+import '../../platform/ohos_support.dart';
 import '../../profile/profile_view.dart';
 import '../../profile/qr_code_view.dart';
 import '../../settings/appearance/appearance_view.dart';
@@ -429,7 +430,7 @@ Future<void> _dispatchInternalLinkType(
     case 'internalLinkTypeLiveStory':
       await _openLiveStory(nav, type, query: query);
     case 'internalLinkTypeNewStory':
-      if (nav.mounted) {
+      if (!isOhos && nav.mounted) {
         await nav.push(
           MaterialPageRoute<void>(builder: (_) => const StoryAuthoringView()),
         );

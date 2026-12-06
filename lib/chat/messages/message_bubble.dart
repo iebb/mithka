@@ -31,6 +31,7 @@ import '../../config/build_flags.dart';
 import '../../history/message_history_settings.dart';
 import '../../media/media_metadata.dart';
 import '../../platform/adaptive_platform.dart';
+import '../../platform/ohos_support.dart';
 import '../../profile/profile_detail_view.dart';
 import '../../settings/ai_translation/translation_controller.dart';
 import '../../settings/privacy_security/sensitive_content_controller.dart';
@@ -1393,7 +1394,9 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         foreground: specialForeground,
         secondary: specialSecondary,
         borderRadius: _messageBorderRadius(9),
-        onVote: message.poll!.isClosed
+        onVote:
+            message.poll!.isClosed ||
+                (isOhos && message.poll!.allowsMultipleAnswers)
             ? null
             : (index) => widget.bubble.onVotePoll?.call(message, index),
         onStop: message.isOutgoing && !message.poll!.isClosed
@@ -4165,7 +4168,9 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => widget.bubble.onRedial?.call(isVideo),
+      onTap: widget.bubble.onRedial == null
+          ? null
+          : () => widget.bubble.onRedial!(isVideo),
       child: _bubbleBackground(
         outgoing: outgoing,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
