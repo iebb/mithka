@@ -13,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/channels/topic_navigation.dart';
 import 'package:mithka/channels/topic_tabs_placement.dart';
 import 'package:mithka/components/app_icons.dart';
-import 'package:mithka/components/chat_folder_icons.dart';
+import 'package:mithka/components/ui_components.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -128,7 +128,7 @@ void main() {
     expect(find.text('Support'), findsOneWidget);
     expect(find.text('FAQ'), findsOneWidget);
     // Folder-style badge pills after each topic label.
-    expect(find.byType(FolderUnreadBadge), findsNWidgets(2));
+    expect(find.byType(UnreadBadge), findsNWidgets(2));
     expect(find.byKey(const ValueKey('topic-tab-unread-10')), findsOneWidget);
     expect(
       find.descendant(
@@ -147,6 +147,137 @@ void main() {
     );
   });
 
+  testWidgets('an unread badge never grows the strip', (tester) async {
+    tester.view.physicalSize = const Size(600, 300);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(stripHost(chatId: 3, topics: topics));
+    final plain = tester.getSize(find.byType(TopicTabStrip));
+
+    // The pill's touch box is taller than the tab's label row. It has to stay
+    // inside the bar: a badge that grows the strip pushes the transcript down
+    // (and, at the bottom placement, lifts the composer) on arrival.
+    await tester.pumpWidget(stripHost(chatId: 4, topics: topics));
+    final badged = tester.getSize(find.byType(TopicTabStrip));
+
+    expect(badged.height, plain.height);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an unread badge never grows the strip at a given text scale', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(600, 300);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    Widget host(List<TopicNavigationItem> items, double scale) => MediaQuery(
+      data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+      child: stripHost(chatId: 5, topics: items),
+    );
+
+    final quiet = [
+      for (final topic in topics)
+        TopicNavigationItem(
+          id: topic.id,
+          name: topic.name,
+          iconCustomEmojiId: topic.iconCustomEmojiId,
+          iconColor: topic.iconColor,
+          lastPreview: topic.lastPreview,
+          lastSender: topic.lastSender,
+          lastMessageDate: topic.lastMessageDate,
+        ),
+    ];
+
+    for (final scale in <double>[1.0, 1.4, 1.8, 2.2]) {
+      await tester.pumpWidget(host(quiet, scale));
+      final plain = tester.getSize(find.byType(TopicTabStrip));
+      await tester.pumpWidget(host(topics, scale));
+      final badged = tester.getSize(find.byType(TopicTabStrip));
+      // ignore: avoid_print
+      print('PROBE scale=$scale plain=$plain badged=$badged');
+      expect(
+        badged.height,
+        plain.height,
+        reason: 'the unread pill must not grow the tab strip (scale $scale)',
+      );
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('a badge never grows the strip at any text scale', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(600, 300);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    List<TopicNavigationItem> withUnread(int unread) => [
+      for (final topic in topics)
+        TopicNavigationItem(
+          id: topic.id,
+          name: topic.name,
+          iconCustomEmojiId: topic.iconCustomEmojiId,
+          iconColor: topic.iconColor,
+          unreadCount: unread,
+          lastPreview: topic.lastPreview,
+          lastSender: topic.lastSender,
+          lastMessageDate: topic.lastMessageDate,
+        ),
+    ];
+
+    Widget host(int unread, double scale) => MediaQuery(
+      data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+      child: stripHost(chatId: 6, topics: withUnread(unread)),
+    );
+
+    for (final scale in <double>[1.0, 1.4, 1.8, 2.2]) {
+      await tester.pumpWidget(host(0, scale));
+      final plain = tester.getSize(find.byType(TopicTabStrip));
+      await tester.pumpWidget(host(9, scale));
+      final badged = tester.getSize(find.byType(TopicTabStrip));
+      expect(
+        badged.height,
+        plain.height,
+        reason: 'the unread pill must not reserve height (scale $scale)',
+      );
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('a badge never grows a side bar row', (tester) async {
+    tester.view.physicalSize = const Size(600, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    List<TopicNavigationItem> withUnread(int unread) => [
+      for (final topic in topics)
+        TopicNavigationItem(
+          id: topic.id,
+          name: topic.name,
+          iconCustomEmojiId: topic.iconCustomEmojiId,
+          iconColor: topic.iconColor,
+          unreadCount: unread,
+          lastPreview: topic.lastPreview,
+          lastSender: topic.lastSender,
+          lastMessageDate: topic.lastMessageDate,
+        ),
+    ];
+
+    await tester.pumpWidget(sideBarHost(chatId: 7, topics: withUnread(0)));
+    final plain = tester.getSize(find.byType(TopicTabsSideBar));
+
+    await tester.pumpWidget(sideBarHost(chatId: 8, topics: withUnread(9)));
+    final badged = tester.getSize(find.byType(TopicTabsSideBar));
+
+    // The rail is a fixed 600dp column here; its width must not move, and the
+    // rows must not change height when a badge appears.
+    expect(badged.width, TopicTabsSideBar.barWidth);
+    expect(badged.height, plain.height);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('honours the folder badge visibility setting', (tester) async {
     tester.view.physicalSize = const Size(600, 300);
     tester.view.devicePixelRatio = 1;
@@ -155,7 +286,7 @@ void main() {
     await tester.pumpWidget(
       stripHost(chatId: 2, topics: topics, showUnreadBadges: false),
     );
-    expect(find.byType(FolderUnreadBadge), findsNothing);
+    expect(find.byType(UnreadBadge), findsNothing);
   });
 
   testWidgets('long press reports the topic tab and its rect, never All', (
@@ -328,7 +459,7 @@ void main() {
       stripHost(chatId: 11, topics: topics, onTogglePlacement: () => toggles++),
     );
 
-    // Tabs on top offer exteraless's first step: dock at the side.
+    // Tabs on top offer the reference client's first step: dock at the side.
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -423,7 +554,7 @@ void main() {
     expect(reorderPinnedTopicIds([10, 20], 5, 0), [10, 20]);
   });
 
-  // exteraless's side tabs (`TopicsTabsView`'s `VerticalTabView`s): a 64dp
+  // The reference client's side tabs (`TopicsTabsView`'s `VerticalTabView`s): a 64dp
   // column docked at the conversation's left edge, the glyph above up to
   // three lines of the name, the unread pill on the glyph and the brand bar
   // on the selected row's left edge.
@@ -443,7 +574,7 @@ void main() {
     expect(find.text('All'), findsOneWidget);
     expect(find.text('Support'), findsOneWidget);
     expect(find.text('FAQ'), findsOneWidget);
-    expect(find.byType(FolderUnreadBadge), findsNWidgets(2));
+    expect(find.byType(UnreadBadge), findsNWidgets(2));
 
     // The selected row carries the brand bar on its left edge; the other rows
     // stay plain.
@@ -568,7 +699,7 @@ void main() {
     expect(await store.load(0, 42), TopicTabsPlacement.side);
     await store.save(0, 42, TopicTabsPlacement.bottom);
     expect(await store.load(0, 42), TopicTabsPlacement.bottom);
-    // exteraless's cycle order is top → side → bottom → top.
+    // The reference client's cycle order is top → side → bottom → top.
     expect(
       nextTopicTabsPlacement(TopicTabsPlacement.top),
       TopicTabsPlacement.side,

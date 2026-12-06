@@ -3553,20 +3553,31 @@ class _ChatListViewState extends State<ChatListView>
       showToast(context, AppStringKeys.chatDeleteUnavailable);
       return;
     }
-    final scope = await showTwoStepChatDeleteDialog(
-      context,
-      title: AppStringKeys.chatListDeleteChatQuestion,
-      selfOnlyDescription: isGroupOrChannel
-          ? AppStrings.t(AppStringKeys.chatLeaveAndDeleteDescription, {
-              'value1': chat.title,
-            })
-          : AppStrings.t(AppStringKeys.chatInfoClearHistoryDescription),
-      capabilities: capabilities,
-      isGroupOrChannel: isGroupOrChannel,
-      isSavedMessages: isSavedMessages,
-      chatTitle: chat.title,
-      selfConfirmText: _deleteOrLeaveTitle(chat),
-    );
+    final ChatDeleteScope? scope;
+    if (chat.kind == ChatKind.secret) {
+      // One confirmation: a secret chat has no self/all scope to choose from,
+      // so the scope sheet plus the final prompt asked the same question twice.
+      final confirmed = await confirmSecretChatDeletion(
+        context,
+        chatTitle: chat.title,
+      );
+      scope = confirmed ? ChatDeleteScope.self : null;
+    } else {
+      scope = await showTwoStepChatDeleteDialog(
+        context,
+        title: AppStringKeys.chatListDeleteChatQuestion,
+        selfOnlyDescription: isGroupOrChannel
+            ? AppStrings.t(AppStringKeys.chatLeaveAndDeleteDescription, {
+                'value1': chat.title,
+              })
+            : AppStrings.t(AppStringKeys.chatInfoClearHistoryDescription),
+        capabilities: capabilities,
+        isGroupOrChannel: isGroupOrChannel,
+        isSavedMessages: isSavedMessages,
+        chatTitle: chat.title,
+        selfConfirmText: _deleteOrLeaveTitle(chat),
+      );
+    }
     if (!mounted || scope == null) return;
     try {
       if (isSavedMessages) {

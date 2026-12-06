@@ -106,7 +106,9 @@ class _ProfilePhotoManagementViewState
       if (!mounted) return;
       showToast(
         context,
-        isPublic ? 'Public photo updated' : 'Profile photo updated',
+        isPublic
+            ? AppStrings.t(AppStringKeys.privacyPublicPhotoUpdated)
+            : AppStrings.t(AppStringKeys.profilePhotoUpdated),
       );
       await _load();
     } catch (error) {
@@ -136,7 +138,9 @@ class _ProfilePhotoManagementViewState
       if (!mounted) return;
       showToast(
         context,
-        isPublic ? 'Public photo updated' : 'Profile photo updated',
+        isPublic
+            ? AppStrings.t(AppStringKeys.privacyPublicPhotoUpdated)
+            : AppStrings.t(AppStringKeys.profilePhotoUpdated),
       );
       await _load();
     } catch (error) {
@@ -292,15 +296,15 @@ class _ProfilePhotoManagementViewState
         children: [
           _actionRow(
             HeroAppIcons.circleUser,
-            'Set profile photo',
-            'Visible according to your profile-photo privacy rules',
+            AppStrings.t(AppStringKeys.profilePhotoSetProfile),
+            AppStrings.t(AppStringKeys.profilePhotoSetProfileDescription),
             () => _pickNew(isPublic: false),
           ),
           const InsetDivider(leadingInset: 56),
           _actionRow(
             HeroAppIcons.globe,
-            'Set public photo',
-            'Shown to people who cannot see your main photo',
+            AppStrings.t(AppStringKeys.profilePhotoSetPublic),
+            AppStrings.t(AppStringKeys.profilePhotoSetPublicDescription),
             () => _pickNew(isPublic: true),
           ),
         ],
@@ -435,7 +439,7 @@ class _PhotoActionSheet extends StatelessWidget {
               _row(
                 context,
                 HeroAppIcons.circleUser,
-                'Use as current photo',
+                AppStrings.t(AppStringKeys.profilePhotoUseCurrent),
                 _PhotoAction.useCurrent,
               ),
             if (!isCurrent && !isPublic) const InsetDivider(leadingInset: 56),
@@ -443,14 +447,14 @@ class _PhotoActionSheet extends StatelessWidget {
               _row(
                 context,
                 HeroAppIcons.globe,
-                'Use as public photo',
+                AppStrings.t(AppStringKeys.profilePhotoUsePublic),
                 _PhotoAction.usePublic,
               ),
             if (!isCurrent || !isPublic) const InsetDivider(leadingInset: 56),
             _row(
               context,
               HeroAppIcons.trash,
-              'Delete from history',
+              AppStrings.t(AppStringKeys.profilePhotoDeleteFromHistory),
               _PhotoAction.delete,
               destructive: true,
             ),

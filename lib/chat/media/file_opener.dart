@@ -112,11 +112,19 @@ Future<void> openDownloadedFile(
   BuildContext context,
   String path, {
   String? mimeType,
+  String? fileName,
 }) async {
   if (!context.mounted) return;
-  final type = mimeType ?? mimeForFileName(path);
+  // The extension is authoritative for APKs: TDLib download paths (and some
+  // senders) declare `application/octet-stream`, and opening that MIME never
+  // reaches the package installer. A real `.apk` must always be gated and
+  // handed over as the package archive type.
+  final byPath = mimeForFileName(path);
+  final byName = mimeForFileName(fileName ?? '');
+  final isApk = byPath == apkMime || byName == apkMime || mimeType == apkMime;
+  final type = isApk ? apkMime : (mimeType ?? byPath ?? byName);
   if (defaultTargetPlatform == TargetPlatform.android &&
-      type == apkMime &&
+      isApk &&
       !await _ensureInstallPermission(context)) {
     return;
   }
@@ -166,11 +174,21 @@ Future<bool> _ensureInstallPermission(BuildContext context) async {
     confirmText: AppStringKeys.fileDetailApkInstallOpenSettings,
   );
   if (!proceed || !context.mounted) return false;
-  final granted = await installPackagesGateway.request();
-  if (!granted || !context.mounted) return false;
-  showToast(context, AppStringKeys.fileDetailApkInstallGranted);
-  // The special-permission screen finishes before the system re-reads the
-  // switch on some devices; a short pause keeps the installer from racing.
+  var granted = await installPackagesGateway.request();
+  if (!context.mounted) return false;
+  if (!granted) {
+    // Some ROMs resolve the request before the settings activity's result is
+    // readable. One short re-read is what separates "user granted it" from a
+    // tap that silently does nothing.
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    if (!context.mounted) return false;
+    granted = await installPackagesGateway.isGranted();
+    if (!context.mounted) return false;
+  }
+  if (!granted) return false;
+  // The package installer itself still asks for confirmation; the settings
+  // screen finishing before the system re-reads the switch on some devices is
+  // why the short pause above exists.
   await Future<void>.delayed(const Duration(milliseconds: 400));
   return context.mounted;
 }

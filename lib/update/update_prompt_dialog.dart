@@ -30,6 +30,8 @@ Future<bool> showUpdatePromptDialog(
   required String confirmText,
   String? cancelText,
   String? note,
+  String? releaseText,
+  VoidCallback? onReleasePage,
 }) async {
   final result = await showGeneralDialog<bool>(
     context: context,
@@ -45,6 +47,8 @@ Future<bool> showUpdatePromptDialog(
       confirmText: confirmText,
       cancelText: cancelText ?? AppStrings.t(AppStringKeys.updateLater),
       note: note,
+      releaseText: releaseText,
+      onReleasePage: onReleasePage,
     ),
   );
   return result ?? false;
@@ -58,6 +62,8 @@ class _UpdatePromptDialog extends StatelessWidget {
     required this.confirmText,
     required this.cancelText,
     required this.note,
+    this.releaseText,
+    this.onReleasePage,
   });
 
   final String title;
@@ -66,6 +72,8 @@ class _UpdatePromptDialog extends StatelessWidget {
   final String confirmText;
   final String cancelText;
   final String? note;
+  final String? releaseText;
+  final VoidCallback? onReleasePage;
 
   @override
   Widget build(BuildContext context) {
@@ -151,6 +159,21 @@ class _UpdatePromptDialog extends StatelessWidget {
                       color: c.divider,
                       child: const SizedBox(height: 1),
                     ),
+                    if (releaseText != null) ...[
+                      _UpdateAction(
+                        key: const ValueKey('update-prompt-release'),
+                        label: releaseText!,
+                        color: c.textPrimary,
+                        onTap: () {
+                          Navigator.of(context).pop(false);
+                          onReleasePage?.call();
+                        },
+                      ),
+                      ColoredBox(
+                        color: c.divider,
+                        child: const SizedBox(height: 1),
+                      ),
+                    ],
                     _UpdateAction(
                       key: const ValueKey('update-prompt-cancel'),
                       label: cancelText,

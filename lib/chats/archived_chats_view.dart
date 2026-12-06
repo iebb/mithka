@@ -320,7 +320,7 @@ class _ArchivedChatsViewState extends State<ArchivedChatsView> {
     onTap: _openSearch,
   );
 
-  /// the reference client's ArchiveSettingsActivity, reached from the archive's action bar.
+  /// The reference client's ArchiveSettingsActivity, reached from the archive's action bar.
   void _openArchiveSettings() {
     final hasFolders = widget.model.filters.any(
       (filter) => !filter.isAll && filter.folderId != null,

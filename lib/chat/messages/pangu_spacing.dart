@@ -163,12 +163,11 @@ class PanguSpacing {
   /// Returns the arguments unchanged — same list identity — when nothing was
   /// inserted, so callers can keep their own span caches.
   static PanguDisplay display(String text, List<MessageTextEntity> entities) {
-    final transform = transformText(
-      text,
-      protectedRanges: protectedRangesFor(entities),
-    );
+    final guarded = protectedRangesFor(entities);
+    final normalized = normalizeApostrophes(text, guarded);
+    final transform = transformText(normalized, protectedRanges: guarded);
     if (!transform.changed) {
-      return PanguDisplay(text, entities, const []);
+      return PanguDisplay(normalized, entities, const []);
     }
     return PanguDisplay(
       transform.text,
@@ -176,6 +175,50 @@ class PanguSpacing {
       transform.insertedOffsets,
     );
   }
+
+  /// Apostrophes inside a Latin word, drawn as ASCII.
+  ///
+  /// Chinese-first fonts (Noto Sans CJK, MiSans, the whole CJK list in
+  /// Appearance) draw U+2019 as a full-width quote: its ink sits at the left of
+  /// an em box, so "don’t" reads as "don’ t" and no font choice fixes it while
+  /// that family stays primary. A straight apostrophe is half-width in the same
+  /// fonts, so the word closes up without touching the stored message.
+  static String normalizeApostrophes(
+    String text, [
+    List<PanguProtectedRange> protectedRanges = const [],
+  ]) {
+    if (text.length < 3) return text;
+    final guarded = _mergeRanges(protectedRanges, text.length);
+    StringBuffer? buffer;
+    var copied = 0;
+    for (var index = 1; index < text.length - 1; index++) {
+      if (!_smartApostrophes.contains(text.codeUnitAt(index))) continue;
+      if (!_isAsciiLetter(text.codeUnitAt(index - 1)) ||
+          !_isAsciiLetter(text.codeUnitAt(index + 1))) {
+        continue;
+      }
+      if (_isGuarded(index, guarded)) continue;
+      buffer ??= StringBuffer();
+      buffer
+        ..write(text.substring(copied, index))
+        ..write("'");
+      copied = index + 1;
+    }
+    if (buffer == null) return text;
+    buffer.write(text.substring(copied));
+    return buffer.toString();
+  }
+
+  static const Set<int> _smartApostrophes = {
+    0x2018, // ‘
+    0x2019, // ’
+    0x201B, // ‛
+    0x02BC, // ʼ
+    0xFF07, // ＇
+  };
+
+  static bool _isAsciiLetter(int unit) =>
+      (unit >= 0x41 && unit <= 0x5A) || (unit >= 0x61 && unit <= 0x7A);
 
   /// Moves [entities] onto text that gained a space at each of
   /// [insertedOffsets]. An entity starting where a space landed moves past it,

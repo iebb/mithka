@@ -1,5 +1,5 @@
 //
-//  mithka_r20_composer_network_test.dart
+//  r20_composer_network_test.dart
 //
 //  Round-20 behaviours that are pure enough to pin without a device:
 //  the composer's bot-command styling, the block-edge trim that removed the

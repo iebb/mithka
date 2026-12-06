@@ -2182,7 +2182,8 @@ class _ForumTopicsAdministrationViewState
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  info?.str('name') ?? 'Topic',
+                  info?.str('name') ??
+                      AppStrings.t(AppStringKeys.topicChatTopicTitle),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyle.bodyLarge(context.colors.textPrimary),

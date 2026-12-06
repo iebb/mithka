@@ -2,7 +2,7 @@
 //  webm_header.dart
 //
 //  Just enough EBML parsing to tell the two kinds of Telegram video sticker
-//  apart.
+//  apart and to read the frame hold MDK drops at the loop seam.
 //
 //  An alpha sticker carries AlphaMode = 1 on its video track and only decodes
 //  with MDK's software decoder, which loops a video-only clip at its last
@@ -15,6 +15,12 @@
 //  workarounds. Reading AlphaMode is what lets the app route each file to the
 //  player that handles it correctly.
 //
+//  For the alpha path the header also carries DefaultDuration, the authored
+//  hold of each frame. The caller keeps MDK's own loop and pauses it at the
+//  boundary for exactly that hold, which restores the container duration
+//  without a per-loop seek (a seek flushes the decoder and can flash a corrupt
+//  frame on device).
+//
 
 import 'dart:typed_data';
 
@@ -24,15 +30,59 @@ const int _tracksId = 0x1654AE6B;
 const int _trackEntryId = 0xAE;
 const int _videoId = 0xE0;
 const int _alphaModeId = 0x53C0;
+const int _defaultDurationId = 0x23E383;
+const int _durationId = 0x4489;
+const int _timecodeScaleId = 0x2AD7B1;
 
-/// Whether the file's video track declares an alpha channel.
-bool webmHasAlpha(Uint8List bytes) {
-  final seen = <int>[];
-  _walk(bytes, 0, bytes.length, 0, seen);
-  return seen.contains(_alphaModeId);
+/// The parts of a WebM header a video sticker cares about.
+class WebmHeaderInfo {
+  const WebmHeaderInfo({
+    required this.hasAlpha,
+    this.frameDuration,
+    this.duration,
+  });
+
+  static const WebmHeaderInfo unknown = WebmHeaderInfo(hasAlpha: true);
+
+  final bool hasAlpha;
+
+  /// The track's authored per-frame hold (`DefaultDuration`), when declared.
+  final Duration? frameDuration;
+
+  /// The container's declared duration (`Segment > Info > Duration`).
+  final Duration? duration;
 }
 
-void _walk(Uint8List bytes, int start, int end, int depth, List<int> alpha) {
+/// Reads AlphaMode, DefaultDuration and Duration from a WebM file.
+WebmHeaderInfo webmHeaderInfo(Uint8List bytes) {
+  final probe = _Probe();
+  _walk(bytes, 0, bytes.length, 0, probe);
+  Duration? duration;
+  final ticks = probe.durationTicks;
+  if (ticks != null && ticks.isFinite && ticks > 0) {
+    final micros = ticks * probe.timecodeScaleNs / 1000;
+    if (micros.isFinite && micros > 0) {
+      duration = Duration(microseconds: micros.round());
+    }
+  }
+  return WebmHeaderInfo(
+    hasAlpha: probe.hasAlpha,
+    frameDuration: probe.defaultDuration,
+    duration: duration,
+  );
+}
+
+/// Whether the file's video track declares an alpha channel.
+bool webmHasAlpha(Uint8List bytes) => webmHeaderInfo(bytes).hasAlpha;
+
+class _Probe {
+  bool hasAlpha = false;
+  Duration? defaultDuration;
+  double? durationTicks;
+  int timecodeScaleNs = 1000000;
+}
+
+void _walk(Uint8List bytes, int start, int end, int depth, _Probe probe) {
   if (depth > 5) return;
   final cursor = _Cursor(bytes, start, end);
   while (cursor.offset < end) {
@@ -51,10 +101,23 @@ void _walk(Uint8List bytes, int start, int end, int depth, List<int> alpha) {
       case _tracksId:
       case _trackEntryId:
       case _videoId:
-        _walk(bytes, payloadStart, payloadEnd, depth + 1, alpha);
+        _walk(bytes, payloadStart, payloadEnd, depth + 1, probe);
       case _alphaModeId:
-        final value = _readUint(bytes, payloadStart, payloadEnd);
-        if (value == 1) alpha.add(_alphaModeId);
+        if (_readUint(bytes, payloadStart, payloadEnd) == 1) {
+          probe.hasAlpha = true;
+        }
+      case _defaultDurationId:
+        final nanoseconds = _readUint(bytes, payloadStart, payloadEnd);
+        if (nanoseconds != null && nanoseconds > 0) {
+          probe.defaultDuration = Duration(
+            microseconds: (nanoseconds / 1000).round(),
+          );
+        }
+      case _durationId:
+        probe.durationTicks = _readFloat(bytes, payloadStart, payloadEnd);
+      case _timecodeScaleId:
+        final scale = _readUint(bytes, payloadStart, payloadEnd);
+        if (scale != null && scale > 0) probe.timecodeScaleNs = scale;
     }
     if (payloadEnd <= payloadStart) return;
     cursor.offset = payloadEnd;
@@ -69,6 +132,16 @@ int? _readUint(Uint8List bytes, int start, int end) {
     value = (value << 8) | bytes[i];
   }
   return value;
+}
+
+double? _readFloat(Uint8List bytes, int start, int end) {
+  final length = end - start;
+  final data = ByteData.sublistView(bytes, start, end);
+  return switch (length) {
+    4 => data.getFloat32(0),
+    8 => data.getFloat64(0),
+    _ => null,
+  };
 }
 
 class _Cursor {

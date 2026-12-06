@@ -35,6 +35,7 @@ class TopicListRowView extends StatelessWidget {
     this.generalAvatarTitle = '',
     this.generalAvatarPhoto,
     this.usesSquareAvatar = true,
+    this.onClearUnread,
   });
 
   /// Null renders the "All posts" filter row.
@@ -49,6 +50,9 @@ class TopicListRowView extends StatelessWidget {
   final String generalAvatarTitle;
   final TdFileRef? generalAvatarPhoto;
   final bool usesSquareAvatar;
+
+  /// Drag the corner badge far enough to clear this topic's unread counter.
+  final VoidCallback? onClearUnread;
 
   @override
   Widget build(BuildContext context) => ContentSizeScope(
@@ -201,6 +205,7 @@ class TopicListRowView extends StatelessWidget {
                 key: ValueKey('topic-navigation-unread-${item.id}'),
                 count: item.unreadCount,
                 muted: item.isMuted,
+                onClear: onClearUnread,
               ),
             ),
         ],

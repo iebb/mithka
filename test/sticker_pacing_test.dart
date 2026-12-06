@@ -8,7 +8,8 @@
 //  low-frame-rate stickers were reported as racing. None of that is fixable
 //  from the playback rate (MDK compounds the rate at every loop restart), so a
 //  sticker without alpha is routed to the platform player, which loops it at
-//  its authored duration. The header's AlphaMode decides.
+//  its authored duration, and an alpha sticker keeps MDK's native loop with a
+//  boundary pause for DefaultDuration. The header decides both.
 //
 
 import 'dart:typed_data';
@@ -29,10 +30,20 @@ Uint8List _element(int id, List<int> payload) {
   return Uint8List.fromList([...idBytes, 0x80 | payload.length, ...payload]);
 }
 
+List<int> _float32(double value) {
+  final data = ByteData(4)..setFloat32(0, value);
+  return data.buffer.asUint8List();
+}
+
 /// Telegram's stickers put AlphaMode on the track's video element.
-Uint8List _webm({int? alphaMode}) {
+Uint8List _webm({
+  int? alphaMode,
+  List<int>? defaultDuration,
+  double? durationMs,
+}) {
   final track = _element(0xAE, [
     ..._element(0x86, 'V_VP9'.codeUnits),
+    if (defaultDuration != null) ..._element(0x23E383, defaultDuration),
     ..._element(0xE0, [
       ..._element(0xB0, [0x02, 0x00]),
       if (alphaMode != null) ..._element(0x53C0, [alphaMode]),
@@ -41,6 +52,7 @@ Uint8List _webm({int? alphaMode}) {
   final segment = _element(0x18538067, [
     ..._element(0x1549A966, [
       ..._element(0x2AD7B1, [0x0f, 0x42, 0x40]),
+      if (durationMs != null) ..._element(0x4489, _float32(durationMs)),
     ]),
     ..._element(0x1654AE6B, track),
   ]);
@@ -80,6 +92,20 @@ void main() {
       expect(webmHasAlpha(Uint8List.fromList([1, 2, 3])), isFalse);
       expect(webmHasAlpha(Uint8List(0)), isFalse);
     });
+  });
+
+  test('the track default duration is read as the frame hold', () {
+    // 80,000,000 ns — the authored hold of a 12.5 fps sticker.
+    final info = webmHeaderInfo(
+      _webm(
+        alphaMode: 1,
+        defaultDuration: const [0x04, 0xC4, 0xB4, 0x00],
+        durationMs: 480,
+      ),
+    );
+    expect(info.hasAlpha, isTrue);
+    expect(info.frameDuration, const Duration(milliseconds: 80));
+    expect(info.duration, const Duration(milliseconds: 480));
   });
 
   group('loopingSurfaceIsOnScreen', () {
@@ -172,6 +198,19 @@ void main() {
       for (var i = 0; i < 12; i++) stickerPlayerPool.tryAcquire(),
     ];
     expect(leases, everyElement(isNotNull));
+    for (final lease in leases) {
+      lease!.release();
+    }
+  });
+
+  test('inline emoji keep a small decoder budget', () {
+    expect(inlineEmojiPlayerPool.maximumPlayers, lessThanOrEqualTo(8));
+    final leases = [
+      for (var i = 0; i < inlineEmojiPlayerPool.maximumPlayers; i++)
+        inlineEmojiPlayerPool.tryAcquire(),
+    ];
+    expect(leases, everyElement(isNotNull));
+    expect(inlineEmojiPlayerPool.tryAcquire(), isNull);
     for (final lease in leases) {
       lease!.release();
     }

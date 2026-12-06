@@ -1965,6 +1965,10 @@ class _TopicChatViewState extends State<TopicChatView> {
             onSelected: _selectTopic,
             onCreateTopic: _canCreateTopics ? _openCreateTopicDialog : null,
             onMarkAllRead: _hasUnreadTopics ? _markAllTopicsRead : null,
+            onMarkRead: (id) {
+              final topic = _topicById(id);
+              if (topic != null) unawaited(_markTopicRead(topic));
+            },
             onTopicMenu: _showTopicRowMenu,
             generalAvatarTitle: widget.chat.title,
             generalAvatarPhoto: widget.chat.photo,

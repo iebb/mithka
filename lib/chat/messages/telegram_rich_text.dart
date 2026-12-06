@@ -31,6 +31,7 @@ class TelegramRichText extends StatefulWidget {
     this.onMentionTap,
     this.onUsernameTap,
     this.quoteBackgroundColor,
+    this.trailingSpan,
   });
 
   final String text;
@@ -49,6 +50,13 @@ class TelegramRichText extends StatefulWidget {
   /// the mention keeps its default behavior of opening the public link.
   final ValueChanged<String>? onUsernameTap;
   final Color? quoteBackgroundColor;
+
+  /// Painted after the last character without becoming part of the text.
+  ///
+  /// A bubble's clock uses it as a reservation: the paragraph has to fit this
+  /// box at the end of its last line, so the words stop where the clock's ink
+  /// starts, and a line that cannot hold it wraps one under instead.
+  final InlineSpan? trailingSpan;
 
   @override
   State<TelegramRichText> createState() => _TelegramRichTextState();
@@ -102,7 +110,14 @@ class _TelegramRichTextState extends State<TelegramRichText> {
     final theme = context.watch<ThemeController?>();
     _display = (theme?.panguOnReceive ?? false)
         ? _spacing.resolve(widget.text, widget.entities)
-        : PanguDisplay(widget.text, widget.entities, const []);
+        : PanguDisplay(
+            PanguSpacing.normalizeApostrophes(
+              widget.text,
+              PanguSpacing.protectedRangesFor(widget.entities),
+            ),
+            widget.entities,
+            const [],
+          );
     var baseStyle =
         widget.style ??
         DefaultTextStyle.of(
@@ -152,7 +167,10 @@ class _TelegramRichTextState extends State<TelegramRichText> {
           : null,
       text: TextSpan(
         style: effectiveStyle,
-        children: _memoizedSpans(context, effectiveStyle, linkColor),
+        children: [
+          ..._memoizedSpans(context, effectiveStyle, linkColor),
+          if (widget.trailingSpan != null) widget.trailingSpan!,
+        ],
       ),
       selectionRegistrar: SelectionContainer.maybeOf(context),
       selectionColor:

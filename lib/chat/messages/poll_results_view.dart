@@ -127,7 +127,9 @@ class _PollResultsViewState extends State<PollResultsView> {
         final chat = await _client.query({'@type': 'getChat', 'chat_id': id});
         return _PollVoter(
           id: id,
-          title: chat.str('title') ?? 'Chat',
+          title:
+              chat.str('title') ??
+              AppStrings.t(AppStringKeys.linkHandlerDetailChat),
           photo: TDParse.smallPhoto(chat.obj('photo')),
         );
       }
@@ -291,7 +293,11 @@ class _PollResultsViewState extends State<PollResultsView> {
                       AppStrings.t(AppStringKeys.pollResultsUnableToLoadVoters),
                     )
                   else if (voters.isEmpty)
-                    _empty(query.isEmpty ? 'No visible voters' : 'No matches')
+                    _empty(
+                      query.isEmpty
+                          ? AppStrings.t(AppStringKeys.pollNoVisibleVoters)
+                          : AppStrings.t(AppStringKeys.pollNoMatches),
+                    )
                   else
                     Container(
                       color: colors.card,
@@ -312,8 +318,8 @@ class _PollResultsViewState extends State<PollResultsView> {
                 ] else
                   _empty(
                     _poll.isAnonymous
-                        ? 'This poll is anonymous'
-                        : 'The voter list is unavailable',
+                        ? AppStrings.t(AppStringKeys.pollAnonymous)
+                        : AppStrings.t(AppStringKeys.pollVoterListUnavailable),
                   ),
               ],
             ),

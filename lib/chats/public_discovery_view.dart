@@ -270,7 +270,9 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
             'chat_id': chatId,
           });
           source = _DiscoverySource(
-            title: chat.str('title') ?? 'Public channel',
+            title:
+                chat.str('title') ??
+                AppStrings.t(AppStringKeys.publicDiscoveryPublicChannel),
             photo: TDParse.smallPhoto(chat.obj('photo')),
             isChannel: TDParse.chatKind(chat) == ChatKind.channel,
           );

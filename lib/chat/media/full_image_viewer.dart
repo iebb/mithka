@@ -11,10 +11,12 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart' show showDialog;
 import 'package:flutter/widgets.dart';
 
 import '../../app/desktop/macos_desktop_title_bar.dart';
 import '../../app/ipad_window_chrome.dart';
+import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/settings_window_chrome.dart';
@@ -39,10 +41,17 @@ class ImageViewerMessageActions {
     required this.messageIds,
     required this.onViewInChat,
     this.onReply,
+    this.albumMemberIds = const {},
   });
 
   /// The message id behind each gallery item, aligned with [FullImageViewer.items].
   final List<int?> messageIds;
+
+  /// Every visual message of the media album the item at that index belongs
+  /// to, keyed by index into [messageIds]. A single-message entry means the
+  /// item stands alone. Saving asks whether one or the whole album is meant,
+  /// the way Telegram's own viewer does.
+  final Map<int, List<int>> albumMemberIds;
 
   /// Jumps back to the chat and highlights the message. Null entries mean the
   /// entry point cannot resolve an anchor (e.g. profile photos).
@@ -51,6 +60,8 @@ class ImageViewerMessageActions {
   /// Same jump, but arms the composer with a reply to the message first.
   final Future<void> Function(int messageId)? onReply;
 }
+
+enum _AlbumSaveScope { thisOne, album }
 
 class FullImageViewer extends StatefulWidget {
   const FullImageViewer({
@@ -98,6 +109,10 @@ class _FullImageViewerState extends State<FullImageViewer> {
   int? _gesturePage;
   bool _runningAction = false;
   bool _menuVisible = false;
+
+  /// The viewer's own chrome (close, counter, `…`, the primary action) hides
+  /// on a tap and comes back on the next one, like the video player's.
+  bool _chromeVisible = true;
 
   int get _max => widget.items.isEmpty ? 0 : widget.items.length - 1;
 
@@ -183,8 +198,62 @@ class _FullImageViewerState extends State<FullImageViewer> {
 
   Future<void> _saveCurrentImage() async {
     if (mounted) setState(() => _menuVisible = false);
-    await saveViewerImage(context, widget.items[_index]);
+    final album = widget.messageActions?.albumMemberIds[_index];
+    if (album == null || album.length < 2) {
+      await saveViewerImage(context, widget.items[_index]);
+      return;
+    }
+    final scope = await _askAlbumSaveScope(album.length);
+    if (!mounted || scope == null) return;
+    final members = <TdFileRef>{
+      for (final memberId in album)
+        for (var i = 0; i < widget.items.length; i++)
+          if (widget.messageActions?.messageIds[i] == memberId) widget.items[i],
+    }.toList();
+    if (scope == _AlbumSaveScope.thisOne || members.isEmpty) {
+      await saveViewerImage(context, widget.items[_index]);
+      return;
+    }
+    // Saving the album is a queue of single saves: each asks the library
+    // for permission once and the toasts coalesce on the last file.
+    for (final ref in members) {
+      if (!mounted) return;
+      await saveViewerImage(context, ref);
+    }
   }
+
+  Future<_AlbumSaveScope?> _askAlbumSaveScope(int count) =>
+      showDialog<_AlbumSaveScope>(
+        context: context,
+        barrierColor: const Color(0x99000000),
+        builder: (dialogContext) => AppDialogSurface(
+          title: AppStringKeys.imageViewerSaveAlbumTitle.l10n(dialogContext),
+          content: Text(
+            AppStrings.t(AppStringKeys.imageViewerSaveAlbumMessage, {
+              'value1': '$count',
+            }),
+            textAlign: TextAlign.center,
+            style: AppTextStyle.body(context.colors.dialogText),
+          ),
+          actions: [
+            AppDialogAction(
+              key: const ValueKey('image-viewer-save-album-all'),
+              label: AppStrings.t(AppStringKeys.imageViewerSaveAlbumAll, {
+                'value1': '$count',
+              }),
+              primary: true,
+              onTap: () =>
+                  Navigator.of(dialogContext).pop(_AlbumSaveScope.album),
+            ),
+            AppDialogAction(
+              key: const ValueKey('image-viewer-save-album-one'),
+              label: AppStringKeys.imageViewerSaveAlbumOne.l10n(dialogContext),
+              onTap: () =>
+                  Navigator.of(dialogContext).pop(_AlbumSaveScope.thisOne),
+            ),
+          ],
+        ),
+      );
 
   Future<void> _runAction(Future<void> Function(int index) action) async {
     if (_runningAction) return;
@@ -233,6 +302,12 @@ class _FullImageViewerState extends State<FullImageViewer> {
             onPointerUp: _onPointerEnd,
             onPointerCancel: _onPointerEnd,
             child: GestureDetector(
+              // A tap shows or hides the chrome; the zoom/paging recognisers
+              // still win a real drag, so this only fires on a still finger.
+              onTap: () => setState(() {
+                _chromeVisible = !_chromeVisible;
+                if (!_chromeVisible) _menuVisible = false;
+              }),
               onVerticalDragUpdate: _zoomed
                   ? null
                   : (d) => setState(() => _dragY += d.delta.dy),
@@ -286,67 +361,70 @@ class _FullImageViewerState extends State<FullImageViewer> {
             left: 16 + _chromeInset,
             right: 16 + _chromeInset + _settingsInset,
             child: Opacity(
-              opacity: 1 - progress,
-              child: Row(
-                children: [
-                  _circleAppIcon(
-                    HeroAppIcons.xmark,
-                    () => Navigator.of(context).pop(),
-                    key: const ValueKey('image-viewer-close'),
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: widget.items.length > 1
-                          ? Container(
-                              key: const ValueKey('image-viewer-counter'),
-                              height: 32,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(
-                                  0xFFFFFFFF,
-                                ).withValues(alpha: 0.18),
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.lg,
+              opacity: _chromeVisible ? 1 - progress : 0,
+              child: IgnorePointer(
+                ignoring: !_chromeVisible,
+                child: Row(
+                  children: [
+                    _circleAppIcon(
+                      HeroAppIcons.xmark,
+                      () => Navigator.of(context).pop(),
+                      key: const ValueKey('image-viewer-close'),
+                    ),
+                    Expanded(
+                      child: Center(
+                        child: widget.items.length > 1
+                            ? Container(
+                                key: const ValueKey('image-viewer-counter'),
+                                height: 32,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
                                 ),
-                              ),
-                              // A Container given an alignment grows to its
-                              // constraints, which here is the whole width
-                              // between the buttons: the counter rendered as a
-                              // bar across the window. Centring with a width
-                              // factor keeps the pill around its text.
-                              child: Center(
-                                widthFactor: 1,
-                                child: Text(
-                                  '${_index + 1} / ${widget.items.length}',
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w500,
-                                    foreground: Paint()
-                                      ..color = const Color(0xFFFFFFFF)
-                                      ..blendMode = BlendMode.difference,
+                                decoration: BoxDecoration(
+                                  color: const Color(
+                                    0xFFFFFFFF,
+                                  ).withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.lg,
                                   ),
                                 ),
-                              ),
-                            )
-                          : const SizedBox.shrink(),
+                                // A Container given an alignment grows to its
+                                // constraints, which here is the whole width
+                                // between the buttons: the counter rendered as a
+                                // bar across the window. Centring with a width
+                                // factor keeps the pill around its text.
+                                child: Center(
+                                  widthFactor: 1,
+                                  child: Text(
+                                    '${_index + 1} / ${widget.items.length}',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w500,
+                                      foreground: Paint()
+                                        ..color = const Color(0xFFFFFFFF)
+                                        ..blendMode = BlendMode.difference,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
                     ),
-                  ),
-                  _circleAppIcon(
-                    HeroAppIcons.ellipsis,
-                    _runningAction
-                        ? null
-                        : () {
-                            if (widget.onMore != null) {
-                              unawaited(_runAction(widget.onMore!));
-                            } else {
-                              setState(() => _menuVisible = !_menuVisible);
-                            }
-                          },
-                    key: const ValueKey('image-viewer-more'),
-                  ),
-                ],
+                    _circleAppIcon(
+                      HeroAppIcons.ellipsis,
+                      _runningAction
+                          ? null
+                          : () {
+                              if (widget.onMore != null) {
+                                unawaited(_runAction(widget.onMore!));
+                              } else {
+                                setState(() => _menuVisible = !_menuVisible);
+                              }
+                            },
+                      key: const ValueKey('image-viewer-more'),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -386,45 +464,49 @@ class _FullImageViewerState extends State<FullImageViewer> {
               right: 22 + _chromeInset,
               bottom: MediaQuery.paddingOf(context).bottom + 18,
               child: Opacity(
-                opacity: 1 - progress,
-                child: Semantics(
-                  button: true,
-                  label: widget.primaryActionLabel,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _runningAction
-                        ? null
-                        : () => unawaited(_runAction(widget.onPrimaryAction!)),
-                    child: Container(
-                      key: const ValueKey('image-viewer-primary-action'),
-                      height: 48,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: AppTheme.brand,
-                        borderRadius: BorderRadius.circular(AppRadius.card),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x55000000),
-                            blurRadius: 18,
-                            offset: Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: _runningAction
-                          ? const AppActivityIndicator(
-                              size: 20,
-                              color: Color(0xFFFFFFFF),
-                            )
-                          : Text(
-                              widget.primaryActionLabel!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: AppTheme.onBrand,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                              ),
+                opacity: _chromeVisible ? 1 - progress : 0,
+                child: IgnorePointer(
+                  ignoring: !_chromeVisible,
+                  child: Semantics(
+                    button: true,
+                    label: widget.primaryActionLabel,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _runningAction
+                          ? null
+                          : () =>
+                                unawaited(_runAction(widget.onPrimaryAction!)),
+                      child: Container(
+                        key: const ValueKey('image-viewer-primary-action'),
+                        height: 48,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: AppTheme.brand,
+                          borderRadius: BorderRadius.circular(AppRadius.card),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x55000000),
+                              blurRadius: 18,
+                              offset: Offset(0, 6),
                             ),
+                          ],
+                        ),
+                        child: _runningAction
+                            ? const AppActivityIndicator(
+                                size: 20,
+                                color: Color(0xFFFFFFFF),
+                              )
+                            : Text(
+                                widget.primaryActionLabel!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppTheme.onBrand,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                      ),
                     ),
                   ),
                 ),

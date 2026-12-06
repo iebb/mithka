@@ -8,6 +8,7 @@
 
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -469,14 +470,24 @@ class UnreadBadge extends StatefulWidget {
     this.muted = false,
     this.onClear,
     this.chatAvatar = false,
+    this.hitSize = 44,
+    this.label,
   });
   final int count;
   final bool muted;
   final VoidCallback? onClear;
 
+  /// Pre-formatted count for callers outside the [ThemeController] scope
+  /// (topic tabs in tests and lightweight hosts); null uses the theme's
+  /// 99+ setting.
+  final String? label;
+
   /// Only the touch chat-row avatar badge uses the 17pt visual minimum.
-  /// Drag-clear hit geometry and all other badge users stay unchanged.
   final bool chatAvatar;
+
+  /// Side of the invisible touch box around the pill. The 18pt visual was
+  /// almost impossible to grab, and the drag only started inside it.
+  final double hitSize;
 
   @override
   State<UnreadBadge> createState() => _UnreadBadgeState();
@@ -490,6 +501,16 @@ class _UnreadBadgeState extends State<UnreadBadge> {
 
   Color _color(BuildContext context) =>
       widget.muted ? context.colors.textTertiary : AppTheme.unreadBadge;
+
+  void _startDrag() {
+    if (!mounted) return;
+    setState(() => _dragging = true);
+  }
+
+  void _updateDrag(Offset delta) {
+    if (!mounted) return;
+    setState(() => _dragOffset += delta);
+  }
 
   void _reset() {
     if (!mounted) return;
@@ -518,32 +539,49 @@ class _UnreadBadgeState extends State<UnreadBadge> {
   Widget build(BuildContext context) {
     if (widget.count <= 0 || _broken) return const SizedBox.shrink();
     final color = _color(context);
-    final label = context.watch<ThemeController>().formatUnreadCount(
-      widget.count,
-    );
+    final label =
+        widget.label ??
+        context.watch<ThemeController>().formatUnreadCount(widget.count);
     final body = _UnreadBadgeBody(
       label: label,
       color: color,
       minimum: widget.chatAvatar ? 17 : AppMetric.unreadBadgeMin,
       fullCount: widget.chatAvatar ? widget.count : null,
     );
-    if (widget.onClear == null) return body;
     final visualSize = _visualSize(context, label);
-    final hitWidth = math.max(AppMetric.hitTarget, visualSize.width);
+    final hitWidth = math.max(widget.hitSize, visualSize.width);
+    final hitHeight = math.max(widget.hitSize, visualSize.height);
     final origin = Offset(
       hitWidth - visualSize.width / 2,
       visualSize.height / 2,
     );
-
-    return Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: (_) => setState(() => _dragging = true),
-      onPointerMove: (event) => setState(() => _dragOffset += event.delta),
-      onPointerCancel: (_) => _reset(),
-      onPointerUp: (_) => _finishDrag(),
+    final draggable = widget.onClear != null;
+    // The badge accepts a drag in ANY direction, but it must claim the pointer
+    // before the list's scroll or the row's swipe recogniser can: those accept
+    // at kTouchSlop, and a pan recogniser only accepts at kPanSlop (larger),
+    // so a diagonal gesture used to scroll the list under the badge. This
+    // recogniser resolves itself a few pixels sooner and then owns the pointer,
+    // which is why nothing else runs while the badge is being dragged. A tap
+    // never crosses the threshold and still reaches the row below.
+    return RawGestureDetector(
+      behavior: HitTestBehavior.translucent,
+      gestures: draggable
+          ? <Type, GestureRecognizerFactory>{
+              _FreeDragGestureRecognizer:
+                  GestureRecognizerFactoryWithHandlers<
+                    _FreeDragGestureRecognizer
+                  >(_FreeDragGestureRecognizer.new, (recognizer) {
+                    recognizer
+                      ..onStart = _startDrag
+                      ..onUpdate = _updateDrag
+                      ..onEnd = _finishDrag
+                      ..onCancel = _reset;
+                  }),
+            }
+          : const <Type, GestureRecognizerFactory>{},
       child: SizedBox(
         width: hitWidth,
-        height: math.max(AppMetric.hitTarget, visualSize.height),
+        height: hitHeight,
         child: CustomPaint(
           painter: _UnreadBadgeMorphPainter(
             color: color,
@@ -597,6 +635,82 @@ class _UnreadBadgeState extends State<UnreadBadge> {
     );
     painter.dispose();
     return size;
+  }
+}
+
+/// Claims a pointer after a small move in any direction, ahead of the scroll
+/// and swipe recognisers that accept at kTouchSlop, then reports screen deltas.
+class _FreeDragGestureRecognizer extends OneSequenceGestureRecognizer {
+  static const double _claimDistance = 8;
+
+  VoidCallback? onStart;
+  ValueChanged<Offset>? onUpdate;
+  VoidCallback? onEnd;
+  VoidCallback? onCancel;
+
+  final Map<int, Offset> _down = <int, Offset>{};
+  Offset? _last;
+  bool _accepted = false;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    // OneSequenceGestureRecognizer already starts tracking the pointer.
+    super.addAllowedPointer(event);
+    _down[event.pointer] = event.position;
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (event is PointerMoveEvent) {
+      final down = _down[event.pointer];
+      if (down == null) return;
+      if (!_accepted) {
+        if ((event.position - down).distance < _claimDistance) return;
+        _accepted = true;
+        _last = down;
+        resolve(GestureDisposition.accepted);
+        onStart?.call();
+      }
+      final last = _last ?? event.position;
+      onUpdate?.call(event.position - last);
+      _last = event.position;
+    } else if (event is PointerUpEvent || event is PointerCancelEvent) {
+      if (_accepted) {
+        if (event is PointerUpEvent) {
+          onEnd?.call();
+        } else {
+          onCancel?.call();
+        }
+      } else if (event is PointerUpEvent) {
+        // A tap is NOT the badge's gesture. This recogniser sits deeper in the
+        // tree than the row's own tap handler, so on the arena's sweep it
+        // would win the pointer and silently do nothing — a tap on the pill
+        // (whose 44pt touch box covers the avatar's corner) never opened the
+        // chat. Rejecting here, before the sweep, hands the tap to the row.
+        resolve(GestureDisposition.rejected);
+      }
+      _down.remove(event.pointer);
+      stopTrackingPointer(event.pointer);
+    }
+  }
+
+  @override
+  String get debugDescription => 'unread badge drag';
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    _down.clear();
+    _last = null;
+    _accepted = false;
+  }
+
+  @override
+  void dispose() {
+    onStart = null;
+    onUpdate = null;
+    onEnd = null;
+    onCancel = null;
+    super.dispose();
   }
 }
 

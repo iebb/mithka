@@ -3,7 +3,7 @@ import 'package:mithka/chat/secret_chat_service.dart';
 
 void main() {
   test('secret chats offer the self-destruct presets Telegram accepts', () {
-    // the reference client's MessageLifetime picker: seconds through a week. A month is
+    // The reference client's MessageLifetime picker: seconds through a week. A month is
     // a cloud-chat auto-delete value and is not a valid secret-chat timer.
     expect(
       kSecretChatTtlOptions,

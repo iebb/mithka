@@ -80,6 +80,24 @@ ChatNewMessagesControlPlacement chatNewMessagesControlPlacement({
       : ChatNewMessagesControlPlacement.hidden;
 }
 
+/// Where the page-down control sends the reader, the reference client's
+/// `onPageDownClicked`: the return target recorded by the last in-transcript
+/// jump while the arrow is on screen, the newest message otherwise.
+///
+/// The reference client ties that target to the button itself — `returnToMessageId` is
+/// zeroed by `updatePagedownButtonVisibility` whenever the button hides — so a
+/// target can never outlive the arrow. Deciding from the arrow's own
+/// visibility keeps a target recorded before the reader went back to the
+/// newest message from hijacking a later tap.
+enum ChatPageDownTarget { returnTarget, newest }
+
+ChatPageDownTarget chatPageDownTarget({
+  required bool buttonVisible,
+  required bool hasReturnTarget,
+}) => buttonVisible && hasReturnTarget
+    ? ChatPageDownTarget.returnTarget
+    : ChatPageDownTarget.newest;
+
 /// Buffers only message IDs received through TDLib's `updateNewMessage` path.
 /// History pages loaded while restoring a saved scroll position must never be
 /// mistaken for live arrivals.
@@ -196,20 +214,43 @@ class ChatUnreadProgress {
   final Set<int> _liveMessageIds = <int>{};
   final Set<int> _reportedVisibleMessageIds = <int>{};
 
+  /// Set once the reader has caught up with the newest message and the unread
+  /// range captured at chat open is spent. The reference client zeroes its page-down
+  /// counter (`newUnreadMessageCount`) as soon as the list reaches the bottom,
+  /// so a count captured at open must never come back afterwards.
+  bool _entryRemainderCleared = false;
+
+  bool get entryRemainderCleared => _entryRemainderCleared;
+
   int get liveCount => _liveMessageIds.length;
 
   int initialRemaining({required int entryUnreadCount}) =>
-      (entryUnreadCount - _seenInitialMessageIds.length).clamp(0, 1 << 30);
+      _entryRemainderCleared
+      ? 0
+      : (entryUnreadCount - _seenInitialMessageIds.length).clamp(0, 1 << 30);
+
+  /// Drops the entry remainder for good: the reader reached the newest
+  /// message, so everything the chat opened with is behind them.
+  bool clearEntryRemainder() {
+    if (_entryRemainderCleared) return false;
+    _entryRemainderCleared = true;
+    return true;
+  }
 
   int remaining({required int entryUnreadCount}) =>
       initialRemaining(entryUnreadCount: entryUnreadCount) + liveCount;
 
-  /// Count shown by the new-message control. Live arrivals retain their
-  /// existing priority, while entry unread messages now reflect what has
-  /// actually entered the viewport instead of staying frozen at open time.
-  int badgeCount({required int entryUnreadCount}) => liveCount > 0
-      ? liveCount
-      : initialRemaining(entryUnreadCount: entryUnreadCount);
+  /// Count shown by the new-message control: every unread message the chat
+  /// still holds — the entry range the reader has not reached plus live
+  /// arrivals.
+  ///
+  /// The reference client keeps ONE counter for exactly this (`newUnreadMessageCount`:
+  /// a live arrival increments it, reading the message decrements it), so an
+  /// arrival must add to the count instead of replacing it. Letting the live
+  /// count win made the badge drop to it and jump back to the entry count as
+  /// soon as that arrival was read — the flicker between the two numbers.
+  int badgeCount({required int entryUnreadCount}) =>
+      remaining(entryUnreadCount: entryUnreadCount);
 
   bool addLiveMessage(int messageId) => _liveMessageIds.add(messageId);
 

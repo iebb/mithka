@@ -46,6 +46,7 @@ class MessageReactionChips extends StatefulWidget {
     this.peerTitle,
     this.peerPhoto,
     this.alignment,
+    this.chipsBuilder,
   });
 
   final ChatMessage message;
@@ -70,6 +71,12 @@ class MessageReactionChips extends StatefulWidget {
   final TdFileRef? mePhoto;
   final String? peerTitle;
   final TdFileRef? peerPhoto;
+
+  /// Builds the pills directly instead of wrapping them in a [Wrap].
+  ///
+  /// The outside band lays the pills out itself (`MessageBandFlow`), so it can
+  /// flow them beside the marks block and around it.
+  final Widget Function(BuildContext context, List<Widget> chips)? chipsBuilder;
 
   @override
   State<MessageReactionChips> createState() => _MessageReactionChipsState();
@@ -121,13 +128,16 @@ class _MessageReactionChipsState extends State<MessageReactionChips> {
     final c = context.colors;
     final reactions = _sortedReactions();
     final total = reactions.fold<int>(0, (sum, r) => sum + r.count);
+    final chips = [for (final r in reactions) _chip(c, r, total)];
+    final builder = widget.chipsBuilder;
+    if (builder != null) return builder(context, chips);
     return Wrap(
       spacing: 4,
       runSpacing: 4,
       alignment:
           widget.alignment ??
           (widget.outgoing ? WrapAlignment.end : WrapAlignment.start),
-      children: [for (final r in reactions) _chip(c, r, total)],
+      children: chips,
     );
   }
 

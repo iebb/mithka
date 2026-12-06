@@ -16,6 +16,7 @@
 //  fails silently (offline / rate-limited).
 //
 
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -171,6 +172,8 @@ class UpdateChecker {
       current: current,
       latest: release.version,
       confirmText: AppStrings.t(AppStringKeys.updateInstallAction),
+      releaseText: AppStrings.t(AppStringKeys.updateOpenReleasePage),
+      onReleasePage: _openReleasesPage,
     );
     if (!ok || !context.mounted) return UpdateCheckOutcome.updateAvailable;
 
@@ -220,6 +223,8 @@ class UpdateChecker {
       current: current,
       latest: release.version,
       confirmText: AppStrings.t(AppStringKeys.updateInstallAction),
+      releaseText: AppStrings.t(AppStringKeys.updateOpenReleasePage),
+      onReleasePage: _openReleasesPage,
     );
     if (!ok || !context.mounted) return UpdateCheckOutcome.updateAvailable;
 
@@ -248,6 +253,15 @@ class UpdateChecker {
   /// before it can replace the directory the app is running from.
   static Future<Never> _restartInto(PreparedDesktopUpdate update) =>
       update.apply(drain: TdClient.shared.shutdown);
+
+  static void _openReleasesPage() {
+    unawaited(
+      launchUrl(
+        Uri.parse(releasesPageUrl),
+        mode: LaunchMode.externalApplication,
+      ),
+    );
+  }
 
   static Future<void> _offerManualDownload(
     BuildContext context,
