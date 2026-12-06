@@ -335,6 +335,11 @@ class _FullImageViewerState extends State<FullImageViewer> {
                       GlobalKey<_ViewerPageState>.new,
                     ),
                     ref: widget.items[i],
+                    // A PageView keeps its neighbours alive, so a video page
+                    // must be told whether the reader is on it: otherwise the
+                    // previous video keeps its player (and its soundtrack)
+                    // running while the swipe settles on the next picture.
+                    active: i == _index,
                     animation: i < widget.animations.length
                         ? widget.animations[i]
                         : null,
@@ -647,9 +652,14 @@ class _ViewerPage extends StatefulWidget {
     required this.onZoomChanged,
     required this.onPinchStart,
     this.animation,
+    this.active = true,
   });
   final TdFileRef ref;
   final TdFileRef? animation;
+
+  /// Whether this page is the one on screen; a PageView keeps its neighbours
+  /// mounted and TickerMode stays enabled for them.
+  final bool active;
   final ValueChanged<bool> onZoomChanged;
   final VoidCallback onPinchStart;
 
@@ -834,7 +844,11 @@ class _ViewerPageState extends State<_ViewerPage> {
         SizedBox(
           width: size.width,
           height: size.height,
-          child: LoopingVideoView(file: animation, fallback: widget.ref),
+          child: LoopingVideoView(
+            file: animation,
+            fallback: widget.ref,
+            active: widget.active,
+          ),
         ),
       );
     }
