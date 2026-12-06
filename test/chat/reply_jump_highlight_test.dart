@@ -1,10 +1,10 @@
 //
 //  reply_jump_highlight_test.dart
 //
-//  Tapping a reply marker jumps to the quoted message. exteraless marks that
-//  destination on every platform: the row takes a brand wash immediately,
-//  holds it for 1000 ms, then fades it out over 300 ms. The wash used to be
-//  desktop-only, so a phone landed on the quoted message with no mark at all.
+//  Tapping a reply marker jumps to the quoted message. The reference client marks that
+//  destination with a short light sweep on every platform. The sweep used to
+//  be desktop-only, and an added row wash outlived it on every platform — the
+//  light itself is the whole mark now.
 //
 
 import 'dart:async';
@@ -286,12 +286,14 @@ void main() {
       isTrue,
       reason: 'the jump scrolled the quoted message into view',
     );
-    expect(_targetWash(tester, _targetId), brand.withValues(alpha: 0.06));
-    expect(_paintedWash(tester, _targetId), brand.withValues(alpha: 0.06));
+    // The landing mark is the light sweep alone. The row itself stays
+    // transparent: a resting wash used to linger after the beam had passed.
+    expect(_targetWash(tester, _targetId), brand.withValues(alpha: 0));
+    expect(_paintedWash(tester, _targetId), brand.withValues(alpha: 0));
     expect(
       tester.widget<AnimatedContainer>(_highlightOf(_targetId)).duration,
       const Duration(milliseconds: 300),
-      reason: 'the wash fades over 300 ms',
+      reason: 'the wrapper still fades on the shared motion curve',
     );
 
     // The landing mark is a theme-coloured light, not just a static tint: it
@@ -315,31 +317,25 @@ void main() {
       reason: 'the light travels from the left edge to the right',
     );
 
-    // Still washed past the old 650 ms desktop hold. The row is gone from the
-    // tree entirely if the highlight never starts, so this also pins the hold.
+    // The row is never washed: past the old 650 ms hold the only thing on
+    // screen was the light, and that has finished its sweep.
     await tester.pump(const Duration(milliseconds: 650));
     expect(
       _paintedWash(tester, _targetId),
-      brand.withValues(alpha: 0.06),
-      reason: 'the wash holds for the full 1000 ms',
+      brand.withValues(alpha: 0),
+      reason: 'no resting tint survives the light sweep',
     );
 
-    // 1000 ms in, the wash turns toward transparent: the widget target is 0
-    // while the painted colour is still catching up.
+    // 1000 ms in, the wrapper starts dropping the (already invisible) glow.
     await tester.pump(const Duration(milliseconds: 200));
     expect(_targetWash(tester, _targetId), brand.withValues(alpha: 0));
-    // The fade controller starts on the frame after the state change; give it
-    // one tick at zero, then read the mid-fade colour.
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
-    final fading = _paintedWash(tester, _targetId);
-    expect(fading, isNotNull);
     expect(
-      fading!.a,
-      greaterThan(0),
-      reason: 'the wash is still visible while it fades',
+      _paintedWash(tester, _targetId),
+      brand.withValues(alpha: 0),
+      reason: 'nothing remains after the flash',
     );
-    expect(fading.a, lessThan(0.06));
 
     // After the fade the id clears and the wrapper leaves the row.
     await tester.pump(const Duration(milliseconds: 150));
@@ -353,35 +349,42 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
-  testWidgets('a second reply jump restarts the wash timers', (tester) async {
+  testWidgets('a second reply jump restarts the light sweep', (tester) async {
     await pumpChat(tester, 951);
-    final brand = AppTheme.brand;
     await tapReplyMarker(tester, _bottomId);
     await pumpUntilWashed(tester);
     expect(_highlightOf(_targetId), findsOneWidget);
 
+    double glowProgress() {
+      final glow = find.byType(MessageNavigationGlow);
+      final paint = tester.widget<CustomPaint>(
+        find.descendant(of: glow, matching: find.byType(CustomPaint)),
+      );
+      return (paint.painter! as MessageNavigationGlowPainter).progress;
+    }
+
     // Just short of the hold, jump again through the reply sitting under the
-    // target: both jumps wash the same row, so only the timers distinguish
-    // the second tap.
+    // target: both jumps mark the same row, so only a restarted sweep
+    // distinguishes the second tap.
     await tester.pump(const Duration(milliseconds: 700));
-    expect(_paintedWash(tester, _targetId), brand.withValues(alpha: 0.06));
+    final firstSweep = glowProgress();
 
     await tapReplyMarker(tester, _aboveId);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 200));
 
-    // 1100 ms after the first tap the first wash would be fading out; the
-    // restarted hold keeps the row fully washed.
+    expect(_highlightOf(_targetId), findsOneWidget);
     expect(
-      _targetWash(tester, _targetId),
-      brand.withValues(alpha: 0.06),
-      reason: 'a second tap restarts the hold instead of inheriting the first',
+      glowProgress(),
+      lessThan(firstSweep),
+      reason: 'a second tap restarts the light instead of inheriting the first',
     );
-    expect(_paintedWash(tester, _targetId), brand.withValues(alpha: 0.06));
 
-    // Let the restarted wash run its course so no timer outlives the test.
-    await tester.pump(const Duration(milliseconds: 700));
-    await tester.pump(const Duration(milliseconds: 400));
+    // Let the restarted mark run its course so no timer outlives the test.
+    for (var frame = 0; frame < 30; frame++) {
+      if (_highlightOf(_targetId).evaluate().isEmpty) break;
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(_highlightOf(_targetId), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());

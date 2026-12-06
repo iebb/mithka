@@ -1,6 +1,8 @@
 //  chat_view_header_menu.dart
 //
 //  The header menu button and the chat command column it opens.
+//  One menu button carries every chat command; the header keeps no
+//  per-action buttons of its own.
 //
 
 part of 'chat_view.dart';
@@ -504,18 +506,27 @@ extension _ChatViewHeaderMenu on _ChatViewState {
       showToast(context, AppStringKeys.chatDeleteUnavailable);
       return;
     }
-    final scope = await showTwoStepChatDeleteDialog(
-      context,
-      title: AppStringKeys.chatListDeleteChatQuestion,
-      selfOnlyDescription: AppStringKeys.chatInfoClearHistoryDescription.l10n(
+    final ChatDeleteScope? scope;
+    if (_vm.isSecretChat) {
+      final confirmed = await confirmSecretChatDeletion(
         context,
-      ),
-      capabilities: capabilities,
-      isGroupOrChannel: false,
-      isSavedMessages: false,
-      chatTitle: _chatDisplayTitle,
-      selfConfirmText: AppStringKeys.chatDelete,
-    );
+        chatTitle: _chatDisplayTitle,
+      );
+      scope = confirmed ? ChatDeleteScope.self : null;
+    } else {
+      scope = await showTwoStepChatDeleteDialog(
+        context,
+        title: AppStringKeys.chatListDeleteChatQuestion,
+        selfOnlyDescription: AppStringKeys.chatInfoClearHistoryDescription.l10n(
+          context,
+        ),
+        capabilities: capabilities,
+        isGroupOrChannel: false,
+        isSavedMessages: false,
+        chatTitle: _chatDisplayTitle,
+        selfConfirmText: AppStringKeys.chatDelete,
+      );
+    }
     if (!mounted || scope == null) return;
     try {
       if (scope == ChatDeleteScope.self) {

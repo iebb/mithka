@@ -87,9 +87,10 @@ Future<void> applyMessageBubbleRepositoryPhoto(
       CustomMessageBubbleImportFailure.wrongRepositorySize => AppStrings.t(
         AppStringKeys.messageBubbleRepoSizeRule,
       ),
-      CustomMessageBubbleImportFailure.invalidPalette =>
-        'The four color swatches must each be one solid color.',
-      _ => 'This image is not a valid message bubble.',
+      CustomMessageBubbleImportFailure.invalidPalette => AppStrings.t(
+        AppStringKeys.bubbleRepoInvalidSwatches,
+      ),
+      _ => AppStrings.t(AppStringKeys.bubbleRepoInvalidImage),
     };
     showToast(context, text);
   }

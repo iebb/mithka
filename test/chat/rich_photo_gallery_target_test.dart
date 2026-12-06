@@ -295,4 +295,39 @@ void main() {
       await tester.pump();
     },
   );
+
+  testWidgets(
+    'paging past an album edge continues into the neighbouring messages',
+    (tester) async {
+      // Newest→oldest: photo 6, album (4,3,2). The album is not a fence: the
+      // gallery holds every visual message, so swiping right from the album's
+      // first picture lands on photo 6 instead of dead-ending.
+      installTransport([
+        _photoJson(6),
+        _photoJson(4, albumId: 900),
+        _photoJson(3, albumId: 900),
+        _photoJson(2, albumId: 900),
+      ]);
+      await pumpChat(tester);
+
+      final tile4 = find.byKey(const ValueKey('messageImageAlbumTile-4'));
+      expect(tile4, findsOneWidget);
+      await tester.tap(tile4);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+
+      final viewer = find.byType(FullImageViewer);
+      expect(viewer, findsOneWidget);
+      final widget = tester.widget<FullImageViewer>(viewer);
+      final items = widget.items.map((file) => file.id).toList();
+      // The gallery reads oldest→newest, like the transcript.
+      expect(items, [_fileId(2), _fileId(3), _fileId(4), _fileId(6)]);
+      expect(items[widget.startIndex], _fileId(4));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pump();
+    },
+  );
 }

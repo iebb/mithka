@@ -1726,7 +1726,7 @@ class _SystemEmojiPreview extends StatelessWidget {
 }
 
 /// The last-resort preview face: the system's own 🐧 emoji glyph — a
-/// penguin, but drawn by the platform emoji font, never the app logo.
+/// penguin, but drawn by the platform emoji font, never the brand mark.
 class _PenguinFallbackIcon extends StatelessWidget {
   const _PenguinFallbackIcon();
 

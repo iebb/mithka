@@ -2,7 +2,7 @@
 //  sticker_reply_quote_test.dart
 //
 //  A sticker that answers another message must show WHICH message it answers.
-//  exteraless draws the reply panel above the sticker's empty bubble; the
+//  The reference client draws the reply panel above the sticker's empty bubble; the
 //  fork used to skip the quote for every background-less sticker, so the
 //  reply was invisible. The quote keeps a readable floor width instead of
 //  shrinking to the sticker's 120pt side.
@@ -63,8 +63,11 @@ void main() {
   Future<void> pumpSticker(
     WidgetTester tester, {
     required bool withReply,
+    bool alwaysShowTime = false,
   }) async {
-    SharedPreferences.setMockInitialValues(const {});
+    SharedPreferences.setMockInitialValues({
+      'alwaysShowMessageTime': alwaysShowTime,
+    });
     final theme = ThemeController(await SharedPreferences.getInstance());
     addTearDown(theme.dispose);
     tester.view
@@ -128,10 +131,16 @@ void main() {
     final stickerRect = tester.getRect(find.byType(TDImage).first);
     expect(quoteRect.bottom, lessThanOrEqualTo(stickerRect.top));
 
-    // A 120pt sticker would make a 120pt quote unreadable; the marker keeps a
-    // readable floor while never growing past the bubble lane. It is a thin
-    // rule + author/preview, not the filled reply card.
-    expect(quoteRect.width, greaterThanOrEqualTo(148));
+    // A 120pt sticker would make a 120pt quote unreadable; the marker keeps its
+    // readable floor. It is a thin rule + author/preview, not the filled reply
+    // card, and it may hang past a narrow sticker — the band is the part that
+    // must stay on the artwork.
+    expect(
+      quoteRect.width,
+      moreOrLessEquals(150, epsilon: 1),
+      reason: 'the reply marker keeps its readable floor width',
+    );
+    expect(quoteRect.width, greaterThan(stickerRect.width));
     // The sticker marker carries the same reply-header emoji scatter as the
     // filled quote panel: seven glyphs for a plain reply, clipped to the
     // panel and never changing its size.
@@ -172,6 +181,34 @@ void main() {
       ),
     );
     expect(author.text.style?.color, AppColors.light.linkBlue);
+  });
+
+  testWidgets('a replying sticker closes its outside clock on the artwork', (
+    tester,
+  ) async {
+    await pumpSticker(tester, withReply: true, alwaysShowTime: true);
+
+    final quoteRect = tester.getRect(
+      find.byKey(const ValueKey('messageReplyQuote')),
+    );
+    final stickerRect = tester.getRect(find.byType(TDImage).first);
+    final clock = find.byKey(const ValueKey('messageTappedTimestamp'));
+    expect(clock, findsOneWidget, reason: 'the band carries the outside clock');
+    final clockRect = tester.getRect(clock);
+
+    // The marker is wider than the sticker, so the block is too. The clock
+    // must still close on the PICTURE's right edge rather than the marker's.
+    expect(
+      clockRect.right,
+      moreOrLessEquals(stickerRect.right, epsilon: 1),
+      reason: 'the outside clock hangs under the sticker, not the reply marker',
+    );
+    expect(
+      clockRect.right,
+      lessThan(quoteRect.right - 1),
+      reason: 'the clock did not stretch to the marker above the sticker',
+    );
+    expect(clockRect.top, greaterThan(stickerRect.bottom));
   });
 
   testWidgets('a sticker without a reply reserves no quote', (tester) async {

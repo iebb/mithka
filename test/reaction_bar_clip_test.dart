@@ -1,5 +1,5 @@
 //
-//  mithka_reaction_bar_clip_test.dart
+//  reaction_bar_clip_test.dart
 //
 //  The reaction strips draw emoji with the app's inherited text style, so the
 //  glyph's line box follows the UI font: a CJK font runs ~1.35–1.45em, taller

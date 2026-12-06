@@ -638,7 +638,6 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
           ),
         );
       }
-      final previous = forumTopics;
       forumTopics = orderForumTopics(
         topics,
         isPinned: (topic) => topic.isPinned,
@@ -672,6 +671,9 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       } else if (previous.isNotEmpty) {
         forumTopics = previous;
       } else {
+        // Nothing cached and no earlier page: the failure is authoritative
+        // for an empty list, otherwise a stale tab strip would outlive its
+        // topics after an account wipe.
         forumTopics = const [];
       }
     } finally {

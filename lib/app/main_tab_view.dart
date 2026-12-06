@@ -1183,6 +1183,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
         darkMode: Theme.of(context).brightness == Brightness.dark,
         onToggleThemeMode: () =>
             theme.toggleDayNight(Theme.of(context).brightness),
+        onLongPressThemeMode: theme.followSystem,
         // 代理 straight from the rail: the drawer sidebar's status-light
         // globe, re-hosted at the rail's 38pt footprint.
         proxyButton: ProfileProxyButton(
@@ -2539,8 +2540,10 @@ class _MainBottomBar extends StatelessWidget {
                               ),
                               if (i == 0 && unread > 0)
                                 Positioned(
-                                  right: -12,
-                                  top: -4,
+                                  // Sit on the bubble's corner: the 18pt pill
+                                  // must overlap the icon, not float beside it.
+                                  right: -6,
+                                  top: -5,
                                   child: UnreadBadge(
                                     count: unread,
                                     onClear: onClearUnread,
@@ -2721,8 +2724,8 @@ class _MainBottomBar extends StatelessWidget {
                                   ),
                                   if (i == 0 && unread > 0)
                                     Positioned(
-                                      right: -14,
-                                      top: -2,
+                                      right: -6,
+                                      top: -5,
                                       child: UnreadBadge(
                                         count: unread,
                                         onClear: onClearUnread,

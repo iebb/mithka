@@ -1477,7 +1477,9 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                                     : _playerChromeIconButton(
                                         icon: HeroAppIcons.expand,
                                         label: widget.onSwitchMode != null
-                                            ? 'Expand player'
+                                            ? AppStrings.t(
+                                                AppStringKeys.videoExpandPlayer,
+                                              )
                                             : scope.labels.fullscreen,
                                         onTap: widget.onToggleFullscreen!,
                                         size: 44,

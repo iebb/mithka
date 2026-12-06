@@ -1344,30 +1344,29 @@ class ChatListViewModel extends ChangeNotifier {
     target.apply(target.chatList, id, newValue);
     _resort();
 
-    _client
-        .query({
-          '@type': 'toggleChatIsPinned',
-          // Pin in the list the user is looking at — pinning from a folder
-          // filter used to silently mutate the Main list instead.
-          'chat_list': target.chatList,
-          'chat_id': id,
-          'is_pinned': newValue,
-        })
-        .catchError((Object error) async {
-          // Failure: revert and restore the chat's true position from TDLib.
-          target.apply(target.chatList, id, !newValue);
-          try {
-            final raw = await _client.query({
-              '@type': 'getChat',
-              'chat_id': id,
-            });
-            final fresh = TDParse.chat(raw);
-            if (fresh != null) _map[id] = fresh;
-          } catch (_) {}
-          notice = _pinErrorNotice(error);
-          _resort();
-          return <String, dynamic>{};
-        });
+    // The request goes to THIS list's account, not to whichever account is in
+    // the foreground: a folder is account-scoped, and a secondary account's
+    // folder pin sent to the active client pinned nothing (or the wrong chat)
+    // in that account, so the second account's folders never kept a pin.
+    _chatListQuery({
+      '@type': 'toggleChatIsPinned',
+      // Pin in the list the user is looking at — pinning from a folder
+      // filter used to silently mutate the Main list instead.
+      'chat_list': target.chatList,
+      'chat_id': id,
+      'is_pinned': newValue,
+    }).catchError((Object error) async {
+      // Failure: revert and restore the chat's true position from TDLib.
+      target.apply(target.chatList, id, !newValue);
+      try {
+        final raw = await _chatListQuery({'@type': 'getChat', 'chat_id': id});
+        final fresh = TDParse.chat(raw);
+        if (fresh != null) _map[id] = fresh;
+      } catch (_) {}
+      notice = _pinErrorNotice(error);
+      _resort();
+      return <String, dynamic>{};
+    });
     // A server pin is pinned on every device; in a build with device-only
     // pins it also has to release a local entry for this chat, which the next
     // sync does from the position TDLib is about to send.

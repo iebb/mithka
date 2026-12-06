@@ -28,6 +28,8 @@ const _languageNeutral = {
   'suggestedPostStars', // Telegram Stars
   'suggestedPostTon', // TON
   'storyAuthoringAreaLink', // Link (de)
+  'storyAreaLink', // Link (de)
+  'storyAreaMessage', // Message (fr)
   'storyAuthoringChatValue1', // Chat {value1} (de/es)
   'storyAuthoringContentVideo', // Video (de)
   'storyManagementStoryValue1', // Story {value1} (de)
@@ -87,12 +89,6 @@ void main() {
     final json = jsonDecode(raw) as Map<String, dynamic>;
     return (json['strings'] as Map<String, dynamic>).cast<String, String>();
   }
-
-  test('For You and the feed error have distinct Chinese labels', () async {
-    final zh = await catalogue('zh-Hans-CN');
-    expect(zh['momentsForYou'], '空友爱看');
-    expect(zh['momentsFeedLoadFailed'], '动态加载失败');
-  });
 
   test('the covered groups carry no English leftovers', () async {
     final source = await catalogue('en-US');

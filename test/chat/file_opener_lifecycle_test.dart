@@ -194,4 +194,106 @@ void main() {
     // Drain the toast's own timer so the test ends clean.
     await tester.pump(const Duration(seconds: 6));
   });
+
+  testWidgets('an .apk declared as octet-stream still opens the installer', (
+    tester,
+  ) async {
+    // Real senders hand an APK over with a generic MIME; trusting it left the
+    // tap at a viewer that never launches the package installer.
+    const channel = MethodChannel('mithka/open_file');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async => 'unsupported');
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
+    installPackagesGateway = _Gate(status: Future.value(true));
+    await tester.pumpWidget(
+      _app((context) {
+        unawaited(
+          openDownloadedFile(
+            context,
+            '/data/user/0/app/cache/review.apk',
+            mimeType: 'application/octet-stream',
+          ),
+        );
+      }),
+    );
+    await tester.tap(find.byKey(const ValueKey('open')));
+    await tester.pumpAndSettle();
+
+    expect(opened, hasLength(1));
+    expect(opened.single.type, apkMime);
+  });
+
+  testWidgets('a grant that settles late still opens the installer', (
+    tester,
+  ) async {
+    const channel = MethodChannel('mithka/open_file');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async => 'unsupported');
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
+    final gate = _LateGrantGate();
+    installPackagesGateway = gate;
+    await tester.pumpWidget(
+      _app((context) {
+        unawaited(openDownloadedFile(context, '/tmp/cache/review.apk'));
+      }),
+    );
+    await tester.tap(find.byKey(const ValueKey('open')));
+    await tester.pump();
+    await tester.tap(find.text('Open Settings'));
+    await tester.pump();
+    // The request future resolved false before the settings activity's result
+    // was readable; the short re-read is what finds the grant.
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(gate.requests, 1);
+    expect(opened, hasLength(1));
+    expect(opened.single.type, apkMime);
+  });
+
+  testWidgets('an .apk whose permission stays denied never opens', (
+    tester,
+  ) async {
+    final gate = _Gate(status: Future.value(false));
+    installPackagesGateway = gate;
+    await tester.pumpWidget(
+      _app((context) {
+        unawaited(openDownloadedFile(context, '/tmp/cache/review.apk'));
+      }),
+    );
+    await tester.tap(find.byKey(const ValueKey('open')));
+    await tester.pump();
+    await tester.tap(find.text('Open Settings'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(gate.requests, 1);
+    expect(opened, isEmpty);
+  });
+}
+
+/// Reports the grant only after the request future has already returned
+/// false, the way some ROMs deliver the settings result late.
+class _LateGrantGate implements InstallPackagesGateway {
+  bool granted = false;
+  int checks = 0;
+  int requests = 0;
+
+  @override
+  Future<bool> isGranted() async {
+    checks++;
+    return granted;
+  }
+
+  @override
+  Future<bool> request() async {
+    requests++;
+    granted = true;
+    return false;
+  }
 }

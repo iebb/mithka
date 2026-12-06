@@ -1,62 +1,68 @@
 //
 //  sticker_loop_pacing.dart
 //
-//  A video sticker must take exactly as long to loop as its own file says. MDK
-//  (through fvp) ends a pass at the last frame's presentation time, which is
-//  short of the container's declared duration by that frame's hold — on a
-//  0.48s, six-frame sticker the difference is a fifth of every pass, and a
-//  sticker that repeats a dozen times a minute reads as "suddenly much faster".
+//  A video sticker must take exactly as long to loop as its own container
+//  says. MDK (through fvp) ends a pass at the last frame's presentation time,
+//  which is short of the container's declared duration by that frame's hold —
+//  on a six-frame, 0.48 s sticker the difference is a fifth of every pass, and
+//  a sticker that repeats a dozen times a minute reads as "suddenly much
+//  faster".
 //
-//  The declared duration is authoritative and the loop is the decoder's, so the
-//  pace is corrected from the outside: measure one pass, then run the clip at
-//  the speed that makes that pass last as long as the file declares. A backend
-//  that already loops correctly measures 1.0 and is left alone.
-//
-//  A decoder can also replay its loops faster than real time, which no pass
-//  measurement catches because every pass is short by the same factor; the
-//  timeline's own slope against the wall clock does see it.
+//  The playback rate cannot repair this: MDK compounds the rate at every loop
+//  restart, so a corrected first pass is followed by faster ones. The loop is
+//  therefore kept native and the missing hold is inserted outside the decoder:
+//  the player pauses on the boundary frame for the authored hold before MDK wraps.
+//  No seek, so the decoder is never flushed mid-loop.
 //
 
-/// The speed a looping sticker should run at so one pass lasts [declared].
-///
-/// [measured] is how long one pass took at speed 1.0. Playing at `s` stretches
-/// a pass to `measured / s`, so `s = measured / declared`. A pass that already
-/// matches the declaration — or a controller that reported nothing useful —
-/// leaves the speed at 1.0. Stretching is capped so a wildly wrong measurement
-/// cannot turn a sticker into slow motion.
-double stickerLoopSpeed(
-  Duration declared,
-  Duration measured, {
-  double maxStretch = 1.6,
-}) {
-  if (declared <= Duration.zero || measured <= Duration.zero) return 1.0;
-  // A pass within 5% of the declaration is right; the decoder's clock and the
-  // listener's own jitter are bigger than that on a short clip.
-  final slack = declared.inMicroseconds * 0.05;
-  if ((measured.inMicroseconds - declared.inMicroseconds).abs() <= slack) {
-    return 1.0;
-  }
-  final speed = measured.inMicroseconds / declared.inMicroseconds;
-  return speed.clamp(1 / maxStretch, maxStretch);
+/// The two halves of one paced video-sticker loop.
+class StickerLoopSegments {
+  const StickerLoopSegments({required this.pass, required this.hold});
+
+  /// How long the clip runs before the boundary hold is inserted.
+  final Duration pass;
+
+  /// How long the boundary frame stays on screen.
+  final Duration hold;
+
+  Duration get total => pass + hold;
 }
 
-/// The speed a sticker should run at when its own timeline advances [ratio]
-/// milliseconds per wall-clock millisecond.
+/// Splits the container duration into the decoder's pass and the last frame's
+/// hold, using the track's authored `DefaultDuration`.
 ///
-/// A decoder that replays loops at a fixed frame rate instead of honouring the
-/// file's timestamps advances its position faster than real time — a 25fps
-/// replay of a 12.5fps clip runs at 2.0 — and no pass measurement sees it,
-/// because every pass is short by the same factor. Sampling the slope catches
-/// it directly: playing at `current / ratio` puts the timeline back on the wall
-/// clock. A slope within [tolerance] of 1.0 is real time and is left alone.
-double stickerSlopeSpeed(
-  double ratio, {
-  double current = 1.0,
-  double tolerance = 0.12,
-  double minSpeed = 0.4,
-  double maxSpeed = 1.6,
+/// Returns null when the header or duration is unusable, which leaves the
+/// backend's own loop alone.
+StickerLoopSegments? stickerLoopSegments(
+  Duration declared,
+  Duration? frameDuration, {
+  Duration maxHold = const Duration(milliseconds: 250),
 }) {
-  if (!ratio.isFinite || ratio <= 0 || current <= 0) return current;
-  if ((ratio - 1).abs() <= tolerance) return current;
-  return (current / ratio).clamp(minSpeed, maxSpeed);
+  if (declared <= Duration.zero || frameDuration == null) return null;
+  if (frameDuration <= Duration.zero || frameDuration >= declared) return null;
+  final hold = frameDuration > maxHold ? maxHold : frameDuration;
+  final pass = declared - hold;
+  if (pass <= Duration.zero) return null;
+  return StickerLoopSegments(pass: pass, hold: hold);
+}
+
+/// How long the last frame of a completed pass must stay on screen so one loop
+/// lasts [declared].
+///
+/// Used only by the fallback path where a backend completes the clip instead
+/// of looping it. [measured] is how long the decoder actually took from `play`
+/// to `completed`; a pass that already matches the declaration, or a player
+/// that reported nothing useful, adds no hold. The hold is capped so a bogus
+/// completion event cannot freeze a sticker on its last frame.
+Duration stickerLoopHold(
+  Duration declared,
+  Duration measured, {
+  Duration maxHold = const Duration(milliseconds: 250),
+}) {
+  if (declared <= Duration.zero || measured <= Duration.zero) {
+    return Duration.zero;
+  }
+  if (measured >= declared) return Duration.zero;
+  final hold = declared - measured;
+  return hold > maxHold ? maxHold : hold;
 }

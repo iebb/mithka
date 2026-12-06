@@ -121,7 +121,12 @@ class MithkaDesktopVideoChrome extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    title.trim().isEmpty ? 'Video' : title,
+                                    title.trim().isEmpty
+                                        ? AppStrings.t(
+                                            AppStringKeys
+                                                .storyAuthoringContentVideo,
+                                          )
+                                        : title,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -1319,7 +1324,11 @@ class _MithkaVideoPlayButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return _FocusableVideoIconButton(
       icon: playing ? HeroAppIcons.pause : HeroAppIcons.play,
-      label: semanticLabel ?? (playing ? 'Pause' : 'Play'),
+      label:
+          semanticLabel ??
+          (playing
+              ? AppStrings.t(AppStringKeys.musicPlayerPause)
+              : AppStrings.t(AppStringKeys.musicPlayerPlay)),
       onPressed: onTap,
       size: Size.square(size),
       iconSize: size * 0.54,

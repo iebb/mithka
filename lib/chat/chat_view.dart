@@ -729,12 +729,14 @@ class _ChatJumpOrigin {
     required this.viewportOffset,
   });
 
-  /// Topmost fully visible row (or the closest partially visible one above it)
-  /// at the moment the jump was requested.
+  /// The message the reader jumped FROM — the row carrying the reply marker,
+  /// the replies pill or the link. The reference client calls it `returnToMessageId`.
   final int messageId;
 
-  /// That row's top in viewport-local pixels, restored as-is on return.
-  final double viewportOffset;
+  /// That row's top in viewport-local pixels, restored as-is on return. Null
+  /// when the row was not mounted (a page load may be about to replace it); the
+  /// return then lets the jump settle the row itself.
+  final double? viewportOffset;
 }
 
 class _ChatScrollSnapshot {
@@ -778,9 +780,9 @@ class _KeyboardInsetProbe extends StatelessWidget {
 class _ChatViewState extends State<ChatView> {
   void _updateState(VoidCallback fn) => setState(fn);
 
-  /// How long a reply jump keeps the destination row washed, then how long
-  /// the wash takes to fade out: the reference client holds the unselect highlight for
-  /// 1000 ms and `ChatMessageCell.setHighlighted` fades it over 300 ms.
+  /// How long a reply jump keeps the landing mark mounted after the beam has
+  /// crossed (the sweep runs 800 ms), then how long its fade-out takes. The
+  /// row itself carries no resting wash — the light is the whole mark.
   static const _linkedMessageHighlightHold = Duration(milliseconds: 1000);
   static const _linkedMessageHighlightFade = Duration(milliseconds: 300);
 
@@ -934,8 +936,6 @@ class _ChatViewState extends State<ChatView> {
   // Unlike the target generation, this survives a successful target clear so
 
   // post-layout corrections can still be cancelled by a newer user intent.
-
-  int _jumpOriginReturnGeneration = 0;
 
   /// Scroll offset when the drag that may abandon [_jumpOrigin] began. Null
 
@@ -2761,6 +2761,10 @@ class _ChatViewState extends State<ChatView> {
       onSelected: _openTopicTranscript,
       onCreateTopic: _vm.canCreateForumTopics ? _openCreateTopicDialog : null,
       onMarkAllRead: _hasUnreadTopics ? _markAllTopicsRead : null,
+      onMarkRead: (id) {
+        final topic = _topicById(id);
+        if (topic != null) unawaited(_markTopicRead(topic));
+      },
       onTopicMenu: _showTopicRowMenu,
       generalAvatarTitle: _vm.peerTitle.isEmpty ? widget.title : _vm.peerTitle,
       generalAvatarPhoto: _vm.peerPhoto,
@@ -4931,11 +4935,10 @@ class _ChatViewState extends State<ChatView> {
         _linkedMessageHighlightId != null &&
         entry.messages.any((m) => m.id == _linkedMessageHighlightId);
     if (!searchHighlighted && !linkedHighlighted) return content;
-    final targetAlpha = linkedHighlighted && _linkedMessageHighlightActive
-        ? 0.06
-        : searchHighlighted
-        ? 0.12
-        : 0.0;
+    // A reply jump's mark is the light sweep alone: the row must not keep a
+    // resting wash after the beam has crossed, or the destination stays
+    // faintly tinted for another half second. Search hits keep their wash.
+    final targetAlpha = searchHighlighted ? 0.12 : 0.0;
     final wash = AnimatedContainer(
       key: ValueKey('messageNavigationHighlight-${entry.last.id}'),
       duration: AppMotion.isReduced(context)
@@ -4946,8 +4949,8 @@ class _ChatViewState extends State<ChatView> {
       child: content,
     );
     if (!linkedHighlighted) return wash;
-    // The flat wash is only the resting tint; the landing mark is a brand
-    // light that sweeps right-to-left once, then fades with the row.
+    // The landing mark is a brand light that sweeps once; the wrapper keeps
+    // the glow mounted for the hold window and then drops it.
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -5183,6 +5186,7 @@ class _ChatViewState extends State<ChatView> {
         showChannelPostStats:
             _vm.isChannel &&
             context.read<ThemeController>().showChannelPostStats,
+        isChannelPost: _vm.isChannel,
         selecting: _isSelecting,
         selectedMessageIds: _selectedMessageIds,
         outgoingBubbleColor: _effectiveOutgoingColor(),

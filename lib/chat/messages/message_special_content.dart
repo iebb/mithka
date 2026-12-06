@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import '../../components/app_icons.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/ui_components.dart';
+import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/date_text.dart';
@@ -43,28 +46,10 @@ class MessageContactCardContent extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Container(
-              width: 44,
-              height: 44,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppTheme.brand.withValues(alpha: 0.16),
-                shape: BoxShape.circle,
-              ),
-              child: initials.isEmpty
-                  ? AppIcon(
-                      HeroAppIcons.idBadge,
-                      size: 22,
-                      color: AppTheme.brand,
-                    )
-                  : Text(
-                      initials.toUpperCase(),
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.brand,
-                      ),
-                    ),
+            _ContactCardAvatar(
+              userId: contact.userId,
+              title: contact.displayName,
+              initials: initials,
             ),
             const SizedBox(width: 11),
             Expanded(
@@ -98,6 +83,80 @@ class MessageContactCardContent extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The shared contact's own avatar.
+///
+/// TDLib's `contact` has no photo field, but `user_id` points at the account
+/// the card was built from, so one `getUser` recovers the profile photo the
+/// sender saw. Initials remain the fallback for `user_id == 0`, a deleted
+/// account, or a lookup that fails.
+class _ContactCardAvatar extends StatefulWidget {
+  const _ContactCardAvatar({
+    required this.userId,
+    required this.title,
+    required this.initials,
+  });
+
+  final int userId;
+  final String title;
+  final String initials;
+
+  @override
+  State<_ContactCardAvatar> createState() => _ContactCardAvatarState();
+}
+
+class _ContactCardAvatarState extends State<_ContactCardAvatar> {
+  TdFileRef? _photo;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.userId > 0) unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final user = await TdClient.shared.query({
+        '@type': 'getUser',
+        'user_id': widget.userId,
+      });
+      if (!mounted) return;
+      final rawPhoto = user['profile_photo'];
+      final photo = rawPhoto is Map
+          ? TDParse.smallPhoto(Map<String, dynamic>.from(rawPhoto))
+          : null;
+      if (photo != null) setState(() => _photo = photo);
+    } catch (_) {
+      // The card still renders its initials.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_photo != null) {
+      return PhotoAvatar(title: widget.title, photo: _photo, size: 44);
+    }
+    return Container(
+      width: 44,
+      height: 44,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: AppTheme.brand.withValues(alpha: 0.16),
+        shape: BoxShape.circle,
+      ),
+      child: widget.initials.isEmpty
+          ? AppIcon(HeroAppIcons.idBadge, size: 22, color: AppTheme.brand)
+          : Text(
+              widget.initials.toUpperCase(),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.brand,
+              ),
+            ),
     );
   }
 }

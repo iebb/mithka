@@ -3,11 +3,10 @@ import '../app/app_navigator.dart';
 import '../chat/chat_view.dart';
 import '../components/app_icons.dart';
 import '../components/ui_components.dart';
+import '../l10n/app_localizations.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import 'chat_row_view.dart';
-
-const filteredChatsTitle = 'Filtered Chats';
 
 class FilteredChatsRow extends StatelessWidget {
   const FilteredChatsRow({super.key, required this.chats, this.onClearUnread});
@@ -21,7 +20,7 @@ class FilteredChatsRow extends StatelessWidget {
 
   ChatSummary get summary => ChatSummary(
     id: 0,
-    title: filteredChatsTitle,
+    title: AppStrings.t(AppStringKeys.filteredChatsTitle),
     lastSender: _latest?.title,
     lastMessage: _latest?.lastMessage ?? '',
     lastMessageId: _latest?.lastMessageId ?? 0,
@@ -63,7 +62,7 @@ class FilteredChatsView extends StatelessWidget {
       body: Column(
         children: [
           NavHeader(
-            title: filteredChatsTitle,
+            title: AppStrings.t(AppStringKeys.filteredChatsTitle),
             onBack: () => Navigator.of(context).pop(),
           ),
           Expanded(

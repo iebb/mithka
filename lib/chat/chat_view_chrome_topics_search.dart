@@ -438,16 +438,21 @@ extension _ChatViewChrome on _ChatViewState {
     );
   }
 
-  Future<void> _openReplyMessage(int messageId) async {
+  Future<void> _openReplyMessage(int messageId, [int? sourceMessageId]) async {
     // Capture before the viewport is claimed: the claim marks a navigation in
     // progress and the recorded origin is the frame the reader just left.
-    _captureJumpOrigin();
+    // `sourceMessageId` is the row that carried the marker — the reference client's
+    // `fromMessageId`, the arrow's return target.
+    _captureJumpOrigin(sourceMessageId: sourceMessageId);
     _claimTranscriptViewport();
     final didReachTarget = await _scrollToMessageAndReport(messageId);
     if (!didReachTarget || !mounted) return;
     // The reference client confirms the destination on every platform. Keeping this
     // desktop-only left a phone reply jump with no visible landing mark.
     _flashLinkedMessageHighlight(messageId);
+    // The reference client refreshes the arrow inside `scrollToMessageId`, so the way
+    // back exists the moment the jump lands.
+    _refreshJumpDownVisibility();
   }
 
   /// Waits (a bounded handful of frames) for the message a link named to be
@@ -865,6 +870,10 @@ extension _ChatViewChrome on _ChatViewState {
         reordering: _reorderingTopicTabs,
         onReorder: _reorderTopicTabs,
         onReorderDone: () => _updateState(() => _reorderingTopicTabs = false),
+        onMarkRead: (id) {
+          final topic = _topicById(id);
+          if (topic != null) unawaited(_markTopicRead(topic));
+        },
       );
     }
     return TopicTabStrip(
@@ -881,6 +890,10 @@ extension _ChatViewChrome on _ChatViewState {
       reordering: _reorderingTopicTabs,
       onReorder: _reorderTopicTabs,
       onReorderDone: () => _updateState(() => _reorderingTopicTabs = false),
+      onMarkRead: (id) {
+        final topic = _topicById(id);
+        if (topic != null) unawaited(_markTopicRead(topic));
+      },
     );
   }
 

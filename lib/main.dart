@@ -703,13 +703,8 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
     unawaited(DesktopChatWindowService.instance.notifyPresentationChanged());
   }
 
-  bool get _resolvedDesktopDark => switch (_theme.mode) {
-    AppearanceMode.light => false,
-    AppearanceMode.dark => true,
-    AppearanceMode.system =>
-      WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-          Brightness.dark,
-  };
+  bool get _resolvedDesktopDark =>
+      _theme.effectiveBrightness == Brightness.dark;
 
   Future<void> _reloadDesktopSettings() async {
     if (_desktopSettingsReloading) {

@@ -15,6 +15,7 @@ import 'package:video_player/video_player.dart';
 import '../../components/photo_avatar.dart';
 import '../../media/looping_media_playback.dart';
 import '../../media/video_playback_reporting.dart';
+import '../../media/webm_header.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_image_loader.dart';
 import '../../tdlib/td_models.dart';
@@ -26,6 +27,40 @@ import 'sticker_loop_pacing.dart';
 @visibleForTesting
 bool shouldUseStaticAndroidVideoStickerFallback(int? sdkInt) =>
     sdkInt == null || sdkInt >= 34;
+
+/// Whether the sticker's loop must be driven from Dart instead of the decoder.
+///
+/// MDK (through fvp) ends a pass at the last frame's presentation time, so the
+/// frame's hold is missing from every loop until the caller inserts it. On
+/// Android only the alpha WebM path uses MDK; the platform player owns the
+/// other files. On the other platforms WebM itself is decoded by the same
+/// backend, so every video sticker needs the Dart-driven loop.
+@visibleForTesting
+bool shouldDriveWebmStickerLoop({
+  required TargetPlatform platform,
+  required bool hasAlpha,
+}) {
+  if (platform == TargetPlatform.android) return hasAlpha;
+  return true;
+}
+
+final Map<String, WebmHeaderInfo> _webmInfoByPath = <String, WebmHeaderInfo>{};
+
+Future<WebmHeaderInfo> _webmInfo(String path) async {
+  final cached = _webmInfoByPath[path];
+  if (cached != null) return cached;
+  WebmHeaderInfo info;
+  try {
+    info = webmHeaderInfo(await File(path).readAsBytes());
+  } catch (_) {
+    // Still downloading. The platform route likewise sends an undecidable
+    // file to the software decoder, so assume the loop needs the same care
+    // and decide again when the file can be read.
+    return WebmHeaderInfo.unknown;
+  }
+  if (_webmInfoByPath.length > 128) _webmInfoByPath.clear();
+  return _webmInfoByPath[path] = info;
+}
 
 class VideoStickerView extends StatefulWidget {
   const VideoStickerView({
@@ -69,19 +104,14 @@ class _VideoStickerViewState extends State<VideoStickerView>
   VideoPlaybackDiagnostics? _playbackDiagnostics;
   Timer? _loopReplayTimer;
 
-  /// One pass of the clip, measured from its own position wraps, and the speed
-  /// correction it earned. See [stickerLoopSpeed].
-  Stopwatch? _loopStopwatch;
-  double? _lastLoopPositionMs;
-  bool _loopPaced = false;
-
-  /// The clip's own timeline against the wall clock, sampled between listener
-  /// ticks. A decoder that replays its loops at a fixed frame rate — rather
-  /// than the file's timestamps — shows up here as a slope above 1.0.
-  Duration? _slopeElapsed;
-  double _slopePositionMs = 0;
-  double _slopeWindowMs = 0;
-  double _playbackSpeed = 1;
+  /// True when the decoder's own loop drops the last frame's hold (MDK). The
+  /// clip keeps its native loop; a timer pauses it at the boundary for the
+  /// missing hold, then lets it continue into the next pass.
+  bool _driveLoop = false;
+  Duration? _frameDuration;
+  Duration? _declaredDuration;
+  Timer? _loopHoldTimer;
+  Stopwatch? _passStopwatch;
 
   /// Keeps a sticker alive across a short overscroll instead of tearing its
   /// decoder down and rebuilding it on the way back.
@@ -277,6 +307,23 @@ class _VideoStickerViewState extends State<VideoStickerView>
       return;
     }
 
+    final info = path.toLowerCase().endsWith('.webm')
+        ? await _webmInfo(path)
+        : null;
+    if (!_ownsLoad(generation, ref, slot, lease)) {
+      _clearLoadLease(lease);
+      return;
+    }
+    final driveLoop = info != null
+        ? shouldDriveWebmStickerLoop(
+            platform: defaultTargetPlatform,
+            hasAlpha: info.hasAlpha,
+          )
+        : false;
+    _driveLoop = driveLoop;
+    _frameDuration = driveLoop ? info.frameDuration : null;
+    _declaredDuration = driveLoop ? info.duration : null;
+
     final c = VideoPlayerController.file(
       File(path),
       videoPlayerOptions: mutedLoopingVideoPlayerOptions(),
@@ -288,11 +335,10 @@ class _VideoStickerViewState extends State<VideoStickerView>
       viewType: c.viewType,
     );
     try {
-      // Looping stays with the backend: seeking to zero on every pass showed a
-      // corrupted frame at the seam (a blocky black-and-white frame users read
-      // as a QR code). MDK (via fvp) may ignore a loop flag applied after the
-      // media is prepared (wang-bin/fvp#394), so record it first; a backend that
-      // still completes the clip is replayed from the value listener.
+      // Keep the backend's own loop. MDK ends a pass at the last frame's
+      // timestamp, so its hold is inserted by pausing the native loop before
+      // the wrap; seeking every pass was measured to flash a corrupt first
+      // frame on device.
       await c.setLooping(true);
       await c.initialize();
       diagnostics.initialized(value: c.value);
@@ -304,13 +350,7 @@ class _VideoStickerViewState extends State<VideoStickerView>
         return;
       }
       await c.play();
-      _loopStopwatch = Stopwatch()..start();
-      _lastLoopPositionMs = c.value.position.inMicroseconds / 1000;
-      _loopPaced = false;
-      _slopeElapsed = null;
-      _slopePositionMs = 0;
-      _slopeWindowMs = 0;
-      _playbackSpeed = 1;
+      _passStopwatch = Stopwatch()..start();
     } catch (error) {
       final ownsCurrentSource = _ownsLoad(generation, ref, slot, lease);
       if (ownsCurrentSource) {
@@ -347,93 +387,98 @@ class _VideoStickerViewState extends State<VideoStickerView>
         diagnostics.reportTerminal();
         return;
       }
-      _paceLoop(c, generation, ref, slot);
       // A backend that ignored setLooping completes the clip once and stops on
-      // its last frame; a video sticker must loop forever. Replay it after
-      // video_player's own completed handler has parked it, or the wrap flashes
-      // the last frame.
+      // its last frame; a video sticker must loop forever. A backend that drops
+      // the last frame's hold completes early on every pass, so the missing
+      // time is added before the replay.
       if (value.isCompleted && !value.isPlaying) {
-        _loopReplayTimer ??= Timer(_loopReplayDelay, () {
+        // The backend finished the clip instead of looping it. The boundary
+        // pause cannot help a stopped player; hand over to the completion
+        // replay (which seeks once) and stop pacing.
+        _loopHoldTimer?.cancel();
+        _loopHoldTimer = null;
+        _passStopwatch?.stop();
+        final hold = _driveLoop
+            ? stickerLoopHold(
+                value.duration,
+                _passStopwatch?.elapsed ?? Duration.zero,
+              )
+            : _loopReplayDelay;
+        _loopReplayTimer ??= Timer(hold + _replayTimerSlack, () {
           _loopReplayTimer = null;
           unawaited(_replayCompletedSticker(c, generation, ref, slot));
         });
       }
     });
     setState(() => _controller = c);
+    _startLoopPacing(c);
     widget.onReady?.call();
   }
 
   static const _loopReplayDelay = Duration(milliseconds: 50);
 
-  /// Times one loop of a self-looping backend and, if that loop is shorter than
-  /// the clip's declared duration, slows playback down by exactly that ratio so
-  /// a pass takes as long as the file says. MDK (fvp) ends a pass on the last
-  /// frame's presentation time, losing that frame's hold: six frames at 0.48s
-  /// looped in 0.40s, a fifth fast, on every pass.
-  ///
-  /// The correction runs once — a second measurement through a re-timed clip
-  /// would compound itself.
-  void _paceLoop(
-    VideoPlayerController c,
-    int generation,
-    TdFileRef ref,
-    int slot,
-  ) {
-    final stopwatch = _loopStopwatch;
-    if (stopwatch == null || !_ownsAttempt(generation, ref, slot)) return;
-    final positionMs = c.value.position.inMicroseconds / 1000;
-    final previous = _lastLoopPositionMs;
-    final previousSlopeElapsed = _slopeElapsed;
-    final slopeElapsed = stopwatch.elapsed;
-    _lastLoopPositionMs = positionMs;
-    _slopeElapsed = slopeElapsed;
-    if (previous != null && previousSlopeElapsed != null) {
-      final advanced = positionMs - previous;
-      final elapsedMs =
-          (slopeElapsed - previousSlopeElapsed).inMicroseconds / 1000;
-      // A wrap ends the sample: the next window starts at the new pass.
-      if (advanced >= 0 && elapsedMs > 0) {
-        _slopePositionMs += advanced;
-        _slopeWindowMs += elapsedMs;
-        if (_slopeWindowMs >= 400 && _slopePositionMs > 200) {
-          final ratio = _slopePositionMs / _slopeWindowMs;
-          final speed = stickerSlopeSpeed(ratio, current: _playbackSpeed);
-          _slopePositionMs = 0;
-          _slopeWindowMs = 0;
-          if ((speed - _playbackSpeed).abs() > 0.02) {
-            _playbackSpeed = speed;
-            unawaited(
-              c.setPlaybackSpeed(speed).catchError((Object _) {
-                // A backend that cannot re-time keeps its own pace.
-              }),
-            );
-          }
-        }
-      } else {
-        _slopePositionMs = 0;
-        _slopeWindowMs = 0;
-      }
-    }
-    if (_loopPaced) return;
-    // A position that jumps backwards is the loop's own wrap.
-    if (previous == null || positionMs + 1 >= previous) return;
-    final pass = stopwatch.elapsed;
-    stopwatch
-      ..reset()
-      ..start();
-    final speed = stickerLoopSpeed(c.value.duration, pass);
-    if (speed == 1.0) {
-      _loopPaced = true;
-      return;
-    }
-    _loopPaced = true;
-    _playbackSpeed = speed;
-    unawaited(
-      c.setPlaybackSpeed(speed).catchError((Object _) {
-        // A backend that cannot re-time keeps its own pace.
-      }),
+  /// Gives the player a moment to park the completed frame before the seek.
+  static const _replayTimerSlack = Duration(milliseconds: 1);
+
+  /// Pause exactly at the decoder's boundary. The platform call itself takes a
+  /// few milliseconds, so the hold lands just after the last frame appears
+  /// rather than on the frame before it; a deliberate lead would freeze the
+  /// second-to-last frame and leave the authored tail unshown.
+  static const _loopPauseLead = Duration.zero;
+
+  void _startLoopPacing(VideoPlayerController controller) {
+    if (!_driveLoop) return;
+    final segments = stickerLoopSegments(
+      _declaredDuration ?? controller.value.duration,
+      _frameDuration,
     );
+    if (segments == null) return;
+    _scheduleLoopPause(controller, segments);
   }
+
+  void _scheduleLoopPause(
+    VideoPlayerController controller,
+    StickerLoopSegments segments,
+  ) {
+    _loopHoldTimer?.cancel();
+    final pass = segments.pass > _loopPauseLead
+        ? segments.pass - _loopPauseLead
+        : segments.pass;
+    _loopHoldTimer = Timer(pass, () {
+      if (!_ownsLoopPacing(controller)) return;
+      unawaited(
+        controller
+            .pause()
+            .then((_) {
+              if (!_ownsLoopPacing(controller)) return;
+              _loopHoldTimer = Timer(segments.hold, () {
+                if (!_ownsLoopPacing(controller)) return;
+                unawaited(
+                  controller
+                      .play()
+                      .then((_) {
+                        if (_ownsLoopPacing(controller)) {
+                          _scheduleLoopPause(controller, segments);
+                        }
+                      })
+                      .catchError((Object _) {
+                        // A backend that cannot resume keeps the last frame.
+                      }),
+                );
+              });
+            })
+            .catchError((Object _) {
+              // A backend that cannot pause keeps its own loop.
+            }),
+      );
+    });
+  }
+
+  bool _ownsLoopPacing(VideoPlayerController controller) =>
+      mounted &&
+      identical(_controller, controller) &&
+      _isEligible &&
+      !controller.value.hasError;
 
   Future<void> _replayCompletedSticker(
     VideoPlayerController controller,
@@ -451,6 +496,9 @@ class _VideoStickerViewState extends State<VideoStickerView>
     try {
       await controller.seekTo(Duration.zero);
       await controller.play();
+      _passStopwatch
+        ?..reset()
+        ..start();
     } catch (_) {
       // A failed replay leaves the last frame up; the next reconcile retries.
     }
@@ -514,10 +562,13 @@ class _VideoStickerViewState extends State<VideoStickerView>
     _loadPending = false;
     _loopReplayTimer?.cancel();
     _loopReplayTimer = null;
-    _loopStopwatch?.stop();
-    _loopStopwatch = null;
-    _lastLoopPositionMs = null;
-    _loopPaced = false;
+    _loopHoldTimer?.cancel();
+    _loopHoldTimer = null;
+    _passStopwatch?.stop();
+    _passStopwatch = null;
+    _frameDuration = null;
+    _declaredDuration = null;
+    _driveLoop = false;
     final controller = _controller;
     final initializingController = _initializingController;
     final lease = _lease;

@@ -97,7 +97,7 @@ class AppearanceView extends StatelessWidget {
                 ),
                 preview: currentIcon == null
                     ? null
-                    // Plated icons (motifs) preview
+                    // Plated icons (motifs and the app's own marks) preview
                     // their real background, as in the picker; sticker icons
                     // keep their background-free art.
                     : currentIcon.isStandard

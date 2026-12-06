@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/channels/topic_navigation.dart';
 import 'package:mithka/channels/topic_tabs_placement.dart';
 import 'package:mithka/components/app_icons.dart';
+import 'package:mithka/components/ui_components.dart';
 import 'package:mithka/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,15 +23,18 @@ void main() {
   Widget host({
     required TopicTabsPlacement placement,
     VoidCallback? onTogglePlacement,
+    List<TopicNavigationItem>? topics,
   }) => MaterialApp(
     home: Scaffold(
       body: SizedBox(
         height: 600,
         child: TopicNavigationLayout(
-          topics: const [
-            TopicNavigationItem(id: 1, name: 'Releases', isPinned: true),
-            TopicNavigationItem(id: 2, name: 'Questions'),
-          ],
+          topics:
+              topics ??
+              const [
+                TopicNavigationItem(id: 1, name: 'Releases', isPinned: true),
+                TopicNavigationItem(id: 2, name: 'Questions'),
+              ],
           selectedTopicId: 1,
           // Forces the horizontal bar even on a wide test surface.
           hasForumTabs: true,
@@ -51,6 +55,7 @@ void main() {
     WidgetTester tester, {
     required TopicTabsPlacement placement,
     VoidCallback? onTogglePlacement,
+    List<TopicNavigationItem>? topics,
   }) async {
     tester.view.physicalSize = const Size(390, 700);
     tester.view.devicePixelRatio = 1;
@@ -61,7 +66,11 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider<ThemeController>.value(
         value: theme,
-        child: host(placement: placement, onTogglePlacement: onTogglePlacement),
+        child: host(
+          placement: placement,
+          onTogglePlacement: onTogglePlacement,
+          topics: topics,
+        ),
       ),
     );
     await tester.pump();
@@ -86,7 +95,7 @@ void main() {
     );
     expect(tabs.bottom, lessThanOrEqualTo(content.top));
     expect(composer.top, greaterThanOrEqualTo(content.bottom));
-    // exteraless's first step from the top is the side dock.
+    // The reference client's first step from the top is the side dock.
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -98,6 +107,44 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('topic-tabs-placement-toggle')));
     expect(toggles, 1);
   });
+
+  for (final placement in [TopicTabsPlacement.top, TopicTabsPlacement.bottom]) {
+    testWidgets('an unread badge never grows the ${placement.name} tab bar', (
+      tester,
+    ) async {
+      final quiet = [
+        const TopicNavigationItem(id: 1, name: 'Releases', isPinned: true),
+        const TopicNavigationItem(id: 2, name: 'Questions'),
+      ];
+      final unread = [
+        const TopicNavigationItem(id: 1, name: 'Releases', isPinned: true),
+        const TopicNavigationItem(id: 2, name: 'Questions', unreadCount: 42),
+      ];
+
+      await pumpHost(tester, placement: placement, topics: quiet);
+      final plainTabs = tester.getRect(
+        find.byKey(const ValueKey('topic-navigation-top')),
+      );
+      final plainContent = tester.getRect(
+        find.byKey(const ValueKey('topic-content')),
+      );
+
+      await pumpHost(tester, placement: placement, topics: unread);
+      expect(find.byType(UnreadBadge), findsOneWidget);
+      final badgedTabs = tester.getRect(
+        find.byKey(const ValueKey('topic-navigation-top')),
+      );
+      final badgedContent = tester.getRect(
+        find.byKey(const ValueKey('topic-content')),
+      );
+
+      // The bar is a fixed band: the transcript keeps every pixel it had
+      // before the badge appeared, in both placements.
+      expect(badgedTabs.height, plainTabs.height);
+      expect(badgedContent.height, plainContent.height);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('a side placement docks the column beside the content', (
     tester,
