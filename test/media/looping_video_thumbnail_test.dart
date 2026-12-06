@@ -27,6 +27,9 @@ class _FramelessVideoPlatform extends VideoPlayerPlatform {
   var _nextId = 1;
   int disposeCalls = 0;
 
+  /// Native players the widget asked this platform to create.
+  int get playersCreated => _nextId - 1;
+
   @override
   Future<void> init() async {}
 
@@ -113,7 +116,10 @@ Future<void> _settleFrames(WidgetTester tester) async {
   }
 }
 
-Future<_FramelessVideoPlatform> _pumpLoopingVideo(WidgetTester tester) async {
+Future<_FramelessVideoPlatform> _pumpLoopingVideo(
+  WidgetTester tester, {
+  bool active = true,
+}) async {
   final platform = _FramelessVideoPlatform();
   final previous = VideoPlayerPlatform.instance;
   VideoPlayerPlatform.instance = platform;
@@ -129,6 +135,7 @@ Future<_FramelessVideoPlatform> _pumpLoopingVideo(WidgetTester tester) async {
             // through the local-source path without TDLib waiters.
             file: TdFileRef(id: 4201, localPath: 'pubspec.yaml'),
             fallback: TdFileRef(id: 9201, localPath: 'assets/app_icon.png'),
+            active: active,
           ),
         ),
       ),
@@ -164,6 +171,30 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await _settleFrames(tester);
     expect(platform.disposeCalls, 1);
+  });
+
+  testWidgets('an off-screen page never starts a player of its own', (
+    tester,
+  ) async {
+    // A gallery pager keeps its neighbouring pages mounted and leaves
+    // TickerMode enabled for them, so `active` is what tells a video page it
+    // is not the one being watched. Without it a swipe between a video and a
+    // picture left the video's player running underneath the still.
+    final platform = await _pumpLoopingVideo(tester, active: false);
+    expect(
+      platform.playersCreated,
+      0,
+      reason: 'an inactive page does not create a native player',
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _settleFrames(tester);
+  });
+
+  testWidgets('the current page does start a player', (tester) async {
+    final platform = await _pumpLoopingVideo(tester);
+    expect(platform.playersCreated, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _settleFrames(tester);
   });
 
   test('messageVideo parse carries thumbnail and minithumbnail', () {
