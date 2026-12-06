@@ -6,8 +6,8 @@ release ``v<version>``. This script turns that exact hap into the signed
 ``.app`` AppGallery accepts and submits it through the AppGallery Connect
 Publishing API (HarmonyOS 5+, API client authentication).
 
-The store listing reuses the Google Play one: its text, icon and phone
-screenshots per language, with the release notes the other stores get.
+The store listing uses the installed launcher icon, Google Play text and
+phone screenshots per language, and the release notes the other stores get.
 
   tools     copy the pinned packing and signing jars out of the toolchain image
   download  fetch the release hap from GitHub
@@ -20,6 +20,7 @@ Credentials come from the environment only and are never printed.
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
@@ -106,6 +107,27 @@ def check_hap(hap, version):
     if name != version:
         raise Error(f"hap version {name} does not match the store version {version}")
     return code
+
+
+def launcher_png(hap):
+    from PIL import Image
+
+    with zipfile.ZipFile(hap) as archive:
+        manifest = json.loads(archive.read("module.json"))
+        module = manifest["module"]
+        launcher = next((ability for ability in module["abilities"]
+                         if ability["name"] == module["mainElement"]), {})
+        icons = (manifest["app"].get("icon"), launcher.get("icon"), launcher.get("startWindowIcon"))
+        artwork = (ROOT / "ohos/AppScope/resources/base/media/mithka_launcher.png").read_bytes()
+        for icon in set(icons):
+            match = re.fullmatch(r"\$media:(\w+)", icon or "")
+            path = f"resources/base/media/{match[1]}.png" if match else None
+            if path not in archive.namelist() or archive.read(path) != artwork:
+                raise Error("Rebuild the HAP with the Mithka app, launcher and start-window icon before submitting")
+        with Image.open(io.BytesIO(artwork)) as image:
+            if image.format != "PNG" or image.size != (1024, 1024) or image.convert("RGBA").getchannel("A").getextrema() != (255, 255):
+                raise Error("The Mithka launcher must be a 1024 x 1024 opaque PNG")
+        return artwork
 
 
 # --- GitHub -----------------------------------------------------------------
@@ -213,27 +235,23 @@ def fetch_play_listing(out, token, opener=urllib.request.urlopen):
             lang = listing["language"]
             if lang not in LISTING_LANGUAGES:
                 continue
-            images = {}
-            for kind in ("icon", "phoneScreenshots"):
-                paths = []
-                for index, image in enumerate(
-                    call("GET", f"{edits}/{edit}/listings/{lang}/{kind}").get("images", []), 1
-                ):
-                    url = image["url"] if "=" in image["url"] else image["url"] + "=s0"
-                    with opener(url, timeout=120) as response:
-                        data = response.read()
-                    if image.get("sha256") and hashlib.sha256(data).hexdigest() != image["sha256"]:
-                        raise Error(f"Google Play {lang} {kind} {index} does not match its SHA-256")
-                    path = Path(out) / f"{lang}-{kind}-{index}.png"
-                    path.write_bytes(data)
-                    paths.append(path.name)
-                images[kind] = paths
+            screenshots = []
+            images = call("GET", f"{edits}/{edit}/listings/{lang}/phoneScreenshots").get("images", [])
+            for index, image in enumerate(images, 1):
+                url = image["url"] if "=" in image["url"] else image["url"] + "=s0"
+                with opener(url, timeout=120) as response:
+                    data = response.read()
+                if image.get("sha256") and hashlib.sha256(data).hexdigest() != image["sha256"]:
+                    raise Error(f"Google Play {lang} phoneScreenshots {index} does not match its SHA-256")
+                path = Path(out) / f"{lang}-phoneScreenshots-{index}.png"
+                path.write_bytes(data)
+                screenshots.append(path.name)
             listings.append({
                 "language": lang,
                 "title": listing.get("title", ""),
                 "shortDescription": listing.get("shortDescription", ""),
                 "fullDescription": listing.get("fullDescription", ""),
-                **images,
+                "phoneScreenshots": screenshots,
             })
     finally:
         call("DELETE", f"{edits}/{edit}")
@@ -273,8 +291,8 @@ def language_infos(listings, notes):
                 raise Error(f"{lang} {field} exceeds {limit} characters")
         if len({info["appDesc"], info["briefInfo"], info["newFeatures"]}) != 3:
             raise Error(f"{lang} description, brief and release notes must differ")
-        if not listing.get("icon") or not 3 <= len(listing.get("phoneScreenshots", [])) <= 10:
-            raise Error(f"{lang} needs an icon and 3-10 phone screenshots")
+        if not 3 <= len(listing.get("phoneScreenshots", [])) <= 10:
+            raise Error(f"{lang} needs 3-10 phone screenshots")
         infos.append(info)
     if "en-US" not in {info["lang"] for info in infos}:
         raise Error("the Google Play listing has no en-US language")
@@ -515,7 +533,7 @@ def device_types(info):
     return [PHONE, *sorted(types - {PHONE})]
 
 
-def sync_listing(connect, listing_dir, notes, chinese_mainland=False, devices=(PHONE,)):
+def sync_listing(connect, listing_dir, notes, launcher, chinese_mainland=False, devices=(PHONE,)):
     """Copy the Google Play listing and the release notes to AppGallery.
 
     Every supported device type gets the icon. The phone gets the Play phone
@@ -532,7 +550,7 @@ def sync_listing(connect, listing_dir, notes, chinese_mainland=False, devices=(P
             if lang not in infos:
                 continue
             connect.update_language(infos[lang])
-            icon = appgallery_icon(listing_dir / listing["icon"][0], Path(directory) / f"{lang}-icon.png")
+            icon = appgallery_icon(io.BytesIO(launcher), Path(directory) / f"{lang}-icon.png")
             icon_id = connect.upload(icon, chinese_mainland)
             icons.append({"lang": lang, "fileInfoList": [
                 {"deviceType": device, "objectIdList": [icon_id], "showType": PORTRAIT} for device in devices
@@ -562,6 +580,11 @@ def submit(connect, app, version, code, chinese_mainland=False, apply=True, list
     if reason:
         print(f"Skipping AppGallery: {reason}", flush=True)
         return False
+    if listing_dir:
+        with zipfile.ZipFile(app) as package:
+            (hap,) = [name for name in package.namelist() if name.endswith(".hap")]
+            with package.open(hap) as entry:
+                launcher = launcher_png(entry)
     if not apply:
         if listing_dir:
             listings = json.loads((Path(listing_dir) / "listing.json").read_text())
@@ -570,7 +593,7 @@ def submit(connect, app, version, code, chinese_mainland=False, apply=True, list
         print(f"PLAN upload {Path(app).name} and submit {version} ({code}) for review", flush=True)
         return False
     if listing_dir:
-        sync_listing(connect, listing_dir, notes or {}, chinese_mainland, device_types(info))
+        sync_listing(connect, listing_dir, notes or {}, launcher, chinese_mainland, device_types(info))
     object_id = connect.upload(app, chinese_mainland)
     package_id = connect.call(
         "PUT",
