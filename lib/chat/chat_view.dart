@@ -937,11 +937,6 @@ class _ChatViewState extends State<ChatView> {
 
   // post-layout corrections can still be cancelled by a newer user intent.
 
-  /// Scroll offset when the drag that may abandon [_jumpOrigin] began. Null
-
-  /// outside such a drag, so programmatic scrolls cannot measure against it.
-  double? _jumpOriginDragBaseline;
-
   int _transcriptGestureGeneration = 0;
   int? _lastNewestMessageId;
   int? _lastOldestMessageId;
@@ -1077,6 +1072,14 @@ class _ChatViewState extends State<ChatView> {
   double _lastScrollPixels = 0;
 
   ScrollDirection _lastTranscriptUserScrollDirection = ScrollDirection.idle;
+
+  /// Whether the transcript is being moved by an actual finger drag.
+  ///
+  /// `ScrollNotification.dragDetails` is the only honest signal: a
+  /// `jumpTo`/`animateTo` (a jump landing, the bottom-follow, a pivot rebase)
+  /// emits the same `UserScrollNotification` stream as a drag, and treating
+  /// one as a drag claims the viewport for the hand that never touched it.
+  bool _transcriptDragInProgress = false;
 
   bool _backSwipePopping = false;
 
