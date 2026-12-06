@@ -236,7 +236,7 @@ class _StickerSetStudioViewState extends State<StickerSetStudioView> {
                     ? Center(
                         child: AppIcon(
                           type == OwnedStickerSetType.customEmoji
-                              ? HeroAppIcons.solidFaceSmile
+                              ? HeroAppIcons.faceSmile
                               : HeroAppIcons.image,
                           size: 24,
                           color: colors.textTertiary,
@@ -1172,7 +1172,7 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
               sheetContext,
               _StickerAction.emojis,
               AppStringKeys.stickerStudioActionEditEmoji.l10n(context),
-              HeroAppIcons.solidFaceSmile,
+              HeroAppIcons.faceSmile,
             ),
             _actionTile(
               sheetContext,

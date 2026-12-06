@@ -80,7 +80,7 @@ class ArchivedChatsRow extends StatelessWidget {
           shape: BoxShape.circle,
         ),
         child: const AppIcon(
-          HeroAppIcons.solidMessage,
+          HeroAppIcons.message,
           size: 48 * 0.46,
           color: Colors.white,
         ),

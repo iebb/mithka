@@ -164,7 +164,7 @@ class _DownloadLocationViewState extends State<DownloadLocationView> {
                 children: [
                   SettingsRow(
                     key: const ValueKey('download-save-folder'),
-                    leading: const AppIcon(HeroAppIcons.solidFolder),
+                    leading: const AppIcon(HeroAppIcons.folder),
                     title: AppStrings.t(
                       AppStringKeys.storageDownloadSaveFolder,
                     ),

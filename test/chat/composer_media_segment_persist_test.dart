@@ -136,7 +136,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data).first);
+    await tester.tap(find.byIcon(HeroAppIcons.faceSmile.data).first);
     await tester.pumpAndSettle();
     // The panel reopens on the restored gif segment: the gif tab strip is
     // showing and the gif segment is selected.
@@ -201,7 +201,7 @@ void main() {
       );
       await tester.pump();
 
-      await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data).first);
+      await tester.tap(find.byIcon(HeroAppIcons.faceSmile.data).first);
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('mediaSegmentSelected-gif')),
@@ -264,7 +264,7 @@ void main() {
       );
       await tester.pump();
 
-      await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data).first);
+      await tester.tap(find.byIcon(HeroAppIcons.faceSmile.data).first);
       await tester.pumpAndSettle();
 
       // The initial-anchor jump clamps to maxScrollExtent when the sticker

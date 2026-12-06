@@ -2566,7 +2566,7 @@ Future<void> _openGiftCollection(
       MaterialPageRoute(
         builder: (_) => TelegramLinkDetailsView(
           title: AppStrings.t(AppStringKeys.profileDetailGifts),
-          icon: HeroAppIcons.solidStar,
+          icon: HeroAppIcons.star,
           subtitle: chat.str('title') ?? username,
           details: [
             TelegramLinkDetail(
@@ -2612,7 +2612,7 @@ Future<void> _openUpgradedGift(
           title:
               gift.str('title') ??
               AppStrings.t(AppStringKeys.profileDetailGifts),
-          icon: HeroAppIcons.solidStar,
+          icon: HeroAppIcons.star,
           subtitle: '#${gift.integer('number') ?? 0}',
           details: [
             TelegramLinkDetail(
@@ -2657,7 +2657,7 @@ Future<void> _openGiftAuction(
     MaterialPageRoute<void>(
       builder: (_) => TelegramLinkDetailsView(
         title: AppStrings.t(AppStringKeys.linkHandlerGiftAuction),
-        icon: HeroAppIcons.solidStar,
+        icon: HeroAppIcons.star,
         subtitle: auctionId,
         details: [
           TelegramLinkDetail(

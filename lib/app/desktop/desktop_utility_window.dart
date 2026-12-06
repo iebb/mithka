@@ -39,6 +39,7 @@ import '../../chats/chat_folder_tag_controller.dart';
 import '../../chats/local_folder_order_store.dart';
 import '../../chats/search_view.dart';
 import '../../components/confirm_dialog.dart';
+import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
 import '../../config/build_flags.dart';
 import '../../history/message_history_settings.dart';
@@ -83,6 +84,7 @@ import 'desktop_utility_window_models.dart';
 import 'desktop_utility_window_stub.dart'
     if (dart.library.io) 'desktop_utility_window_io.dart'
     as implementation;
+import 'desktop_window_controls.dart';
 
 export 'desktop_utility_window_models.dart';
 
@@ -917,10 +919,22 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
               // Text that omits its weight draws at Flutter's unstyled weight 900.
               child: AppRootTextStyle(theme: _theme, child: child),
             );
+            // The settings window asks the platform for no title bar, so it
+            // draws its own caption buttons over the page area — above every
+            // route and sheet the window pushes, so the window can always be
+            // closed. The scope tells the settings headers to keep that corner
+            // clear and to carry the drag the title bar used to provide.
+            final ownsWindowChrome =
+                widget.arguments.kind == DesktopUtilityWindowKind.settings &&
+                usesFlutterDesktopWindowControls;
             final appSurface = Stack(
               children: [
                 Positioned.fill(
-                  child: GlobalVideoSplitHost(child: themedChild),
+                  child: GlobalVideoSplitHost(
+                    child: ownsWindowChrome
+                        ? SettingsWindowChrome(child: themedChild)
+                        : themedChild,
+                  ),
                 ),
                 Overlay(
                   initialEntries: [
@@ -930,6 +944,12 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
                   ],
                 ),
                 const Positioned.fill(child: GlobalCallOverlayHost()),
+                if (ownsWindowChrome)
+                  const Positioned(
+                    top: 0,
+                    right: 0,
+                    child: DesktopWindowControls(),
+                  ),
               ],
             );
             if (!desktopUtilityWindowHasUsableMetrics(media.size)) {

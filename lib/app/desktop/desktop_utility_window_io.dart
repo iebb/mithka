@@ -11,6 +11,7 @@ import '../../tdlib/td_client.dart';
 import '../chat_deep_link_controller.dart';
 import 'desktop_child_window_startup.dart';
 import 'desktop_utility_window_models.dart';
+import 'desktop_window_controls.dart';
 
 const _subscribeMethod = 'mithka.utility.td.subscribe';
 const _queryMethod = 'mithka.utility.td.query';
@@ -281,6 +282,13 @@ WindowOptions desktopUtilityWindowOptions(
     DesktopUtilityWindowKind.chatInfo || DesktopUtilityWindowKind.userProfile =>
       (const Size(500, 700), const Size(420, 520)),
   };
+  // The settings window draws its own caption buttons inside the page area,
+  // so it asks the platform for no title bar at all. Windows and Linux are
+  // the platforms where Mithka owns the caption buttons; macOS keeps its
+  // native traffic lights and its title bar.
+  final ownsWindowChrome =
+      arguments.kind == DesktopUtilityWindowKind.settings &&
+      usesFlutterDesktopWindowControls;
   return WindowOptions(
     size: size,
     minimumSize: minimumSize,
@@ -289,8 +297,10 @@ WindowOptions desktopUtilityWindowOptions(
     backgroundColor: arguments.dark
         ? const Color(0xFF111113)
         : const Color(0xFFF4F4F7),
-    titleBarStyle: TitleBarStyle.normal,
-    windowButtonVisibility: true,
+    titleBarStyle: ownsWindowChrome
+        ? TitleBarStyle.hidden
+        : TitleBarStyle.normal,
+    windowButtonVisibility: !ownsWindowChrome,
   );
 }
 

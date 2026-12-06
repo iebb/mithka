@@ -206,12 +206,12 @@ extension on StorageMediaFilter {
   };
 
   AppIconData get icon => switch (this) {
-    StorageMediaFilter.all => HeroAppIcons.solidFolder,
+    StorageMediaFilter.all => HeroAppIcons.folder,
     StorageMediaFilter.photos => HeroAppIcons.image,
     StorageMediaFilter.videos => HeroAppIcons.video,
     StorageMediaFilter.audio => HeroAppIcons.music,
     StorageMediaFilter.documents => HeroAppIcons.file,
-    StorageMediaFilter.stickers => HeroAppIcons.solidFaceSmile,
+    StorageMediaFilter.stickers => HeroAppIcons.faceSmile,
     StorageMediaFilter.other => HeroAppIcons.grip,
   };
 
@@ -441,7 +441,7 @@ class _StorageUsageViewState extends State<StorageUsageView> {
               ),
               value: formatStorageBytes(snapshot.cacheSize),
               action: AppStrings.t(AppStringKeys.appearanceManage),
-              icon: HeroAppIcons.solidFolder,
+              icon: HeroAppIcons.folder,
               iconColor: const Color(0xFF16B8D4),
               desktopDense: desktopDense,
               enabled: !_working,
@@ -622,7 +622,7 @@ class _StorageUsageViewState extends State<StorageUsageView> {
       if (Platform.isAndroid)
         (
           AppStringKeys.storageDownloadLocation,
-          HeroAppIcons.solidFolder,
+          HeroAppIcons.folder,
           const Color(0xFF3C8CF0),
           const DownloadLocationView(),
         ),
@@ -634,7 +634,7 @@ class _StorageUsageViewState extends State<StorageUsageView> {
       ),
       (
         AppStringKeys.generalDownloads,
-        HeroAppIcons.solidFolder,
+        HeroAppIcons.folder,
         const Color(0xFF3C8CF0),
         const DownloadsView(),
       ),

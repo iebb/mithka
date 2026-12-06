@@ -8,6 +8,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/settings_window_chrome.dart';
 import '../../theme/app_theme.dart';
 
 enum _EditTool { crop, mask, draw, text }
@@ -597,14 +598,20 @@ class _ImageEditViewState extends State<ImageEditView> {
             onPressed: () => Navigator.of(context).pop(),
             icon: const AppIcon(HeroAppIcons.xmark, color: Colors.white),
           ),
-          Text(
-            widget.avatar
-                ? AppStrings.t(AppStringKeys.imageEditCropAvatar)
-                : AppStrings.t(AppStringKeys.imageEditTitle),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 17,
-              fontWeight: FontWeight.w600,
+          // The settings window has no title bar, so its caption buttons float
+          // over this bar's trailing corner: keep it clear, and let the title
+          // carry the drag the title bar used to provide.
+          settingsWindowDragRegion(
+            context,
+            Text(
+              widget.avatar
+                  ? AppStrings.t(AppStringKeys.imageEditCropAvatar)
+                  : AppStrings.t(AppStringKeys.imageEditTitle),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           const Spacer(),
@@ -634,6 +641,7 @@ class _ImageEditViewState extends State<ImageEditView> {
               ),
             ),
           ),
+          SizedBox(width: settingsWindowChromeInset(context)),
         ],
       ),
     );

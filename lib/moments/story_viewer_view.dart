@@ -27,6 +27,7 @@ import '../components/app_dialog.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/photo_avatar.dart';
+import '../components/settings_window_chrome.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../config/build_flags.dart';
@@ -654,7 +655,14 @@ class _StoryViewerViewState extends State<StoryViewerView>
               ),
               // Header
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                // The settings window has no title bar, so its caption
+                // buttons float over this header's trailing corner.
+                padding: EdgeInsets.fromLTRB(
+                  14,
+                  10,
+                  14 + settingsWindowChromeInset(context),
+                  0,
+                ),
                 child: Row(
                   children: [
                     PhotoAvatar(

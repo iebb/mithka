@@ -17,6 +17,7 @@ import '../../app/desktop/macos_desktop_title_bar.dart';
 import '../../app/ipad_window_chrome.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -100,12 +101,16 @@ class _FullImageViewerState extends State<FullImageViewer> {
 
   int get _max => widget.items.isEmpty ? 0 : widget.items.length - 1;
 
-  /// Keeps the viewer's own controls clear of the macOS window controls, which
+  /// Keeps the viewer's own controls clear of the macOS traffic lights, which
   /// sit over this route because it covers the window edge to edge.
   static double get _chromeInset =>
       defaultTargetPlatform == TargetPlatform.macOS
       ? MacosDesktopTitleBar.trafficLightLeadingClearance
       : 0;
+
+  /// Room for the settings window's own caption buttons. They occupy only the
+  /// top-right corner, so only the top row's trailing edge moves in.
+  double get _settingsInset => settingsWindowChromeInset(context);
 
   @override
   void dispose() {
@@ -279,7 +284,7 @@ class _FullImageViewerState extends State<FullImageViewer> {
             // otherwise sit under the traffic lights. Both sides move in by the
             // same clearance to keep the counter centred on the window.
             left: 16 + _chromeInset,
-            right: 16 + _chromeInset,
+            right: 16 + _chromeInset + _settingsInset,
             child: Opacity(
               opacity: 1 - progress,
               child: Row(

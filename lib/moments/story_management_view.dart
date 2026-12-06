@@ -1553,7 +1553,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
       child: Align(
         alignment: const Alignment(0.8, -0.15),
         child: AppIcon(
-          HeroAppIcons.solidFolder,
+          HeroAppIcons.folder,
           size: 54,
           color: Colors.white.withValues(alpha: 0.16),
         ),

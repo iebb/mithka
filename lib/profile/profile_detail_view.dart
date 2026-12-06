@@ -37,6 +37,7 @@ import '../components/app_confirm_dialog.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/photo_avatar.dart';
+import '../components/settings_window_chrome.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../components/vip_badge.dart';
@@ -875,7 +876,9 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         if (_isMe)
           Positioned(
             top: top + 4,
-            right: 18,
+            // The settings window has no title bar, so its caption buttons
+            // float over this corner.
+            right: 18 + settingsWindowChromeInset(context),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _openEditProfile,
@@ -897,7 +900,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           ),
         Positioned(
           top: top + 4,
-          right: _isMe ? 70 : 18,
+          right: (_isMe ? 70 : 18) + settingsWindowChromeInset(context),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: _showProfileContextMenu,
@@ -1019,10 +1022,14 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
             Row(
               children: [
                 if (_isOnline) ...[
-                  const AppIcon(
-                    HeroAppIcons.solidCircle,
-                    size: 7,
-                    color: Color(0xFF1AC81A),
+                  SizedBox.square(
+                    dimension: AppMetric.onlineDot,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppTheme.onlineDot,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 6),
                 ],

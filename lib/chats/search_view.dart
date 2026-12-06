@@ -3103,12 +3103,12 @@ class _SearchHit {
   }
 
   static AppIconData _messageIcon(ChatMessage message) {
-    if (message.document != null) return HeroAppIcons.solidFile;
+    if (message.document != null) return HeroAppIcons.file;
     if (message.music != null) return HeroAppIcons.music;
     if (message.voice != null) return HeroAppIcons.microphone;
     if (message.linkPreview != null) return HeroAppIcons.link;
     if (message.video != null) return HeroAppIcons.video;
-    if (message.image != null) return HeroAppIcons.solidImage;
+    if (message.image != null) return HeroAppIcons.image;
     return HeroAppIcons.message;
   }
 

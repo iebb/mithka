@@ -669,7 +669,7 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const AppIcon(HeroAppIcons.solidStar, size: 38),
+              const AppIcon(HeroAppIcons.star, size: 38),
               const SizedBox(height: 12),
               Text(
                 AppStrings.t(

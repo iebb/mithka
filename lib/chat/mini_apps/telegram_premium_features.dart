@@ -65,7 +65,7 @@ Future<void> pushTelegramPremiumFeatures(
     MaterialPageRoute<void>(
       builder: (_) => TelegramLinkDetailsView(
         title: AppStrings.t(AppStringKeys.linkHandlerTelegramPremium),
-        icon: HeroAppIcons.solidStar,
+        icon: HeroAppIcons.star,
         subtitle: AppStrings.t(
           AppStringKeys.linkHandlerPremiumFeaturesSubtitle,
         ),

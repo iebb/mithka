@@ -1075,7 +1075,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
         DesktopNavigationAction(
           id: 'profile',
           label: AppStrings.t(AppStringKeys.editProfileTitle),
-          icon: HeroAppIcons.solidCircleUser,
+          icon: HeroAppIcons.circleUser,
           onTap: () => _openDesktopUtility(
             DesktopUtilityWindowKind.editProfile,
             AppStrings.t(AppStringKeys.editProfileTitle),

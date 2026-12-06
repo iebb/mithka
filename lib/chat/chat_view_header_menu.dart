@@ -228,7 +228,7 @@ extension _ChatViewHeaderMenu on _ChatViewState {
         AppMenuAction(
           key: 'direct-messages',
           label: AppStrings.t(AppStringKeys.channelDirectMessages),
-          icon: HeroAppIcons.solidMessage,
+          icon: HeroAppIcons.message,
           onSelected: () =>
               unawaited(_openChannelLinkedChat(_vm.directMessagesChatId)),
         ),

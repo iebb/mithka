@@ -351,7 +351,7 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
               ),
             if (allowTelegramTosViolations)
               _Row(
-                HeroAppIcons.solidStar,
+                HeroAppIcons.star,
                 AppStrings.t(AppStringKeys.localPremiumTitle),
                 '',
                 () => _open(const KeptMessagesSettingsView()),

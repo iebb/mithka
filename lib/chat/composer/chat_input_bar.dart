@@ -3215,7 +3215,7 @@ class _ChatInputBarState extends State<ChatInputBar>
               child: Row(
                 children: [
                   AppIcon(
-                    HeroAppIcons.solidMessage,
+                    HeroAppIcons.message,
                     size: 17,
                     color: AppTheme.brand,
                   ),
@@ -3946,7 +3946,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             const AppIcon(
-                              HeroAppIcons.solidStar,
+                              HeroAppIcons.star,
                               size: 14,
                               color: Colors.white,
                             ),
@@ -3962,7 +3962,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                           ],
                         )
                       : const AppIcon(
-                          HeroAppIcons.solidPaperPlane,
+                          HeroAppIcons.paperPlane,
                           size: 17,
                           color: Colors.white,
                         ),
@@ -4033,7 +4033,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       const AppIcon(
-                        HeroAppIcons.solidStar,
+                        HeroAppIcons.star,
                         size: 14,
                         color: Colors.white,
                       ),
@@ -4536,7 +4536,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                       overlayChildBuilder: _desktopMediaPopover,
                       child: _desktopIcon(
                         key: const ValueKey('desktopComposerMediaAction'),
-                        icon: HeroAppIcons.solidFaceSmile,
+                        icon: HeroAppIcons.faceSmile,
                         semanticLabel: AppStrings.t(
                           AppStringKeys.composerMediaPicker,
                         ),
@@ -4573,7 +4573,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                   ),
                   _desktopIcon(
                     key: const ValueKey('desktopComposerFileAction'),
-                    icon: HeroAppIcons.solidFolder,
+                    icon: HeroAppIcons.folder,
                     semanticLabel: AppStrings.t(
                       AppStringKeys.topicPostContentFile,
                     ),
@@ -4851,7 +4851,7 @@ class _ChatInputBarState extends State<ChatInputBar>
             _pickPhotos,
           ),
           _icon(
-            HeroAppIcons.solidFaceSmile,
+            HeroAppIcons.faceSmile,
             AppStrings.t(AppStringKeys.composerMediaPicker),
             _panel == _Panel.emoji || _panel == _Panel.sticker,
             _toggleMediaPanel,
@@ -5247,7 +5247,7 @@ class _ChatInputBarState extends State<ChatInputBar>
         _sendContact,
       ),
       (
-        HeroAppIcons.solidFolder.data,
+        HeroAppIcons.folder.data,
         AppStrings.t(AppStringKeys.topicPostContentFile),
         _pickFile,
       ),
@@ -5762,7 +5762,9 @@ class _ChatInputBarState extends State<ChatInputBar>
                 selected: _stickerAnchorPackId == _favoritesTabId,
                 onTap: _scrollStickerPanelToFavorites,
                 child: AppIcon(
-                  HeroAppIcons.solidStar,
+                  _stickerAnchorPackId == _favoritesTabId
+                      ? HeroAppIcons.solidStar
+                      : HeroAppIcons.star,
                   size: 20,
                   color: _stickerAnchorPackId == _favoritesTabId
                       ? AppTheme.brand
@@ -6056,7 +6058,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       segments: [
         segment(
           _MediaKind.emoji,
-          HeroAppIcons.solidFaceSmile,
+          HeroAppIcons.faceSmile,
           AppStrings.t(AppStringKeys.composerEmoji),
         ),
         segment(
@@ -6553,7 +6555,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                 ),
                 (
                   key: const ValueKey('voicePanelVideoMessage'),
-                  icon: HeroAppIcons.solidFileVideo,
+                  icon: HeroAppIcons.video,
                   label: AppStrings.t(
                     AppStringKeys.videoNotePreviewVideoMessage,
                   ),
@@ -6801,7 +6803,7 @@ class _ChatInputBarState extends State<ChatInputBar>
         : cancelZone
         ? AppIcon(HeroAppIcons.trash, size: 30, color: c.onAccent)
         : locked
-        ? AppIcon(HeroAppIcons.solidStop, size: 26, color: c.onAccent)
+        ? AppIcon(HeroAppIcons.square, size: 26, color: c.onAccent)
         : AppIcon(HeroAppIcons.microphone, size: 32, color: c.onAccent);
     final button = Listener(
       key: const ValueKey('mobileVoiceRecordButton'),
@@ -6940,9 +6942,7 @@ class _ChatInputBarState extends State<ChatInputBar>
               offset: const Offset(92, 0),
               child: _mobileVoiceSideButton(
                 key: const ValueKey('mobileVoicePauseResume'),
-                icon: _recordingPaused
-                    ? HeroAppIcons.solidPlay
-                    : HeroAppIcons.solidPause,
+                icon: _recordingPaused ? HeroAppIcons.play : HeroAppIcons.pause,
                 color: AppTheme.brand,
                 label: AppStrings.t(
                   _recordingPaused

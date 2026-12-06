@@ -3297,7 +3297,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
         switch (attachment.kind) {
           OutgoingAttachmentKind.photo => HeroAppIcons.image,
           OutgoingAttachmentKind.video ||
-          OutgoingAttachmentKind.animation => HeroAppIcons.solidFileVideo,
+          OutgoingAttachmentKind.animation => HeroAppIcons.video,
           OutgoingAttachmentKind.document => HeroAppIcons.file,
           OutgoingAttachmentKind.audio => HeroAppIcons.music,
           OutgoingAttachmentKind.voiceNote => HeroAppIcons.microphone,

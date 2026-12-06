@@ -6,6 +6,7 @@
 //  `UIComponents` (NavHeader, badges, dividers, separators, bubble shape).
 //
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,6 +24,7 @@ import '../theme/theme_controller.dart';
 import 'app_icons.dart';
 import 'app_interactive_surface.dart';
 import 'desktop_content_constraint.dart';
+import 'settings_window_chrome.dart';
 
 /// Marks only the first route hosted by the settings split-detail pane.
 ///
@@ -111,7 +113,12 @@ class SettingsPageScaffold extends StatelessWidget {
             onTrailing: onTrailing,
             trailing: trailing,
           ),
-          Expanded(child: content),
+          Expanded(
+            // The header above already keeps the settings window's caption
+            // corner clear, so a header this page embeds in its body must not
+            // reserve that corner a second time.
+            child: SettingsWindowChrome(inset: 0, child: content),
+          ),
         ],
       ),
     );
@@ -328,6 +335,24 @@ class NavHeader extends StatelessWidget {
     final effectiveOnBack = SettingsSplitPaneScope.isRootRoute(context)
         ? null
         : onBack;
+    // The settings window has no title bar: its caption buttons float over
+    // this header's trailing corner, which the header's chrome padding keeps
+    // clear, and the title takes over the drag and the double-click the title
+    // bar used to provide.
+    final titleText = settingsWindowDragRegion(
+      context,
+      Text(
+        title.l10n(context),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: pointerDense
+            ? AppTextStyle.bodyLarge(
+                c.textPrimary,
+                weight: AppTextWeight.medium,
+              )
+            : AppTextStyle.title(c.textPrimary),
+      ),
+    );
     final row = Row(
       children: [
         if (effectiveOnBack != null)
@@ -348,19 +373,7 @@ class NavHeader extends StatelessWidget {
               ),
             ),
           ),
-        Expanded(
-          child: Text(
-            title.l10n(context),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: pointerDense
-                ? AppTextStyle.bodyLarge(
-                    c.textPrimary,
-                    weight: AppTextWeight.medium,
-                  )
-                : AppTextStyle.title(c.textPrimary),
-          ),
-        ),
+        Expanded(child: titleText),
         ?trailing,
         if (trailing == null && trailingIcon != null)
           AppInteractiveSurface(
@@ -403,7 +416,9 @@ class NavHeader extends StatelessWidget {
         child: TopClusterRow(
           slot: slot,
           child: Padding(
-            padding: TopClusterInsets.of(context),
+            padding:
+                TopClusterInsets.of(context) +
+                EdgeInsets.only(right: settingsWindowChromeInset(context)),
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: headerHeight),
               child: Padding(padding: AppInsets.navHeader, child: row),

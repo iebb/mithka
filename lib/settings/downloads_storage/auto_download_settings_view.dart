@@ -134,7 +134,7 @@ class _AutoDownloadSettingsViewState extends State<AutoDownloadSettingsView> {
                 (value) => _save(profile.copyWith(maxVideoBytes: value)),
               ),
               _sizeRow(
-                HeroAppIcons.solidFolder,
+                HeroAppIcons.folder,
                 AppStrings.t(AppStringKeys.autoDownloadSettingsFilesAndMusic),
                 profile.maxOtherBytes,
                 (value) => _save(profile.copyWith(maxOtherBytes: value)),

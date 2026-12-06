@@ -31,6 +31,11 @@ abstract final class AppTextSize {
   static const double display = 22;
   static const double largeDisplay = 24;
 
+  /// Settings sidebar: the level-1 title above the tree, and the quieter
+  /// level-2 screen rows under a category.
+  static const double settingsSidebarTitle = 18;
+  static const double settingsSidebarChild = 13.5;
+
   /// Role-specific chat typography: readable touch sizes and compact native
   /// desktop sizes, independent of settings/navigation tokens and font family.
   static double chatListTitle([TargetPlatform? platform]) =>
@@ -270,6 +275,9 @@ abstract final class AppSpacing {
   static const double xl = 14;
   static const double xxl = 16;
   static const double section = 24;
+
+  /// Gap between a settings sidebar glyph and its label.
+  static const double settingsRowGap = 10;
 }
 
 abstract final class AppInsets {
@@ -339,6 +347,11 @@ abstract final class AppIconSize {
   static const double add = 25;
   static const double chevron = 17;
 
+  /// Settings sidebar level-2 rows: one step under the level-1 glyph, dense on
+  /// native desktop and larger on touch.
+  static const double settingsChild = 15;
+  static const double settingsChildTouch = 17;
+
   /// Simple-mode composer glyphs: the row's cells, and the More panel's items.
   static const double simpleComposer = 26;
   static const double simpleComposerPanel = 28;
@@ -350,6 +363,13 @@ abstract final class AppMetric {
   static const double settingsRowHeight = 56;
   static const double compactSettingsRowHeight = 52;
   static const double avatarSize = 48;
+
+  /// Settings sidebar rows: the level-1 category and the level-2 screen under
+  /// it, dense on native desktop and taller on touch.
+  static const double settingsCategoryRowHeight = 38;
+  static const double settingsChildRowHeight = 32;
+  static const double settingsCategoryRowHeightTouch = 46;
+  static const double settingsChildRowHeightTouch = 42;
 
   static double chatListRowHeight([TargetPlatform? platform]) =>
       isDesktopTargetPlatform(platform)

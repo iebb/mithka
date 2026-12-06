@@ -705,7 +705,7 @@ class _MomentsViewState extends State<MomentsView> {
                   Container(
                     color: c.background,
                     child: _menuRow(
-                      icon: HeroAppIcons.solidFileVideo.data,
+                      icon: HeroAppIcons.video.data,
                       iconColor: const Color(0xFFFF4D67),
                       title: AppStrings.t(AppStringKeys.momentsShortVideos),
                       onTap: () => ShortVideoLauncher.open(context),
@@ -2712,7 +2712,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
               Row(
                 children: [
                   AppIcon(
-                    HeroAppIcons.solidFaceSmile,
+                    HeroAppIcons.faceSmile,
                     size: 24,
                     color: c.textPrimary,
                   ),
@@ -2773,7 +2773,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
                       child: Padding(
                         padding: const EdgeInsets.only(left: 10),
                         child: AppIcon(
-                          HeroAppIcons.solidPaperPlane,
+                          HeroAppIcons.paperPlane,
                           size: 22,
                           color: AppTheme.brand,
                         ),

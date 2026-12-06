@@ -1059,11 +1059,7 @@ class AppAssetPickerBuilderDelegate
         ),
         child: Row(
           children: [
-            const AppIcon(
-              HeroAppIcons.solidFileVideo,
-              size: 20,
-              color: Colors.white,
-            ),
+            const AppIcon(HeroAppIcons.video, size: 20, color: Colors.white),
             Expanded(
               child: Padding(
                 padding: const EdgeInsetsDirectional.only(start: 4),

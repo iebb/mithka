@@ -263,7 +263,7 @@ class _AudioSearchViewState extends State<AudioSearchView> {
                   behavior: HitTestBehavior.opaque,
                   onTap: _pickingLocal ? null : _pickLocal,
                   child: AppIcon(
-                    HeroAppIcons.solidFolder,
+                    HeroAppIcons.folder,
                     size: 21,
                     color: AppTheme.brand,
                   ),
@@ -438,7 +438,7 @@ class _AudioSearchViewState extends State<AudioSearchView> {
                     child: CircularProgressIndicator.adaptive(strokeWidth: 2),
                   )
                 : AppIcon(
-                    HeroAppIcons.solidPaperPlane,
+                    HeroAppIcons.paperPlane,
                     size: 19,
                     color: AppTheme.brand,
                   ),

@@ -115,7 +115,7 @@ void main() {
         isPeer: true,
         size: 54,
         media: TdFileRef(id: 91, localPath: path),
-        icon: HeroAppIcons.solidImage,
+        icon: HeroAppIcons.image,
         tint: Colors.blue,
       ),
     );

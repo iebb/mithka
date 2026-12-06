@@ -2539,7 +2539,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                 ? HeroAppIcons.microphone.data
                 : isLink
                 ? HeroAppIcons.link.data
-                : HeroAppIcons.solidFile.data,
+                : HeroAppIcons.file.data,
             size: 21,
             color: state?.completed == true
                 ? const Color(0xFF1ABC7B)

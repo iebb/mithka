@@ -28,6 +28,11 @@ Future<void> closePrimaryDesktopWindow() =>
 class DesktopWindowControls extends StatelessWidget {
   const DesktopWindowControls({super.key});
 
+  /// The width the whole caption row draws at. A surface that hosts the row
+  /// inside its own header reserves this much at its trailing edge so its own
+  /// actions never sit under the buttons.
+  static const double totalWidth = _CaptionButton.width * 3;
+
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,

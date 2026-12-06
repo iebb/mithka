@@ -76,7 +76,7 @@ void main() {
     tester,
   ) async {
     final vm = await _pumpComposer(tester);
-    final icon = find.byIcon(HeroAppIcons.solidFaceSmile.data).first;
+    final icon = find.byIcon(HeroAppIcons.faceSmile.data).first;
 
     expect(find.byKey(const ValueKey('mediaKindSegments')), findsNothing);
     await tester.tap(icon);
@@ -100,7 +100,7 @@ void main() {
     // before it the single 280ms deliberate curve kept the bar moving at
     // 240ms.
     final vm = await _pumpComposer(tester);
-    final icon = find.byIcon(HeroAppIcons.solidFaceSmile.data).first;
+    final icon = find.byIcon(HeroAppIcons.faceSmile.data).first;
     await tester.tap(icon);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));

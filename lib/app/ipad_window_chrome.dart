@@ -11,6 +11,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../components/settings_window_chrome.dart';
 import 'scaled_app_view.dart';
 import 'top_corner_cluster.dart';
 
@@ -55,10 +56,14 @@ double iPadWindowChromeInsetOf(BuildContext context) {
 double topChromeInsetOf(BuildContext context) =>
     MediaQuery.paddingOf(context).top + iPadWindowChromeInsetOf(context);
 
-/// Padding for a screen header: [topChromeInsetOf] above its row, plus the
-/// room [TopClusterInsets] keeps beside the system's corner status cluster.
+/// Padding for a screen header: [topChromeInsetOf] above its row, the room
+/// [TopClusterInsets] keeps beside the system's corner status cluster, and the
+/// room a header inside the settings window keeps for its own caption buttons.
 EdgeInsets headerChromePaddingOf(BuildContext context) =>
-    EdgeInsets.only(top: topChromeInsetOf(context)) +
+    EdgeInsets.only(
+      top: topChromeInsetOf(context),
+      right: settingsWindowChromeInset(context),
+    ) +
     TopClusterInsets.of(context);
 
 /// Pure variant of [iPadWindowChromeInsetOf].

@@ -897,7 +897,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                       behavior: HitTestBehavior.opaque,
                       onTap: () => setState(() => _replyTo = null),
                       child: AppIcon(
-                        HeroAppIcons.solidCircleXmark,
+                        HeroAppIcons.circleXmark,
                         size: 18,
                         color: c.textTertiary,
                       ),
@@ -952,7 +952,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                     });
                   },
                   child: AppIcon(
-                    HeroAppIcons.solidFaceSmile,
+                    HeroAppIcons.faceSmile,
                     size: 25,
                     color: _emojiVisible ? AppTheme.brand : c.textPrimary,
                   ),
@@ -1004,7 +1004,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                       ? null
                       : _sendPlainReply,
                   child: AppIcon(
-                    HeroAppIcons.solidPaperPlane,
+                    HeroAppIcons.paperPlane,
                     size: 25,
                     color: _replyController.text.trim().isEmpty
                         ? c.textTertiary

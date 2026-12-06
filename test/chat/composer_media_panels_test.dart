@@ -76,7 +76,7 @@ void main() {
     tester,
   ) async {
     await _pumpComposer(tester);
-    final icon = find.byIcon(HeroAppIcons.solidFaceSmile.data).first;
+    final icon = find.byIcon(HeroAppIcons.faceSmile.data).first;
 
     expect(find.byKey(const ValueKey('mediaKindSegments')), findsNothing);
     await tester.tap(icon);
@@ -102,7 +102,7 @@ void main() {
     final changed = <String>[];
     await _pumpComposer(tester, onMediaKindChanged: changed.add);
     _seedStickerPacks();
-    await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data).first);
+    await tester.tap(find.byIcon(HeroAppIcons.faceSmile.data).first);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('mediaSegment-sticker')));
     await tester.pumpAndSettle();
@@ -132,7 +132,7 @@ void main() {
   ) async {
     await _pumpComposer(tester);
     _seedStickerPacks();
-    await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data).first);
+    await tester.tap(find.byIcon(HeroAppIcons.faceSmile.data).first);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('mediaSegment-sticker')));
     await tester.pumpAndSettle();
@@ -150,7 +150,7 @@ void main() {
   ) async {
     await _pumpComposer(tester);
     _seedGifs();
-    await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data).first);
+    await tester.tap(find.byIcon(HeroAppIcons.faceSmile.data).first);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('mediaSegment-gif')));
     await tester.pumpAndSettle();
@@ -167,7 +167,7 @@ void main() {
     tester,
   ) async {
     await _pumpComposer(tester);
-    await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data).first);
+    await tester.tap(find.byIcon(HeroAppIcons.faceSmile.data).first);
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('mediaSegment-gif')));
@@ -187,7 +187,7 @@ void main() {
     tester,
   ) async {
     await _pumpComposer(tester);
-    await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data).first);
+    await tester.tap(find.byIcon(HeroAppIcons.faceSmile.data).first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -208,7 +208,7 @@ void main() {
     (tester) async {
       await _pumpComposer(tester);
       _seedStickerPacks();
-      await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data).first);
+      await tester.tap(find.byIcon(HeroAppIcons.faceSmile.data).first);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('mediaSegment-sticker')));
       await tester.pumpAndSettle();
@@ -242,7 +242,7 @@ void main() {
     tester,
   ) async {
     await _pumpComposer(tester);
-    await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data).first);
+    await tester.tap(find.byIcon(HeroAppIcons.faceSmile.data).first);
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('emojiPanelTabs')), findsOneWidget);
