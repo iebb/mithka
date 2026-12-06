@@ -147,6 +147,53 @@ void main() {
     );
   });
 
+  testWidgets('the side rail paints its unread badge whole', (tester) async {
+    tester.view.physicalSize = const Size(600, 300);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      sideBarHost(chatId: 7, topics: topics, selectedTopicId: 10),
+    );
+    // The rail is 64dp wide and each glyph slot is 34dp tall, yet the pill's
+    // hit box is 32dp and paints itself outside that box by design. A clipping
+    // slot cut the badge's top and right edge off.
+    // The visual pill is the badge's Text inside its own Container, not the
+    // 32dp hit box (which is deliberately larger and centred differently).
+    final rail = tester.getRect(find.byType(TopicTabsSideBar));
+    final label = tester.getRect(
+      find.descendant(
+        of: find.byKey(const ValueKey('topic-tab-unread-10')),
+        matching: find.text('3'),
+      ),
+    );
+    // The pill's own painted box: the Container directly above the Text.
+    final pill = tester.getRect(
+      find.ancestor(of: find.text('3'), matching: find.byType(Container)).first,
+    );
+    debugPrint(
+      'GEO rail=$rail pill=$pill '
+      'overflowRight=${pill.right - rail.right} '
+      'overflowTop=${rail.top - pill.top}',
+    );
+    expect(
+      pill.top,
+      greaterThanOrEqualTo(rail.top - 0.5),
+      reason: 'the pill is drawn whole inside the rail',
+    );
+    expect(
+      pill.right,
+      lessThanOrEqualTo(rail.right + 0.5),
+      reason: 'the pill is not clipped by the rail\'s trailing edge',
+    );
+    expect(
+      rail.contains(label.center),
+      isTrue,
+      reason: 'the counter text is inside the rail',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('an unread badge never grows the strip', (tester) async {
     tester.view.physicalSize = const Size(600, 300);
     tester.view.devicePixelRatio = 1;
