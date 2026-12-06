@@ -1,3 +1,4 @@
+import '../platform/ohos_support.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 
@@ -383,6 +384,7 @@ class StoryService {
       _query({'@type': 'canPostStory', 'chat_id': chatId});
 
   Future<List<int>> postableChatIds({int? savedMessagesId}) async {
+    if (isOhos) return const [];
     final candidates = <int>{};
     if (savedMessagesId != null) {
       candidates.add(savedMessagesId);

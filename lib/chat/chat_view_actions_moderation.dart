@@ -437,7 +437,8 @@ extension _ChatViewActions on _ChatViewState {
     final action = await showSharedContactActions(
       context,
       contact,
-      showCallAction: Theme.of(context).platform != TargetPlatform.macOS,
+      showCallAction:
+          !isOhos && Theme.of(context).platform != TargetPlatform.macOS,
     );
     if (action == null || !mounted) return;
     switch (action) {

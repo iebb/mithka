@@ -43,6 +43,7 @@ import '../components/vip_badge.dart';
 import '../moments/story_management_view.dart';
 import '../moments/story_viewer_view.dart';
 import '../platform/adaptive_platform.dart';
+import '../platform/ohos_support.dart';
 import '../settings/local_premium.dart';
 import '../settings/privacy_security/blocked_user_service.dart';
 import '../settings/profile_account/edit_profile_view.dart';
@@ -363,7 +364,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   }
 
   void _callMenu() {
-    if (Theme.of(context).platform == TargetPlatform.macOS) return;
+    if (isOhos || Theme.of(context).platform == TargetPlatform.macOS) return;
     showAppCupertinoModalPopup<void>(
       context: context,
       builder: (sheet) => CupertinoActionSheet(
@@ -1499,7 +1500,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   Widget _bottomBar() {
     final c = context.colors;
     final showLeadingAction =
-        !_isContact || Theme.of(context).platform != TargetPlatform.macOS;
+        !_isContact ||
+        (!isOhos && Theme.of(context).platform != TargetPlatform.macOS);
     return Container(
       decoration: BoxDecoration(
         color: c.navBar,
