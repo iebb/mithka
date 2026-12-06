@@ -464,6 +464,10 @@
     <string name="appearanceCacheFiles">缓存文件</string>
     <string name="appearanceCacheRefreshed">已刷新</string>
     <string name="appearanceCapUnreadCountAt99">未读数上限 99+</string>
+    <string name="appearanceOpenLastFolder">启动时打开上次的分组</string>
+    <string name="appearanceOpenLastFolderHint">回到上次离开时所在的分组，而不是第一个分组</string>
+    <string name="appearanceRoundUnreadCounts">未读数字舍入</string>
+    <string name="appearanceRoundUnreadCountsHint">将 4777 显示为 4.7K</string>
     <string name="appearanceChatFolders">聊天分组</string>
     <string name="appearanceChatFoldersHidden">不显示</string>
     <string name="appearanceChatFoldersMenu">右上角文件夹</string>
@@ -3213,6 +3217,7 @@
     <string name="secretChatStartFailed">无法创建私密聊天：{value1}</string>
     <string name="secretChatStartMessage">私密聊天中的消息经过端到端加密，只能在创建该聊天的设备上阅读。</string>
     <string name="secretChatStartTitle">开始私密聊天？</string>
+    <string name="secretChatSelfDestructTitle">阅后即焚</string>
     <string name="secretChatWaiting">正在等待私密聊天准备就绪…</string>
     <string name="sensitiveContentChoiceEnable">开启</string>
     <string name="sensitiveContentChoiceKeepOff">保持关闭</string>
@@ -3990,6 +3995,7 @@
     <string name="updateNewVersionFound">发现新版本</string>
     <string name="updateOpenReleasePage">打开发布页</string>
     <string name="updateProgressOfTotal">{value1} / {value2}</string>
+    <string name="updateDownloadRetrying">网络中断，正在重试（{value1}）…</string>
     <string name="updateStageDownloading">正在下载…</string>
     <string name="updateStageExtracting">正在解压…</string>
     <string name="updateStageStaging">准备重启…</string>
@@ -4232,4 +4238,19 @@
     <string name="autoDownloadChatChannels">频道</string>
     <string name="settingsResetDatabaseDone">数据库已重置</string>
     <string name="settingsResetDatabaseFailed">部分账号未能重置，其本地数据库保持原样。</string>
-</resources>
+    <string name="archiveSettingsTitle">归档设置</string>
+    <string name="archiveSearchPlaceholder">在归档中搜索</string>
+    <string name="archiveSettingsRetry">重试</string>
+    <string name="archiveSettingsStale">显示的是上次已知的设置，未能从服务器刷新。</string>
+    <string name="archiveSettingsOpen">归档设置</string>
+    <string name="archiveSettingsUnmutedChats">未静音的聊天</string>
+    <string name="archiveSettingsUnmutedChatsAlways">始终保留在归档中</string>
+    <string name="archiveSettingsUnmutedChatsInfo">即使未静音的聊天有新消息，也将它们保留在归档中。</string>
+    <string name="archiveSettingsFolderChats">文件夹中的聊天</string>
+    <string name="archiveSettingsFolderChatsAlways">始终保留在归档中</string>
+    <string name="archiveSettingsFolderChatsInfo">即使文件夹中的聊天未静音并收到新消息，也将它们保留在归档中。</string>
+    <string name="archiveSettingsUnknownChats">来自未知用户的新聊天</string>
+    <string name="archiveSettingsUnknownChatsAlways">自动归档</string>
+    <string name="archiveSettingsUnknownChatsInfo">自动归档并静音来自非联系人的新聊天、群组和频道。</string>
+    <string name="archiveSettingsSaveFailed">无法保存该设置，请重试。</string>
+    <string name="archiveSettingsLoadFailed">无法加载归档设置。</string></resources>

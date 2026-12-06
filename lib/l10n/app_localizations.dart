@@ -115,6 +115,28 @@ extension AppLocalizationsContext on BuildContext {
 }
 
 abstract final class AppStringKeys {
+  static const archiveSettingsTitle = 'archiveSettingsTitle';
+  static const archiveSettingsOpen = 'archiveSettingsOpen';
+  static const archiveSettingsUnmutedChats = 'archiveSettingsUnmutedChats';
+  static const archiveSettingsUnmutedChatsAlways =
+      'archiveSettingsUnmutedChatsAlways';
+  static const archiveSettingsUnmutedChatsInfo =
+      'archiveSettingsUnmutedChatsInfo';
+  static const archiveSettingsFolderChats = 'archiveSettingsFolderChats';
+  static const archiveSettingsFolderChatsAlways =
+      'archiveSettingsFolderChatsAlways';
+  static const archiveSettingsFolderChatsInfo =
+      'archiveSettingsFolderChatsInfo';
+  static const archiveSettingsUnknownChats = 'archiveSettingsUnknownChats';
+  static const archiveSettingsUnknownChatsAlways =
+      'archiveSettingsUnknownChatsAlways';
+  static const archiveSettingsUnknownChatsInfo =
+      'archiveSettingsUnknownChatsInfo';
+  static const archiveSettingsSaveFailed = 'archiveSettingsSaveFailed';
+  static const archiveSettingsLoadFailed = 'archiveSettingsLoadFailed';
+  static const archiveSettingsStale = 'archiveSettingsStale';
+  static const archiveSearchPlaceholder = 'archiveSearchPlaceholder';
+  static const archiveSettingsRetry = 'archiveSettingsRetry';
   static const autoDownloadChatTypesTitle = 'autoDownloadChatTypesTitle';
   static const autoDownloadChatTypesDetail = 'autoDownloadChatTypesDetail';
   static const autoDownloadChatContacts = 'autoDownloadChatContacts';
@@ -668,6 +690,11 @@ abstract final class AppStringKeys {
   static const appearanceCacheFiles = 'appearanceCacheFiles';
   static const appearanceCacheRefreshed = 'appearanceCacheRefreshed';
   static const appearanceCapUnreadCountAt99 = 'appearanceCapUnreadCountAt99';
+  static const appearanceOpenLastFolder = 'appearanceOpenLastFolder';
+  static const appearanceOpenLastFolderHint = 'appearanceOpenLastFolderHint';
+  static const appearanceRoundUnreadCounts = 'appearanceRoundUnreadCounts';
+  static const appearanceRoundUnreadCountsHint =
+      'appearanceRoundUnreadCountsHint';
   static const appearanceChatFolders = 'appearanceChatFolders';
   static const appearanceChatFoldersHidden = 'appearanceChatFoldersHidden';
   static const appearanceChatFoldersMenu = 'appearanceChatFoldersMenu';
@@ -3101,6 +3128,7 @@ abstract final class AppStringKeys {
       'savedMessagesClearFinalQuestion';
   static const savedMessagesClearQuestion = 'savedMessagesClearQuestion';
   static const secretChatClosed = 'secretChatClosed';
+  static const secretChatSelfDestructTitle = 'secretChatSelfDestructTitle';
   static const secretChatStart = 'secretChatStart';
   static const secretChatStartFailed = 'secretChatStartFailed';
   static const secretChatStartMessage = 'secretChatStartMessage';
@@ -3701,6 +3729,7 @@ abstract final class AppStringKeys {
   static const translationTelegram = 'translationTelegram';
   static const updateAction = 'updateAction';
   static const updateDownloadingTitle = 'updateDownloadingTitle';
+  static const updateDownloadRetrying = 'updateDownloadRetrying';
   static const updateInstallAction = 'updateInstallAction';
   static const updateLater = 'updateLater';
   static const updateManagedInstall = 'updateManagedInstall';

@@ -3,6 +3,7 @@
     <string name="app_name">Mithka</string>
     <string name="push_keepalive_channel">Background connection</string>
     <string name="push_keepalive_channel_quiet">Background connection (silent)</string>
+    <string name="push_keepalive_channel_hidden">Background connection (hidden)</string>
     <string name="push_keepalive_title">Mithka</string>
     <string name="push_keepalive_text">Keeping the Telegram connection open</string>
     <string name="push_fallback_channel">Messages</string>

@@ -411,7 +411,7 @@ class _ChatPickerViewState extends State<ChatPickerView> {
     final c = context.colors;
     final theme = context.watch<ThemeController>();
     final showBadges = theme.showFolderUnreadBadges;
-    final badgeOverflow = theme.unreadBadgeOverflowMode;
+    final formatBadge = theme.formatUnreadCount;
     final selectedFolderId = _vm.selectedFilter.folderId;
     final tabHeight = AppMetric.rowExtentFor(
       context,
@@ -471,7 +471,7 @@ class _ChatPickerViewState extends State<ChatPickerView> {
                           filter.unreadChatCount > 0) ...[
                         const SizedBox(width: 5),
                         FolderUnreadBadge(
-                          label: badgeOverflow.format(filter.unreadChatCount),
+                          label: formatBadge(filter.unreadChatCount),
                           accent: filter.hasUnmutedUnread,
                         ),
                       ],

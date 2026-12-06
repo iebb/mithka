@@ -172,6 +172,40 @@ void main() {
     );
   }
 
+  test('a secret chat is discarded, not merely flushed', () async {
+    final list = ChatListViewModel();
+    addTearDown(list.dispose);
+    final chat = _summary(false)..kind = ChatKind.secret;
+    await list.deleteChat(chat, scope: ChatDeleteScope.allUsers);
+    // deleteChatHistory(revoke: true) on a secret chat only flushes the
+    // messages and leaves the row in the list; deleteChat discards the
+    // encryption and actually removes the conversation.
+    expect(backend.types, ['deleteChat']);
+    expect(backend.requests.single, {'@type': 'deleteChat', 'chat_id': 42});
+  });
+
+  test('chat auto-delete sends the int32 TDLib expects', () async {
+    backend.type = 'chatTypePrivate';
+    final info = ChatInfoViewModel(chatId: 42, title: 'Secret')
+      ..canChangeAutoDelete = true
+      ..autoDeleteTime = 30;
+    addTearDown(info.dispose);
+
+    await info.setAutoDeleteTime(60);
+    expect(info.autoDeleteTime, 60);
+    expect(backend.requests.single, {
+      '@type': 'setChatMessageAutoDeleteTime',
+      'chat_id': 42,
+      'message_auto_delete_time': 60,
+    });
+
+    backend
+      ..requests.clear()
+      ..failTtl = true;
+    await expectLater(info.setAutoDeleteTime(3600), throwsA(isA<StateError>()));
+    expect(info.autoDeleteTime, 60, reason: 'a rejected timer is reverted');
+  });
+
   test('delete for all members requires the TDLib capability', () async {
     var deleted = 0;
     backend.canDeleteForAll = false;
@@ -221,6 +255,7 @@ class _ChatBackend {
   bool failLeave = false;
   bool failDelete = false;
   bool failDeleteChat = false;
+  bool failTtl = false;
   bool revokeClearOnLeave = false;
   final requests = <Map<String, dynamic>>[];
   List<String> get types => [
@@ -256,6 +291,9 @@ class _ChatBackend {
         return {'@type': 'ok'};
       case 'deleteChat':
         if (failDeleteChat) throw StateError('delete failed');
+        return {'@type': 'ok'};
+      case 'setChatMessageAutoDeleteTime':
+        if (failTtl) throw StateError('ttl failed');
         return {'@type': 'ok'};
       case 'getMe':
         return {'@type': 'user', 'id': 1};

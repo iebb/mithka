@@ -464,6 +464,10 @@
     <string name="appearanceCacheFiles">快取檔案</string>
     <string name="appearanceCacheRefreshed">已重新整理</string>
     <string name="appearanceCapUnreadCountAt99">未讀數上限 99+</string>
+    <string name="appearanceOpenLastFolder">啟動時開啟上次的分組</string>
+    <string name="appearanceOpenLastFolderHint">回到上次離開時所在的分組，而不是第一個分組</string>
+    <string name="appearanceRoundUnreadCounts">未讀數字捨入</string>
+    <string name="appearanceRoundUnreadCountsHint">將 4777 顯示為 4.7K</string>
     <string name="appearanceChatFolders">聊天分類</string>
     <string name="appearanceChatFoldersHidden">不顯示</string>
     <string name="appearanceChatFoldersMenu">右上角資料夾</string>
@@ -3213,6 +3217,7 @@
     <string name="secretChatStartFailed">無法建立私密聊天：{value1}</string>
     <string name="secretChatStartMessage">私密聊天中的訊息經過端對端加密，只能在建立該聊天的裝置上閱讀。</string>
     <string name="secretChatStartTitle">開始私密聊天？</string>
+    <string name="secretChatSelfDestructTitle">閱後即焚</string>
     <string name="secretChatWaiting">正在等待私密聊天準備就緒…</string>
     <string name="sensitiveContentChoiceEnable">開啟</string>
     <string name="sensitiveContentChoiceKeepOff">保持關閉</string>
@@ -3990,6 +3995,7 @@
     <string name="updateNewVersionFound">發現新版本</string>
     <string name="updateOpenReleasePage">開啟發布頁</string>
     <string name="updateProgressOfTotal">{value1} / {value2}</string>
+    <string name="updateDownloadRetrying">網路中斷，正在重試（{value1}）…</string>
     <string name="updateStageDownloading">正在下載…</string>
     <string name="updateStageExtracting">正在解壓縮…</string>
     <string name="updateStageStaging">準備重新啟動…</string>
@@ -4232,4 +4238,19 @@
     <string name="autoDownloadChatChannels">頻道</string>
     <string name="settingsResetDatabaseDone">資料庫已重設</string>
     <string name="settingsResetDatabaseFailed">部分帳號未能重設，其本機資料庫維持原樣。</string>
-</resources>
+    <string name="archiveSettingsTitle">封存設定</string>
+    <string name="archiveSearchPlaceholder">在封存中搜尋</string>
+    <string name="archiveSettingsRetry">重試</string>
+    <string name="archiveSettingsStale">顯示的是上次已知的設定，未能從伺服器重新整理。</string>
+    <string name="archiveSettingsOpen">封存設定</string>
+    <string name="archiveSettingsUnmutedChats">未設為靜音的聊天</string>
+    <string name="archiveSettingsUnmutedChatsAlways">一律保留在封存中</string>
+    <string name="archiveSettingsUnmutedChatsInfo">即使未設為靜音的聊天有新訊息，也將其保留在封存中。</string>
+    <string name="archiveSettingsFolderChats">資料夾中的聊天</string>
+    <string name="archiveSettingsFolderChatsAlways">一律保留在封存中</string>
+    <string name="archiveSettingsFolderChatsInfo">即使資料夾中的聊天未設為靜音並收到新訊息，也將其保留在封存中。</string>
+    <string name="archiveSettingsUnknownChats">來自未知使用者的新聊天</string>
+    <string name="archiveSettingsUnknownChatsAlways">自動封存</string>
+    <string name="archiveSettingsUnknownChatsInfo">自動封存並靜音來自非聯絡人的新聊天、群組和頻道。</string>
+    <string name="archiveSettingsSaveFailed">無法儲存該設定，請重試。</string>
+    <string name="archiveSettingsLoadFailed">無法載入封存設定。</string></resources>

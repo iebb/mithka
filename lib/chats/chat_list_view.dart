@@ -47,7 +47,6 @@ import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../contacts/add_people_view.dart';
 import '../contacts/create_group_view.dart';
-import '../platform/adaptive_platform.dart' show isTouchTargetPlatform;
 import '../profile/emoji_status_picker.dart';
 import '../security/local_app_lock_controller.dart';
 import '../settings/chat_folder_management_view.dart';
@@ -66,6 +65,7 @@ import 'chat_delete_policy.dart';
 import 'chat_folder_tab_menu.dart';
 import 'chat_folder_tag_controller.dart';
 import 'chat_list_preview.dart';
+import 'chat_list_search_pill.dart';
 import 'chat_list_view_model.dart';
 import 'chat_removal_actions.dart';
 import 'chat_row_metrics.dart';
@@ -108,8 +108,7 @@ class ChatListView extends StatefulWidget {
 
 class _ChatListViewState extends State<ChatListView>
     with TickerProviderStateMixin {
-  static const _searchPillExtent =
-      AppSpacing.md + AppMetric.searchHeight + AppSpacing.sm;
+  static const _searchPillExtent = ChatListSearchMetrics.pillExtent;
 
   final ChatListViewModel _model = ChatListViewModel(
     selectFirstFilterOnLoad: true,
@@ -213,8 +212,9 @@ class _ChatListViewState extends State<ChatListView>
   OverlayEntry? _desktopChatMenuEntry;
   OverlayEntry? _desktopPlusMenuEntry;
 
-  // Tapping a row's trailing metadata starts multi-select. Rows toggle
-  // membership, and the header becomes a command bar over the selected set.
+  // Tapping or holding a row's trailing metadata starts multi-select. Rows
+  // toggle membership, and the header becomes a command bar over the selected
+  // set.
   final Set<int> _selectedChatIds = {};
   bool _selectionMode = false;
 
@@ -2103,34 +2103,36 @@ class _ChatListViewState extends State<ChatListView>
 
   Widget _chatFolderRail() => AnimatedBuilder(
     animation: _folderDrag,
-    builder: (context, _) => ChatFolderRail(
-      filters: _model.filters,
-      showUnreadBadges: context.watch<ThemeController>().showFolderUnreadBadges,
-      badgeOverflowMode: context
-          .watch<ThemeController>()
-          .unreadBadgeOverflowMode,
-      selectedFolderId: _model.selectedFilter.folderId,
-      highlights: {
-        for (final filter in _model.filters)
-          filter.folderId: _folderTabHighlight(
-            selected: filter.folderId == _model.selectedFilter.folderId,
-            peeked: filter.folderId == _folderPeek?.folderId,
-          ),
-      },
-      onSelect: _selectFilter,
-      onMenu: (filter) => unawaited(
-        _showFolderMenu(
-          filter,
-          _folderTabRect(
-            (_foldersInSideRail
-                    ? _sideFolderKeys
-                    : _folderTabKeys)[filter.folderId] ??
-                GlobalKey(),
+    builder: (context, _) {
+      final theme = context.watch<ThemeController>();
+      return ChatFolderRail(
+        filters: _model.filters,
+        showUnreadBadges: theme.showFolderUnreadBadges,
+        badgeOverflowMode: theme.unreadBadgeOverflowMode,
+        roundUnreadCounts: theme.roundUnreadCounts,
+        selectedFolderId: _model.selectedFilter.folderId,
+        highlights: {
+          for (final filter in _model.filters)
+            filter.folderId: _folderTabHighlight(
+              selected: filter.folderId == _model.selectedFilter.folderId,
+              peeked: filter.folderId == _folderPeek?.folderId,
+            ),
+        },
+        onSelect: _selectFilter,
+        onMenu: (filter) => unawaited(
+          _showFolderMenu(
+            filter,
+            _folderTabRect(
+              (_foldersInSideRail
+                      ? _sideFolderKeys
+                      : _folderTabKeys)[filter.folderId] ??
+                  GlobalKey(),
+            ),
           ),
         ),
-      ),
-      keyForFolder: (id) => _sideFolderKeys.putIfAbsent(id, GlobalKey.new),
-    ),
+        keyForFolder: (id) => _sideFolderKeys.putIfAbsent(id, GlobalKey.new),
+      );
+    },
   );
 
   /// The edit-mode header (the reference client's dialog action mode bar): close button,
@@ -2275,7 +2277,7 @@ class _ChatListViewState extends State<ChatListView>
     final c = context.colors;
     final theme = context.watch<ThemeController>();
     final showBadges = theme.showFolderUnreadBadges;
-    final badgeOverflow = theme.unreadBadgeOverflowMode;
+    final formatBadge = theme.formatUnreadCount;
     final selectedFolderId = _model.selectedFilter.folderId;
     // The strip scrolls horizontally, so its height is fixed; grow it with the
     // label that sits above the selection indicator.
@@ -2310,7 +2312,7 @@ class _ChatListViewState extends State<ChatListView>
                 tabHeight: tabHeight,
                 selectedFolderId: selectedFolderId,
                 showBadges: showBadges,
-                badgeOverflow: badgeOverflow,
+                formatBadge: formatBadge,
                 c: c,
               ),
             ],
@@ -2325,7 +2327,7 @@ class _ChatListViewState extends State<ChatListView>
     required double tabHeight,
     required int? selectedFolderId,
     required bool showBadges,
-    required UnreadBadgeOverflowMode badgeOverflow,
+    required String Function(int count) formatBadge,
     required AppColors c,
   }) {
     final selected = filter.folderId == selectedFolderId;
@@ -2382,7 +2384,7 @@ class _ChatListViewState extends State<ChatListView>
                         filter.unreadChatCount > 0) ...[
                       const SizedBox(width: 5),
                       FolderUnreadBadge(
-                        label: badgeOverflow.format(filter.unreadChatCount),
+                        label: formatBadge(filter.unreadChatCount),
                         accent: filter.hasUnmutedUnread,
                       ),
                     ],
@@ -2407,127 +2409,22 @@ class _ChatListViewState extends State<ChatListView>
 
   // MARK: - Search
 
-  // Measure the same inherited font, locale and OS scaler as the visible
-  // placeholder. The default remains 33pt; accessibility and tall custom fonts
-  // grow the visual and its scroll allocation together instead of clipping.
-  double _touchSearchVisualHeight() {
-    final style = AppTextStyle.forSystemBoldTextMeasurement(
-      DefaultTextStyle.of(context).style.merge(const TextStyle(fontSize: 16)),
-      boldText: MediaQuery.boldTextOf(context),
-    );
-    final painter = TextPainter(
-      text: TextSpan(
-        text: AppStringKeys.topicChatSearch.l10n(context),
-        style: style,
-      ),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      locale: Localizations.maybeLocaleOf(context),
-      maxLines: 1,
-    )..layout();
-    final height = math.max(AppMetric.chatSearchHeight(), painter.height + 8);
-    painter.dispose();
-    return height;
-  }
-
-  double _searchSlotExtent() =>
-      isTouchTargetPlatform() && !widget.desktopSidebar
-      ? math.max(_searchPillExtent, _touchSearchVisualHeight() + 17)
-      : _searchPillExtent;
+  // The pill's geometry lives with the pill: the archive draws the same one,
+  // so measuring here would let the two screens drift.
+  double _searchSlotExtent() => ChatListSearchMetrics.slotExtent(
+    context,
+    desktopSidebar: widget.desktopSidebar,
+  );
 
   Widget _searchPill() {
-    final c = context.colors;
-    if (isTouchTargetPlatform() && !widget.desktopSidebar) {
-      return Container(
-        key: const ValueKey('chat-list-inline-search'),
-        color: c.listHeaderTint,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: GestureDetector(
-          key: const ValueKey('chat-list-search-hit'),
-          behavior: HitTestBehavior.opaque,
-          onTap: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute(builder: (_) => const SearchView())),
-          child: SizedBox(
-            height: _searchSlotExtent(),
-            child: Center(
-              child: Container(
-                key: const ValueKey('chat-list-search-visual'),
-                height: _touchSearchVisualHeight(),
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                decoration: BoxDecoration(
-                  color: c.searchFill,
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    AppIcon(
-                      HeroAppIcons.magnifyingGlass,
-                      size: AppMetric.chatSearchIcon(),
-                      color: c.textTertiary,
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Flexible(
-                      child: Text(
-                        AppStringKeys.topicChatSearch.l10n(context),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 16, color: c.textTertiary),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-    final search = GestureDetector(
-      onTap: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (_) => const SearchView())),
-      child: Container(
-        height: AppMetric.searchHeight,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-        decoration: BoxDecoration(
-          color: c.searchFill,
-          borderRadius: BorderRadius.circular(AppRadius.control),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            AppIcon(
-              HeroAppIcons.magnifyingGlass,
-              size: AppMetric.searchIcon,
-              color: c.textTertiary,
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Text(
-              AppStringKeys.topicChatSearch.l10n(context),
-              style: TextStyle(
-                fontSize: isTouchTargetPlatform() ? 16 : AppTextSize.callout,
-                color: c.textTertiary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
     if (!widget.desktopSidebar) {
-      return Container(
-        key: const ValueKey('chat-list-inline-search'),
-        color: c.listHeaderTint,
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.md,
-          AppSpacing.lg,
-          AppSpacing.sm,
-        ),
-        child: search,
+      return ChatListSearchPill(
+        onTap: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => const SearchView())),
       );
     }
+    final c = context.colors;
     final theme = context.watch<ThemeController>();
     final showFolder =
         theme.chatFolderDisplayMode == ChatFolderDisplayMode.menu &&

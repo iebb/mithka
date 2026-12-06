@@ -128,6 +128,20 @@ extension _ChatViewHeaderMenu on _ChatViewState {
         _vm.canCallPeer;
     final canVideoCallPeer = canCallPeer && _vm.canVideoCallPeer;
     final canChangeAutoDelete = !_vm.isGroup && !_vm.isSavedMessages;
+    // A secret chat's timer is its encrypted message lifetime (seconds to a
+    // week, the reference client's MessageLifetime); a cloud chat keeps the days-long
+    // auto-delete presets.
+    final autoDeleteOptions = _vm.isSecretChat
+        ? [
+            for (final seconds in kSecretChatTtlOptions)
+              (TDParse.formatDuration(seconds), seconds),
+          ]
+        : [
+            (AppStrings.t(AppStringKeys.chatInfoAutoDeleteOff), 0),
+            (AppStrings.t(AppStringKeys.chatInfoAutoDeleteOneDay), 86400),
+            (AppStrings.t(AppStringKeys.chatInfoAutoDeleteSevenDays), 604800),
+            (AppStrings.t(AppStringKeys.chatInfoAutoDeleteOneMonth), 2592000),
+          ];
     final canManageGroup = _vm.isGroup && _vm.canManageGroup;
     final canLeave =
         _vm.isGroup &&
@@ -239,20 +253,19 @@ extension _ChatViewHeaderMenu on _ChatViewState {
       if (canChangeAutoDelete)
         AppMenuAction(
           key: 'auto-delete',
-          label: AppStrings.t(AppStringKeys.chatInfoAutoDeleteMessages),
-          icon: HeroAppIcons.clock,
+          label: AppStrings.t(
+            _vm.isSecretChat
+                ? AppStringKeys.secretChatSelfDestructTitle
+                : AppStringKeys.chatInfoAutoDeleteMessages,
+          ),
+          icon: _vm.isSecretChat ? HeroAppIcons.lock : HeroAppIcons.clock,
           // Same split as mute: the lengths are a page of this card, not a
           // sheet over it.
           children: [
-            for (final option in const [
-              (AppStringKeys.chatInfoAutoDeleteOff, 0),
-              (AppStringKeys.chatInfoAutoDeleteOneDay, 86400),
-              (AppStringKeys.chatInfoAutoDeleteSevenDays, 604800),
-              (AppStringKeys.chatInfoAutoDeleteOneMonth, 2592000),
-            ])
+            for (final option in autoDeleteOptions)
               AppMenuAction(
                 key: 'auto-delete-${option.$2}',
-                label: AppStrings.t(option.$1),
+                label: option.$1,
                 onSelected: () =>
                     unawaited(_vm.setMessageAutoDeleteTime(option.$2)),
               ),

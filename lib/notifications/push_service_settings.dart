@@ -153,6 +153,7 @@ class PushServiceStatus extends ChangeNotifier {
   String? _distributor;
   String? _endpoint;
   String? _error;
+  String? _detail;
   bool _keepAlive = false;
   bool _registered = false;
 
@@ -160,6 +161,11 @@ class PushServiceStatus extends ChangeNotifier {
   String? get distributor => _distributor;
   String? get endpoint => _endpoint;
   String? get error => _error;
+
+  /// The transport's own words for the last failure (a TDLib error name such as
+  /// APP_PUSH_APIKEY_MISSING), shown next to the status so a device without
+  /// logcat can still report what actually happened.
+  String? get detail => _detail;
   bool get keepAlive => _keepAlive;
   bool get registered => _registered;
 
@@ -172,6 +178,8 @@ class PushServiceStatus extends ChangeNotifier {
     bool? registered,
     bool clearError = false,
     bool clearEndpoint = false,
+    String? detail,
+    bool clearDetail = false,
   }) {
     var changed = false;
     if (activeKind != null && activeKind != _activeKind) {
@@ -198,6 +206,15 @@ class PushServiceStatus extends ChangeNotifier {
       }
     } else if (error != _error) {
       _error = error;
+      changed = true;
+    }
+    if (clearDetail) {
+      if (_detail != null) {
+        _detail = null;
+        changed = true;
+      }
+    } else if (detail != _detail) {
+      _detail = detail;
       changed = true;
     }
     if (keepAlive != null && keepAlive != _keepAlive) {

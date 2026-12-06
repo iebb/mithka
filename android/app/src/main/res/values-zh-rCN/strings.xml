@@ -2,6 +2,7 @@
 <resources>
     <string name="push_keepalive_channel">后台连接</string>
     <string name="push_keepalive_channel_quiet">后台连接（静默）</string>
+    <string name="push_keepalive_channel_hidden">后台连接（隐藏）</string>
     <string name="push_keepalive_text">正在保持 Telegram 连接</string>
     <string name="push_fallback_channel">消息</string>
     <string name="push_fallback_new_message">新消息</string>

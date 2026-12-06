@@ -481,10 +481,9 @@ class _UnreadBadgeState extends State<UnreadBadge> {
   Widget build(BuildContext context) {
     if (widget.count <= 0 || _broken) return const SizedBox.shrink();
     final color = _color(context);
-    final overflowMode = context
-        .watch<ThemeController>()
-        .unreadBadgeOverflowMode;
-    final label = overflowMode.format(widget.count);
+    final label = context.watch<ThemeController>().formatUnreadCount(
+      widget.count,
+    );
     final body = _UnreadBadgeBody(
       label: label,
       color: color,

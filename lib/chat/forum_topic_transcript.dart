@@ -81,6 +81,26 @@ Map<String, dynamic> forumTopicThreadHistoryRequest(
   'limit': request['limit'] ?? 40,
 };
 
+/// Filters a chat-wide local history page down to one forum topic.
+///
+/// Both forum-topic history paths are network search requests in TDLib, so an
+/// offline topic transcript had no messages at all. `getChatHistory` answers
+/// from the local database, and its rows carry the same `topic_id` the
+/// transcript scopes by — this is what turns that page into a topic page.
+List<Map<String, dynamic>> topicMessagesInHistoryPage(
+  List<Map<String, dynamic>> raws, {
+  required int forumTopicId,
+  required bool isForum,
+}) => [
+  for (final raw in raws)
+    if (rawMessageBelongsToForumTopic(
+      raw,
+      forumTopicId,
+      isGeneralFallbackAllowed: isForum,
+    ))
+      raw,
+];
+
 /// A `getChat` result with its read state, latest message and draft replaced
 /// by the topic's own values, so a topic transcript opens, positions and
 /// marks read against the topic rather than the whole chat.
