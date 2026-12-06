@@ -66,11 +66,12 @@ class _Chat {
 
 /// Short chat for the link and anchored-edge contracts. 55 → 20 is far enough
 /// that the around-page drops 55; 30 → 50 is the newest row of the window that
-/// jump loads.
+/// jump loads. 59 → 57 sits one row above the tail without quoting a row that
+/// carries a link's own text (a quote copies that text into a second widget).
 const _short = _Chat(
   slug: 10077,
   newest: 60,
-  replies: {55: 20, 58: 45, 59: 58},
+  replies: {55: 20, 58: 45, 59: 57},
   links: {58: 5, 30: 50},
 );
 
@@ -531,7 +532,7 @@ void main() {
   testWidgets('a jump landing next to the tail still leaves the arrow up', (
     tester,
   ) async {
-    // 59 quotes 58: the landing sits one row above the newest message, which a
+    // 59 quotes 57: the landing sits one row above the newest message, which a
     // center-keyed sliver still reports as "at the newest edge" through its
     // clamped extent. Vetoing the arrow on that made the `!show` branch drop
     // the return target the jump had just recorded, so the tap fell through to
@@ -545,7 +546,7 @@ void main() {
     await tester.tap(replyQuoteOf(59));
     await tester.pump();
     await settleTranscript(tester, readPos);
-    expect(find.byKey(const ValueKey('messageTextBubble-58')), findsOneWidget);
+    expect(find.byKey(const ValueKey('messageTextBubble-57')), findsOneWidget);
     expect(
       find.byKey(_arrowKey),
       findsOneWidget,
