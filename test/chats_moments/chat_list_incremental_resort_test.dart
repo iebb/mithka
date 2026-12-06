@@ -33,7 +33,6 @@ void main() {
     date: date,
     unreadCount: 0,
     order: order,
-    isPinned: false,
     isMuted: false,
   );
 
