@@ -38,6 +38,9 @@ class _Chat {
     required this.newest,
     this.replies = const {},
     this.links = const {},
+    this.lines = 1,
+    this.unread = 0,
+    this.lastReadInbox = 0,
   });
 
   /// The `c/<slug>` number a message link uses; TDLib addresses the chat as
@@ -48,6 +51,17 @@ class _Chat {
   int get id => int.parse('-100$slug');
   final Map<int, int> replies;
   final Map<int, int> links;
+
+  /// Lines per message. A one-line chat is "short" — the client keeps paging
+  /// older history in and parks at the newest edge — so only a tall fixture can
+  /// hold a mid-transcript viewport.
+  final int lines;
+
+  /// Unread state served for this chat; a positive count opens the chat on the
+  /// first unread row instead of the newest one.
+  final int unread;
+
+  final int lastReadInbox;
 }
 
 /// Short chat for the link and anchored-edge contracts. 55 → 20 is far enough
@@ -56,7 +70,7 @@ class _Chat {
 const _short = _Chat(
   slug: 10077,
   newest: 60,
-  replies: {55: 20},
+  replies: {55: 20, 58: 45, 59: 58},
   links: {58: 5, 30: 50},
 );
 
@@ -64,7 +78,22 @@ const _short = _Chat(
 /// its quote of 20 is far enough behind to replace the whole window.
 const _long = _Chat(slug: 10088, newest: 400, replies: {350: 20});
 
-const _roster = [_short, _long];
+/// `mid` quotes 20 (the mid-screen jump) while 397 — visible the moment the
+/// chat opens at the newest message — quotes 300 from far behind.
+const _bottom = _Chat(slug: 10099, newest: 400, replies: {397: 300});
+
+/// The reported shape: a chat with unread messages, so it opens mid-transcript
+/// rather than at the newest row.
+const _unreadChat = _Chat(
+  slug: 10122,
+  newest: 400,
+  replies: {396: 300},
+  lines: 9,
+  unread: 6,
+  lastReadInbox: 394,
+);
+
+const _roster = [_short, _long, _bottom, _unreadChat];
 
 _Chat _chatOf(int id) => _roster.firstWhere((chat) => chat.id == id);
 
@@ -94,7 +123,11 @@ Map<String, dynamic> _message(_Chat chat, int id) => {
     '@type': 'messageText',
     'text': {
       '@type': 'formattedText',
-      'text': chat.links[id] == null ? 'm $id' : _linkTextFor(chat, id),
+      'text': chat.lines > 1
+          ? List.filled(chat.lines, 'm $id line').join('\n')
+          : chat.links[id] == null
+          ? 'm $id'
+          : _linkTextFor(chat, id),
       if (chat.links[id] != null)
         'entities': [
           {
@@ -143,13 +176,16 @@ void main() {
               return {
                 '@type': 'chat',
                 'id': chat.id,
+                // A chat with live unread: opening it lands on the first
+                // unread message, not at the newest one.
+                'unread_count': chat.unread,
+                'last_read_inbox_message_id': chat.lastReadInbox,
                 'type': {
                   '@type': 'chatTypeSupergroup',
                   'supergroup_id': chat.slug,
                   'is_channel': false,
                 },
                 'title': 'Chat ${chat.id}',
-                'unread_count': 0,
               };
             case 'getChatHistory':
               return _history(request);
@@ -198,6 +234,7 @@ void main() {
     WidgetTester tester,
     _Chat chat, {
     int? initialMessageId,
+    int settleMilliseconds = 1400,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
@@ -251,7 +288,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(Duration(milliseconds: settleMilliseconds));
     await tester.drag(
       find.byType(Scrollable).first,
       const Offset(0, 120),
@@ -259,7 +296,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(Duration(milliseconds: settleMilliseconds));
     return () {
       final vertical = tester
           .stateList<ScrollableState>(
@@ -353,6 +390,40 @@ void main() {
     );
     // The link names message 5, which lives outside the loaded window.
     expect(find.byKey(const ValueKey('messageTextBubble-5')), findsOneWidget);
+
+    await disposeChat(tester);
+  });
+
+  testWidgets('a reply tap during the opening settle keeps its way back', (
+    tester,
+  ) async {
+    // `_completeInitialScroll` runs a frame after the transcript's first page
+    // and used to clear the jump origin outright. A reader who taps a reply
+    // marker before that settle finished lost the target on the FIRST jump of
+    // a visit — the reported "first tap goes to the newest message".
+    final readPos = await pumpChat(
+      tester,
+      _long,
+      initialMessageId: 350,
+      settleMilliseconds: 120,
+    );
+    final sourceTop = rowTopOf(tester, 350);
+    await tester.tap(replyQuoteOf(350));
+    await tester.pump();
+    await settleTranscript(tester, readPos);
+    expect(find.byKey(_arrowKey), findsOneWidget);
+
+    await tester.tap(find.byKey(_arrowKey));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(seconds: 1));
+    await settleTranscript(tester, readPos);
+
+    expect(
+      rowTopOf(tester, 350),
+      moreOrLessEquals(sourceTop, epsilon: 2),
+      reason: 'the first arrow tap returns to the tapped reply source',
+    );
 
     await disposeChat(tester);
   });
@@ -457,4 +528,42 @@ void main() {
       await disposeChat(tester);
     },
   );
+  testWidgets('a jump landing next to the tail still leaves the arrow up', (
+    tester,
+  ) async {
+    // 59 quotes 58: the landing sits one row above the newest message, which a
+    // center-keyed sliver still reports as "at the newest edge" through its
+    // clamped extent. Vetoing the arrow on that made the `!show` branch drop
+    // the return target the jump had just recorded, so the tap fell through to
+    // the newest message — and only the FIRST jump of a visit, because nothing
+    // re-armed the origin afterwards.
+    final readPos = await pumpChat(tester, _short);
+    await settleTranscript(tester, readPos);
+    final sourceTop = rowTopOf(tester, 59);
+    expect(sourceTop, greaterThan(0), reason: 'the source row is on screen');
+
+    await tester.tap(replyQuoteOf(59));
+    await tester.pump();
+    await settleTranscript(tester, readPos);
+    expect(find.byKey(const ValueKey('messageTextBubble-58')), findsOneWidget);
+    expect(
+      find.byKey(_arrowKey),
+      findsOneWidget,
+      reason: 'a jump always leaves the arrow up',
+    );
+
+    await tester.tap(find.byKey(_arrowKey));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(seconds: 1));
+    await settleTranscript(tester, readPos);
+
+    expect(
+      rowTopOf(tester, 59),
+      moreOrLessEquals(sourceTop, epsilon: 2),
+      reason: 'the arrow returns to the row that carried the reply marker',
+    );
+
+    await disposeChat(tester);
+  });
 }
