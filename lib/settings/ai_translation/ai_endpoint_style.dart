@@ -90,11 +90,34 @@ enum AiEndpointStyle {
     _ => openAiChatCompletions,
   };
 
+  String get _versionPrefix => this == ollamaChat ? '/api' : '/v1';
+
+  /// The path ending a configured endpoint must have for this style.
+  ///
+  /// OpenAI- and Anthropic-compatible gateways often mount the API under their
+  /// own base path without `/v1` (for example `/api/openai/chat/completions`),
+  /// so only the part after the version prefix is required. Ollama keeps the
+  /// full `/api/chat`.
+  String get requiredPathSuffix => this == ollamaChat
+      ? endpointSuffix
+      : endpointSuffix.substring(_versionPrefix.length);
+
+  /// The suffix [path] ends with: the full [endpointSuffix] when present,
+  /// otherwise [requiredPathSuffix], or `null` when neither matches.
+  String? matchedPathSuffix(String path) {
+    if (path.endsWith(endpointSuffix)) return endpointSuffix;
+    if (path.endsWith(requiredPathSuffix)) return requiredPathSuffix;
+    return null;
+  }
+
   static AiEndpointStyle? inferFromEndpoint(String value) {
     final path = Uri.tryParse(value.trim())?.path;
     if (path == null) return null;
     for (final style in values) {
       if (path.endsWith(style.endpointSuffix)) return style;
+    }
+    for (final style in values) {
+      if (path.endsWith(style.requiredPathSuffix)) return style;
     }
     return null;
   }
@@ -104,26 +127,26 @@ enum AiEndpointStyle {
     while (path.endsWith('/') && path.length > 1) {
       path = path.substring(0, path.length - 1);
     }
-    if (path.endsWith(endpointSuffix)) {
+    if (matchedPathSuffix(path) != null) {
       return configuredUri.replace(path: path);
     }
 
-    final versionPrefix = switch (this) {
-      AiEndpointStyle.ollamaChat => '/api',
-      _ => '/v1',
-    };
-    final endpointTail = endpointSuffix.substring(versionPrefix.length);
-    final suffix = path.endsWith(versionPrefix) ? endpointTail : endpointSuffix;
+    final endpointTail = endpointSuffix.substring(_versionPrefix.length);
+    final suffix = path.endsWith(_versionPrefix)
+        ? endpointTail
+        : endpointSuffix;
     return configuredUri.replace(path: path == '/' ? suffix : '$path$suffix');
   }
 
   Uri modelsUriFor(Uri requestUri) {
     final normalizedRequestUri = requestUriFor(requestUri);
     final path = normalizedRequestUri.path;
-    final prefix = path.substring(0, path.length - endpointSuffix.length);
+    final matched = matchedPathSuffix(path) ?? endpointSuffix;
+    final prefix = path.substring(0, path.length - matched.length);
     final modelsSuffix = switch (this) {
       AiEndpointStyle.ollamaChat => '/api/tags',
-      _ => '/v1/models',
+      _ when matched == endpointSuffix => '/v1/models',
+      _ => '/models',
     };
     return normalizedRequestUri.replace(path: '$prefix$modelsSuffix');
   }

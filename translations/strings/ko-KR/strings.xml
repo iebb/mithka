@@ -160,7 +160,7 @@
     <string name="aiEndpointStyleOpenAiChatCompletions">OpenAI Chat Completions</string>
     <string name="aiEndpointStyleOpenAiResponses">OpenAI Responses</string>
     <string name="aiEnterModelManually">모델 직접 입력</string>
-    <string name="aiInvalidEndpoint">선택한 API 형식의 요청 경로를 포함한 전체 HTTPS API URL을 입력하세요. HTTP는 localhost에서만 허용됩니다.</string>
+    <string name="aiInvalidEndpoint">선택한 API 형식의 요청 경로를 포함한 전체 HTTP 또는 HTTPS API URL을 입력하세요.</string>
     <string name="aiInvalidModel">모델 이름과 올바른 컨텍스트 토큰 수를 입력하세요.</string>
     <string name="aiModelCandidatesDescription">Apple Private Cloud Compute, Apple 온디바이스 모델 및 저장된 서버 모델을 번역이나 요약에 각각 선택할 수 있습니다.</string>
     <string name="aiModelConfiguration">모델 설정</string>

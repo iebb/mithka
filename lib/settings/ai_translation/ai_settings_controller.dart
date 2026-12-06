@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'ai_endpoint_style.dart';
-import 'ai_http_client.dart';
 import 'apple_pcc_api.dart';
 import 'openai_compatible_models_api.dart';
 
@@ -1272,20 +1271,17 @@ class AiSettingsController extends ChangeNotifier {
         endpointStyle ??
         AiEndpointStyle.inferFromEndpoint(trimmed) ??
         AiEndpointStyle.openAiChatCompletions;
-    if (!uri.path.endsWith(resolvedStyle.endpointSuffix)) {
+    if (!uri.path.endsWith(resolvedStyle.requiredPathSuffix)) {
       throw FormatException(
         'The server endpoint path must end in '
-        '${resolvedStyle.endpointSuffix}.',
+        '${resolvedStyle.requiredPathSuffix}.',
       );
     }
 
     final scheme = uri.scheme.toLowerCase();
     if (scheme != 'https' && scheme != 'http') {
-      throw const FormatException('The server endpoint must use HTTPS.');
-    }
-    if (scheme == 'http' && !isLocalNetworkHost(uri.host)) {
       throw const FormatException(
-        'HTTP is permitted only for a local network server.',
+        'The server endpoint must use HTTP or HTTPS.',
       );
     }
     try {

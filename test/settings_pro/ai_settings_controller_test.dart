@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mithka/settings/ai_translation/ai_endpoint_style.dart';
 import 'package:mithka/settings/ai_translation/ai_http_client.dart';
 import 'package:mithka/settings/ai_translation/ai_settings_controller.dart';
 import 'package:mithka/settings/ai_translation/apple_pcc_api.dart';
@@ -344,8 +345,38 @@ void main() {
   });
 
   group('hosted AI endpoint validation and local-network proxy bypass', () {
-    test('accepts loopback and local-network HTTP endpoints', () {
-      const validLocal = [
+    test('derives request and models URLs for custom base paths', () {
+      final gateway = Uri.parse(
+        'https://gateway.example.com/api/openai/chat/completions',
+      );
+      const style = AiEndpointStyle.openAiChatCompletions;
+      expect(style.requestUriFor(gateway), gateway);
+      expect(
+        style.modelsUriFor(gateway).toString(),
+        'https://gateway.example.com/api/openai/models',
+      );
+      expect(
+        style
+            .modelsUriFor(
+              Uri.parse('https://api.example.com/v1/chat/completions'),
+            )
+            .toString(),
+        'https://api.example.com/v1/models',
+      );
+      expect(
+        AiEndpointStyle.inferFromEndpoint(
+          'https://gateway.example.com/api/anthropic/messages',
+        ),
+        AiEndpointStyle.anthropicMessages,
+      );
+    });
+
+    test('accepts HTTP endpoints on local and remote hosts', () {
+      const validEndpoints = [
+        'http://api.example.com/v1/chat/completions',
+        'http://gateway.example.com/api/openai/chat/completions',
+        'https://gateway.example.com/api/openai/chat/completions',
+        'https://gateway.example.com/api/anthropic/messages',
         'http://127.0.0.1:3425/v1/chat/completions',
         'http://localhost:11434/v1/chat/completions',
         'http://[::1]:8080/v1/chat/completions',
@@ -356,7 +387,7 @@ void main() {
         'http://ollama.local:11434/v1/chat/completions',
         'http://[fd12:3456::1]:8080/v1/chat/completions',
       ];
-      for (final endpoint in validLocal) {
+      for (final endpoint in validEndpoints) {
         expect(
           AiSettingsController.isValidOpenAiCompatibleEndpoint(endpoint),
           isTrue,
@@ -436,14 +467,14 @@ void main() {
       );
     });
 
-    test('rejects insecure remote, inexact, and credential-bearing URLs', () {
+    test('rejects non-HTTP, inexact, and credential-bearing URLs', () {
       const invalid = [
         '',
         'api.example.com/v1/chat/completions',
-        'http://api.example.com/v1/chat/completions',
         'ftp://localhost/v1/chat/completions',
         'https://api.example.com/v1/chat/completions/',
-        'https://api.example.com/chat/completions',
+        'https://api.example.com/v1/chat',
+        'https://api.example.com/api/openai/completions',
         'https://api.example.com/v1/chat/completions?key=secret',
         'https://api.example.com/v1/chat/completions#fragment',
         'https://user:secret@api.example.com/v1/chat/completions',
