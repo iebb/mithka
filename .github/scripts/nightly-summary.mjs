@@ -139,7 +139,10 @@ async function main() {
       process.env.GITHUB_WORKFLOW !== '🌙 Sync Nightly') throw new Error('Nightly summaries run only in the canonical master sync workflow');
   const target = process.env.NIGHTLY_SUMMARY_COMMIT;
   if (!SHA.test(target ?? '')) throw new Error('Invalid nightly source commit');
-  const releases = JSON.parse(execFileSync('gh', ['api', `repos/${REPO}/releases?per_page=100`], {
+  // Only the fields releaseRange reads: full release objects (bodies and asset
+  // lists) for 100 releases outgrew the buffer and failed every summary.
+  const releases = JSON.parse(execFileSync('gh', ['api', `repos/${REPO}/releases?per_page=100`,
+    '--jq', '[.[] | {tag_name, draft, published_at}]'], {
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, maxBuffer: 2_000_000,
   }));
   const range = releaseRange(releases, target);
@@ -169,5 +172,10 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch(() => { console.error('Nightly summary failed before a valid release comparison was available.'); process.exitCode = 1; });
+  main().catch(error => {
+    // A system error code (ENOBUFS, ETIMEDOUT) only; never messages or stderr.
+    const code = /^[A-Z][A-Z0-9_]{1,31}$/.test(error?.code ?? '') ? ` (${error.code})` : '';
+    console.error(`Nightly summary failed before a valid release comparison was available${code}.`);
+    process.exitCode = 1;
+  });
 }
