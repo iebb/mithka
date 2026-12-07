@@ -952,7 +952,9 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                     });
                   },
                   child: AppIcon(
-                    HeroAppIcons.faceSmile,
+                    _emojiVisible
+                        ? HeroAppIcons.solidFaceSmile
+                        : HeroAppIcons.faceSmile,
                     size: 25,
                     color: _emojiVisible ? AppTheme.brand : c.textPrimary,
                   ),
@@ -969,7 +971,9 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                     });
                   },
                   child: AppIcon(
-                    HeroAppIcons.grip,
+                    _stickersVisible
+                        ? HeroAppIcons.solidGrip
+                        : HeroAppIcons.grip,
                     size: 25,
                     color: _stickersVisible ? AppTheme.brand : c.textPrimary,
                   ),

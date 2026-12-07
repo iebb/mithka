@@ -4536,7 +4536,9 @@ class _ChatInputBarState extends State<ChatInputBar>
                       overlayChildBuilder: _desktopMediaPopover,
                       child: _desktopIcon(
                         key: const ValueKey('desktopComposerMediaAction'),
-                        icon: HeroAppIcons.faceSmile,
+                        icon: _desktopMediaPopoverVisible
+                            ? HeroAppIcons.solidFaceSmile
+                            : HeroAppIcons.faceSmile,
                         semanticLabel: AppStrings.t(
                           AppStringKeys.composerMediaPicker,
                         ),
@@ -4851,10 +4853,13 @@ class _ChatInputBarState extends State<ChatInputBar>
             _pickPhotos,
           ),
           _icon(
-            HeroAppIcons.faceSmile,
+            _panel == _Panel.emoji || _panel == _Panel.sticker
+                ? HeroAppIcons.solidFaceSmile
+                : HeroAppIcons.faceSmile,
             AppStrings.t(AppStringKeys.composerMediaPicker),
             _panel == _Panel.emoji || _panel == _Panel.sticker,
             _toggleMediaPanel,
+            key: const ValueKey('composerMediaAction'),
           ),
           _icon(
             _panel != _Panel.none
@@ -4877,13 +4882,15 @@ class _ChatInputBarState extends State<ChatInputBar>
     AppIconData icon,
     String semanticLabel,
     bool active,
-    VoidCallback onTap,
-  ) {
+    VoidCallback onTap, {
+    Key? key,
+  }) {
     return _iconStripButton(
       semanticLabel,
       active,
       onTap,
       (color) => AppIcon(icon, size: 24, color: color),
+      key: key,
     );
   }
 
@@ -4891,10 +4898,12 @@ class _ChatInputBarState extends State<ChatInputBar>
     String semanticLabel,
     bool active,
     VoidCallback onTap,
-    Widget Function(Color color) glyph,
-  ) {
+    Widget Function(Color color) glyph, {
+    Key? key,
+  }) {
     return Expanded(
       child: AppInteractiveSurface(
+        key: key,
         semanticLabel: semanticLabel,
         selected: active,
         onTap: onTap,
@@ -6045,30 +6054,37 @@ class _ChatInputBarState extends State<ChatInputBar>
   }
 
   Widget _mediaKindSegmentControl() {
-    _ComposerSegment segment(_MediaKind kind, AppIconData icon, String label) =>
-        (
-          key: ValueKey('mediaSegment-${kind.name}'),
-          icon: icon,
-          label: label,
-          selected: _mediaKind == kind,
-          onTap: () => _selectMediaKind(kind),
-        );
+    _ComposerSegment segment(
+      _MediaKind kind,
+      AppIconData icon,
+      AppIconData selectedIcon,
+      String label,
+    ) => (
+      key: ValueKey('mediaSegment-${kind.name}'),
+      icon: _mediaKind == kind ? selectedIcon : icon,
+      label: label,
+      selected: _mediaKind == kind,
+      onTap: () => _selectMediaKind(kind),
+    );
     return _composerSegmentSwitcher(
       key: const ValueKey('mediaKindSegments'),
       segments: [
         segment(
           _MediaKind.emoji,
           HeroAppIcons.faceSmile,
+          HeroAppIcons.solidFaceSmile,
           AppStrings.t(AppStringKeys.composerEmoji),
         ),
         segment(
           _MediaKind.sticker,
           HeroAppIcons.grip,
+          HeroAppIcons.solidGrip,
           AppStrings.t(AppStringKeys.composerStickers),
         ),
         segment(
           _MediaKind.gif,
           HeroAppIcons.gif,
+          HeroAppIcons.solidGif,
           AppStrings.t(AppStringKeys.downloadsMediaAnimation),
         ),
       ],

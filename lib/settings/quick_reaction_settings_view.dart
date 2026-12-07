@@ -194,7 +194,9 @@ class _QuickReactionSettingsViewState extends State<QuickReactionSettingsView> {
                 _tabButton(
                   'standard',
                   AppIcon(
-                    HeroAppIcons.faceSmile,
+                    _tab == 'standard'
+                        ? HeroAppIcons.solidFaceSmile
+                        : HeroAppIcons.faceSmile,
                     size: 22,
                     color: _tab == 'standard'
                         ? AppTheme.brand

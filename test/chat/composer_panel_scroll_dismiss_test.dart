@@ -13,7 +13,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/chat_view_model.dart';
 import 'package:mithka/chat/composer/chat_input_bar.dart';
-import 'package:mithka/components/app_icons.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/tdlib/td_bindings.dart';
 import 'package:mithka/tdlib/td_client.dart';
@@ -76,7 +75,7 @@ void main() {
     tester,
   ) async {
     final vm = await _pumpComposer(tester);
-    final icon = find.byIcon(HeroAppIcons.faceSmile.data).first;
+    final icon = find.byKey(const ValueKey('composerMediaAction'));
 
     expect(find.byKey(const ValueKey('mediaKindSegments')), findsNothing);
     await tester.tap(icon);
@@ -100,7 +99,7 @@ void main() {
     // before it the single 280ms deliberate curve kept the bar moving at
     // 240ms.
     final vm = await _pumpComposer(tester);
-    final icon = find.byIcon(HeroAppIcons.faceSmile.data).first;
+    final icon = find.byKey(const ValueKey('composerMediaAction'));
     await tester.tap(icon);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));

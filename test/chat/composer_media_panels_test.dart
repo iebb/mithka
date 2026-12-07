@@ -76,7 +76,7 @@ void main() {
     tester,
   ) async {
     await _pumpComposer(tester);
-    final icon = find.byIcon(HeroAppIcons.faceSmile.data).first;
+    final icon = find.byKey(const ValueKey('composerMediaAction'));
 
     expect(find.byKey(const ValueKey('mediaKindSegments')), findsNothing);
     await tester.tap(icon);
@@ -96,13 +96,65 @@ void main() {
     expect(find.byKey(const ValueKey('gifPanelTabs')), findsNothing);
   });
 
+  testWidgets('the media glyphs fill only while their panel is open', (
+    tester,
+  ) async {
+    await _pumpComposer(tester);
+    final button = find.byKey(const ValueKey('composerMediaAction'));
+    Finder glyphIn(Finder scope, AppIconData icon) =>
+        find.descendant(of: scope, matching: find.byIcon(icon.data));
+
+    // Closed: the composer toggle draws the outline smiley.
+    expect(glyphIn(button, HeroAppIcons.faceSmile), findsOneWidget);
+    expect(glyphIn(button, HeroAppIcons.solidFaceSmile), findsNothing);
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    // Open: the toggle fills, and so does the selected segment — while the
+    // two unselected segments stay outline.
+    expect(glyphIn(button, HeroAppIcons.solidFaceSmile), findsOneWidget);
+    expect(
+      glyphIn(
+        find.byKey(const ValueKey('mediaSegment-emoji')),
+        HeroAppIcons.solidFaceSmile,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      glyphIn(
+        find.byKey(const ValueKey('mediaSegment-sticker')),
+        HeroAppIcons.grip,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      glyphIn(find.byKey(const ValueKey('mediaSegment-gif')), HeroAppIcons.gif),
+      findsOneWidget,
+    );
+    expect(
+      glyphIn(
+        find.byKey(const ValueKey('mediaSegment-sticker')),
+        HeroAppIcons.solidGrip,
+      ),
+      findsNothing,
+    );
+    expect(
+      glyphIn(
+        find.byKey(const ValueKey('mediaSegment-gif')),
+        HeroAppIcons.solidGif,
+      ),
+      findsNothing,
+    );
+  });
+
   testWidgets('the sticker panel continuously stacks packs under its strip', (
     tester,
   ) async {
     final changed = <String>[];
     await _pumpComposer(tester, onMediaKindChanged: changed.add);
     _seedStickerPacks();
-    await tester.tap(find.byIcon(HeroAppIcons.faceSmile.data).first);
+    await tester.tap(find.byKey(const ValueKey('composerMediaAction')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('mediaSegment-sticker')));
     await tester.pumpAndSettle();
@@ -132,7 +184,7 @@ void main() {
   ) async {
     await _pumpComposer(tester);
     _seedStickerPacks();
-    await tester.tap(find.byIcon(HeroAppIcons.faceSmile.data).first);
+    await tester.tap(find.byKey(const ValueKey('composerMediaAction')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('mediaSegment-sticker')));
     await tester.pumpAndSettle();
@@ -150,7 +202,7 @@ void main() {
   ) async {
     await _pumpComposer(tester);
     _seedGifs();
-    await tester.tap(find.byIcon(HeroAppIcons.faceSmile.data).first);
+    await tester.tap(find.byKey(const ValueKey('composerMediaAction')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('mediaSegment-gif')));
     await tester.pumpAndSettle();
@@ -167,7 +219,7 @@ void main() {
     tester,
   ) async {
     await _pumpComposer(tester);
-    await tester.tap(find.byIcon(HeroAppIcons.faceSmile.data).first);
+    await tester.tap(find.byKey(const ValueKey('composerMediaAction')));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('mediaSegment-gif')));
@@ -187,7 +239,7 @@ void main() {
     tester,
   ) async {
     await _pumpComposer(tester);
-    await tester.tap(find.byIcon(HeroAppIcons.faceSmile.data).first);
+    await tester.tap(find.byKey(const ValueKey('composerMediaAction')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -208,7 +260,7 @@ void main() {
     (tester) async {
       await _pumpComposer(tester);
       _seedStickerPacks();
-      await tester.tap(find.byIcon(HeroAppIcons.faceSmile.data).first);
+      await tester.tap(find.byKey(const ValueKey('composerMediaAction')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('mediaSegment-sticker')));
       await tester.pumpAndSettle();
@@ -242,7 +294,7 @@ void main() {
     tester,
   ) async {
     await _pumpComposer(tester);
-    await tester.tap(find.byIcon(HeroAppIcons.faceSmile.data).first);
+    await tester.tap(find.byKey(const ValueKey('composerMediaAction')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('emojiPanelTabs')), findsOneWidget);
