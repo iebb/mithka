@@ -666,36 +666,56 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       body: ChatWallpaperBackground(
         wallpaper: wallpaper,
         fallbackColor: c.card,
-        child: Column(
+        child: Stack(
           children: [
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.zero,
-                children: [
-                  _header(),
-                  if (_photos.isNotEmpty) ...[
-                    _profileGap(wallpaper != null),
-                    _photosCard(),
-                  ],
-                  if (_gifts.isNotEmpty) ...[
-                    _profileGap(wallpaper != null),
-                    _giftsCard(),
-                  ],
-                  if (_hasProfileCollections) ...[
-                    _profileGap(wallpaper != null),
-                    _profileCollectionsCard(),
-                  ],
-                  _profileGap(wallpaper != null),
-                  if (!_isDeleted) _profileToolsCard(),
-                  if (_infoRows.isNotEmpty) ...[
-                    _profileGap(wallpaper != null),
-                    _infoCard(),
-                  ],
-                  const SizedBox(height: 24),
-                ],
+            Column(
+              children: [
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.zero,
+                    children: [
+                      _header(),
+                      if (_photos.isNotEmpty) ...[
+                        _profileGap(wallpaper != null),
+                        _photosCard(),
+                      ],
+                      if (_gifts.isNotEmpty) ...[
+                        _profileGap(wallpaper != null),
+                        _giftsCard(),
+                      ],
+                      if (_hasProfileCollections) ...[
+                        _profileGap(wallpaper != null),
+                        _profileCollectionsCard(),
+                      ],
+                      _profileGap(wallpaper != null),
+                      if (!_isDeleted) _profileToolsCard(),
+                      if (_infoRows.isNotEmpty) ...[
+                        _profileGap(wallpaper != null),
+                        _infoCard(),
+                      ],
+                      const SizedBox(height: 24),
+                    ],
+                  ),
+                ),
+                if (!_isDeleted) _bottomBar(),
+              ],
+            ),
+            // The window has no title bar, so the top of the page takes over
+            // the drag. It stays put while the list scrolls, and it covers
+            // only the strip a caption would have occupied, so the page still
+            // scrolls from anywhere else. The header's own buttons sit under
+            // it, so the drag leaves their clicks alone.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 40,
+              child: settingsWindowDragRegion(
+                context,
+                const SizedBox.expand(),
+                answersClicks: true,
               ),
             ),
-            if (!_isDeleted) _bottomBar(),
           ],
         ),
       ),

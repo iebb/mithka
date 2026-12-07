@@ -282,13 +282,11 @@ WindowOptions desktopUtilityWindowOptions(
     DesktopUtilityWindowKind.chatInfo || DesktopUtilityWindowKind.userProfile =>
       (const Size(500, 700), const Size(420, 520)),
   };
-  // The settings window draws its own caption buttons inside the page area,
-  // so it asks the platform for no title bar at all. Windows and Linux are
-  // the platforms where Mithka owns the caption buttons; macOS keeps its
+  // Every utility window draws its own caption buttons inside the page area,
+  // so each one asks the platform for no title bar at all. Windows and Linux
+  // are the platforms where Mithka owns the caption buttons; macOS keeps its
   // native traffic lights and its title bar.
-  final ownsWindowChrome =
-      arguments.kind == DesktopUtilityWindowKind.settings &&
-      usesFlutterDesktopWindowControls;
+  final ownsWindowChrome = usesFlutterDesktopWindowControls;
   return WindowOptions(
     size: size,
     minimumSize: minimumSize,

@@ -10,6 +10,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_text_selection_toolbar.dart';
+import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
 import '../../media/app_asset_picker.dart';
 import '../../tdlib/td_models.dart';
@@ -915,6 +916,28 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    // A sheet floats over the page that opened it, so it carries no window
+    // chrome of its own: it keeps no corner clear and takes no window drag.
+    final chromeInset = widget.asSheet
+        ? 0.0
+        : settingsWindowChromeInset(context);
+    // The title centres on the sheet, not between the unequal close and send
+    // controls.
+    final titleBlock = Padding(
+      padding: EdgeInsets.only(left: 104, right: 104 + chromeInset),
+      child: Text(
+        widget.title.l10n(context),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+          color: c.textPrimary,
+          decoration: TextDecoration.none,
+        ),
+      ),
+    );
     final content = SafeArea(
       top: !widget.asSheet,
       child: Column(
@@ -924,25 +947,14 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                // The title centres on the sheet, not between the unequal
-                // close and send controls.
+                // A window that draws its own caption buttons keeps that
+                // corner clear, and the title takes over the drag the title
+                // bar used to provide.
+                widget.asSheet
+                    ? titleBlock
+                    : settingsWindowDragRegion(context, titleBlock),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 104),
-                  child: Text(
-                    widget.title.l10n(context),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                      color: c.textPrimary,
-                      decoration: TextDecoration.none,
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: EdgeInsets.only(left: 12, right: 12 + chromeInset),
                   child: Row(
                     children: [
                       Visibility(

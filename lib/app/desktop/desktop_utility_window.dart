@@ -919,14 +919,12 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
               // Text that omits its weight draws at Flutter's unstyled weight 900.
               child: AppRootTextStyle(theme: _theme, child: child),
             );
-            // The settings window asks the platform for no title bar, so it
-            // draws its own caption buttons over the page area — above every
-            // route and sheet the window pushes, so the window can always be
-            // closed. The scope tells the settings headers to keep that corner
-            // clear and to carry the drag the title bar used to provide.
-            final ownsWindowChrome =
-                widget.arguments.kind == DesktopUtilityWindowKind.settings &&
-                usesFlutterDesktopWindowControls;
+            // The window asks the platform for no title bar, so it draws its
+            // own caption buttons over the page area — above every route and
+            // sheet the window pushes, so the window can always be closed. The
+            // scope tells the headers to keep that corner clear and to carry
+            // the drag the title bar used to provide.
+            final ownsWindowChrome = usesFlutterDesktopWindowControls;
             final appSurface = Stack(
               children: [
                 Positioned.fill(

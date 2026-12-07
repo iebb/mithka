@@ -4109,11 +4109,17 @@ class _ChatViewState extends State<ChatView> {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: text,
     );
-    return GestureDetector(
-      key: const ValueKey('chatHeaderTitle'),
-      behavior: HitTestBehavior.opaque,
-      onTap: _openChatDetails,
-      child: content,
+    // The title carries the drag the missing title bar used to provide, and a
+    // tap still opens the chat's details, so the drag leaves that click alone.
+    return settingsWindowDragRegion(
+      context,
+      GestureDetector(
+        key: const ValueKey('chatHeaderTitle'),
+        behavior: HitTestBehavior.opaque,
+        onTap: _openChatDetails,
+        child: content,
+      ),
+      answersClicks: true,
     );
   }
 

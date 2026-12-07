@@ -12,6 +12,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 import '../../app/ipad_window_chrome.dart';
 import '../../components/app_icons.dart';
 import '../../components/photo_avatar.dart';
+import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
@@ -238,39 +239,49 @@ class _AudioSearchViewState extends State<AudioSearchView> {
       ),
       child: SizedBox(
         height: 50,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: Row(
-            children: [
-              if (widget.showBackButton)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => unawaited(_close()),
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 10),
-                    child: AppIcon(
-                      HeroAppIcons.chevronLeft,
-                      size: 22,
-                      color: c.textPrimary,
+        child: Stack(
+          children: [
+            // The header's own empty chrome carries the drag the missing
+            // title bar used to provide. It sits behind the row, so the
+            // search field keeps every gesture of its own.
+            Positioned.fill(
+              child: settingsWindowDragRegion(context, const SizedBox.expand()),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                children: [
+                  if (widget.showBackButton)
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => unawaited(_close()),
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 10),
+                        child: AppIcon(
+                          HeroAppIcons.chevronLeft,
+                          size: 22,
+                          color: c.textPrimary,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              Expanded(child: _searchField()),
-              if (widget.onPickLocal != null ||
-                  widget.onPickLocalInWindow != null) ...[
-                const SizedBox(width: 10),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _pickingLocal ? null : _pickLocal,
-                  child: AppIcon(
-                    HeroAppIcons.folder,
-                    size: 21,
-                    color: AppTheme.brand,
-                  ),
-                ),
-              ],
-            ],
-          ),
+                  Expanded(child: _searchField()),
+                  if (widget.onPickLocal != null ||
+                      widget.onPickLocalInWindow != null) ...[
+                    const SizedBox(width: 10),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _pickingLocal ? null : _pickLocal,
+                      child: AppIcon(
+                        HeroAppIcons.folder,
+                        size: 21,
+                        color: AppTheme.brand,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

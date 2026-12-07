@@ -17,6 +17,7 @@ import '../../chat/desktop_chat_context_pane.dart';
 import '../../chat/links_search/link_preview_fixer.dart';
 import '../../chat/media/music_player_controller.dart';
 import '../../chats/chat_folder_tag_controller.dart';
+import '../../components/settings_window_chrome.dart';
 import '../../config/build_flags.dart';
 import '../../history/message_history_settings.dart';
 import '../../history/message_history_store.dart';
@@ -46,6 +47,7 @@ import 'desktop_chat_window_stub.dart'
     if (dart.library.io) 'desktop_chat_window_io.dart'
     as implementation;
 import 'desktop_utility_window_models.dart';
+import 'desktop_window_controls.dart';
 
 export 'desktop_chat_window_models.dart';
 
@@ -403,10 +405,20 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
               // Text that omits its weight draws at Flutter's unstyled weight 900.
               child: AppRootTextStyle(theme: _theme, child: child),
             );
+            // The window asks the platform for no title bar, so it draws its
+            // own caption buttons over the page area — above every route and
+            // sheet the window pushes, so the window can always be closed. The
+            // scope tells the headers to keep that corner clear and to carry
+            // the drag the title bar used to provide.
+            final ownsWindowChrome = usesFlutterDesktopWindowControls;
             final appSurface = Stack(
               children: [
                 Positioned.fill(
-                  child: GlobalVideoSplitHost(child: themedChild),
+                  child: GlobalVideoSplitHost(
+                    child: ownsWindowChrome
+                        ? SettingsWindowChrome(child: themedChild)
+                        : themedChild,
+                  ),
                 ),
                 Overlay(
                   initialEntries: [
@@ -416,6 +428,12 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
                   ],
                 ),
                 const Positioned.fill(child: GlobalCallOverlayHost()),
+                if (ownsWindowChrome)
+                  const Positioned(
+                    top: 0,
+                    right: 0,
+                    child: DesktopWindowControls(),
+                  ),
               ],
             );
             return ScaledAppView(

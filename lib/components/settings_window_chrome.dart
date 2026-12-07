@@ -1,15 +1,16 @@
 //
 //  settings_window_chrome.dart
 //
-//  Marks a settings surface that draws its own window chrome.
+//  Marks a surface that draws its own window chrome.
 //
-//  The settings window hides the native title bar and carries its own
-//  minimize / maximize / close buttons inside the page area, so the headers
-//  it hosts have to keep that corner clear and have to carry the window drag
-//  the title bar used to provide.
+//  A window that hides the native title bar carries its own minimize /
+//  maximize / close buttons inside the page area, so the headers it hosts
+//  have to keep that corner clear and have to carry the window drag the
+//  title bar used to provide.
 //
-//  Only the settings window provides this scope. The same settings pages
-//  pushed inside the main window keep their ordinary headers.
+//  Every desktop utility window and the standalone chat window provide this
+//  scope. The same pages pushed inside the main window keep their ordinary
+//  headers.
 //
 
 import 'package:flutter/widgets.dart';
@@ -38,16 +39,22 @@ class SettingsWindowChrome extends InheritedWidget {
       inset != oldWidget.inset;
 }
 
-/// The room a header inside the settings window keeps clear at its trailing
-/// edge, so the caption buttons never cover the header's own actions. Outside
-/// that window this is zero.
+/// The room a header at the top of a window that draws its own chrome keeps
+/// clear at its trailing edge, so the caption buttons never cover the header's
+/// own actions. Outside such a window this is zero.
 double settingsWindowChromeInset(BuildContext context) =>
     SettingsWindowChrome.maybeOf(context)?.inset ?? 0;
 
-/// The drag the settings window's missing title bar used to provide; the drag
-/// area also carries the double-click maximize and the window menu. Outside
-/// that window this is [child] unchanged.
-Widget settingsWindowDragRegion(BuildContext context, Widget child) {
+/// The drag a window's missing title bar used to provide; the drag area also
+/// carries the double-click maximize and the window menu. Outside such a
+/// window this is [child] unchanged. [answersClicks] marks a surface that
+/// handles a click of its own, so the drag leaves the double click alone and
+/// tolerates a shaky click.
+Widget settingsWindowDragRegion(
+  BuildContext context,
+  Widget child, {
+  bool answersClicks = false,
+}) {
   if (SettingsWindowChrome.maybeOf(context) == null) return child;
-  return desktopWindowDragArea(child: child);
+  return desktopWindowDragArea(child: child, answersClicks: answersClicks);
 }
