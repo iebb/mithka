@@ -240,6 +240,7 @@ class VideoPlayerView extends StatefulWidget {
     this.onToggleFullscreen,
     this.streamQuery,
     this.thumbnailProvider,
+    this.active = true,
   });
 
   final TdFileRef video;
@@ -278,6 +279,15 @@ class VideoPlayerView extends StatefulWidget {
   /// Overrides native thumbnail generation for deterministic host tests.
   @visibleForTesting
   final FVideoThumbnailProvider? thumbnailProvider;
+
+  /// Whether the reader is actually looking at this player.
+  ///
+  /// A gallery keeps its neighbouring pages mounted, so a video page that the
+  /// reader has swiped away from must stop playing — otherwise the previous
+  /// clip keeps decoding (and keeps its soundtrack going) underneath the next
+  /// picture. The controller is kept, only playback pauses: coming back
+  /// resumes at the same position instead of paying for a fresh load.
+  final bool active;
 
   @override
   State<VideoPlayerView> createState() => _VideoPlayerViewState();
@@ -821,6 +831,69 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     unawaited(_loadPlaybackPreferences());
     _load();
   }
+
+  @override
+  void didUpdateWidget(covariant VideoPlayerView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active != oldWidget.active) {
+      _applyActiveGate(resume: widget.active);
+    }
+  }
+
+  /// Releases the player of a page the reader has swiped away from, and picks
+  /// the clip up again when its page comes back.
+  ///
+  /// The gallery keeps a neighbour page mounted, so without this the clip that
+  /// was left behind keeps its decoder (and its soundtrack) alive under the
+  /// next picture — the same regression the off-screen gallery release fixed
+  /// for the old looping preview. The position is kept, so a swipe back
+  /// reloads at the frame the reader left.
+  void _applyActiveGate({required bool resume}) {
+    if (!widget.active) {
+      if (_controller != null) _unloadInactivePage();
+      return;
+    }
+    if (_controller == null) {
+      if (resume) unawaited(_load(resumeOverride: _inactiveResume));
+      return;
+    }
+    final controller = _controller!;
+    if (resume &&
+        !controller.value.isPlaying &&
+        !controller.value.isCompleted) {
+      unawaited(controller.play());
+    }
+  }
+
+  /// Drops the native player of an off-screen page but remembers where it was.
+  void _unloadInactivePage() {
+    final controller = _controller;
+    if (controller == null) return;
+    _controller = null;
+    controller.removeListener(_onTick);
+    _inactiveResume = controller.value.isInitialized
+        ? controller.value.position
+        : _lastKnownPlaybackPosition;
+    _lastKnownPlaybackWasPlaying = false;
+    _progressSub?.cancel();
+    _progressSub = null;
+    final server = _streamServer;
+    _streamServer = null;
+    unawaited(
+      _releasePlaybackResources(
+        controller: controller,
+        disposeController: true,
+        preparedPiPId: _systemPiPHandoff ? null : _systemPiPId,
+        pendingPiPPreparation: _systemPiPPrepareOperation,
+        pendingPiPStart: _systemPiPStartOperation,
+        streamServer: server,
+      ),
+    );
+    if (mounted) _updateState(() {});
+  }
+
+  /// Where an off-screen page left off, so coming back resumes there.
+  Duration? _inactiveResume;
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {

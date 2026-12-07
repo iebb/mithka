@@ -602,8 +602,22 @@ extension _ChatViewActions on _ChatViewState {
     return false;
   }
 
-  void _playVideo(ChatMessage message, {bool muted = false}) {
+  void _playVideo(
+    ChatMessage message, {
+    bool muted = false,
+    bool forcePlayer = false,
+  }) {
     if (message.video == null) return;
+    // A video that is part of the chat's media stream opens in the gallery, on
+    // its own page, so the reader can keep swiping through the neighbouring
+    // pictures instead of being dropped into a video-only queue. The full
+    // player stays one tap away (the page's expand control), and it is still
+    // the only way in for clips that are not gallery pages: GIFs, video notes
+    // and rich-message blocks.
+    if (!forcePlayer && !muted && _videoOpensInGallery(message)) {
+      _openImage(message);
+      return;
+    }
     final session = _videoSession(message);
     if (supportsDesktopVideoWindows) {
       unawaited(_openDesktopVideoWindow(session, message, muted: muted));
@@ -646,6 +660,14 @@ extension _ChatViewActions on _ChatViewState {
       showToast(context, AppStringKeys.videoPlayerLoadFailed);
     }
   }
+
+  /// Whether [message] opens as a page of the chat's media gallery.
+  bool _videoOpensInGallery(ChatMessage message) => videoOpensInGallery(
+    message: message,
+    gallery: _viewerGalleryFor(message).messages,
+    desktopWindow: supportsDesktopVideoWindows,
+    splitOpen: VideoSplitController.instance.isOpen,
+  );
 
   VideoSplitSession _videoSession(ChatMessage message) {
     final videoMessages = _vm.messages
@@ -712,6 +734,7 @@ extension _ChatViewActions on _ChatViewState {
     Map<int, List<int>> albumMemberIds = const {},
   }) {
     return ImageViewerMessageActions(
+      chatId: widget.chatId,
       messageIds: [for (final m in pairs) m.id],
       albumMemberIds: albumMemberIds,
       onViewInChat: (messageId) async => _jumpToMessage(messageId),
@@ -806,10 +829,19 @@ extension _ChatViewActions on _ChatViewState {
             for (var i = 0; i < streamItems.length; i++)
               i < gallery.animations.length ? gallery.animations[i] : null,
         ],
+        // A video message is a page the reader can play, pause, seek and
+        // listen to. A looping clip (animated avatar, GIF) is not.
+        videoPages: [
+          for (final m in gallery.messages) m.contentType == 'messageVideo',
+        ],
         messageActions: _imageMessageActions(
           gallery.messages,
           albumMemberIds: _albumMembersByGalleryIndex(gallery.messages),
         ),
+        onOpenPlayer: (index) async {
+          if (index < 0 || index >= gallery.messages.length) return;
+          _playVideo(gallery.messages[index], forcePlayer: true);
+        },
         metadata: MediaMetadata.listFor(
           gallery.messages,
           enabled: context.read<ThemeController>().mediaMetadataEnabled,
