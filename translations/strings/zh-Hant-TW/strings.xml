@@ -160,7 +160,7 @@
     <string name="aiEndpointStyleOpenAiChatCompletions">OpenAI Chat Completions</string>
     <string name="aiEndpointStyleOpenAiResponses">OpenAI Responses</string>
     <string name="aiEnterModelManually">手動輸入模型</string>
-    <string name="aiInvalidEndpoint">請輸入完整的 HTTPS API URL，包含所選 API 格式對應的請求路徑。只有 localhost 可使用 HTTP。</string>
+    <string name="aiInvalidEndpoint">請輸入完整的 HTTP 或 HTTPS API URL，包含所選 API 格式對應的請求路徑。</string>
     <string name="aiInvalidModel">請輸入模型名稱和有效的上下文 Token 數量。</string>
     <string name="aiModelCandidatesDescription">Apple 私有雲端運算、Apple 裝置端模型和已儲存的服務商模型均可分別用於翻譯或摘要。</string>
     <string name="aiModelConfiguration">模型設定</string>

@@ -13,6 +13,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import '../../components/app_icons.dart';
 import '../../components/ui_components.dart';
+import '../../platform/ohos_support.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
 
@@ -294,19 +295,21 @@ class _PollComposerViewState extends State<PollComposerView> {
                     AppStrings.t(AppStringKeys.pollComposerDescriptionOptional),
                     multiline: true,
                   ),
-                  const InsetDivider(leadingInset: 16),
-                  _mediaRow(
-                    title: AppStrings.t(
-                      _pollMediaPath == null
-                          ? AppStringKeys.pollComposerAddPollMedia
-                          : AppStringKeys.pollComposerPollMediaAttached,
+                  if (!isOhos) ...[
+                    const InsetDivider(leadingInset: 16),
+                    _mediaRow(
+                      title: AppStrings.t(
+                        _pollMediaPath == null
+                            ? AppStringKeys.pollComposerAddPollMedia
+                            : AppStringKeys.pollComposerPollMediaAttached,
+                      ),
+                      path: _pollMediaPath,
+                      onTap: _pickPollMedia,
+                      onRemove: _pollMediaPath == null
+                          ? null
+                          : () => setState(() => _pollMediaPath = null),
                     ),
-                    path: _pollMediaPath,
-                    onTap: _pickPollMedia,
-                    onRemove: _pollMediaPath == null
-                        ? null
-                        : () => setState(() => _pollMediaPath = null),
-                  ),
+                  ],
                 ]),
                 const SizedBox(height: 14),
                 _card([
@@ -340,14 +343,18 @@ class _PollComposerViewState extends State<PollComposerView> {
                     _quiz,
                     _setQuiz,
                   ),
-                  const InsetDivider(leadingInset: 16),
-                  _toggleRow(
-                    AppStrings.t(
-                      AppStringKeys.pollComposerMultipleAnswersToggle,
+                  if (!isOhos) ...[
+                    const InsetDivider(leadingInset: 16),
+                    _toggleRow(
+                      AppStrings.t(
+                        AppStringKeys.pollComposerMultipleAnswersToggle,
+                      ),
+                      _multiple,
+                      _quiz
+                          ? null
+                          : (value) => setState(() => _multiple = value),
                     ),
-                    _multiple,
-                    _quiz ? null : (value) => setState(() => _multiple = value),
-                  ),
+                  ],
                   const InsetDivider(leadingInset: 16),
                   _toggleRow(
                     AppStrings.t(AppStringKeys.pollComposerAnonymousVoting),
@@ -512,22 +519,23 @@ class _PollComposerViewState extends State<PollComposerView> {
               ),
             ),
           ),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => option.mediaPath == null
-                ? _pickOptionMedia(index)
-                : setState(() => option.mediaPath = null),
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: AppIcon(
-                option.mediaPath == null
-                    ? HeroAppIcons.image
-                    : HeroAppIcons.circleXmark,
-                size: 19,
-                color: c.textSecondary,
+          if (!isOhos)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => option.mediaPath == null
+                  ? _pickOptionMedia(index)
+                  : setState(() => option.mediaPath = null),
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: AppIcon(
+                  option.mediaPath == null
+                      ? HeroAppIcons.image
+                      : HeroAppIcons.circleXmark,
+                  size: 19,
+                  color: c.textSecondary,
+                ),
               ),
             ),
-          ),
           if (_options.length > 2)
             GestureDetector(
               behavior: HitTestBehavior.opaque,

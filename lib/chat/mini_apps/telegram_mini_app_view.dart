@@ -28,6 +28,7 @@ import '../../components/app_confirm_dialog.dart';
 import '../../components/app_icons.dart';
 import '../../components/toast.dart';
 import '../../moments/story_authoring_view.dart';
+import '../../platform/ohos_support.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -1279,6 +1280,10 @@ class _TelegramMiniAppViewState extends State<TelegramMiniAppView>
   }
 
   Future<void> _openQrScanner(Map<String, dynamic> data) async {
+    if (isOhos) {
+      await _emitEvent('scan_qr_popup_closed', const {});
+      return;
+    }
     if (_qrScannerOpen || !mounted) return;
     final rawHint = (data['text'] as String?)?.trim() ?? '';
     final hint = rawHint.length <= 64 ? rawHint : rawHint.substring(0, 64);
@@ -1315,6 +1320,7 @@ class _TelegramMiniAppViewState extends State<TelegramMiniAppView>
   }
 
   Future<void> _shareToStory(Map<String, dynamic> data) async {
+    if (isOhos) return;
     if (_storySharePending || !_hasRecentInteraction || !mounted) return;
     final mediaUrl = (data['media_url'] as String?)?.trim() ?? '';
     final uri = Uri.tryParse(mediaUrl);

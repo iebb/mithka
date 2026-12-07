@@ -16,9 +16,7 @@ import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 import '../app/performance_metrics.dart';
 import '../l10n/app_localizations.dart';
-import '../media/inline_video_motion_guard.dart';
 import '../media/looping_media_playback.dart';
-import '../media/video_view_compatibility.dart';
 import '../tdlib/animated_avatar_repository.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_image_loader.dart';
@@ -473,10 +471,13 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
       if (!mounted || generation != _animationGeneration || path == null) {
         return;
       }
+      // Keep the default texture view. Avatars sit in scrolling rows, and a
+      // direct SurfaceView has to detach on every scroll and remount when it
+      // settles, which made animated avatars blink between the still photo
+      // and the video on Android. The texture moves with its row.
       final controller = VideoPlayerController.file(
         File(path),
         videoPlayerOptions: mutedLoopingVideoPlayerOptions(),
-        viewType: preferredCompatibleVideoViewType,
       );
       try {
         await controller.initialize();
@@ -635,17 +636,13 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
     final animation = _animationController;
     if (animation != null && animation.value.isInitialized) {
       final videoSize = animation.value.size;
-      return InlineVideoMotionGuard(
-        viewType: animation.viewType,
-        placeholder: _stillContent(),
-        child: FittedBox(
-          fit: BoxFit.cover,
-          clipBehavior: Clip.hardEdge,
-          child: SizedBox(
-            width: videoSize.width,
-            height: videoSize.height,
-            child: VideoPlayer(animation),
-          ),
+      return FittedBox(
+        fit: BoxFit.cover,
+        clipBehavior: Clip.hardEdge,
+        child: SizedBox(
+          width: videoSize.width,
+          height: videoSize.height,
+          child: VideoPlayer(animation),
         ),
       );
     }

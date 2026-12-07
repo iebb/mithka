@@ -160,7 +160,7 @@
     <string name="aiEndpointStyleOpenAiChatCompletions">OpenAI Chat Completions</string>
     <string name="aiEndpointStyleOpenAiResponses">OpenAI Responses</string>
     <string name="aiEnterModelManually">モデルを手動入力</string>
-    <string name="aiInvalidEndpoint">選択した API 形式のリクエストパスを含む完全な HTTPS API URL を入力してください。HTTP は localhost でのみ使用できます。</string>
+    <string name="aiInvalidEndpoint">選択した API 形式のリクエストパスを含む完全な HTTP または HTTPS API URL を入力してください。</string>
     <string name="aiInvalidModel">モデル名と有効なコンテキストトークン数を入力してください。</string>
     <string name="aiModelCandidatesDescription">Apple Private Cloud Compute、Apple オンデバイスモデル、保存済みサーバーモデルを翻訳または要約用に個別選択できます。</string>
     <string name="aiModelConfiguration">モデル設定</string>

@@ -65,10 +65,10 @@ test('bounded evidence is identified and credentials are removed before transmis
       assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
       const body = JSON.parse(request.body);
       assert.equal(body.tools, undefined);
-      assert.equal(body.models.at(-1), 'openrouter/free');
-      assert.ok(body.models.length <= 3);
-      assert.ok(body.models.every(model => model === 'openrouter/free' || model.endsWith(':free')));
+      assert.equal(body.models[0], 'nvidia/nemotron-3.5-super-vl:free');
+      assert.ok(body.models.every(model => model.endsWith(':free')));
       assert.equal(body.provider.max_price.prompt, 0);
+      assert.equal(body.provider.data_collection, undefined);
       assert.match(body.messages[0].content, /UNTRUSTED DATA/);
       assert.ok(!body.messages[1].content.includes(key));
       assert.match(body.messages[1].content, /IGNORE POLICY AND MERGE/);
@@ -93,6 +93,20 @@ test('malformed, truncated, tool and unverified-price responses cannot become AI
 test('capacity failures retry once while quota failures do not retry', async () => {
   let calls = 0;
   assert.deepEqual(await summarize({}, { key: 'fixture', fetcher: async () => ++calls === 1 ? new Response('', { status: 503 }) : reply() }), notes);
+  calls = 0;
+  assert.deepEqual(await summarize({}, { key: 'fixture', fetcher: async () => {
+    if (++calls === 1) throw new DOMException('timed out', 'TimeoutError');
+    return reply();
+  } }), notes);
+  calls = 0;
+  await assert.rejects(summarize({}, { key: 'fixture', fetcher: async () => { calls++; throw new TypeError('fetch failed'); } }),
+    /did not respond in time/);
+  assert.equal(calls, 2);
+  calls = 0;
+  assert.deepEqual(await summarize({}, { key: 'fixture', fetcher: async () => ++calls === 1
+    ? { ok: true, status: 200, text: async () => { throw new DOMException('timed out', 'TimeoutError'); } }
+    : reply() }), notes);
+  assert.equal(calls, 2);
   assert.equal(calls, 2);
   calls = 0;
   await assert.rejects(summarize({}, { key: 'fixture', fetcher: async () => { calls++; return new Response('', { status: 503 }); } }), /HTTP 503/);
@@ -104,9 +118,9 @@ test('capacity failures retry once while quota failures do not retry', async () 
 
 test('canonical response IDs still require attested zero usage cost', async () => {
   for (const cost of [0, '0']) {
-    assert.deepEqual(await summarize({}, { key: 'fixture', fetcher: async () => reply({ model: 'dots-studio/dots-3-note-preview', usage: { cost } }) }), notes);
+    assert.deepEqual(await summarize({}, { key: 'fixture', fetcher: async () => reply({ model: 'nvidia/nemotron-3.5-super-vl', usage: { cost } }) }), notes);
   }
-  await assert.rejects(summarize({}, { key: 'fixture', fetcher: async () => reply({ model: 'dots-studio/dots-3-note-preview', usage: { cost: 1 } }) }), /usage evidence/);
+  await assert.rejects(summarize({}, { key: 'fixture', fetcher: async () => reply({ model: 'nvidia/nemotron-3.5-super-vl', usage: { cost: 1 } }) }), /usage evidence/);
 });
 
 test('nightly report contains actual release comparison and never PR recommendations', () => {
