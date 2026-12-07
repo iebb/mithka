@@ -145,6 +145,7 @@ import 'media/media_download_service.dart';
 import 'media/media_library_saver.dart';
 import 'media/media_prefetch.dart';
 import 'media/music_player_controller.dart';
+import 'media/video_gallery_routing.dart';
 import 'media/video_playback_queue.dart';
 import 'media/video_player_view.dart';
 import 'message_navigation_glow.dart';

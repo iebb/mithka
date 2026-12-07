@@ -1,0 +1,454 @@
+//
+//  gallery_video_page_test.dart
+//
+//  A video inside the picture viewer used to be a silent loop that waited for
+//  the WHOLE file before it played (TdFileCenter.pathFor), so paging from a
+//  photo onto a video showed the poster — the reader saw "the picture viewer
+//  with the video's cover" — and there was nothing to pause or seek. The page
+//  is now the app's real player (VideoPlayerView), and it is told whether it is
+//  the page on screen.
+//
+//  These tests pin the gallery's side of that contract: a video page is a
+//  player page, a looping clip is still a silent preview, and an off-screen
+//  page is deactivated. The player's own playback is covered by
+//  test/media/mobile_fullscreen_video_player_*.
+//
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mithka/chat/media/full_image_viewer.dart';
+import 'package:mithka/chat/media/looping_video_view.dart';
+import 'package:mithka/chat/media/video_gallery_routing.dart';
+import 'package:mithka/chat/media/video_player_view.dart';
+import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka/tdlib/td_image_loader.dart';
+import 'package:mithka/tdlib/td_models.dart';
+import 'package:mithka/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+// Used only to install a deterministic fake for the public video_player API.
+// ignore: depend_on_referenced_packages
+import 'package:video_player_platform_interface/video_player_platform_interface.dart';
+
+import '../support/l10n_fixtures.dart';
+
+/// A player that initializes, plays and reports a position without a decoder.
+class _FakeVideoPlatform extends VideoPlayerPlatform {
+  static const duration = Duration(minutes: 2);
+
+  final Map<int, StreamController<VideoEvent>> _events = {};
+  var _nextPlayerId = 1;
+  var createCalls = 0;
+  var playCalls = 0;
+  var pauseCalls = 0;
+  var disposeCalls = 0;
+
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<int?> createWithOptions(VideoCreationOptions options) async {
+    createCalls++;
+    final playerId = _nextPlayerId++;
+    _events[playerId] = StreamController<VideoEvent>.broadcast();
+    return playerId;
+  }
+
+  @override
+  Stream<VideoEvent> videoEventsFor(int playerId) {
+    // The map owns this controller; dispose() closes it.
+    // ignore: close_sinks
+    final controller = _events[playerId]!;
+    scheduleMicrotask(() {
+      if (!controller.isClosed) {
+        controller.add(
+          VideoEvent(
+            eventType: VideoEventType.initialized,
+            duration: duration,
+            size: const Size(1280, 720),
+          ),
+        );
+      }
+    });
+    return controller.stream;
+  }
+
+  @override
+  Future<void> play(int playerId) async => playCalls++;
+
+  @override
+  Future<void> pause(int playerId) async => pauseCalls++;
+
+  @override
+  Future<void> setVolume(int playerId, double volume) async {}
+
+  @override
+  Future<void> setLooping(int playerId, bool looping) async {}
+
+  @override
+  Future<void> setPlaybackSpeed(int playerId, double speed) async {}
+
+  @override
+  Future<void> setMixWithOthers(bool mixWithOthers) async {}
+
+  @override
+  Future<void> seekTo(int playerId, Duration position) async {}
+
+  @override
+  Future<Duration> getPosition(int playerId) async => Duration.zero;
+
+  @override
+  Future<void> dispose(int playerId) async {
+    disposeCalls++;
+    await _events.remove(playerId)?.close();
+  }
+
+  @override
+  Widget buildView(int playerId) => const ColoredBox(color: Color(0xFF000000));
+
+  @override
+  Widget buildViewWithOptions(VideoViewOptions options) =>
+      buildView(options.playerId);
+}
+
+late String _mediaPath;
+
+/// Pumps the viewer and returns after the pushed route settled.
+Future<void> _openViewer(
+  WidgetTester tester, {
+  required List<TdFileRef?> animations,
+  required List<bool> videoPages,
+  int itemCount = 3,
+  Future<void> Function(int index)? onOpenPlayer,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: ThemeData(extensions: [AppColors.light]),
+      locale: const Locale('en'),
+      localizationsDelegates: const [AppLocalizations.delegate],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => FullImageViewer(
+                    items: [
+                      for (var i = 0; i < itemCount; i++) TdFileRef(id: 41 + i),
+                    ],
+                    animations: animations,
+                    videoPages: videoPages,
+                    onOpenPlayer: onOpenPlayer,
+                  ),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('open'));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
+String _counter(WidgetTester tester) {
+  final finder = find.descendant(
+    of: find.byKey(const ValueKey('image-viewer-counter')),
+    matching: find.byType(Text),
+  );
+  return tester.widget<Text>(finder.first).data!;
+}
+
+/// One frame, then the ballistic settle a released drag needs.
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  await tester.pump();
+}
+
+Future<void> _toSecondPage(WidgetTester tester) async {
+  await tester.timedDrag(
+    find.byType(PageView),
+    const Offset(-520, 0),
+    const Duration(milliseconds: 500),
+  );
+  await _settle(tester);
+}
+
+void main() {
+  setUpAll(() async {
+    L10nFixtures.load().install();
+    SharedPreferences.setMockInitialValues(const {});
+    _mediaPath = File('pubspec.yaml').absolute.path;
+  });
+
+  setUp(() {
+    // Gallery pages ask TDLib for their files; without a transport those waits
+    // outlive the test. A resolved path keeps the page's own still visible.
+    TdFileCenter.pathWaitTimeout = const Duration(milliseconds: 1);
+    for (var id = 41; id <= 43; id++) {
+      TdFileCenter.shared.rememberForTest(0, id, _mediaPath);
+    }
+  });
+
+  tearDown(() {
+    TdFileCenter.pathWaitTimeout = const Duration(seconds: 180);
+  });
+
+  Future<void> disposeViewer(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pump();
+  }
+
+  testWidgets('a video page is a player page, not a still', (tester) async {
+    await _openViewer(
+      tester,
+      animations: [null, TdFileRef(id: 77), null],
+      videoPages: [false, true, false],
+    );
+    await _toSecondPage(tester);
+
+    expect(_counter(tester), '2 / 3');
+    final player = tester.widget<VideoPlayerView>(find.byType(VideoPlayerView));
+    expect(player.video.id, 77);
+    expect(player.presentation, VideoPlayerPresentation.embedded);
+    expect(
+      player.active,
+      isTrue,
+      reason: 'the page on screen is the one that may play',
+    );
+    expect(
+      find.byType(LoopingVideoView),
+      findsNothing,
+      reason: 'a video is played, not looped as a silent preview',
+    );
+    await disposeViewer(tester);
+  });
+
+  testWidgets('an off-screen video page is deactivated', (tester) async {
+    await _openViewer(
+      tester,
+      animations: [null, TdFileRef(id: 77), null],
+      videoPages: [false, true, false],
+    );
+    await _toSecondPage(tester);
+    expect(find.byType(VideoPlayerView), findsOneWidget);
+
+    // On to the next picture: the pager keeps that page mounted, so the page
+    // itself has to be told it is no longer the one being watched.
+    await _toSecondPage(tester);
+
+    expect(_counter(tester), '3 / 3');
+    // The pager may keep the page cached (deactivated) or drop it outright;
+    // either way nothing may still be playing.
+    final players = tester.widgetList<VideoPlayerView>(
+      find.byType(VideoPlayerView),
+    );
+    expect(
+      players.every((player) => !player.active),
+      isTrue,
+      reason: 'a video page the reader swiped away from must not keep playing',
+    );
+    await disposeViewer(tester);
+  });
+
+  testWidgets('a looping clip stays a silent preview', (tester) async {
+    await _openViewer(
+      tester,
+      animations: [null, TdFileRef(id: 77), null],
+      videoPages: [false, false, false],
+    );
+    await _toSecondPage(tester);
+
+    expect(find.byType(LoopingVideoView), findsOneWidget);
+    expect(
+      find.byType(VideoPlayerView),
+      findsNothing,
+      reason: 'an animated avatar or GIF is not a player page',
+    );
+    await disposeViewer(tester);
+  });
+
+  testWidgets('the page can hand over to the full-screen player', (
+    tester,
+  ) async {
+    var opened = -1;
+    await _openViewer(
+      tester,
+      animations: [null, TdFileRef(id: 77), null],
+      videoPages: [false, true, false],
+      onOpenPlayer: (index) async => opened = index,
+    );
+    await _toSecondPage(tester);
+
+    final player = tester.widget<VideoPlayerView>(find.byType(VideoPlayerView));
+    expect(player.onToggleFullscreen, isNotNull);
+    player.onToggleFullscreen!();
+    await tester.pump();
+    expect(opened, 1);
+    await disposeViewer(tester);
+  });
+
+  testWidgets('an inactive player hands its controller back', (tester) async {
+    final previous = VideoPlayerPlatform.instance;
+    final platform = _FakeVideoPlatform();
+    VideoPlayerPlatform.instance = platform;
+    addTearDown(() => VideoPlayerPlatform.instance = previous);
+    Widget host({required bool active}) => MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: const [AppLocalizations.delegate],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: VideoPlayerView(
+        video: TdFileRef(id: 78, localPath: _mediaPath, mimeType: 'video/mp4'),
+        active: active,
+        // The player asks TDLib whether the file is already complete before it
+        // opens it; a widget test has no client, so it is told the file is here.
+        streamQuery: (request) async => {
+          '@type': 'file',
+          'id': 78,
+          'size': 1024,
+          'expected_size': 1024,
+          'local': {
+            '@type': 'localFile',
+            'path': _mediaPath,
+            'download_offset': 0,
+            'downloaded_prefix_size': 1024,
+            'downloaded_size': 1024,
+            'is_downloading_active': false,
+            'is_downloading_completed': true,
+          },
+        },
+      ),
+    );
+    await tester.pumpWidget(host(active: true));
+    for (var attempt = 0; attempt < 60 && platform.playCalls == 0; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+    }
+    expect(platform.createCalls, greaterThan(0));
+    final live = platform.pauseCalls + platform.disposeCalls;
+
+    await tester.pumpWidget(host(active: false));
+    for (var attempt = 0; attempt < 20; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+      if (platform.disposeCalls > 0) break;
+    }
+
+    expect(
+      platform.pauseCalls + platform.disposeCalls,
+      greaterThan(live),
+      reason: 'an off-screen page must hand its decoder back',
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  group('tapping a video decides where it plays', () {
+    ChatMessage video({int id = 5}) => ChatMessage(
+      id: id,
+      chatId: 1,
+      isOutgoing: false,
+      text: '',
+      date: 0,
+      contentType: 'messageVideo',
+      image: TdFileRef(id: 100 + id),
+      video: TdFileRef(id: 200 + id),
+    );
+
+    test('a video that is a gallery page opens the viewer on it', () {
+      final message = video();
+      expect(
+        videoOpensInGallery(
+          message: message,
+          gallery: [message],
+          desktopWindow: false,
+          splitOpen: false,
+        ),
+        isTrue,
+      );
+    });
+
+    test('a rich-message block is not a gallery page', () {
+      // Same message id, but the block carries its own picture.
+      final host = video();
+      final block = ChatMessage(
+        id: host.id,
+        chatId: host.chatId,
+        isOutgoing: false,
+        text: '',
+        date: 0,
+        contentType: 'messageVideo',
+        image: TdFileRef(id: 999),
+        video: TdFileRef(id: 998),
+      );
+      expect(
+        videoOpensInGallery(
+          message: block,
+          gallery: [host],
+          desktopWindow: false,
+          splitOpen: false,
+        ),
+        isFalse,
+      );
+    });
+
+    test('animations and video notes keep the player route', () {
+      for (final type in ['messageAnimation', 'messageVideoNote']) {
+        final message = ChatMessage(
+          id: 7,
+          chatId: 1,
+          isOutgoing: false,
+          text: '',
+          date: 0,
+          contentType: type,
+          image: TdFileRef(id: 107),
+          video: TdFileRef(id: 207),
+        );
+        expect(
+          videoOpensInGallery(
+            message: message,
+            gallery: [message],
+            desktopWindow: false,
+            splitOpen: false,
+          ),
+          isFalse,
+          reason: '$type is not a page of the media gallery',
+        );
+      }
+    });
+
+    test('a desktop window or an open split pane keeps the player', () {
+      final message = video();
+      expect(
+        videoOpensInGallery(
+          message: message,
+          gallery: [message],
+          desktopWindow: true,
+          splitOpen: false,
+        ),
+        isFalse,
+      );
+      expect(
+        videoOpensInGallery(
+          message: message,
+          gallery: [message],
+          desktopWindow: false,
+          splitOpen: true,
+        ),
+        isFalse,
+      );
+    });
+  });
+}

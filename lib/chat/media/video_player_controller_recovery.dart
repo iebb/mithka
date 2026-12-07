@@ -848,6 +848,8 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
         debugVideoPlayerBaseSpeed = _speed;
       }
     }
+    // A load that lands after the reader swiped away must not start talking.
+    _applyActiveGate(resume: false);
     _storePlaybackPositionIfNeeded();
     _syncFVideoPictureInPictureIfNeeded();
     _updateWakelock();

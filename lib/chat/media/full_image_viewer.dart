@@ -34,6 +34,7 @@ import '../../theme/app_theme.dart';
 import 'looping_video_view.dart';
 import 'media_download_service.dart';
 import 'media_library_saver.dart';
+import 'video_player_view.dart';
 
 /// Per-item actions for the viewer's own `…` menu, supplied by entry points
 /// that know which message each image belongs to.
@@ -43,7 +44,12 @@ class ImageViewerMessageActions {
     required this.onViewInChat,
     this.onReply,
     this.albumMemberIds = const {},
+    this.chatId,
   });
+
+  /// The chat the items came from. A video page hands it to its player so the
+  /// resume position is keyed to the message, exactly like the player route.
+  final int? chatId;
 
   /// The message id behind each gallery item, aligned with [FullImageViewer.items].
   final List<int?> messageIds;
@@ -75,6 +81,9 @@ class FullImageViewer extends StatefulWidget {
     this.messageActions,
     this.metadata = const [],
     this.animations = const [],
+    this.videoPages = const [],
+    this.onOpenPlayer,
+    this.videoStreamQuery,
   });
 
   final List<TdFileRef> items;
@@ -83,6 +92,14 @@ class FullImageViewer extends StatefulWidget {
   /// list) keeps that page still; an animated page plays [animations] over its
   /// still, which remains the fallback and the file the `…` menu saves.
   final List<TdFileRef?> animations;
+
+  /// Which animated pages are real VIDEOS (a chat's video message) rather than
+  /// a looping motion clip (an animated profile photo or a GIF).
+  ///
+  /// Both arrive through [animations]; only a video is a player page, with
+  /// sound and a transport. A looping clip stays the silent, control-free
+  /// surface it has always been.
+  final List<bool> videoPages;
   final int startIndex;
   final String? primaryActionLabel;
   final Future<void> Function(int index)? onPrimaryAction;
@@ -94,6 +111,18 @@ class FullImageViewer extends StatefulWidget {
   /// Media facts per item, aligned with [items]. Empty (or a null entry) hides
   /// the metadata row.
   final List<MediaMetadata?> metadata;
+
+  /// Opens the item at that index in the full-screen video player.
+  ///
+  /// A video page plays right here, with its own transport; this is the way to
+  /// the player's speed control, PiP handoff and queue, so the gallery never
+  /// has to send the reader somewhere else to reach them.
+  final Future<void> Function(int index)? onOpenPlayer;
+
+  /// Overrides the TDLib file queries a video page's player issues, so a widget
+  /// test can feed it a file instead of a signed-in client.
+  @visibleForTesting
+  final TdVideoStreamQuery? videoStreamQuery;
 
   @override
   State<FullImageViewer> createState() => _FullImageViewerState();
@@ -350,12 +379,15 @@ class _FullImageViewerState extends State<FullImageViewer> {
   /// double-tap window makes every tap feel lost — and the second one zooms,
   /// the way the video player's double tap does.
   void _resolveTap(_ViewerPageState? page) {
+    // A video page's taps open its transport controls; the viewer's chrome
+    // would otherwise flicker on every play/pause tap.
+    if (page == null || page.isVideoPage) return;
     final now = clock.now();
     final last = _lastTapAt;
     final doubleTap = last != null && now.difference(last) <= _doubleTapWindow;
     _lastTapAt = doubleTap ? null : now;
     if (doubleTap) {
-      page?._toggleZoom();
+      page._toggleZoom();
       return;
     }
     if (!_chromeVisible) _menuVisible = false;
@@ -433,6 +465,20 @@ class _FullImageViewerState extends State<FullImageViewer> {
                     animation: i < widget.animations.length
                         ? widget.animations[i]
                         : null,
+                    playerPage:
+                        i < widget.videoPages.length && widget.videoPages[i],
+                    metadata: i < widget.metadata.length
+                        ? widget.metadata[i]
+                        : null,
+                    chatId: widget.messageActions?.chatId,
+                    messageId:
+                        i < (widget.messageActions?.messageIds.length ?? 0)
+                        ? widget.messageActions!.messageIds[i]
+                        : null,
+                    onOpenPlayer: widget.onOpenPlayer == null
+                        ? null
+                        : () => unawaited(widget.onOpenPlayer!(i)),
+                    videoStreamQuery: widget.videoStreamQuery,
                     onPinchStart: () {
                       setState(() {
                         _dragY = 0;
@@ -744,9 +790,35 @@ class _ViewerPage extends StatefulWidget {
     this.animation,
     this.active = true,
     this.touchGestures = true,
+    this.playerPage = false,
+    this.metadata,
+    this.chatId,
+    this.messageId,
+    this.onOpenPlayer,
+    this.videoStreamQuery,
   });
   final TdFileRef ref;
   final TdFileRef? animation;
+
+  /// Whether [animation] is a video to play, rather than a looping clip to
+  /// preview silently.
+  final bool playerPage;
+
+  /// Facts about this page's media (size, duration), from the gallery entry
+  /// point. A video page uses them for its poster ratio and scrubber labels
+  /// while the stream is still resolving them.
+  final MediaMetadata? metadata;
+
+  /// Where this page's message lives, so the player can store and restore a
+  /// resume position exactly like it does from the player route.
+  final int? chatId;
+  final int? messageId;
+
+  /// Opens this page in the full-screen player.
+  final VoidCallback? onOpenPlayer;
+
+  /// Test hook: the player's TDLib query source.
+  final TdVideoStreamQuery? videoStreamQuery;
 
   /// Whether the host's raw pointer path owns pinch, pan and double tap.
   ///
@@ -781,6 +853,10 @@ class _ViewerPageState extends State<_ViewerPage> {
   /// Whether the picture is zoomed in, so the host must stop paging and
   /// dismissing and let this page pan instead.
   bool get isZoomed => _touchZoomActive || _scale > 1.01;
+
+  /// A video page plays its own surface: it does not zoom, and taps belong to
+  /// the player's controls rather than to the viewer's chrome.
+  bool get isVideoPage => widget.playerPage && widget.animation != null;
 
   @override
   void initState() {
@@ -834,6 +910,7 @@ class _ViewerPageState extends State<_ViewerPage> {
   // A second finger can take over even when a gallery swipe or dismiss drag
   // has already won the gesture arena before the scale recognizer starts.
   void _onPointerDown(PointerDownEvent event) {
+    if (isVideoPage) return;
     _touches[event.pointer] = event.localPosition;
     if (_touches.length != 2) return;
     setState(() => _touchZoomActive = true);
@@ -965,9 +1042,40 @@ class _ViewerPageState extends State<_ViewerPage> {
     }
 
     if (widget.animation case final animation?) {
-      // The player sits inside the same zoom surface as a still, so pinch,
-      // double-tap and pan behave identically on a video page. The still stays
-      // underneath as the poster while the file downloads or if it fails.
+      if (widget.playerPage) {
+        // A video page is the real player, not a silent loop: it streams from
+        // TDLib, plays with its own transport, and keeps the still as the
+        // poster until the first frame is on screen. The page lives inside the
+        // pager, so the player is told whether it is the one being watched — a
+        // neighbour page off screen must not keep decoding or keep playing
+        // sound.
+        //
+        // It is NOT wrapped in the zoom surface: a native video surface does
+        // not survive an arbitrary matrix transform, and pinching is not what
+        // the reader opened a video for.
+        return SizedBox(
+          width: size.width,
+          height: size.height,
+          child: VideoPlayerView(
+            key: ValueKey('gallery-video-${animation.id}'),
+            video: animation,
+            thumb: widget.ref,
+            width: widget.metadata?.width,
+            height: widget.metadata?.height,
+            durationSeconds: widget.metadata?.durationSeconds,
+            title: widget.metadata?.fileName ?? '',
+            presentation: VideoPlayerPresentation.embedded,
+            compactControls: true,
+            active: widget.active,
+            sourceChatId: widget.chatId,
+            messageId: widget.messageId,
+            streamQuery: widget.videoStreamQuery,
+            onToggleFullscreen: widget.onOpenPlayer,
+          ),
+        );
+      }
+      // A looping clip (animated avatar, GIF) keeps its silent preview inside
+      // the same zoom surface as a still, exactly as before.
       return interactive(
         SizedBox(
           width: size.width,
