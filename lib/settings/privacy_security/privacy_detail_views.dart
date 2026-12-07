@@ -22,6 +22,7 @@ import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../media/app_asset_picker.dart';
+import '../../platform/ohos_support.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -1590,7 +1591,7 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
     return SettingsPageScaffold(
       title: AppStrings.t(AppStringKeys.privacyLoggedInDevices),
       onBack: () => Navigator.of(context).pop(),
-      trailing: Platform.isMacOS
+      trailing: Platform.isMacOS || isOhos
           ? null
           : GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -1608,44 +1609,48 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
           ? const Center(child: AppActivityIndicator(size: 24))
           : SettingsListView(
               children: [
-                _card([
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _scanLoginQr,
-                    child: SizedBox(
-                      height: 54,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Row(
-                          children: [
-                            AppIcon(
-                              HeroAppIcons.qrcode,
-                              size: 22,
-                              color: AppTheme.brand,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                AppStrings.t(AppStringKeys.privacyScanLoginQr),
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  color: c.textPrimary,
-                                  fontWeight: FontWeight.w500,
+                if (!isOhos) ...[
+                  _card([
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _scanLoginQr,
+                      child: SizedBox(
+                        height: 54,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Row(
+                            children: [
+                              AppIcon(
+                                HeroAppIcons.qrcode,
+                                size: 22,
+                                color: AppTheme.brand,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  AppStrings.t(
+                                    AppStringKeys.privacyScanLoginQr,
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    color: c.textPrimary,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
-                            ),
-                            AppIcon(
-                              HeroAppIcons.chevronRight,
-                              size: 14,
-                              color: c.textTertiary,
-                            ),
-                          ],
+                              AppIcon(
+                                HeroAppIcons.chevronRight,
+                                size: 14,
+                                color: c.textTertiary,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ]),
-                const SizedBox(height: 14),
+                  ]),
+                  const SizedBox(height: 14),
+                ],
                 if (_current != null) ...[
                   const SettingsSectionHeader(
                     AppStringKeys.privacyCurrentDevice,

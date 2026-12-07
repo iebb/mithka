@@ -20,6 +20,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 import '../../components/app_icons.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
+import '../../platform/ohos_support.dart';
 import '../../theme/app_theme.dart';
 
 const defaultLocationPickerCenter = LatLng(35.681236, 139.767125);
@@ -27,7 +28,7 @@ const defaultLocationPickerCenter = LatLng(35.681236, 139.767125);
 Future<LatLng> resolveLocationPickerStart() async {
   // The Mac App Store build intentionally has no location entitlement. macOS
   // pickers remain useful as manual maps, starting from a deterministic point.
-  if (Platform.isMacOS) return defaultLocationPickerCenter;
+  if (Platform.isMacOS || isOhos) return defaultLocationPickerCenter;
   try {
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
@@ -149,7 +150,7 @@ class _LocationPickerViewState extends State<LocationPickerView> {
   }
 
   Future<void> _myLocation() async {
-    if (Platform.isMacOS) return;
+    if (Platform.isMacOS || isOhos) return;
     try {
       final p = await resolveLocationPickerStart();
       if (Platform.isIOS) {
@@ -354,7 +355,7 @@ class _LocationPickerViewState extends State<LocationPickerView> {
                           ],
                         ),
                       ),
-                      if (!Platform.isMacOS) ...[
+                      if (!Platform.isMacOS && !isOhos) ...[
                         const SizedBox(height: 10),
                         GestureDetector(
                           behavior: HitTestBehavior.opaque,

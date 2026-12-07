@@ -26,7 +26,6 @@ def write_listing(directory, languages=("en-US", "zh-CN"), screenshots=3):
     directory.mkdir(parents=True, exist_ok=True)
     listings = []
     for lang in languages:
-        write_png(directory / f"{lang}-icon-1.png", (512, 512))
         shots = []
         for index in range(1, screenshots + 1):
             write_png(directory / f"{lang}-phoneScreenshots-{index}.png", (90, 160), "RGB")
@@ -36,7 +35,6 @@ def write_listing(directory, languages=("en-US", "zh-CN"), screenshots=3):
             "title": "Mithka",
             "shortDescription": f"A Telegram client ({lang})",
             "fullDescription": f"Mithka is a fast Telegram client. ({lang})",
-            "icon": [f"{lang}-icon-1.png"],
             "phoneScreenshots": shots,
         })
     (directory / "listing.json").write_text(json.dumps(listings))
@@ -117,6 +115,31 @@ class AppGalleryReleaseTest(unittest.TestCase):
         with patch("sys.stdout", io.StringIO()) as output:
             submitted = AGC.submit(connect, self.app, "1.13.1", 310, **options)
         return submitted, output.getvalue()
+
+    def package_launcher(self, template=False):
+        host = AGC.ROOT / "ohos"
+        app = json.loads((host / "AppScope/app.json5").read_text())["app"]
+        source = (host / "entry/src/main/module.json5").read_text()
+        module = json.loads("\n".join(line for line in source.splitlines()
+                                      if not line.lstrip().startswith("//")))["module"]
+        media = "resources/base/media/mithka_launcher.png"
+        png = (host / "AppScope" / media).read_bytes()
+        if template:
+            module["abilities"][0]["icon"] = "$media:icon"
+        entry = io.BytesIO()
+        with zipfile.ZipFile(entry, "w") as hap:
+            hap.writestr("module.json", json.dumps({"app": app, "module": module}))
+            hap.writestr(media, png)
+        with zipfile.ZipFile(self.app, "w") as package:
+            package.writestr("entry.hap", entry.getvalue())
+        return png
+
+    def test_template_launcher_blocks_listing_updates(self):
+        self.package_launcher(template=True)
+        fake = FakeConnect({"releaseState": 7, "onShelfVersionCode": 0})
+        with self.assertRaisesRegex(AGC.Error, "Rebuild the HAP"):
+            self.run_submit(fake, listing_dir=self.directory.name, notes=NOTES)
+        self.assertEqual(fake.paths(), [("POST", "/oauth2/v1/token"), ("GET", "/publish/v3/app-info")])
 
     def test_store_versions_need_a_nonzero_patch(self):
         self.assertEqual(AGC.store_version("1.13.1"), "1.13.1")
@@ -311,6 +334,7 @@ class AppGalleryReleaseTest(unittest.TestCase):
         self.assertIn("state 4", output)
 
     def test_submission_syncs_the_play_listing_before_the_package(self):
+        launcher = self.package_launcher()
         listing = Path(self.directory.name) / "listing"
         write_listing(listing)
         fake = FakeConnect({
@@ -331,6 +355,9 @@ class AppGalleryReleaseTest(unittest.TestCase):
                     sizes[Path(path).name] = image.size
                     if Path(path).name.endswith("-icon.png"):
                         self.assertEqual((image.size, image.mode), ((216, 216), "RGB"))
+                        with Image.open(io.BytesIO(launcher)) as installed:
+                            expected = installed.convert("RGB").resize(image.size, Image.LANCZOS)
+                            self.assertEqual(image.tobytes(), expected.tobytes())
             return upload(connect, path, chinese_mainland)
 
         with patch.object(AGC.Connect, "upload", record):
@@ -382,6 +409,7 @@ class AppGalleryReleaseTest(unittest.TestCase):
         self.assertIn("PLAN upload", output)
         self.assertEqual(len(fake.paths()), 2)
 
+        self.package_launcher()
         listing = Path(self.directory.name) / "listing"
         write_listing(listing)
         fake = FakeConnect({"releaseState": 7, "versionNumber": "", "onShelfVersionCode": 0})

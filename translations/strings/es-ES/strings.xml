@@ -160,7 +160,7 @@
     <string name="aiEndpointStyleOpenAiChatCompletions">Chat Completions de OpenAI</string>
     <string name="aiEndpointStyleOpenAiResponses">Responses de OpenAI</string>
     <string name="aiEnterModelManually">Introducir modelo manualmente</string>
-    <string name="aiInvalidEndpoint">Introduce la URL HTTPS completa de la API, incluida la ruta de la solicitud para el estilo de API seleccionado. HTTP solo se permite para localhost.</string>
+    <string name="aiInvalidEndpoint">Introduce la URL HTTP o HTTPS completa de la API, incluida la ruta de la solicitud para el estilo de API seleccionado.</string>
     <string name="aiInvalidModel">Introduce un modelo y una cantidad válida de tokens de contexto.</string>
     <string name="aiModelCandidatesDescription">Apple Private Cloud Compute, el modelo local de Apple y los modelos de servidor guardados se pueden elegir por separado para traducir o resumir.</string>
     <string name="aiModelConfiguration">Configuración de modelos</string>

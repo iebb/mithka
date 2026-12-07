@@ -27,6 +27,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app_navigator.dart';
 import 'app/app_performance_controller.dart';
+import 'app/app_presence_controller.dart';
 import 'app/app_version.dart';
 import 'app/chat_deep_link_controller.dart';
 import 'app/content_view.dart';
@@ -309,6 +310,9 @@ Future<void> _bootstrapAndRunApp() async {
   if (allowTelegramTosViolations) {
     GhostModeController.shared.initialize(prefs);
   }
+  // Ordinary presence: online in the foreground, offline in the background.
+  // After the ghost controller so an opted-in hold is seen from the start.
+  AppPresenceController.shared.start();
   unawaited(SensitiveContentController.shared.initialize());
   MusicPlayerController.shared.initialize(prefs);
   GiftTintCache.shared.initialize(prefs);

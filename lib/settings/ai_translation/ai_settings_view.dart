@@ -599,14 +599,13 @@ class _AiProviderEditorViewState extends State<AiProviderEditorView> {
       final current = _endpoint.text.trim();
       if (current.isEmpty) return;
       final uri = Uri.tryParse(current);
-      if (uri == null || !uri.path.endsWith(previous.endpointSuffix)) return;
-      final prefix = uri.path.substring(
-        0,
-        uri.path.length - previous.endpointSuffix.length,
-      );
-      _endpoint.text = uri
-          .replace(path: '$prefix${selected.endpointSuffix}')
-          .toString();
+      final matched = uri == null ? null : previous.matchedPathSuffix(uri.path);
+      if (uri == null || matched == null) return;
+      final prefix = uri.path.substring(0, uri.path.length - matched.length);
+      final replacement = matched == previous.endpointSuffix
+          ? selected.endpointSuffix
+          : selected.requiredPathSuffix;
+      _endpoint.text = uri.replace(path: '$prefix$replacement').toString();
     });
   }
 

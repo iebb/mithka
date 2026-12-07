@@ -200,14 +200,8 @@ class AccountStore extends ChangeNotifier {
     }
   }
 
-  void _writeCachedSummaries() {
-    unawaited(
-      _prefs.setString(
-        _summariesKey,
-        jsonEncode([for (final summary in _summaries) summary.toJson()]),
-      ),
-    );
-  }
+  static String _encodeSummaries(List<AccountSummary> summaries) =>
+      jsonEncode([for (final summary in summaries) summary.toJson()]);
 
   final SharedPreferences _prefs;
   StreamSubscription<Map<String, dynamic>>? _updatesSubscription;
@@ -382,7 +376,9 @@ class AccountStore extends ChangeNotifier {
   /// it resolves, so a slow secondary account (or a profile photo download)
   /// never holds back the name in the title bar.
   Future<void> refresh() async {
+    final previousActiveSlot = _activeSlot;
     _activeSlot = TdClient.shared.activeSlot;
+    var activeSlotUnpublished = _activeSlot != previousActiveSlot;
     final slots = TdClient.shared.configuredSlots;
     final ordered = [
       if (slots.contains(_activeSlot)) _activeSlot,
@@ -392,13 +388,22 @@ class AccountStore extends ChangeNotifier {
 
     void publish() {
       final cached = {for (final summary in _summaries) summary.slot: summary};
-      _summaries = [
+      final next = [
         for (final slot in slots)
           if (resolved.containsKey(slot)) ?resolved[slot] else ?cached[slot],
       ];
+      final nextJson = _encodeSummaries(next);
+      final changed = nextJson != _encodeSummaries(_summaries);
+      _summaries = next;
+      // The root MaterialApp and the shell rebuild on every notification, and
+      // a refresh publishes once or twice per account plus once at the end.
+      // [_summaries] only ever comes from the cache or from here, so an
+      // unchanged result is already on disk and on screen.
+      if (!changed && !activeSlotUnpublished) return;
+      activeSlotUnpublished = false;
       // Saved as each slot resolves: a secondary account that never answers
       // must not keep the active one out of the next launch's cache.
-      _writeCachedSummaries();
+      unawaited(_prefs.setString(_summariesKey, nextJson));
       notifyListeners();
     }
 

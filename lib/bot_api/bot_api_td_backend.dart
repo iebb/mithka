@@ -357,10 +357,7 @@ class BotApiTdBackend {
           failures = 0;
           _connectionError = '';
           _emitConnection('connectionStateReady');
-          for (final raw in _list(value)) {
-            final update = _map(raw);
-            if (update != null) _ingestUpdate(update);
-          }
+          _ingestUpdates([for (final raw in _list(value)) ?_map(raw)]);
         } on BotApiException catch (error) {
           if (_closed || generation != _pollGeneration) return;
           if (error.code == 409) {
@@ -405,22 +402,35 @@ class BotApiTdBackend {
     });
   }
 
-  void _ingestUpdate(Map<String, dynamic> update) {
+  /// Stores one `getUpdates` page in a single transaction. The store runs
+  /// synchronously on the UI isolate with `synchronous = FULL`, so a commit
+  /// per update flushed to disk up to 100 times per page. Events are emitted
+  /// only after the page commits, as before for each single update.
+  void _ingestUpdates(List<Map<String, dynamic>> updates) {
+    if (updates.isEmpty) return;
+    final emitted = _store.transaction(
+      () => [for (final update in updates) ..._storeUpdate(update)],
+    );
+    _emitIngested(emitted);
+  }
+
+  List<Map<String, dynamic>> _storeUpdate(Map<String, dynamic> update) {
     final updateId = jsonInt(update['update_id']);
-    if (updateId == null) return;
-    final emitted = _store.transaction(() {
-      if (_store.hasRawUpdate(updateId)) {
-        if (_store.nextUpdateOffset <= updateId) {
-          _store.setMetadata('next_update_offset', '${updateId + 1}');
-        }
-        return const <Map<String, dynamic>>[];
+    if (updateId == null) return const [];
+    if (_store.hasRawUpdate(updateId)) {
+      if (_store.nextUpdateOffset <= updateId) {
+        _store.setMetadata('next_update_offset', '${updateId + 1}');
       }
-      _store.saveRawUpdate(updateId, update);
-      final events = _eventsForUpdate(update);
-      final next = math.max(_store.nextUpdateOffset, updateId + 1);
-      _store.setMetadata('next_update_offset', '$next');
-      return events;
-    });
+      return const [];
+    }
+    _store.saveRawUpdate(updateId, update);
+    final events = _eventsForUpdate(update);
+    final next = math.max(_store.nextUpdateOffset, updateId + 1);
+    _store.setMetadata('next_update_offset', '$next');
+    return events;
+  }
+
+  void _emitIngested(List<Map<String, dynamic>> emitted) {
     for (final event in emitted) {
       _emit(event);
       final userId = jsonInt((_map(event['user']))?['id']);

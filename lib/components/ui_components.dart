@@ -2080,8 +2080,16 @@ class ChatPreviewText extends StatelessWidget {
     );
   }
 
+  /// The longest preview a single row can show. Message text and captions run
+  /// to 4096 characters, and a one-line ellipsized paragraph still shapes all
+  /// of it, so each row would lay out kilobytes of text it never paints.
+  static const _previewGraphemeLimit = 320;
+
   String _previewMessage(BuildContext context) {
-    var text = message.replaceAll('\n', ' ');
+    var text = message.length > _previewGraphemeLimit
+        ? message.characters.take(_previewGraphemeLimit).toString()
+        : message;
+    text = text.replaceAll('\n', ' ');
     for (final tag in _redTags) {
       if (!text.startsWith(tag)) continue;
       text = text.replaceFirst(tag, tag.l10n(context));
