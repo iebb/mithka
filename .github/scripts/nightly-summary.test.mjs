@@ -102,6 +102,11 @@ test('capacity failures retry once while quota failures do not retry', async () 
   await assert.rejects(summarize({}, { key: 'fixture', fetcher: async () => { calls++; throw new TypeError('fetch failed'); } }),
     /did not respond in time/);
   assert.equal(calls, 2);
+  calls = 0;
+  assert.deepEqual(await summarize({}, { key: 'fixture', fetcher: async () => ++calls === 1
+    ? { ok: true, status: 200, text: async () => { throw new DOMException('timed out', 'TimeoutError'); } }
+    : reply() }), notes);
+  assert.equal(calls, 2);
   assert.equal(calls, 2);
   calls = 0;
   await assert.rejects(summarize({}, { key: 'fixture', fetcher: async () => { calls++; return new Response('', { status: 503 }); } }), /HTTP 503/);
@@ -113,9 +118,9 @@ test('capacity failures retry once while quota failures do not retry', async () 
 
 test('canonical response IDs still require attested zero usage cost', async () => {
   for (const cost of [0, '0']) {
-    assert.deepEqual(await summarize({}, { key: 'fixture', fetcher: async () => reply({ model: 'dots-studio/dots-3-note-preview', usage: { cost } }) }), notes);
+    assert.deepEqual(await summarize({}, { key: 'fixture', fetcher: async () => reply({ model: 'nvidia/nemotron-3.5-super-vl', usage: { cost } }) }), notes);
   }
-  await assert.rejects(summarize({}, { key: 'fixture', fetcher: async () => reply({ model: 'dots-studio/dots-3-note-preview', usage: { cost: 1 } }) }), /usage evidence/);
+  await assert.rejects(summarize({}, { key: 'fixture', fetcher: async () => reply({ model: 'nvidia/nemotron-3.5-super-vl', usage: { cost: 1 } }) }), /usage evidence/);
 });
 
 test('nightly report contains actual release comparison and never PR recommendations', () => {
