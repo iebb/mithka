@@ -1810,6 +1810,7 @@ class _SearchViewState extends State<SearchView> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (SettingsWindowChrome.maybeOf(context) != null) _windowTitleRow(c),
           SizedBox(
             height: 52,
             child: Stack(
@@ -1939,6 +1940,38 @@ class _SearchViewState extends State<SearchView> {
       ),
     );
   }
+
+  /// The name a chrome window's missing title bar used to carry: one row as
+  /// tall as the caption buttons beside it, so the two read as one line, with
+  /// the field below it.
+  Widget _windowTitleRow(AppColors c) => SizedBox(
+    height: AppMetric.windowCaptionButtonHeight,
+    child: Padding(
+      padding: AppInsets.navHeader,
+      child: Row(
+        children: [
+          Expanded(
+            child: settingsWindowDragRegion(
+              context,
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  AppStrings.t(AppStringKeys.topicChatSearch),
+                  key: const ValueKey('search-window-title'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.bodyLarge(
+                    c.textPrimary,
+                    weight: AppTextWeight.medium,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget _results() {
     final c = context.colors;

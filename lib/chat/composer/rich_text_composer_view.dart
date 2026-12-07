@@ -921,40 +921,37 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
     final chromeInset = widget.asSheet
         ? 0.0
         : settingsWindowChromeInset(context);
-    // The title centres on the sheet, not between the unequal close and send
-    // controls.
-    final titleBlock = Padding(
-      padding: EdgeInsets.only(left: 104, right: 104 + chromeInset),
-      child: Text(
-        widget.title.l10n(context),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: 17,
-          fontWeight: FontWeight.w600,
-          color: c.textPrimary,
-          decoration: TextDecoration.none,
-        ),
+    Widget titleText(TextAlign align) => Text(
+      widget.title.l10n(context),
+      key: const ValueKey('richTextComposerTitle'),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: align,
+      style: TextStyle(
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
+        color: c.textPrimary,
+        decoration: TextDecoration.none,
       ),
     );
-    final content = SafeArea(
-      top: !widget.asSheet,
-      child: Column(
-        children: [
-          SizedBox(
+    // A sheet centres its title between the unequal close and send controls.
+    // A window draws its own caption buttons over the top-right corner, so it
+    // leads with the title and keeps its send button beside those buttons: one
+    // row as tall as they are, and the title carries the drag the title bar
+    // used to provide. The window closes from its own caption buttons, so it
+    // draws no close control of its own.
+    final header = widget.asSheet
+        ? SizedBox(
             height: 56,
             child: Stack(
               alignment: Alignment.center,
               children: [
-                // A window that draws its own caption buttons keeps that
-                // corner clear, and the title takes over the drag the title
-                // bar used to provide.
-                widget.asSheet
-                    ? titleBlock
-                    : settingsWindowDragRegion(context, titleBlock),
                 Padding(
-                  padding: EdgeInsets.only(left: 12, right: 12 + chromeInset),
+                  padding: const EdgeInsets.symmetric(horizontal: 104),
+                  child: titleText(TextAlign.center),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Row(
                     children: [
                       Visibility(
@@ -971,7 +968,38 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
                 ),
               ],
             ),
-          ),
+          )
+        : Padding(
+            padding: EdgeInsets.only(
+              left: AppSpacing.xl,
+              right: AppSpacing.xl + chromeInset,
+            ),
+            child: SizedBox(
+              height: AppMetric.windowCaptionButtonHeight,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: settingsWindowDragRegion(
+                      context,
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: titleText(TextAlign.start),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  _headerSubmitButton(
+                    height: AppMetric.windowCaptionButtonHeight,
+                  ),
+                ],
+              ),
+            ),
+          );
+    final content = SafeArea(
+      top: !widget.asSheet,
+      child: Column(
+        children: [
+          header,
           _toolbar(c),
           Expanded(
             child: LayoutBuilder(
@@ -2778,7 +2806,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
     );
   }
 
-  Widget _headerSubmitButton() {
+  Widget _headerSubmitButton({double height = 44}) {
     return Semantics(
       button: true,
       label: widget.submitText.l10n(context),
@@ -2788,7 +2816,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
         behavior: HitTestBehavior.opaque,
         onTap: _submit,
         child: SizedBox(
-          height: 44,
+          height: height,
           child: Center(
             child: Container(
               height: 32,

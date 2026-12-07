@@ -318,6 +318,7 @@ class NavHeader extends StatelessWidget {
     this.trailingIcon,
     this.onTrailing,
     this.trailing,
+    this.captionSizedBackButton = false,
   });
 
   final String title;
@@ -326,12 +327,23 @@ class NavHeader extends StatelessWidget {
   final VoidCallback? onTrailing;
   final Widget? trailing;
 
+  /// Gives the back button the box the window's own caption buttons take, so
+  /// the two read as one row of equal targets. Only honoured inside a window
+  /// that draws its own chrome; every other host keeps the compact chevron.
+  final bool captionSizedBackButton;
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final metrics = context.watch<ThemeController>();
     final pointerDense = isDesktopTargetPlatform();
-    final headerHeight = metrics.navHeaderHeight;
+    // A header that lines its back button up with the caption buttons takes
+    // their row height too, so the whole row shares one centre line.
+    final captionSizedBack =
+        captionSizedBackButton && SettingsWindowChrome.maybeOf(context) != null;
+    final headerHeight = captionSizedBack
+        ? AppMetric.windowCaptionButtonHeight
+        : metrics.navHeaderHeight;
     final effectiveOnBack = SettingsSplitPaneScope.isRootRoute(context)
         ? null
         : onBack;
@@ -353,25 +365,35 @@ class NavHeader extends StatelessWidget {
             : AppTextStyle.title(c.textPrimary),
       ),
     );
+    final backIcon = AppIcon(
+      HeroAppIcons.chevronLeft,
+      size: metrics.scaled(pointerDense ? AppIconSize.lg : AppIconSize.nav),
+      color: c.textPrimary,
+    );
+    // A window that draws its own caption buttons has no title bar to click
+    // back from, so a header that opts in gives its back button the box those
+    // buttons take.
+    final backButton = captionSizedBack
+        ? SizedBox(
+            width: AppMetric.windowCaptionButtonWidth,
+            height: AppMetric.windowCaptionButtonHeight,
+            child: Center(child: backIcon),
+          )
+        : Padding(
+            padding: EdgeInsets.only(
+              right: pointerDense ? AppSpacing.md : AppSpacing.lg,
+            ),
+            child: backIcon,
+          );
     final row = Row(
       children: [
         if (effectiveOnBack != null)
           AppInteractiveSurface(
+            key: const ValueKey('nav-header-back'),
             semanticLabel: AppStringKeys.navigationBack.l10n(context),
             onTap: effectiveOnBack,
             borderRadius: BorderRadius.circular(AppRadius.sm),
-            child: Padding(
-              padding: EdgeInsets.only(
-                right: pointerDense ? AppSpacing.md : AppSpacing.lg,
-              ),
-              child: AppIcon(
-                HeroAppIcons.chevronLeft,
-                size: metrics.scaled(
-                  pointerDense ? AppIconSize.lg : AppIconSize.nav,
-                ),
-                color: c.textPrimary,
-              ),
-            ),
+            child: backButton,
           ),
         Expanded(child: titleText),
         ?trailing,

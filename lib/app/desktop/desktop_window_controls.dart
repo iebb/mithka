@@ -77,8 +77,8 @@ class _CaptionButton extends StatefulWidget {
   });
 
   /// Matches the caption metrics Windows uses, and stays fixed in every state.
-  static const width = 46.0;
-  static const height = 40.0;
+  static const width = AppMetric.windowCaptionButtonWidth;
+  static const height = AppMetric.windowCaptionButtonHeight;
 
   /// Windows' close-button red, and its pressed shade.
   static const closeHover = Color(0xFFC42B1C);

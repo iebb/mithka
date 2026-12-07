@@ -357,6 +357,12 @@ abstract final class AppIconSize {
 
 abstract final class AppMetric {
   static const double navHeaderHeight = 44;
+
+  /// The cell a window's own minimize / maximize / close buttons take when it
+  /// draws them over its page area, and the box a header control takes when
+  /// it lines up with them.
+  static const double windowCaptionButtonWidth = 46;
+  static const double windowCaptionButtonHeight = 40;
   static const double listRowHeight = 64;
   static const double settingsRowHeight = 56;
   static const double compactSettingsRowHeight = 52;

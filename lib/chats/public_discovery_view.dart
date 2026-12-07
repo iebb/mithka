@@ -324,6 +324,7 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
           NavHeader(
             title: AppStrings.t(AppStringKeys.publicDiscoveryDiscover),
             onBack: () => Navigator.of(context).pop(),
+            captionSizedBackButton: true,
           ),
           _tabs(),
           _searchField(),
