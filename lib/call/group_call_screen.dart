@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import '../components/app_icons.dart';
 import '../components/photo_avatar.dart';
+import '../components/settings_window_chrome.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import 'call_elapsed_text.dart';
@@ -109,7 +110,14 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
 
   Widget _topBar(String title, int participantCount) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+      // A window that draws its own caption buttons floats them over this
+      // corner, so the bar keeps its trailing actions clear of them.
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16 + settingsWindowChromeInset(context),
+        10,
+      ),
       child: Row(
         children: [
           _GlassButton(

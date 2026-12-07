@@ -413,12 +413,16 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
             final ownsWindowChrome = usesFlutterDesktopWindowControls;
             final appSurface = Stack(
               children: [
+                // The scope sits above the split host: the pane that host
+                // puts beside the page is a sibling of the page, so a scope
+                // inside the page would leave the pane's corner under the
+                // caption buttons.
                 Positioned.fill(
-                  child: GlobalVideoSplitHost(
-                    child: ownsWindowChrome
-                        ? SettingsWindowChrome(child: themedChild)
-                        : themedChild,
-                  ),
+                  child: ownsWindowChrome
+                      ? SettingsWindowChrome(
+                          child: GlobalVideoSplitHost(child: themedChild),
+                        )
+                      : GlobalVideoSplitHost(child: themedChild),
                 ),
                 Overlay(
                   initialEntries: [
@@ -427,7 +431,13 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
                     ),
                   ],
                 ),
-                const Positioned.fill(child: GlobalCallOverlayHost()),
+                Positioned.fill(
+                  child: ownsWindowChrome
+                      ? const SettingsWindowChrome(
+                          child: GlobalCallOverlayHost(),
+                        )
+                      : const GlobalCallOverlayHost(),
+                ),
                 if (ownsWindowChrome)
                   const Positioned(
                     top: 0,
