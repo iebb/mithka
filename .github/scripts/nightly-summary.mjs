@@ -70,7 +70,7 @@ export function validateNotes(notes) {
 
 export async function summarize(evidence, { key, token, fetcher = fetch, attempt = 0 } = {}) {
   if (!key) throw new SummaryUnavailable('Summary service is not configured');
-  let response;
+  let response, text = '';
   try {
     // Free models can need minutes for a bounded 60 KB comparison; 120 s cut
     // off every nightly summary.
@@ -78,7 +78,9 @@ export async function summarize(evidence, { key, token, fetcher = fetch, attempt
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(240_000),
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        models: ['dots-studio/dots-3-note-preview:free', 'google/gemma-4-31b-it:free', 'openrouter/free'],
+        // dots-3-note-preview left OpenRouter, so every request fell through
+        // to the slow tail of this list.
+        models: ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'openrouter/free'],
         temperature: 0.1, max_tokens: 8192, reasoning: { effort: 'low', exclude: true },
         provider: { max_price: { prompt: 0, completion: 0, request: 0 }, data_collection: 'deny', require_parameters: true },
         response_format: { type: 'json_object' }, usage: { include: true },
@@ -88,6 +90,9 @@ export async function summarize(evidence, { key, token, fetcher = fetch, attempt
         ],
       }),
     });
+    // OpenRouter sends headers before the model finishes; the body read is
+    // where the timeout lands, so it belongs to the same retry.
+    if (response.ok) text = await response.text();
   } catch {
     // A timeout or dropped connection gets the same single retry as a 5xx.
     if (attempt === 0) return summarize(evidence, { key, token, fetcher, attempt: 1 });
@@ -101,7 +106,6 @@ export async function summarize(evidence, { key, token, fetcher = fetch, attempt
     }
     throw new SummaryUnavailable(`Summary service returned HTTP ${response.status}`);
   }
-  const text = await response.text();
   if (text.length > 60_000) throw new SummaryUnavailable('Invalid summary response (oversized)');
   let data, notes;
   try { data = JSON.parse(text); } catch { throw new SummaryUnavailable('Invalid summary response (JSON)'); }
@@ -113,7 +117,7 @@ export async function summarize(evidence, { key, token, fetcher = fetch, attempt
   }
   // Some providers return the canonical model ID without the routing suffix.
   // Accept only known requested IDs, together with explicit zero usage cost.
-  const canonical = ['dots-studio/dots-3-note-preview', 'google/gemma-4-31b-it'];
+  const canonical = ['nvidia/nemotron-3.5-super-vl', 'google/gemma-4-31b-it'];
   if (!(data.model === 'openrouter/free' || String(data.model).endsWith(':free') || canonical.includes(data.model))) {
     throw new SummaryUnavailable('Invalid summary response (unexpected route)');
   }
