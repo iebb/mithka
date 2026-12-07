@@ -95,6 +95,7 @@ void main() {
               Object e,
             ) {
               error = e;
+              return false;
             }),
           );
         }),

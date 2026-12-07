@@ -80,6 +80,9 @@ void main() {
     await tester.pump();
     expect(_opacityOf(tester, const ValueKey('image-viewer-close')), 0);
 
+    // Two taps inside the double-tap window would be a zoom; a reader who
+    // wants the chrome back taps again after it.
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tapAt(tester.getCenter(find.byType(FullImageViewer)));
     await tester.pump();
     expect(_opacityOf(tester, const ValueKey('image-viewer-close')), 1);

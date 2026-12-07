@@ -57,6 +57,10 @@ Future<void> openImagePreview(
   await Navigator.of(context, rootNavigator: true).push<void>(
     AppPageRoute<void>(
       fullscreenDialog: true,
+      // A viewer is touched the moment it appears. Animating a snapshot of it
+      // instead of the live gallery freezes the first frames of the entrance:
+      // the first tap or swipe looks ignored until the route settles.
+      allowSnapshotting: false,
       pageBuilder: (_, _, _) => FullImageViewer(
         items: items,
         startIndex: index,

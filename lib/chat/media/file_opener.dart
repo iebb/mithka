@@ -108,13 +108,18 @@ const MethodChannel _openFileChannel = MethodChannel('mithka/open_file');
 
 /// Opens [path] through the OS, waiting for the install permission when the
 /// file is an APK the user has not yet allowed Mithka to install.
-Future<void> openDownloadedFile(
+///
+/// Returns whether a handler was actually launched: the self-updater needs to
+/// know the package installer took over before it ends the process, and a
+/// missing handler or a declined install-permission prompt must leave the app
+/// running.
+Future<bool> openDownloadedFile(
   BuildContext context,
   String path, {
   String? mimeType,
   String? fileName,
 }) async {
-  if (!context.mounted) return;
+  if (!context.mounted) return false;
   // The extension is authoritative for APKs: TDLib download paths (and some
   // senders) declare `application/octet-stream`, and opening that MIME never
   // reaches the package installer. A real `.apk` must always be gated and
@@ -126,13 +131,14 @@ Future<void> openDownloadedFile(
   if (defaultTargetPlatform == TargetPlatform.android &&
       isApk &&
       !await _ensureInstallPermission(context)) {
-    return;
+    return false;
   }
-  if (!context.mounted) return;
+  if (!context.mounted) return false;
   final opened = await _openWithSystem(path, type);
   if (!opened && context.mounted) {
     showToast(context, AppStringKeys.fileDetailNoAppCanOpenFile);
   }
+  return opened;
 }
 
 Future<bool> _openWithSystem(String path, String? type) async {

@@ -9,6 +9,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' show showDialog;
@@ -109,6 +110,27 @@ class _FullImageViewerState extends State<FullImageViewer> {
   int? _gesturePage;
   bool _runningAction = false;
   bool _menuVisible = false;
+
+  /// The pointer whose press may become a tap, and how it has moved so far.
+  ///
+  /// Taps are resolved here, not through `GestureDetector.onTap`/`onDoubleTap`:
+  /// a double-tap recognizer holds every single tap for its 300 ms window, and
+  /// a tap recognizer loses the arena to any pan/zoom recognizer above it as
+  /// soon as the finger drifts. A viewer that answers the first tap
+  /// immediately is the whole point of this path.
+  int? _tapPointer;
+  Offset? _tapOrigin;
+  bool _tapMoved = false;
+  DateTime? _lastTapAt;
+
+  /// Whether the raw pointer path owns touch gestures.
+  ///
+  /// On a phone the page's zoom/pan transform, the dismiss drag, the pager and
+  /// the chrome tap all come from one finger, so they are arbitrated here and
+  /// in [_ViewerPageState]. Desktop keeps the framework's pan/zoom recognizers
+  /// for mouse and trackpad input.
+  static bool get _touchDrivesGestures =>
+      !isDesktopTargetPlatform(defaultTargetPlatform);
 
   /// The viewer's own chrome (close, counter, `…`, the primary action) hides
   /// on a tap and comes back on the next one, like the video player's.
@@ -268,13 +290,38 @@ class _FullImageViewerState extends State<FullImageViewer> {
   _ViewerPageState? get _gesturePageState =>
       _pageKeys[_gesturePage]?.currentState;
 
+  static bool _isTouch(PointerDeviceKind kind) =>
+      kind == PointerDeviceKind.touch ||
+      kind == PointerDeviceKind.stylus ||
+      kind == PointerDeviceKind.invertedStylus;
+
   void _onPointerDown(PointerDownEvent event) {
-    if (event.kind != PointerDeviceKind.touch) return;
+    // Touch only, and only where the raw path owns the gestures: desktop
+    // keeps the framework's own pan/zoom/tap recognizers.
+    if (!_touchDrivesGestures || !_isTouch(event.kind)) return;
+    // Only the first finger of a touch sequence can be a tap; a second finger
+    // means a pinch and cancels the pending tap.
+    if (_tapPointer == null) {
+      _tapPointer = event.pointer;
+      _tapOrigin = event.position;
+      _tapMoved = false;
+    } else if (_tapPointer != event.pointer) {
+      // A second finger is a pinch, never half of a double tap.
+      _tapMoved = true;
+      _lastTapAt = null;
+    }
     _gesturePage ??= _index;
     _gesturePageState?._onPointerDown(event);
   }
 
   void _onPointerMove(PointerMoveEvent event) {
+    final origin = _tapOrigin;
+    if (origin != null && event.pointer == _tapPointer) {
+      if (!_tapMoved && (event.position - origin).distance > kTouchSlop) {
+        _tapMoved = true;
+        _lastTapAt = null;
+      }
+    }
     final page = _gesturePageState;
     final viewport = context.size;
     if (page != null && viewport != null) {
@@ -286,6 +333,45 @@ class _FullImageViewerState extends State<FullImageViewer> {
     final page = _gesturePageState;
     page?._onPointerEnd(event);
     if (page == null || page._touches.isEmpty) _gesturePage = null;
+    if (event.pointer == _tapPointer) {
+      // A press that never drifted is a tap however long it was held — the
+      // viewer has no long-press action, and a slow tap must not be ignored.
+      // The 320 ms window only decides whether two taps are a double tap.
+      final wasTap = !_tapMoved;
+      _tapPointer = null;
+      _tapOrigin = null;
+      if (wasTap && event is! PointerCancelEvent) _resolveTap(page);
+    }
+  }
+
+  /// A press that never drifted is either the chrome toggle or a zoom.
+  ///
+  /// The first tap of a pair toggles the chrome straight away — waiting out a
+  /// double-tap window makes every tap feel lost — and the second one zooms,
+  /// the way the video player's double tap does.
+  void _resolveTap(_ViewerPageState? page) {
+    final now = clock.now();
+    final last = _lastTapAt;
+    final doubleTap = last != null && now.difference(last) <= _doubleTapWindow;
+    _lastTapAt = doubleTap ? null : now;
+    if (doubleTap) {
+      page?._toggleZoom();
+      return;
+    }
+    if (!_chromeVisible) _menuVisible = false;
+    setState(() => _chromeVisible = !_chromeVisible);
+  }
+
+  static const _doubleTapWindow = Duration(milliseconds: 320);
+
+  void _onPageChanged(int index) {
+    setState(() {
+      _index = index;
+      // Every page owns its own transform; a page that arrives at fit scale
+      // must not inherit the previous page's zoom flag, or the pager stays
+      // locked and the dismiss drag stays disabled.
+      _zoomed = _pageKeys[index]?.currentState?.isZoomed ?? false;
+    });
   }
 
   @override
@@ -302,12 +388,15 @@ class _FullImageViewerState extends State<FullImageViewer> {
             onPointerUp: _onPointerEnd,
             onPointerCancel: _onPointerEnd,
             child: GestureDetector(
-              // A tap shows or hides the chrome; the zoom/paging recognisers
-              // still win a real drag, so this only fires on a still finger.
-              onTap: () => setState(() {
-                _chromeVisible = !_chromeVisible;
-                if (!_chromeVisible) _menuVisible = false;
-              }),
+              // A tap shows or hides the chrome; touch taps are resolved in
+              // the raw pointer path above (instant, and never stolen by the
+              // zoom transform), so this only covers mouse input.
+              onTap: _touchDrivesGestures
+                  ? null
+                  : () => setState(() {
+                      _chromeVisible = !_chromeVisible;
+                      if (!_chromeVisible) _menuVisible = false;
+                    }),
               onVerticalDragUpdate: _zoomed
                   ? null
                   : (d) => setState(() => _dragY += d.delta.dy),
@@ -327,7 +416,7 @@ class _FullImageViewerState extends State<FullImageViewer> {
                   physics: _zoomed
                       ? const NeverScrollableScrollPhysics()
                       : const PageScrollPhysics(),
-                  onPageChanged: (i) => setState(() => _index = i),
+                  onPageChanged: _onPageChanged,
                   itemCount: widget.items.length,
                   itemBuilder: (context, i) => _ViewerPage(
                     key: _pageKeys.putIfAbsent(
@@ -340,6 +429,7 @@ class _FullImageViewerState extends State<FullImageViewer> {
                     // previous video keeps its player (and its soundtrack)
                     // running while the swipe settles on the next picture.
                     active: i == _index,
+                    touchGestures: _touchDrivesGestures,
                     animation: i < widget.animations.length
                         ? widget.animations[i]
                         : null,
@@ -653,9 +743,17 @@ class _ViewerPage extends StatefulWidget {
     required this.onPinchStart,
     this.animation,
     this.active = true,
+    this.touchGestures = true,
   });
   final TdFileRef ref;
   final TdFileRef? animation;
+
+  /// Whether the host's raw pointer path owns pinch, pan and double tap.
+  ///
+  /// When true the page's own framework recognizers are switched off, so a
+  /// drag at fit scale reaches the pager and the dismiss gesture instead of
+  /// being consumed as a pan.
+  final bool touchGestures;
 
   /// Whether this page is the one on screen; a PageView keeps its neighbours
   /// mounted and TickerMode stays enabled for them.
@@ -677,6 +775,12 @@ class _ViewerPageState extends State<_ViewerPage> {
   File? _file;
   File? _thumbnailFile;
   int _resolutionGeneration = 0;
+
+  double get _scale => _controller.value.getMaxScaleOnAxis();
+
+  /// Whether the picture is zoomed in, so the host must stop paging and
+  /// dismissing and let this page pan instead.
+  bool get isZoomed => _touchZoomActive || _scale > 1.01;
 
   @override
   void initState() {
@@ -724,22 +828,19 @@ class _ViewerPageState extends State<_ViewerPage> {
   }
 
   void _onTransform() {
-    widget.onZoomChanged(
-      _touchZoomActive || _controller.value.getMaxScaleOnAxis() > 1.01,
-    );
+    widget.onZoomChanged(isZoomed);
   }
 
   // A second finger can take over even when a gallery swipe or dismiss drag
   // has already won the gesture arena before the scale recognizer starts.
   void _onPointerDown(PointerDownEvent event) {
-    if (event.kind != PointerDeviceKind.touch) return;
     _touches[event.pointer] = event.localPosition;
     if (_touches.length != 2) return;
     setState(() => _touchZoomActive = true);
     widget.onPinchStart();
-    final points = _touches.values.toList();
+    final points = _touches.values.take(2).toList();
     _pinchStartSpan = math.max(1, (points[1] - points[0]).distance);
-    _pinchStartScale = _controller.value.getMaxScaleOnAxis();
+    _pinchStartScale = _scale;
     _pinchScenePoint = _controller.toScene((points[0] + points[1]) / 2);
   }
 
@@ -747,23 +848,35 @@ class _ViewerPageState extends State<_ViewerPage> {
     final previous = _touches[event.pointer];
     if (previous == null) return;
     _touches[event.pointer] = event.localPosition;
-    if (!_touchZoomActive) return;
-    if (_touches.length >= 2) {
-      final points = _touches.values.take(2).toList();
-      final scale =
-          (_pinchStartScale *
-                  (points[1] - points[0]).distance /
-                  _pinchStartSpan)
-              .clamp(1.0, 5.0);
-      _setTouchTransform(
-        scale,
-        (points[0] + points[1]) / 2 - _pinchScenePoint * scale,
-        viewport,
-      );
-    } else {
+    if (_touchZoomActive) {
+      if (_touches.length >= 2) {
+        final points = _touches.values.take(2).toList();
+        final scale =
+            (_pinchStartScale *
+                    (points[1] - points[0]).distance /
+                    _pinchStartSpan)
+                .clamp(1.0, 5.0);
+        _setTouchTransform(
+          scale,
+          (points[0] + points[1]) / 2 - _pinchScenePoint * scale,
+          viewport,
+        );
+      } else {
+        final translation = _controller.value.getTranslation();
+        _setTouchTransform(
+          _scale,
+          Offset(translation.x, translation.y) + event.localPosition - previous,
+          viewport,
+        );
+      }
+      return;
+    }
+    // One finger pans a zoomed picture. At fit scale the drag belongs to the
+    // host (pager or dismiss), so it is left alone here.
+    if (_touches.length == 1 && _scale > 1.01) {
       final translation = _controller.value.getTranslation();
       _setTouchTransform(
-        _controller.value.getMaxScaleOnAxis(),
+        _scale,
         Offset(translation.x, translation.y) + event.localPosition - previous,
         viewport,
       );
@@ -819,26 +932,41 @@ class _ViewerPageState extends State<_ViewerPage> {
       height: size.height,
       child: Image(image: image, fit: BoxFit.contain),
     );
-    Widget interactive(Widget child) => GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onDoubleTap: _toggleZoom,
-      child: InteractiveViewer(
-        transformationController: _controller,
-        minScale: 1,
-        maxScale: 5,
-        panEnabled: !_touchZoomActive,
-        scaleEnabled: !_touchZoomActive,
-        trackpadScrollCausesScale: true,
-        // Keep a finite viewport-sized child for both the real image and its
-        // full image and every thumbnail. Previously only a fully downloaded
-        // file or an in-memory mini-thumbnail was put in InteractiveViewer,
-        // so images still resolving from TDLib could not be zoomed at all.
-        child: child,
-      ),
-    );
+    Widget interactive(Widget child) {
+      if (widget.touchGestures) {
+        // A plain transform: pinch, pan and double tap are driven by the raw
+        // pointer path. InteractiveViewer installs a ScaleGestureRecognizer
+        // unconditionally — even with pan/scale disabled — and that recogniser
+        // accepts any move past 36 px before the dismiss drag's 18 px slop can
+        // claim it, which is what made a flick down (and a drifted tap) do
+        // nothing at all.
+        return AnimatedBuilder(
+          animation: _controller,
+          child: child,
+          builder: (context, child) =>
+              Transform(transform: _controller.value, child: child),
+        );
+      }
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onDoubleTap: _toggleZoom,
+        child: InteractiveViewer(
+          transformationController: _controller,
+          minScale: 1,
+          maxScale: 5,
+          trackpadScrollCausesScale: true,
+          // Keep a finite viewport-sized child for both the real image and its
+          // full image and every thumbnail. Previously only a fully downloaded
+          // file or an in-memory mini-thumbnail was put in InteractiveViewer,
+          // so images still resolving from TDLib could not be zoomed at all.
+          child: child,
+        ),
+      );
+    }
+
     if (widget.animation case final animation?) {
-      // The player sits inside the same InteractiveViewer as a still, so
-      // pinch, double-tap and pan stay on one gesture arena. The still stays
+      // The player sits inside the same zoom surface as a still, so pinch,
+      // double-tap and pan behave identically on a video page. The still stays
       // underneath as the poster while the file downloads or if it fails.
       return interactive(
         SizedBox(

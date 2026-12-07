@@ -487,6 +487,13 @@ class AppPageTransitionsBuilder extends PageTransitionsBuilder {
 /// MaterialPageRoute keeps the platform navigation contract, including the
 /// interactive native edge-back gesture on Apple platforms. The theme supplies
 /// Mithka's transition elsewhere.
+///
+/// [allowSnapshotting] is a performance trade: during the entrance Android's
+/// zoom transition animates a SNAPSHOT of the entering route instead of the
+/// live widgets. A page the user can immediately touch (a fullscreen viewer)
+/// must opt out: its first frames would otherwise be a frozen picture, so a tap
+/// that hides the chrome, a swipe down or a page drag appears to do nothing
+/// until the transition ends.
 class AppPageRoute<T> extends MaterialPageRoute<T> {
   AppPageRoute({
     super.settings,

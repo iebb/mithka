@@ -105,6 +105,11 @@ class UpdateChecker {
     BuildContext context, {
     required bool unasked,
   }) async {
+    // A check is the one moment nothing is downloading, so it is also where
+    // the previous build's installer package (and any abandoned partial) is
+    // cleared out of the cache. Fire and forget: a cache sweep must never
+    // delay or fail the check.
+    if (Platform.isAndroid) unawaited(pruneDownloadedUpdates());
     final current = await _installedVersion();
     if (current.isEmpty) return UpdateCheckOutcome.unavailable;
 
