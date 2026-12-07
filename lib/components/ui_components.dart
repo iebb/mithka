@@ -489,6 +489,13 @@ class UnreadBadge extends StatefulWidget {
   /// almost impossible to grab, and the drag only started inside it.
   final double hitSize;
 
+  /// The painted pill while it is being dragged.
+  ///
+  /// The flying copy lives in the root [Overlay] so a drag that leaves its row
+  /// stays visible: an in-row copy is clipped by the list viewport and painted
+  /// under every row that follows it.
+  static const flyingBadgeKey = ValueKey('unreadBadgeDragOverlay');
+
   @override
   State<UnreadBadge> createState() => _UnreadBadgeState();
 }
@@ -499,21 +506,105 @@ class _UnreadBadgeState extends State<UnreadBadge> {
   bool _dragging = false;
   bool _broken = false;
 
+  /// The pill's painted face while a drag is in flight.
+  ///
+  /// The flying copy lives in the root [Overlay]: the badge sits inside a list
+  /// row (chat list, topic rail), and an in-row copy is both clipped by the
+  /// list viewport and painted UNDER every row that comes later in the list.
+  /// A drag that leaves the row must stay visible, so it is lifted out of the
+  /// list entirely until the pointer is released.
+  OverlayEntry? _dragOverlay;
+  Offset? _dragAnchor;
+  ({Color color, String label, Size visual, double hitWidth, double hitHeight})?
+  _visual;
+
   Color _color(BuildContext context) =>
       widget.muted ? context.colors.textTertiary : AppTheme.unreadBadge;
 
   void _startDrag() {
     if (!mounted) return;
+    _openDragOverlay();
     setState(() => _dragging = true);
+  }
+
+  void _openDragOverlay() {
+    if (_dragOverlay != null) return;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return;
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    _dragAnchor = box.localToGlobal(Offset.zero);
+    final entry = OverlayEntry(builder: _buildFlyingBadge);
+    _dragOverlay = entry;
+    overlay.insert(entry);
+  }
+
+  void _removeDragOverlay() {
+    _dragOverlay?.remove();
+    _dragOverlay = null;
+    _dragAnchor = null;
+  }
+
+  Widget _buildFlyingBadge(BuildContext overlayContext) {
+    final visual = _visual;
+    final anchor = _dragAnchor;
+    if (visual == null || anchor == null) return const SizedBox.shrink();
+    final broken = _dragOffset.distance >= _breakDistance;
+    return Positioned(
+      left: anchor.dx,
+      top: anchor.dy,
+      child: IgnorePointer(
+        child: SizedBox(
+          width: visual.hitWidth,
+          height: visual.hitHeight,
+          child: broken
+              ? const SizedBox.shrink()
+              : CustomPaint(
+                  key: UnreadBadge.flyingBadgeKey,
+                  painter: _UnreadBadgeMorphPainter(
+                    color: visual.color,
+                    offset: _dragOffset,
+                    origin: Offset(
+                      visual.hitWidth - visual.visual.width / 2,
+                      visual.visual.height / 2,
+                    ),
+                    broken: false,
+                  ),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned(
+                        right: 0,
+                        top: 0,
+                        child: Transform.translate(
+                          offset: _dragOffset,
+                          child: _UnreadBadgeBody(
+                            label: visual.label,
+                            color: visual.color,
+                            minimum: widget.chatAvatar
+                                ? 17
+                                : AppMetric.unreadBadgeMin,
+                            fullCount: widget.chatAvatar ? widget.count : null,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+      ),
+    );
   }
 
   void _updateDrag(Offset delta) {
     if (!mounted) return;
     setState(() => _dragOffset += delta);
+    _dragOverlay?.markNeedsBuild();
   }
 
   void _reset() {
     if (!mounted) return;
+    _removeDragOverlay();
     setState(() {
       _dragging = false;
       _broken = false;
@@ -528,11 +619,26 @@ class _UnreadBadgeState extends State<UnreadBadge> {
         _dragging = false;
         _broken = true;
       });
+      _dragOverlay?.markNeedsBuild();
       onClear();
       Future<void>.delayed(const Duration(milliseconds: 180), _reset);
       return;
     }
     _reset();
+  }
+
+  @override
+  void deactivate() {
+    // A row can leave the tree mid-drag (a list rebuild, a topic switch); the
+    // overlay entry would otherwise outlive the badge and stay on screen.
+    _removeDragOverlay();
+    super.deactivate();
+  }
+
+  @override
+  void dispose() {
+    _removeDragOverlay();
+    super.dispose();
   }
 
   @override
@@ -555,6 +661,14 @@ class _UnreadBadgeState extends State<UnreadBadge> {
       hitWidth - visualSize.width / 2,
       visualSize.height / 2,
     );
+    _visual = (
+      color: color,
+      label: label,
+      visual: visualSize,
+      hitWidth: hitWidth,
+      hitHeight: hitHeight,
+    );
+    final flying = _dragging && _dragOverlay != null;
     final draggable = widget.onClear != null;
     // The badge accepts a drag in ANY direction, but it must claim the pointer
     // before the list's scroll or the row's swipe recogniser can: those accept
@@ -582,31 +696,36 @@ class _UnreadBadgeState extends State<UnreadBadge> {
       child: SizedBox(
         width: hitWidth,
         height: hitHeight,
-        child: CustomPaint(
-          painter: _UnreadBadgeMorphPainter(
-            color: color,
-            offset: _dragOffset,
-            origin: origin,
-            broken: _dragOffset.distance >= _breakDistance,
-          ),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned(
-                right: 0,
-                top: 0,
-                child: Transform.translate(
+        // While the drag is in flight the [Overlay] copy owns the painted
+        // pill; keeping the hit box here keeps the pointer alive without a
+        // second, clipped copy showing through.
+        child: flying
+            ? null
+            : CustomPaint(
+                painter: _UnreadBadgeMorphPainter(
+                  color: color,
                   offset: _dragOffset,
-                  child: AnimatedScale(
-                    duration: const Duration(milliseconds: 100),
-                    scale: _dragging ? 1.06 : 1,
-                    child: body,
-                  ),
+                  origin: origin,
+                  broken: _dragOffset.distance >= _breakDistance,
+                ),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      child: Transform.translate(
+                        offset: _dragOffset,
+                        child: AnimatedScale(
+                          duration: const Duration(milliseconds: 100),
+                          scale: _dragging ? 1.06 : 1,
+                          child: body,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
       ),
     );
   }

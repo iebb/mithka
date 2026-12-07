@@ -3298,9 +3298,13 @@ class _ChatViewState extends State<ChatView> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: pointsDown
-          // The unread pill always means "go to the newest message", even
-          // while the arrow would return to a jump origin.
-          ? () => _requestReturnToLatest(userInitiated: true)
+          // This pill IS the page-down control while it is up: exteraless's
+          // pagedown button carries the unread counter and still returns to
+          // `returnToMessageId` before it considers the newest message. A tap
+          // that always went to the newest row dropped the return target a
+          // reply jump had just recorded — the reported "tap the reply marker,
+          // then the jump button, and it lands on the newest message".
+          ? _onReturnToLatestTapped
           : () => unawaited(_jumpToFirstUnread()),
       child: Container(
         padding: EdgeInsetsDirectional.fromSTEB(
