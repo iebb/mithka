@@ -16,6 +16,11 @@ dependencies:
   provider: ^6.1.2
   visibility_detector: ^0.4.0+2
 
+  # Injectable wall clock. Widget tests run inside FakeAsync, which installs a
+  # fake `clock`; anything that measures an interval between two input events
+  # must read this instead of DateTime.now() or it can never be tested.
+  clock: ^1.1.1
+
   # Persisted preferences (UserDefaults equivalent).
   shared_preferences: ^2.3.2
 

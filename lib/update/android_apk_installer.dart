@@ -27,6 +27,7 @@ import '../chat/media/file_opener.dart';
 import '../components/app_dialog.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
+import '../platform/app_exit.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import 'release_feed.dart';
@@ -84,6 +85,43 @@ class AndroidUpdateCancellation {
   }
 }
 
+/// Prefix every downloaded update package (and its `.part`) shares.
+const String updateFilePrefix = 'mithka-update-';
+
+/// Deletes update packages left behind by earlier versions.
+///
+/// Every build downloaded its APK as `mithka-update-<asset name>` and nothing
+/// ever removed the previous one, so the cache grew by one full APK per update
+/// plus a `.part` for every download the user backed out of. The check runs
+/// before anything is downloaded, so nothing in flight can be swept away;
+/// [keep] names the file the caller is about to write, for the prune that runs
+/// at the start of a download.
+Future<void> pruneDownloadedUpdates({
+  Directory? destination,
+  String? keep,
+}) async {
+  final Directory directory;
+  try {
+    directory = destination ?? await getTemporaryDirectory();
+  } catch (_) {
+    return;
+  }
+  final protected = keep == null ? const <String>{} : {keep, '$keep.part'};
+  try {
+    await for (final entity in directory.list(followLinks: false)) {
+      if (entity is! File) continue;
+      final name = entity.uri.pathSegments.isEmpty
+          ? ''
+          : entity.uri.pathSegments.last;
+      if (!name.startsWith(updateFilePrefix)) continue;
+      if (protected.contains(entity.path)) continue;
+      await _deleteQuietly(entity);
+    }
+  } catch (_) {
+    // An unreadable cache is not an update failure; the download reports it.
+  }
+}
+
 /// Downloads [asset] into the app cache and verifies it against [sha256Hex].
 ///
 /// The bytes stream to `<cache>/mithka-update-<asset name>.part`; only a file
@@ -112,8 +150,12 @@ Future<File> downloadReleaseApk({
   @visibleForTesting int maxAttempts = 0,
 }) async {
   final directory = destination ?? await getTemporaryDirectory();
-  final target = File('${directory.path}/mithka-update-${asset.name}');
+  final target = File('${directory.path}/$updateFilePrefix${asset.name}');
   final part = File('${target.path}.part');
+  // A previous build's package has no use here and would be swept anyway on
+  // the next check; clear it as this download starts so the cache never holds
+  // two installers at once.
+  await pruneDownloadedUpdates(destination: directory, keep: target.path);
   final normalizedDigest = sha256Hex.toLowerCase();
   var attempt = 0;
   var integrityFailures = 0;
@@ -360,6 +402,35 @@ class AndroidUpdateCancellationException implements Exception {
   const AndroidUpdateCancellationException();
 }
 
+/// Opens the verified package in the system installer, then leaves the process.
+///
+/// A window of the OLD build stays in the task while the installer works; when
+/// the system replaces the package it kills that process, and the installer's
+/// 「打开」 then lands in a task whose activity has just died — the app flashes,
+/// quits, and starts again. Ending this process first makes that launch a plain
+/// cold start of the new build. Nothing is ended when the handoff failed (no
+/// handler, or the user declined the install permission): the app is still the
+/// only place the update can be retried from.
+typedef UpdateInstallerHandoff =
+    Future<bool> Function(
+      BuildContext context,
+      String path, {
+      String? mimeType,
+    });
+
+@visibleForTesting
+Future<bool> handOffUpdateToInstaller(
+  BuildContext context,
+  String path, {
+  UpdateInstallerHandoff open = openDownloadedFile,
+  Future<bool> Function() quit = quitAppProcess,
+}) async {
+  final handedOff = await open(context, path, mimeType: apkMime);
+  if (!handedOff) return false;
+  await quit();
+  return true;
+}
+
 /// Runs the download behind a progress sheet, then opens the installer.
 ///
 /// Returns [AndroidUpdateResultKind.cancelled] when the user backed out, and
@@ -389,8 +460,9 @@ Future<AndroidUpdateResult> runAndroidUpdate(
   if (outcome.kind == AndroidUpdateResultKind.installerOpened &&
       context.mounted) {
     // The permission gate ("install unknown apps") and the package installer
-    // both live in the shared downloaded-file opener.
-    await openDownloadedFile(context, outcome.path!, mimeType: apkMime);
+    // both live in the shared downloaded-file opener; the handoff also ends
+    // the process so the new build is not launched into this one's dying task.
+    await handOffUpdateToInstaller(context, outcome.path!);
   }
   return outcome;
 }

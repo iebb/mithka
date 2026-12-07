@@ -174,7 +174,7 @@ Future<void> showMessageRepliesSheet({
   ValueChanged<ChatMessage>? onOpenAnimation,
   ValueChanged<ChatMessage>? onPlayVideo,
   ValueChanged<ChatMessage>? onPlayMusic,
-  void Function(ChatMessage message, MessageButton button)? onButtonTap,
+  Future<void> Function(ChatMessage message, MessageButton button)? onButtonTap,
   ValueChanged<String>? onBotCommandTap,
   ValueChanged<String>? onHashtagTap,
   ValueChanged<MessageRepliesViewTarget>? onViewInChat,
@@ -237,7 +237,8 @@ class _MessageRepliesSheet extends StatefulWidget {
   final ValueChanged<ChatMessage>? onOpenAnimation;
   final ValueChanged<ChatMessage>? onPlayVideo;
   final ValueChanged<ChatMessage>? onPlayMusic;
-  final void Function(ChatMessage message, MessageButton button)? onButtonTap;
+  final Future<void> Function(ChatMessage message, MessageButton button)?
+  onButtonTap;
   final ValueChanged<String>? onBotCommandTap;
   final ValueChanged<String>? onHashtagTap;
   final ValueChanged<MessageRepliesViewTarget>? onViewInChat;
@@ -1719,7 +1720,8 @@ class MessageReplySheetItem extends StatelessWidget {
   final ValueChanged<ChatMessage>? onOpenAnimation;
   final ValueChanged<ChatMessage>? onPlayVideo;
   final ValueChanged<ChatMessage>? onPlayMusic;
-  final void Function(ChatMessage message, MessageButton button)? onButtonTap;
+  final Future<void> Function(ChatMessage message, MessageButton button)?
+  onButtonTap;
   final ValueChanged<String>? onBotCommandTap;
   final ValueChanged<String>? onHashtagTap;
 
