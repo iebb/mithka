@@ -852,46 +852,60 @@ class _EditProfileViewState extends State<EditProfileView> {
       child: Column(
         children: [
           const SizedBox(height: AppSpacing.section),
-          AppInteractiveSurface(
-            onTap: _changeAvatar,
-            semanticLabel: AppStrings.t(AppStringKeys.editProfileChangeAvatar),
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            child: SizedBox(
-              width: _heroAvatarSize,
-              height: _heroAvatarSize,
-              child: Stack(
-                children: [
-                  PhotoAvatar(
-                    title: name,
-                    photo: _photo,
-                    size: _heroAvatarSize,
+          // The press surface clips its child to the avatar's circle (its
+          // ripple is a pill-radius ClipRRect). The camera disc deliberately
+          // hangs over that rim, so it has to be a SIBLING of the surface: as
+          // a child, the circular clip sliced its outer edge into a crescent —
+          // the reported "the camera button looks like it is wrapped in a
+          // frame". The badge keeps its own tap target because most of its
+          // face lies outside the avatar's circular hit area.
+          SizedBox(
+            width: _heroAvatarSize,
+            height: _heroAvatarSize,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AppInteractiveSurface(
+                  onTap: _changeAvatar,
+                  semanticLabel: AppStrings.t(
+                    AppStringKeys.editProfileChangeAvatar,
                   ),
-                  // A ring in the CARD colour around a badge that sits ON the
-                  // avatar's edge reads as a frame drawn around it — the badge
-                  // is only 28dp, so two of those pixels eat most of its rim
-                  // and the round avatar behind shows through the rest. Keep
-                  // the badge a solid disc, inset so the avatar's own rim is
-                  // still visible past it.
-                  Positioned(
-                    right: -1,
-                    bottom: -1,
-                    child: Container(
-                      width: _cameraBadgeSize,
-                      height: _cameraBadgeSize,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: AppTheme.brand,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const AppIcon(
-                        HeroAppIcons.camera,
-                        size: AppIconSize.xs,
-                        color: Color(0xFFFFFFFF),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  child: SizedBox(
+                    width: _heroAvatarSize,
+                    height: _heroAvatarSize,
+                    child: PhotoAvatar(
+                      title: name,
+                      photo: _photo,
+                      size: _heroAvatarSize,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: -1,
+                  bottom: -1,
+                  child: ExcludeSemantics(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _changeAvatar,
+                      child: Container(
+                        width: _cameraBadgeSize,
+                        height: _cameraBadgeSize,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: AppTheme.brand,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const AppIcon(
+                          HeroAppIcons.camera,
+                          size: AppIconSize.xs,
+                          color: Color(0xFFFFFFFF),
+                        ),
                       ),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: AppSpacing.lg),

@@ -16,6 +16,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/auth/account_store.dart';
 import 'package:mithka/auth/auth_manager.dart';
+import 'package:mithka/chat/chat_unread_progress.dart';
 import 'package:mithka/chat/chat_view.dart';
 import 'package:mithka/chat/message_navigation_glow.dart';
 import 'package:mithka/chat/messages/message_bubble.dart';
@@ -567,4 +568,57 @@ void main() {
 
     await disposeChat(tester);
   });
+
+  testWidgets(
+    'the unread pill returns to the reply jump origin, not the newest row',
+    (tester) async {
+      // A chat with unread messages shows the NEW-MESSAGES PILL at the bottom
+      // right instead of the bare arrow. The pill used to send every tap to
+      // the newest message, dropping the return target a reply jump had just
+      // recorded — the reported "tap the reply marker, then the jump button,
+      // and it lands on the newest message".
+      final readPos = await pumpChat(tester, _unreadChat);
+      await settleTranscript(tester, readPos);
+
+      final sourceTop = rowTopOf(tester, 396);
+      expect(
+        sourceTop,
+        greaterThan(0),
+        reason: 'the reply source is on screen',
+      );
+      await tester.tap(replyQuoteOf(396));
+      await tester.pump();
+      await settleTranscript(tester, readPos);
+      expect(
+        find.byKey(const ValueKey('messageTextBubble-300')),
+        findsOneWidget,
+        reason: 'the reply jump reached the quoted message',
+      );
+      final pill = find.byKey(ChatNewMessagesControlShell.unreadBadgeKey);
+      expect(
+        pill,
+        findsOneWidget,
+        reason: 'unread messages leave the pill as the page-down control',
+      );
+
+      await tester.tap(pill);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(seconds: 1));
+      await settleTranscript(tester, readPos);
+
+      expect(
+        rowTopOf(tester, 396),
+        moreOrLessEquals(sourceTop, epsilon: 2),
+        reason: 'the first tap returns to the reply source, not the newest row',
+      );
+      expect(
+        rowTopOf(tester, _unreadChat.newest),
+        isNaN,
+        reason: 'the newest message must not be mounted by that tap',
+      );
+
+      await disposeChat(tester);
+    },
+  );
 }

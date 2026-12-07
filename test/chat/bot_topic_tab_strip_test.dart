@@ -8,7 +8,11 @@
 //  rebuilds the whole transcript beneath it.
 //
 
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/channels/topic_navigation.dart';
 import 'package:mithka/channels/topic_tabs_placement.dart';
@@ -69,29 +73,36 @@ void main() {
     void Function(TopicNavigationItem topic, Rect anchor)? onLongPress,
     TopicTabsPlacement placement = TopicTabsPlacement.side,
     VoidCallback? onTogglePlacement,
-  }) => MaterialApp(
-    theme: ThemeData(extensions: [AppColors.light]),
-    locale: const Locale('en'),
-    localizationsDelegates: const [AppLocalizations.delegate],
-    supportedLocales: AppLocalizations.supportedLocales,
-    home: Scaffold(
-      body: SizedBox(
-        height: 600,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TopicTabsSideBar(
-              chatId: chatId,
-              topics: topics,
-              selectedTopicId: selectedTopicId,
-              showUnreadBadges: showUnreadBadges,
-              isLoading: isLoading,
-              onSelected: onSelected ?? (_) {},
-              onLongPress: onLongPress,
-              onTogglePlacement: onTogglePlacement,
-            ),
-            const Expanded(child: SizedBox()),
-          ],
+    ValueChanged<int>? onMarkRead,
+    Widget? trailing,
+    Key? boundaryKey,
+  }) => RepaintBoundary(
+    key: boundaryKey,
+    child: MaterialApp(
+      theme: ThemeData(extensions: [AppColors.light]),
+      locale: const Locale('en'),
+      localizationsDelegates: const [AppLocalizations.delegate],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: SizedBox(
+          height: 600,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TopicTabsSideBar(
+                chatId: chatId,
+                topics: topics,
+                selectedTopicId: selectedTopicId,
+                showUnreadBadges: showUnreadBadges,
+                isLoading: isLoading,
+                onSelected: onSelected ?? (_) {},
+                onLongPress: onLongPress,
+                onTogglePlacement: onTogglePlacement,
+                onMarkRead: onMarkRead,
+              ),
+              Expanded(child: trailing ?? const SizedBox()),
+            ],
+          ),
         ),
       ),
     ),
@@ -192,6 +203,82 @@ void main() {
       reason: 'the counter text is inside the rail',
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a dragged side-rail badge leaves the rail whole', (
+    tester,
+  ) async {
+    // Dragging the pill is how a topic's unread counter is cleared. The pill
+    // paints past the 64dp rail while it travels; inside the rail's ListView
+    // that outer part was clipped and every later row painted over it. The
+    // flying copy comes from the root overlay, so it must stay whole.
+    tester.view.physicalSize = const Size(400, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      sideBarHost(
+        chatId: 77,
+        topics: topics,
+        selectedTopicId: 10,
+        onMarkRead: (_) {},
+        boundaryKey: const ValueKey('rail-page'),
+        trailing: const ColoredBox(color: Color(0xFF00FF00)),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final rail = tester.getRect(find.byType(TopicTabsSideBar));
+    final badge = tester.getRect(
+      find.byKey(const ValueKey('topic-tab-unread-10')),
+    );
+    final pillCentre = Offset(badge.right - 9, badge.top + 9);
+    final gesture = await tester.startGesture(pillCentre);
+    await tester.pump();
+    // Past the rail's trailing edge, under the 46dp break distance.
+    await gesture.moveBy(const Offset(30, 0));
+    await tester.pump();
+
+    expect(
+      find.byKey(UnreadBadge.flyingBadgeKey),
+      findsOneWidget,
+      reason: 'the drag lifts the pill into the root overlay',
+    );
+
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(const ValueKey('rail-page')),
+    );
+    late final ui.Image image;
+    late final ByteData pixels;
+    await tester.runAsync(() async {
+      image = await boundary.toImage();
+      pixels = (await image.toByteData())!;
+    });
+    // Count the flown pill (its ring, the counter glyph is a white block in
+    // widget tests) and the tether, across the pane that sits right of the
+    // rail. Nothing of it may survive there if it is still painted inside the
+    // rail's ListView.
+    var badgePixels = 0;
+    for (var x = 66; x <= 92; x += 2) {
+      for (var y = 108; y <= 132; y += 2) {
+        final index = (y * image.width + x) * 4;
+        final r = pixels.getUint8(index);
+        final g = pixels.getUint8(index + 1);
+        final b = pixels.getUint8(index + 2);
+        if (r > 200 && g < 160 && b < 160) badgePixels++;
+      }
+    }
+    expect(
+      badgePixels,
+      greaterThan(4),
+      reason:
+          'the pill is painted whole past the rail edge '
+          '(rail=$rail badge=$badge)',
+    );
+
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 250));
+    image.dispose();
   });
 
   testWidgets('an unread badge never grows the strip', (tester) async {
