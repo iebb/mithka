@@ -197,7 +197,8 @@ jobs:
       always() && github.repository == 'iebb/mithka' && github.ref == 'refs/heads/master' &&
       (inputs.summary_only == true || (needs.quality.result == 'success' && needs.sync.result == 'success'))
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Two model attempts of up to four minutes each.
+    timeout-minutes: 12
     permissions:
       contents: read
     steps:
