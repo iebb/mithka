@@ -1801,8 +1801,14 @@ class _SearchViewState extends State<SearchView> {
 
   Widget _header() {
     final c = context.colors;
+    // A window that draws its own caption buttons floats them over the
+    // header's trailing corner: the rows that share that corner keep it
+    // clear, while the field's row sits below them and follows the
+    // window's own edges.
+    final windowChrome = SettingsWindowChrome.maybeOf(context) != null;
+    final chrome = headerChromePaddingOf(context);
     return Container(
-      padding: headerChromePaddingOf(context),
+      padding: windowChrome ? chrome.copyWith(right: 0) : chrome,
       decoration: BoxDecoration(
         color: c.listHeaderTint,
         border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
@@ -1810,7 +1816,7 @@ class _SearchViewState extends State<SearchView> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (SettingsWindowChrome.maybeOf(context) != null) _windowTitleRow(c),
+          if (windowChrome) _windowTitleRow(c),
           SizedBox(
             height: 52,
             child: Stack(
@@ -1844,6 +1850,7 @@ class _SearchViewState extends State<SearchView> {
                         ),
                       Expanded(
                         child: Container(
+                          key: const ValueKey('search-field'),
                           height: 34,
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           decoration: BoxDecoration(
@@ -1902,73 +1909,85 @@ class _SearchViewState extends State<SearchView> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      if (_archiveScope)
-                        _archiveTag()
-                      else
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            _focus.unfocus();
-                            Navigator.of(context).push(
-                              CupertinoPageRoute(
-                                builder: (_) =>
-                                    PublicDiscoveryView(initialQuery: _query),
-                              ),
-                            );
-                          },
-                          child: SizedBox(
-                            width: 34,
-                            height: 34,
-                            child: Center(
-                              child: AppIcon(
-                                HeroAppIcons.globe,
-                                size: 21,
-                                color: AppTheme.brand,
-                              ),
-                            ),
-                          ),
-                        ),
+                      if (_archiveScope) ...[
+                        const SizedBox(width: 10),
+                        _archiveTag(),
+                      ] else if (!windowChrome) ...[
+                        const SizedBox(width: 10),
+                        _discoveryButton(),
+                      ],
                     ],
                   ),
                 ),
               ],
             ),
           ),
-          _tabBar(),
+          Padding(
+            padding: EdgeInsets.only(right: settingsWindowChromeInset(context)),
+            child: _tabBar(),
+          ),
         ],
       ),
     );
   }
 
-  /// The name a chrome window's missing title bar used to carry: one row as
-  /// tall as the caption buttons beside it, so the two read as one line, with
-  /// the field below it.
-  Widget _windowTitleRow(AppColors c) => SizedBox(
-    height: AppMetric.windowCaptionButtonHeight,
-    child: Padding(
-      padding: AppInsets.navHeader,
-      child: Row(
-        children: [
-          Expanded(
-            child: settingsWindowDragRegion(
-              context,
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  AppStrings.t(AppStringKeys.topicChatSearch),
-                  key: const ValueKey('search-window-title'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.bodyLarge(
-                    c.textPrimary,
-                    weight: AppTextWeight.medium,
+  /// The name a chrome window's missing title bar used to carry, and the
+  /// discovery action beside it: one row as tall as the caption buttons, so
+  /// they read as one line, with the field below it.
+  Widget _windowTitleRow(AppColors c) => Padding(
+    padding: EdgeInsets.only(right: settingsWindowChromeInset(context)),
+    child: SizedBox(
+      height: AppMetric.windowCaptionButtonHeight,
+      child: Padding(
+        padding: AppInsets.navHeader,
+        child: Row(
+          children: [
+            Expanded(
+              child: settingsWindowDragRegion(
+                context,
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    AppStrings.t(AppStringKeys.topicChatSearch),
+                    key: const ValueKey('search-window-title'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.bodyLarge(
+                      c.textPrimary,
+                      weight: AppTextWeight.medium,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+            if (!_archiveScope)
+              _discoveryButton(height: AppMetric.windowCaptionButtonHeight),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  /// Opens public discovery for the typed query. It sits beside the field on
+  /// an ordinary screen; in a window that draws its own caption buttons it
+  /// takes the caption row instead, which lines it up with those buttons and
+  /// leaves the field the window's full width.
+  Widget _discoveryButton({double height = 34}) => GestureDetector(
+    key: const ValueKey('search-discovery-button'),
+    behavior: HitTestBehavior.opaque,
+    onTap: () {
+      _focus.unfocus();
+      Navigator.of(context).push(
+        CupertinoPageRoute(
+          builder: (_) => PublicDiscoveryView(initialQuery: _query),
+        ),
+      );
+    },
+    child: SizedBox(
+      width: 34,
+      height: height,
+      child: Center(
+        child: AppIcon(HeroAppIcons.globe, size: 21, color: AppTheme.brand),
       ),
     ),
   );

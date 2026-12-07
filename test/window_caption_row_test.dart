@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/app/desktop/desktop_window_controls.dart';
 import 'package:mithka/auth/account_store.dart';
 import 'package:mithka/chat/composer/rich_text_composer_view.dart';
+import 'package:mithka/chats/public_discovery_view.dart';
 import 'package:mithka/chats/search_history_store.dart';
 import 'package:mithka/chats/search_view.dart';
 import 'package:mithka/components/settings_window_chrome.dart';
@@ -163,6 +164,92 @@ void main() {
       greaterThanOrEqualTo(tester.getRect(minimize).bottom),
     );
   });
+
+  testWidgets('the discovery action shares the caption row', (tester) async {
+    await _pump(
+      tester,
+      page: SearchView(
+        historyStore: SearchHistoryStore(),
+        showBackButton: false,
+      ),
+    );
+
+    final discovery = find.byKey(const ValueKey('search-discovery-button'));
+    final minimize = find.byKey(const ValueKey('desktop-window-minimize'));
+    expect(discovery, findsOneWidget);
+
+    // Same row and same centre line as the caption buttons, and it stops
+    // short of the first of them.
+    expect(tester.getCenter(discovery).dy, tester.getCenter(minimize).dy);
+    expect(
+      tester.getRect(discovery).right,
+      lessThanOrEqualTo(tester.getRect(minimize).left),
+    );
+  });
+
+  testWidgets('the search field follows the window edges', (tester) async {
+    for (final size in [const Size(1080, 760), const Size(720, 760)]) {
+      await _pump(
+        tester,
+        size: size,
+        page: SearchView(
+          historyStore: SearchHistoryStore(),
+          showBackButton: false,
+        ),
+      );
+
+      final field = tester.getRect(find.byKey(const ValueKey('search-field')));
+      final minimize = tester.getRect(
+        find.byKey(const ValueKey('desktop-window-minimize')),
+      );
+
+      // The field's row sits under the caption row, so it runs from the
+      // window's leading inset to its trailing one at every width.
+      expect(field.left, AppSpacing.xl);
+      expect(field.right, size.width - AppSpacing.xl);
+      expect(field.top, greaterThanOrEqualTo(minimize.bottom));
+    }
+  });
+
+  testWidgets('the discovery action opens public discovery', (tester) async {
+    await _pump(
+      tester,
+      page: SearchView(
+        historyStore: SearchHistoryStore(),
+        showBackButton: false,
+      ),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('search-discovery-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PublicDiscoveryView), findsOneWidget);
+  });
+
+  testWidgets(
+    'the discovery action stays beside the field outside a chrome window',
+    (tester) async {
+      await _pump(
+        tester,
+        chrome: false,
+        page: SearchView(
+          historyStore: SearchHistoryStore(),
+          showBackButton: false,
+        ),
+      );
+
+      // Nothing to line up with, so the action keeps its place at the field's
+      // trailing end.
+      expect(find.byKey(const ValueKey('search-window-title')), findsNothing);
+      final field = tester.getRect(find.byKey(const ValueKey('search-field')));
+      final discovery = tester.getRect(
+        find.byKey(const ValueKey('search-discovery-button')),
+      );
+      expect(discovery.center.dy, field.center.dy);
+      expect(discovery.right, _windowSize.width - AppSpacing.xl);
+      expect(field.right, discovery.left - 10);
+    },
+  );
 
   testWidgets('the rich text window leads with its title on the caption row', (
     tester,
