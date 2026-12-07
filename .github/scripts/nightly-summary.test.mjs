@@ -93,6 +93,15 @@ test('malformed, truncated, tool and unverified-price responses cannot become AI
 test('capacity failures retry once while quota failures do not retry', async () => {
   let calls = 0;
   assert.deepEqual(await summarize({}, { key: 'fixture', fetcher: async () => ++calls === 1 ? new Response('', { status: 503 }) : reply() }), notes);
+  calls = 0;
+  assert.deepEqual(await summarize({}, { key: 'fixture', fetcher: async () => {
+    if (++calls === 1) throw new DOMException('timed out', 'TimeoutError');
+    return reply();
+  } }), notes);
+  calls = 0;
+  await assert.rejects(summarize({}, { key: 'fixture', fetcher: async () => { calls++; throw new TypeError('fetch failed'); } }),
+    /did not respond in time/);
+  assert.equal(calls, 2);
   assert.equal(calls, 2);
   calls = 0;
   await assert.rejects(summarize({}, { key: 'fixture', fetcher: async () => { calls++; return new Response('', { status: 503 }); } }), /HTTP 503/);
