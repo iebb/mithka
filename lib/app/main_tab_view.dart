@@ -1187,6 +1187,10 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
         // globe, re-hosted at the rail's 38pt footprint.
         proxyButton: ProfileProxyButton(
           extent: 38,
+          // The rail's own glyph scale, in secondary ink, like the account,
+          // day/night and ghost buttons beside it.
+          iconSize: AppIconSize.rail,
+          iconColor: context.colors.textSecondary,
           onTap: _openDesktopProxySettings,
         ),
         // Compile-time gated ghost-mode shortcut, right under the theme

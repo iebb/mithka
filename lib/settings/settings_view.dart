@@ -532,9 +532,11 @@ class _SettingsViewState extends State<SettingsView> {
 
   /// One sidebar row, at either level.
   ///
-  /// A category is the primary navigation: it carries the larger icon and the
-  /// heavier label, in primary ink. Its children are the screens inside it and
-  /// stay quiet, so the level a row belongs to reads at a glance.
+  /// Both levels share one type scale — the same icon size, label size, weight
+  /// and ink — so an expanded group reads as one column of equally weighted
+  /// entries instead of a loud parent over washed-out children. Nesting is
+  /// carried by the indent and the shorter child row, and a category is the
+  /// only row that draws a disclosure chevron.
   ///
   /// [expanded] non-null draws a disclosure chevron, which is what separates a
   /// category from a screen.
@@ -559,11 +561,7 @@ class _SettingsViewState extends State<SettingsView> {
     final c = context.colors;
     final desktopDense = !kIsWeb && isDesktopTargetPlatform();
     final primary = !indented;
-    final foreground = selected || active
-        ? c.linkBlue
-        : primary
-        ? c.textPrimary
-        : c.textSecondary;
+    final foreground = selected || active ? c.linkBlue : c.textPrimary;
     final radius = BorderRadius.circular(desktopDense ? 7 : 9);
 
     return Padding(
@@ -604,11 +602,7 @@ class _SettingsViewState extends State<SettingsView> {
                 (selected || active) && selectedIcon != null
                     ? selectedIcon
                     : icon,
-                size: desktopDense
-                    ? (primary ? AppIconSize.lg : AppIconSize.settingsChild)
-                    : (primary
-                          ? AppIconSize.xl
-                          : AppIconSize.settingsChildTouch),
+                size: desktopDense ? AppIconSize.lg : AppIconSize.xl,
                 color: foreground,
               ),
               SizedBox(
@@ -620,15 +614,11 @@ class _SettingsViewState extends State<SettingsView> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: selected || primary ? c.textPrimary : foreground,
+                    color: c.textPrimary,
                     fontSize: desktopDense
-                        ? (primary
-                              ? AppTextSize.body
-                              : AppTextSize.settingsSidebarChild)
-                        : (primary ? AppTextSize.bodyLarge : AppTextSize.body),
-                    fontWeight: primary || selected
-                        ? AppTextWeight.semibold
-                        : AppTextWeight.medium,
+                        ? AppTextSize.body
+                        : AppTextSize.bodyLarge,
+                    fontWeight: AppTextWeight.semibold,
                   ),
                 ),
               ),

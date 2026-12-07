@@ -372,7 +372,7 @@ class _DesktopGhostModeButton extends StatelessWidget {
               child: AppIcon(
                 HeroAppIcons.eyeSlash,
                 key: const ValueKey('desktop-ghost-mode-icon'),
-                size: 19,
+                size: AppIconSize.rail,
                 color: active ? AppTheme.brand : c.textSecondary,
               ),
             ),
@@ -455,7 +455,7 @@ class _DesktopThemeToggleButton extends StatelessWidget {
               child: AppIcon(
                 darkMode ? HeroAppIcons.sun : HeroAppIcons.moon,
                 key: const ValueKey('desktop-theme-toggle-icon'),
-                size: 19,
+                size: AppIconSize.rail,
                 color: c.textSecondary,
               ),
             ),
@@ -866,7 +866,7 @@ class _DesktopAccountSwitchButton extends StatelessWidget {
               child: AppIcon(
                 HeroAppIcons.arrowsRightLeft,
                 key: const ValueKey('desktop-account-switch-icon'),
-                size: 19,
+                size: AppIconSize.rail,
                 color: c.textSecondary,
               ),
             ),
@@ -1147,7 +1147,11 @@ class _DesktopNavigationActionButton extends StatelessWidget {
             width: 38,
             height: 38,
             child: Center(
-              child: AppIcon(action.icon, size: 19, color: c.textSecondary),
+              child: AppIcon(
+                action.icon,
+                size: AppIconSize.rail,
+                color: c.textSecondary,
+              ),
             ),
           ),
         ),

@@ -31,10 +31,9 @@ abstract final class AppTextSize {
   static const double display = 22;
   static const double largeDisplay = 24;
 
-  /// Settings sidebar: the level-1 title above the tree, and the quieter
-  /// level-2 screen rows under a category.
+  /// Settings sidebar: the title above the tree. Both levels of the tree share
+  /// the body size, so the level-2 rows carry no size of their own.
   static const double settingsSidebarTitle = 18;
-  static const double settingsSidebarChild = 13.5;
 
   /// Role-specific chat typography: readable touch sizes and compact native
   /// desktop sizes, independent of settings/navigation tokens and font family.
@@ -347,10 +346,9 @@ abstract final class AppIconSize {
   static const double add = 25;
   static const double chevron = 17;
 
-  /// Settings sidebar level-2 rows: one step under the level-1 glyph, dense on
-  /// native desktop and larger on touch.
-  static const double settingsChild = 15;
-  static const double settingsChildTouch = 17;
+  /// Desktop navigation rail: the compact left rail's shortcut buttons and
+  /// action rows.
+  static const double rail = 19;
 
   /// Simple-mode composer glyphs: the row's cells, and the More panel's items.
   static const double simpleComposer = 26;
