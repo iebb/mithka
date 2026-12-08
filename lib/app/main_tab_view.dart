@@ -2476,7 +2476,7 @@ class _MainBottomBar extends StatelessWidget {
   static const double _glassSlotMin = 56;
   static const double _glassSlotMax = 116;
 
-  /// Slot for a host that draws no label (the split shell's sidebar column).
+  /// Natural slot for a cell that carries only the glyph.
   static const double _glassIconSlot = 60;
 
   /// Breathing room around the widest label, on top of the row's own padding.
@@ -2487,55 +2487,98 @@ class _MainBottomBar extends StatelessWidget {
   static const double _glassSideMargin = 14;
 
   /// A window too short for the full row (a phone turned sideways) keeps the
-  /// icons and the label line but gives up the spare vertical breathing room.
+  /// content and gives up half of its vertical breathing room.
   static const double _glassShortWindow = 480;
-  static const double _glassRowHeight = 62;
-  static const double _glassCompactRowHeight = 52;
 
-  /// Per-tab slot of the glass pill: the widest label at the reader's text
-  /// scale (or the glyph when the host draws no labels), bounded, then shrunk
-  /// to the room the host actually gives it. Every tab shares one width so the
-  /// selection capsule — which divides the pill by the tab count — stays
-  /// concentric with the tab it marks.
-  double _glassSlotWidth(
+  /// Apple's minimum comfortable tap target. A glass cell keeps it on both axes
+  /// for as long as the host can afford it.
+  static const double _glassMinTapTarget = 44;
+
+  /// The icon block and the gap above the label line, exactly as the slot draws
+  /// them, so the row can be derived from the content it has to hold.
+  static const double _glassIconBlock = 28;
+  static const double _glassLabelGap = 2;
+
+  /// Vertical breathing room around that content, full and short-window.
+  static const double _glassRowPad = 12;
+  static const double _glassCompactRowPad = 6;
+
+  /// The least vertical room a labelled cell keeps before it drops the line and
+  /// centres the glyph instead of stacking a tall, thin cell.
+  static const double _glassMinRowPad = 6;
+
+  /// The classic bar keeps its own row; only the glass pill is content-sized.
+  static const double _classicRowHeight = 62;
+
+  /// Per-tab geometry of the glass pill.
+  ///
+  /// Apple's tab bar reads as a row of horizontal capsules: a cell is never
+  /// taller than it is wide, the name sits under the glyph, and the pill hugs
+  /// the cells it carries. So the slot is measured from the widest label at the
+  /// reader's text scale, bounded, then shrunk to the room the host actually
+  /// gives it — and the row is capped at that slot, which keeps every cell
+  /// square-or-wider by construction. A column too narrow to hold a label line
+  /// inside such a cell drops the line and centres the glyph; the accessible
+  /// name stays on the press surface either way.
+  ///
+  /// Every tab shares one width so the selection capsule — which divides the
+  /// pill by the tab count — stays concentric with the tab it marks.
+  ({double slotWidth, double rowHeight, bool drawsLabel}) _glassGeometry(
     BuildContext context,
     double hostWidth,
     List<_MainTabItem> items,
-    bool drawsTabLabel,
   ) {
     final scaler = MediaQuery.textScalerOf(context);
     final scale = scaler.scale(_labelSize) / _labelSize;
-    var natural = _glassIconSlot * scale;
-    if (drawsTabLabel) {
-      var widest = 0.0;
-      for (final item in items) {
-        final painter = TextPainter(
-          text: TextSpan(
-            text: item.label.l10n(context),
-            style: const TextStyle(
-              fontSize: _labelSize,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          textDirection: Directionality.of(context),
-          textScaler: scaler,
-          maxLines: 1,
-        )..layout();
-        widest = math.max(widest, painter.width);
-        painter.dispose();
-      }
-      natural = widest + 2 * AppSpacing.xxs + _glassSlotBreathing * scale;
-    }
-    final bounded = natural.clamp(_glassSlotMin * scale, _glassSlotMax * scale);
-    if (items.isEmpty) return bounded;
+    final shortWindow = MediaQuery.sizeOf(context).height < _glassShortWindow;
+    final rowPad = shortWindow ? _glassCompactRowPad : _glassRowPad;
+    final labelLine = scaler.scale(_labelSize) * _labelLineHeight;
+    final labelledContent = _glassIconBlock + _glassLabelGap + labelLine;
+    final labelledRow = math.max(_glassMinTapTarget, labelledContent + rowPad);
+    final iconRow = math.max(_glassMinTapTarget, _glassIconBlock + rowPad);
+
     final usable = math.max(
       0.0,
       hostWidth - 2 * _glassSideMargin - 2 * _glassCapsuleInset,
     );
-    final fit = usable / items.length;
+    final fit = items.isEmpty ? 0.0 : usable / items.length;
+
+    var widest = 0.0;
+    for (final item in items) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: item.label.l10n(context),
+          style: const TextStyle(
+            fontSize: _labelSize,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      widest = math.max(widest, painter.width);
+      painter.dispose();
+    }
+    final natural = widest + 2 * AppSpacing.xxs + _glassSlotBreathing * scale;
+    var slot = natural.clamp(_glassSlotMin * scale, _glassSlotMax * scale);
     // The pill never exceeds the room it has: a crowded bar shrinks its slots
     // (the labels ellipsize) rather than overflowing the window.
-    return fit < bounded ? fit : bounded;
+    if (fit < slot) slot = fit;
+    final row = math.min(labelledRow, slot);
+    if (row >= labelledContent + _glassMinRowPad) {
+      return (slotWidth: slot, rowHeight: row, drawsLabel: true);
+    }
+    var iconSlot = (_glassIconSlot * scale).clamp(
+      _glassMinTapTarget,
+      _glassSlotMax * scale,
+    );
+    if (fit < iconSlot) iconSlot = fit;
+    return (
+      slotWidth: iconSlot,
+      rowHeight: math.min(iconRow, iconSlot),
+      drawsLabel: false,
+    );
   }
 
   @override
@@ -2630,13 +2673,11 @@ class _MainBottomBar extends StatelessWidget {
         ),
       );
     }
-    // The label rule follows the slot's width, not the surface: the compact
-    // shell (the only host that reserves the home indicator's clearance) spans
-    // the window, so each of its slots fits a label line under the icon. The
-    // split shell docks the bar inside its sidebar column, where the slot is
-    // narrower than the label and the selection capsule around it would reach
-    // past the tab it marks — that host keeps the Telegram-iOS icon-only row.
-    final drawsTabLabel = !glass || reserveBottomInset;
+    // The classic bar always names its tabs. The glass bar decides from the
+    // width its host actually gives it, inside the LayoutBuilder below: a cell
+    // that can hold a label line inside a square-or-wider box draws it, so the
+    // split shell's sidebar column names its tabs too whenever it has the room.
+    final drawsTabLabel = !glass;
     // Icons and badges keep their size, so a bar that draws labels only grows
     // by what the scaled label line gains.
     final labelGrowth = drawsTabLabel
@@ -2660,11 +2701,12 @@ class _MainBottomBar extends StatelessWidget {
     // which leaves the label a deliberate margin above the window edge instead
     // of a band that belongs to nobody. The glass hosts pass 0 — their capsules
     // carry the inset themselves.
-    final shortWindow =
-        glass && MediaQuery.sizeOf(context).height < _glassShortWindow;
-    final controlsHeight =
-        (shortWindow ? _glassCompactRowHeight : _glassRowHeight) + labelGrowth;
-    Widget tabSlot(int i, double inset) => Semantics(
+    final controlsHeight = _classicRowHeight + labelGrowth;
+    Widget tabSlot(
+      int i,
+      double inset,
+      ({bool label, double height}) layout,
+    ) => Semantics(
       customSemanticsActions: items[i].index == 0
           ? {
               CustomSemanticsAction(
@@ -2678,11 +2720,11 @@ class _MainBottomBar extends StatelessWidget {
           : null,
       child: AppInteractiveSurface(
         key: ValueKey('bottom-tab-${items[i].index}'),
-        // The icon-only glass slot and selection share a full capsule,
-        // concentric with the outer surface across its 5pt inset.
-        // Classic icon + label tabs retain their square press surface.
+        // Each glass cell is a horizontal capsule, concentric with the outer
+        // surface across its 5pt inset. Classic tabs keep their square press
+        // surface.
         borderRadius: glass
-            ? BorderRadius.circular((controlsHeight + inset) / 2)
+            ? BorderRadius.circular((layout.height + inset) / 2)
             : BorderRadius.zero,
         semanticLabel: items[i].label.l10n(context),
         selected: selection == i,
@@ -2790,11 +2832,10 @@ class _MainBottomBar extends StatelessWidget {
                       ],
                     ),
                   ),
-                  // The phone's glass row carries the tab's name the
-                  // same way the classic bar does; only the split
-                  // shell's sidebar column drops the line and its
-                  // gutter, leaving the icon centred in the slot.
-                  if (drawsTabLabel) ...[
+                  // The name sits under the glyph whenever the cell has
+                  // room for it; a column too narrow for a square labelled
+                  // cell centres the glyph instead.
+                  if (layout.label) ...[
                     const SizedBox(height: 2),
                     AnimatedDefaultTextStyle(
                       duration: glass
@@ -2829,8 +2870,9 @@ class _MainBottomBar extends StatelessWidget {
     Widget controlsWithBottomInset(
       double inset, {
       double? slotWidth,
+      required ({bool label, double height}) layout,
     }) => SizedBox(
-      height: controlsHeight + inset,
+      height: layout.height + inset,
       child: Row(
         mainAxisSize: slotWidth == null ? MainAxisSize.max : MainAxisSize.min,
         children: [
@@ -2838,21 +2880,20 @@ class _MainBottomBar extends StatelessWidget {
             // A measured slot lets the pill hug its tabs; the classic bar keeps
             // sharing the window out equally.
             slotWidth == null
-                ? Expanded(child: tabSlot(i, inset))
-                : SizedBox(width: slotWidth, child: tabSlot(i, inset)),
+                ? Expanded(child: tabSlot(i, inset, layout))
+                : SizedBox(width: slotWidth, child: tabSlot(i, inset, layout)),
         ],
       ),
     );
     if (glass) {
       return LayoutBuilder(
         builder: (context, constraints) {
-          final slotWidth = _glassSlotWidth(
-            context,
-            constraints.maxWidth,
-            items,
-            drawsTabLabel,
+          final geometry = _glassGeometry(context, constraints.maxWidth, items);
+          final controls = controlsWithBottomInset(
+            0.0,
+            slotWidth: geometry.slotWidth,
+            layout: (label: geometry.drawsLabel, height: geometry.rowHeight),
           );
-          final controls = controlsWithBottomInset(0.0, slotWidth: slotWidth);
           return _glassHost(context, controls);
         },
       );
@@ -2863,7 +2904,10 @@ class _MainBottomBar extends StatelessWidget {
         color: c.navBar,
         border: Border(top: BorderSide(color: c.divider, width: 0.5)),
       ),
-      child: controlsWithBottomInset(bottomInset),
+      child: controlsWithBottomInset(
+        bottomInset,
+        layout: (label: drawsTabLabel, height: controlsHeight),
+      ),
     );
   }
 
