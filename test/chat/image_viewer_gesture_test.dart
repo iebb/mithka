@@ -360,7 +360,9 @@ void main() {
     await tester.tapAt(centre);
     await tester.pump(const Duration(milliseconds: 60));
     await tester.tapAt(centre);
-    await tester.pump(const Duration(milliseconds: 350));
+    // The zoom is animated: one frame starts the ticker, the next runs it out.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(_counter(tester), '1 / 3');
 
     // The page is zoomed now: a horizontal drag must pan the picture and leave
@@ -373,6 +375,68 @@ void main() {
     await _settle(tester);
     expect(_counter(tester), '1 / 3');
 
+    await disposeViewer(tester);
+  });
+
+  testWidgets('a double tap zooms onto the point under the finger', (
+    tester,
+  ) async {
+    await _openViewer(tester);
+    final box = tester.getRect(find.byType(FullImageViewer));
+    final focal = box.topLeft + Offset(box.width * 0.75, box.height * 0.3);
+
+    await tester.tapAt(focal);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tapAt(focal);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final zoom = tester
+        .widgetList<Transform>(find.byType(Transform))
+        .firstWhere((t) => t.transform.getMaxScaleOnAxis() > 1.01);
+    expect(
+      zoom.transform.getMaxScaleOnAxis(),
+      moreOrLessEquals(3.0, epsilon: 0.01),
+      reason: 'Nagram zooms to 3x on a double tap',
+    );
+    final render = tester.renderObject<RenderBox>(find.byWidget(zoom).first);
+    final local = render.globalToLocal(focal);
+    final mapped = MatrixUtils.transformPoint(zoom.transform, local);
+    expect(mapped.dx, moreOrLessEquals(local.dx, epsilon: 0.5));
+    expect(mapped.dy, moreOrLessEquals(local.dy, epsilon: 0.5));
+
+    // A second double tap returns to fit, centred again.
+    await tester.tapAt(focal);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tapAt(focal);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final fit = tester
+        .widgetList<Transform>(find.byType(Transform))
+        .firstWhere((t) => t.transform.getMaxScaleOnAxis() > 0.99);
+    expect(fit.transform.getMaxScaleOnAxis(), moreOrLessEquals(1.0));
+    expect(_counter(tester), '1 / 3');
+    await disposeViewer(tester);
+  });
+
+  testWidgets('a double tap leaves the chrome the way it found it', (
+    tester,
+  ) async {
+    await _openViewer(tester, itemCount: 1);
+    expect(_chromeOpacity(tester), 1);
+    final centre = tester.getCenter(find.byType(FullImageViewer));
+
+    await tester.tapAt(centre);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tapAt(centre);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      _chromeOpacity(tester),
+      1,
+      reason: 'the first tap of a pair toggles, the zoom must put it back',
+    );
     await disposeViewer(tester);
   });
 

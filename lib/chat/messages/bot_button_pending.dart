@@ -23,6 +23,19 @@ import 'package:flutter/material.dart';
 /// acknowledgement.
 const Duration botButtonPendingMinimum = Duration(milliseconds: 420);
 
+/// How long the rail keeps waiting for the bot's edit after the answer landed.
+///
+/// A bot commonly answers the callback first and edits the message a beat
+/// later. Dropping the indicator on the answer painted the idle button in
+/// between, so the reader saw the old state flash back before the new one
+/// arrived. The rail now stays up until the edited content is actually
+/// mounted; this ceiling covers a bot that only answers (a toast, an alert)
+/// and never edits anything.
+const Duration botButtonPendingSettleLimit = Duration(milliseconds: 2500);
+
+/// The rail's fade into the new state once the edit has landed.
+const Duration botButtonPendingFade = Duration(milliseconds: 180);
+
 /// A message button whose tap may wait on the bot.
 ///
 /// Only a callback button waits — a URL, a copy-text button or a reply-keyboard
@@ -40,6 +53,8 @@ class BotAnswerPendingButton extends StatefulWidget {
     this.width,
     this.awaitsAnswer = false,
     this.stadium = false,
+    this.editToken = 0,
+    this.keyboardToken = 0,
   });
 
   final Widget child;
@@ -59,6 +74,15 @@ class BotAnswerPendingButton extends StatefulWidget {
   /// Rich-message button rows use stadium pills instead of rounded cells.
   final bool stadium;
 
+  /// The message's body revision ([ChatMessage.contentFlashToken]).
+  final int editToken;
+
+  /// The message's keyboard revision ([ChatMessage.keyboardRevision]).
+  ///
+  /// Together they tell the button that the bot's new content has been
+  /// mounted, which is the moment its waiting state may hand over to it.
+  final int keyboardToken;
+
   @override
   State<BotAnswerPendingButton> createState() => _BotAnswerPendingButtonState();
 }
@@ -67,6 +91,14 @@ class _BotAnswerPendingButtonState extends State<BotAnswerPendingButton>
     with SingleTickerProviderStateMixin {
   late final AnimationController _rail;
   bool _pending = false;
+
+  /// The answer is back; the rail stays up until the edit lands.
+  bool _settling = false;
+  bool _fading = false;
+  int _pressEditToken = 0;
+  int _pressKeyboardToken = 0;
+  Timer? _settleTimer;
+  Timer? _fadeTimer;
 
   @override
   void initState() {
@@ -78,9 +110,41 @@ class _BotAnswerPendingButtonState extends State<BotAnswerPendingButton>
   }
 
   @override
+  void didUpdateWidget(covariant BotAnswerPendingButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_settling || _fading) return;
+    // The edited body or keyboard is mounted in this very frame: hand the
+    // waiting state straight over to it, with no idle frame in between.
+    if (widget.editToken != _pressEditToken ||
+        widget.keyboardToken != _pressKeyboardToken) {
+      _finish();
+    }
+  }
+
+  @override
   void dispose() {
+    _settleTimer?.cancel();
+    _fadeTimer?.cancel();
     _rail.dispose();
     super.dispose();
+  }
+
+  /// Fades the rail out and brings the label back to full strength.
+  void _finish() {
+    if (!_pending || _fading) return;
+    _settleTimer?.cancel();
+    _settleTimer = null;
+    setState(() => _fading = true);
+    _fadeTimer = Timer(botButtonPendingFade, () {
+      if (!mounted) return;
+      _rail.stop();
+      _rail.value = 0;
+      setState(() {
+        _pending = false;
+        _settling = false;
+        _fading = false;
+      });
+    });
   }
 
   Future<void> _press() async {
@@ -93,6 +157,8 @@ class _BotAnswerPendingButtonState extends State<BotAnswerPendingButton>
       await onTap();
       return;
     }
+    _pressEditToken = widget.editToken;
+    _pressKeyboardToken = widget.keyboardToken;
     setState(() => _pending = true);
     unawaited(_rail.repeat());
     final startedAt = clock.now();
@@ -103,9 +169,15 @@ class _BotAnswerPendingButtonState extends State<BotAnswerPendingButton>
       final remaining = botButtonPendingMinimum - elapsed;
       if (remaining > Duration.zero) await Future<void>.delayed(remaining);
       if (mounted) {
-        _rail.stop();
-        _rail.value = 0;
-        setState(() => _pending = false);
+        _settling = true;
+        if (widget.editToken != _pressEditToken ||
+            widget.keyboardToken != _pressKeyboardToken) {
+          // The edit beat the answer (or the minimum beat): it is already on
+          // screen, so hand over now.
+          _finish();
+        } else {
+          _settleTimer = Timer(botButtonPendingSettleLimit, _finish);
+        }
       }
     }
   }
@@ -132,7 +204,7 @@ class _BotAnswerPendingButtonState extends State<BotAnswerPendingButton>
             alignment: Alignment.center,
             children: [
               AnimatedOpacity(
-                opacity: _pending ? 0.45 : 1,
+                opacity: _pending && !_fading ? 0.45 : 1,
                 duration: const Duration(milliseconds: 140),
                 curve: Curves.easeOut,
                 child: widget.child,
@@ -143,11 +215,16 @@ class _BotAnswerPendingButtonState extends State<BotAnswerPendingButton>
                   right: 9,
                   bottom: 3,
                   height: 2,
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      painter: _PendingRailPainter(
-                        progress: _rail,
-                        color: widget.foreground,
+                  child: AnimatedOpacity(
+                    opacity: _fading ? 0 : 1,
+                    duration: botButtonPendingFade,
+                    curve: Curves.easeOut,
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: _PendingRailPainter(
+                          progress: _rail,
+                          color: widget.foreground,
+                        ),
                       ),
                     ),
                   ),

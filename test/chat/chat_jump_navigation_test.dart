@@ -95,7 +95,12 @@ const _unreadChat = _Chat(
   lastReadInbox: 394,
 );
 
-const _roster = [_short, _long, _bottom, _unreadChat];
+/// Tall rows for the motion contract: opening at 396 leaves its quote (390)
+/// six tall rows above the viewport — inside the loaded window, but far enough
+/// that the sweep must take longer than a short hop.
+const _edge = _Chat(slug: 10133, newest: 400, replies: {396: 390}, lines: 9);
+
+const _roster = [_short, _long, _bottom, _unreadChat, _edge];
 
 _Chat _chatOf(int id) => _roster.firstWhere((chat) => chat.id == id);
 
@@ -376,6 +381,39 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     await tester.pump();
   }
+
+  testWidgets('a jump\'s sweep scales with the ground it covers', (
+    tester,
+  ) async {
+    final readPos = await pumpChat(tester, _edge, initialMessageId: 396);
+    await settleTranscript(tester, readPos);
+
+    await tester.tap(replyQuoteOf(396));
+    await tester.pump();
+    await settleTranscript(tester, readPos);
+    expect(find.byKey(const ValueKey('messageTextBubble-390')), findsOneWidget);
+
+    // The way back forces its alignment, so the sweep is measurable.
+    debugChatJumpScrollDuration = Duration.zero;
+    debugChatJumpScrollDistance = 0;
+    await tester.tap(find.byKey(_arrowKey));
+    await tester.pump();
+    await settleTranscript(tester, readPos);
+
+    final distance = debugChatJumpScrollDistance;
+    expect(distance, greaterThan(0));
+    expect(
+      debugChatJumpScrollDuration,
+      Duration(milliseconds: (distance / 1.6).clamp(160.0, 460.0).round()),
+      reason: 'the motion scales with the distance, not one fixed sweep',
+    );
+    expect(
+      debugChatJumpScrollDuration,
+      lessThanOrEqualTo(const Duration(milliseconds: 460)),
+    );
+
+    await disposeChat(tester);
+  });
 
   testWidgets('a same-chat message link lands with the reply jump sweep', (
     tester,

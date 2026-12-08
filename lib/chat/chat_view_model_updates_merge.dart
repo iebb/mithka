@@ -592,6 +592,7 @@ extension ChatViewModelUpdates on ChatViewModel {
         for (final message in targets) {
           if (!identical(message.buttonRows, rows)) {
             message.buttonRows = rows;
+            ++message.keyboardRevision;
             edited = true;
           }
           if (!message.isEdited) {

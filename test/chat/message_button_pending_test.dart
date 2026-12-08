@@ -119,6 +119,43 @@ void main() {
     await tester.pump();
     await tester.pump(botButtonPendingMinimum);
     await tester.pump();
+    // The answer is back but no edit has landed: the button keeps waiting
+    // instead of flashing its idle look before the new content arrives.
+    expect(_railIn(confirm), findsOneWidget);
+    await tester.pump(botButtonPendingSettleLimit);
+    await tester.pump(botButtonPendingFade);
+    await tester.pump();
+    expect(_railIn(confirm), findsNothing);
+  });
+
+  testWidgets('the waiting button hands over to the edited keyboard', (
+    tester,
+  ) async {
+    final answer = Completer<void>();
+    final message = _message(const [
+      MessageButton(text: 'Confirm', type: 'inlineKeyboardButtonTypeCallback'),
+    ]);
+    Future<void> tap(ChatMessage m, MessageButton b) => answer.future;
+    await _pump(tester, message, onButtonTap: tap);
+    final confirm = find.byKey(const ValueKey('message-button-Confirm'));
+
+    await tester.tap(confirm);
+    await tester.pump();
+    expect(_railIn(confirm), findsOneWidget);
+
+    answer.complete();
+    await tester.pump();
+    await tester.pump(botButtonPendingMinimum);
+    await tester.pump();
+    expect(_railIn(confirm), findsOneWidget);
+
+    // The bot's edit replaces the keyboard: the rail fades straight into the
+    // new state, with no idle frame in between.
+    message.keyboardRevision++;
+    await _pump(tester, message, onButtonTap: tap);
+    expect(_railIn(confirm), findsOneWidget);
+    await tester.pump(botButtonPendingFade);
+    await tester.pump();
     expect(_railIn(confirm), findsNothing);
   });
 

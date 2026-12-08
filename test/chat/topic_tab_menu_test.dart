@@ -358,9 +358,10 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
-  // Only a bot topic chat offers the position control; a normal forum keeps
-  // its server-defined top bar, even with a placement an older build stored.
-  testWidgets('a forum chat keeps the tabs fixed at the top', (tester) async {
+  // A forum group owns its tab dock just like a bot topic chat: the stored
+  // placement is honoured, the quick control is painted, and the tab menu
+  // repeats the move.
+  testWidgets('a forum chat honours its stored tab dock', (tester) async {
     TopicTabsPlacementStore.shared.resetForTesting();
     await openChat(
       tester,
@@ -374,12 +375,12 @@ void main() {
     expect(strip, findsOneWidget);
     expect(
       tester.getRect(strip).top,
-      lessThan(200),
-      reason: 'a stored side/bottom placement must not move a forum\'s tabs',
+      greaterThan(200),
+      reason: 'a forum reads its own stored placement, not a forced top bar',
     );
     expect(
       find.byKey(const ValueKey('topic-tabs-placement-toggle')),
-      findsNothing,
+      findsOneWidget,
     );
 
     await revealTopicTab(tester, 50);
@@ -388,7 +389,59 @@ void main() {
     expect(find.byKey(const ValueKey('app-anchored-menu')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('app-anchored-menu-tabs-position')),
-      findsNothing,
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a forum chat walks its tabs top, side, bottom and back', (
+    tester,
+  ) async {
+    TopicTabsPlacementStore.shared.resetForTesting();
+    await openChat(
+      tester,
+      chatId: _forumChatId,
+      title: 'Forum Group',
+      isForum: true,
+    );
+    final toggle = find.byKey(const ValueKey('topic-tabs-placement-toggle'));
+    expect(toggle, findsOneWidget);
+    expect(find.byType(TopicTabStrip), findsOneWidget);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.byType(TopicTabStrip), findsNothing);
+    final sideBar = tester.getRect(find.byType(TopicTabsSideBar));
+    expect(sideBar.width, 64);
+    expect(sideBar.left, 0);
+    var prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getString('mithka.topicTabsPlacement.v1.0.$_forumChatId'),
+      'side',
+    );
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byType(TopicTabStrip)).top,
+      greaterThan(200),
+      reason: 'the third home sits above the composer',
+    );
+    prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getString('mithka.topicTabsPlacement.v1.0.$_forumChatId'),
+      'bottom',
+    );
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(TopicTabStrip)).top, lessThan(200));
+    prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getString('mithka.topicTabsPlacement.v1.0.$_forumChatId'),
+      'top',
     );
 
     await tester.pumpWidget(const SizedBox.shrink());

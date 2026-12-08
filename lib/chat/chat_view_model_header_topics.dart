@@ -631,7 +631,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
                 info.boolean('is_closed') == true ||
                 topic.boolean('is_closed') == true,
             creatorId: _forumTopicCreatorId(info),
-            lastPreview: parsed != null ? parsed.text.trim() : '',
+            lastPreview: parsed != null ? messagePreviewText(parsed) : '',
             lastSender: parsed != null ? _topicPreviewSender(id, parsed) : null,
             lastMessageDate: parsed?.date ?? 0,
             lastMessageId: parsed?.id ?? 0,
@@ -1158,7 +1158,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       isGeneral: topic.isGeneral,
       isClosed: topic.isClosed,
       creatorId: topic.creatorId,
-      lastPreview: message.text.trim(),
+      lastPreview: messagePreviewText(message),
       lastSender: _topicPreviewSender(topic.id, message),
       lastMessageDate: message.date,
       lastMessageId: message.id,

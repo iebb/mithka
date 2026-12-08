@@ -369,7 +369,9 @@ class _FullImageViewerState extends State<FullImageViewer> {
       final wasTap = !_tapMoved;
       _tapPointer = null;
       _tapOrigin = null;
-      if (wasTap && event is! PointerCancelEvent) _resolveTap(page);
+      if (wasTap && event is! PointerCancelEvent) {
+        _resolveTap(page, event.position);
+      }
     }
   }
 
@@ -378,7 +380,7 @@ class _FullImageViewerState extends State<FullImageViewer> {
   /// The first tap of a pair toggles the chrome straight away — waiting out a
   /// double-tap window makes every tap feel lost — and the second one zooms,
   /// the way the video player's double tap does.
-  void _resolveTap(_ViewerPageState? page) {
+  void _resolveTap(_ViewerPageState? page, Offset position) {
     // A video page's taps open its transport controls; the viewer's chrome
     // would otherwise flicker on every play/pause tap.
     if (page == null || page.isVideoPage) return;
@@ -387,7 +389,11 @@ class _FullImageViewerState extends State<FullImageViewer> {
     final doubleTap = last != null && now.difference(last) <= _doubleTapWindow;
     _lastTapAt = doubleTap ? null : now;
     if (doubleTap) {
-      page._toggleZoom();
+      // The first tap of the pair already toggled the chrome (waiting out the
+      // window makes every single tap feel lost). A double tap is a zoom, not
+      // a chrome toggle, so put the chrome back the way it was.
+      setState(() => _chromeVisible = !_chromeVisible);
+      page._toggleZoomAt(position);
       return;
     }
     if (!_chromeVisible) _menuVisible = false;
@@ -837,8 +843,10 @@ class _ViewerPage extends StatefulWidget {
   State<_ViewerPage> createState() => _ViewerPageState();
 }
 
-class _ViewerPageState extends State<_ViewerPage> {
+class _ViewerPageState extends State<_ViewerPage>
+    with TickerProviderStateMixin {
   final _controller = TransformationController();
+  AnimationController? _zoomAnimation;
   final _touches = <int, Offset>{};
   bool _touchZoomActive = false;
   double _pinchStartSpan = 1;
@@ -911,6 +919,7 @@ class _ViewerPageState extends State<_ViewerPage> {
   // has already won the gesture arena before the scale recognizer starts.
   void _onPointerDown(PointerDownEvent event) {
     if (isVideoPage) return;
+    _zoomAnimation?.stop();
     _touches[event.pointer] = event.localPosition;
     if (_touches.length != 2) return;
     setState(() => _touchZoomActive = true);
@@ -978,14 +987,52 @@ class _ViewerPageState extends State<_ViewerPage> {
     }
   }
 
-  void _toggleZoom() {
-    final current = _controller.value.getMaxScaleOnAxis();
-    final next = current > 1.01 ? 1.0 : 2.0;
-    _controller.value = Matrix4.diagonal3Values(next, next, 1);
+  /// The double-tap zoom Nagram uses: 3x about the point under the finger,
+  /// animated, and back to fit on the next one.
+  static const _doubleTapScale = 3.0;
+  static const _zoomDuration = Duration(milliseconds: 250);
+
+  void _toggleZoomAt(Offset globalFocal) {
+    final render = context.findRenderObject();
+    final viewport = context.size;
+    if (render is! RenderBox || !render.hasSize || viewport == null) return;
+    _animateZoom(render.globalToLocal(globalFocal), viewport);
+  }
+
+  /// Keeps the scene point under [focal] where the finger put it.
+  ///
+  /// Scaling about the origin (the old behaviour) dragged the tapped detail
+  /// off towards the top-left corner, so the zoom never landed on what the
+  /// reader pointed at. The translation that holds the focal point still is
+  /// `focal - scene * scale`, clamped so the picture keeps covering the page.
+  void _animateZoom(Offset focal, Size viewport) {
+    final zooming = _scale <= 1.01;
+    final next = zooming ? _doubleTapScale : 1.0;
+    final scene = _controller.toScene(focal);
+    final target = zooming ? focal - scene * next : Offset.zero;
+    final startScale = _scale;
+    final translation = _controller.value.getTranslation();
+    final start = Offset(translation.x, translation.y);
+    _zoomAnimation?.dispose();
+    final animation = AnimationController(vsync: this, duration: _zoomDuration);
+    _zoomAnimation = animation;
+    animation.addListener(() {
+      final t = Curves.easeOutCubic.transform(animation.value);
+      _setTouchTransform(
+        startScale + (next - startScale) * t,
+        Offset.lerp(start, target, t)!,
+        viewport,
+      );
+    });
+    animation.addStatusListener((status) {
+      if (status == AnimationStatus.completed) _onTransform();
+    });
+    unawaited(animation.forward());
   }
 
   @override
   void dispose() {
+    _zoomAnimation?.dispose();
     _controller.removeListener(_onTransform);
     _controller.dispose();
     super.dispose();
@@ -1026,7 +1073,7 @@ class _ViewerPageState extends State<_ViewerPage> {
       }
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onDoubleTap: _toggleZoom,
+        onDoubleTapDown: (details) => _toggleZoomAt(details.globalPosition),
         child: InteractiveViewer(
           transformationController: _controller,
           minScale: 1,
@@ -1065,6 +1112,10 @@ class _ViewerPageState extends State<_ViewerPage> {
             durationSeconds: widget.metadata?.durationSeconds,
             title: widget.metadata?.fileName ?? '',
             presentation: VideoPlayerPresentation.embedded,
+            // The same chrome the chat's player paints, minus its title bar:
+            // the viewer already owns the top row (close / counter / more).
+            appChrome: true,
+            chromeTitleBar: false,
             compactControls: true,
             active: widget.active,
             sourceChatId: widget.chatId,
