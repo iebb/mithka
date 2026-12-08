@@ -207,6 +207,14 @@ Duration debugChatJumpScrollDuration = Duration.zero;
 @visibleForTesting
 double debugChatJumpScrollDistance = 0;
 
+/// How far the landed row moved on screen during the sweep, in viewport
+/// pixels. Negative means the row rose, i.e. the viewport travelled down toward
+/// newer messages; positive means it sank, i.e. the viewport travelled up
+/// toward older ones. Raw scroll pixels are not comparable across a re-pivot,
+/// so the direction is read from the row's own motion.
+@visibleForTesting
+double debugChatJumpRowTravel = 0;
+
 @visibleForTesting
 bool chatTranscriptAllowsCommentAttachment({required bool isChannel}) =>
     isChannel;

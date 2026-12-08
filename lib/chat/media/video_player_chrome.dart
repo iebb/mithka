@@ -1548,7 +1548,6 @@ class _MithkaVideoBottomChrome extends StatelessWidget {
     required this.nextButton,
     required this.modeButton,
     this.onDemandButton,
-    this.moreButton,
     required this.fullscreenButton,
   });
 
@@ -1563,8 +1562,6 @@ class _MithkaVideoBottomChrome extends StatelessWidget {
   final Widget? modeButton;
   final Widget? onDemandButton;
 
-  /// The player's More menu, when the host took the title bar (and its ⋮).
-  final Widget? moreButton;
   final Widget? fullscreenButton;
 
   @override
@@ -1657,10 +1654,6 @@ class _MithkaVideoBottomChrome extends StatelessWidget {
                 if (onDemandButton != null) ...[
                   const SizedBox(width: 6),
                   onDemandButton!,
-                ],
-                if (moreButton != null) ...[
-                  const SizedBox(width: 6),
-                  moreButton!,
                 ],
                 if (fullscreenButton != null) ...[
                   const SizedBox(width: 6),

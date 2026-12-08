@@ -403,6 +403,13 @@ void main() {
     final distance = debugChatJumpScrollDistance;
     expect(distance, greaterThan(0));
     expect(
+      debugChatJumpRowTravel,
+      lessThan(0),
+      reason:
+          'the reply source is newer than the quoted row, so the way back '
+          'sweeps down the transcript (the row rises), not up it',
+    );
+    expect(
       debugChatJumpScrollDuration,
       Duration(milliseconds: (distance / 1.6).clamp(160.0, 460.0).round()),
       reason: 'the motion scales with the distance, not one fixed sweep',

@@ -238,10 +238,18 @@ void main() {
     );
     await _toSecondPage(tester);
 
-    expect(_counter(tester), '2 / 3');
+    // The viewer's counter belongs to its chrome, which steps aside on a
+    // video page; the pager itself is still on the second page.
+    final pager = tester.widget<PageView>(find.byType(PageView));
+    expect(pager.controller!.page, 1);
     final player = tester.widget<VideoPlayerView>(find.byType(VideoPlayerView));
     expect(player.video.id, 77);
     expect(player.presentation, VideoPlayerPresentation.embedded);
+    expect(
+      player.appChrome,
+      isTrue,
+      reason: 'the gallery page wears the same chrome as the player route',
+    );
     expect(
       player.active,
       isTrue,
@@ -255,9 +263,7 @@ void main() {
     await disposeViewer(tester);
   });
 
-  testWidgets('the video page wears the player chrome, not a second bar', (
-    tester,
-  ) async {
+  testWidgets('the video page is the player, chrome and all', (tester) async {
     final previous = VideoPlayerPlatform.instance;
     final platform = _FakeVideoPlatform();
     VideoPlayerPlatform.instance = platform;
@@ -292,21 +298,25 @@ void main() {
       reason: 'the gallery page paints the app player chrome, not cineplay\'s',
     );
     expect(
-      find.byKey(const ValueKey('image-viewer-close')),
-      findsOneWidget,
-      reason: 'the viewer keeps its own top row',
-    );
-    expect(
       find.byIcon(HeroAppIcons.xmark.data),
-      findsNothing,
-      reason:
-          'the player must not stack a second close/title bar on the viewer\'s',
+      findsOneWidget,
+      reason: 'the player paints its own title bar, exactly like the route',
     );
     expect(
       find.byIcon(HeroAppIcons.ellipsisVertical.data),
       findsOneWidget,
-      reason: 'the player More menu moves into the transport row',
+      reason: 'the player More menu stays in the title bar',
     );
+    expect(
+      find.byKey(const ValueKey('image-viewer-close')),
+      findsNothing,
+      reason: 'the viewer chrome steps aside on a video page, no double bar',
+    );
+
+    // Back on a photo the viewer owns the chrome again.
+    await tester.fling(find.byType(PageView), const Offset(600, 0), 1200);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('image-viewer-close')), findsOneWidget);
     await disposeViewer(tester);
   });
 
