@@ -467,7 +467,7 @@
     <string name="appearanceOpenLastFolder">Letzten Ordner beim Start öffnen</string>
     <string name="appearanceOpenLastFolderHint">Beim Start zum zuletzt verwendeten Ordner statt zum ersten zurückkehren</string>
     <string name="appearanceRoundUnreadCounts">Ungelesen-Zahlen runden</string>
-    <string name="appearanceRoundUnreadCountsHint">4777 als 4.7K anzeigen</string>
+    <string name="appearanceRoundUnreadCountsHint">4777 als 4K anzeigen</string>
     <string name="appearanceChatFolders">Chatordner</string>
     <string name="appearanceChatFoldersHidden">Nicht anzeigen</string>
     <string name="appearanceChatFoldersMenu">Ordner oben rechts</string>

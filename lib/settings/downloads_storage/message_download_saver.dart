@@ -6,7 +6,7 @@ import '../../tdlib/td_client.dart';
 import 'download_storage.dart';
 
 /// Only a user-initiated save copies bytes out of TDLib's managed cache.
-class AndroidDownloadSaver {
+class MessageDownloadSaver {
   static Future<MediaDownloadOutcome> save({
     required int accountSlot,
     required int chatId,
@@ -14,6 +14,7 @@ class AndroidDownloadSaver {
     required int fileId,
     required String name,
     required String mimeType,
+    required bool desktop,
     TdClient? client,
   }) async {
     final lease = (client ?? TdClient.shared).retainAccountSlot(accountSlot);
@@ -39,7 +40,7 @@ class AndroidDownloadSaver {
           !_containsFile(message.obj('content'), fileId)) {
         return (result: MediaDownloadResult.unsupported, folder: null);
       }
-      if (await DownloadStorage.saveFolder() == null) {
+      if (!desktop && await DownloadStorage.saveFolder() == null) {
         if (await DownloadStorage.pickSaveFolder() == null) {
           return (result: MediaDownloadResult.cancelled, folder: null);
         }
@@ -51,6 +52,12 @@ class AndroidDownloadSaver {
           path == null ||
           !await File(path).exists()) {
         return (result: MediaDownloadResult.failed, folder: null);
+      }
+      if (desktop) {
+        return await MediaDownloadService.saveLocalFile(
+          File(path),
+          fileName: name,
+        );
       }
       final safeName = name.replaceAll(RegExp(r'[/\\\x00-\x1f]'), '_').trim();
       final folder = await DownloadStorage.exportFile(

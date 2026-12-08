@@ -39,6 +39,7 @@ import 'chat_folder_management_view.dart';
 import 'desktop_hotkey_settings_view.dart';
 import 'developer_mode_controller.dart';
 import 'developer_settings_view.dart';
+import 'downloads_storage/desktop_download_location_view.dart';
 import 'downloads_storage/storage_usage_view.dart';
 import 'feature_settings_view.dart';
 import 'general_settings_view.dart';
@@ -996,6 +997,25 @@ class _SettingsViewState extends State<SettingsView> {
           'auto download',
         ],
       ),
+      if (isDesktopTargetPlatform())
+        _SettingsDestination(
+          id: 'mithka-download-location',
+          owner: _SettingsOwner.mithka,
+          group: 3,
+          order: 31,
+          titleKey: AppStringKeys.storageDownloadLocation,
+          icon: HeroAppIcons.solidFolder,
+          color: const Color(0xFF3C8CF0),
+          destination: () => const DesktopDownloadLocationView(),
+          splitDestination: () =>
+              const DesktopDownloadLocationView(showBackButton: false),
+          searchTerms: const [
+            'downloads',
+            'download folder',
+            'save location',
+            'save files',
+          ],
+        ),
       if (!kIsWeb && isDesktopTargetPlatform())
         _SettingsDestination(
           id: 'mithka-hotkeys',
@@ -1461,7 +1481,7 @@ const _settingsCategoryDefinitions = <_SettingsCategoryDefinition>[
     titleKey: AppStringKeys.settingsDataAndStorage,
     icon: HeroAppIcons.compactDisc,
     selectedIcon: HeroAppIcons.solidCompactDisc,
-    destinationIds: ['mithka-data-storage'],
+    destinationIds: ['mithka-data-storage', 'mithka-download-location'],
   ),
   _SettingsCategoryDefinition(
     id: 'hotkeys',

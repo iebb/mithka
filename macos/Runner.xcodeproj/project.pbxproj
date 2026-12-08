@@ -30,6 +30,7 @@
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
 		A17D0FF631E1000100000001 /* MacOSAppIconPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17D0FF731E1000100000001 /* MacOSAppIconPlugin.swift */; };
 		A17D0FFA31E1000100000001 /* ExternalLinksPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17D0FFB31E1000100000001 /* ExternalLinksPlugin.swift */; };
+		A17D0FFA32E1000200000001 /* DesktopDownloadFolderPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17D0FFB32E1000200000001 /* DesktopDownloadFolderPlugin.swift */; };
 		AF0EED1331E1000100000001 /* AirDeviceProof.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0EED1431E1000100000001 /* AirDeviceProof.swift */; };
 		AF0EED1131E1000100000001 /* AirCrashReports.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0EED1231E1000100000001 /* AirCrashReports.swift */; };
 		A17D0FF331E1000100000001 /* HandoffBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17D0FF231E1000100000001 /* HandoffBridge.swift */; };
@@ -84,6 +85,7 @@
 		33CC11122044BFA00003C045 /* MainFlutterWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainFlutterWindow.swift; sourceTree = "<group>"; };
 		A17D0FF731E1000100000001 /* MacOSAppIconPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacOSAppIconPlugin.swift; sourceTree = "<group>"; };
 		A17D0FFB31E1000100000001 /* ExternalLinksPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalLinksPlugin.swift; sourceTree = "<group>"; };
+		A17D0FFB32E1000200000001 /* DesktopDownloadFolderPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopDownloadFolderPlugin.swift; sourceTree = "<group>"; };
 		AF0EED1431E1000100000001 /* AirDeviceProof.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = AirDeviceProof.swift; path = ../../apple/AirDeviceProof.swift; sourceTree = "<group>"; };
 		AF0EED1231E1000100000001 /* AirCrashReports.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = AirCrashReports.swift; path = ../../apple/AirCrashReports.swift; sourceTree = "<group>"; };
 		A17D0FF231E1000100000001 /* HandoffBridge.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = HandoffBridge.swift; path = ../../apple/HandoffBridge.swift; sourceTree = "<group>"; };
@@ -201,6 +203,7 @@
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				A17D0FF731E1000100000001 /* MacOSAppIconPlugin.swift */,
 				A17D0FFB31E1000100000001 /* ExternalLinksPlugin.swift */,
+				A17D0FFB32E1000200000001 /* DesktopDownloadFolderPlugin.swift */,
 				AF0EED1431E1000100000001 /* AirDeviceProof.swift */,
 				AF0EED1231E1000100000001 /* AirCrashReports.swift */,
 				A17D0FF231E1000100000001 /* HandoffBridge.swift */,
@@ -543,6 +546,7 @@
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
 				A17D0FF631E1000100000001 /* MacOSAppIconPlugin.swift in Sources */,
 				A17D0FFA31E1000100000001 /* ExternalLinksPlugin.swift in Sources */,
+				A17D0FFA32E1000200000001 /* DesktopDownloadFolderPlugin.swift in Sources */,
 				AF0EED1331E1000100000001 /* AirDeviceProof.swift in Sources */,
 				AF0EED1131E1000100000001 /* AirCrashReports.swift in Sources */,
 				A17D0FF331E1000100000001 /* HandoffBridge.swift in Sources */,

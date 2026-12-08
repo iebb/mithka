@@ -8,6 +8,9 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../platform/adaptive_platform.dart';
+import '../../settings/downloads_storage/desktop_download_folder.dart';
+import '../../settings/downloads_storage/download_file_name.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_requests.dart';
@@ -84,15 +87,13 @@ class MiniAppPlatformService {
     required this.clientId,
     MiniAppTdQuery? query,
     http.Client? httpClient,
-    MiniAppDownloadDirectoryProvider? downloadDirectoryProvider,
+    this.downloadDirectoryProvider,
     this.downloadConnectTimeout = miniAppDownloadConnectTimeout,
     this.downloadIdleTimeout = miniAppDownloadIdleTimeout,
     this.maximumDownloadBytes = miniAppMaximumDownloadBytes,
   }) : _query =
            query ?? ((request) => TdClient.shared.queryTo(request, clientId)),
-       _http = httpClient ?? http.Client(),
-       _downloadDirectoryProvider =
-           downloadDirectoryProvider ?? _defaultDownloadDirectory {
+       _http = httpClient ?? http.Client() {
     if (downloadConnectTimeout <= Duration.zero ||
         downloadIdleTimeout <= Duration.zero ||
         maximumDownloadBytes <= 0) {
@@ -104,7 +105,7 @@ class MiniAppPlatformService {
   final int clientId;
   final MiniAppTdQuery _query;
   final http.Client _http;
-  final MiniAppDownloadDirectoryProvider _downloadDirectoryProvider;
+  final MiniAppDownloadDirectoryProvider? downloadDirectoryProvider;
   final Duration downloadConnectTimeout;
   final Duration downloadIdleTimeout;
   final int maximumDownloadBytes;
@@ -228,7 +229,7 @@ class MiniAppPlatformService {
     if (cancellation?.isCancelled ?? false) {
       throw http.RequestAbortedException(uri);
     }
-    final safeName = _safeFileName(fileName);
+    final safeName = safeDownloadFileName(fileName);
     final abort = Completer<void>();
     void abortRequest() {
       if (!abort.isCompleted) abort.complete();
@@ -281,50 +282,73 @@ class MiniAppPlatformService {
       throw http.RequestAbortedException(uri);
     }
 
-    final root = await _downloadDirectoryProvider();
-    await root.create(recursive: true);
-    // The server-controlled Content-Disposition header is deliberately ignored.
-    // Only the user-confirmed, sanitized Mini App filename reaches the filesystem.
-    final temporary = await _unusedFile(root, '.$safeName.mithka-part');
-    IOSink? sink;
-    try {
-      sink = temporary.openWrite();
-      var received = 0;
-      final stream = response.stream.timeout(
-        downloadIdleTimeout,
-        onTimeout: (eventSink) {
-          abortRequest();
-          eventSink.addError(
-            TimeoutException(
-              'Mini App download became idle',
-              downloadIdleTimeout,
-            ),
-          );
-          eventSink.close();
-        },
+    Future<File> saveIn(Directory root) async {
+      await root.create(recursive: true);
+      // The server-controlled Content-Disposition header is deliberately ignored.
+      // Only the user-confirmed, sanitized Mini App filename reaches the filesystem.
+      final temporary = await reserveDownloadFile(
+        root,
+        '.$safeName.mithka-part',
       );
-      await for (final chunk in stream) {
-        received += chunk.length;
-        if (received > maximumDownloadBytes) {
-          abortRequest();
-          throw FileSystemException(
-            'Mini App download is larger than $maximumDownloadBytes bytes',
-          );
+      IOSink? sink;
+      try {
+        sink = temporary.openWrite();
+        var received = 0;
+        final stream = response.stream.timeout(
+          downloadIdleTimeout,
+          onTimeout: (eventSink) {
+            abortRequest();
+            eventSink.addError(
+              TimeoutException(
+                'Mini App download became idle',
+                downloadIdleTimeout,
+              ),
+            );
+            eventSink.close();
+          },
+        );
+        await for (final chunk in stream) {
+          received += chunk.length;
+          if (received > maximumDownloadBytes) {
+            abortRequest();
+            throw FileSystemException(
+              'Mini App download is larger than $maximumDownloadBytes bytes',
+            );
+          }
+          sink.add(chunk);
         }
-        sink.add(chunk);
+        await sink.flush();
+        await sink.close();
+        sink = null;
+        if (cancellation?.isCancelled ?? false) {
+          throw http.RequestAbortedException(uri);
+        }
+        final destination = await reserveDownloadFile(root, safeName);
+        try {
+          return await temporary.rename(destination.path);
+        } catch (_) {
+          await destination.delete();
+          rethrow;
+        }
+      } catch (_) {
+        abortRequest();
+        await sink?.close();
+        if (await temporary.exists()) await temporary.delete();
+        rethrow;
       }
-      await sink.flush();
-      await sink.close();
-      sink = null;
-      if (cancellation?.isCancelled ?? false) {
-        throw http.RequestAbortedException(uri);
+    }
+
+    try {
+      final provider = downloadDirectoryProvider;
+      if (provider != null) return await saveIn(await provider());
+      if (isDesktopTargetPlatform()) {
+        return await DesktopDownloadFolder.withFolder(
+          (folder) async => saveIn(folder ?? await _defaultDownloadDirectory()),
+        );
       }
-      final destination = await _unusedFile(root, safeName);
-      return temporary.rename(destination.path);
+      return await saveIn(await _defaultDownloadDirectory());
     } catch (_) {
       abortRequest();
-      await sink?.close();
-      if (await temporary.exists()) await temporary.delete();
       rethrow;
     }
   }
@@ -343,7 +367,7 @@ class MiniAppPlatformService {
         uri: uri,
       );
     }
-    var safeLeaf = _safeFileName(leaf);
+    var safeLeaf = safeDownloadFileName(leaf);
     if (!safeLeaf.contains('.')) {
       final contentType = response.headers['content-type']?.toLowerCase() ?? '';
       safeLeaf = contentType.startsWith('video/')
@@ -352,12 +376,12 @@ class MiniAppPlatformService {
           ? '$safeLeaf.jpg'
           : safeLeaf;
     }
-    final destination = await _unusedFile(root, 'miniapp-$safeLeaf');
     const maximumBytes = 100 * 1024 * 1024;
     final advertised = response.contentLength;
     if (advertised != null && advertised > maximumBytes) {
       throw const FileSystemException('Story media is larger than 100 MB');
     }
+    final destination = await reserveDownloadFile(root, 'miniapp-$safeLeaf');
     final sink = destination.openWrite();
     var received = 0;
     try {
@@ -449,38 +473,6 @@ class MiniAppPlatformService {
 
   void dispose() => _http.close();
 
-  static String _safeFileName(String value) {
-    var normalized = value
-        .replaceAll(
-          RegExp(r'[<>:"/\\|?*\x00-\x1F\x7F\u202A-\u202E\u2066-\u2069]'),
-          '_',
-        )
-        .trim()
-        .replaceFirst(RegExp(r'^\.+'), '')
-        .replaceFirst(RegExp(r'[. ]+$'), '');
-    if (normalized.isEmpty) {
-      return 'download';
-    }
-    final stem = normalized.split('.').first.toUpperCase();
-    if (RegExp(r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$').hasMatch(stem)) {
-      normalized = '_$normalized';
-    }
-    return _truncateUtf8(normalized, 180);
-  }
-
-  static String _truncateUtf8(String value, int maximumBytes) {
-    final output = StringBuffer();
-    var byteCount = 0;
-    for (final rune in value.runes) {
-      final character = String.fromCharCode(rune);
-      final characterBytes = utf8.encode(character).length;
-      if (byteCount + characterBytes > maximumBytes) break;
-      output.write(character);
-      byteCount += characterBytes;
-    }
-    return output.isEmpty ? 'download' : output.toString();
-  }
-
   static Uri _safeDownloadUri(String value) {
     final uri = Uri.tryParse(value);
     if (!_isSafeDownloadUri(uri)) {
@@ -506,18 +498,6 @@ class MiniAppPlatformService {
 
   static Future<Directory> _defaultDownloadDirectory() async {
     return await getDownloadsDirectory() ?? await getTemporaryDirectory();
-  }
-
-  static Future<File> _unusedFile(Directory root, String name) async {
-    var candidate = File('${root.path}/$name');
-    if (!await candidate.exists()) return candidate;
-    final dot = name.lastIndexOf('.');
-    final stem = dot > 0 ? name.substring(0, dot) : name;
-    final suffix = dot > 0 ? name.substring(dot) : '';
-    for (var index = 2; ; index++) {
-      candidate = File('${root.path}/$stem ($index)$suffix');
-      if (!await candidate.exists()) return candidate;
-    }
   }
 }
 

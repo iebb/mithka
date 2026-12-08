@@ -467,7 +467,7 @@
     <string name="appearanceOpenLastFolder">啟動時開啟上次的分組</string>
     <string name="appearanceOpenLastFolderHint">回到上次離開時所在的分組，而不是第一個分組</string>
     <string name="appearanceRoundUnreadCounts">未讀數字捨入</string>
-    <string name="appearanceRoundUnreadCountsHint">將 4777 顯示為 4.7K</string>
+    <string name="appearanceRoundUnreadCountsHint">將 4777 顯示為 4K</string>
     <string name="appearanceChatFolders">聊天分類</string>
     <string name="appearanceChatFoldersHidden">不顯示</string>
     <string name="appearanceChatFoldersMenu">右上角資料夾</string>
