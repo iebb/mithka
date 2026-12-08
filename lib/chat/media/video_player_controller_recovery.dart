@@ -1062,7 +1062,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
   /// same player with the same presentation.
   bool get _ownsRoute =>
       widget.presentation == VideoPlayerPresentation.fullscreen &&
-      !widget.hostOwnsSurface;
+      !widget.hostOwnsRoute;
 
   Future<void> _handlePlaybackCompleted() async {
     await _storePlaybackPosition(force: true);

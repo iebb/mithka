@@ -132,12 +132,11 @@ bool videoPlaybackSurfaceUsesPanGestures({
   required VideoPlayerPresentation presentation,
   required TargetPlatform platform,
   bool isWeb = false,
-  bool hostOwnsSurface = false,
+  bool hostOwnsGestures = false,
 }) {
   if (presentation != VideoPlayerPresentation.fullscreen) return false;
-  // The viewer's pager and dismiss drag own the surface: a pan recogniser here
-  // would compete with them for the same drag.
-  if (hostOwnsSurface) return false;
+  // The pager owns the drag: a pan recogniser here would compete with it.
+  if (hostOwnsGestures) return false;
   if (isWeb) return true;
   return platform != TargetPlatform.macOS &&
       platform != TargetPlatform.windows &&
@@ -245,7 +244,8 @@ class VideoPlayerView extends StatefulWidget {
     this.streamQuery,
     this.thumbnailProvider,
     this.active = true,
-    this.hostOwnsSurface = false,
+    this.hostOwnsRoute = false,
+    this.hostOwnsGestures = false,
   });
 
   final TdFileRef video;
@@ -294,17 +294,22 @@ class VideoPlayerView extends StatefulWidget {
   /// the frame the reader left.
   final bool active;
 
-  /// The host owns the surface: its gestures and its route.
+  /// The host owns the route this player is on.
   ///
   /// A gallery video page IS the full-screen player — same presentation, same
-  /// chrome, same layout — but it lives inside the viewer's pager. The
-  /// horizontal swipe pages across pictures and videos and the vertical drag
-  /// dismisses the viewer, so the player must not put its own pan recogniser in
-  /// the arena against them; and a clip that ends must not pop the host the
-  /// reader is paging through. Everything else (system UI, media volume,
-  /// loading surface, orientation, the chrome) stays exactly as the standalone
-  /// full-screen player has it.
-  final bool hostOwnsSurface;
+  /// chrome, same layout, same gestures — but the viewer pushed the route, so a
+  /// clip that ends must not pop the host the reader is paging through. The
+  /// explicit close button still does: that is the reader asking to leave.
+  final bool hostOwnsRoute;
+
+  /// The host owns the surface's drag, so the player installs no pan of its own.
+  ///
+  /// The gallery's horizontal swipe steps across its objects — pictures and
+  /// videos alike — with the pager's own follow-the-finger settle. A pan
+  /// recogniser here would compete with it for the same drag, so the player
+  /// leaves the surface to the pager. Everything else about the player (its
+  /// chrome, layout, system UI, media volume, loading surface) is unchanged.
+  final bool hostOwnsGestures;
 
   @override
   State<VideoPlayerView> createState() => _VideoPlayerViewState();
@@ -819,7 +824,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   ///
   /// There is one player: a gallery video page uses the same full-screen
   /// presentation as the route the chat opens, and only hands its touch
-  /// gestures to the viewer ([hostOwnsSurface]).
+  /// gestures to the viewer ([hostOwnsRoute]).
   bool get _usesPlayerChrome =>
       widget.presentation == VideoPlayerPresentation.fullscreen;
 
@@ -2169,7 +2174,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     presentation: widget.presentation,
     platform: defaultTargetPlatform,
     isWeb: kIsWeb,
-    hostOwnsSurface: widget.hostOwnsSurface,
+    hostOwnsGestures: widget.hostOwnsGestures,
   );
 
   bool get _isDesktopPlatform =>

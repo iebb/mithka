@@ -133,6 +133,7 @@ class _FullImageViewerState extends State<FullImageViewer> {
     initialPage: widget.startIndex.clamp(0, _max),
   );
   late int _index = widget.startIndex.clamp(0, _max);
+
   double _dragY = 0;
   bool _zoomed = false;
   final _pageKeys = <int, GlobalKey<_ViewerPageState>>{};
@@ -489,6 +490,7 @@ class _FullImageViewerState extends State<FullImageViewer> {
                     onOpenPlayer: widget.onOpenPlayer == null
                         ? null
                         : () => unawaited(widget.onOpenPlayer!(i)),
+
                     videoStreamQuery: widget.videoStreamQuery,
                     onPinchStart: () {
                       setState(() {
@@ -1119,10 +1121,12 @@ class _ViewerPageState extends State<_ViewerPage>
             durationSeconds: widget.metadata?.durationSeconds,
             title: widget.metadata?.fileName ?? '',
             // One player: the default full-screen presentation, the very same
-            // chrome and layout the chat's player route uses. Only the touch
-            // gestures belong to the viewer — horizontal pages across the
-            // media, vertical dismisses — so the player installs no pan.
-            hostOwnsSurface: true,
+            // chrome and layout the chat's player route uses. Two things stay
+            // with the viewer: the horizontal swipe, which steps the gallery's
+            // objects instead of a video queue, and the route, so a finished
+            // clip does not pop the pager the reader is moving through.
+            hostOwnsGestures: true,
+            hostOwnsRoute: true,
             active: widget.active,
             sourceChatId: widget.chatId,
             messageId: widget.messageId,
