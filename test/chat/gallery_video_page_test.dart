@@ -23,6 +23,7 @@ import 'package:mithka/chat/media/full_image_viewer.dart';
 import 'package:mithka/chat/media/looping_video_view.dart';
 import 'package:mithka/chat/media/video_gallery_routing.dart';
 import 'package:mithka/chat/media/video_player_view.dart';
+import 'package:mithka/components/app_icons.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/tdlib/td_image_loader.dart';
 import 'package:mithka/tdlib/td_models.dart';
@@ -113,6 +114,26 @@ class _FakeVideoPlatform extends VideoPlayerPlatform {
       buildView(options.playerId);
 }
 
+/// TDLib's answer for a file that is already on disk, so the player opens it
+/// directly instead of asking an unregistered client to download it.
+Future<Map<String, dynamic>> _completedVideoQuery(
+  Map<String, dynamic> request,
+) async => {
+  '@type': 'file',
+  'id': 77,
+  'size': 1024,
+  'expected_size': 1024,
+  'local': {
+    '@type': 'localFile',
+    'path': _mediaPath,
+    'download_offset': 0,
+    'downloaded_prefix_size': 1024,
+    'downloaded_size': 1024,
+    'is_downloading_active': false,
+    'is_downloading_completed': true,
+  },
+};
+
 late String _mediaPath;
 
 /// Pumps the viewer and returns after the pushed route settled.
@@ -122,6 +143,7 @@ Future<void> _openViewer(
   required List<bool> videoPages,
   int itemCount = 3,
   Future<void> Function(int index)? onOpenPlayer,
+  TdVideoStreamQuery? videoStreamQuery,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -142,6 +164,7 @@ Future<void> _openViewer(
                     animations: animations,
                     videoPages: videoPages,
                     onOpenPlayer: onOpenPlayer,
+                    videoStreamQuery: videoStreamQuery,
                   ),
                 ),
               ),
@@ -228,6 +251,61 @@ void main() {
       find.byType(LoopingVideoView),
       findsNothing,
       reason: 'a video is played, not looped as a silent preview',
+    );
+    await disposeViewer(tester);
+  });
+
+  testWidgets('the video page wears the player chrome, not a second bar', (
+    tester,
+  ) async {
+    final previous = VideoPlayerPlatform.instance;
+    final platform = _FakeVideoPlatform();
+    VideoPlayerPlatform.instance = platform;
+    addTearDown(() => VideoPlayerPlatform.instance = previous);
+    await _openViewer(
+      tester,
+      animations: [
+        null,
+        TdFileRef(id: 77, localPath: _mediaPath, mimeType: 'video/mp4'),
+        null,
+      ],
+      videoPages: [false, true, false],
+      videoStreamQuery: _completedVideoQuery,
+    );
+    await _toSecondPage(tester);
+    for (var attempt = 0; attempt < 60; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+      if (find
+          .byKey(const ValueKey('mithka-video-player-chrome'))
+          .evaluate()
+          .isNotEmpty) {
+        break;
+      }
+    }
+
+    expect(
+      find.byKey(const ValueKey('mithka-video-player-chrome')),
+      findsOneWidget,
+      reason: 'the gallery page paints the app player chrome, not cineplay\'s',
+    );
+    expect(
+      find.byKey(const ValueKey('image-viewer-close')),
+      findsOneWidget,
+      reason: 'the viewer keeps its own top row',
+    );
+    expect(
+      find.byIcon(HeroAppIcons.xmark.data),
+      findsNothing,
+      reason:
+          'the player must not stack a second close/title bar on the viewer\'s',
+    );
+    expect(
+      find.byIcon(HeroAppIcons.ellipsisVertical.data),
+      findsOneWidget,
+      reason: 'the player More menu moves into the transport row',
     );
     await disposeViewer(tester);
   });

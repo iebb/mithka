@@ -4,7 +4,10 @@
 //  A callback keyboard button waits on the bot's answer (`getCallbackQueryAnswer`
 //  is a server round trip). While it waits the button dims its label and runs a
 //  hairline comet along its bottom edge, refuses a second tap, and keeps the
-//  indicator up for a minimum beat so a fast answer does not flash it.
+//  indicator up for a minimum beat so a fast answer does not flash it. The
+//  answer is not the end of the wait: the bot usually edits the message after
+//  it answers, so the rail stays up until that edit is mounted and then fades
+//  straight into the new state — never back to the idle button in between.
 //
 
 import 'dart:async';
@@ -31,7 +34,7 @@ double _labelOpacity(WidgetTester tester) {
 }
 
 void main() {
-  testWidgets('a callback button shows the rail until the answer lands', (
+  testWidgets('a callback button waits past the answer for the edit', (
     tester,
   ) async {
     final answer = Completer<void>();
@@ -71,6 +74,61 @@ void main() {
     // The minimum beat keeps the indicator from flashing for one frame.
     expect(_rail(), findsOneWidget);
     await tester.pump(botButtonPendingMinimum);
+    await tester.pump();
+    // The answer is back, but the bot's edit has not landed: the button must
+    // NOT fall back to its idle look in between.
+    expect(_rail(), findsOneWidget);
+    expect(_labelOpacity(tester), 0.45);
+
+    // The edited message mounts — the waiting state hands straight over.
+    await tester.pumpWidget(
+      _host(
+        child: BotAnswerPendingButton(
+          height: 36,
+          borderRadius: 8,
+          background: const Color(0xFFEFEFEF),
+          foreground: const Color(0xFF3388FF),
+          border: const Color(0xFFDDDDDD),
+          awaitsAnswer: true,
+          editToken: 1,
+          onTap: () => answer.future,
+          child: const Text('Confirm'),
+        ),
+      ),
+    );
+    expect(_labelOpacity(tester), 1);
+    await tester.pump(botButtonPendingFade);
+    await tester.pump();
+    expect(_rail(), findsNothing);
+  });
+
+  testWidgets('a bot that only answers falls back after the settle limit', (
+    tester,
+  ) async {
+    final answer = Completer<void>();
+    Widget host() => _host(
+      child: BotAnswerPendingButton(
+        height: 36,
+        borderRadius: 8,
+        background: const Color(0xFFEFEFEF),
+        foreground: const Color(0xFF3388FF),
+        border: const Color(0xFFDDDDDD),
+        awaitsAnswer: true,
+        onTap: () => answer.future,
+        child: const Text('Toast'),
+      ),
+    );
+    await tester.pumpWidget(host());
+    await tester.tap(find.text('Toast'));
+    await tester.pump();
+    answer.complete();
+    await tester.pump();
+    await tester.pump(botButtonPendingMinimum);
+    await tester.pump();
+    expect(_rail(), findsOneWidget);
+
+    await tester.pump(botButtonPendingSettleLimit);
+    await tester.pump(botButtonPendingFade);
     await tester.pump();
     expect(_rail(), findsNothing);
     expect(_labelOpacity(tester), 1);

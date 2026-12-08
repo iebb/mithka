@@ -3095,6 +3095,8 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final badgeIcon = botButtonBadgeIcon(button);
     return BotAnswerPendingButton(
       key: ValueKey('message-button-${button.text}'),
+      editToken: message.contentFlashToken,
+      keyboardToken: message.keyboardRevision,
       background: colors.background,
       foreground: colors.foreground,
       border: colors.border,
@@ -3634,6 +3636,8 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     );
     return BotAnswerPendingButton(
       key: ValueKey('rich-message-button-${button.text}'),
+      editToken: message.contentFlashToken,
+      keyboardToken: message.keyboardRevision,
       width: width,
       height: height,
       stadium: true,
