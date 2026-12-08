@@ -1086,9 +1086,19 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   /// — so a player that shows no controls on a phone can be diagnosed without a
   /// logcat session.
   Widget _withPlayerDiagnostics(Widget child) {
-    return Listener(onPointerDown: _handleDiagnosticPointer, child: child);
+    return Listener(
+      onPointerDown: _handleDiagnosticPointer,
+      onPointerUp: _handleDiagnosticPointerEnd,
+      onPointerCancel: _handleDiagnosticPointerEnd,
+      child: child,
+    );
   }
 
+  /// Three fingers held down at once copies the playback report.
+  ///
+  /// Only pointers still on the glass count. Counting every down inside a
+  /// 700 ms window made two ordinary double-taps — four downs, the zoom gesture
+  /// twice — reach three and pop "copied" over the picture.
   void _handleDiagnosticPointer(PointerDownEvent event) {
     _diagnosticPointers.add(event.pointer);
     _diagnosticPointerTimer?.cancel();
@@ -1101,6 +1111,10 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     }
     _diagnosticPointers.clear();
     _copyPlayerDiagnostics();
+  }
+
+  void _handleDiagnosticPointerEnd(PointerEvent event) {
+    _diagnosticPointers.remove(event.pointer);
   }
 
   void _copyPlayerDiagnostics() {
