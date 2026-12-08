@@ -80,6 +80,7 @@ import 'notifications/notification_preferences.dart';
 import 'notifications/push_device_registrar.dart';
 import 'platform/app_haptics.dart';
 import 'platform/application_exit_coordinator.dart';
+import 'platform/desktop_audio_backend.dart';
 import 'platform/firebase_configuration.dart';
 import 'platform/network_change_monitor.dart';
 import 'platform/ohos_support.dart';
@@ -267,6 +268,9 @@ Future<void> _bootstrapAndRunApp() async {
   );
   registerOhosDartPluginFallbacks();
   _initializeVideoBackend();
+  // flutter_sound has no Windows/Linux/macOS native player; answer it with the
+  // media engine the desktop already bundles for video, or nothing plays.
+  registerDesktopAudioPlayerFallback();
   final isMobile = isMobilePlatform;
   if (isMobile) {
     // Let iPhone and iPad follow every physical orientation. Desktop windows
