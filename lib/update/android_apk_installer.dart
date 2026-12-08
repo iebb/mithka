@@ -418,6 +418,15 @@ typedef UpdateInstallerHandoff =
       String? mimeType,
     });
 
+/// How long the handoff waits after the installer took the file before ending
+/// this process.
+///
+/// `startActivity` returns once the launch is dispatched, not once the
+/// installer's window exists. Killing the source process in the same breath
+/// can still abort that dispatch on some ROMs, so the exit gives the installer
+/// a moment to actually come up.
+const updateInstallerHandoffGrace = Duration(milliseconds: 600);
+
 @visibleForTesting
 Future<bool> handOffUpdateToInstaller(
   BuildContext context,
@@ -427,6 +436,7 @@ Future<bool> handOffUpdateToInstaller(
 }) async {
   final handedOff = await open(context, path, mimeType: apkMime);
   if (!handedOff) return false;
+  await Future<void>.delayed(updateInstallerHandoffGrace);
   await quit();
   return true;
 }

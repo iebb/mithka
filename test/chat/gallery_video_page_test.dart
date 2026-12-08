@@ -320,6 +320,128 @@ void main() {
     await disposeViewer(tester);
   });
 
+  testWidgets('play sits at the bottom-left, not in the middle', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final previous = VideoPlayerPlatform.instance;
+    final platform = _FakeVideoPlatform();
+    VideoPlayerPlatform.instance = platform;
+    addTearDown(() => VideoPlayerPlatform.instance = previous);
+    await _openViewer(
+      tester,
+      animations: [
+        null,
+        TdFileRef(id: 77, localPath: _mediaPath, mimeType: 'video/mp4'),
+        null,
+      ],
+      videoPages: [false, true, false],
+      videoStreamQuery: _completedVideoQuery,
+    );
+    await tester.timedDrag(
+      find.byType(PageView),
+      const Offset(-250, 0),
+      const Duration(milliseconds: 400),
+    );
+    await _settle(tester);
+    for (var attempt = 0; attempt < 60; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+      if (find
+          .byKey(const ValueKey('mithka-video-player-chrome'))
+          .evaluate()
+          .isNotEmpty) {
+        break;
+      }
+    }
+
+    // The app chrome owns the transport; scope to it so a package gesture
+    // indicator or a cached neighbour page cannot stand in for the control.
+    final chrome = find.byKey(const ValueKey('mithka-video-player-chrome'));
+    final play = find.descendant(
+      of: chrome,
+      matching: find.byIcon(HeroAppIcons.play.data),
+    );
+    final pause = find.descendant(
+      of: chrome,
+      matching: find.byIcon(HeroAppIcons.pause.data),
+    );
+    final transport = play.evaluate().isNotEmpty ? play : pause;
+    expect(
+      transport,
+      findsOneWidget,
+      reason: 'one play control, in the control row — not a second one centred',
+    );
+    expect(
+      tester.getTopLeft(transport).dx,
+      lessThan(40),
+      reason: 'the row starts at the left edge; no empty queue slot before it',
+    );
+    expect(
+      tester.getTopLeft(transport).dy,
+      greaterThan(500),
+      reason: 'it sits in the bottom row, not over the picture',
+    );
+    await disposeViewer(tester);
+  });
+
+  testWidgets('the display mode button is not a second expand', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final previous = VideoPlayerPlatform.instance;
+    final platform = _FakeVideoPlatform();
+    VideoPlayerPlatform.instance = platform;
+    addTearDown(() => VideoPlayerPlatform.instance = previous);
+    await _openViewer(
+      tester,
+      animations: [
+        null,
+        TdFileRef(id: 77, localPath: _mediaPath, mimeType: 'video/mp4'),
+        null,
+      ],
+      videoPages: [false, true, false],
+      videoStreamQuery: _completedVideoQuery,
+      onOpenPlayer: (_) async {},
+    );
+    await tester.timedDrag(
+      find.byType(PageView),
+      const Offset(-250, 0),
+      const Duration(milliseconds: 400),
+    );
+    await _settle(tester);
+    for (var attempt = 0; attempt < 60; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+      if (find
+          .byKey(const ValueKey('mithka-video-player-chrome'))
+          .evaluate()
+          .isNotEmpty) {
+        break;
+      }
+    }
+
+    expect(
+      find.byIcon(HeroAppIcons.expand.data),
+      findsOneWidget,
+      reason: 'only the fullscreen toggle owns the expand glyph',
+    );
+    expect(
+      find.byIcon(HeroAppIcons.pictureInPicture.data),
+      findsOneWidget,
+      reason: 'the display mode menu wears the window-layout glyph instead',
+    );
+    await disposeViewer(tester);
+  });
+
   testWidgets('an off-screen video page is deactivated', (tester) async {
     await _openViewer(
       tester,

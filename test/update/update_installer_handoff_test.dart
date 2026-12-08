@@ -29,7 +29,7 @@ void main() {
     String? openedPath;
     String? openedMime;
 
-    final handedOff = await handOffUpdateToInstaller(
+    final handedOff = handOffUpdateToInstaller(
       context,
       '/cache/mithka-update-app.apk',
       open: (context, path, {mimeType}) async {
@@ -42,11 +42,23 @@ void main() {
         return true;
       },
     );
+    await tester.pump();
+    await tester.pump();
 
-    expect(handedOff, isTrue);
-    expect(quit, 1);
     expect(openedPath, '/cache/mithka-update-app.apk');
     expect(openedMime, apkMime);
+    expect(
+      quit,
+      0,
+      reason:
+          'startActivity only dispatches the launch; killing the process in '
+          'the same breath is how the installer never appears',
+    );
+
+    await tester.pump(updateInstallerHandoffGrace);
+    await tester.pump();
+    expect(await handedOff, isTrue);
+    expect(quit, 1);
   });
 
   testWidgets('a refused handoff leaves the app running', (tester) async {
