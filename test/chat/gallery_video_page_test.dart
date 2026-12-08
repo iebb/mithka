@@ -143,6 +143,7 @@ Future<void> _openViewer(
   required List<bool> videoPages,
   int itemCount = 3,
   TdVideoStreamQuery? videoStreamQuery,
+  Future<void> Function(int index)? onOpenPlayer,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -163,6 +164,7 @@ Future<void> _openViewer(
                     animations: animations,
                     videoPages: videoPages,
                     videoStreamQuery: videoStreamQuery,
+                    onOpenPlayer: onOpenPlayer,
                   ),
                 ),
               ),
@@ -333,7 +335,11 @@ void main() {
 
     // Back on a photo the viewer owns the chrome again.
     await tester.fling(find.byType(PageView), const Offset(600, 0), 1200);
-    await tester.pumpAndSettle();
+    // The video page is kept alive as a neighbour now, and its loading surface
+    // animates off stage, so the tree never "settles"; pump the fling out.
+    for (var frame = 0; frame < 40; frame++) {
+      await tester.pump(const Duration(milliseconds: 25));
+    }
     expect(find.byKey(const ValueKey('image-viewer-close')), findsOneWidget);
     await disposeViewer(tester);
   });
@@ -412,6 +418,7 @@ void main() {
       ],
       videoPages: [false, true, false],
       videoStreamQuery: _completedVideoQuery,
+      onOpenPlayer: (_) async {},
     );
     await tester.timedDrag(
       find.byType(PageView),
@@ -470,9 +477,7 @@ void main() {
     await disposeViewer(tester);
   });
 
-  testWidgets('no expand glyph: there is no other player to open', (
-    tester,
-  ) async {
+  testWidgets('the display mode button is not a second expand', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -490,6 +495,7 @@ void main() {
       ],
       videoPages: [false, true, false],
       videoStreamQuery: _completedVideoQuery,
+      onOpenPlayer: (_) async {},
     );
     await tester.timedDrag(
       find.byType(PageView),
@@ -512,8 +518,8 @@ void main() {
 
     expect(
       find.byIcon(HeroAppIcons.expand.data),
-      findsNothing,
-      reason: 'the gallery page is the player; nothing hands over to another',
+      findsOneWidget,
+      reason: 'the hand-over to the player route keeps its expand glyph',
     );
     await disposeViewer(tester);
   });
@@ -600,18 +606,25 @@ void main() {
     await disposeViewer(tester);
   });
 
-  testWidgets('there is no second player to hand over to', (tester) async {
-    // One player: the gallery page is it. No expand control, no hand-over.
+  testWidgets('the page can still hand over to the player route', (
+    tester,
+  ) async {
+    // Only the swipe changed. The expand key and the queue's episode list and
+    // prev/next keys on the player route are exactly where they were.
+    var opened = -1;
     await _openViewer(
       tester,
       animations: [null, TdFileRef(id: 77), null],
       videoPages: [false, true, false],
+      onOpenPlayer: (index) async => opened = index,
     );
     await _toSecondPage(tester);
 
     final player = tester.widget<VideoPlayerView>(find.byType(VideoPlayerView));
-    expect(player.onToggleFullscreen, isNull);
-    expect(find.byIcon(HeroAppIcons.expand.data), findsNothing);
+    expect(player.onToggleFullscreen, isNotNull);
+    player.onToggleFullscreen!();
+    await tester.pump();
+    expect(opened, 1);
     await disposeViewer(tester);
   });
 
@@ -672,6 +685,233 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a swipe stops the video before the page settles', (
+    tester,
+  ) async {
+    // onPageChanged only fires past the halfway point; gating on it let the
+    // clip being swiped away keep sounding under the arriving picture. The
+    // live page value deviates the moment the finger moves.
+    await _openViewer(
+      tester,
+      animations: [null, TdFileRef(id: 77), null],
+      videoPages: [false, true, false],
+    );
+    await _toSecondPage(tester);
+    expect(
+      tester.widget<VideoPlayerView>(find.byType(VideoPlayerView)).active,
+      isTrue,
+    );
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(PageView)),
+    );
+    for (var step = 0; step < 6; step++) {
+      await gesture.moveBy(const Offset(-20, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(
+      tester.widget<VideoPlayerView>(find.byType(VideoPlayerView)).active,
+      isFalse,
+      reason: 'the clip stops as the swipe starts, not half a swipe later',
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+    await disposeViewer(tester);
+  });
+
+  testWidgets('a player another route covered hands its decoder back', (
+    tester,
+  ) async {
+    // Flutter mutes the tickers of every route below an opaque one. A gallery
+    // clip that handed over to the player route must stop with them.
+    final previous = VideoPlayerPlatform.instance;
+    final platform = _FakeVideoPlatform();
+    VideoPlayerPlatform.instance = platform;
+    addTearDown(() => VideoPlayerPlatform.instance = previous);
+    Widget host({required bool ticking}) => MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: const [AppLocalizations.delegate],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: TickerMode(
+        enabled: ticking,
+        child: VideoPlayerView(
+          video: TdFileRef(
+            id: 78,
+            localPath: _mediaPath,
+            mimeType: 'video/mp4',
+          ),
+          streamQuery: (request) async => {
+            '@type': 'file',
+            'id': 78,
+            'size': 1024,
+            'expected_size': 1024,
+            'local': {
+              '@type': 'localFile',
+              'path': _mediaPath,
+              'download_offset': 0,
+              'downloaded_prefix_size': 1024,
+              'downloaded_size': 1024,
+              'is_downloading_active': false,
+              'is_downloading_completed': true,
+            },
+          },
+        ),
+      ),
+    );
+    await tester.pumpWidget(host(ticking: true));
+    for (var attempt = 0; attempt < 60 && platform.playCalls == 0; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+    }
+    expect(platform.createCalls, greaterThan(0));
+    final live = platform.pauseCalls + platform.disposeCalls;
+
+    await tester.pumpWidget(host(ticking: false));
+    for (var attempt = 0; attempt < 20; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+      if (platform.pauseCalls + platform.disposeCalls > live) break;
+    }
+    expect(
+      platform.pauseCalls + platform.disposeCalls,
+      greaterThan(live),
+      reason: 'a covered player must not keep sounding under the new route',
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('leaving the app pauses the clip and returning resumes it', (
+    tester,
+  ) async {
+    final previous = VideoPlayerPlatform.instance;
+    final platform = _FakeVideoPlatform();
+    VideoPlayerPlatform.instance = platform;
+    addTearDown(() => VideoPlayerPlatform.instance = previous);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: const [AppLocalizations.delegate],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: VideoPlayerView(
+          video: TdFileRef(
+            id: 78,
+            localPath: _mediaPath,
+            mimeType: 'video/mp4',
+          ),
+          streamQuery: (request) async => {
+            '@type': 'file',
+            'id': 78,
+            'size': 1024,
+            'expected_size': 1024,
+            'local': {
+              '@type': 'localFile',
+              'path': _mediaPath,
+              'download_offset': 0,
+              'downloaded_prefix_size': 1024,
+              'downloaded_size': 1024,
+              'is_downloading_active': false,
+              'is_downloading_completed': true,
+            },
+          },
+        ),
+      ),
+    );
+    for (var attempt = 0; attempt < 60 && platform.playCalls == 0; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+    }
+    expect(platform.playCalls, greaterThan(0));
+    final before = platform.pauseCalls;
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(
+      platform.pauseCalls,
+      greaterThan(before),
+      reason: 'a video must not keep sounding under the home screen',
+    );
+
+    final paused = platform.playCalls;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    for (var attempt = 0; attempt < 20; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+      if (platform.playCalls > paused) break;
+    }
+    expect(platform.playCalls, greaterThan(paused));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a swipe back reuses the player instead of opening another', (
+    tester,
+  ) async {
+    // The pager keeps its neighbours mounted. Rebuilding the player on every
+    // page change stuttered; a neighbour keeps its paused decoder so the swipe
+    // back resumes the same one.
+    final previous = VideoPlayerPlatform.instance;
+    final platform = _FakeVideoPlatform();
+    VideoPlayerPlatform.instance = platform;
+    addTearDown(() => VideoPlayerPlatform.instance = previous);
+    await _openViewer(
+      tester,
+      animations: [
+        null,
+        TdFileRef(id: 77, localPath: _mediaPath, mimeType: 'video/mp4'),
+        null,
+      ],
+      videoPages: [false, true, false],
+      videoStreamQuery: _completedVideoQuery,
+    );
+    await _toSecondPage(tester);
+    for (
+      var attempt = 0;
+      attempt < 60 && platform.createCalls == 0;
+      attempt++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+    }
+    expect(platform.createCalls, 1);
+    final paused = platform.pauseCalls;
+
+    // Away to the picture, then straight back.
+    await _toSecondPage(tester);
+    expect(
+      platform.pauseCalls,
+      greaterThan(paused),
+      reason: 'the clip stops as the swipe starts',
+    );
+    await tester.fling(find.byType(PageView), const Offset(600, 0), 1200);
+    for (var attempt = 0; attempt < 40; attempt++) {
+      await tester.pump(const Duration(milliseconds: 25));
+    }
+    for (var attempt = 0; attempt < 30; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+    }
+    expect(
+      platform.createCalls,
+      1,
+      reason:
+          'the swipe back resumes the same player, it does not open a second',
+    );
+    await disposeViewer(tester);
   });
 
   group('tapping a video decides where it plays', () {

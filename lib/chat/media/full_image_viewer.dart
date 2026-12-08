@@ -83,6 +83,7 @@ class FullImageViewer extends StatefulWidget {
     this.animations = const [],
     this.videoPages = const [],
     this.videoStreamQuery,
+    this.onOpenPlayer,
   });
 
   final List<TdFileRef> items;
@@ -122,6 +123,11 @@ class FullImageViewer extends StatefulWidget {
   @visibleForTesting
   final TdVideoStreamQuery? videoStreamQuery;
 
+  /// Opens the page at this index in the player route (the queue's episode
+  /// list and prev/next keys live there). The gallery page is the same player;
+  /// this is the hand-over the reader can still ask for.
+  final Future<void> Function(int index)? onOpenPlayer;
+
   @override
   State<FullImageViewer> createState() => _FullImageViewerState();
 }
@@ -131,6 +137,31 @@ class _FullImageViewerState extends State<FullImageViewer> {
     initialPage: widget.startIndex.clamp(0, _max),
   );
   late int _index = widget.startIndex.clamp(0, _max);
+
+  /// The page a video player may run on, or -1 while the pager is moving.
+  ///
+  /// `onPageChanged` only fires once the swipe has crossed the halfway point,
+  /// so gating the player on [_index] alone let the clip that is being swiped
+  /// away keep playing — and keep sounding — under the arriving picture. The
+  /// live page value deviates the moment the finger moves, so the player is
+  /// released then, not half a swipe later.
+  late int _liveVideoPage = _index;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageController.addListener(_trackLivePage);
+  }
+
+  void _trackLivePage() {
+    if (!_pageController.hasClients) return;
+    final page = _pageController.page;
+    if (page == null) return;
+    // Anything off the integer is a swipe in flight: no page owns the player.
+    final settled = (page - page.roundToDouble()).abs() < 0.001;
+    final next = settled ? page.round() : -1;
+    if (next != _liveVideoPage) setState(() => _liveVideoPage = next);
+  }
 
   /// Whether the object on screen is a video the player owns.
   bool get _currentPageIsVideo =>
@@ -197,6 +228,7 @@ class _FullImageViewerState extends State<FullImageViewer> {
 
   @override
   void dispose() {
+    _pageController.removeListener(_trackLivePage);
     _pageController.dispose();
     super.dispose();
   }
@@ -477,6 +509,11 @@ class _FullImageViewerState extends State<FullImageViewer> {
                 offset: Offset(0, _dragY),
                 child: PageView.builder(
                   controller: _pageController,
+                  // Keep the neighbours built. Without this the pager drops
+                  // every off-screen page, so each swipe tore down a player
+                  // and the swipe back opened a fresh one — the stutter the
+                  // reader felt. A neighbour keeps its paused decoder instead.
+                  allowImplicitScrolling: true,
                   physics: _zoomed
                       ? const NeverScrollableScrollPhysics()
                       : const PageScrollPhysics(),
@@ -492,7 +529,10 @@ class _FullImageViewerState extends State<FullImageViewer> {
                     // must be told whether the reader is on it: otherwise the
                     // previous video keeps its player (and its soundtrack)
                     // running while the swipe settles on the next picture.
-                    active: i == _index,
+                    active: i == _liveVideoPage,
+                    // A neighbour keeps its paused player so a swipe back
+                    // resumes it instead of opening another one.
+                    keepWarm: (i - _index).abs() <= 1,
                     touchGestures: _touchDrivesGestures,
                     animation: i < widget.animations.length
                         ? widget.animations[i]
@@ -510,6 +550,9 @@ class _FullImageViewerState extends State<FullImageViewer> {
                     onNavigate: _stepGallery,
                     canNavigate: (delta) =>
                         i + delta >= 0 && i + delta < widget.items.length,
+                    onOpenPlayer: widget.onOpenPlayer == null
+                        ? null
+                        : () => unawaited(widget.onOpenPlayer!(i)),
 
                     videoStreamQuery: widget.videoStreamQuery,
                     onPinchStart: () {
@@ -824,6 +867,7 @@ class _ViewerPage extends StatefulWidget {
     required this.onPinchStart,
     this.animation,
     this.active = true,
+    this.keepWarm = false,
     this.touchGestures = true,
     this.playerPage = false,
     this.metadata,
@@ -832,6 +876,7 @@ class _ViewerPage extends StatefulWidget {
     this.videoStreamQuery,
     this.onNavigate,
     this.canNavigate,
+    this.onOpenPlayer,
   });
   final TdFileRef ref;
   final TdFileRef? animation;
@@ -859,6 +904,10 @@ class _ViewerPage extends StatefulWidget {
   /// Whether that step has a neighbouring object to land on.
   final bool Function(int delta)? canNavigate;
 
+  /// Opens this page in the player route, which carries the video queue's own
+  /// episode list and prev/next keys. The page itself stays the same player.
+  final VoidCallback? onOpenPlayer;
+
   /// Whether the host's raw pointer path owns pinch, pan and double tap.
   ///
   /// When true the page's own framework recognizers are switched off, so a
@@ -869,6 +918,9 @@ class _ViewerPage extends StatefulWidget {
   /// Whether this page is the one on screen; a PageView keeps its neighbours
   /// mounted and TickerMode stays enabled for them.
   final bool active;
+
+  /// Whether an inactive page keeps its paused player for the swipe back.
+  final bool keepWarm;
   final ValueChanged<bool> onZoomChanged;
   final VoidCallback onPinchStart;
 
@@ -877,7 +929,14 @@ class _ViewerPage extends StatefulWidget {
 }
 
 class _ViewerPageState extends State<_ViewerPage>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, AutomaticKeepAliveClientMixin {
+  /// A neighbour keeps its built page — and its paused player — so the swipe
+  /// back resumes the same decoder instead of opening another one. The pager's
+  /// own cache window drops a page the moment it leaves the viewport, which
+  /// made every swipe pay for a fresh open.
+  @override
+  bool get wantKeepAlive => widget.keepWarm;
+
   final _controller = TransformationController();
   AnimationController? _zoomAnimation;
   final _touches = <int, Offset>{};
@@ -909,6 +968,7 @@ class _ViewerPageState extends State<_ViewerPage>
   @override
   void didUpdateWidget(covariant _ViewerPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.keepWarm != widget.keepWarm) updateKeepAlive();
     if (!_isSameFile(oldWidget.ref, widget.ref)) {
       _file = null;
       _thumbnailFile = null;
@@ -1073,6 +1133,7 @@ class _ViewerPageState extends State<_ViewerPage>
 
   @override
   Widget build(BuildContext context) {
+    super.build(context); // AutomaticKeepAliveClientMixin
     // Sized from the box this page is given, not MediaQuery: the viewer also
     // runs inside a desktop window and a split-layout pane, where the screen is
     // larger than the viewport and the image spilled past it.
@@ -1152,7 +1213,9 @@ class _ViewerPageState extends State<_ViewerPage>
             hostOwnsRoute: true,
             onNavigate: widget.onNavigate,
             canNavigate: widget.canNavigate,
+            onToggleFullscreen: widget.onOpenPlayer,
             active: widget.active,
+            keepWarm: widget.keepWarm,
             sourceChatId: widget.chatId,
             messageId: widget.messageId,
             streamQuery: widget.videoStreamQuery,

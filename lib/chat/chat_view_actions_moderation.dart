@@ -602,7 +602,11 @@ extension _ChatViewActions on _ChatViewState {
     return false;
   }
 
-  void _playVideo(ChatMessage message, {bool muted = false}) {
+  void _playVideo(
+    ChatMessage message, {
+    bool muted = false,
+    bool forcePlayer = false,
+  }) {
     if (message.video == null) return;
     // A video that is part of the chat's media stream opens in the gallery, on
     // its own page, so the reader can keep swiping through the neighbouring
@@ -610,7 +614,7 @@ extension _ChatViewActions on _ChatViewState {
     // the player — there is no second one to hand over to. Clips that are not
     // gallery pages (GIFs, video notes, rich-message blocks) open the same
     // player on its own route.
-    if (!muted && _videoOpensInGallery(message)) {
+    if (!forcePlayer && !muted && _videoOpensInGallery(message)) {
       _openImage(message);
       return;
     }
@@ -838,6 +842,10 @@ extension _ChatViewActions on _ChatViewState {
           gallery.messages,
           enabled: context.read<ThemeController>().mediaMetadataEnabled,
         ),
+        onOpenPlayer: (index) async {
+          if (index < 0 || index >= gallery.messages.length) return;
+          _playVideo(gallery.messages[index], forcePlayer: true);
+        },
       ),
     );
   }

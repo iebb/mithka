@@ -242,6 +242,7 @@ class VideoPlayerView extends StatefulWidget {
     this.thumbnailProvider,
     this.active = true,
     this.hostOwnsRoute = false,
+    this.keepWarm = false,
     this.canNavigate,
   });
 
@@ -298,6 +299,14 @@ class VideoPlayerView extends StatefulWidget {
   /// clip that ends must not pop the host the reader is paging through. The
   /// explicit close button still does: that is the reader asking to leave.
   final bool hostOwnsRoute;
+
+  /// An inactive page that is still a neighbour keeps its paused player.
+  ///
+  /// Swiping back then resumes the SAME decoder instead of opening another
+  /// one: a pager that rebuilt its player on every page change stuttered, and
+  /// the reader who swipes to and fro paid for a fresh open each time. Only a
+  /// page outside the pager's window hands its decoder back.
+  final bool keepWarm;
 
   /// Whether a horizontal navigation step has somewhere to go, answered by the
   /// host instead of the video queue.
@@ -855,7 +864,11 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     }
     WidgetsBinding.instance.addObserver(this);
     unawaited(_loadPlaybackPreferences());
-    _load();
+    // A pager builds its neighbours before the reader reaches them. Opening a
+    // player here would put a second decoder alive beside the one being
+    // watched — the stutter the swipe caused. Only the page on screen loads;
+    // the active gate opens the others when their turn comes.
+    if (widget.active) _load();
   }
 
   @override
@@ -875,8 +888,17 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   /// for the old looping preview. The position is kept, so a swipe back
   /// reloads at the frame the reader left.
   void _applyActiveGate({required bool resume}) {
-    if (!widget.active) {
-      if (_controller != null) _unloadInactivePage();
+    final live = widget.active && _tickersEnabled;
+    if (!live) {
+      final controller = _controller;
+      if (controller == null) return;
+      if (widget.keepWarm) {
+        // Stop the sound and the decode loop at once, but keep the player: the
+        // swipe back resumes this one rather than opening a second.
+        if (controller.value.isPlaying) unawaited(controller.pause());
+        return;
+      }
+      _unloadInactivePage();
       return;
     }
     if (_controller == null) {
@@ -921,6 +943,24 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   /// Where an off-screen page left off, so coming back resumes there.
   Duration? _inactiveResume;
 
+  /// Whether this player's route is still the one being looked at.
+  ///
+  /// Flutter turns the tickers off for every route below an opaque one, so a
+  /// gallery clip whose page handed over to the player route — or any player
+  /// another route covered — must stop with them instead of sounding on under
+  /// the new screen.
+  bool _tickersEnabled = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final enabled = TickerMode.valuesOf(context).enabled;
+    if (enabled != _tickersEnabled) {
+      _tickersEnabled = enabled;
+      _applyActiveGate(resume: widget.active);
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appInForeground = state == AppLifecycleState.resumed;
@@ -932,6 +972,9 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
         state == AppLifecycleState.detached) {
       unawaited(_storePlaybackPosition(force: true));
     }
+    // The background pause itself is video_player's own: its controller
+    // observes the lifecycle, pauses on `paused` and resumes on `resumed` only
+    // if the clip was playing. Duplicating it here would fight that observer.
   }
 
   bool get _usesAndroidFVideoPictureInPicture =>
