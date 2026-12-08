@@ -1668,8 +1668,11 @@
     <string name="emojiStatusSetRequiresPremiumFailed">ステータスを設定できませんでした（Premium が必要）</string>
     <string name="emojiStatusSetTitle">ステータスを設定</string>
     <string name="featureBottomTabs">下部タブ</string>
+    <string name="featureChatFolders">チャットフォルダ</string>
     <string name="featureCommunitiesEnabled">コミュニティを有効にする</string>
     <string name="featureDisableSafetyNotice">安全通知のポップアップを無効にする</string>
+    <string name="featureHidePlaylistFolder">プレイリストフォルダを非表示</string>
+    <string name="featureHidePlaylistFolderHint">プレイリストは専用フォルダに保存されます。チャットリストのタブから隠します。</string>
     <string name="featureLiquidGlassBottomBar">リキッドグラスのボトムバー</string>
     <string name="featureLiquidGlassBottomBarHint">スマートフォンとタブレットで、半透明の角丸ボトムバーを使用します。</string>
     <string name="featureSafety">安全</string>

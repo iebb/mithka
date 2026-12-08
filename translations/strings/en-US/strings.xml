@@ -1675,8 +1675,11 @@
     <string name="emojiStatusSetRequiresPremiumFailed">Failed to set status (Premium required)</string>
     <string name="emojiStatusSetTitle">Set status</string>
     <string name="featureBottomTabs">Bottom tabs</string>
+    <string name="featureChatFolders">Chat folders</string>
     <string name="featureCommunitiesEnabled">Enable Communities</string>
     <string name="featureDisableSafetyNotice">Disable safety notice popup</string>
+    <string name="featureHidePlaylistFolder">Hide playlist folder</string>
+    <string name="featureHidePlaylistFolderHint">Playlists are kept in a dedicated folder. Hide it from the chat list tabs.</string>
     <string name="featureLiquidGlassBottomBar">Liquid glass bottom bar</string>
     <string name="featureLiquidGlassBottomBarHint">Use a translucent, rounded bottom bar on phones and tablets.</string>
     <string name="featureSafety">Safety</string>

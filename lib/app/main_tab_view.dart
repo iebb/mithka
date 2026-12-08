@@ -2469,6 +2469,75 @@ class _MainBottomBar extends StatelessWidget {
   /// Line box of the label relative to its font size.
   static const double _labelLineHeight = 1.3;
 
+  /// The glass pill hugs its tabs instead of spanning the window, so its slot
+  /// is measured from what a tab actually carries. The bounds keep a two-tab
+  /// pill from reading as a stretched stadium and a long translation from
+  /// pushing the pill off the screen; both scale with the reader's text size.
+  static const double _glassSlotMin = 56;
+  static const double _glassSlotMax = 116;
+
+  /// Slot for a host that draws no label (the split shell's sidebar column).
+  static const double _glassIconSlot = 60;
+
+  /// Breathing room around the widest label, on top of the row's own padding.
+  static const double _glassSlotBreathing = 18;
+
+  /// Must match `LiquidGlassBottomBar`'s capsule inset and lateral margin.
+  static const double _glassCapsuleInset = 5;
+  static const double _glassSideMargin = 14;
+
+  /// A window too short for the full row (a phone turned sideways) keeps the
+  /// icons and the label line but gives up the spare vertical breathing room.
+  static const double _glassShortWindow = 480;
+  static const double _glassRowHeight = 62;
+  static const double _glassCompactRowHeight = 52;
+
+  /// Per-tab slot of the glass pill: the widest label at the reader's text
+  /// scale (or the glyph when the host draws no labels), bounded, then shrunk
+  /// to the room the host actually gives it. Every tab shares one width so the
+  /// selection capsule — which divides the pill by the tab count — stays
+  /// concentric with the tab it marks.
+  double _glassSlotWidth(
+    BuildContext context,
+    double hostWidth,
+    List<_MainTabItem> items,
+    bool drawsTabLabel,
+  ) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final scale = scaler.scale(_labelSize) / _labelSize;
+    var natural = _glassIconSlot * scale;
+    if (drawsTabLabel) {
+      var widest = 0.0;
+      for (final item in items) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: item.label.l10n(context),
+            style: const TextStyle(
+              fontSize: _labelSize,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+          maxLines: 1,
+        )..layout();
+        widest = math.max(widest, painter.width);
+        painter.dispose();
+      }
+      natural = widest + 2 * AppSpacing.xxs + _glassSlotBreathing * scale;
+    }
+    final bounded = natural.clamp(_glassSlotMin * scale, _glassSlotMax * scale);
+    if (items.isEmpty) return bounded;
+    final usable = math.max(
+      0.0,
+      hostWidth - 2 * _glassSideMargin - 2 * _glassCapsuleInset,
+    );
+    final fit = usable / items.length;
+    // The pill never exceeds the room it has: a crowded bar shrinks its slots
+    // (the labels ellipsize) rather than overflowing the window.
+    return fit < bounded ? fit : bounded;
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -2591,197 +2660,219 @@ class _MainBottomBar extends StatelessWidget {
     // which leaves the label a deliberate margin above the window edge instead
     // of a band that belongs to nobody. The glass hosts pass 0 — their capsules
     // carry the inset themselves.
-    final controlsHeight = 62 + labelGrowth;
-    Widget controlsWithBottomInset(double inset) => SizedBox(
-      height: controlsHeight + inset,
-      child: Row(
-        children: [
-          for (var i = 0; i < items.length; i++)
-            Expanded(
-              child: Semantics(
-                customSemanticsActions: items[i].index == 0
-                    ? {
-                        CustomSemanticsAction(
-                          label: AppStringKeys.chatFolderManagementMarkAllRead
-                              .l10n(context),
-                        ): _guardedTabRead(
-                          context,
-                        ),
-                      }
-                    : null,
-                child: AppInteractiveSurface(
-                  key: ValueKey('bottom-tab-${items[i].index}'),
-                  // The icon-only glass slot and selection share a full capsule,
-                  // concentric with the outer surface across its 5pt inset.
-                  // Classic icon + label tabs retain their square press surface.
-                  borderRadius: glass
-                      ? BorderRadius.circular((controlsHeight + inset) / 2)
-                      : BorderRadius.zero,
-                  semanticLabel: items[i].label.l10n(context),
-                  selected: selection == i,
-                  onTap: () => onSelect(i),
-                  onLongPress: items[i].index == 0
-                      ? () => _showTabReadMenu(context, items[i])
-                      : null,
-                  onSecondaryTap: items[i].index == 0
-                      ? () => _showTabReadMenu(context, items[i])
-                      : null,
-                  child: Padding(
-                    // iOS centres content above its compact indicator clearance.
-                    // Android system buttons occupy the whole reported inset;
-                    // retain the prior content padding while tabs still fill it.
-                    padding: EdgeInsets.only(
-                      bottom:
-                          !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
-                          ? 0
-                          : inset,
-                    ),
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.xxs,
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            SizedBox(
-                              width: 36,
-                              height: 28,
-                              child: Stack(
-                                clipBehavior: Clip.none,
-                                alignment: Alignment.center,
-                                children: [
-                                  TweenAnimationBuilder<double>(
-                                    duration: glass
-                                        ? glassSelectionDuration(context)
-                                        : AppMotion.duration(
+    final shortWindow =
+        glass && MediaQuery.sizeOf(context).height < _glassShortWindow;
+    final controlsHeight =
+        (shortWindow ? _glassCompactRowHeight : _glassRowHeight) + labelGrowth;
+    Widget tabSlot(int i, double inset) => Semantics(
+      customSemanticsActions: items[i].index == 0
+          ? {
+              CustomSemanticsAction(
+                label: AppStringKeys.chatFolderManagementMarkAllRead.l10n(
+                  context,
+                ),
+              ): _guardedTabRead(
+                context,
+              ),
+            }
+          : null,
+      child: AppInteractiveSurface(
+        key: ValueKey('bottom-tab-${items[i].index}'),
+        // The icon-only glass slot and selection share a full capsule,
+        // concentric with the outer surface across its 5pt inset.
+        // Classic icon + label tabs retain their square press surface.
+        borderRadius: glass
+            ? BorderRadius.circular((controlsHeight + inset) / 2)
+            : BorderRadius.zero,
+        semanticLabel: items[i].label.l10n(context),
+        selected: selection == i,
+        onTap: () => onSelect(i),
+        onLongPress: items[i].index == 0
+            ? () => _showTabReadMenu(context, items[i])
+            : null,
+        onSecondaryTap: items[i].index == 0
+            ? () => _showTabReadMenu(context, items[i])
+            : null,
+        child: Padding(
+          // iOS centres content above its compact indicator clearance.
+          // Android system buttons occupy the whole reported inset;
+          // retain the prior content padding while tabs still fill it.
+          padding: EdgeInsets.only(
+            bottom: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+                ? 0
+                : inset,
+          ),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 36,
+                    height: 28,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: [
+                        TweenAnimationBuilder<double>(
+                          duration: glass
+                              ? glassSelectionDuration(context)
+                              : AppMotion.duration(
+                                  context,
+                                  AppMotion.responsive,
+                                ),
+                          curve: glass
+                              ? glassSelectionCurve
+                              : AppMotion.standard,
+                          tween: Tween<double>(end: selection == i ? 1 : 0),
+                          builder: (context, value, child) =>
+                              Transform.translate(
+                                offset: Offset(0, -value),
+                                child: Transform.scale(
+                                  scale: 1 + value * 0.08,
+                                  // The glyph swap is a crossfade,
+                                  // not a one-frame silhouette
+                                  // pop: the solid icon used to
+                                  // appear while the capsule was
+                                  // still travelling, so the bar
+                                  // showed a filled tab with no
+                                  // selection under it.
+                                  child: glass
+                                      ? AnimatedSwitcher(
+                                          duration: glassSelectionDuration(
                                             context,
-                                            AppMotion.responsive,
                                           ),
-                                    curve: glass
-                                        ? glassSelectionCurve
-                                        : AppMotion.standard,
-                                    tween: Tween<double>(
-                                      end: selection == i ? 1 : 0,
-                                    ),
-                                    builder: (context, value, child) =>
-                                        Transform.translate(
-                                          offset: Offset(0, -value),
-                                          child: Transform.scale(
-                                            scale: 1 + value * 0.08,
-                                            // The glyph swap is a crossfade,
-                                            // not a one-frame silhouette
-                                            // pop: the solid icon used to
-                                            // appear while the capsule was
-                                            // still travelling, so the bar
-                                            // showed a filled tab with no
-                                            // selection under it.
-                                            child: glass
-                                                ? AnimatedSwitcher(
-                                                    duration:
-                                                        glassSelectionDuration(
-                                                          context,
-                                                        ),
-                                                    switchInCurve:
-                                                        glassSelectionCurve,
-                                                    switchOutCurve:
-                                                        glassSelectionCurve,
-                                                    child: AppIcon(
-                                                      key: ValueKey(
-                                                        selection == i,
-                                                      ),
-                                                      selection == i
-                                                          ? items[i]
-                                                                .selectedIcon
-                                                          : items[i].icon,
-                                                      size: 24,
-                                                      color: Color.lerp(
-                                                        c.textPrimary,
-                                                        AppTheme.brand,
-                                                        value,
-                                                      ),
-                                                    ),
-                                                  )
-                                                : AppIcon(
-                                                    // The picked tab fills in
-                                                    // on every host, glass or
-                                                    // not: the outline glyph is
-                                                    // the quiet state, the
-                                                    // solid one the selected
-                                                    // state.
-                                                    selection == i
-                                                        ? items[i].selectedIcon
-                                                        : items[i].icon,
-                                                    size: 24,
-                                                    color: Color.lerp(
-                                                      c.textTertiary,
-                                                      AppTheme.brand,
-                                                      value,
-                                                    ),
-                                                  ),
+                                          switchInCurve: glassSelectionCurve,
+                                          switchOutCurve: glassSelectionCurve,
+                                          child: AppIcon(
+                                            key: ValueKey(selection == i),
+                                            selection == i
+                                                ? items[i].selectedIcon
+                                                : items[i].icon,
+                                            size: 24,
+                                            color: Color.lerp(
+                                              c.textPrimary,
+                                              AppTheme.brand,
+                                              value,
+                                            ),
+                                          ),
+                                        )
+                                      : AppIcon(
+                                          // The picked tab fills in
+                                          // on every host, glass or
+                                          // not: the outline glyph is
+                                          // the quiet state, the
+                                          // solid one the selected
+                                          // state.
+                                          selection == i
+                                              ? items[i].selectedIcon
+                                              : items[i].icon,
+                                          size: 24,
+                                          color: Color.lerp(
+                                            c.textTertiary,
+                                            AppTheme.brand,
+                                            value,
                                           ),
                                         ),
-                                  ),
-                                  if (i == 0 && unread > 0)
-                                    Positioned(
-                                      right: -6,
-                                      top: -5,
-                                      child: UnreadBadge(
-                                        count: unread,
-                                        onClear: onClearUnread,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            // The phone's glass row carries the tab's name the
-                            // same way the classic bar does; only the split
-                            // shell's sidebar column drops the line and its
-                            // gutter, leaving the icon centred in the slot.
-                            if (drawsTabLabel) ...[
-                              const SizedBox(height: 2),
-                              AnimatedDefaultTextStyle(
-                                duration: glass
-                                    ? glassSelectionDuration(context)
-                                    : AppMotion.duration(
-                                        context,
-                                        AppMotion.responsive,
-                                      ),
-                                curve: glass
-                                    ? glassSelectionCurve
-                                    : AppMotion.standard,
-                                style: TextStyle(
-                                  fontSize: _labelSize,
-                                  fontWeight: selection == i
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                  color: selection == i
-                                      ? AppTheme.brand
-                                      : c.textTertiary,
-                                ),
-                                // A wrapped label would outgrow the bar; the tab
-                                // is identified by its icon either way.
-                                child: Text(
-                                  items[i].label.l10n(context),
-                                  textAlign: TextAlign.center,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                            ],
-                          ],
                         ),
-                      ),
+                        if (i == 0 && unread > 0)
+                          Positioned(
+                            right: -6,
+                            top: -5,
+                            child: UnreadBadge(
+                              count: unread,
+                              onClear: onClearUnread,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                ),
+                  // The phone's glass row carries the tab's name the
+                  // same way the classic bar does; only the split
+                  // shell's sidebar column drops the line and its
+                  // gutter, leaving the icon centred in the slot.
+                  if (drawsTabLabel) ...[
+                    const SizedBox(height: 2),
+                    AnimatedDefaultTextStyle(
+                      duration: glass
+                          ? glassSelectionDuration(context)
+                          : AppMotion.duration(context, AppMotion.responsive),
+                      curve: glass ? glassSelectionCurve : AppMotion.standard,
+                      style: TextStyle(
+                        fontSize: _labelSize,
+                        fontWeight: selection == i
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: selection == i ? AppTheme.brand : c.textTertiary,
+                      ),
+                      // A wrapped label would outgrow the bar; the tab
+                      // is identified by its icon either way.
+                      child: Text(
+                        items[i].label.l10n(context),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+
+    Widget controlsWithBottomInset(
+      double inset, {
+      double? slotWidth,
+    }) => SizedBox(
+      height: controlsHeight + inset,
+      child: Row(
+        mainAxisSize: slotWidth == null ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          for (var i = 0; i < items.length; i++)
+            // A measured slot lets the pill hug its tabs; the classic bar keeps
+            // sharing the window out equally.
+            slotWidth == null
+                ? Expanded(child: tabSlot(i, inset))
+                : SizedBox(width: slotWidth, child: tabSlot(i, inset)),
         ],
       ),
     );
-    final controls = controlsWithBottomInset(0.0);
     if (glass) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final slotWidth = _glassSlotWidth(
+            context,
+            constraints.maxWidth,
+            items,
+            drawsTabLabel,
+          );
+          final controls = controlsWithBottomInset(0.0, slotWidth: slotWidth);
+          return _glassHost(context, controls);
+        },
+      );
+    }
+    return Container(
+      key: const ValueKey('classic-bottom-bar'),
+      decoration: BoxDecoration(
+        color: c.navBar,
+        border: Border(top: BorderSide(color: c.divider, width: 0.5)),
+      ),
+      child: controlsWithBottomInset(bottomInset),
+    );
+  }
+
+  /// The two glass hosts, both drawing the same measured row.
+  Widget _glassHost(BuildContext context, Widget controls) {
+    final c = context.colors;
+    final selection = this.selection;
+    final items = this.items;
+    {
       // iOS 26+ uses the actual contained UIKit tab controller. No Flutter
       // controls/selected pill paint above it. Older iOS keeps its existing
       // generic-material + Flutter controls fallback; other targets unchanged.
@@ -2796,10 +2887,16 @@ class _MainBottomBar extends StatelessWidget {
           minimum: const EdgeInsets.only(bottom: 10),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-            child: NativeGlassSurface(
-              selection: selection,
-              itemCount: items.length,
-              child: Padding(padding: const EdgeInsets.all(5), child: controls),
+            child: Align(
+              heightFactor: 1,
+              child: NativeGlassSurface(
+                selection: selection,
+                itemCount: items.length,
+                child: Padding(
+                  padding: const EdgeInsets.all(5),
+                  child: controls,
+                ),
+              ),
             ),
           ),
         );
@@ -2845,14 +2942,6 @@ class _MainBottomBar extends StatelessWidget {
         child: controls,
       );
     }
-    return Container(
-      key: const ValueKey('classic-bottom-bar'),
-      decoration: BoxDecoration(
-        color: c.navBar,
-        border: Border(top: BorderSide(color: c.divider, width: 0.5)),
-      ),
-      child: controlsWithBottomInset(bottomInset),
-    );
   }
 
   VoidCallback _guardedTabRead(BuildContext context) {

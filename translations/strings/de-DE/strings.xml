@@ -1675,8 +1675,11 @@
     <string name="emojiStatusSetRequiresPremiumFailed">Status konnte nicht gesetzt werden (Premium erforderlich)</string>
     <string name="emojiStatusSetTitle">Status festlegen</string>
     <string name="featureBottomTabs">Untere Tabs</string>
+    <string name="featureChatFolders">Chat-Ordner</string>
     <string name="featureCommunitiesEnabled">Communities aktivieren</string>
     <string name="featureDisableSafetyNotice">Sicherheitshinweis deaktivieren</string>
+    <string name="featureHidePlaylistFolder">Wiedergabelisten-Ordner ausblenden</string>
+    <string name="featureHidePlaylistFolderHint">Wiedergabelisten liegen in einem eigenen Ordner. Blende ihn in den Tabs der Chat-Liste aus.</string>
     <string name="featureLiquidGlassBottomBar">Untere Leiste aus Flüssigglas</string>
     <string name="featureLiquidGlassBottomBarHint">Eine durchscheinende, abgerundete untere Leiste auf Smartphones und Tablets verwenden.</string>
     <string name="featureSafety">Sicherheit</string>

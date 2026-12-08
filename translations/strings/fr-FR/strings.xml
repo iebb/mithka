@@ -1675,8 +1675,11 @@
     <string name="emojiStatusSetRequiresPremiumFailed">Échec de la définition du statut (Premium requis)</string>
     <string name="emojiStatusSetTitle">Définir le statut</string>
     <string name="featureBottomTabs">Onglets inférieurs</string>
+    <string name="featureChatFolders">Dossiers de discussions</string>
     <string name="featureCommunitiesEnabled">Activer les communautés</string>
     <string name="featureDisableSafetyNotice">Désactiver l’avertissement de sécurité</string>
+    <string name="featureHidePlaylistFolder">Masquer le dossier des playlists</string>
+    <string name="featureHidePlaylistFolderHint">Les playlists sont conservées dans un dossier dédié. Masquez-le des onglets de la liste des discussions.</string>
     <string name="featureLiquidGlassBottomBar">Barre inférieure en verre liquide</string>
     <string name="featureLiquidGlassBottomBarHint">Utiliser une barre inférieure translucide aux coins arrondis sur téléphone et tablette.</string>
     <string name="featureSafety">Sécurité</string>
