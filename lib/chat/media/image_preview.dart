@@ -35,7 +35,6 @@ Future<void> openImagePreview(
   List<MediaMetadata?> metadata = const [],
   List<TdFileRef?> animations = const [],
   List<bool> videoPages = const [],
-  Future<void> Function(int index)? onOpenPlayer,
 }) async {
   if (items.isEmpty) return;
   final index = startIndex.clamp(0, items.length - 1);
@@ -73,7 +72,6 @@ Future<void> openImagePreview(
         metadata: metadata,
         animations: animations,
         videoPages: videoPages,
-        onOpenPlayer: onOpenPlayer,
       ),
     ),
   );
