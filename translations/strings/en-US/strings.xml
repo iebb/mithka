@@ -1729,6 +1729,8 @@
     <string name="generalKeepChatContextPaneClosedHint">On tablet and desktop, a group or channel opens without the member and announcement panel on the right. The chat header button still opens it</string>
     <string name="generalMediaMetadata">Show media metadata</string>
     <string name="generalMediaMetadataHint">Adds an image and video viewer menu entry listing resolution, size, duration, codec, frame rate and MIME type.</string>
+    <string name="generalWideChannelPosts">Wide channel posts</string>
+    <string name="generalWideChannelPostsHint">Let a channel\'s posts use the full width instead of the usual narrower bubble. Groups, private chats and channels that show author profiles are unchanged.</string>
     <string name="generalSaveCapturedPhotos">Save captured photos to the system album</string>
     <string name="generalSaveCapturedPhotosHint">When off, photos are taken with the in-app camera and never reach the album.</string>
     <string name="generalSendMessageWithEnter">Send messages with Enter</string>

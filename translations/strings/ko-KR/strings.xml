@@ -1722,6 +1722,8 @@
     <string name="generalKeepChatContextPaneClosedHint">태블릿과 데스크톱에서 그룹이나 채널을 열 때 오른쪽 멤버·공지 패널이 자동으로 나타나지 않아요. 대화 상단 버튼으로는 열 수 있어요</string>
     <string name="generalMediaMetadata">미디어 메타데이터 표시</string>
     <string name="generalMediaMetadataHint">이미지·동영상 뷰어 메뉴에 해상도, 크기, 길이, 코덱, 프레임 레이트, MIME 형식 항목을 추가합니다.</string>
+    <string name="generalWideChannelPosts">채널 게시물 넓게 보기</string>
+    <string name="generalWideChannelPostsHint">채널 게시물을 일반적인 좁은 말풍선 대신 전체 너비로 표시합니다. 그룹, 개인 채팅, 작성자 프로필을 표시하는 채널은 변경되지 않습니다.</string>
     <string name="generalSaveCapturedPhotos">촬영한 사진을 시스템 앨범에 저장</string>
     <string name="generalSaveCapturedPhotosHint">끄면 앱 내 카메라로 촬영하며 사진이 앨범에 저장되지 않습니다.</string>
     <string name="generalSendMessageWithEnter">Enter 키로 메시지 보내기</string>

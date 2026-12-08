@@ -174,6 +174,8 @@ class MessageBubble extends StatelessWidget {
     required this.peerTitle,
     this.peerPhoto,
     required this.isGroup,
+    this.isChannel = false,
+    this.channelShowsAuthors = false,
     this.showSenderName = true,
     this.showAvatar = true,
     this.meName = AppStringKeys.chatMeLabel,
@@ -251,6 +253,15 @@ class MessageBubble extends StatelessWidget {
   final String peerTitle;
   final TdFileRef? peerPhoto;
   final bool isGroup;
+
+  /// Whether this chat is a broadcast channel. Only a channel's posts take the
+  /// full width when the reader turns that on; groups and private chats keep
+  /// the usual bubble band.
+  final bool isChannel;
+
+  /// Whether the channel signs its posts with the author's profile. A signed
+  /// channel keeps the band even with wide posts on.
+  final bool channelShowsAuthors;
 
   /// False for the second and later messages of a run from one sender: the
   /// name is already on the run's first bubble, so repeating it only adds noise.
@@ -1526,8 +1537,18 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     );
   }
 
-  double _bubbleMaxWidth() =>
-      messageBubbleMaxWidth(_layoutWidth ?? MediaQuery.sizeOf(context).width);
+  double _bubbleMaxWidth() {
+    final layoutWidth = _layoutWidth ?? MediaQuery.sizeOf(context).width;
+    // Wide channel posts: a channel's post uses the whole content width instead
+    // of the 75% band (and the desktop 720 cap). Opt-in, off by default, and
+    // only for channels.
+    if (widget.bubble.isChannel &&
+        !widget.bubble.channelShowsAuthors &&
+        _theme.wideChannelPosts) {
+      return layoutWidth;
+    }
+    return messageBubbleMaxWidth(layoutWidth);
+  }
 
   /// The bubble's floor width. A message with an inline keyboard stretches to
   /// the keyboard's width — a narrow bubble above a full-width button row read

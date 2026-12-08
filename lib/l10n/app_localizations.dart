@@ -2015,6 +2015,8 @@ abstract final class AppStringKeys {
       'generalKeepChatContextPaneClosedHint';
   static const generalMediaMetadata = 'generalMediaMetadata';
   static const generalMediaMetadataHint = 'generalMediaMetadataHint';
+  static const generalWideChannelPosts = 'generalWideChannelPosts';
+  static const generalWideChannelPostsHint = 'generalWideChannelPostsHint';
   static const generalSaveCapturedPhotos = 'generalSaveCapturedPhotos';
   static const generalSaveCapturedPhotosHint = 'generalSaveCapturedPhotosHint';
   static const generalSystemPhotoPicker = 'generalSystemPhotoPicker';

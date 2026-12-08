@@ -214,6 +214,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
               );
             }
             isChannel = sg.boolean('is_channel') ?? false;
+            channelSignsMessages = sg.boolean('sign_messages') ?? false;
             final usernames = sg.obj('usernames');
             final activeUsernames = usernames?['active_usernames'];
             final repositoryNames = <String>{

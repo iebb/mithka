@@ -705,6 +705,12 @@ class ChatViewModel extends ChangeNotifier {
   // a join request was sent (awaiting approval)
   bool isChannel = false;
 
+  /// The channel signs its posts with the author's profile (`sign_messages`).
+  /// Such a channel keeps the ordinary bubble band even when wide channel
+  /// posts are on: the author header needs the narrower column to read as a
+  /// byline rather than a caption stretched across the screen.
+  bool channelSignsMessages = false;
+
   // broadcast channel (members can't post)
   bool isMessageBubbleRepository = false;
 

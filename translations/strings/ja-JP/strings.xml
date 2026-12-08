@@ -1722,6 +1722,8 @@
     <string name="generalKeepChatContextPaneClosedHint">タブレットやデスクトップでグループやチャンネルを開いたとき、右側のメンバーと告知のパネルを自動では開きません。チャット上部のボタンからは開けます</string>
     <string name="generalMediaMetadata">メディアのメタデータを表示</string>
     <string name="generalMediaMetadataHint">画像・動画ビューアのメニューに、解像度・サイズ・長さ・コーデック・フレームレート・MIME タイプを表示する項目を追加します。</string>
+    <string name="generalWideChannelPosts">チャンネル投稿をワイド表示</string>
+    <string name="generalWideChannelPostsHint">チャンネルの投稿を通常の狭い吹き出しではなく全幅で表示します。グループ、個人チャット、作成者プロフィールを表示するチャンネルは変わりません。</string>
     <string name="generalSaveCapturedPhotos">撮影した写真をシステムのアルバムに保存</string>
     <string name="generalSaveCapturedPhotosHint">オフにするとアプリ内カメラで撮影し、写真はアルバムに保存されません。</string>
     <string name="generalSendMessageWithEnter">Enterキーでメッセージを送信</string>

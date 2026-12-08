@@ -1729,6 +1729,8 @@
     <string name="generalKeepChatContextPaneClosedHint">Sur tablette et ordinateur, un groupe ou un canal s’ouvre sans le panneau des membres et de l’annonce à droite. Le bouton de l’en-tête du chat l’ouvre toujours</string>
     <string name="generalMediaMetadata">Afficher les métadonnées des médias</string>
     <string name="generalMediaMetadataHint">Ajoute dans le menu de la visionneuse d'images et de vidéos une entrée listant résolution, taille, durée, codec, fréquence d'images et type MIME.</string>
+    <string name="generalWideChannelPosts">Publications de canal larges</string>
+    <string name="generalWideChannelPostsHint">Les publications des canaux utilisent toute la largeur au lieu de la bulle plus étroite habituelle. Les groupes, les discussions privées et les canaux qui affichent le profil de auteur ne changent pas.</string>
     <string name="generalSaveCapturedPhotos">Enregistrer les photos prises dans l’album système</string>
     <string name="generalSaveCapturedPhotosHint">Désactivé, les photos sont prises avec l’appareil photo intégré et n’arrivent jamais dans l’album.</string>
     <string name="generalSendMessageWithEnter">Envoyer avec Entrée</string>
