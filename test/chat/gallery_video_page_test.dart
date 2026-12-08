@@ -142,7 +142,6 @@ Future<void> _openViewer(
   required List<TdFileRef?> animations,
   required List<bool> videoPages,
   int itemCount = 3,
-  Future<void> Function(int index)? onOpenPlayer,
   TdVideoStreamQuery? videoStreamQuery,
 }) async {
   await tester.pumpWidget(
@@ -163,7 +162,6 @@ Future<void> _openViewer(
                     ],
                     animations: animations,
                     videoPages: videoPages,
-                    onOpenPlayer: onOpenPlayer,
                     videoStreamQuery: videoStreamQuery,
                   ),
                 ),
@@ -360,20 +358,22 @@ void main() {
     );
     await _toSecondPage(tester);
     await _awaitChrome(tester);
-    // The swipe that used to step the video queue now steps the gallery's
-    // objects, so the pager owns the drag and the player installs no pan
-    // against it. Everything else about the player is the full-screen one.
+    // 1:1 with the full-screen player: it keeps every gesture, including the
+    // pan that carries vertical brightness/volume and hold-to-speed. Only the
+    // horizontal step's target is the gallery's object instead of a queue.
     expect(
       videoPlaybackSurfaceUsesPanGestures(
         presentation: VideoPlayerPresentation.fullscreen,
         platform: TargetPlatform.android,
-        hostOwnsGestures: true,
       ),
-      isFalse,
+      isTrue,
     );
     final player = tester.widget<VideoPlayerView>(find.byType(VideoPlayerView));
-    expect(player.hostOwnsGestures, isTrue);
     expect(player.hostOwnsRoute, isTrue);
+    expect(player.onNavigate, isNotNull);
+    expect(player.canNavigate, isNotNull);
+    expect(player.canNavigate!(-1), isTrue);
+    expect(player.canNavigate!(1), isTrue);
 
     final surface = find.byKey(const ValueKey('gallery-video-77'));
     expect(surface, findsOneWidget);
@@ -470,7 +470,9 @@ void main() {
     await disposeViewer(tester);
   });
 
-  testWidgets('the display mode button is not a second expand', (tester) async {
+  testWidgets('no expand glyph: there is no other player to open', (
+    tester,
+  ) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -488,7 +490,6 @@ void main() {
       ],
       videoPages: [false, true, false],
       videoStreamQuery: _completedVideoQuery,
-      onOpenPlayer: (_) async {},
     );
     await tester.timedDrag(
       find.byType(PageView),
@@ -511,14 +512,47 @@ void main() {
 
     expect(
       find.byIcon(HeroAppIcons.expand.data),
-      findsOneWidget,
-      reason: 'only the fullscreen toggle owns the expand glyph',
+      findsNothing,
+      reason: 'the gallery page is the player; nothing hands over to another',
+    );
+    await disposeViewer(tester);
+  });
+
+  testWidgets('the player keeps the vertical drag on a video page', (
+    tester,
+  ) async {
+    // 1:1 with the full-screen player: vertical is brightness / volume, so the
+    // viewer's dismiss drag must step aside on a video page and come back on a
+    // photo. Nulling the callback is safe mid-animation; scroll physics is not.
+    await _openViewer(
+      tester,
+      animations: [null, TdFileRef(id: 77), null],
+      videoPages: [false, true, false],
+    );
+    GestureDetector dismissDrag() => tester.widget<GestureDetector>(
+      find.ancestor(
+        of: find.byType(PageView),
+        matching: find.byType(GestureDetector),
+      ),
+    );
+    expect(dismissDrag().onVerticalDragUpdate, isNotNull);
+
+    await _toSecondPage(tester);
+    expect(
+      dismissDrag().onVerticalDragUpdate,
+      isNull,
+      reason: 'the player owns vertical on its own page',
     );
     expect(
-      find.byIcon(HeroAppIcons.pictureInPicture.data),
-      findsOneWidget,
-      reason: 'the display mode menu wears the window-layout glyph instead',
+      videoPlaybackSurfaceUsesPanGestures(
+        presentation: VideoPlayerPresentation.fullscreen,
+        platform: TargetPlatform.android,
+      ),
+      isTrue,
     );
+
+    await _toSecondPage(tester);
+    expect(dismissDrag().onVerticalDragUpdate, isNotNull);
     await disposeViewer(tester);
   });
 
@@ -566,23 +600,18 @@ void main() {
     await disposeViewer(tester);
   });
 
-  testWidgets('the page can hand over to the full-screen player', (
-    tester,
-  ) async {
-    var opened = -1;
+  testWidgets('there is no second player to hand over to', (tester) async {
+    // One player: the gallery page is it. No expand control, no hand-over.
     await _openViewer(
       tester,
       animations: [null, TdFileRef(id: 77), null],
       videoPages: [false, true, false],
-      onOpenPlayer: (index) async => opened = index,
     );
     await _toSecondPage(tester);
 
     final player = tester.widget<VideoPlayerView>(find.byType(VideoPlayerView));
-    expect(player.onToggleFullscreen, isNotNull);
-    player.onToggleFullscreen!();
-    await tester.pump();
-    expect(opened, 1);
+    expect(player.onToggleFullscreen, isNull);
+    expect(find.byIcon(HeroAppIcons.expand.data), findsNothing);
     await disposeViewer(tester);
   });
 

@@ -82,7 +82,6 @@ class FullImageViewer extends StatefulWidget {
     this.metadata = const [],
     this.animations = const [],
     this.videoPages = const [],
-    this.onOpenPlayer,
     this.videoStreamQuery,
   });
 
@@ -117,7 +116,6 @@ class FullImageViewer extends StatefulWidget {
   /// A video page plays right here, with its own transport; this is the way to
   /// the player's speed control, PiP handoff and queue, so the gallery never
   /// has to send the reader somewhere else to reach them.
-  final Future<void> Function(int index)? onOpenPlayer;
 
   /// Overrides the TDLib file queries a video page's player issues, so a widget
   /// test can feed it a file instead of a signed-in client.
@@ -133,6 +131,24 @@ class _FullImageViewerState extends State<FullImageViewer> {
     initialPage: widget.startIndex.clamp(0, _max),
   );
   late int _index = widget.startIndex.clamp(0, _max);
+
+  /// Whether the object on screen is a video the player owns.
+  bool get _currentPageIsVideo =>
+      _index < widget.videoPages.length && widget.videoPages[_index];
+
+  /// The player's horizontal step lands here: the neighbouring gallery object,
+  /// picture or video, with the pager's own settle.
+  void _stepGallery(int delta) {
+    final target = _index + delta;
+    if (target < 0 || target >= widget.items.length) return;
+    unawaited(
+      _pageController.animateToPage(
+        target,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
 
   double _dragY = 0;
   bool _zoomed = false;
@@ -441,10 +457,14 @@ class _FullImageViewerState extends State<FullImageViewer> {
                       _chromeVisible = !_chromeVisible;
                       if (!_chromeVisible) _menuVisible = false;
                     }),
-              onVerticalDragUpdate: _zoomed
+              // On a video page the player's own vertical gestures own the
+              // drag (brightness / volume, exactly as the full-screen player),
+              // so the viewer's dismiss must not claim it first. Nulling a
+              // callback is safe mid-animation; flipping scroll physics is not.
+              onVerticalDragUpdate: _zoomed || _currentPageIsVideo
                   ? null
                   : (d) => setState(() => _dragY += d.delta.dy),
-              onVerticalDragEnd: _zoomed
+              onVerticalDragEnd: _zoomed || _currentPageIsVideo
                   ? null
                   : (_) {
                       if (_dragY.abs() > 110) {
@@ -487,9 +507,9 @@ class _FullImageViewerState extends State<FullImageViewer> {
                         i < (widget.messageActions?.messageIds.length ?? 0)
                         ? widget.messageActions!.messageIds[i]
                         : null,
-                    onOpenPlayer: widget.onOpenPlayer == null
-                        ? null
-                        : () => unawaited(widget.onOpenPlayer!(i)),
+                    onNavigate: _stepGallery,
+                    canNavigate: (delta) =>
+                        i + delta >= 0 && i + delta < widget.items.length,
 
                     videoStreamQuery: widget.videoStreamQuery,
                     onPinchStart: () {
@@ -809,8 +829,9 @@ class _ViewerPage extends StatefulWidget {
     this.metadata,
     this.chatId,
     this.messageId,
-    this.onOpenPlayer,
     this.videoStreamQuery,
+    this.onNavigate,
+    this.canNavigate,
   });
   final TdFileRef ref;
   final TdFileRef? animation;
@@ -829,11 +850,14 @@ class _ViewerPage extends StatefulWidget {
   final int? chatId;
   final int? messageId;
 
-  /// Opens this page in the full-screen player.
-  final VoidCallback? onOpenPlayer;
-
   /// Test hook: the player's TDLib query source.
   final TdVideoStreamQuery? videoStreamQuery;
+
+  /// Where the player's horizontal step lands: the neighbouring gallery object.
+  final ValueChanged<int>? onNavigate;
+
+  /// Whether that step has a neighbouring object to land on.
+  final bool Function(int delta)? canNavigate;
 
   /// Whether the host's raw pointer path owns pinch, pan and double tap.
   ///
@@ -1120,18 +1144,18 @@ class _ViewerPageState extends State<_ViewerPage>
             height: widget.metadata?.height,
             durationSeconds: widget.metadata?.durationSeconds,
             title: widget.metadata?.fileName ?? '',
-            // One player: the default full-screen presentation, the very same
-            // chrome and layout the chat's player route uses. Two things stay
-            // with the viewer: the horizontal swipe, which steps the gallery's
-            // objects instead of a video queue, and the route, so a finished
-            // clip does not pop the pager the reader is moving through.
-            hostOwnsGestures: true,
+            // One player, 1:1: the default full-screen presentation with every
+            // gesture it has — vertical brightness/volume, hold to speed up,
+            // the dismiss drag, the chrome. Only the horizontal step's target
+            // changes: it moves the gallery's objects instead of a video queue.
+            // The viewer keeps the route, so a finished clip does not pop it.
             hostOwnsRoute: true,
+            onNavigate: widget.onNavigate,
+            canNavigate: widget.canNavigate,
             active: widget.active,
             sourceChatId: widget.chatId,
             messageId: widget.messageId,
             streamQuery: widget.videoStreamQuery,
-            onToggleFullscreen: widget.onOpenPlayer,
           ),
         );
       }

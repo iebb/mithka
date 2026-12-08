@@ -602,19 +602,15 @@ extension _ChatViewActions on _ChatViewState {
     return false;
   }
 
-  void _playVideo(
-    ChatMessage message, {
-    bool muted = false,
-    bool forcePlayer = false,
-  }) {
+  void _playVideo(ChatMessage message, {bool muted = false}) {
     if (message.video == null) return;
     // A video that is part of the chat's media stream opens in the gallery, on
     // its own page, so the reader can keep swiping through the neighbouring
-    // pictures instead of being dropped into a video-only queue. The full
-    // player stays one tap away (the page's expand control), and it is still
-    // the only way in for clips that are not gallery pages: GIFs, video notes
-    // and rich-message blocks.
-    if (!forcePlayer && !muted && _videoOpensInGallery(message)) {
+    // pictures instead of being dropped into a video-only queue. That page IS
+    // the player — there is no second one to hand over to. Clips that are not
+    // gallery pages (GIFs, video notes, rich-message blocks) open the same
+    // player on its own route.
+    if (!muted && _videoOpensInGallery(message)) {
       _openImage(message);
       return;
     }
@@ -838,10 +834,6 @@ extension _ChatViewActions on _ChatViewState {
           gallery.messages,
           albumMemberIds: _albumMembersByGalleryIndex(gallery.messages),
         ),
-        onOpenPlayer: (index) async {
-          if (index < 0 || index >= gallery.messages.length) return;
-          _playVideo(gallery.messages[index], forcePlayer: true);
-        },
         metadata: MediaMetadata.listFor(
           gallery.messages,
           enabled: context.read<ThemeController>().mediaMetadataEnabled,
