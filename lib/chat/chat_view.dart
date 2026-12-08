@@ -131,6 +131,7 @@ import 'composer/chat_media_drop_region.dart';
 import 'composer/checklist_composer_view.dart';
 import 'composer/media_send_preview_view.dart';
 import 'composer/outgoing_attachment.dart';
+import 'composer/send_restriction_countdown.dart';
 import 'composer_reply_options_sheet.dart';
 import 'forum_topic_transcript.dart';
 import 'forward_handoff.dart';
@@ -3561,7 +3562,10 @@ class _ChatViewState extends State<ChatView> {
             unawaited(_openChannelLinkedChat(_vm.directMessagesChatId)),
       );
     }
-    return _disabledComposer(_vm.sendDisabledReason);
+    return _disabledComposer(
+      _vm.sendDisabledReason,
+      restrictedUntilDate: _vm.sendRestrictedUntilDate,
+    );
   }
 
   // ChatInputBar subscribes to the view model itself, so the parent's
@@ -3768,8 +3772,12 @@ class _ChatViewState extends State<ChatView> {
 
   /// Static bar shown when sending is blocked (muted / channel / removed).
 
-  Widget _disabledComposer(String reason) {
+  Widget _disabledComposer(String reason, {int restrictedUntilDate = 0}) {
     final c = context.colors;
+    final label =
+        (reason.isEmpty ? AppStringKeys.chatCannotSendMessages : reason).l10n(
+          context,
+        );
     return Container(
       width: double.infinity,
       padding: EdgeInsets.fromLTRB(
@@ -3783,12 +3791,13 @@ class _ChatViewState extends State<ChatView> {
         border: Border(top: BorderSide(color: c.divider, width: 0.5)),
       ),
       alignment: Alignment.center,
-      child: Text(
-        (reason.isEmpty ? AppStringKeys.chatCannotSendMessages : reason).l10n(
-          context,
-        ),
-        style: TextStyle(fontSize: 14, color: c.textSecondary),
-      ),
+      child: restrictedUntilDate > 0
+          ? SendRestrictionCountdown(
+              reason: label,
+              untilDate: restrictedUntilDate,
+              onExpired: () => unawaited(_vm.refreshSendRestriction()),
+            )
+          : Text(label, style: TextStyle(fontSize: 14, color: c.textSecondary)),
     );
   }
 

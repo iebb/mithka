@@ -1353,6 +1353,8 @@
     <string name="chatWallpaperThemesSharedWithChat">테마는 채팅의 모든 사람에게 표시됩니다</string>
     <string name="chatWallpaperTitle">배경화면</string>
     <string name="chatYouAreMuted">메시지를 보낼 수 없습니다</string>
+    <string name="chatYouAreMutedDaysClock">{value1}일 {value2}</string>
+    <string name="chatYouAreMutedRemaining">관리자가 메시지 전송을 제한함 · {value1} 남음</string>
     <string name="chatYouWereRemovedFromChannel">이 채널에서 제거되었습니다</string>
     <string name="chatYouWereRemovedFromGroup">이 그룹에서 삭제되었습니다</string>
     <string name="chatsSearchBots">봇</string>

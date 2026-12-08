@@ -1359,6 +1359,8 @@
     <string name="chatWallpaperThemesSharedWithChat">Themen sind für alle im Chat sichtbar</string>
     <string name="chatWallpaperTitle">Hintergrund</string>
     <string name="chatYouAreMuted">Du bist stummgeschaltet</string>
+    <string name="chatYouAreMutedDaysClock">{value1} T. {value2}</string>
+    <string name="chatYouAreMutedRemaining">Von Admins stummgeschaltet · noch {value1}</string>
     <string name="chatYouWereRemovedFromChannel">Du wurdest aus diesem Kanal entfernt</string>
     <string name="chatYouWereRemovedFromGroup">Du wurdest aus dieser Gruppe entfernt</string>
     <string name="chatsSearchBots">Bots</string>

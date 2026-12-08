@@ -1353,6 +1353,8 @@
     <string name="chatWallpaperThemesSharedWithChat">テーマはチャットの全員に表示されます</string>
     <string name="chatWallpaperTitle">壁紙</string>
     <string name="chatYouAreMuted">発言が制限されています</string>
+    <string name="chatYouAreMutedDaysClock">{value1}日 {value2}</string>
+    <string name="chatYouAreMutedRemaining">管理者により発言制限中・残り {value1}</string>
     <string name="chatYouWereRemovedFromChannel">このチャンネルから削除されました</string>
     <string name="chatYouWereRemovedFromGroup">このグループから削除されました</string>
     <string name="chatsSearchBots">ボット</string>

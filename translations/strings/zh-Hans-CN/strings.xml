@@ -1353,6 +1353,8 @@
     <string name="chatWallpaperThemesSharedWithChat">主题对聊天中的所有人可见</string>
     <string name="chatWallpaperTitle">壁纸</string>
     <string name="chatYouAreMuted">您已被禁言</string>
+    <string name="chatYouAreMutedDaysClock">{value1}天 {value2}</string>
+    <string name="chatYouAreMutedRemaining">被群主/管理员禁言，剩余 {value1}</string>
     <string name="chatYouWereRemovedFromChannel">您已被移出该频道</string>
     <string name="chatYouWereRemovedFromGroup">您已被移出该群组</string>
     <string name="chatsSearchBots">机器人</string>

@@ -524,6 +524,11 @@ extension ChatViewModelUpdates on ChatViewModel {
           }
         }
         _setPaidMessageStarCount(_paidMessageStars(supergroup));
+        _reapplyGroupStatus(supergroup.obj('status'));
+
+      case 'updateChatPermissions':
+        if (update.int64('chat_id') != chatId || !isGroup) return;
+        _applyChatPermissions(update.obj('permissions'));
 
       case 'updateSupergroupFullInfo':
         if (update.int64('supergroup_id') != peerSupergroupId) return;

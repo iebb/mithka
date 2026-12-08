@@ -92,8 +92,10 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     _chatCanCreateTopics =
         chat.obj('permissions')?.boolean('can_create_topics') ?? false;
     canSendMessages = _chatCanSend;
-    canSendVoiceNotes =
+    _chatCanSendVoiceNotes =
         chat.obj('permissions')?.boolean('can_send_voice_notes') ?? true;
+    canSendVoiceNotes = _chatCanSendVoiceNotes;
+    _appliedGroupStatus = null;
     isMember = true;
     canJoin = false;
     joinByRequest = false;
@@ -113,6 +115,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     canCallPeer = false;
     canVideoCallPeer = false;
     sendDisabledReason = '';
+    sendRestrictedUntilDate = 0;
     isPeerRestricted = false;
     isPeerPornographicRestricted = false;
     peerRestrictionText = '';
@@ -249,6 +252,13 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       unawaited(_retrieveSponsoredMessages());
     }
     _relabelChannelServiceMessages();
+    _fillPeerRestrictedSendReason();
+    _storeHeaderSnapshot();
+    notifyListeners();
+    unawaited(_loadPinnedMessage());
+  }
+
+  void _fillPeerRestrictedSendReason() {
     if (!canSendMessages && sendDisabledReason.isEmpty && isPeerRestricted) {
       sendDisabledReason = AppStrings.t(
         isChannel
@@ -256,9 +266,6 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
             : AppStringKeys.chatRestrictedTelegramTosMessage,
       );
     }
-    _storeHeaderSnapshot();
-    notifyListeners();
-    unawaited(_loadPinnedMessage());
   }
 
   /// Publishes this transcript's topic-independent header facts so the next
@@ -1413,6 +1420,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
   /// the send / membership / join flags the chat UI reads, plus the topic
   /// moderation rights the forum topic list gates its actions on.
   void _applyGroupStatus(Map<String, dynamic>? status) {
+    _appliedGroupStatus = status;
     // A channel direct messages chat is a monoforum: it has no membership to
     // hold — each subscriber's conversation lives in their own topic, and
     // TDLib reports the current user as "left" until that topic exists. Write
@@ -1458,6 +1466,8 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
         if (!isMember) canJoin = true;
         if (!canSendMessages) {
           sendDisabledReason = AppStrings.t(AppStringKeys.chatYouAreMuted);
+          sendRestrictedUntilDate =
+              status?.integer('restricted_until_date') ?? 0;
         }
       case 'chatMemberStatusLeft':
         if (directMessagesChat) {
@@ -1482,6 +1492,68 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
               : AppStringKeys.chatYouWereRemovedFromGroup,
         );
     }
+  }
+
+  /// Re-derives the send state from a member status that changed while the
+  /// chat is open: a moderator muting or unmuting the user, a timed
+  /// restriction ending, or the chat-wide permissions changing.
+  void _reapplyGroupStatus(Map<String, dynamic>? status) {
+    if (status == null) return;
+    final previous = (
+      canSendMessages,
+      canSendVoiceNotes,
+      sendDisabledReason,
+      sendRestrictedUntilDate,
+      isMember,
+      canJoin,
+    );
+    canSendMessages = _chatCanSend;
+    canSendVoiceNotes = _chatCanSendVoiceNotes;
+    sendDisabledReason = '';
+    sendRestrictedUntilDate = 0;
+    isMember = true;
+    canJoin = false;
+    canDeleteMessagesBySender = false;
+    canManageTopics = false;
+    canDeleteForumTopics = false;
+    canManageGroup = false;
+    isChatCreator = false;
+    _applyGroupStatus(status);
+    _fillPeerRestrictedSendReason();
+    final next = (
+      canSendMessages,
+      canSendVoiceNotes,
+      sendDisabledReason,
+      sendRestrictedUntilDate,
+      isMember,
+      canJoin,
+    );
+    if (next != previous) notifyListeners();
+  }
+
+  /// Applies `updateChatPermissions` for this chat.
+  void _applyChatPermissions(Map<String, dynamic>? permissions) {
+    if (permissions == null) return;
+    _chatCanSend = permissions.boolean('can_send_basic_messages') ?? true;
+    _chatCanSendVoiceNotes =
+        permissions.boolean('can_send_voice_notes') ?? true;
+    _chatCanCreateTopics = permissions.boolean('can_create_topics') ?? false;
+    _reapplyGroupStatus(_appliedGroupStatus);
+  }
+
+  /// Re-reads the supergroup status once a timed restriction should have
+  /// ended, in case TDLib's own expiry update has not arrived yet.
+  Future<void> refreshSendRestriction() async {
+    final supergroupId = peerSupergroupId;
+    if (supergroupId == null || sendRestrictedUntilDate <= 0) return;
+    try {
+      final supergroup = await _client.query({
+        '@type': 'getSupergroup',
+        'supergroup_id': supergroupId,
+      });
+      if (peerSupergroupId != supergroupId) return;
+      _reapplyGroupStatus(supergroup.obj('status'));
+    } catch (_) {}
   }
 
   /// Mute / unmute notifications — the bottom-bar action for a channel you're

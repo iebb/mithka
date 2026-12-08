@@ -1359,6 +1359,8 @@
     <string name="chatWallpaperThemesSharedWithChat">Les thèmes sont visibles par tout le monde dans la discussion</string>
     <string name="chatWallpaperTitle">Fond d’écran</string>
     <string name="chatYouAreMuted">Vous ne pouvez pas envoyer de messages</string>
+    <string name="chatYouAreMutedDaysClock">{value1} j {value2}</string>
+    <string name="chatYouAreMutedRemaining">Mis en sourdine par les admins · encore {value1}</string>
     <string name="chatYouWereRemovedFromChannel">Vous avez été retiré de cette chaîne</string>
     <string name="chatYouWereRemovedFromGroup">Vous avez été retiré de ce groupe</string>
     <string name="chatsSearchBots">Bots</string>
