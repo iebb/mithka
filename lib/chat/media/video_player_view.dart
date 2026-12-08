@@ -132,8 +132,12 @@ bool videoPlaybackSurfaceUsesPanGestures({
   required VideoPlayerPresentation presentation,
   required TargetPlatform platform,
   bool isWeb = false,
+  bool hostOwnsSurface = false,
 }) {
   if (presentation != VideoPlayerPresentation.fullscreen) return false;
+  // The viewer's pager and dismiss drag own the surface: a pan recogniser here
+  // would compete with them for the same drag.
+  if (hostOwnsSurface) return false;
   if (isWeb) return true;
   return platform != TargetPlatform.macOS &&
       platform != TargetPlatform.windows &&
@@ -241,7 +245,7 @@ class VideoPlayerView extends StatefulWidget {
     this.streamQuery,
     this.thumbnailProvider,
     this.active = true,
-    this.appChrome = false,
+    this.hostOwnsSurface = false,
   });
 
   final TdFileRef video;
@@ -290,12 +294,17 @@ class VideoPlayerView extends StatefulWidget {
   /// the frame the reader left.
   final bool active;
 
-  /// Paints the app's own player chrome instead of the package's controls.
+  /// The host owns the surface: its gestures and its route.
   ///
-  /// The full-screen player always uses it. A gallery video page is the same
-  /// player the chat opens, so it must look like it too; the split pane and
-  /// the moments feed keep cineplay's own controls.
-  final bool appChrome;
+  /// A gallery video page IS the full-screen player — same presentation, same
+  /// chrome, same layout — but it lives inside the viewer's pager. The
+  /// horizontal swipe pages across pictures and videos and the vertical drag
+  /// dismisses the viewer, so the player must not put its own pan recogniser in
+  /// the arena against them; and a clip that ends must not pop the host the
+  /// reader is paging through. Everything else (system UI, media volume,
+  /// loading surface, orientation, the chrome) stays exactly as the standalone
+  /// full-screen player has it.
+  final bool hostOwnsSurface;
 
   @override
   State<VideoPlayerView> createState() => _VideoPlayerViewState();
@@ -808,13 +817,11 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
 
   /// Whether this player wears the full-screen player's chrome and layout.
   ///
-  /// [VideoPlayerPresentation] decides who owns the touch gestures; a gallery
-  /// video page hands those to the pager and the viewer's dismiss drag, but it
-  /// is still the same player and must look and behave like it — chrome,
-  /// system UI, media volume, loading surface and all.
+  /// There is one player: a gallery video page uses the same full-screen
+  /// presentation as the route the chat opens, and only hands its touch
+  /// gestures to the viewer ([hostOwnsSurface]).
   bool get _usesPlayerChrome =>
-      widget.presentation == VideoPlayerPresentation.fullscreen ||
-      widget.appChrome;
+      widget.presentation == VideoPlayerPresentation.fullscreen;
 
   bool get _canUseAndroidPlatformViewFallback =>
       !kIsWeb &&
@@ -2162,6 +2169,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     presentation: widget.presentation,
     platform: defaultTargetPlatform,
     isWeb: kIsWeb,
+    hostOwnsSurface: widget.hostOwnsSurface,
   );
 
   bool get _isDesktopPlatform =>
@@ -3167,6 +3175,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
         widget.compactControls ||
         widget.presentation == VideoPlayerPresentation.pictureInPicture;
     return Positioned.fill(
+      key: const ValueKey('video-completion-prompt'),
       child: ColoredBox(
         color: Colors.black.withValues(alpha: 0.92),
         child: SafeArea(
