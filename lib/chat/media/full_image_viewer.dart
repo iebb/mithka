@@ -1118,11 +1118,11 @@ class _ViewerPageState extends State<_ViewerPage>
             height: widget.metadata?.height,
             durationSeconds: widget.metadata?.durationSeconds,
             title: widget.metadata?.fileName ?? '',
-            presentation: VideoPlayerPresentation.embedded,
-            // The same player the chat opens, chrome and all; only the
-            // horizontal swipe belongs to the pager instead of the queue.
-            appChrome: true,
-            compactControls: true,
+            // One player: the default full-screen presentation, the very same
+            // chrome and layout the chat's player route uses. Only the touch
+            // gestures belong to the viewer — horizontal pages across the
+            // media, vertical dismisses — so the player installs no pan.
+            hostOwnsSurface: true,
             active: widget.active,
             sourceChatId: widget.chatId,
             messageId: widget.messageId,

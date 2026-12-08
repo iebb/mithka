@@ -195,6 +195,23 @@ Future<void> _settle(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// Pumps until the player's chrome is on screen (the loading placeholder also
+/// carries the key, so this waits for the real transport row).
+Future<void> _awaitChrome(WidgetTester tester) async {
+  for (var attempt = 0; attempt < 60; attempt++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 25));
+    if (find
+        .byKey(const ValueKey('mithka-video-player-chrome'))
+        .evaluate()
+        .isNotEmpty) {
+      break;
+    }
+  }
+}
+
 Future<void> _toSecondPage(WidgetTester tester) async {
   await tester.timedDrag(
     find.byType(PageView),
@@ -244,11 +261,14 @@ void main() {
     expect(pager.controller!.page, 1);
     final player = tester.widget<VideoPlayerView>(find.byType(VideoPlayerView));
     expect(player.video.id, 77);
-    expect(player.presentation, VideoPlayerPresentation.embedded);
+    // One player: the gallery page is the full-screen presentation itself,
+    // not a compact embedded variant wearing its chrome.
+    expect(player.presentation, VideoPlayerPresentation.fullscreen);
+    expect(player.compactControls, isFalse);
     expect(
-      player.appChrome,
+      player.hostOwnsSurface,
       isTrue,
-      reason: 'the gallery page wears the same chrome as the player route',
+      reason: 'the pager and the dismiss drag own the surface, not the player',
     );
     expect(
       player.active,
@@ -316,6 +336,53 @@ void main() {
     // Back on a photo the viewer owns the chrome again.
     await tester.fling(find.byType(PageView), const Offset(600, 0), 1200);
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('image-viewer-close')), findsOneWidget);
+    await disposeViewer(tester);
+  });
+
+  testWidgets('a swipe on the video surface pages the gallery', (tester) async {
+    // One player, but the viewer owns the horizontal swipe: a drag that starts
+    // on the video itself pages to the neighbouring picture instead of seeking
+    // or jumping the player's queue.
+    final previous = VideoPlayerPlatform.instance;
+    final platform = _FakeVideoPlatform();
+    VideoPlayerPlatform.instance = platform;
+    addTearDown(() => VideoPlayerPlatform.instance = previous);
+    await _openViewer(
+      tester,
+      animations: [
+        null,
+        TdFileRef(id: 77, localPath: _mediaPath, mimeType: 'video/mp4'),
+        null,
+      ],
+      videoPages: [false, true, false],
+      videoStreamQuery: _completedVideoQuery,
+    );
+    await _toSecondPage(tester);
+    await _awaitChrome(tester);
+    expect(
+      videoPlaybackSurfaceUsesPanGestures(
+        presentation: VideoPlayerPresentation.fullscreen,
+        platform: TargetPlatform.android,
+        hostOwnsSurface: true,
+      ),
+      isFalse,
+      reason: 'the player puts no pan recogniser against the pager',
+    );
+
+    final surface = find.byKey(const ValueKey('gallery-video-77'));
+    expect(surface, findsOneWidget);
+    await tester.timedDrag(
+      surface,
+      const Offset(300, 0),
+      const Duration(milliseconds: 400),
+    );
+    await _settle(tester);
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).controller!.page,
+      0,
+      reason: 'the swipe moved the gallery, not the playback position',
+    );
     expect(find.byKey(const ValueKey('image-viewer-close')), findsOneWidget);
     await disposeViewer(tester);
   });

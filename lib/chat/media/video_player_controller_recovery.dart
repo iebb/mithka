@@ -1057,6 +1057,13 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     }
   }
 
+  /// Whether this player owns the route it is on. The full-screen player does;
+  /// a page hosted inside the gallery viewer does not, even though it is the
+  /// same player with the same presentation.
+  bool get _ownsRoute =>
+      widget.presentation == VideoPlayerPresentation.fullscreen &&
+      !widget.hostOwnsSurface;
+
   Future<void> _handlePlaybackCompleted() async {
     await _storePlaybackPosition(force: true);
     if (!mounted) return;
@@ -1072,18 +1079,18 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       case VideoCompletionAction.autoplayNext:
         if (widget.nextVideo != null && widget.onNavigate != null) {
           widget.onNavigate!(1);
-        } else if (widget.presentation == VideoPlayerPresentation.fullscreen) {
+        } else if (_ownsRoute) {
           _close();
         } else {
-          // An embedded player (a gallery page, the split pane, moments) has
-          // no queue to advance and does not own the route: ending a clip must
+          // A hosted player (a gallery page, the split pane, moments) has no
+          // queue to advance and does not own the route: ending a clip must
           // not dismiss the host the reader is paging through.
           _updateState(() => _showCompletionPrompt = true);
         }
       case VideoCompletionAction.replay:
         await _replayFromBeginning();
       case VideoCompletionAction.returnToChat:
-        if (widget.presentation == VideoPlayerPresentation.fullscreen) {
+        if (_ownsRoute) {
           _close();
         } else {
           _updateState(() => _showCompletionPrompt = true);

@@ -462,6 +462,87 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+  testWidgets('a hosted player never pops the route it lives in', (
+    tester,
+  ) async {
+    // The gallery's video page is the full-screen player itself, but the viewer
+    // owns the route. A clip that ends must show the player's finished prompt
+    // and leave the host on screen — even on the setting that closes the
+    // standalone player when a clip ends.
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final previousPlatform = VideoPlayerPlatform.instance;
+    final platform = _FakeMobileVideoPlatform();
+    VideoPlayerPlatform.instance = platform;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      SharedPreferences.setMockInitialValues({
+        'videoPlayback.completionAction': 'returnToChat',
+      });
+      final sourcePath = File('pubspec.yaml').absolute.path;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: const [AppLocalizations.delegate],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => VideoPlayerView(
+                        video: TdFileRef(id: 901, localPath: sourcePath),
+                        hostOwnsSurface: true,
+                        streamQuery: _completedVideoQuery(
+                          sourcePath,
+                          fileId: 901,
+                        ),
+                      ),
+                    ),
+                  ),
+                  child: const Text('host'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('host'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await _pumpUntilPlayerReady(tester);
+      expect(platform.createCalls, greaterThan(0));
+
+      platform.completeAll();
+      for (var attempt = 0; attempt < 40; attempt++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        if (find
+            .byKey(const ValueKey('video-completion-prompt'))
+            .evaluate()
+            .isNotEmpty) {
+          break;
+        }
+      }
+      expect(
+        find.byKey(const ValueKey('video-completion-prompt')),
+        findsOneWidget,
+        reason: 'the clip really ended and the player shows its prompt',
+      );
+      expect(
+        find.text('host'),
+        findsNothing,
+        reason: 'the host route was not popped by the finished clip',
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpUntilDisposed(tester, platform);
+    } finally {
+      VideoPlayerPlatform.instance = previousPlatform;
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 }
 
 Future<void> _pumpUntilPlayerReady(WidgetTester tester) async {
@@ -705,6 +786,15 @@ class _FakeMobileVideoPlatform extends VideoPlayerPlatform {
     disposedPlayerIds.add(playerId);
     await _events.remove(playerId)?.close();
     _positions.remove(playerId);
+  }
+
+  /// Ends every live clip, the way a decoder reports the last frame.
+  void completeAll() {
+    for (final controller in _events.values) {
+      if (!controller.isClosed) {
+        controller.add(VideoEvent(eventType: VideoEventType.completed));
+      }
+    }
   }
 
   void emitRuntimeError(
