@@ -1324,8 +1324,13 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                   final wide =
                       MediaQuery.sizeOf(context).width >= 600 &&
                       constraints.maxWidth >= 600;
+                  // The compact row flanks play with the queue's prev/next.
+                  // With no queue (a gallery page) those slots must collapse,
+                  // or an empty box pushes play away from the bottom-left.
                   final compactQueueNavigation =
-                      !wide && MediaQuery.sizeOf(context).width >= 320;
+                      !wide &&
+                      MediaQuery.sizeOf(context).width >= 320 &&
+                      (scope.previous != null || scope.next != null);
                   final title = _videoChromeTitle();
                   final subtitle = _videoChromeSubtitle(
                     snapshot.value.duration,
@@ -1490,7 +1495,6 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                                   scope: scope,
                                 )
                               : _MithkaVideoCompactTransport(
-                                  value: snapshot.value,
                                   scope: scope,
                                   showQueueNavigation: !compactQueueNavigation,
                                 ),
@@ -1748,7 +1752,6 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                           scope: scope,
                         )
                       : _MithkaVideoCompactTransport(
-                          value: snapshot.value,
                           scope: scope,
                           showQueueNavigation: false,
                         ),
@@ -3746,7 +3749,10 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
       widget.onSwitchMode != null || _canOfferPictureInPicture;
 
   AppIconData get _displayModeIcon => switch (widget.currentMode) {
-    VideoDisplayMode.fullscreen => HeroAppIcons.expand,
+    // Not `expand`: the fullscreen toggle next to it already owns that glyph,
+    // and two identical arrows side by side read as the same control twice.
+    // The stacked rectangles say "window layout", which is what this menu is.
+    VideoDisplayMode.fullscreen => HeroAppIcons.pictureInPicture,
     VideoDisplayMode.pictureInPicture => HeroAppIcons.pictureInPicture,
     VideoDisplayMode.split => HeroAppIcons.tableColumns,
   };
