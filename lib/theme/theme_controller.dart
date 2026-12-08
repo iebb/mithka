@@ -70,9 +70,8 @@ enum UnreadBadgeOverflowMode {
 
   /// Formats one unread count.
   ///
-  /// [round] shortens four-digit counts and above (`4777` → `4.7K`) the way
-  /// the reference client's number rounding does. Below a thousand there is
-  /// nothing to shorten, so the cap/exact choice still applies.
+  /// With [round] enabled, counts of 1000 or more use whole units.
+  /// Smaller counts follow the selected overflow mode.
   String format(int count, {bool round = false}) {
     if (round && count >= 1000) return formatShortCount(count);
     return switch (this) {
@@ -82,24 +81,17 @@ enum UnreadBadgeOverflowMode {
   }
 }
 
-/// Shortens a count: `4777` → `4.7K`, `1234567` → `1.2M`.
-///
-/// The fraction is the hundreds digit, truncated rather than rounded up, and
-/// dropped when it is zero (`1000` → `1K`). Mirrors the reference client's
-/// number rounding (`LocaleController.formatShortNumber`).
+/// Truncates to whole units, e.g. `4777` → `4K` and `1234567` → `1M`.
 String formatShortCount(int count) {
   if (count < 1000) return '$count';
   const units = ['K', 'M', 'B', 'T'];
   var value = count;
-  var fraction = 0;
   var unit = 0;
   while (value >= 1000 && unit < units.length) {
-    fraction = (value % 1000) ~/ 100;
     value ~/= 1000;
     unit++;
   }
-  final suffix = units[unit - 1];
-  return fraction == 0 ? '$value$suffix' : '$value.$fraction$suffix';
+  return '$value${units[unit - 1]}';
 }
 
 enum ArchivedChatsDisplayMode {
@@ -2080,7 +2072,7 @@ class ThemeController extends ChangeNotifier {
   bool get capUnreadBadgeAt99 =>
       _unreadBadgeOverflowMode == UnreadBadgeOverflowMode.capped;
 
-  /// Whether a four-digit unread count is shortened (`4.7K`) instead of
+  /// Whether a four-digit unread count is shortened (`4K`) instead of
   /// printed in full. On by default, matching the reference client's
   /// number-rounding default.
   bool get roundUnreadCounts => _roundUnreadCounts;

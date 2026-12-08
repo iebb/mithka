@@ -467,7 +467,7 @@
     <string name="appearanceOpenLastFolder">Abrir la última carpeta al iniciar</string>
     <string name="appearanceOpenLastFolderHint">Volver a la carpeta donde estabas en lugar de la primera</string>
     <string name="appearanceRoundUnreadCounts">Redondear las cifras de no leídos</string>
-    <string name="appearanceRoundUnreadCountsHint">Mostrar 4777 como 4.7K</string>
+    <string name="appearanceRoundUnreadCountsHint">Mostrar 4777 como 4K</string>
     <string name="appearanceChatFolders">Carpetas de chats</string>
     <string name="appearanceChatFoldersHidden">No mostrar</string>
     <string name="appearanceChatFoldersMenu">Carpeta arriba a la derecha</string>

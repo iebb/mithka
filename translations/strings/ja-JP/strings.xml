@@ -467,7 +467,7 @@
     <string name="appearanceOpenLastFolder">起動時に前回のフォルダーを開く</string>
     <string name="appearanceOpenLastFolderHint">最初のフォルダーではなく、前回いたフォルダーに戻ります</string>
     <string name="appearanceRoundUnreadCounts">未読数の数字を丸める</string>
-    <string name="appearanceRoundUnreadCountsHint">4777 を 4.7K と表示</string>
+    <string name="appearanceRoundUnreadCountsHint">4777 を 4K と表示</string>
     <string name="appearanceChatFolders">チャットフォルダ</string>
     <string name="appearanceChatFoldersHidden">表示しない</string>
     <string name="appearanceChatFoldersMenu">右上のフォルダ</string>
