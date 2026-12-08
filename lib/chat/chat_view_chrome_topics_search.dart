@@ -516,6 +516,10 @@ extension _ChatViewChrome on _ChatViewState {
   }) async {
     if (isCancelled?.call() ?? false) return false;
     if (!mounted) return false;
+    // Which way the reader is travelling, measured before a page load can
+    // replace the window: toward newer messages or toward older ones.
+    final departureId = _topmostVisibleMessageId();
+    final towardNewer = departureId != null && messageId > departureId;
     _updateState(() => _setScrollTarget(messageId, forceNavigation: true));
     final navigationGeneration = _scrollTargetGeneration;
     bool targetCancelled() =>
@@ -534,6 +538,7 @@ extension _ChatViewChrome on _ChatViewState {
         alignment: alignment,
         forceAlignment: forceAlignment,
         alignUnreadDivider: alignUnreadDivider,
+        towardNewer: towardNewer,
         isCancelled: targetCancelled,
       );
     }
@@ -552,6 +557,7 @@ extension _ChatViewChrome on _ChatViewState {
       alignment: alignment,
       forceAlignment: forceAlignment,
       alignUnreadDivider: alignUnreadDivider,
+      towardNewer: towardNewer,
       isCancelled: targetCancelled,
     );
   }
@@ -640,6 +646,7 @@ extension _ChatViewChrome on _ChatViewState {
     double? alignment,
     bool forceAlignment = false,
     bool alignUnreadDivider = false,
+    bool towardNewer = false,
     bool Function()? isCancelled,
   }) async {
     bool targetCancelled() =>
@@ -649,6 +656,7 @@ extension _ChatViewChrome on _ChatViewState {
     final targetAlignment =
         alignment ?? (pinnedJump ? pinnedMessageScrollAlignment : 0.3);
     var stagedAtTranscriptCenter = false;
+    var prePositioned = false;
     for (var tries = 0; tries < 6; tries++) {
       if (targetCancelled()) return false;
       // Unread navigation targets the divider, not a fraction of the message
@@ -721,6 +729,22 @@ extension _ChatViewChrome on _ChatViewState {
       }
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted || targetCancelled()) return false;
+      // The staged row is laid out now: put it on the far side of its landing
+      // spot before the animated pass, so the sweep follows the message order.
+      if (stagedAtTranscriptCenter && !prePositioned) {
+        prePositioned = true;
+        final stagedCtx =
+            (alignUnreadDivider ? _unreadKey : _targetKey).currentContext;
+        if (stagedCtx != null && stagedCtx.mounted) {
+          _prePositionStagedTarget(
+            alignUnreadDivider ? _unreadKey : _targetKey,
+            targetAlignment,
+            towardNewer: towardNewer,
+          );
+          await WidgetsBinding.instance.endOfFrame;
+          if (!mounted || targetCancelled()) return false;
+        }
+      }
     }
     if (mounted && !targetCancelled()) {
       _updateState(() => _setScrollTarget(null));
@@ -743,6 +767,7 @@ extension _ChatViewChrome on _ChatViewState {
       // animations would only spend their duration re-issuing the offset the
       // row already sits at.
       if (pass > 0 && _isTargetAtAlignment(targetKey, alignment)) return true;
+      final travelBefore = pass == 0 ? _rowViewportTop(targetKey) : null;
       await Scrollable.ensureVisible(
         ctx,
         alignment: alignment,
@@ -761,8 +786,25 @@ extension _ChatViewChrome on _ChatViewState {
       );
       if (isCancelled()) return false;
       await WidgetsBinding.instance.endOfFrame;
+      if (pass == 0 && travelBefore != null) {
+        final after = _rowViewportTop(targetKey);
+        if (after != null) debugChatJumpRowTravel = after - travelBefore;
+      }
     }
     return !isCancelled();
+  }
+
+  /// The row's top in viewport pixels, or null when it is not laid out.
+  double? _rowViewportTop(GlobalKey key) {
+    final render = key.currentContext?.findRenderObject();
+    final viewport = _transcriptViewportKey.currentContext?.findRenderObject();
+    if (render is! RenderBox ||
+        !render.attached ||
+        viewport is! RenderBox ||
+        !viewport.attached) {
+      return null;
+    }
+    return render.localToGlobal(Offset.zero, ancestor: viewport).dy;
   }
 
   bool _isTargetAtAlignment(GlobalKey targetKey, double alignment) {

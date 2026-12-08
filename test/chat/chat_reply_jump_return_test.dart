@@ -295,8 +295,6 @@ void main() {
     // Second jump without spending the first one: 8 → 2, tapped from the page
     // the first jump landed on. The reference client ASSIGNS the target on every jump, so
     // the arrow must follow this one instead of the first.
-    final topBeforeSecondJump = rowTopOf(tester, 8);
-    expect(topBeforeSecondJump, greaterThan(-1));
     for (var i = 0; i < 6; i++) {
       debugPrint(
         'DBG[$i] hit=${replyQuoteOf(8).hitTestable().evaluate().length} '
@@ -305,6 +303,10 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 400));
     }
+    // The frame the reader actually tapped from: the first jump's sweep may
+    // still be settling when the row is first measured above.
+    final topBeforeSecondJump = rowTopOf(tester, 8);
+    expect(topBeforeSecondJump, greaterThan(-1));
     await tester.tap(replyQuoteOf(8), warnIfMissed: false);
     await tester.pump();
     debugPrint(

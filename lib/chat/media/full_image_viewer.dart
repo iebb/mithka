@@ -415,6 +415,11 @@ class _FullImageViewerState extends State<FullImageViewer> {
   @override
   Widget build(BuildContext context) {
     final progress = (_dragY.abs() / 260).clamp(0.0, 1.0);
+    // A video page is the player itself: it paints its own title bar and
+    // transport, so the viewer's chrome steps aside instead of stacking a
+    // second close/counter row on top of it.
+    final playerOwnsChrome =
+        _pageKeys[_index]?.currentState?.isVideoPage ?? false;
     return ColoredBox(
       color: const Color(0xFF000000).withValues(alpha: 1 - progress * 0.85),
       child: Stack(
@@ -500,82 +505,83 @@ class _FullImageViewerState extends State<FullImageViewer> {
               ),
             ),
           ),
-          Positioned(
-            top: topChromeInsetOf(context) + 8,
-            // The viewer covers the whole window, so on macOS the row would
-            // otherwise sit under the traffic lights. Both sides move in by the
-            // same clearance to keep the counter centred on the window.
-            left: 16 + _chromeInset,
-            right: 16 + _chromeInset + _settingsInset,
-            child: Opacity(
-              opacity: _chromeVisible ? 1 - progress : 0,
-              child: IgnorePointer(
-                ignoring: !_chromeVisible,
-                child: Row(
-                  children: [
-                    _circleAppIcon(
-                      HeroAppIcons.xmark,
-                      () => Navigator.of(context).pop(),
-                      key: const ValueKey('image-viewer-close'),
-                    ),
-                    Expanded(
-                      child: Center(
-                        child: widget.items.length > 1
-                            ? Container(
-                                key: const ValueKey('image-viewer-counter'),
-                                height: 32,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(
-                                    0xFFFFFFFF,
-                                  ).withValues(alpha: 0.18),
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.lg,
+          if (!playerOwnsChrome)
+            Positioned(
+              top: topChromeInsetOf(context) + 8,
+              // The viewer covers the whole window, so on macOS the row would
+              // otherwise sit under the traffic lights. Both sides move in by the
+              // same clearance to keep the counter centred on the window.
+              left: 16 + _chromeInset,
+              right: 16 + _chromeInset + _settingsInset,
+              child: Opacity(
+                opacity: _chromeVisible ? 1 - progress : 0,
+                child: IgnorePointer(
+                  ignoring: !_chromeVisible,
+                  child: Row(
+                    children: [
+                      _circleAppIcon(
+                        HeroAppIcons.xmark,
+                        () => Navigator.of(context).pop(),
+                        key: const ValueKey('image-viewer-close'),
+                      ),
+                      Expanded(
+                        child: Center(
+                          child: widget.items.length > 1
+                              ? Container(
+                                  key: const ValueKey('image-viewer-counter'),
+                                  height: 32,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
                                   ),
-                                ),
-                                // A Container given an alignment grows to its
-                                // constraints, which here is the whole width
-                                // between the buttons: the counter rendered as a
-                                // bar across the window. Centring with a width
-                                // factor keeps the pill around its text.
-                                child: Center(
-                                  widthFactor: 1,
-                                  child: Text(
-                                    '${_index + 1} / ${widget.items.length}',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w500,
-                                      foreground: Paint()
-                                        ..color = const Color(0xFFFFFFFF)
-                                        ..blendMode = BlendMode.difference,
+                                  decoration: BoxDecoration(
+                                    color: const Color(
+                                      0xFFFFFFFF,
+                                    ).withValues(alpha: 0.18),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.lg,
                                     ),
                                   ),
-                                ),
-                              )
-                            : const SizedBox.shrink(),
+                                  // A Container given an alignment grows to its
+                                  // constraints, which here is the whole width
+                                  // between the buttons: the counter rendered as a
+                                  // bar across the window. Centring with a width
+                                  // factor keeps the pill around its text.
+                                  child: Center(
+                                    widthFactor: 1,
+                                    child: Text(
+                                      '${_index + 1} / ${widget.items.length}',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w500,
+                                        foreground: Paint()
+                                          ..color = const Color(0xFFFFFFFF)
+                                          ..blendMode = BlendMode.difference,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
                       ),
-                    ),
-                    _circleAppIcon(
-                      HeroAppIcons.ellipsis,
-                      _runningAction
-                          ? null
-                          : () {
-                              if (widget.onMore != null) {
-                                unawaited(_runAction(widget.onMore!));
-                              } else {
-                                setState(() => _menuVisible = !_menuVisible);
-                              }
-                            },
-                      key: const ValueKey('image-viewer-more'),
-                    ),
-                  ],
+                      _circleAppIcon(
+                        HeroAppIcons.ellipsis,
+                        _runningAction
+                            ? null
+                            : () {
+                                if (widget.onMore != null) {
+                                  unawaited(_runAction(widget.onMore!));
+                                } else {
+                                  setState(() => _menuVisible = !_menuVisible);
+                                }
+                              },
+                        key: const ValueKey('image-viewer-more'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          if (_menuVisible)
+          if (_menuVisible && !playerOwnsChrome)
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -605,7 +611,8 @@ class _FullImageViewerState extends State<FullImageViewer> {
               ),
             ),
           if (widget.primaryActionLabel != null &&
-              widget.onPrimaryAction != null)
+              widget.onPrimaryAction != null &&
+              !playerOwnsChrome)
             Positioned(
               left: 22 + _chromeInset,
               right: 22 + _chromeInset,
@@ -1112,10 +1119,9 @@ class _ViewerPageState extends State<_ViewerPage>
             durationSeconds: widget.metadata?.durationSeconds,
             title: widget.metadata?.fileName ?? '',
             presentation: VideoPlayerPresentation.embedded,
-            // The same chrome the chat's player paints, minus its title bar:
-            // the viewer already owns the top row (close / counter / more).
+            // The same player the chat opens, chrome and all; only the
+            // horizontal swipe belongs to the pager instead of the queue.
             appChrome: true,
-            chromeTitleBar: false,
             compactControls: true,
             active: widget.active,
             sourceChatId: widget.chatId,
