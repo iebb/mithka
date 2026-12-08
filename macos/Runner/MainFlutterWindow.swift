@@ -61,6 +61,9 @@ class MainFlutterWindow: NSWindow {
     ExternalLinksPlugin.register(
       with: flutterViewController.registrar(forPlugin: "ExternalLinksPlugin")
     )
+    DesktopDownloadFolderPlugin.register(
+      with: flutterViewController.registrar(forPlugin: "DesktopDownloadFolderPlugin")
+    )
     DesktopSystemFontsPlugin.register(
       with: flutterViewController.registrar(forPlugin: "DesktopSystemFontsPlugin")
     )
@@ -77,6 +80,9 @@ class MainFlutterWindow: NSWindow {
       )
       ExternalLinksPlugin.register(
         with: registry.registrar(forPlugin: "ExternalLinksPlugin")
+      )
+      DesktopDownloadFolderPlugin.register(
+        with: registry.registrar(forPlugin: "DesktopDownloadFolderPlugin")
       )
       DesktopSystemFontsPlugin.register(
         with: registry.registrar(forPlugin: "DesktopSystemFontsPlugin")

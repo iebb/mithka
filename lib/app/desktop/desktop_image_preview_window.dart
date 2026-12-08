@@ -1,13 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
-import 'package:file_picker/file_picker.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
+
 import '../../chat/media/full_image_viewer.dart' show ImageViewerMessageActions;
 import '../../chat/media/image_edit_view.dart';
+import '../../chat/media/media_download_service.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/ui_components.dart';
@@ -16,7 +18,6 @@ import '../../media/media_metadata.dart';
 import '../../media/media_metadata_dialog.dart';
 import '../../platform/desktop_clipboard_images.dart';
 import '../../platform/keyboard_modifiers.dart';
-import '../../platform/ohos_support.dart';
 import '../../tdlib/td_image_loader.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
@@ -455,30 +456,13 @@ class _DesktopImagePreviewState extends State<_DesktopImagePreview> {
   Future<void> _saveCurrentImage() async {
     final path = _items[_index].path;
     if (path == null) return;
-    try {
-      final source = File(path);
-      final bytes = await source.readAsBytes();
-      final fileName = source.uri.pathSegments.isEmpty
-          ? 'image.png'
-          : source.uri.pathSegments.last;
-      final extension = fileName.contains('.')
-          ? fileName.split('.').last.toLowerCase()
-          : 'png';
-      final selected = await FilePicker.platform.saveFile(
-        dialogTitle: widget.arguments.title,
-        fileName: fileName,
-        type: FileType.custom,
-        allowedExtensions: [extension],
-        bytes: bytes,
-      );
-      if (selected == null) return;
-      if (!isMobilePlatform) {
-        await File(selected).writeAsBytes(bytes, flush: true);
-      }
-      _showStatus(AppStrings.t(AppStringKeys.accentColorPickerSave));
-    } on Object {
-      _showStatus(AppStrings.t(AppStringKeys.sharedMediaCacheDeleteFailed));
-    }
+    final source = File(path);
+    final outcome = await MediaDownloadService.saveLocalFile(
+      source,
+      fileName: source.uri.pathSegments.lastOrNull ?? 'image.png',
+    );
+    final feedback = MediaDownloadService.feedbackFor(outcome);
+    if (mounted && feedback != null) _showStatus(feedback);
   }
 
   Future<void> _copyCurrent() async {

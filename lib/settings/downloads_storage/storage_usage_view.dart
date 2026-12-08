@@ -19,6 +19,7 @@ import '../../theme/app_theme.dart';
 import '../network_proxy/network_usage_view.dart';
 import 'auto_download_settings_view.dart';
 import 'data_storage_service.dart';
+import 'desktop_download_location_view.dart';
 import 'download_location_view.dart';
 import 'downloads_view.dart';
 import 'reset_database_settings_row.dart';
@@ -619,12 +620,14 @@ class _StorageUsageViewState extends State<StorageUsageView> {
   Widget _relatedStorageCard({required bool desktopDense}) {
     final c = context.colors;
     final destinations = <(String, AppIconData, Color, Widget)>[
-      if (Platform.isAndroid)
+      if (Platform.isAndroid || isDesktopTargetPlatform())
         (
           AppStringKeys.storageDownloadLocation,
           HeroAppIcons.solidFolder,
           const Color(0xFF3C8CF0),
-          const DownloadLocationView(),
+          Platform.isAndroid
+              ? const DownloadLocationView()
+              : const DesktopDownloadLocationView(),
         ),
       (
         AppStringKeys.generalAutoDownloadMedia,

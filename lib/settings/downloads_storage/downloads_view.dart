@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
@@ -15,8 +16,8 @@ import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
-import 'android_download_saver.dart';
 import 'data_storage_service.dart';
+import 'message_download_saver.dart';
 import 'retain_download_button.dart';
 import 'retained_downloads_panel.dart';
 
@@ -520,7 +521,8 @@ class _DownloadsViewState extends State<DownloadsView> {
   }
 
   Future<void> _saveToFolder(_DownloadItem item) async {
-    final outcome = await AndroidDownloadSaver.save(
+    final outcome = await MessageDownloadSaver.save(
+      desktop: MediaDownloadService.isSupported,
       accountSlot: _accountSlot,
       chatId: item.chatId,
       messageId: item.messageId,
@@ -773,7 +775,9 @@ class _DownloadsViewState extends State<DownloadsView> {
                 ),
               ),
               const SizedBox(width: 6),
-              if (Platform.isAndroid && item.completed && item.canRetain)
+              if ((Platform.isAndroid || MediaDownloadService.isSupported) &&
+                  item.completed &&
+                  item.canRetain)
                 AppInteractiveSurface(
                   key: ValueKey('download-save-${item.fileId}'),
                   semanticLabel: AppStrings.t(

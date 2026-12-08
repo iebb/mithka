@@ -3,8 +3,7 @@
 //
 //  “Save this media” on a computer. A desktop has no photo library to add to,
 //  so the album path in `media_library_saver.dart` gives way to a native save
-//  panel: the original file is copied out of TDLib's cache into whichever
-//  folder the user picks, starting at the system Downloads directory.
+//  panel by default, or saves directly to the configured download folder.
 //
 
 import 'dart:io';
@@ -12,6 +11,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../platform/adaptive_platform.dart';
+import '../../settings/downloads_storage/desktop_download_folder.dart';
+import '../../settings/downloads_storage/download_file_name.dart';
 import '../../tdlib/td_image_loader.dart';
 import '../../tdlib/td_models.dart';
 import 'media_library_saver.dart';
@@ -62,7 +63,7 @@ class MediaDownloadService {
       }
       final source = File(path);
       if (!await source.exists()) return _outcome(MediaDownloadResult.failed);
-      return await _copyToPickedFile(
+      return await saveLocalFile(
         source,
         fileName: suggestedFileName(
           file: file,
@@ -88,6 +89,33 @@ class MediaDownloadService {
         MediaDownloadResult.failed || MediaDownloadResult.unsupported =>
           AppStrings.t(AppStringKeys.chatSaveToFolderFailed),
       };
+
+  static Future<MediaDownloadOutcome> saveLocalFile(
+    File source, {
+    required String fileName,
+  }) async {
+    try {
+      final safeName = safeDownloadFileName(fileName);
+      return await DesktopDownloadFolder.withFolder((folder) async {
+        if (folder == null) {
+          return _copyToPickedFile(source, fileName: safeName);
+        }
+        final destination = await reserveDownloadFile(folder, safeName);
+        try {
+          await source.openRead().pipe(destination.openWrite());
+        } catch (_) {
+          await destination.delete();
+          rethrow;
+        }
+        return (
+          result: MediaDownloadResult.saved,
+          folder: folderLabel(destination.path),
+        );
+      });
+    } catch (_) {
+      return _outcome(MediaDownloadResult.failed);
+    }
+  }
 
   static Future<MediaDownloadOutcome> _copyToPickedFile(
     File source, {
