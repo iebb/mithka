@@ -495,7 +495,7 @@ void main() {
                     MaterialPageRoute<void>(
                       builder: (_) => VideoPlayerView(
                         video: TdFileRef(id: 901, localPath: sourcePath),
-                        hostOwnsSurface: true,
+                        hostOwnsRoute: true,
                         streamQuery: _completedVideoQuery(
                           sourcePath,
                           fileId: 901,

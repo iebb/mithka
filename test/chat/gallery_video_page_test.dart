@@ -266,7 +266,7 @@ void main() {
     expect(player.presentation, VideoPlayerPresentation.fullscreen);
     expect(player.compactControls, isFalse);
     expect(
-      player.hostOwnsSurface,
+      player.hostOwnsRoute,
       isTrue,
       reason: 'the pager and the dismiss drag own the surface, not the player',
     );
@@ -360,15 +360,20 @@ void main() {
     );
     await _toSecondPage(tester);
     await _awaitChrome(tester);
+    // The swipe that used to step the video queue now steps the gallery's
+    // objects, so the pager owns the drag and the player installs no pan
+    // against it. Everything else about the player is the full-screen one.
     expect(
       videoPlaybackSurfaceUsesPanGestures(
         presentation: VideoPlayerPresentation.fullscreen,
         platform: TargetPlatform.android,
-        hostOwnsSurface: true,
+        hostOwnsGestures: true,
       ),
       isFalse,
-      reason: 'the player puts no pan recogniser against the pager',
     );
+    final player = tester.widget<VideoPlayerView>(find.byType(VideoPlayerView));
+    expect(player.hostOwnsGestures, isTrue);
+    expect(player.hostOwnsRoute, isTrue);
 
     final surface = find.byKey(const ValueKey('gallery-video-77'));
     expect(surface, findsOneWidget);
