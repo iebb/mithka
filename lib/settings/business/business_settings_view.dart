@@ -170,7 +170,7 @@ class _BusinessSettingsViewState extends State<BusinessSettingsView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         AppIcon(
-                          HeroAppIcons.solidStar,
+                          HeroAppIcons.star,
                           size: 19,
                           color: AppTheme.brand,
                         ),
@@ -245,7 +245,7 @@ class _BusinessSettingsViewState extends State<BusinessSettingsView> {
                 _card([
                   if (_supports('businessFeatureQuickReplies')) ...[
                     _literalRow(
-                      HeroAppIcons.solidMessage,
+                      HeroAppIcons.message,
                       const Color(0xFF2FA96B),
                       AppStrings.t(AppStringKeys.businessToolsQuickReplies),
                       AppStrings.t(
@@ -282,7 +282,7 @@ class _BusinessSettingsViewState extends State<BusinessSettingsView> {
                     const InsetDivider(leadingInset: 56),
                   if (_supports('businessFeatureAwayMessage')) ...[
                     _literalRow(
-                      HeroAppIcons.solidMoon,
+                      HeroAppIcons.moon,
                       const Color(0xFF675CE8),
                       AppStrings.t(AppStringKeys.businessToolsAwayMessage),
                       AppStrings.t(
@@ -342,7 +342,7 @@ class _BusinessSettingsViewState extends State<BusinessSettingsView> {
                     const InsetDivider(leadingInset: 56),
                   if (_supports('businessFeatureEmojiStatus'))
                     _row(
-                      HeroAppIcons.solidStar,
+                      HeroAppIcons.star,
                       const Color(0xFF6D73F5),
                       AppStringKeys.businessSettingsEmojiStatus,
                       _emojiStatusId == 0
@@ -1120,7 +1120,7 @@ class _BusinessStartPageViewState extends State<_BusinessStartPageView> {
                 child: Row(
                   children: [
                     AppIcon(
-                      HeroAppIcons.solidFaceSmile,
+                      HeroAppIcons.faceSmile,
                       size: 19,
                       color: AppTheme.brand,
                     ),

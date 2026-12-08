@@ -723,9 +723,7 @@ class _DownloadsViewState extends State<DownloadsView> {
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: AppIcon(
-                  item.completed
-                      ? HeroAppIcons.solidFolder
-                      : HeroAppIcons.download,
+                  item.completed ? HeroAppIcons.folder : HeroAppIcons.download,
                   size: 21,
                   color: AppTheme.brand,
                 ),

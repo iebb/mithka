@@ -420,11 +420,7 @@ class _MithkaProViewState extends State<MithkaProView> {
               color: AppTheme.brand.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(AppRadius.card),
             ),
-            child: AppIcon(
-              HeroAppIcons.solidStar,
-              size: 22,
-              color: AppTheme.brand,
-            ),
+            child: AppIcon(HeroAppIcons.star, size: 22, color: AppTheme.brand),
           ),
           const SizedBox(width: 13),
           Expanded(

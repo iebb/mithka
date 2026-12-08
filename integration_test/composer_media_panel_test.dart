@@ -127,7 +127,7 @@ void main() {
 
     // One media button opens the panel; the sticker grip entry is gone.
     expect(find.byIcon(HeroAppIcons.grip.data), findsNothing);
-    await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data));
+    await tester.tap(find.byKey(const ValueKey('composerMediaAction')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mediaKindSegments')), findsOneWidget);
     expect(find.byKey(const ValueKey('emojiPanelTabs')), findsOneWidget);
@@ -159,7 +159,7 @@ void main() {
     expect(panelGeometryChanges, 2);
 
     // Reopening keeps the last-used (sticker) segment; switch it to GIF.
-    await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data));
+    await tester.tap(find.byKey(const ValueKey('composerMediaAction')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('mediaSegmentSelected-sticker')),
@@ -189,7 +189,7 @@ void main() {
 
     // Reopen (on the gif segment it last used) and switch to emoji; the
     // search button surfaces the panel search overlay in place of the panel.
-    await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data));
+    await tester.tap(find.byKey(const ValueKey('composerMediaAction')));
     await tester.pumpAndSettle();
     expect(panelGeometryChanges, 5);
     await tester.tap(find.byKey(const ValueKey('mediaSegment-emoji')));
@@ -211,7 +211,7 @@ void main() {
     expect(search, findsNothing);
     expect(find.byKey(const ValueKey('emojiPanelScroll')), findsOneWidget);
 
-    await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data).first);
+    await tester.tap(find.byKey(const ValueKey('composerMediaAction')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mediaKindSegments')), findsNothing);
     expect(panelGeometryChanges, 6);

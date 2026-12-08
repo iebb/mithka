@@ -28,6 +28,11 @@ Future<void> closePrimaryDesktopWindow() =>
 class DesktopWindowControls extends StatelessWidget {
   const DesktopWindowControls({super.key});
 
+  /// The width the whole caption row draws at. A surface that hosts the row
+  /// inside its own header reserves this much at its trailing edge so its own
+  /// actions never sit under the buttons.
+  static const double totalWidth = _CaptionButton.width * 3;
+
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
@@ -72,8 +77,8 @@ class _CaptionButton extends StatefulWidget {
   });
 
   /// Matches the caption metrics Windows uses, and stays fixed in every state.
-  static const width = 46.0;
-  static const height = 40.0;
+  static const width = AppMetric.windowCaptionButtonWidth;
+  static const height = AppMetric.windowCaptionButtonHeight;
 
   /// Windows' close-button red, and its pressed shade.
   static const closeHover = Color(0xFFC42B1C);

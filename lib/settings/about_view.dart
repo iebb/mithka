@@ -221,7 +221,7 @@ class _AboutViewState extends State<AboutView> {
               ],
               SettingsRow(
                 leading: const SettingsLeadingIcon(
-                  icon: HeroAppIcons.solidPaperPlane,
+                  icon: HeroAppIcons.paperPlane,
                 ),
                 title: AppStrings.t(AppStringKeys.aboutTelegramChannel),
                 onTap: () => openLink(context, _channelUrl),

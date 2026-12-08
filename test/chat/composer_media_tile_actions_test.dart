@@ -22,7 +22,6 @@ import 'package:mithka/chat/stickers/gif_item.dart';
 import 'package:mithka/chat/stickers/gif_store.dart';
 import 'package:mithka/chat/stickers/sticker_item.dart';
 import 'package:mithka/chat/stickers/sticker_store.dart';
-import 'package:mithka/components/app_icons.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/tdlib/td_bindings.dart';
 import 'package:mithka/tdlib/td_client.dart';
@@ -243,7 +242,7 @@ void main() {
     // its sticker loads: no local extras, switch off — the section must
     // still render from the server list alone.
     await _pumpComposer(tester);
-    await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data).first);
+    await tester.tap(find.byKey(const ValueKey('composerMediaAction')));
     await tester.pumpAndSettle();
     _seedStickerPacks();
     await tester.pump();
@@ -391,7 +390,7 @@ Future<void> _openPanelAndScrollToSticker(
   WidgetTester tester,
   String tileKey,
 ) async {
-  await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data).first);
+  await tester.tap(find.byKey(const ValueKey('composerMediaAction')));
   await tester.pumpAndSettle();
   _seedStickerPacks();
   await tester.pump();

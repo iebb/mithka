@@ -402,11 +402,7 @@ class _StoreProductRow extends StatelessWidget {
                   color: c.linkBlue.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(AppRadius.card),
                 ),
-                child: AppIcon(
-                  HeroAppIcons.solidStar,
-                  size: 21,
-                  color: c.linkBlue,
-                ),
+                child: AppIcon(HeroAppIcons.star, size: 21, color: c.linkBlue),
               ),
               const SizedBox(width: 12),
               Expanded(

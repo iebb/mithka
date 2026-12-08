@@ -76,7 +76,7 @@ class ChannelBottomPanel extends StatelessWidget {
           bottomInset: bottomInset,
           child: _button(
             context,
-            icon: HeroAppIcons.solidBell,
+            icon: HeroAppIcons.bell,
             label: (muted ? AppStringKeys.chatUnmute : AppStringKeys.callMute)
                 .l10n(context),
             onTap: onToggleMute,

@@ -31,8 +31,8 @@ import 'telegram_cloud_theme.dart';
 
 enum AppearanceMode {
   system(AppStringKeys.appLocaleFollowSystem, HeroAppIcons.circleHalfStroke),
-  light(AppStringKeys.themeModeLight, HeroAppIcons.solidSun),
-  dark(AppStringKeys.themeModeDark, HeroAppIcons.solidMoon);
+  light(AppStringKeys.themeModeLight, HeroAppIcons.sun),
+  dark(AppStringKeys.themeModeDark, HeroAppIcons.moon);
 
   const AppearanceMode(this.label, this._icon);
   final String label;
@@ -48,7 +48,7 @@ enum AppearanceMode {
 }
 
 enum UnreadBadgeMode {
-  messages(AppStringKeys.themeUnreadMessageCount, HeroAppIcons.solidMessage),
+  messages(AppStringKeys.themeUnreadMessageCount, HeroAppIcons.message),
   chats(AppStringKeys.themeUnreadChatCount, HeroAppIcons.comments);
 
   const UnreadBadgeMode(this.label, this._icon);
@@ -59,7 +59,7 @@ enum UnreadBadgeMode {
 }
 
 enum UnreadBadgeOverflowMode {
-  capped(AppStringKeys.themeUnreadCountCapAt99, HeroAppIcons.solidBell),
+  capped(AppStringKeys.themeUnreadCountCapAt99, HeroAppIcons.bell),
   exact(AppStringKeys.themeUnreadCountShowActual, HeroAppIcons.thumbtack);
 
   const UnreadBadgeOverflowMode(this.label, this._icon);

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../components/app_icons.dart';
+import '../components/settings_window_chrome.dart';
+import '../theme/app_theme.dart';
 import 'call_manager.dart';
 import 'call_screen.dart';
 import 'group_call_screen.dart';
@@ -16,12 +18,18 @@ class GlobalCallOverlayHost extends StatelessWidget {
       builder: (context, calls, _) {
         if (calls.groups.session != null) {
           if (calls.groups.isMinimized) {
+            // A window that draws its own caption buttons floats them over
+            // this corner, so the bubble starts below that row.
+            final captionHeight = SettingsWindowChrome.maybeOf(context) == null
+                ? 0.0
+                : AppMetric.windowCaptionButtonHeight;
             return Stack(
               children: [
                 Positioned(
-                  top: MediaQuery.paddingOf(context).top + 12,
+                  top: MediaQuery.paddingOf(context).top + captionHeight + 12,
                   right: 16,
                   child: GestureDetector(
+                    key: const ValueKey('call-restore-bubble'),
                     behavior: HitTestBehavior.opaque,
                     onTap: calls.groups.restore,
                     child: Container(

@@ -16,7 +16,7 @@ enum MessageDoubleTapAction {
   none(AppStringKeys.doubleTapActionNone, HeroAppIcons.xmark),
   sendReaction(
     AppStringKeys.doubleTapActionSendReaction,
-    HeroAppIcons.solidFaceSmile,
+    HeroAppIcons.faceSmile,
   ),
   translate(AppStringKeys.messageActionTranslate, HeroAppIcons.language),
   reply(AppStringKeys.chatInputBarReply, HeroAppIcons.quoteLeft),

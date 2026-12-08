@@ -6,6 +6,7 @@
 //  `UIComponents` (NavHeader, badges, dividers, separators, bubble shape).
 //
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,6 +24,7 @@ import '../theme/theme_controller.dart';
 import 'app_icons.dart';
 import 'app_interactive_surface.dart';
 import 'desktop_content_constraint.dart';
+import 'settings_window_chrome.dart';
 
 /// Marks only the first route hosted by the settings split-detail pane.
 ///
@@ -111,7 +113,12 @@ class SettingsPageScaffold extends StatelessWidget {
             onTrailing: onTrailing,
             trailing: trailing,
           ),
-          Expanded(child: content),
+          Expanded(
+            // The header above already keeps the settings window's caption
+            // corner clear, so a header this page embeds in its body must not
+            // reserve that corner a second time.
+            child: SettingsWindowChrome(inset: 0, child: content),
+          ),
         ],
       ),
     );
@@ -311,6 +318,7 @@ class NavHeader extends StatelessWidget {
     this.trailingIcon,
     this.onTrailing,
     this.trailing,
+    this.captionSizedBackButton = false,
   });
 
   final String title;
@@ -319,48 +327,75 @@ class NavHeader extends StatelessWidget {
   final VoidCallback? onTrailing;
   final Widget? trailing;
 
+  /// Gives the back button the box the window's own caption buttons take, so
+  /// the two read as one row of equal targets. Only honoured inside a window
+  /// that draws its own chrome; every other host keeps the compact chevron.
+  final bool captionSizedBackButton;
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final metrics = context.watch<ThemeController>();
     final pointerDense = isDesktopTargetPlatform();
-    final headerHeight = metrics.navHeaderHeight;
+    // A header that lines its back button up with the caption buttons takes
+    // their row height too, so the whole row shares one centre line.
+    final captionSizedBack =
+        captionSizedBackButton && SettingsWindowChrome.maybeOf(context) != null;
+    final headerHeight = captionSizedBack
+        ? AppMetric.windowCaptionButtonHeight
+        : metrics.navHeaderHeight;
     final effectiveOnBack = SettingsSplitPaneScope.isRootRoute(context)
         ? null
         : onBack;
+    // The settings window has no title bar: its caption buttons float over
+    // this header's trailing corner, which the header's chrome padding keeps
+    // clear, and the title takes over the drag and the double-click the title
+    // bar used to provide.
+    final titleText = settingsWindowDragRegion(
+      context,
+      Text(
+        title.l10n(context),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: pointerDense
+            ? AppTextStyle.bodyLarge(
+                c.textPrimary,
+                weight: AppTextWeight.medium,
+              )
+            : AppTextStyle.title(c.textPrimary),
+      ),
+    );
+    final backIcon = AppIcon(
+      HeroAppIcons.chevronLeft,
+      size: metrics.scaled(pointerDense ? AppIconSize.lg : AppIconSize.nav),
+      color: c.textPrimary,
+    );
+    // A window that draws its own caption buttons has no title bar to click
+    // back from, so a header that opts in gives its back button the box those
+    // buttons take.
+    final backButton = captionSizedBack
+        ? SizedBox(
+            width: AppMetric.windowCaptionButtonWidth,
+            height: AppMetric.windowCaptionButtonHeight,
+            child: Center(child: backIcon),
+          )
+        : Padding(
+            padding: EdgeInsets.only(
+              right: pointerDense ? AppSpacing.md : AppSpacing.lg,
+            ),
+            child: backIcon,
+          );
     final row = Row(
       children: [
         if (effectiveOnBack != null)
           AppInteractiveSurface(
+            key: const ValueKey('nav-header-back'),
             semanticLabel: AppStringKeys.navigationBack.l10n(context),
             onTap: effectiveOnBack,
             borderRadius: BorderRadius.circular(AppRadius.sm),
-            child: Padding(
-              padding: EdgeInsets.only(
-                right: pointerDense ? AppSpacing.md : AppSpacing.lg,
-              ),
-              child: AppIcon(
-                HeroAppIcons.chevronLeft,
-                size: metrics.scaled(
-                  pointerDense ? AppIconSize.lg : AppIconSize.nav,
-                ),
-                color: c.textPrimary,
-              ),
-            ),
+            child: backButton,
           ),
-        Expanded(
-          child: Text(
-            title.l10n(context),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: pointerDense
-                ? AppTextStyle.bodyLarge(
-                    c.textPrimary,
-                    weight: AppTextWeight.medium,
-                  )
-                : AppTextStyle.title(c.textPrimary),
-          ),
-        ),
+        Expanded(child: titleText),
         ?trailing,
         if (trailing == null && trailingIcon != null)
           AppInteractiveSurface(
@@ -403,7 +438,9 @@ class NavHeader extends StatelessWidget {
         child: TopClusterRow(
           slot: slot,
           child: Padding(
-            padding: TopClusterInsets.of(context),
+            padding:
+                TopClusterInsets.of(context) +
+                EdgeInsets.only(right: settingsWindowChromeInset(context)),
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: headerHeight),
               child: Padding(padding: AppInsets.navHeader, child: row),

@@ -293,7 +293,7 @@ Widget _statusTabStrip(
         tab(
           0,
           AppIcon(
-            HeroAppIcons.solidStar,
+            selected == 0 ? HeroAppIcons.solidStar : HeroAppIcons.star,
             size: 22,
             color: selected == 0 ? AppTheme.brand : c.textSecondary,
           ),

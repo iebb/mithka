@@ -54,6 +54,7 @@ import '../components/app_press_ripple.dart';
 import '../components/confirm_dialog.dart';
 import '../components/full_page_back_swipe.dart';
 import '../components/photo_avatar.dart';
+import '../components/settings_window_chrome.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../config/build_flags.dart';
@@ -3901,11 +3902,13 @@ class _ChatViewState extends State<ChatView> {
             key: const ValueKey('chatHeaderToolbar'),
             constraints: BoxConstraints(minHeight: widget.headerHeight),
             child: Padding(
-              // Only the toolbar row meets the corner status cluster; the
-              // panels below it keep the full width.
+              // Only the toolbar row meets the corner status cluster and the
+              // settings window's caption buttons; the panels below it keep the
+              // full width.
               padding:
                   const EdgeInsets.symmetric(horizontal: 14) +
-                  TopClusterInsets.of(context),
+                  TopClusterInsets.of(context) +
+                  EdgeInsets.only(right: settingsWindowChromeInset(context)),
               child: Row(
                 children: [
                   if (widget.showBackButton)
@@ -4108,11 +4111,17 @@ class _ChatViewState extends State<ChatView> {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: text,
     );
-    return GestureDetector(
-      key: const ValueKey('chatHeaderTitle'),
-      behavior: HitTestBehavior.opaque,
-      onTap: _openChatDetails,
-      child: content,
+    // The title carries the drag the missing title bar used to provide, and a
+    // tap still opens the chat's details, so the drag leaves that click alone.
+    return settingsWindowDragRegion(
+      context,
+      GestureDetector(
+        key: const ValueKey('chatHeaderTitle'),
+        behavior: HitTestBehavior.opaque,
+        onTap: _openChatDetails,
+        child: content,
+      ),
+      answersClicks: true,
     );
   }
 
@@ -4153,7 +4162,7 @@ class _ChatViewState extends State<ChatView> {
         : rawColor == 0
         ? c.textSecondary
         : Color(0xFF000000 | (rawColor & 0xFFFFFF));
-    return AppIcon(HeroAppIcons.solidMessage, color: color, size: 24);
+    return AppIcon(HeroAppIcons.message, color: color, size: 24);
   }
 
   Widget _selectionHeader() {
@@ -5637,7 +5646,7 @@ class _ChatViewState extends State<ChatView> {
           _reactionTab2(
             'standard',
             AppIcon(
-              HeroAppIcons.solidFaceSmile,
+              HeroAppIcons.faceSmile,
               size: 22,
               color: palette.foreground.withValues(alpha: 0.7),
             ),

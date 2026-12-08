@@ -138,7 +138,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView> {
         SettingsRow(
           title: AppStrings.t(AppStringKeys.generalCacheSize),
           value: _loadingCache ? '' : _cacheSize,
-          leading: const SettingsLeadingIcon(icon: HeroAppIcons.solidFolder),
+          leading: const SettingsLeadingIcon(icon: HeroAppIcons.folder),
           trailing: _loadingCache
               ? const AppActivityIndicator(size: AppIconSize.md)
               : null,
@@ -330,9 +330,7 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
                 key: const ValueKey('chat-behavior-quick-replies'),
                 title: AppStringKeys.businessToolsQuickReplies,
                 value: theme.quickRepliesEnabled,
-                leading: const SettingsLeadingIcon(
-                  icon: HeroAppIcons.solidMessage,
-                ),
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.message),
                 onChanged: (value) => theme.quickRepliesEnabled = value,
               ),
               SettingsSelectionRow<LinkOpenMode>(

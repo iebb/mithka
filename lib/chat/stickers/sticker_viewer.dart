@@ -336,22 +336,14 @@ class _StickerViewerState extends State<StickerViewer> {
         fit: BoxFit.contain,
       );
     }
-    return AppIcon(
-      HeroAppIcons.solidFaceSmile,
-      size: 96,
-      color: AppTheme.brand,
-    );
+    return AppIcon(HeroAppIcons.faceSmile, size: 96, color: AppTheme.brand);
   }
 
   Widget _thumb() {
     final ref =
         _message.image ?? _message.animatedSticker ?? _message.videoSticker;
     if (ref == null) {
-      return AppIcon(
-        HeroAppIcons.solidFaceSmile,
-        size: 34,
-        color: AppTheme.brand,
-      );
+      return AppIcon(HeroAppIcons.faceSmile, size: 34, color: AppTheme.brand);
     }
     if (_message.animatedSticker != null) {
       return AnimatedStickerView(file: _message.animatedSticker!);

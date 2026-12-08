@@ -66,6 +66,10 @@ class DocumentFileIcon extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
+          // The one filled glyph that is not a selected state: a white
+          // extension label needs the solid page behind it to stay legible,
+          // and a file with no extension keeps the same solid page so every
+          // badge in a row reads as one shape.
           AppIcon(HeroAppIcons.solidFile, size: size, color: visual.color),
           if (visual.label.isNotEmpty)
             Positioned(

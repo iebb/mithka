@@ -238,7 +238,7 @@ List<_MediaTileActionSpec> _rowsFor(
     if (actions.toggleFavorite != null)
       _MediaTileActionSpec(
         'toggleFavorite',
-        descriptor.inFavorites ? HeroAppIcons.star : HeroAppIcons.solidStar,
+        descriptor.inFavorites ? HeroAppIcons.solidStar : HeroAppIcons.star,
         descriptor.inFavorites
             ? AppStringKeys.mediaTileRemoveFromFavorites
             : AppStringKeys.mediaTileAddToFavorites,

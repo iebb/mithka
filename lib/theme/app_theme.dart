@@ -31,6 +31,10 @@ abstract final class AppTextSize {
   static const double display = 22;
   static const double largeDisplay = 24;
 
+  /// Settings sidebar: the title above the tree. Both levels of the tree share
+  /// the body size, so the level-2 rows carry no size of their own.
+  static const double settingsSidebarTitle = 18;
+
   /// Role-specific chat typography: readable touch sizes and compact native
   /// desktop sizes, independent of settings/navigation tokens and font family.
   static double chatListTitle([TargetPlatform? platform]) =>
@@ -270,6 +274,9 @@ abstract final class AppSpacing {
   static const double xl = 14;
   static const double xxl = 16;
   static const double section = 24;
+
+  /// Gap between a settings sidebar glyph and its label.
+  static const double settingsRowGap = 10;
 }
 
 abstract final class AppInsets {
@@ -339,6 +346,10 @@ abstract final class AppIconSize {
   static const double add = 25;
   static const double chevron = 17;
 
+  /// Desktop navigation rail: the compact left rail's shortcut buttons and
+  /// action rows.
+  static const double rail = 19;
+
   /// Simple-mode composer glyphs: the row's cells, and the More panel's items.
   static const double simpleComposer = 26;
   static const double simpleComposerPanel = 28;
@@ -346,10 +357,23 @@ abstract final class AppIconSize {
 
 abstract final class AppMetric {
   static const double navHeaderHeight = 44;
+
+  /// The cell a window's own minimize / maximize / close buttons take when it
+  /// draws them over its page area, and the box a header control takes when
+  /// it lines up with them.
+  static const double windowCaptionButtonWidth = 46;
+  static const double windowCaptionButtonHeight = 40;
   static const double listRowHeight = 64;
   static const double settingsRowHeight = 56;
   static const double compactSettingsRowHeight = 52;
   static const double avatarSize = 48;
+
+  /// Settings sidebar rows: the level-1 category and the level-2 screen under
+  /// it, dense on native desktop and taller on touch.
+  static const double settingsCategoryRowHeight = 38;
+  static const double settingsChildRowHeight = 32;
+  static const double settingsCategoryRowHeightTouch = 46;
+  static const double settingsChildRowHeightTouch = 42;
 
   static double chatListRowHeight([TargetPlatform? platform]) =>
       isDesktopTargetPlatform(platform)

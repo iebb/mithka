@@ -582,7 +582,7 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
       child: Column(
         children: [
           AppIcon(
-            _tab == 0 ? HeroAppIcons.grip : HeroAppIcons.solidFaceSmile,
+            _tab == 0 ? HeroAppIcons.grip : HeroAppIcons.faceSmile,
             size: dense ? 28 : 34,
             color: c.textTertiary,
           ),
