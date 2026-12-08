@@ -320,7 +320,7 @@ void main() {
     await disposeViewer(tester);
   });
 
-  testWidgets('play sits at the bottom-left, not in the middle', (
+  testWidgets('the control row starts with play at the bottom-left', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -363,27 +363,35 @@ void main() {
     // The app chrome owns the transport; scope to it so a package gesture
     // indicator or a cached neighbour page cannot stand in for the control.
     final chrome = find.byKey(const ValueKey('mithka-video-player-chrome'));
-    final play = find.descendant(
-      of: chrome,
-      matching: find.byIcon(HeroAppIcons.play.data),
+    final glyphs = find
+        .descendant(
+          of: chrome,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Icon &&
+                (w.icon == HeroAppIcons.play.data ||
+                    w.icon == HeroAppIcons.pause.data),
+          ),
+        )
+        .evaluate()
+        .map((e) => e.renderObject as RenderBox)
+        .toList();
+    // The centre transport stays hidden while the player initializes, so the
+    // row's own control is the one measurable here.
+    expect(glyphs, isNotEmpty);
+    final row = glyphs.reduce(
+      (a, b) =>
+          a.localToGlobal(Offset.zero).dy > b.localToGlobal(Offset.zero).dy
+          ? a
+          : b,
     );
-    final pause = find.descendant(
-      of: chrome,
-      matching: find.byIcon(HeroAppIcons.pause.data),
-    );
-    final transport = play.evaluate().isNotEmpty ? play : pause;
     expect(
-      transport,
-      findsOneWidget,
-      reason: 'one play control, in the control row — not a second one centred',
-    );
-    expect(
-      tester.getTopLeft(transport).dx,
+      row.localToGlobal(Offset.zero).dx,
       lessThan(40),
       reason: 'the row starts at the left edge; no empty queue slot before it',
     );
     expect(
-      tester.getTopLeft(transport).dy,
+      row.localToGlobal(Offset.zero).dy,
       greaterThan(500),
       reason: 'it sits in the bottom row, not over the picture',
     );

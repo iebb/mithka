@@ -63,6 +63,7 @@ import 'chat/stickers/animated_sticker_view.dart';
 import 'chats/chat_folder_tag_controller.dart';
 import 'chats/local_folder_order_store.dart';
 import 'chats/local_pin_store.dart';
+import 'chats/playlist_folder_visibility.dart';
 import 'components/drawer_controller.dart' as dc;
 import 'config/build_flags.dart';
 import 'history/message_history_settings.dart';
@@ -319,6 +320,7 @@ Future<void> _bootstrapAndRunApp() async {
   // The topic index is cached on disk so a bot forum's tabs and transcripts
   // stay reachable after an offline restart (getForumTopics needs the network).
   ForumTopicIndex.shared.initialize(prefs);
+  PlaylistFolderVisibility.shared.initialize(prefs);
   // Telegram §1.4 exception: the deleted/edited message mirror exists only in
   // opted-in self-builds — with the flag off nothing is subscribed, read or
   // written, and old saved state stays inert.
@@ -953,6 +955,9 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
         ChangeNotifierProvider.value(value: _appLock),
         ChangeNotifierProvider.value(value: _calls),
         ChangeNotifierProvider<dc.DrawerController>.value(value: _drawer),
+        ChangeNotifierProvider<PlaylistFolderVisibility>.value(
+          value: PlaylistFolderVisibility.shared,
+        ),
       ],
       child: _MithkaAppConsumer(
         builder: (context, theme, accounts, locale, _) {

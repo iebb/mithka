@@ -577,6 +577,97 @@ void main() {
     });
   });
 
+  /// The pill's own rect, and the tab slots it carries.
+  Rect pillRect(WidgetTester tester) =>
+      tester.getRect(find.byKey(const ValueKey('liquid-glass-pill')));
+
+  List<Rect> slotRects(WidgetTester tester) {
+    final finder = find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key as ValueKey<String>).value.startsWith('bottom-tab-'),
+    );
+    return finder.evaluate().map((e) {
+      final box = e.renderObject! as RenderBox;
+      return box.localToGlobal(Offset.zero) & box.size;
+    }).toList();
+  }
+
+  testWidgets('the glass pill hugs its tabs instead of spanning the window', (
+    tester,
+  ) async {
+    // Two tabs used to stretch a stadium across the whole window. The pill now
+    // measures its slots from the labels it carries and centres the result.
+    await _pumpShell(
+      tester,
+      _phoneSize,
+      extraPrefs: const {'showChannelsTab': false, 'showMomentsTab': false},
+    );
+    final few = pillRect(tester);
+    final fewSlots = slotRects(tester);
+    expect(fewSlots.length, greaterThanOrEqualTo(2));
+    for (final slot in fewSlots) {
+      expect(slot.width, moreOrLessEquals(fewSlots.first.width, epsilon: 0.01));
+    }
+    expect(
+      few.width,
+      moreOrLessEquals(
+        fewSlots.first.width * fewSlots.length + 2 * _capsuleInset,
+        epsilon: 0.5,
+      ),
+      reason: 'the surface is its slots plus the capsule inset, nothing more',
+    );
+    expect(
+      few.width,
+      lessThan(_phoneSize.width - 2 * _sideMargin),
+      reason: 'a short row does not span the window',
+    );
+    expect(
+      few.center.dx,
+      moreOrLessEquals(_phoneSize.width / 2, epsilon: 0.5),
+      reason: 'and it sits centred',
+    );
+    expect(few.left, greaterThanOrEqualTo(_sideMargin));
+    expect(few.right, lessThanOrEqualTo(_phoneSize.width - _sideMargin));
+    await _dispose(tester);
+
+    // More tabs: the same rule yields a wider pill, still inside the margins.
+    await _pumpShell(tester, _phoneSize);
+    final many = pillRect(tester);
+    final manySlots = slotRects(tester);
+    expect(manySlots.length, greaterThan(fewSlots.length));
+    expect(many.width, greaterThan(few.width));
+    expect(
+      many.width,
+      moreOrLessEquals(
+        manySlots.first.width * manySlots.length + 2 * _capsuleInset,
+        epsilon: 0.5,
+      ),
+    );
+    expect(many.left, greaterThanOrEqualTo(_sideMargin));
+    expect(many.right, lessThanOrEqualTo(_phoneSize.width - _sideMargin));
+    await _dispose(tester);
+  });
+
+  testWidgets('a crowded glass bar shrinks its slots instead of overflowing', (
+    tester,
+  ) async {
+    // The narrowest phone with every tab on: the pill still fits the window.
+    await _pumpShell(tester, const Size(320, 568));
+    final pill = pillRect(tester);
+    final slots = slotRects(tester);
+    expect(pill.left, greaterThanOrEqualTo(_sideMargin));
+    expect(pill.right, lessThanOrEqualTo(320 - _sideMargin));
+    expect(
+      pill.width,
+      moreOrLessEquals(
+        slots.first.width * slots.length + 2 * _capsuleInset,
+        epsilon: 0.5,
+      ),
+    );
+    await _dispose(tester);
+  });
+
   testWidgets('split shell column honors the bottom inset too', (tester) async {
     await onIOS(() async {
       installMockGlassSurface(tester);
@@ -922,6 +1013,7 @@ Future<void> _pumpShell(
   TextDirection textDirection = TextDirection.ltr,
   bool liquidGlass = true,
   Brightness brightness = Brightness.light,
+  Map<String, Object> extraPrefs = const {},
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -936,6 +1028,7 @@ Future<void> _pumpShell(
     'showMomentsTab': true,
     'communitiesEnabled': false,
     'liquidGlassBottomBar': liquidGlass,
+    ...extraPrefs,
   });
   final prefs = await SharedPreferences.getInstance();
   final theme = ThemeController(prefs);

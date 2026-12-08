@@ -202,6 +202,7 @@ class MithkaDesktopVideoChrome extends StatelessWidget {
                                   scope: scope,
                                 )
                               : _MithkaVideoCompactTransport(
+                                  value: snapshot.value,
                                   scope: scope,
                                   showQueueNavigation: false,
                                 ),
@@ -1240,16 +1241,14 @@ class _MithkaVideoCenterTransport extends StatelessWidget {
   }
 }
 
-/// The phone's centre transport: the seek (or queue) flanks only.
-///
-/// Play/pause lives at the bottom-left of the control row, so a second big
-/// play key in the middle of the picture was the same control twice.
 class _MithkaVideoCompactTransport extends StatelessWidget {
   const _MithkaVideoCompactTransport({
+    required this.value,
     required this.scope,
     required this.showQueueNavigation,
   });
 
+  final VideoPlayerValue value;
   final FVideoChromeScope scope;
   final bool showQueueNavigation;
 
@@ -1277,7 +1276,18 @@ class _MithkaVideoCompactTransport extends StatelessWidget {
             onTap: () =>
                 unawaited(scope.actions.seekBy(const Duration(seconds: -10))),
           ),
-        const SizedBox(width: 24),
+        const SizedBox(width: 12),
+        ExcludeSemantics(
+          child: _MithkaVideoPlayButton(
+            playing: value.isPlaying,
+            onTap: () => unawaited(scope.actions.togglePlayback()),
+            size: 72,
+            semanticLabel: AppStrings.t(
+              AppStringKeys.videoPlaybackSettingsTitle,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
         if (showQueueNavigation && scope.next != null)
           _MithkaVideoCompactNavButton(
             icon: HeroAppIcons.chevronRight,

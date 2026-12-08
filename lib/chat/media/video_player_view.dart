@@ -1495,6 +1495,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                                   scope: scope,
                                 )
                               : _MithkaVideoCompactTransport(
+                                  value: snapshot.value,
                                   scope: scope,
                                   showQueueNavigation: !compactQueueNavigation,
                                 ),
@@ -1752,6 +1753,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                           scope: scope,
                         )
                       : _MithkaVideoCompactTransport(
+                          value: snapshot.value,
                           scope: scope,
                           showQueueNavigation: false,
                         ),

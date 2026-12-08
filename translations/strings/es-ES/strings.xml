@@ -1675,8 +1675,11 @@
     <string name="emojiStatusSetRequiresPremiumFailed">No se pudo definir el estado (requiere Premium)</string>
     <string name="emojiStatusSetTitle">Definir estado</string>
     <string name="featureBottomTabs">Pestañas inferiores</string>
+    <string name="featureChatFolders">Carpetas de chats</string>
     <string name="featureCommunitiesEnabled">Activar comunidades</string>
     <string name="featureDisableSafetyNotice">Desactivar aviso de seguridad</string>
+    <string name="featureHidePlaylistFolder">Ocultar carpeta de listas de reproducción</string>
+    <string name="featureHidePlaylistFolderHint">Las listas de reproducción se guardan en una carpeta dedicada. Ocúltala de las pestañas de la lista de chats.</string>
     <string name="featureLiquidGlassBottomBar">Barra inferior de cristal líquido</string>
     <string name="featureLiquidGlassBottomBarHint">Usar una barra inferior translúcida y redondeada en teléfonos y tabletas.</string>
     <string name="featureSafety">Seguridad</string>

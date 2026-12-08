@@ -1668,8 +1668,11 @@
     <string name="emojiStatusSetRequiresPremiumFailed">設定狀態失敗（需要 Premium）</string>
     <string name="emojiStatusSetTitle">設定狀態</string>
     <string name="featureBottomTabs">底部標籤</string>
+    <string name="featureChatFolders">聊天資料夾</string>
     <string name="featureCommunitiesEnabled">啟用社群</string>
     <string name="featureDisableSafetyNotice">停用安全提示彈窗</string>
+    <string name="featureHidePlaylistFolder">隱藏播放清單資料夾</string>
+    <string name="featureHidePlaylistFolderHint">播放清單存放在專用資料夾裡。在聊天列表標籤中隱藏它。</string>
     <string name="featureLiquidGlassBottomBar">液態玻璃底欄</string>
     <string name="featureLiquidGlassBottomBarHint">在手機和平板上使用半透明圓角底欄。</string>
     <string name="featureSafety">安全</string>

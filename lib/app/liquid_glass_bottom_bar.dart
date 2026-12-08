@@ -105,60 +105,67 @@ class LiquidGlassBottomBar extends StatelessWidget {
       minimum: const EdgeInsets.only(bottom: 10),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            boxShadow: [
-              BoxShadow(
-                color: black.withValues(alpha: dark ? 0.24 : 0.09),
-                blurRadius: 20,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: radius,
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-              enabled: !highContrast,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  color: highContrast ? colors.navBar : null,
-                  gradient: highContrast
-                      ? null
-                      : LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            Color.alphaBlend(
-                              white.withValues(alpha: dark ? 0.09 : 0.48),
-                              tint,
-                            ),
-                            tint,
-                            Color.alphaBlend(
-                              colors.linkBlue.withValues(alpha: 0.045),
-                              tint,
-                            ),
-                          ],
-                          stops: const [0, 0.52, 1],
-                        ),
-                  border: Border.all(
-                    color: highContrast ? colors.textSecondary : rim,
-                  ),
+        // The pill hugs its tabs: the host hands the bar the window's width,
+        // and Align loosens it so the surface sizes to the measured row and
+        // sits centred instead of stretching into a stadium.
+        child: Align(
+          heightFactor: 1,
+          child: DecoratedBox(
+            key: const ValueKey('liquid-glass-pill'),
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              boxShadow: [
+                BoxShadow(
+                  color: black.withValues(alpha: dark ? 0.24 : 0.09),
+                  blurRadius: 20,
+                  offset: const Offset(0, 5),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(5),
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: GlassSelectionIndicator(
-                          selection: selection,
-                          itemCount: itemCount,
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: radius,
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                enabled: !highContrast,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    color: highContrast ? colors.navBar : null,
+                    gradient: highContrast
+                        ? null
+                        : LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Color.alphaBlend(
+                                white.withValues(alpha: dark ? 0.09 : 0.48),
+                                tint,
+                              ),
+                              tint,
+                              Color.alphaBlend(
+                                colors.linkBlue.withValues(alpha: 0.045),
+                                tint,
+                              ),
+                            ],
+                            stops: const [0, 0.52, 1],
+                          ),
+                    border: Border.all(
+                      color: highContrast ? colors.textSecondary : rim,
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(5),
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: GlassSelectionIndicator(
+                            selection: selection,
+                            itemCount: itemCount,
+                          ),
                         ),
-                      ),
-                      child,
-                    ],
+                        child,
+                      ],
+                    ),
                   ),
                 ),
               ),

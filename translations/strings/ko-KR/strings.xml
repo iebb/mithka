@@ -1668,8 +1668,11 @@
     <string name="emojiStatusSetRequiresPremiumFailed">상태 설정 실패(Premium 필요)</string>
     <string name="emojiStatusSetTitle">상태 설정</string>
     <string name="featureBottomTabs">하단 탭</string>
+    <string name="featureChatFolders">채팅 폴더</string>
     <string name="featureCommunitiesEnabled">커뮤니티 사용</string>
     <string name="featureDisableSafetyNotice">안전 안내 팝업 사용 안 함</string>
+    <string name="featureHidePlaylistFolder">재생 목록 폴더 숨기기</string>
+    <string name="featureHidePlaylistFolderHint">재생 목록은 전용 폴더에 저장됩니다. 채팅 목록 탭에서 숨깁니다.</string>
     <string name="featureLiquidGlassBottomBar">리퀴드 글라스 하단 바</string>
     <string name="featureLiquidGlassBottomBarHint">휴대폰과 태블릿에서 반투명한 둥근 하단 바를 사용합니다.</string>
     <string name="featureSafety">안전</string>

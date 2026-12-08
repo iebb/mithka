@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../app/performance_metrics.dart';
+import '../chat/media/music_playlist_service.dart';
 import '../communities/community_models.dart';
 import '../notifications/notification_settings_payload.dart';
 import '../notifications/scope_notification_settings.dart';
@@ -30,6 +31,7 @@ import 'chat_list_preview.dart';
 import 'chat_removal_actions.dart';
 import 'local_folder_order_store.dart';
 import 'local_pin_store.dart';
+import 'playlist_folder_visibility.dart';
 
 class ChatFilterOption {
   const ChatFilterOption({
@@ -114,6 +116,7 @@ class ChatListViewModel extends ChangeNotifier {
     // A locally simulated Premium moves the main list without a server
     // update; the tab strip follows the store directly.
     LocalFolderOrderStore.shared.addListener(_handleLocalFolderOrderChange);
+    PlaylistFolderVisibility.shared.addListener(_handleLocalFolderOrderChange);
   }
 
   List<ChatSummary> _chats = [];
@@ -569,6 +572,9 @@ class ChatListViewModel extends ChangeNotifier {
     _bulkReadGeneration++;
     LocalPinStore.shared.removeListener(_handleLocalPinStoreChange);
     LocalFolderOrderStore.shared.removeListener(_handleLocalFolderOrderChange);
+    PlaylistFolderVisibility.shared.removeListener(
+      _handleLocalFolderOrderChange,
+    );
     ScopeNotificationSettings.shared.removeListener(_handleScopeSettingsChange);
     _sub?.cancel();
     _sub = null;
@@ -626,13 +632,24 @@ class ChatListViewModel extends ChangeNotifier {
     pins[chatId] = value;
   }
 
+  /// The last folder snapshot this list applied, kept so a display switch can
+  /// rebuild the strip without waiting for the client cache or the server.
+  Map<String, dynamic>? _lastChatFolders;
+
   void _loadFilters() {
     // The cached bootstrap update belongs to the foreground account. A pinned
     // list must read its own account's chat folders, never the foreground's.
     final slot = accountSlot;
-    final cached = slot == null
-        ? _client.latestChatFoldersUpdate
-        : _client.latestChatFoldersUpdateForClient(_client.clientId(slot) ?? 0);
+    final cached =
+        (slot == null
+            ? _client.latestChatFoldersUpdate
+            : _client.latestChatFoldersUpdateForClient(
+                _client.clientId(slot) ?? 0,
+              )) ??
+        // The last snapshot this list applied. A display switch can flip before
+        // the client's cache is warm (or after it was cleared), and the strip
+        // still has to rebuild from what it is already showing.
+        _lastChatFolders;
     if (cached != null) _applyChatFolders(cached);
   }
 
@@ -645,6 +662,7 @@ class ChatListViewModel extends ChangeNotifier {
   }
 
   void _applyChatFolders(Map<String, dynamic> object) {
+    _lastChatFolders = object;
     final raw =
         object.objects('chat_folders') ??
         object.objects('chat_folder_infos') ??
@@ -654,6 +672,12 @@ class ChatListViewModel extends ChangeNotifier {
       final id = folder.integer('id') ?? folder.integer('chat_folder_id');
       if (id == null) continue;
       final title = _folderTitle(folder, id);
+      // The music library's playlist folder is plumbing, not a tab the reader
+      // asked for. Hidden by default; Features brings it back.
+      if (PlaylistFolderVisibility.shared.hidden &&
+          title == MusicPlaylistService.folderTitle) {
+        continue;
+      }
       ChatFilterOption? previous;
       for (final candidate in _filters) {
         if (candidate.folderId == id) {
