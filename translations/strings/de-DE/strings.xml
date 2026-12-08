@@ -1729,6 +1729,8 @@
     <string name="generalKeepChatContextPaneClosedHint">Auf Tablets und dem Desktop öffnet eine Gruppe oder ein Kanal nicht automatisch das Mitglieder- und Ankündigungsfeld rechts. Die Schaltfläche im Chat-Kopf öffnet es weiterhin</string>
     <string name="generalMediaMetadata">Medien-Metadaten anzeigen</string>
     <string name="generalMediaMetadataHint">Zeigt im Menü der Bild- und Videoansicht einen Eintrag mit Auflösung, Größe, Dauer, Codec, Bildrate und MIME-Typ.</string>
+    <string name="generalWideChannelPosts">Breite Kanalbeiträge</string>
+    <string name="generalWideChannelPostsHint">Beiträge in Kanälen nutzen die volle Breite statt der üblichen schmaleren Sprechblase. Gruppen, private Chats und Kanäle mit Autorenprofil bleiben unverändert.</string>
     <string name="generalSaveCapturedPhotos">Aufgenommene Fotos im System-Album speichern</string>
     <string name="generalSaveCapturedPhotosHint">Aus: Fotos werden mit der App-Kamera aufgenommen und gelangen nie ins Album.</string>
     <string name="generalSendMessageWithEnter">Nachricht mit Eingabetaste senden</string>

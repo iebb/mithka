@@ -1722,6 +1722,8 @@
     <string name="generalKeepChatContextPaneClosedHint">平板和桌面版進入群組或頻道時，不再自動展開右側的成員與公告面板，聊天頂端按鈕仍可手動開啟</string>
     <string name="generalMediaMetadata">顯示媒體資訊</string>
     <string name="generalMediaMetadataHint">在圖片和影片檢視器的選單裡加入一項，顯示解析度、大小、時長、編碼、幀率和 MIME 類型。</string>
+    <string name="generalWideChannelPosts">頻道貼文寬版</string>
+    <string name="generalWideChannelPostsHint">讓頻道裡的貼文佔滿整個寬度，而不是通常較窄的氣泡。群組、私聊和開啟了顯示作者資料的頻道不受影響。</string>
     <string name="generalSaveCapturedPhotos">拍攝的照片儲存到系統相簿</string>
     <string name="generalSaveCapturedPhotosHint">關閉後改用應用程式內建相機拍攝，照片不會進入系統相簿。</string>
     <string name="generalSendMessageWithEnter">按 Enter 傳送訊息</string>

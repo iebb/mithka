@@ -290,6 +290,14 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
                 ),
                 onChanged: (value) => theme.mediaMetadataEnabled = value,
               ),
+              SettingsSwitchRow(
+                key: const ValueKey('chat-behavior-wide-channel-posts'),
+                title: AppStringKeys.generalWideChannelPosts,
+                subtitle: AppStringKeys.generalWideChannelPostsHint,
+                value: theme.wideChannelPosts,
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.expand),
+                onChanged: (value) => theme.wideChannelPosts = value,
+              ),
               // Reads its own preference store, so the row rebuilds when the
               // switch is flipped from another surface.
               ListenableBuilder(

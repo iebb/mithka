@@ -102,6 +102,7 @@ class ImageMediaAlbumBubble extends StatelessWidget {
     this.channelHasLinkedDiscussion = false,
     this.showChannelPostStats = false,
     this.isChannelPost = false,
+    this.channelShowsAuthors = false,
     this.selecting = false,
     this.selectedMessageIds = const <int>{},
     this.outgoingBubbleColor,
@@ -165,6 +166,10 @@ class ImageMediaAlbumBubble extends StatelessWidget {
   /// instead of sitting in the caption's corner — the same rule a channel text
   /// bubble follows.
   final bool isChannelPost;
+
+  /// Whether the channel signs its posts with the author's profile; a signed
+  /// channel keeps the ordinary band even with wide posts on.
+  final bool channelShowsAuthors;
   final bool selecting;
   final Set<int> selectedMessageIds;
   final Color? outgoingBubbleColor;
@@ -266,10 +271,16 @@ class ImageMediaAlbumBubble extends StatelessWidget {
           captionMessage: captionMessage,
           isChannelPost: isChannelPost,
           // An album is chat media like any other: a wide transcript must not
-          // stretch it past the box a single photo would get.
+          // stretch it past the box a single photo would get. A channel's post
+          // is the exception the reader can opt into, same as a text bubble.
           maxWidth: math.max(
             1.0,
-            math.min(chatWidth * 0.75, telegramDesktopMediaPreviewMaxSide),
+            isChannelPost && !channelShowsAuthors && albumTheme.wideChannelPosts
+                ? chatWidth
+                : math.min(
+                    chatWidth * 0.75,
+                    telegramDesktopMediaPreviewMaxSide,
+                  ),
           ),
         );
         // The reactions ride the band below the card, where the clock and the

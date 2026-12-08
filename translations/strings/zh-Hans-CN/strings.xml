@@ -1722,6 +1722,8 @@
     <string name="generalKeepChatContextPaneClosedHint">平板和桌面端进入群组或频道时，不再自动展开右侧的成员与公告面板，聊天顶栏按钮仍可手动打开</string>
     <string name="generalMediaMetadata">显示媒体信息</string>
     <string name="generalMediaMetadataHint">在图片和视频查看器的菜单里加入一项，显示分辨率、大小、时长、编码、帧率和 MIME 类型。</string>
+    <string name="generalWideChannelPosts">频道帖子宽版</string>
+    <string name="generalWideChannelPostsHint">让频道里的帖子占满整个宽度，而不是通常较窄的气泡。群聊、私聊和开启了显示作者资料的频道不受影响。</string>
     <string name="generalSaveCapturedPhotos">拍摄的照片保存到系统相册</string>
     <string name="generalSaveCapturedPhotosHint">关闭后改用应用内相机拍摄，照片不会进入系统相册。</string>
     <string name="generalSendMessageWithEnter">回车键发送消息</string>

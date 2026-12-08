@@ -1197,6 +1197,9 @@ class ThemeController extends ChangeNotifier {
     _forwardRichMarkdown = _prefs.getBool(_forwardRichMarkdownKey) ?? false;
     // Viewer media facts are on by default, like the Swift reference setting.
     _mediaMetadataEnabled = _prefs.getBool(_mediaMetadataEnabledKey) ?? true;
+    // Channel posts stretch to the full width only when the reader asks for it,
+    // the way the reference client ships it: off by default.
+    _wideChannelPosts = _prefs.getBool(_wideChannelPostsKey) ?? false;
     // 盘古之白 changes how text reads, never what a message says, so all three
     // directions stay opt-in.
     _panguOnReceive = _prefs.getBool(_panguOnReceiveKey) ?? false;
@@ -1339,6 +1342,7 @@ class ThemeController extends ChangeNotifier {
   static const _preserveSenderWhenRepeatingKey = 'preserveSenderWhenRepeating';
   static const _forwardRichMarkdownKey = 'forwardRichMarkdown';
   static const _mediaMetadataEnabledKey = 'mediaMetadataEnabled';
+  static const _wideChannelPostsKey = 'wideChannelPosts';
   static const _panguOnReceiveKey = 'panguOnReceive';
   static const _panguOnSendKey = 'panguOnSend';
   static const _panguOnEditKey = 'panguOnEdit';
@@ -1453,6 +1457,7 @@ class ThemeController extends ChangeNotifier {
   bool _preserveSenderWhenRepeating = true;
   bool _forwardRichMarkdown = false;
   bool _mediaMetadataEnabled = true;
+  bool _wideChannelPosts = false;
   bool _panguOnReceive = false;
   bool _panguOnSend = false;
   bool _panguOnEdit = false;
@@ -2016,6 +2021,10 @@ class ThemeController extends ChangeNotifier {
 
   /// Shows the metadata row in the photo and video viewers' menus.
   bool get mediaMetadataEnabled => _mediaMetadataEnabled;
+
+  /// Whether a channel's posts use the whole width instead of the usual 75%
+  /// bubble band. Off by default; groups and private chats are unaffected.
+  bool get wideChannelPosts => _wideChannelPosts;
 
   /// Whether received messages render with 盘古之白: a display-only space
   /// between CJK and half-width text. The stored message never changes.
@@ -3268,6 +3277,13 @@ class ThemeController extends ChangeNotifier {
     if (_mediaMetadataEnabled == value) return;
     _mediaMetadataEnabled = value;
     _prefs.setBool(_mediaMetadataEnabledKey, value);
+    notifyListeners();
+  }
+
+  set wideChannelPosts(bool value) {
+    if (_wideChannelPosts == value) return;
+    _wideChannelPosts = value;
+    _prefs.setBool(_wideChannelPostsKey, value);
     notifyListeners();
   }
 
