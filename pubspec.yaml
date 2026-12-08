@@ -1,7 +1,7 @@
 name: mithka
 description: "Mithka — a cross-platform Telegram client (Flutter), built on TDLib."
 publish_to: 'none'
-version: 1.15.5+310
+version: 1.15.6+310
 
 environment:
   sdk: ^3.12.2
