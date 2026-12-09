@@ -4316,4 +4316,17 @@
     <string name="stickerSizeSmall">小</string>
     <string name="stickerSizeLarge">大</string>
     <string name="stickerSizeReset">重設</string>
+    <string name="datacenterStatus">資料中心狀態</string>
+    <string name="datacenterStatusDetail">測試本機到各資料中心的網路延遲</string>
+    <string name="datacenterStatusIntro">透過 443 連接埠的 TCP 連線測量本機到 Telegram 各資料中心的延遲。點按任意一行可重新檢測。</string>
+    <string name="datacenterChecking">檢測中</string>
+    <string name="datacenterAvailable">可用</string>
+    <string name="datacenterSlow">延遲較高</string>
+    <string name="datacenterUnavailable">不可用</string>
+    <string name="datacenterPing">{value1} ms</string>
+    <string name="datacenterMiami">邁阿密</string>
+    <string name="datacenterAmsterdam">阿姆斯特丹</string>
+    <string name="datacenterSingapore">新加坡</string>
+    <string name="datacenterDocs">資料中心說明</string>
+    <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
 </resources>

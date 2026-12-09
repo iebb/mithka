@@ -4334,4 +4334,17 @@
     <string name="stickerSizeSmall">Pequeño</string>
     <string name="stickerSizeLarge">Grande</string>
     <string name="stickerSizeReset">Restablecer</string>
+    <string name="datacenterStatus">Estado de los centros de datos</string>
+    <string name="datacenterStatusDetail">Prueba la latencia de red a cada centro de datos</string>
+    <string name="datacenterStatusIntro">La latencia se mide con una conexión TCP a cada centro de datos de Telegram en el puerto 443. Toca una fila para volver a comprobarla.</string>
+    <string name="datacenterChecking">Comprobando</string>
+    <string name="datacenterAvailable">Disponible</string>
+    <string name="datacenterSlow">Lento</string>
+    <string name="datacenterUnavailable">No disponible</string>
+    <string name="datacenterPing">{value1} ms</string>
+    <string name="datacenterMiami">Miami</string>
+    <string name="datacenterAmsterdam">Ámsterdam</string>
+    <string name="datacenterSingapore">Singapur</string>
+    <string name="datacenterDocs">Acerca de los centros de datos</string>
+    <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
 </resources>

@@ -12,7 +12,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/components/brand_mark.dart';
 import 'package:mithka/components/ui_components.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka/platform/datacenter_latency.dart';
 import 'package:mithka/settings/about_view.dart';
+import 'package:mithka/settings/datacenter_status_view.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
 import 'package:mithka/update/update_checker.dart';
@@ -121,6 +123,24 @@ void main() {
     expect(find.textContaining('t.me/'), findsNothing);
     expect(find.textContaining('github.com/'), findsNothing);
     expect(find.text('GitHub'), findsOneWidget);
+  });
+
+  testWidgets('the datacenter status row opens the latency page', (
+    tester,
+  ) async {
+    // The shared controller must dial the fake probe, never a real socket.
+    DatacenterStatusController.debugSetTester(
+      DatacenterLatencyTester(probe: (address, port) async => 42),
+    );
+    addTearDown(() => DatacenterStatusController.debugSetTester(null));
+    await pumpAbout(tester, Brightness.light);
+    final row = find.byKey(const ValueKey('about-datacenter-status'));
+    expect(row, findsOneWidget);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.byType(DatacenterStatusView), findsOneWidget);
+    expect(find.text('DC1 · Pluto · 迈阿密'), findsOneWidget);
+    expect(find.text('可用 · 42 ms'), findsNWidgets(5));
   });
 
   testWidgets('the button card sits one lane gap under the version line', (

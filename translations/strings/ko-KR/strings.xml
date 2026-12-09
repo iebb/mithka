@@ -4316,4 +4316,17 @@
     <string name="stickerSizeSmall">작게</string>
     <string name="stickerSizeLarge">크게</string>
     <string name="stickerSizeReset">초기화</string>
+    <string name="datacenterStatus">데이터 센터 상태</string>
+    <string name="datacenterStatusDetail">각 데이터 센터까지의 네트워크 지연 테스트</string>
+    <string name="datacenterStatusIntro">각 Telegram 데이터 센터에 443 포트로 TCP 연결을 시도해 지연을 측정합니다. 행을 누르면 다시 측정합니다.</string>
+    <string name="datacenterChecking">확인 중</string>
+    <string name="datacenterAvailable">사용 가능</string>
+    <string name="datacenterSlow">느림</string>
+    <string name="datacenterUnavailable">사용 불가</string>
+    <string name="datacenterPing">{value1} ms</string>
+    <string name="datacenterMiami">마이애미</string>
+    <string name="datacenterAmsterdam">암스테르담</string>
+    <string name="datacenterSingapore">싱가포르</string>
+    <string name="datacenterDocs">데이터 센터 정보</string>
+    <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
 </resources>
