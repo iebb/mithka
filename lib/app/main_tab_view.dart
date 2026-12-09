@@ -2473,14 +2473,23 @@ class _MainBottomBar extends StatelessWidget {
   /// is measured from what a tab actually carries. The bounds keep a two-tab
   /// pill from reading as a stretched stadium and a long translation from
   /// pushing the pill off the screen; both scale with the reader's text size.
-  static const double _glassSlotMin = 56;
+  ///
+  /// The floor is Apple's tab-bar spacing rule: neighbouring glyphs keep a
+  /// full minimum touch target (44pt) of air between them, so the slot is the
+  /// 28pt icon block plus that air. A 56pt slot left only 28pt between glyph
+  /// edges and read as a crowded strip; 72pt matches the reference tab bar's
+  /// even distribution on a phone (390pt / 5 tabs ≈ 78pt per item).
+  static const double _glassSlotMin = _glassIconBlock + _glassMinTapTarget;
   static const double _glassSlotMax = 116;
 
-  /// Natural slot for a cell that carries only the glyph.
-  static const double _glassIconSlot = 60;
+  /// Natural slot for a cell that carries only the glyph: the same touch-target
+  /// air rule as the labelled slot.
+  static const double _glassIconSlot = _glassSlotMin;
 
   /// Breathing room around the widest label, on top of the row's own padding.
-  static const double _glassSlotBreathing = 18;
+  /// Label-driven slots (longer translations) carry the same generous air as
+  /// the floor instead of hugging the text.
+  static const double _glassSlotBreathing = 24;
 
   /// Must match `LiquidGlassBottomBar`'s capsule inset and lateral margin.
   static const double _glassCapsuleInset = 5;

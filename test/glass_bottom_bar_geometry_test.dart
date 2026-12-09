@@ -876,6 +876,78 @@ void main() {
     await _dispose(tester);
   });
 
+  // Apple's tab bar keeps a minimum touch target of air between neighbouring
+  // glyphs: the slot floor is the 28pt icon block + 44pt, and label-driven
+  // slots breathe 24pt around the widest name. The old 56pt floor left only
+  // 28pt between glyph edges and read as a crowded strip.
+  testWidgets('glass slots keep a touch target of air between glyphs', (
+    tester,
+  ) async {
+    // CJK names are short, so the floor is the active constraint: every slot
+    // is exactly the icon block plus one touch target on a roomy phone host.
+    await _pumpShell(tester, _phoneSize, locale: const Locale('zh'));
+    final slots = slotRects(tester);
+    expect(slots.length, _tabs.length);
+    for (final slot in slots) {
+      expect(slot.width, moreOrLessEquals(72, epsilon: 0.01));
+    }
+    for (var i = 0; i + 1 < _tabs.length; i++) {
+      final left = tester.getRect(
+        find.descendant(
+          of: find.byKey(ValueKey('bottom-tab-${_tabs[i].index}')),
+          matching: find.byType(AppIcon),
+        ),
+      );
+      final right = tester.getRect(
+        find.descendant(
+          of: find.byKey(ValueKey('bottom-tab-${_tabs[i + 1].index}')),
+          matching: find.byType(AppIcon),
+        ),
+      );
+      expect(
+        right.left - left.right,
+        greaterThanOrEqualTo(44),
+        reason: 'glyph air at tab pair $i',
+      );
+    }
+    await _dispose(tester);
+
+    // Latin names measure wider: the slot grows with the widest label plus
+    // 24pt of breathing (the test font draws "Contacts" as 8 x 11px), capped
+    // at 116. Two tabs leave the host enough room that the cap is the bound.
+    await _pumpShell(
+      tester,
+      _phoneSize,
+      extraPrefs: const {'showChannelsTab': false, 'showMomentsTab': false},
+    );
+    final wide = slotRects(tester);
+    expect(wide.length, 2);
+    for (final slot in wide) {
+      expect(slot.width, moreOrLessEquals(116, epsilon: 0.01));
+    }
+    await _dispose(tester);
+
+    // The narrowest phone with every tab on shrinks the slots to the host but
+    // still keeps the touch-target air between the glyphs.
+    await _pumpShell(tester, const Size(320, 568));
+    for (var i = 0; i + 1 < _tabs.length; i++) {
+      final left = tester.getRect(
+        find.descendant(
+          of: find.byKey(ValueKey('bottom-tab-${_tabs[i].index}')),
+          matching: find.byType(AppIcon),
+        ),
+      );
+      final right = tester.getRect(
+        find.descendant(
+          of: find.byKey(ValueKey('bottom-tab-${_tabs[i + 1].index}')),
+          matching: find.byType(AppIcon),
+        ),
+      );
+      expect(right.left - left.right, greaterThanOrEqualTo(44));
+    }
+    await _dispose(tester);
+  });
+
   // Icon-only is deliberate for the glass bar only: the classic bar (the
   // setting off) keeps its icon + label column at the same row height.
   testWidgets('classic bar keeps its tab labels when the setting is off', (
@@ -1065,6 +1137,7 @@ Future<void> _pumpShell(
   bool liquidGlass = true,
   Brightness brightness = Brightness.light,
   Map<String, Object> extraPrefs = const {},
+  Locale locale = const Locale('en'),
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -1109,7 +1182,7 @@ Future<void> _pumpShell(
         ChangeNotifierProvider<dc.DrawerController>.value(value: drawer),
       ],
       child: MaterialApp(
-        locale: const Locale('en'),
+        locale: locale,
         localizationsDelegates: const [
           AppLocalizations.delegate,
           GlobalMaterialLocalizations.delegate,
