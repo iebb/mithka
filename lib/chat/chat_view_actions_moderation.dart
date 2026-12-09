@@ -842,6 +842,10 @@ extension _ChatViewActions on _ChatViewState {
           gallery.messages,
           enabled: context.read<ThemeController>().mediaMetadataEnabled,
         ),
+        // The video pages wear the player route's own title and account, so
+        // the gallery player is 1:1 with the route the expand key opens.
+        accountSlot: _sessionKey.accountSlot,
+        videoTitles: [for (final m in gallery.messages) _videoPlaybackTitle(m)],
         onOpenPlayer: (index) async {
           if (index < 0 || index >= gallery.messages.length) return;
           _playVideo(gallery.messages[index], forcePlayer: true);

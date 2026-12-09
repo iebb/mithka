@@ -115,12 +115,14 @@ class _FakeVideoPlatform extends VideoPlayerPlatform {
 }
 
 /// TDLib's answer for a file that is already on disk, so the player opens it
-/// directly instead of asking an unregistered client to download it.
+/// directly instead of asking an unregistered client to download it. The
+/// response echoes the requested id: the player rejects a mismatched file and
+/// would fall back to a real loopback stream server inside the test.
 Future<Map<String, dynamic>> _completedVideoQuery(
   Map<String, dynamic> request,
 ) async => {
   '@type': 'file',
-  'id': 77,
+  'id': request['file_id'] ?? 77,
   'size': 1024,
   'expected_size': 1024,
   'local': {
@@ -144,6 +146,8 @@ Future<void> _openViewer(
   int itemCount = 3,
   TdVideoStreamQuery? videoStreamQuery,
   Future<void> Function(int index)? onOpenPlayer,
+  int? accountSlot,
+  List<String?> videoTitles = const [],
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -164,6 +168,8 @@ Future<void> _openViewer(
                     animations: animations,
                     videoPages: videoPages,
                     videoStreamQuery: videoStreamQuery,
+                    accountSlot: accountSlot,
+                    videoTitles: videoTitles,
                     onOpenPlayer: onOpenPlayer,
                   ),
                 ),
@@ -365,8 +371,9 @@ void main() {
     await _toSecondPage(tester);
     await _awaitChrome(tester);
     // 1:1 with the full-screen player: it keeps every gesture, including the
-    // pan that carries vertical brightness/volume and hold-to-speed. Only the
-    // horizontal step's target is the gallery's object instead of a queue.
+    // pan that carries vertical brightness/volume and hold-to-speed. The swipe
+    // belongs to the pager; the queue keys answer for the gallery's VIDEOS,
+    // and this gallery carries only one, so neither key has a target.
     expect(
       videoPlaybackSurfaceUsesPanGestures(
         presentation: VideoPlayerPresentation.fullscreen,
@@ -378,8 +385,10 @@ void main() {
     expect(player.hostOwnsRoute, isTrue);
     expect(player.onNavigate, isNotNull);
     expect(player.canNavigate, isNotNull);
-    expect(player.canNavigate!(-1), isTrue);
-    expect(player.canNavigate!(1), isTrue);
+    expect(player.canNavigate!(-1), isFalse);
+    expect(player.canNavigate!(1), isFalse);
+    expect(player.previousVideo, isNull);
+    expect(player.nextVideo, isNull);
 
     final surface = find.byKey(const ValueKey('gallery-video-77'));
     expect(surface, findsOneWidget);
@@ -395,6 +404,169 @@ void main() {
       reason: 'the swipe moved the gallery, not the playback position',
     );
     expect(find.byKey(const ValueKey('image-viewer-close')), findsOneWidget);
+    await disposeViewer(tester);
+  });
+
+  testWidgets('the queue keys step the gallery\'s videos, skipping pictures', (
+    tester,
+  ) async {
+    // The player's prev/next keys are the video list's, not the pager's: they
+    // jump from one video page to the next over any pictures between them,
+    // exactly as they step the queue on the player route.
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final previous = VideoPlayerPlatform.instance;
+    final platform = _FakeVideoPlatform();
+    VideoPlayerPlatform.instance = platform;
+    addTearDown(() => VideoPlayerPlatform.instance = previous);
+    await _openViewer(
+      tester,
+      animations: [
+        TdFileRef(id: 77, localPath: _mediaPath, mimeType: 'video/mp4'),
+        null,
+        TdFileRef(id: 78, localPath: _mediaPath, mimeType: 'video/mp4'),
+      ],
+      videoPages: [true, false, true],
+      videoStreamQuery: _completedVideoQuery,
+    );
+    await _awaitChrome(tester);
+
+    final player = tester.widget<VideoPlayerView>(
+      find.byKey(const ValueKey('gallery-video-77')),
+    );
+    expect(player.previousVideo, isNull);
+    expect(player.nextVideo, isNotNull);
+    expect(player.canNavigate!(-1), isFalse);
+    expect(player.canNavigate!(1), isTrue);
+    expect(player.onDemandQueue?.items.length, 2);
+    expect(player.onDemandQueue?.index, 0);
+
+    final chrome = find.byKey(const ValueKey('mithka-video-player-chrome'));
+    final nextKey = find.descendant(
+      of: chrome,
+      matching: find.byIcon(HeroAppIcons.chevronRight.data),
+    );
+    expect(nextKey, findsOneWidget);
+    expect(
+      find.descendant(
+        of: chrome,
+        matching: find.byIcon(HeroAppIcons.chevronLeft.data),
+      ),
+      findsNothing,
+      reason: 'the first video has no previous key',
+    );
+
+    await tester.tap(nextKey);
+    await _settle(tester);
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).controller!.page,
+      2,
+      reason: 'the next key jumps over the picture to the next video',
+    );
+
+    final arrived = tester.widget<VideoPlayerView>(
+      find.byKey(const ValueKey('gallery-video-78')),
+    );
+    expect(arrived.previousVideo, isNotNull);
+    expect(arrived.nextVideo, isNull);
+    expect(arrived.onDemandQueue?.index, 1);
+    final prevKey = find.descendant(
+      of: chrome,
+      matching: find.byIcon(HeroAppIcons.chevronLeft.data),
+    );
+    expect(prevKey, findsOneWidget);
+    await tester.tap(prevKey);
+    await _settle(tester);
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).controller!.page,
+      0,
+      reason: 'the previous key steps back to the first video',
+    );
+    await disposeViewer(tester);
+  });
+
+  testWidgets('the episode list lists the gallery\'s videos and jumps', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final previous = VideoPlayerPlatform.instance;
+    final platform = _FakeVideoPlatform();
+    VideoPlayerPlatform.instance = platform;
+    addTearDown(() => VideoPlayerPlatform.instance = previous);
+    await _openViewer(
+      tester,
+      animations: [
+        TdFileRef(id: 77, localPath: _mediaPath, mimeType: 'video/mp4'),
+        null,
+        TdFileRef(id: 78, localPath: _mediaPath, mimeType: 'video/mp4'),
+      ],
+      videoPages: [true, false, true],
+      videoStreamQuery: _completedVideoQuery,
+    );
+    await _awaitChrome(tester);
+
+    final toggle = find.byKey(const ValueKey('video-on-demand-toggle'));
+    expect(toggle, findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('video-on-demand-panel')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('video-on-demand-item-77')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('video-on-demand-item-78')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('video-on-demand-item-78')));
+    await _settle(tester);
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).controller!.page,
+      2,
+      reason: 'picking an episode lands on that video page',
+    );
+    await disposeViewer(tester);
+  });
+
+  testWidgets('the video page wears the player route\'s title and account', (
+    tester,
+  ) async {
+    final previous = VideoPlayerPlatform.instance;
+    final platform = _FakeVideoPlatform();
+    VideoPlayerPlatform.instance = platform;
+    addTearDown(() => VideoPlayerPlatform.instance = previous);
+    await _openViewer(
+      tester,
+      animations: [
+        TdFileRef(id: 77, localPath: _mediaPath, mimeType: 'video/mp4'),
+        null,
+        TdFileRef(id: 78, localPath: _mediaPath, mimeType: 'video/mp4'),
+      ],
+      videoPages: [true, false, true],
+      videoStreamQuery: _completedVideoQuery,
+      accountSlot: 7,
+      videoTitles: ['The caption', null, ''],
+    );
+    await _awaitChrome(tester);
+
+    final player = tester.widget<VideoPlayerView>(
+      find.byKey(const ValueKey('gallery-video-77')),
+    );
+    // The caption the player route shows, not the file name, and the account
+    // the queue items stream from.
+    expect(player.title, 'The caption');
+    expect(player.accountSlot, 7);
+    expect(player.onDemandQueue?.items.first.title, 'The caption');
+    expect(player.onDemandQueue?.items.first.accountSlot, 7);
+    // An empty explicit title falls back to the file name (none here).
+    expect(player.onDemandQueue?.items[1].title, '');
+    expect(player.onDemandQueue?.items[1].accountSlot, 7);
     await disposeViewer(tester);
   });
 

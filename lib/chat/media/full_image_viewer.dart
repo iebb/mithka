@@ -34,6 +34,7 @@ import '../../theme/app_theme.dart';
 import 'looping_video_view.dart';
 import 'media_download_service.dart';
 import 'media_library_saver.dart';
+import 'video_playback_queue.dart';
 import 'video_player_view.dart';
 
 /// Per-item actions for the viewer's own `…` menu, supplied by entry points
@@ -82,6 +83,8 @@ class FullImageViewer extends StatefulWidget {
     this.metadata = const [],
     this.animations = const [],
     this.videoPages = const [],
+    this.accountSlot,
+    this.videoTitles = const [],
     this.videoStreamQuery,
     this.onOpenPlayer,
   });
@@ -100,6 +103,17 @@ class FullImageViewer extends StatefulWidget {
   /// sound and a transport. A looping clip stays the silent, control-free
   /// surface it has always been.
   final List<bool> videoPages;
+
+  /// The account the gallery's files belong to, so a video page streams from
+  /// the right client exactly as the player route's queue items do. Null keeps
+  /// the active account.
+  final int? accountSlot;
+
+  /// The title each video page wears in its player chrome and in the episode
+  /// list, aligned with [items] — the same caption/chat-title the player route
+  /// shows. A null entry falls back to the item's file name.
+  final List<String?> videoTitles;
+
   final int startIndex;
   final String? primaryActionLabel;
   final Future<void> Function(int index)? onPrimaryAction;
@@ -112,20 +126,14 @@ class FullImageViewer extends StatefulWidget {
   /// the metadata row.
   final List<MediaMetadata?> metadata;
 
-  /// Opens the item at that index in the full-screen video player.
-  ///
-  /// A video page plays right here, with its own transport; this is the way to
-  /// the player's speed control, PiP handoff and queue, so the gallery never
-  /// has to send the reader somewhere else to reach them.
-
   /// Overrides the TDLib file queries a video page's player issues, so a widget
   /// test can feed it a file instead of a signed-in client.
   @visibleForTesting
   final TdVideoStreamQuery? videoStreamQuery;
 
-  /// Opens the page at this index in the player route (the queue's episode
-  /// list and prev/next keys live there). The gallery page is the same player;
-  /// this is the hand-over the reader can still ask for.
+  /// Opens the page at this index in the player route. The gallery page is
+  /// already the same player, queue keys and all; this is the hand-over the
+  /// reader can still ask for.
   final Future<void> Function(int index)? onOpenPlayer;
 
   @override
@@ -167,11 +175,57 @@ class _FullImageViewerState extends State<FullImageViewer> {
   bool get _currentPageIsVideo =>
       _index < widget.videoPages.length && widget.videoPages[_index];
 
-  /// The player's horizontal step lands here: the neighbouring gallery object,
-  /// picture or video, with the pager's own settle.
-  void _stepGallery(int delta) {
-    final target = _index + delta;
-    if (target < 0 || target >= widget.items.length) return;
+  /// The gallery's video pages in pager order — the video list the player's
+  /// queue keys (prev/next, episode list) step through. Pictures between two
+  /// videos are skipped by those keys; the pager's swipe still visits them.
+  late final List<int> _videoPageIndices = [
+    for (var i = 0; i < widget.items.length; i++)
+      if (i < widget.videoPages.length &&
+          widget.videoPages[i] &&
+          i < widget.animations.length &&
+          widget.animations[i] != null)
+        i,
+  ];
+
+  /// The title a video page wears: the entry point's caption/chat-title when
+  /// it supplied one (the player route's own title), else the file name.
+  String _videoTitleFor(int i) {
+    if (i < widget.videoTitles.length) {
+      final explicit = widget.videoTitles[i]?.trim() ?? '';
+      if (explicit.isNotEmpty) return explicit;
+    }
+    return i < widget.metadata.length
+        ? (widget.metadata[i]?.fileName ?? '')
+        : '';
+  }
+
+  /// One queue item per video page, built from the same facts the page's
+  /// player already wears, so the episode list reads like the player route's.
+  late final List<VideoPlaybackItem> _videoQueueItems = [
+    for (final i in _videoPageIndices)
+      VideoPlaybackItem(
+        video: widget.animations[i]!,
+        accountSlot: widget.accountSlot,
+        thumb: widget.items[i],
+        width: i < widget.metadata.length ? widget.metadata[i]?.width : null,
+        height: i < widget.metadata.length ? widget.metadata[i]?.height : null,
+        durationSeconds: i < widget.metadata.length
+            ? widget.metadata[i]?.durationSeconds
+            : null,
+        sourceChatId: widget.messageActions?.chatId,
+        messageId: i < (widget.messageActions?.messageIds.length ?? 0)
+            ? widget.messageActions!.messageIds[i]
+            : null,
+        title: _videoTitleFor(i),
+      ),
+  ];
+
+  /// The player's queue keys land here: the video page at that queue index,
+  /// with the pager's own settle. A step past either end stays put.
+  void _jumpToVideoQueueIndex(int queueIndex) {
+    if (queueIndex < 0 || queueIndex >= _videoPageIndices.length) return;
+    final target = _videoPageIndices[queueIndex];
+    if (target == _index) return;
     unawaited(
       _pageController.animateToPage(
         target,
@@ -519,53 +573,89 @@ class _FullImageViewerState extends State<FullImageViewer> {
                       : const PageScrollPhysics(),
                   onPageChanged: _onPageChanged,
                   itemCount: widget.items.length,
-                  itemBuilder: (context, i) => _ViewerPage(
-                    key: _pageKeys.putIfAbsent(
-                      i,
-                      GlobalKey<_ViewerPageState>.new,
-                    ),
-                    ref: widget.items[i],
-                    // A PageView keeps its neighbours alive, so a video page
-                    // must be told whether the reader is on it: otherwise the
-                    // previous video keeps its player (and its soundtrack)
-                    // running while the swipe settles on the next picture.
-                    active: i == _liveVideoPage,
-                    // A neighbour keeps its paused player so a swipe back
-                    // resumes it instead of opening another one.
-                    keepWarm: (i - _index).abs() <= 1,
-                    touchGestures: _touchDrivesGestures,
-                    animation: i < widget.animations.length
-                        ? widget.animations[i]
-                        : null,
-                    playerPage:
-                        i < widget.videoPages.length && widget.videoPages[i],
-                    metadata: i < widget.metadata.length
-                        ? widget.metadata[i]
-                        : null,
-                    chatId: widget.messageActions?.chatId,
-                    messageId:
-                        i < (widget.messageActions?.messageIds.length ?? 0)
-                        ? widget.messageActions!.messageIds[i]
-                        : null,
-                    onNavigate: _stepGallery,
-                    canNavigate: (delta) =>
-                        i + delta >= 0 && i + delta < widget.items.length,
-                    onOpenPlayer: widget.onOpenPlayer == null
-                        ? null
-                        : () => unawaited(widget.onOpenPlayer!(i)),
+                  itemBuilder: (context, i) {
+                    // A video page wears the player's queue keys over the
+                    // gallery's own video list; a picture page has no player.
+                    final videoQueueIndex = _videoPageIndices.indexOf(i);
+                    final isVideoPage = videoQueueIndex >= 0;
+                    return _ViewerPage(
+                      key: _pageKeys.putIfAbsent(
+                        i,
+                        GlobalKey<_ViewerPageState>.new,
+                      ),
+                      ref: widget.items[i],
+                      // A PageView keeps its neighbours alive, so a video page
+                      // must be told whether the reader is on it: otherwise the
+                      // previous video keeps its player (and its soundtrack)
+                      // running while the swipe settles on the next picture.
+                      active: i == _liveVideoPage,
+                      // A neighbour keeps its paused player so a swipe back
+                      // resumes it instead of opening another one.
+                      keepWarm: (i - _index).abs() <= 1,
+                      touchGestures: _touchDrivesGestures,
+                      animation: i < widget.animations.length
+                          ? widget.animations[i]
+                          : null,
+                      playerPage:
+                          i < widget.videoPages.length && widget.videoPages[i],
+                      metadata: i < widget.metadata.length
+                          ? widget.metadata[i]
+                          : null,
+                      chatId: widget.messageActions?.chatId,
+                      messageId:
+                          i < (widget.messageActions?.messageIds.length ?? 0)
+                          ? widget.messageActions!.messageIds[i]
+                          : null,
+                      accountSlot: widget.accountSlot,
+                      videoTitle: isVideoPage ? _videoTitleFor(i) : null,
+                      // The queue keys step the gallery's VIDEOS (skipping the
+                      // pictures between them); the pager's swipe still steps
+                      // every object, which is the gallery's own gesture.
+                      onNavigate: isVideoPage
+                          ? (delta) =>
+                                _jumpToVideoQueueIndex(videoQueueIndex + delta)
+                          : null,
+                      canNavigate: isVideoPage
+                          ? (delta) {
+                              final target = videoQueueIndex + delta;
+                              return target >= 0 &&
+                                  target < _videoPageIndices.length;
+                            }
+                          : null,
+                      previousVideo: isVideoPage && videoQueueIndex > 0
+                          ? _videoQueueItems[videoQueueIndex - 1]
+                          : null,
+                      nextVideo:
+                          isVideoPage &&
+                              videoQueueIndex < _videoQueueItems.length - 1
+                          ? _videoQueueItems[videoQueueIndex + 1]
+                          : null,
+                      onDemandQueue: isVideoPage && _videoQueueItems.length >= 2
+                          ? VideoPlaybackQueue(
+                              items: _videoQueueItems,
+                              index: videoQueueIndex,
+                            )
+                          : null,
+                      onDemandSelect: isVideoPage
+                          ? _jumpToVideoQueueIndex
+                          : null,
+                      onOpenPlayer: widget.onOpenPlayer == null
+                          ? null
+                          : () => unawaited(widget.onOpenPlayer!(i)),
 
-                    videoStreamQuery: widget.videoStreamQuery,
-                    onPinchStart: () {
-                      setState(() {
-                        _dragY = 0;
-                        _zoomed = true;
-                      });
-                      _pageController.jumpToPage(_index);
-                    },
-                    onZoomChanged: (z) {
-                      if (z != _zoomed) setState(() => _zoomed = z);
-                    },
-                  ),
+                      videoStreamQuery: widget.videoStreamQuery,
+                      onPinchStart: () {
+                        setState(() {
+                          _dragY = 0;
+                          _zoomed = true;
+                        });
+                        _pageController.jumpToPage(_index);
+                      },
+                      onZoomChanged: (z) {
+                        if (z != _zoomed) setState(() => _zoomed = z);
+                      },
+                    );
+                  },
                 ),
               ),
             ),
@@ -873,9 +963,15 @@ class _ViewerPage extends StatefulWidget {
     this.metadata,
     this.chatId,
     this.messageId,
+    this.accountSlot,
+    this.videoTitle,
     this.videoStreamQuery,
     this.onNavigate,
     this.canNavigate,
+    this.previousVideo,
+    this.nextVideo,
+    this.onDemandQueue,
+    this.onDemandSelect,
     this.onOpenPlayer,
   });
   final TdFileRef ref;
@@ -895,17 +991,35 @@ class _ViewerPage extends StatefulWidget {
   final int? chatId;
   final int? messageId;
 
+  /// The account this page's file belongs to (the player route's queue items
+  /// carry the same), so the stream query reaches the right client.
+  final int? accountSlot;
+
+  /// The player chrome's title for this page — the caption/chat-title the
+  /// player route shows. Null falls back to the file name.
+  final String? videoTitle;
+
   /// Test hook: the player's TDLib query source.
   final TdVideoStreamQuery? videoStreamQuery;
 
-  /// Where the player's horizontal step lands: the neighbouring gallery object.
+  /// Where the player's queue step lands: the neighbouring VIDEO page of the
+  /// gallery, skipping any pictures between them. The pager's own swipe is
+  /// separate and still steps every object.
   final ValueChanged<int>? onNavigate;
 
-  /// Whether that step has a neighbouring object to land on.
+  /// Whether that step has a neighbouring video to land on.
   final bool Function(int delta)? canNavigate;
 
-  /// Opens this page in the player route, which carries the video queue's own
-  /// episode list and prev/next keys. The page itself stays the same player.
+  /// The gallery's video list around this page, so the player wears its own
+  /// prev/next keys and episode list exactly as it does on the player route.
+  final VideoPlaybackItem? previousVideo;
+  final VideoPlaybackItem? nextVideo;
+  final VideoPlaybackQueue? onDemandQueue;
+  final ValueChanged<int>? onDemandSelect;
+
+  /// Opens this page in the player route. The page itself is already the same
+  /// player with the same queue keys; this is the hand-over the reader can
+  /// still ask for.
   final VoidCallback? onOpenPlayer;
 
   /// Whether the host's raw pointer path owns pinch, pan and double tap.
@@ -1200,19 +1314,25 @@ class _ViewerPageState extends State<_ViewerPage>
           child: VideoPlayerView(
             key: ValueKey('gallery-video-${animation.id}'),
             video: animation,
+            accountSlot: widget.accountSlot,
             thumb: widget.ref,
             width: widget.metadata?.width,
             height: widget.metadata?.height,
             durationSeconds: widget.metadata?.durationSeconds,
-            title: widget.metadata?.fileName ?? '',
+            title: widget.videoTitle ?? widget.metadata?.fileName ?? '',
             // One player, 1:1: the default full-screen presentation with every
             // gesture it has — vertical brightness/volume, hold to speed up,
-            // the dismiss drag, the chrome. Only the horizontal step's target
-            // changes: it moves the gallery's objects instead of a video queue.
-            // The viewer keeps the route, so a finished clip does not pop it.
+            // the dismiss drag, the chrome — and its queue keys (prev/next,
+            // episode list) over the gallery's own video list. Only the swipe
+            // belongs to the pager, and the viewer keeps the route, so a
+            // finished clip does not pop it.
             hostOwnsRoute: true,
             onNavigate: widget.onNavigate,
             canNavigate: widget.canNavigate,
+            previousVideo: widget.previousVideo,
+            nextVideo: widget.nextVideo,
+            onDemandQueue: widget.onDemandQueue,
+            onDemandSelect: widget.onDemandSelect,
             onToggleFullscreen: widget.onOpenPlayer,
             active: widget.active,
             keepWarm: widget.keepWarm,
