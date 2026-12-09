@@ -372,5 +372,38 @@ void main() {
       );
       expect(engine.sources.single, 'http://127.0.0.1:8099/audio.mp3');
     });
+
+    test('a Windows drive-letter path plays, not parses as a URI', () async {
+      await open();
+      // TDLib on Windows hands out `C:\…` paths. Read as a URI the drive
+      // letter becomes a scheme and toFilePath throws before playback.
+      const path = r'C:\Users\listener\Music\clip.ogg';
+      final state = await backend.startPlayer(recorder, fromURI: path);
+      expect(state, PlayerState.isPlaying.index);
+      expect(engine.createCalls, 1);
+      expect(engine.sources.single, contains('clip.ogg'));
+    });
+
+    test('file names with #, ? and % reach the engine verbatim', () async {
+      await open();
+      // Uri.parse reads `#`/`?` as fragment/query (toFilePath throws) and
+      // decodes a literal `%20` into a space, naming a different file.
+      for (final path in ['/tmp/Mix #1?.ogg', '/tmp/a%20b.ogg']) {
+        final state = await backend.startPlayer(recorder, fromURI: path);
+        expect(state, PlayerState.isPlaying.index);
+        expect(
+          Uri.parse(engine.sources.last).toFilePath(),
+          path,
+          reason: 'the engine must receive exactly the path TDLib gave',
+        );
+      }
+    });
+
+    test('a file: URI still resolves to its path', () async {
+      await open();
+      const path = '/tmp/clip.ogg';
+      await backend.startPlayer(recorder, fromURI: Uri.file(path).toString());
+      expect(Uri.parse(engine.sources.single).toFilePath(), path);
+    });
   });
 }

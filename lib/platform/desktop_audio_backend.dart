@@ -63,6 +63,21 @@ class DesktopFlutterSoundPlayer extends FlutterSoundPlayerPlatform {
       ? VideoPlayerController.networkUrl(uri)
       : VideoPlayerController.file(File(uri.toFilePath()));
 
+  /// TDLib hands out plain filesystem paths, not URIs. Reading one as a URI
+  /// loses it: a Windows drive letter parses as a scheme (`C:\…` → scheme
+  /// `c`), and `#`, `?` or `%` in a file name parse as fragment, query or
+  /// escapes, so `toFilePath` either throws or names a different file. Only
+  /// real URLs parse as URIs; every other source is a path, which [Uri.file]
+  /// carries losslessly into `toFilePath`.
+  static Uri _sourceUri(String source) {
+    final lower = source.toLowerCase();
+    final isUrl =
+        lower.startsWith('http://') ||
+        lower.startsWith('https://') ||
+        lower.startsWith('file:');
+    return isUrl ? Uri.parse(source) : Uri.file(source);
+  }
+
   _DesktopAudioSession _session(FlutterSoundPlayerCallback callback) =>
       _sessions[callback] ??
       (throw PlatformException(
@@ -147,7 +162,7 @@ class DesktopFlutterSoundPlayer extends FlutterSoundPlayerPlatform {
       );
     }
     await session.dispose();
-    final controller = _controllerFactory(Uri.parse(source));
+    final controller = _controllerFactory(_sourceUri(source));
     session.controller = controller;
     try {
       await controller.initialize();
