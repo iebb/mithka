@@ -7,6 +7,8 @@
 // is non-empty while visible `messages` is empty: the open path must not treat
 // hidden messages as ready-to-render content, and ChatView must still trigger
 // short-transcript older-history fill instead of waiting for a user scroll.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,7 +57,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   final historyRequests = <Map<String, dynamic>>[];
-  late Map<String, dynamic> Function(Map<String, dynamic> request)
+  late FutureOr<Map<String, dynamic>> Function(Map<String, dynamic> request)
   historyHandler;
   late Map<String, dynamic> chatResponse;
 
@@ -305,9 +307,72 @@ void main() {
     },
   );
 
+  test(
+    'a message deleted during the latest refresh backfill stays deleted',
+    () async {
+      historyHandler = (request) {
+        final fromId = request['from_message_id'] as int? ?? 0;
+        if (fromId == 0) {
+          return {
+            '@type': 'messages',
+            'total_count': 1,
+            'messages': [_rawChannelPost(101, 'blocked-promo latest ad')],
+          };
+        }
+        return {
+          '@type': 'messages',
+          'total_count': 0,
+          'messages': const <Map<String, dynamic>>[],
+        };
+      };
+      final vm = await openChannelVm(
+        seedMessage: _channelPost(101, 'blocked-promo latest ad'),
+      );
+      expect(vm.messages, isEmpty);
+
+      final olderPage = Completer<Map<String, dynamic>>();
+      historyHandler = (request) {
+        final fromId = request['from_message_id'] as int? ?? 0;
+        if (fromId == 0) {
+          return {
+            '@type': 'messages',
+            'total_count': 1,
+            'messages': [_rawChannelPost(101, 'blocked-promo latest ad')],
+          };
+        }
+        return olderPage.future;
+      };
+      historyRequests.clear();
+      final loading = vm.loadLatestHistory();
+      for (var i = 0; i < 40; i++) {
+        if (historyRequests.any((r) => r['from_message_id'] == 101)) break;
+        await pumpEventQueue();
+      }
+      expect(historyRequests.any((r) => r['from_message_id'] == 101), isTrue);
+
+      vm.applyLiveUpdateForTesting({
+        '@type': 'updateDeleteMessages',
+        'chat_id': _channelId,
+        'message_ids': [100],
+        'is_permanent': true,
+      });
+      olderPage.complete({
+        '@type': 'messages',
+        'total_count': 2,
+        'messages': [
+          _rawChannelPost(100, 'deleted post 100'),
+          _rawChannelPost(99, 'visible post 99'),
+        ],
+      });
+      expect(await loading, isTrue);
+      expect(vm.messages.map((m) => m.id), [99]);
+    },
+  );
+
   Future<void> pumpChatView(
     WidgetTester tester, {
     ChatMessage? seedMessage,
+    int? initialMessageId,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
@@ -355,6 +420,7 @@ void main() {
             chatId: _channelId,
             title: 'Channel',
             seedMessage: seedMessage,
+            initialMessageId: initialMessageId,
           ),
         ),
       ),
@@ -577,6 +643,87 @@ void main() {
       );
       expect(
         find.textContaining('blocked-promo', findRichText: true),
+        findsNothing,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'a reopened anchored session whose cached posts are now all blocked pages back to visible history',
+    (tester) async {
+      KeywordBlocker.shared.replaceAll(const []);
+      chatResponse = {
+        '@type': 'chat',
+        'id': _channelId,
+        'title': 'Channel',
+        'type': {
+          '@type': 'chatTypeSupergroup',
+          'supergroup_id': _supergroupId,
+          'is_channel': true,
+        },
+        'unread_count': 0,
+        'last_read_inbox_message_id': 200,
+        'last_message': _rawChannelPost(200, 'Restorable post #200'),
+      };
+      historyHandler = (request) {
+        final fromId = request['from_message_id'] as int? ?? 0;
+        if (fromId == 130) {
+          return {
+            '@type': 'messages',
+            'total_count': 5,
+            'messages': [
+              for (var id = 129; id >= 125; id--)
+                _rawChannelPost(id, 'Older survivor #$id'),
+            ],
+          };
+        }
+        if (fromId > 0 && fromId < 130) {
+          return {
+            '@type': 'messages',
+            'total_count': 0,
+            'messages': const <Map<String, dynamic>>[],
+          };
+        }
+        return {
+          '@type': 'messages',
+          'total_count': 41,
+          'messages': [
+            for (var id = 170; id >= 130; id--)
+              _rawChannelPost(id, 'Restorable post #$id'),
+          ],
+        };
+      };
+
+      // Open at a message in the middle of the history, so the session is
+      // saved as an anchored window with a non-bottom scroll anchor.
+      await pumpChatView(tester, initialMessageId: 150);
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(
+        find.textContaining('Restorable post #150', findRichText: true),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+
+      // A rule added while the chat was closed hides every cached post.
+      KeywordBlocker.shared.replaceAll(const ['Restorable']);
+      await pumpChatView(tester);
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      expect(
+        find.textContaining('Older survivor #129', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Restorable post', findRichText: true),
         findsNothing,
       );
 

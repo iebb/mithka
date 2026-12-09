@@ -1681,6 +1681,10 @@ extension _ChatViewScrollSession on _ChatViewState {
       _didInitialScroll = true;
       if (_vm.messages.isEmpty) {
         _initialTranscriptReady = true;
+        // A restored session whose every cached message is now filtered has
+        // no anchor row left to hold; keeping the anchor lock would stop the
+        // short-transcript fill from paging back to visible history.
+        _cancelSessionScrollAnchorMaintenance();
         if (_vm.canLoadOlder) _scheduleShortTranscriptFill();
       } else {
         WidgetsBinding.instance.addPostFrameCallback((_) {

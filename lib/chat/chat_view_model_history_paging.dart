@@ -1023,7 +1023,18 @@ extension ChatViewModelHistory on ChatViewModel {
       return false;
     }
 
-    _merge(parsed);
+    // A page fetched inside loadLatestHistory (its filtered-tail backfill)
+    // must not bring back a message deleted while the request was in flight.
+    _merge(
+      _latestHistoryLoadInFlight
+          ? parsed
+                .where(
+                  (message) =>
+                      !_latestHistoryDeletedMessageIds.contains(message.id),
+                )
+                .toList()
+          : parsed,
+    );
     if (fromMessageId == 0) {
       _historyReachesLatest =
           _knownLatestMessageId <= 0 ||
