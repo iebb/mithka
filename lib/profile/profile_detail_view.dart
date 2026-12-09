@@ -19,6 +19,7 @@ import 'package:mithka/platform/app_haptics.dart';
 import 'package:provider/provider.dart';
 
 import '../app/desktop/desktop_image_preview_window.dart';
+import '../app/desktop/desktop_window_controls.dart';
 import '../app/ipad_window_chrome.dart';
 import '../app/primary_chat_launcher.dart';
 import '../call/call_manager.dart';
@@ -37,6 +38,7 @@ import '../components/app_confirm_dialog.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/photo_avatar.dart';
+import '../components/settings_window_chrome.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../components/vip_badge.dart';
@@ -666,36 +668,61 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       body: ChatWallpaperBackground(
         wallpaper: wallpaper,
         fallbackColor: c.card,
-        child: Column(
+        child: Stack(
           children: [
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.zero,
-                children: [
-                  _header(),
-                  if (_photos.isNotEmpty) ...[
-                    _profileGap(wallpaper != null),
-                    _photosCard(),
-                  ],
-                  if (_gifts.isNotEmpty) ...[
-                    _profileGap(wallpaper != null),
-                    _giftsCard(),
-                  ],
-                  if (_hasProfileCollections) ...[
-                    _profileGap(wallpaper != null),
-                    _profileCollectionsCard(),
-                  ],
-                  _profileGap(wallpaper != null),
-                  if (!_isDeleted) _profileToolsCard(),
-                  if (_infoRows.isNotEmpty) ...[
-                    _profileGap(wallpaper != null),
-                    _infoCard(),
-                  ],
-                  const SizedBox(height: 24),
-                ],
+            Column(
+              children: [
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.zero,
+                    children: [
+                      _header(),
+                      if (_photos.isNotEmpty) ...[
+                        _profileGap(wallpaper != null),
+                        _photosCard(),
+                      ],
+                      if (_gifts.isNotEmpty) ...[
+                        _profileGap(wallpaper != null),
+                        _giftsCard(),
+                      ],
+                      if (_hasProfileCollections) ...[
+                        _profileGap(wallpaper != null),
+                        _profileCollectionsCard(),
+                      ],
+                      _profileGap(wallpaper != null),
+                      if (!_isDeleted) _profileToolsCard(),
+                      if (_infoRows.isNotEmpty) ...[
+                        _profileGap(wallpaper != null),
+                        _infoCard(),
+                      ],
+                      const SizedBox(height: 24),
+                    ],
+                  ),
+                ),
+                if (!_isDeleted) _bottomBar(),
+              ],
+            ),
+            // The window has no title bar, so the top of the page takes over
+            // the drag. It stays put while the list scrolls, and it covers
+            // only the strip a caption would have occupied, so the page still
+            // scrolls from anywhere else. The header's own buttons sit under
+            // it, so the drag leaves their clicks alone.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 40,
+              child: settingsWindowDragRegion(
+                context,
+                const SizedBox.expand(),
+                answersClicks: true,
               ),
             ),
-            if (!_isDeleted) _bottomBar(),
+            // The corner actions stay with the caption buttons they share a
+            // row with, so scrolling the list never leaves those buttons over
+            // the bare cover.
+            if (SettingsWindowChrome.maybeOf(context) != null)
+              ..._windowCaptionCluster(c),
           ],
         ),
       ),
@@ -846,6 +873,10 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     final status = _isOnline
         ? AppStrings.t(AppStringKeys.presenceOnline)
         : _statusText;
+    // A window that draws its own caption buttons floats them over this
+    // cover, where a bare glyph disappears; the page's own corner actions then
+    // move to the bar that keeps those buttons readable.
+    final windowChrome = SettingsWindowChrome.maybeOf(context) != null;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -873,13 +904,36 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
               ),
             ),
           ),
-        if (_isMe)
+        if (!windowChrome) ...[
+          if (_isMe)
+            Positioned(
+              top: top + 4,
+              right: 18 + settingsWindowChromeInset(context),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _openEditProfile,
+                child: Container(
+                  width: 42,
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.22),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const AppIcon(
+                    HeroAppIcons.pen,
+                    size: 19,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
           Positioned(
             top: top + 4,
-            right: 18,
+            right: (_isMe ? 70 : 18) + settingsWindowChromeInset(context),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: _openEditProfile,
+              onTap: _showProfileContextMenu,
               child: Container(
                 width: 42,
                 height: 42,
@@ -889,38 +943,93 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                   shape: BoxShape.circle,
                 ),
                 child: const AppIcon(
-                  HeroAppIcons.pen,
-                  size: 19,
+                  HeroAppIcons.ellipsis,
+                  size: 21,
                   color: Colors.white,
                 ),
               ),
             ),
           ),
-        Positioned(
-          top: top + 4,
-          right: _isMe ? 70 : 18,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _showProfileContextMenu,
-            child: Container(
-              width: 42,
-              height: 42,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.22),
-                shape: BoxShape.circle,
-              ),
-              child: const AppIcon(
-                HeroAppIcons.ellipsis,
-                size: 21,
-                color: Colors.white,
-              ),
-            ),
-          ),
-        ),
+        ],
       ],
     );
   }
+
+  /// The page's own corner actions lined up with the window's caption
+  /// buttons, on one bar that keeps every glyph readable over the cover. The
+  /// bar is drawn over the page, so it stays with the caption buttons while
+  /// the page scrolls under it.
+  List<Widget> _windowCaptionCluster(AppColors c) {
+    const inset = DesktopWindowControls.totalWidth;
+    final cells = <Widget>[
+      if (_isMe)
+        _captionCell(
+          c,
+          HeroAppIcons.pen,
+          19,
+          _openEditProfile,
+          key: const ValueKey('profile-window-edit'),
+        ),
+      _captionCell(
+        c,
+        HeroAppIcons.ellipsis,
+        21,
+        _showProfileContextMenu,
+        key: const ValueKey('profile-window-more'),
+      ),
+    ];
+    return [
+      Positioned(
+        top: 0,
+        right: 0,
+        width: inset + AppMetric.windowCaptionButtonWidth * cells.length,
+        height: AppMetric.windowCaptionButtonHeight,
+        child: DecoratedBox(
+          key: const ValueKey('profile-window-caption-bar'),
+          decoration: BoxDecoration(
+            color: c.navBar.withValues(alpha: 0.9),
+            borderRadius: const BorderRadius.only(
+              bottomLeft: Radius.circular(AppRadius.card),
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x33000000),
+                blurRadius: 12,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+        ),
+      ),
+      for (var i = 0; i < cells.length; i++)
+        Positioned(
+          top: 0,
+          right: inset + AppMetric.windowCaptionButtonWidth * i,
+          child: cells[i],
+        ),
+    ];
+  }
+
+  Widget _captionCell(
+    AppColors c,
+    AppIconData icon,
+    double size,
+    VoidCallback onTap, {
+    Key? key,
+  }) => GestureDetector(
+    key: key,
+    behavior: HitTestBehavior.opaque,
+    onTap: onTap,
+    child: SizedBox(
+      width: AppMetric.windowCaptionButtonWidth,
+      height: AppMetric.windowCaptionButtonHeight,
+      // The same ink the caption buttons draw their glyphs in, so the row
+      // reads as one set of controls.
+      child: Center(
+        child: AppIcon(icon, size: size, color: c.textSecondary),
+      ),
+    ),
+  );
 
   Widget _identityPanel(String status) {
     final c = context.colors;
@@ -1020,10 +1129,14 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
             Row(
               children: [
                 if (_isOnline) ...[
-                  const AppIcon(
-                    HeroAppIcons.solidCircle,
-                    size: 7,
-                    color: Color(0xFF1AC81A),
+                  SizedBox.square(
+                    dimension: AppMetric.onlineDot,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppTheme.onlineDot,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 6),
                 ],

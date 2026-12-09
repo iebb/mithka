@@ -19,6 +19,7 @@ import '../../theme/app_theme.dart';
 import '../network_proxy/network_usage_view.dart';
 import 'auto_download_settings_view.dart';
 import 'data_storage_service.dart';
+import 'desktop_download_location_view.dart';
 import 'download_location_view.dart';
 import 'downloads_view.dart';
 import 'reset_database_settings_row.dart';
@@ -206,12 +207,12 @@ extension on StorageMediaFilter {
   };
 
   AppIconData get icon => switch (this) {
-    StorageMediaFilter.all => HeroAppIcons.solidFolder,
+    StorageMediaFilter.all => HeroAppIcons.folder,
     StorageMediaFilter.photos => HeroAppIcons.image,
     StorageMediaFilter.videos => HeroAppIcons.video,
     StorageMediaFilter.audio => HeroAppIcons.music,
     StorageMediaFilter.documents => HeroAppIcons.file,
-    StorageMediaFilter.stickers => HeroAppIcons.solidFaceSmile,
+    StorageMediaFilter.stickers => HeroAppIcons.faceSmile,
     StorageMediaFilter.other => HeroAppIcons.grip,
   };
 
@@ -441,7 +442,7 @@ class _StorageUsageViewState extends State<StorageUsageView> {
               ),
               value: formatStorageBytes(snapshot.cacheSize),
               action: AppStrings.t(AppStringKeys.appearanceManage),
-              icon: HeroAppIcons.solidFolder,
+              icon: HeroAppIcons.folder,
               iconColor: const Color(0xFF16B8D4),
               desktopDense: desktopDense,
               enabled: !_working,
@@ -619,12 +620,14 @@ class _StorageUsageViewState extends State<StorageUsageView> {
   Widget _relatedStorageCard({required bool desktopDense}) {
     final c = context.colors;
     final destinations = <(String, AppIconData, Color, Widget)>[
-      if (Platform.isAndroid)
+      if (Platform.isAndroid || isDesktopTargetPlatform())
         (
           AppStringKeys.storageDownloadLocation,
-          HeroAppIcons.solidFolder,
+          HeroAppIcons.folder,
           const Color(0xFF3C8CF0),
-          const DownloadLocationView(),
+          Platform.isAndroid
+              ? const DownloadLocationView()
+              : const DesktopDownloadLocationView(),
         ),
       (
         AppStringKeys.generalAutoDownloadMedia,
@@ -634,7 +637,7 @@ class _StorageUsageViewState extends State<StorageUsageView> {
       ),
       (
         AppStringKeys.generalDownloads,
-        HeroAppIcons.solidFolder,
+        HeroAppIcons.folder,
         const Color(0xFF3C8CF0),
         const DownloadsView(),
       ),

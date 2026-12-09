@@ -82,7 +82,7 @@ class StickerTabPreview extends StatelessWidget {
       return Text(item.emoji, style: const TextStyle(fontSize: 22));
     }
     return AppIcon(
-      HeroAppIcons.solidFaceSmile,
+      HeroAppIcons.faceSmile,
       size: 20,
       color: context.colors.textSecondary,
     );

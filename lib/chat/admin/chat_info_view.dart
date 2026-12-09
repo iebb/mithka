@@ -1079,7 +1079,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
                 perRow: _gridColumnsForWidth(constraints.maxWidth),
                 children: [
                   _groupAppItem(
-                    icon: HeroAppIcons.solidFolder.data,
+                    icon: HeroAppIcons.folder.data,
                     color: const Color(0xFFFFB300),
                     label: AppStrings.t(AppStringKeys.topicPostContentFile),
                     onTap: () => Navigator.of(context).push(
@@ -1097,7 +1097,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
                     ),
                   ),
                   _groupAppItem(
-                    icon: HeroAppIcons.solidImage.data,
+                    icon: HeroAppIcons.image.data,
                     color: const Color(0xFF15A7F7),
                     label: AppStrings.t(AppStringKeys.chatInfoAlbum),
                     onTap: () => Navigator.of(context).push(
@@ -1136,7 +1136,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
                     ),
                   ),
                   _groupAppItem(
-                    icon: HeroAppIcons.solidStar.data,
+                    icon: HeroAppIcons.star.data,
                     color: const Color(0xFF18C26E),
                     label: AppStrings.t(AppStringKeys.chatInfoPinnedHighlights),
                     onTap: () => Navigator.of(context).push(

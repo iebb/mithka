@@ -14,7 +14,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/chat_view_model.dart';
 import 'package:mithka/chat/composer/chat_input_bar.dart';
-import 'package:mithka/components/app_icons.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/tdlib/td_bindings.dart';
 import 'package:mithka/tdlib/td_client.dart';
@@ -136,7 +135,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data).first);
+    await tester.tap(find.byKey(const ValueKey('composerMediaAction')));
     await tester.pumpAndSettle();
     // The panel reopens on the restored gif segment: the gif tab strip is
     // showing and the gif segment is selected.
@@ -201,7 +200,7 @@ void main() {
       );
       await tester.pump();
 
-      await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data).first);
+      await tester.tap(find.byKey(const ValueKey('composerMediaAction')));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('mediaSegmentSelected-gif')),
@@ -264,7 +263,7 @@ void main() {
       );
       await tester.pump();
 
-      await tester.tap(find.byIcon(HeroAppIcons.solidFaceSmile.data).first);
+      await tester.tap(find.byKey(const ValueKey('composerMediaAction')));
       await tester.pumpAndSettle();
 
       // The initial-anchor jump clamps to maxScrollExtent when the sticker

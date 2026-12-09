@@ -467,7 +467,7 @@
     <string name="appearanceOpenLastFolder">Open Last Folder on Launch</string>
     <string name="appearanceOpenLastFolderHint">Return to the folder you left instead of the first folder</string>
     <string name="appearanceRoundUnreadCounts">Round Unread Numbers</string>
-    <string name="appearanceRoundUnreadCountsHint">Show 4777 as 4.7K</string>
+    <string name="appearanceRoundUnreadCountsHint">Show 4777 as 4K</string>
     <string name="appearanceChatFolders">Chat Folders</string>
     <string name="appearanceChatFoldersHidden">Do Not Display</string>
     <string name="appearanceChatFoldersMenu">Top-right Folder</string>
@@ -1359,6 +1359,8 @@
     <string name="chatWallpaperThemesSharedWithChat">Themes are visible to everyone in the chat</string>
     <string name="chatWallpaperTitle">Wallpaper</string>
     <string name="chatYouAreMuted">You are muted</string>
+    <string name="chatYouAreMutedDaysClock">{value1}d {value2}</string>
+    <string name="chatYouAreMutedRemaining">Muted by admins · {value1} left</string>
     <string name="chatYouWereRemovedFromChannel">You were removed from this channel</string>
     <string name="chatYouWereRemovedFromGroup">You were removed from this group</string>
     <string name="chatsSearchBots">Bots</string>

@@ -444,7 +444,7 @@ extension _ChatInputBarBots on _ChatInputBarState {
     'inlineQueryResultLocation' ||
     'inlineQueryResultVenue' => HeroAppIcons.locationDot,
     'inlineQueryResultPhoto' => HeroAppIcons.image,
-    'inlineQueryResultSticker' => HeroAppIcons.solidFaceSmile,
+    'inlineQueryResultSticker' => HeroAppIcons.faceSmile,
     'inlineQueryResultVideo' => HeroAppIcons.video,
     'inlineQueryResultVoiceNote' => HeroAppIcons.microphone,
     _ => HeroAppIcons.font,

@@ -23,6 +23,7 @@ import '../auth/auth_manager.dart';
 import '../chat/stickers/chat_sticker_packs_view.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
+import '../components/settings_window_chrome.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import '../pro/mithka_pro_service.dart';
@@ -38,6 +39,7 @@ import 'chat_folder_management_view.dart';
 import 'desktop_hotkey_settings_view.dart';
 import 'developer_mode_controller.dart';
 import 'developer_settings_view.dart';
+import 'downloads_storage/desktop_download_location_view.dart';
 import 'downloads_storage/storage_usage_view.dart';
 import 'feature_settings_view.dart';
 import 'general_settings_view.dart';
@@ -177,6 +179,11 @@ class _SettingsViewState extends State<SettingsView> {
     );
   }
 
+  /// The window has no title bar to drag, so its own headers carry the drag
+  /// and the double-click that maximizes.
+  Widget _windowDragRegion(Widget child) =>
+      settingsWindowDragRegion(context, child);
+
   Widget _compactSettings(
     BuildContext context, {
     required List<_SettingsDestination> destinations,
@@ -216,9 +223,12 @@ class _SettingsViewState extends State<SettingsView> {
     final sidebarWidth = MediaQuery.sizeOf(context).width >= 1180
         ? 312.0
         : 280.0;
+    // The category column is the primary navigation, so its surface carries a
+    // visible accent wash instead of the faint one that let the detail pane's
+    // white cards outweigh it.
     final sidebarColor = Color.alphaBlend(
       c.linkBlue.withValues(
-        alpha: Theme.of(context).brightness == Brightness.dark ? 0.055 : 0.035,
+        alpha: Theme.of(context).brightness == Brightness.dark ? 0.10 : 0.08,
       ),
       c.panelBackground,
     );
@@ -351,17 +361,19 @@ class _SettingsViewState extends State<SettingsView> {
           SizedBox(width: desktopDense ? 4 : AppSpacing.xs),
         ],
         Expanded(
-          child: Text(
-            AppStringKeys.profileSettings.l10n(context),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: desktopDense
-                ? TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  )
-                : AppTextStyle.title(c.textPrimary),
+          child: _windowDragRegion(
+            Text(
+              AppStringKeys.profileSettings.l10n(context),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: desktopDense
+                  ? TextStyle(
+                      color: c.textPrimary,
+                      fontSize: AppTextSize.settingsSidebarTitle,
+                      fontWeight: AppTextWeight.semibold,
+                    )
+                  : AppTextStyle.title(c.textPrimary),
+            ),
           ),
         ),
       ],
@@ -431,6 +443,16 @@ class _SettingsViewState extends State<SettingsView> {
       final isLeaf = category.destinations.length == 1;
       final isSelectedCategory = category.id == selected.id;
       final expanded = !isLeaf && _expandedCategoryIds.contains(category.id);
+      // A category that is not a leaf never becomes the selected row — its
+      // screens carry that state. It still reads as the active section while
+      // one of them is on show, so its glyph and accent follow that screen.
+      final holdsSelectedScreen =
+          !isLeaf &&
+          isSelectedCategory &&
+          _selectedDestinationId != null &&
+          category.destinations.any(
+            (destination) => destination.id == _selectedDestinationId,
+          );
 
       rows.add(
         _sidebarRow(
@@ -438,6 +460,8 @@ class _SettingsViewState extends State<SettingsView> {
           key: ValueKey('settings-category-${category.id}'),
           label: category.titleKey.l10n(context),
           icon: category.icon,
+          selectedIcon: category.selectedIcon,
+          active: holdsSelectedScreen,
           // A leaf highlights only while its screen is the one on show,
           // including when it opened by default before anything was picked.
           selected:
@@ -509,8 +533,17 @@ class _SettingsViewState extends State<SettingsView> {
 
   /// One sidebar row, at either level.
   ///
+  /// Both levels share one type scale — the same icon size, label size, weight
+  /// and ink — so an expanded group reads as one column of equally weighted
+  /// entries instead of a loud parent over washed-out children. Nesting is
+  /// carried by the indent and the shorter child row, and a category is the
+  /// only row that draws a disclosure chevron.
+  ///
   /// [expanded] non-null draws a disclosure chevron, which is what separates a
   /// category from a screen.
+  /// [selectedIcon] is the filled glyph the row swaps to while it is the
+  /// selected one or the category holding the screen on show. Without one the
+  /// row keeps its outline glyph and only takes the accent colour.
   Widget _sidebarRow(
     BuildContext context, {
     required Key key,
@@ -518,12 +551,18 @@ class _SettingsViewState extends State<SettingsView> {
     required AppIconData icon,
     required bool selected,
     required VoidCallback onTap,
+    AppIconData? selectedIcon,
+
+    /// The category that owns the screen on show. It is not the selected row
+    /// itself, so it keeps its place in the tree and takes only the accent.
+    bool active = false,
     bool? expanded,
     bool indented = false,
   }) {
     final c = context.colors;
     final desktopDense = !kIsWeb && isDesktopTargetPlatform();
-    final foreground = selected ? c.linkBlue : c.textSecondary;
+    final primary = !indented;
+    final foreground = selected || active ? c.linkBlue : c.textPrimary;
     final radius = BorderRadius.circular(desktopDense ? 7 : 9);
 
     return Padding(
@@ -537,7 +576,15 @@ class _SettingsViewState extends State<SettingsView> {
         child: AnimatedContainer(
           duration: AppMotion.duration(context, AppMotion.responsive),
           curve: AppMotion.standard,
-          constraints: BoxConstraints(minHeight: desktopDense ? 34 : 42),
+          constraints: BoxConstraints(
+            minHeight: desktopDense
+                ? (primary
+                      ? AppMetric.settingsCategoryRowHeight
+                      : AppMetric.settingsChildRowHeight)
+                : (primary
+                      ? AppMetric.settingsCategoryRowHeightTouch
+                      : AppMetric.settingsChildRowHeightTouch),
+          ),
           padding: EdgeInsets.fromLTRB(
             (desktopDense ? 10 : AppSpacing.lg) + (indented ? 18 : 0),
             desktopDense ? 6 : AppSpacing.md,
@@ -546,23 +593,33 @@ class _SettingsViewState extends State<SettingsView> {
           ),
           decoration: BoxDecoration(
             color: selected
-                ? c.linkBlue.withValues(alpha: 0.13)
+                ? c.linkBlue.withValues(alpha: 0.18)
                 : Colors.transparent,
             borderRadius: radius,
           ),
           child: Row(
             children: [
-              AppIcon(icon, size: desktopDense ? 16 : 19, color: foreground),
-              SizedBox(width: desktopDense ? 9 : AppSpacing.lg),
+              AppIcon(
+                (selected || active) && selectedIcon != null
+                    ? selectedIcon
+                    : icon,
+                size: desktopDense ? AppIconSize.lg : AppIconSize.xl,
+                color: foreground,
+              ),
+              SizedBox(
+                width: desktopDense ? AppSpacing.settingsRowGap : AppSpacing.lg,
+              ),
               Expanded(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: selected ? c.textPrimary : foreground,
-                    fontSize: desktopDense ? 13.5 : AppTextSize.body,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: c.textPrimary,
+                    fontSize: desktopDense
+                        ? AppTextSize.body
+                        : AppTextSize.bodyLarge,
+                    fontWeight: AppTextWeight.semibold,
                   ),
                 ),
               ),
@@ -574,7 +631,7 @@ class _SettingsViewState extends State<SettingsView> {
                   turns: expanded ? 0.25 : 0,
                   child: AppIcon(
                     HeroAppIcons.chevronRight,
-                    size: desktopDense ? 12 : 14,
+                    size: desktopDense ? AppIconSize.sm : 14,
                     color: c.textTertiary,
                   ),
                 ),
@@ -652,6 +709,7 @@ class _SettingsViewState extends State<SettingsView> {
         id: definition.id,
         titleKey: definition.titleKey,
         icon: definition.icon,
+        selectedIcon: definition.selectedIcon,
         destinations: [destination],
       );
     }
@@ -764,7 +822,7 @@ class _SettingsViewState extends State<SettingsView> {
         group: 2,
         order: 0,
         titleKey: AppStringKeys.notificationNotifications,
-        icon: HeroAppIcons.solidBell,
+        icon: HeroAppIcons.bell,
         color: const Color(0xFFF5A623),
         destination: () => const NotificationSettingsView(),
         splitDestination: () =>
@@ -825,7 +883,7 @@ class _SettingsViewState extends State<SettingsView> {
         group: 3,
         order: 10,
         titleKey: AppStringKeys.appearanceChatFolders,
-        icon: HeroAppIcons.solidFolder,
+        icon: HeroAppIcons.folder,
         color: const Color(0xFF34A2DF),
         destination: () => const ChatFolderManagementView(),
         searchTerms: const ['folders', 'tabs', 'chat lists', 'organize'],
@@ -836,7 +894,7 @@ class _SettingsViewState extends State<SettingsView> {
         group: 3,
         order: 15,
         titleKey: AppStringKeys.chatStickerPacksFinderTitle,
-        icon: HeroAppIcons.solidFaceSmile,
+        icon: HeroAppIcons.faceSmile,
         color: const Color(0xFFF2A516),
         destination: () => const ChatStickerPacksView(),
         searchTerms: const [
@@ -871,7 +929,7 @@ class _SettingsViewState extends State<SettingsView> {
           group: 1,
           order: 0,
           titleKey: AppStringKeys.mithkaProTitle,
-          icon: HeroAppIcons.solidStar,
+          icon: HeroAppIcons.star,
           color: const Color(0xFF7C5CFC),
           destination: () => const MithkaProView(),
           searchTerms: const ['pro', 'support', 'subscription'],
@@ -939,6 +997,25 @@ class _SettingsViewState extends State<SettingsView> {
           'auto download',
         ],
       ),
+      if (isDesktopTargetPlatform())
+        _SettingsDestination(
+          id: 'mithka-download-location',
+          owner: _SettingsOwner.mithka,
+          group: 3,
+          order: 31,
+          titleKey: AppStringKeys.storageDownloadLocation,
+          icon: HeroAppIcons.solidFolder,
+          color: const Color(0xFF3C8CF0),
+          destination: () => const DesktopDownloadLocationView(),
+          splitDestination: () =>
+              const DesktopDownloadLocationView(showBackButton: false),
+          searchTerms: const [
+            'downloads',
+            'download folder',
+            'save location',
+            'save files',
+          ],
+        ),
       if (!kIsWeb && isDesktopTargetPlatform())
         _SettingsDestination(
           id: 'mithka-hotkeys',
@@ -967,7 +1044,7 @@ class _SettingsViewState extends State<SettingsView> {
         group: 3,
         order: 20,
         titleKey: AppStringKeys.settingsChatBehavior,
-        icon: HeroAppIcons.solidMessage,
+        icon: HeroAppIcons.message,
         color: const Color(0xFF3C8CF0),
         destination: () => const ChatBehaviorSettingsView(),
         searchTerms: const [
@@ -1341,6 +1418,7 @@ List<_SettingsCategory> _settingsCategories(
           id: definition.id,
           titleKey: definition.titleKey,
           icon: definition.icon,
+          selectedIcon: definition.selectedIcon,
           destinations: [for (final id in definition.destinationIds) ?byId[id]],
         ),
       )
@@ -1348,23 +1426,30 @@ List<_SettingsCategory> _settingsCategories(
       .toList(growable: false);
 }
 
+//  A category carries an outline glyph while it is neither the selected row
+//  nor the category holding the screen on show, and swaps to its filled twin
+//  while it is one of those. Fill is reserved for those two states, so an idle
+//  row and an active one never share a glyph.
 const _settingsCategoryDefinitions = <_SettingsCategoryDefinition>[
   _SettingsCategoryDefinition(
     id: 'support',
     titleKey: AppStringKeys.mithkaProTitle,
     icon: HeroAppIcons.heart,
+    selectedIcon: HeroAppIcons.solidHeart,
     destinationIds: ['mithka-pro'],
   ),
   _SettingsCategoryDefinition(
     id: 'notifications',
     titleKey: AppStringKeys.notificationNotifications,
-    icon: HeroAppIcons.solidBell,
+    icon: HeroAppIcons.bell,
+    selectedIcon: HeroAppIcons.solidBell,
     destinationIds: ['notifications'],
   ),
   _SettingsCategoryDefinition(
     id: 'privacy',
     titleKey: AppStringKeys.privacySecurityTitle,
     icon: HeroAppIcons.shieldHalved,
+    selectedIcon: HeroAppIcons.solidShieldHalved,
     destinationIds: [
       'telegram-privacy',
       'telegram-blocked-users',
@@ -1377,6 +1462,7 @@ const _settingsCategoryDefinitions = <_SettingsCategoryDefinition>[
     id: 'appearance',
     titleKey: AppStringKeys.appearanceTitle,
     icon: HeroAppIcons.wandMagicSparkles,
+    selectedIcon: HeroAppIcons.solidWandMagicSparkles,
     destinationIds: [
       'mithka-theme',
       'mithka-appearance',
@@ -1386,31 +1472,36 @@ const _settingsCategoryDefinitions = <_SettingsCategoryDefinition>[
   _SettingsCategoryDefinition(
     id: 'chat-folders',
     titleKey: AppStringKeys.appearanceChatFolders,
-    icon: HeroAppIcons.solidFolder,
+    icon: HeroAppIcons.folder,
+    selectedIcon: HeroAppIcons.solidFolder,
     destinationIds: ['telegram-chat-folders'],
   ),
   _SettingsCategoryDefinition(
     id: 'data-storage',
     titleKey: AppStringKeys.settingsDataAndStorage,
     icon: HeroAppIcons.compactDisc,
-    destinationIds: ['mithka-data-storage'],
+    selectedIcon: HeroAppIcons.solidCompactDisc,
+    destinationIds: ['mithka-data-storage', 'mithka-download-location'],
   ),
   _SettingsCategoryDefinition(
     id: 'hotkeys',
     titleKey: AppStringKeys.desktopHotkeysTitle,
     icon: HeroAppIcons.key,
+    selectedIcon: HeroAppIcons.solidKey,
     destinationIds: ['mithka-hotkeys'],
   ),
   _SettingsCategoryDefinition(
     id: 'language',
     titleKey: AppStringKeys.languageTitle,
     icon: HeroAppIcons.language,
+    selectedIcon: HeroAppIcons.solidLanguage,
     destinationIds: ['telegram-language', 'mithka-translation'],
   ),
   _SettingsCategoryDefinition(
     id: 'advanced',
     titleKey: AppStringKeys.advancedTitle,
     icon: HeroAppIcons.grip,
+    selectedIcon: HeroAppIcons.solidGrip,
     destinationIds: [
       'mithka-features',
       'mithka-ai',
@@ -1423,6 +1514,7 @@ const _settingsCategoryDefinitions = <_SettingsCategoryDefinition>[
     id: 'about',
     titleKey: AppStringKeys.settingsAboutMithka,
     icon: HeroAppIcons.circleInfo,
+    selectedIcon: HeroAppIcons.solidCircleInfo,
     destinationIds: ['mithka-about'],
   ),
 ];
@@ -1432,12 +1524,18 @@ class _SettingsCategoryDefinition {
     required this.id,
     required this.titleKey,
     required this.icon,
+    required this.selectedIcon,
     required this.destinationIds,
   });
 
   final String id;
   final String titleKey;
+
+  /// The outline glyph the category carries while it is not the selected one.
   final AppIconData icon;
+
+  /// The filled glyph the category swaps to while it is selected.
+  final AppIconData selectedIcon;
   final List<String> destinationIds;
 }
 
@@ -1446,12 +1544,14 @@ class _SettingsCategory {
     required this.id,
     required this.titleKey,
     required this.icon,
+    required this.selectedIcon,
     required this.destinations,
   });
 
   final String id;
   final String titleKey;
   final AppIconData icon;
+  final AppIconData selectedIcon;
   final List<_SettingsDestination> destinations;
 }
 

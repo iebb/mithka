@@ -54,6 +54,7 @@ import '../components/app_press_ripple.dart';
 import '../components/confirm_dialog.dart';
 import '../components/full_page_back_swipe.dart';
 import '../components/photo_avatar.dart';
+import '../components/settings_window_chrome.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../config/build_flags.dart';
@@ -130,6 +131,7 @@ import 'composer/chat_media_drop_region.dart';
 import 'composer/checklist_composer_view.dart';
 import 'composer/media_send_preview_view.dart';
 import 'composer/outgoing_attachment.dart';
+import 'composer/send_restriction_countdown.dart';
 import 'composer_reply_options_sheet.dart';
 import 'forum_topic_transcript.dart';
 import 'forward_handoff.dart';
@@ -3560,7 +3562,10 @@ class _ChatViewState extends State<ChatView> {
             unawaited(_openChannelLinkedChat(_vm.directMessagesChatId)),
       );
     }
-    return _disabledComposer(_vm.sendDisabledReason);
+    return _disabledComposer(
+      _vm.sendDisabledReason,
+      restrictedUntilDate: _vm.sendRestrictedUntilDate,
+    );
   }
 
   // ChatInputBar subscribes to the view model itself, so the parent's
@@ -3767,8 +3772,12 @@ class _ChatViewState extends State<ChatView> {
 
   /// Static bar shown when sending is blocked (muted / channel / removed).
 
-  Widget _disabledComposer(String reason) {
+  Widget _disabledComposer(String reason, {int restrictedUntilDate = 0}) {
     final c = context.colors;
+    final label =
+        (reason.isEmpty ? AppStringKeys.chatCannotSendMessages : reason).l10n(
+          context,
+        );
     return Container(
       width: double.infinity,
       padding: EdgeInsets.fromLTRB(
@@ -3782,12 +3791,13 @@ class _ChatViewState extends State<ChatView> {
         border: Border(top: BorderSide(color: c.divider, width: 0.5)),
       ),
       alignment: Alignment.center,
-      child: Text(
-        (reason.isEmpty ? AppStringKeys.chatCannotSendMessages : reason).l10n(
-          context,
-        ),
-        style: TextStyle(fontSize: 14, color: c.textSecondary),
-      ),
+      child: restrictedUntilDate > 0
+          ? SendRestrictionCountdown(
+              reason: label,
+              untilDate: restrictedUntilDate,
+              onExpired: () => unawaited(_vm.refreshSendRestriction()),
+            )
+          : Text(label, style: TextStyle(fontSize: 14, color: c.textSecondary)),
     );
   }
 
@@ -3901,11 +3911,13 @@ class _ChatViewState extends State<ChatView> {
             key: const ValueKey('chatHeaderToolbar'),
             constraints: BoxConstraints(minHeight: widget.headerHeight),
             child: Padding(
-              // Only the toolbar row meets the corner status cluster; the
-              // panels below it keep the full width.
+              // Only the toolbar row meets the corner status cluster and the
+              // settings window's caption buttons; the panels below it keep the
+              // full width.
               padding:
                   const EdgeInsets.symmetric(horizontal: 14) +
-                  TopClusterInsets.of(context),
+                  TopClusterInsets.of(context) +
+                  EdgeInsets.only(right: settingsWindowChromeInset(context)),
               child: Row(
                 children: [
                   if (widget.showBackButton)
@@ -4108,11 +4120,17 @@ class _ChatViewState extends State<ChatView> {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: text,
     );
-    return GestureDetector(
-      key: const ValueKey('chatHeaderTitle'),
-      behavior: HitTestBehavior.opaque,
-      onTap: _openChatDetails,
-      child: content,
+    // The title carries the drag the missing title bar used to provide, and a
+    // tap still opens the chat's details, so the drag leaves that click alone.
+    return settingsWindowDragRegion(
+      context,
+      GestureDetector(
+        key: const ValueKey('chatHeaderTitle'),
+        behavior: HitTestBehavior.opaque,
+        onTap: _openChatDetails,
+        child: content,
+      ),
+      answersClicks: true,
     );
   }
 
@@ -4153,7 +4171,7 @@ class _ChatViewState extends State<ChatView> {
         : rawColor == 0
         ? c.textSecondary
         : Color(0xFF000000 | (rawColor & 0xFFFFFF));
-    return AppIcon(HeroAppIcons.solidMessage, color: color, size: 24);
+    return AppIcon(HeroAppIcons.message, color: color, size: 24);
   }
 
   Widget _selectionHeader() {
@@ -5637,7 +5655,7 @@ class _ChatViewState extends State<ChatView> {
           _reactionTab2(
             'standard',
             AppIcon(
-              HeroAppIcons.solidFaceSmile,
+              HeroAppIcons.faceSmile,
               size: 22,
               color: palette.foreground.withValues(alpha: 0.7),
             ),

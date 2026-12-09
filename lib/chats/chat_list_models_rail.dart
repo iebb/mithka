@@ -98,7 +98,7 @@ class ChatFolderRail extends StatelessWidget {
   /// badge until the user asks for exact numbers.
   final UnreadBadgeOverflowMode badgeOverflowMode;
 
-  /// Whether four-digit counts shorten to `4.7K`, matching the unread-badge
+  /// Whether four-digit counts shorten to `4K`, matching the unread-badge
   /// rounding switch.
   final bool roundUnreadCounts;
 

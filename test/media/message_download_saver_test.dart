@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/media/media_download_service.dart';
-import 'package:mithka/settings/downloads_storage/android_download_saver.dart';
 import 'package:mithka/settings/downloads_storage/download_storage.dart';
+import 'package:mithka/settings/downloads_storage/message_download_saver.dart';
 import 'package:mithka/tdlib/td_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -108,7 +108,8 @@ void main() {
   test('rejects message when can_be_saved is false', () async {
     setupChannel(currentFolder: 'Downloads');
     final client = createFakeClient(canBeSaved: false);
-    final outcome = await AndroidDownloadSaver.save(
+    final outcome = await MessageDownloadSaver.save(
+      desktop: false,
       accountSlot: slot,
       chatId: chatId,
       messageId: messageId,
@@ -123,7 +124,8 @@ void main() {
   test('rejects self-destructing message', () async {
     setupChannel(currentFolder: 'Downloads');
     final client = createFakeClient(selfDestructIn: 10.0);
-    final outcome = await AndroidDownloadSaver.save(
+    final outcome = await MessageDownloadSaver.save(
+      desktop: false,
       accountSlot: slot,
       chatId: chatId,
       messageId: messageId,
@@ -138,7 +140,8 @@ void main() {
   test('rejects message not containing target fileId', () async {
     setupChannel(currentFolder: 'Downloads');
     final client = createFakeClient(containsFile: false);
-    final outcome = await AndroidDownloadSaver.save(
+    final outcome = await MessageDownloadSaver.save(
+      desktop: false,
       accountSlot: slot,
       chatId: chatId,
       messageId: messageId,
@@ -153,7 +156,8 @@ void main() {
   test('exports file successfully to user folder', () async {
     setupChannel(currentFolder: 'Documents', exportedFolder: 'Documents');
     final client = createFakeClient();
-    final outcome = await AndroidDownloadSaver.save(
+    final outcome = await MessageDownloadSaver.save(
+      desktop: false,
       accountSlot: slot,
       chatId: chatId,
       messageId: messageId,
@@ -171,7 +175,8 @@ void main() {
     () async {
       setupChannel();
       final client = createFakeClient();
-      final outcome = await AndroidDownloadSaver.save(
+      final outcome = await MessageDownloadSaver.save(
+        desktop: false,
         accountSlot: slot,
         chatId: chatId,
         messageId: messageId,

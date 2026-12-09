@@ -643,7 +643,7 @@ class _ComposerVoiceDraftCardState extends State<ComposerVoiceDraftCard> {
               // The play triangle's optical centre sits left of its box.
               offset: Offset(playing ? 0 : 1, 0),
               child: AppIcon(
-                playing ? HeroAppIcons.solidPause : HeroAppIcons.solidPlay,
+                playing ? HeroAppIcons.pause : HeroAppIcons.play,
                 size: 16,
                 color: c.onAccent,
               ),

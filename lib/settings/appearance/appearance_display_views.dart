@@ -85,7 +85,7 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
               ),
             ),
           ),
-          icon: HeroAppIcons.solidFaceSmile.data,
+          icon: HeroAppIcons.faceSmile.data,
         ),
         appearance._toggleRow(
           context,
@@ -278,14 +278,14 @@ class ChatListAppearanceSettingsView extends StatelessWidget {
               ),
               appearance._toggleRow(
                 context,
-                HeroAppIcons.solidBell.data,
+                HeroAppIcons.bell.data,
                 AppStrings.t(AppStringKeys.appearanceCapUnreadCountAt99),
                 theme.capUnreadBadgeAt99,
                 (value) => theme.capUnreadBadgeAt99 = value,
               ),
               appearance._toggleRow(
                 context,
-                HeroAppIcons.solidBell.data,
+                HeroAppIcons.bell.data,
                 AppStrings.t(AppStringKeys.appearanceRoundUnreadCounts),
                 theme.roundUnreadCounts,
                 (value) => theme.roundUnreadCounts = value,
@@ -730,21 +730,21 @@ class ChatFolderSettingsView extends StatelessWidget {
           const AppearanceView()._card(context, [
             const AppearanceView()._toggleRow(
               context,
-              HeroAppIcons.solidBell.data,
+              HeroAppIcons.bell.data,
               AppStrings.t(AppStringKeys.appearanceShowFolderBadges),
               theme.showFolderUnreadBadges,
               (value) => theme.showFolderUnreadBadges = value,
             ),
             const AppearanceView()._toggleRow(
               context,
-              HeroAppIcons.solidBell.data,
+              HeroAppIcons.bell.data,
               AppStrings.t(AppStringKeys.appearanceCapUnreadCountAt99),
               theme.capUnreadBadgeAt99,
               (value) => theme.capUnreadBadgeAt99 = value,
             ),
             const AppearanceView()._toggleRow(
               context,
-              HeroAppIcons.solidBell.data,
+              HeroAppIcons.bell.data,
               AppStrings.t(AppStringKeys.appearanceRoundUnreadCounts),
               theme.roundUnreadCounts,
               (value) => theme.roundUnreadCounts = value,
@@ -1007,7 +1007,7 @@ extension _DisplayAppearanceHelpers on AppearanceView {
                     ),
                     alignment: Alignment.center,
                     child: AppIcon(
-                      HeroAppIcons.solidMessage,
+                      HeroAppIcons.message,
                       size: AppIconSize.xl,
                       color: AppTheme.brand,
                     ),

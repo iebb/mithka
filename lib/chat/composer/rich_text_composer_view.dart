@@ -10,6 +10,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_text_selection_toolbar.dart';
+import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
 import '../../media/app_asset_picker.dart';
 import '../../tdlib/td_models.dart';
@@ -915,31 +916,39 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final content = SafeArea(
-      top: !widget.asSheet,
-      child: Column(
-        children: [
-          SizedBox(
+    // A sheet floats over the page that opened it, so it carries no window
+    // chrome of its own: it keeps no corner clear and takes no window drag.
+    final chromeInset = widget.asSheet
+        ? 0.0
+        : settingsWindowChromeInset(context);
+    Widget titleText(TextAlign align) => Text(
+      widget.title.l10n(context),
+      key: const ValueKey('richTextComposerTitle'),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: align,
+      style: TextStyle(
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
+        color: c.textPrimary,
+        decoration: TextDecoration.none,
+      ),
+    );
+    // A sheet centres its title between the unequal close and send controls.
+    // A window draws its own caption buttons over the top-right corner, so it
+    // leads with the title and keeps its send button beside those buttons: one
+    // row as tall as they are, and the title carries the drag the title bar
+    // used to provide. The window closes from its own caption buttons, so it
+    // draws no close control of its own.
+    final header = widget.asSheet
+        ? SizedBox(
             height: 56,
             child: Stack(
               alignment: Alignment.center,
               children: [
-                // The title centres on the sheet, not between the unequal
-                // close and send controls.
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 104),
-                  child: Text(
-                    widget.title.l10n(context),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                      color: c.textPrimary,
-                      decoration: TextDecoration.none,
-                    ),
-                  ),
+                  child: titleText(TextAlign.center),
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -959,7 +968,38 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
                 ),
               ],
             ),
-          ),
+          )
+        : Padding(
+            padding: EdgeInsets.only(
+              left: AppSpacing.xl,
+              right: AppSpacing.xl + chromeInset,
+            ),
+            child: SizedBox(
+              height: AppMetric.windowCaptionButtonHeight,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: settingsWindowDragRegion(
+                      context,
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: titleText(TextAlign.start),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  _headerSubmitButton(
+                    height: AppMetric.windowCaptionButtonHeight,
+                  ),
+                ],
+              ),
+            ),
+          );
+    final content = SafeArea(
+      top: !widget.asSheet,
+      child: Column(
+        children: [
+          header,
           _toolbar(c),
           Expanded(
             child: LayoutBuilder(
@@ -2766,7 +2806,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
     );
   }
 
-  Widget _headerSubmitButton() {
+  Widget _headerSubmitButton({double height = 44}) {
     return Semantics(
       button: true,
       label: widget.submitText.l10n(context),
@@ -2776,7 +2816,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
         behavior: HitTestBehavior.opaque,
         onTap: _submit,
         child: SizedBox(
-          height: 44,
+          height: height,
           child: Center(
             child: Container(
               height: 32,
@@ -3297,7 +3337,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
         switch (attachment.kind) {
           OutgoingAttachmentKind.photo => HeroAppIcons.image,
           OutgoingAttachmentKind.video ||
-          OutgoingAttachmentKind.animation => HeroAppIcons.solidFileVideo,
+          OutgoingAttachmentKind.animation => HeroAppIcons.video,
           OutgoingAttachmentKind.document => HeroAppIcons.file,
           OutgoingAttachmentKind.audio => HeroAppIcons.music,
           OutgoingAttachmentKind.voiceNote => HeroAppIcons.microphone,

@@ -1149,7 +1149,7 @@ class _MomentsReactionControlState extends State<_MomentsReactionControl> {
     }
     final icon = action == MomentsReactionAction.sendThumbsUp
         ? HeroAppIcons.thumbsUp
-        : HeroAppIcons.solidFaceSmile;
+        : HeroAppIcons.faceSmile;
     return GestureDetector(
       key: ValueKey('${widget.keyNamespace}-action'),
       behavior: HitTestBehavior.opaque,

@@ -12,9 +12,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/document_file_icon.dart';
 import '../../components/toast.dart';
 import '../../settings/downloads_storage/data_storage_service.dart';
+import '../../settings/downloads_storage/message_download_saver.dart';
 import '../../settings/downloads_storage/retain_download_button.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
@@ -22,6 +24,7 @@ import '../../tdlib/td_image_loader.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
 import 'file_opener.dart';
+import 'media_download_service.dart';
 
 class FileDetailView extends StatefulWidget {
   const FileDetailView({
@@ -144,6 +147,20 @@ class _FileDetailViewState extends State<FileDetailView> {
     }
   }
 
+  Future<void> _save(int chatId, int messageId) async {
+    final outcome = await MessageDownloadSaver.save(
+      desktop: true,
+      accountSlot: _accountSlot,
+      chatId: chatId,
+      messageId: messageId,
+      fileId: _fileId,
+      name: widget.doc.fileName,
+      mimeType: widget.doc.mimeType ?? 'application/octet-stream',
+    );
+    final feedback = MediaDownloadService.feedbackFor(outcome);
+    if (mounted && feedback != null) showToast(context, feedback);
+  }
+
   Future<void> _open() async {
     final p = _path;
     if (p == null) return;
@@ -235,6 +252,23 @@ class _FileDetailViewState extends State<FileDetailView> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         _openButton(),
+                        if (MediaDownloadService.isSupported &&
+                            widget.chatId != null &&
+                            widget.messageId != null)
+                          AppInteractiveSurface(
+                            semanticLabel: AppStrings.t(
+                              AppStringKeys.messageActionSaveAs,
+                            ),
+                            onTap: () =>
+                                _save(widget.chatId!, widget.messageId!),
+                            child: Padding(
+                              padding: const EdgeInsets.all(9),
+                              child: Text(
+                                AppStrings.t(AppStringKeys.messageActionSaveAs),
+                                style: TextStyle(color: c.linkBlue),
+                              ),
+                            ),
+                          ),
                         const SizedBox(height: 10),
                         RetainDownloadButton(
                           key: ValueKey('file-detail-retain-$_fileId'),

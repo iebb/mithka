@@ -788,6 +788,10 @@ class ChatViewModel extends ChangeNotifier {
 
   String sendDisabledReason = '';
 
+  /// Unix time at which the current user's own send restriction in this
+  /// group ends; 0 while unrestricted or restricted with no end date.
+  int sendRestrictedUntilDate = 0;
+
   // shown in the disabled composer bar
   bool isPeerRestricted = false;
 
@@ -802,6 +806,12 @@ class ChatViewModel extends ChangeNotifier {
   ProtectedForwardPlan? protectedForwardLastPlan;
 
   bool _chatCanSend = true; // chat-wide default can_send_basic_messages
+
+  bool _chatCanSendVoiceNotes = true;
+
+  /// The member status last applied by [_applyGroupStatus], so live
+  /// supergroup and permission updates can re-derive the send state.
+  Map<String, dynamic>? _appliedGroupStatus;
 
   /// Topic moderation rights for forum chats. Creating needs the
   /// can_manage_topics administrator right or the can_create_topics member
@@ -3668,6 +3678,7 @@ class ChatViewModel extends ChangeNotifier {
     'updateForumTopicInfo',
     'updateChatMessageAutoDeleteTime',
     'updateChatPaidMessageStarCount',
+    'updateChatPermissions',
     'updateDeleteMessages',
     'mithkaChatHistoryCleared',
     'mithkaChatLeft',

@@ -467,7 +467,7 @@
     <string name="appearanceOpenLastFolder">啟動時開啟上次的分組</string>
     <string name="appearanceOpenLastFolderHint">回到上次離開時所在的分組，而不是第一個分組</string>
     <string name="appearanceRoundUnreadCounts">未讀數字捨入</string>
-    <string name="appearanceRoundUnreadCountsHint">將 4777 顯示為 4.7K</string>
+    <string name="appearanceRoundUnreadCountsHint">將 4777 顯示為 4K</string>
     <string name="appearanceChatFolders">聊天分類</string>
     <string name="appearanceChatFoldersHidden">不顯示</string>
     <string name="appearanceChatFoldersMenu">右上角資料夾</string>
@@ -1353,6 +1353,8 @@
     <string name="chatWallpaperThemesSharedWithChat">主題對聊天中的所有人可見</string>
     <string name="chatWallpaperTitle">桌布</string>
     <string name="chatYouAreMuted">你已被禁言</string>
+    <string name="chatYouAreMutedDaysClock">{value1}天 {value2}</string>
+    <string name="chatYouAreMutedRemaining">被群主/管理員禁言，剩餘 {value1}</string>
     <string name="chatYouWereRemovedFromChannel">您已被移出該頻道</string>
     <string name="chatYouWereRemovedFromGroup">你已被移出此群組</string>
     <string name="chatsSearchBots">機器人</string>

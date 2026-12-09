@@ -131,7 +131,7 @@ class _ChatStickerSetPickerViewState extends State<ChatStickerSetPickerView> {
                   ? AppIcon(
                       id == 0
                           ? HeroAppIcons.circleXmark
-                          : HeroAppIcons.solidFaceSmile,
+                          : HeroAppIcons.faceSmile,
                       size: 24,
                       color: c.textTertiary,
                     )

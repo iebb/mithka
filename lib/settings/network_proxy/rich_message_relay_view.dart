@@ -200,11 +200,7 @@ class _RichMessageRelayViewState extends State<RichMessageRelayView> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AppIcon(
-                HeroAppIcons.solidPaperPlane,
-                size: 17,
-                color: c.linkBlue,
-              ),
+              AppIcon(HeroAppIcons.paperPlane, size: 17, color: c.linkBlue),
               const SizedBox(width: AppSpacing.sm),
               Flexible(
                 child: Text(

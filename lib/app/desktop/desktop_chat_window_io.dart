@@ -11,6 +11,7 @@ import '../chat_deep_link_controller.dart';
 import 'desktop_chat_window_models.dart';
 import 'desktop_child_window_startup.dart';
 import 'desktop_utility_window.dart';
+import 'desktop_window_controls.dart';
 
 const _subscribeMethod = 'mithka.chat.td.subscribe';
 const _queryMethod = 'mithka.chat.td.query';
@@ -189,8 +190,14 @@ WindowOptions _windowOptions(DesktopChatWindowArguments arguments) =>
       center: true,
       title: arguments.title,
       backgroundColor: Color(arguments.palette.chatBackground),
-      titleBarStyle: TitleBarStyle.normal,
-      windowButtonVisibility: true,
+      // The chat window draws its own caption buttons inside the page area,
+      // so it asks the platform for no title bar at all. Windows and Linux
+      // are the platforms where Mithka owns the caption buttons; macOS keeps
+      // its native traffic lights and its title bar.
+      titleBarStyle: usesFlutterDesktopWindowControls
+          ? TitleBarStyle.hidden
+          : TitleBarStyle.normal,
+      windowButtonVisibility: !usesFlutterDesktopWindowControls,
     );
 
 @visibleForTesting

@@ -15,6 +15,7 @@ import '../chats/chat_list_view_model.dart';
 import '../components/app_icons.dart';
 import '../components/chat_folder_icons.dart';
 import '../components/photo_avatar.dart';
+import '../components/settings_window_chrome.dart';
 import '../contacts/contact_users.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
@@ -334,6 +335,10 @@ class _ChatPickerViewState extends State<ChatPickerView> {
       ),
       child: Column(
         children: [
+          // The settings window has no title bar, so its caption buttons
+          // float over this header's trailing corner: the padding above keeps
+          // it clear, and the title carries the drag the title bar used to
+          // provide.
           SizedBox(
             height: 48,
             child: Stack(
@@ -354,12 +359,17 @@ class _ChatPickerViewState extends State<ChatPickerView> {
                     ),
                   ),
                 ),
-                Text(
-                  widget.title.l10n(context),
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: c.textPrimary,
+                settingsWindowDragRegion(
+                  context,
+                  Text(
+                    widget.title.l10n(context),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: c.textPrimary,
+                    ),
                   ),
                 ),
               ],

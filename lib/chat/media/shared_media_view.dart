@@ -21,6 +21,7 @@ import '../../chats/search_view.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/photo_avatar.dart';
+import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../media/media_metadata.dart';
@@ -1204,12 +1205,17 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                   ),
                 ),
               ),
-            Text(
-              AppStrings.t(widget.displayTitle),
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: c.textPrimary,
+            // The title carries the drag the missing title bar used to
+            // provide.
+            settingsWindowDragRegion(
+              context,
+              Text(
+                AppStrings.t(widget.displayTitle),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: c.textPrimary,
+                ),
               ),
             ),
           ],
@@ -2539,7 +2545,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                 ? HeroAppIcons.microphone.data
                 : isLink
                 ? HeroAppIcons.link.data
-                : HeroAppIcons.solidFile.data,
+                : HeroAppIcons.file.data,
             size: 21,
             color: state?.completed == true
                 ? const Color(0xFF1ABC7B)

@@ -32,6 +32,7 @@ import '../../chat/messages/quick_reaction_choice.dart';
 import '../../chat/stickers/emoji_store.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../platform/adaptive_platform.dart';
@@ -426,16 +427,19 @@ class InterfaceSizeSettingsView extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(
                           vertical: AppSpacing.md,
                         ),
-                        child: Text(
-                          AppStrings.t(AppStringKeys.appearanceInterfaceSize),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: pointerDense
-                              ? AppTextStyle.bodyLarge(
-                                  colors.textPrimary,
-                                  weight: AppTextWeight.medium,
-                                )
-                              : AppTextStyle.title(colors.textPrimary),
+                        child: settingsWindowDragRegion(
+                          context,
+                          Text(
+                            AppStrings.t(AppStringKeys.appearanceInterfaceSize),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: pointerDense
+                                ? AppTextStyle.bodyLarge(
+                                    colors.textPrimary,
+                                    weight: AppTextWeight.medium,
+                                  )
+                                : AppTextStyle.title(colors.textPrimary),
+                          ),
                         ),
                       ),
                     ),

@@ -1,7 +1,7 @@
 //
 //  unread_count_rounding_test.dart
 //
-//  Unread counters shorten four-digit values (4777 → 4.7K) by default; the
+//  Unread counters shorten four-digit values (4777 → 4K) by default; the
 //  switch turns the shortening off, and the cap/exact choice still governs
 //  counts below a thousand.
 //
@@ -18,17 +18,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('short counts use the reference client\'s truncating K/M ladder', () {
+  test('short counts truncate to whole units', () {
     expect(formatShortCount(999), '999');
     expect(formatShortCount(1000), '1K');
-    expect(formatShortCount(1499), '1.4K');
-    expect(formatShortCount(4777), '4.7K');
-    expect(formatShortCount(9999), '9.9K');
+    expect(formatShortCount(1499), '1K');
+    expect(formatShortCount(4777), '4K');
+    expect(formatShortCount(9999), '9K');
     expect(formatShortCount(10000), '10K');
-    expect(formatShortCount(999999), '999.9K');
+    expect(formatShortCount(999999), '999K');
     expect(formatShortCount(1000000), '1M');
-    expect(formatShortCount(1234567), '1.2M');
-    expect(formatShortCount(1234567890), '1.2B');
+    expect(formatShortCount(1234567), '1M');
+    expect(formatShortCount(1234567890), '1B');
+    expect(formatShortCount(1999999999999), '1T');
   });
 
   test('rounding only takes over from the cap at four digits', () {
@@ -38,7 +39,7 @@ void main() {
       reason: 'a three-digit counter still follows the cap setting',
     );
     expect(UnreadBadgeOverflowMode.exact.format(150, round: true), '150');
-    expect(UnreadBadgeOverflowMode.capped.format(4777, round: true), '4.7K');
+    expect(UnreadBadgeOverflowMode.capped.format(4777, round: true), '4K');
     expect(
       UnreadBadgeOverflowMode.capped.format(4777),
       '99+',
@@ -55,7 +56,7 @@ void main() {
       addTearDown(theme.dispose);
 
       expect(theme.roundUnreadCounts, isTrue);
-      expect(theme.formatUnreadCount(4777), '4.7K');
+      expect(theme.formatUnreadCount(4777), '4K');
       expect(theme.formatUnreadCount(150), '99+');
 
       theme.roundUnreadCounts = false;
@@ -89,12 +90,12 @@ void main() {
       ),
     );
 
-    expect(find.text('4.7K'), findsOneWidget);
+    expect(find.text('4K'), findsOneWidget);
     expect(find.text('99+'), findsNothing);
 
     theme.roundUnreadCounts = false;
     await tester.pump();
     expect(find.text('99+'), findsOneWidget);
-    expect(find.text('4.7K'), findsNothing);
+    expect(find.text('4K'), findsNothing);
   });
 }

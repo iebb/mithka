@@ -467,7 +467,7 @@
     <string name="appearanceOpenLastFolder">Ouvrir le dernier dossier au démarrage</string>
     <string name="appearanceOpenLastFolderHint">Revenir au dossier quitté au lieu du premier dossier</string>
     <string name="appearanceRoundUnreadCounts">Arrondir les nombres de non-lus</string>
-    <string name="appearanceRoundUnreadCountsHint">Afficher 4777 comme 4.7K</string>
+    <string name="appearanceRoundUnreadCountsHint">Afficher 4777 comme 4K</string>
     <string name="appearanceChatFolders">Dossiers de discussions</string>
     <string name="appearanceChatFoldersHidden">Ne pas afficher</string>
     <string name="appearanceChatFoldersMenu">Dossier en haut à droite</string>
@@ -1359,6 +1359,8 @@
     <string name="chatWallpaperThemesSharedWithChat">Les thèmes sont visibles par tout le monde dans la discussion</string>
     <string name="chatWallpaperTitle">Fond d’écran</string>
     <string name="chatYouAreMuted">Vous ne pouvez pas envoyer de messages</string>
+    <string name="chatYouAreMutedDaysClock">{value1} j {value2}</string>
+    <string name="chatYouAreMutedRemaining">Mis en sourdine par les admins · encore {value1}</string>
     <string name="chatYouWereRemovedFromChannel">Vous avez été retiré de cette chaîne</string>
     <string name="chatYouWereRemovedFromGroup">Vous avez été retiré de ce groupe</string>
     <string name="chatsSearchBots">Bots</string>

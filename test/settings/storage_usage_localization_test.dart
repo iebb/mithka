@@ -10,6 +10,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/l10n/app_localizations.dart';
@@ -106,6 +107,42 @@ void main() {
     expect(find.text('Forever'), findsNothing);
     expect(find.text('No limit'), findsNothing);
   });
+
+  testWidgets(
+    'desktop download location opens a dedicated page and can be changed or reset',
+    (tester) async {
+      const channel = MethodChannel('mithka/desktop_download_folder');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      String? path;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'selected':
+            return path;
+          case 'pick':
+            return path = '/Volumes/Media/Saved';
+          case 'reset':
+            path = null;
+            return null;
+        }
+        throw UnsupportedError(call.method);
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await pumpStorage(tester, locale: const Locale('en'));
+      final row = find.text('Download location');
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(find.text('System default'), findsOneWidget);
+      await tester.tap(find.text('Saved files folder'));
+      await tester.pumpAndSettle();
+      expect(find.text('/Volumes/Media/Saved'), findsOneWidget);
+      expect(find.text('Could not access the download location'), findsNothing);
+      await tester.tap(find.text('Reset to Default'));
+      await tester.pumpAndSettle();
+      expect(find.text('System default'), findsOneWidget);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
 
   testWidgets('reset database is reachable from Data & storage', (
     tester,

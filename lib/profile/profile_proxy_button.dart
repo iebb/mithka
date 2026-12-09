@@ -45,6 +45,8 @@ class ProfileProxyButton extends StatefulWidget {
     this.onSecondaryTap,
     this.icon = HeroAppIcons.globe,
     this.extent = 48,
+    this.iconSize = 24,
+    this.iconColor,
   });
 
   /// Opens the 代理 page. The owner keeps the navigation, like the sibling
@@ -64,17 +66,30 @@ class ProfileProxyButton extends StatefulWidget {
   /// Compact login keeps a 44 pt target; profile bars retain their 48 pt target.
   final double extent;
 
+  /// Glyph size. The default is the 24 pt the drawer sidebar's bar items use;
+  /// a host with its own icon scale passes its own, so the glyph does not
+  /// outweigh the buttons beside it.
+  final double iconSize;
+
+  /// Resting ink while no proxy is switched on. Null keeps the drawer's
+  /// primary ink; a host whose neighbours are quieter passes its own.
+  final Color? iconColor;
+
   @override
   State<ProfileProxyButton> createState() => _ProfileProxyButtonState();
 }
 
 class _ProfileProxyButtonState extends State<ProfileProxyButton> {
-  static const double _dotExtent = 8;
-  static const double _spinnerExtent = 14;
+  /// Badge geometry is authored against the 24 pt glyph and scales with it,
+  /// so a host that draws a smaller globe keeps the same badge-to-glyph ratio
+  /// instead of a dot that swallows a quarter of the icon.
+  double get _badgeScale => widget.iconSize / 24;
+  double get _dotExtent => 8 * _badgeScale;
+  double get _spinnerExtent => 14 * _badgeScale;
 
   /// How far the badge hangs outside the globe's corner, the way the login
   /// screen's proxy glyph carries its own dot.
-  static const double _badgeInset = 4;
+  double get _badgeInset => 4 * _badgeScale;
 
   @override
   void initState() {
@@ -119,8 +134,10 @@ class _ProfileProxyButtonState extends State<ProfileProxyButton> {
         AppIcon(
           widget.icon,
           key: const ValueKey('profile-proxy-icon'),
-          size: 24,
-          color: snapshot.isEnabled ? AppTheme.brand : c.textPrimary,
+          size: widget.iconSize,
+          color: snapshot.isEnabled
+              ? AppTheme.brand
+              : widget.iconColor ?? c.textPrimary,
         ),
         if (badge != null)
           Positioned(right: -_badgeInset, top: -_badgeInset, child: badge),
