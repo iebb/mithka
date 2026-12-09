@@ -649,6 +649,109 @@ void main() {
     await disposeViewer(tester);
   });
 
+  testWidgets('the bottom row keeps its action buttons on screen', (
+    tester,
+  ) async {
+    // A 360dp phone with a video queue: the fixed-width row used to overflow
+    // by 72px here, pushing the right-hand buttons to — and past — the edge.
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final previous = VideoPlayerPlatform.instance;
+    final platform = _FakeVideoPlatform();
+    VideoPlayerPlatform.instance = platform;
+    addTearDown(() => VideoPlayerPlatform.instance = previous);
+    await _openViewer(
+      tester,
+      animations: [
+        null,
+        TdFileRef(id: 77, localPath: _mediaPath, mimeType: 'video/mp4'),
+        TdFileRef(id: 78, localPath: _mediaPath, mimeType: 'video/mp4'),
+      ],
+      videoPages: [false, true, true],
+      videoStreamQuery: _completedVideoQuery,
+      onOpenPlayer: (_) async {},
+    );
+    await tester.timedDrag(
+      find.byType(PageView),
+      const Offset(-250, 0),
+      const Duration(milliseconds: 400),
+    );
+    await _settle(tester);
+    await _awaitChrome(tester);
+    final chrome = find.byKey(const ValueKey('mithka-video-player-chrome'));
+    final bottomIcons = find
+        .descendant(of: chrome, matching: find.byType(Icon))
+        .evaluate()
+        .map((e) {
+          final box = e.renderObject as RenderBox;
+          return box.localToGlobal(Offset.zero) & box.size;
+        })
+        .where((r) => r.top > 600)
+        .toList();
+    expect(bottomIcons, isNotEmpty);
+    for (final rect in bottomIcons) {
+      expect(
+        rect.right,
+        lessThanOrEqualTo(360 - 16 + 0.01),
+        reason: 'every bottom-row control stays inside the edge clearance',
+      );
+      expect(rect.left, greaterThanOrEqualTo(16 - 0.01));
+    }
+    expect(tester.takeException(), isNull);
+    await disposeViewer(tester);
+  });
+
+  testWidgets('the bottom row keeps edge clearance on a 390dp phone', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final previous = VideoPlayerPlatform.instance;
+    final platform = _FakeVideoPlatform();
+    VideoPlayerPlatform.instance = platform;
+    addTearDown(() => VideoPlayerPlatform.instance = previous);
+    await _openViewer(
+      tester,
+      animations: [
+        null,
+        TdFileRef(id: 77, localPath: _mediaPath, mimeType: 'video/mp4'),
+        TdFileRef(id: 78, localPath: _mediaPath, mimeType: 'video/mp4'),
+      ],
+      videoPages: [false, true, true],
+      videoStreamQuery: _completedVideoQuery,
+      onOpenPlayer: (_) async {},
+    );
+    await tester.timedDrag(
+      find.byType(PageView),
+      const Offset(-250, 0),
+      const Duration(milliseconds: 400),
+    );
+    await _settle(tester);
+    await _awaitChrome(tester);
+    final chrome = find.byKey(const ValueKey('mithka-video-player-chrome'));
+    final bottomIcons = find
+        .descendant(of: chrome, matching: find.byType(Icon))
+        .evaluate()
+        .map((e) {
+          final box = e.renderObject as RenderBox;
+          return box.localToGlobal(Offset.zero) & box.size;
+        })
+        .where((r) => r.top > 600)
+        .toList();
+    expect(bottomIcons, isNotEmpty);
+    for (final rect in bottomIcons) {
+      // The 44dp button ends 16dp from the edge; its 21dp glyph sits another
+      // 11.5dp inside that.
+      expect(rect.right, lessThanOrEqualTo(390 - 16 - 11 + 0.01));
+    }
+    expect(tester.takeException(), isNull);
+    await disposeViewer(tester);
+  });
+
   testWidgets('the display mode button is not a second expand', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);

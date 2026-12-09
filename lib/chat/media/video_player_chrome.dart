@@ -1536,6 +1536,48 @@ class _MithkaVideoStandaloneBottomChrome extends StatelessWidget {
   }
 }
 
+/// Resolves what the player's bottom control row carries at a given width.
+///
+/// The row used to be fixed-width: queue flanks + play + mute + a 64dp volume
+/// slider on the left, up to three 44dp buttons on the right. With a video
+/// queue that needs ~404dp, so on a 360dp phone the row overflowed by 72px and
+/// the right-hand buttons sat at — or past — the screen edge. The layout now
+/// spends the width in priority order:
+///
+/// 1. the transport and the right-hand action buttons always keep their 44dp
+///    touch targets and an 8dp breathing gap between the two clusters;
+/// 2. the volume slider takes whatever room is left, capped at 64dp (74 on
+///    wide hosts), and hides below 40dp — volume stays on the mute button and
+///    the vertical swipe gesture;
+/// 3. if the buttons alone still do not fit, the mute button hides too (the
+///    swipe gesture still adjusts volume).
+///
+/// Wide hosts keep every control; they always have the room.
+({bool showVolumeSlider, double sliderWidth, bool showVolumeButton})
+resolveVideoBottomRowLayout({
+  required double width,
+  required bool wide,
+  required bool compactQueueNavigation,
+  required bool showsSpeed,
+  required int rightIconButtons,
+}) {
+  if (wide) {
+    return (showVolumeSlider: true, sliderWidth: 74, showVolumeButton: true);
+  }
+  // Each right icon button is 44dp plus its 6dp gap; the speed text button
+  // measures up to ~60dp. The left cluster is prev/play/next/mute (188dp with
+  // the queue flanks) or play/mute (92dp), gaps included.
+  final rightWidth = (showsSpeed ? 60.0 : 0) + rightIconButtons * 50.0;
+  final leftButtons = compactQueueNavigation ? 188.0 : 92.0;
+  final sliderRoom = width - leftButtons - 2 - rightWidth - 8;
+  final showVolumeSlider = sliderRoom >= 40;
+  return (
+    showVolumeSlider: showVolumeSlider,
+    sliderWidth: showVolumeSlider ? math.min(64.0, sliderRoom) : 0,
+    showVolumeButton: width >= leftButtons + rightWidth + 8,
+  );
+}
+
 class _MithkaVideoBottomChrome extends StatelessWidget {
   const _MithkaVideoBottomChrome({
     required this.scope,
@@ -1580,8 +1622,18 @@ class _MithkaVideoBottomChrome extends StatelessWidget {
         LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
-            final showVolumeSlider = width >= 220;
             final showSpeed = !compactQueueNavigation && (width >= 320 || wide);
+            final rightIconButtons =
+                (modeButton != null ? 1 : 0) +
+                (onDemandButton != null ? 1 : 0) +
+                (fullscreenButton != null ? 1 : 0);
+            final layout = resolveVideoBottomRowLayout(
+              width: width,
+              wide: wide,
+              compactQueueNavigation: compactQueueNavigation,
+              showsSpeed: showSpeed,
+              rightIconButtons: rightIconButtons,
+            );
             return Row(
               children: [
                 if (compactQueueNavigation) ...[
@@ -1603,22 +1655,24 @@ class _MithkaVideoBottomChrome extends StatelessWidget {
                   const SizedBox(width: 4),
                   nextButton ?? const SizedBox.square(dimension: 44),
                 ],
-                const SizedBox(width: 4),
-                _FocusableVideoIconButton(
-                  icon: scope.snapshot.volume <= 0.01
-                      ? HeroAppIcons.volumeXmark
-                      : HeroAppIcons.volumeHigh,
-                  label: scope.snapshot.volume <= 0.01
-                      ? scope.labels.unmute
-                      : scope.labels.mute,
-                  onPressed: () => unawaited(scope.actions.toggleMute()),
-                  size: const Size.square(44),
-                  iconSize: 23,
-                ),
-                if (showVolumeSlider) ...[
+                if (layout.showVolumeButton) ...[
+                  const SizedBox(width: 4),
+                  _FocusableVideoIconButton(
+                    icon: scope.snapshot.volume <= 0.01
+                        ? HeroAppIcons.volumeXmark
+                        : HeroAppIcons.volumeHigh,
+                    label: scope.snapshot.volume <= 0.01
+                        ? scope.labels.unmute
+                        : scope.labels.mute,
+                    onPressed: () => unawaited(scope.actions.toggleMute()),
+                    size: const Size.square(44),
+                    iconSize: 23,
+                  ),
+                ],
+                if (layout.showVolumeSlider) ...[
                   const SizedBox(width: 2),
                   SizedBox(
-                    width: wide ? 74 : 64,
+                    width: layout.sliderWidth,
                     height: 44,
                     child: FVideoSlider(
                       value: scope.snapshot.volume.clamp(0.0, 1.0).toDouble(),

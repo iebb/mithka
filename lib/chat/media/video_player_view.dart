@@ -1392,9 +1392,11 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                   // The compact row flanks play with the queue's prev/next.
                   // With no queue (a gallery page) those slots must collapse,
                   // or an empty box pushes play away from the bottom-left.
+                  // The flanks need a 340dp stage; below it the queue stays
+                  // reachable through the episode-list button and the swipe.
                   final compactQueueNavigation =
                       !wide &&
-                      MediaQuery.sizeOf(context).width >= 320 &&
+                      MediaQuery.sizeOf(context).width >= 340 &&
                       (scope.previous != null || scope.next != null);
                   final title = _videoChromeTitle();
                   final subtitle = _videoChromeSubtitle(
@@ -1567,9 +1569,9 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                         ),
                       ),
                       Positioned(
-                        left: safePadding.left + (wide ? 28 : 14),
-                        right: safePadding.right + (wide ? 28 : 14),
-                        bottom: safePadding.bottom + (wide ? 14 : 10),
+                        left: safePadding.left + (wide ? 28 : 16),
+                        right: safePadding.right + (wide ? 28 : 16),
+                        bottom: safePadding.bottom + (wide ? 14 : 12),
                         child: standalone
                             ? _MithkaVideoStandaloneBottomChrome(
                                 scope: scope,
