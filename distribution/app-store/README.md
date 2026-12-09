@@ -33,12 +33,13 @@ on `master` to test both store credentials. It performs an ASC app lookup and a
 Play track lookup using a temporary edit that is deleted without committing.
 Pull-request and push runs execute only offline tests and workflow validation.
 
-## Friday releases
+## Scheduled store releases
 
-[Friday Store Release](https://github.com/iebb/mithka/actions/workflows/weekly-store-release.yml)
-runs every Friday at **09:00 Asia/Tokyo (00:00 UTC)**. It can also be dispatched
-from `master`: `plan` is the default and never publishes a version or submits
-an app; `release` performs the signed builds and store submissions.
+[Store Release](https://github.com/iebb/mithka/actions/workflows/weekly-store-release.yml)
+runs on the **1st, 10th, and 20th of each month at 09:00 Asia/Tokyo (00:00 UTC)**.
+It can also be dispatched from `master`: `plan` is the default and never
+publishes a version or submits an app; `release` performs the signed builds
+and store submissions.
 
 The coordinator reads live ASC/TestFlight and Play state, preserves the full
 normal `X.Y.Z` version, and increments the patch when the current number has

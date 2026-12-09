@@ -275,7 +275,7 @@ in [docs/localization.md](docs/localization.md), test organization in
   the first sync of a new minor), and dispatches multi-platform GitHub
   prereleases, Google Play Open testing, and iOS/macOS TestFlight uploads. Patch
   numbers are never rewritten back to `.0`.
-- **Twice-monthly store releases (`weekly-store-release.yml`, 1st & 15th at
+- **Store releases (`weekly-store-release.yml`, 1st, 10th, and 20th of each month at
   09:00 Tokyo)**: Tags an immutable `store-vX.Y.Z` release above every patch
   used on that minor, submits that exact version to the App Store (iOS and
   macOS), Google Play, and GitHub Releases, then hands the HarmonyOS hap to

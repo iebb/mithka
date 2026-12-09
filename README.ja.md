@@ -267,7 +267,7 @@ flutter test --concurrency=4
   マルチプラットフォームの GitHub
   プレリリース、Google Play オープンテスト、iOS/macOS の TestFlight へのアップロードを実行します。パッチ
   番号が `.0` に書き戻されることはありません。
-- **月 2 回のストアリリース（`weekly-store-release.yml`、毎月 1 日と 15 日の
+- **ストアリリース（`weekly-store-release.yml`、毎月 1 日、10 日、20 日の
   09:00 東京）**: そのマイナーバージョンで使われたすべてのパッチより大きい、変更不可の `store-vX.Y.Z` リリースのタグを付け、
   その正確なバージョンを App Store（iOS と
   macOS）、Google Play、GitHub Releases に提出し、続いて HarmonyOS の hap を
