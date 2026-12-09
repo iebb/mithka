@@ -636,6 +636,12 @@ class ChatListViewModel extends ChangeNotifier {
   /// rebuild the strip without waiting for the client cache or the server.
   Map<String, dynamic>? _lastChatFolders;
 
+  /// Folder ids the latest snapshot identified as the music library's
+  /// playlist folder. A position update for a playlist chat arrives between
+  /// snapshots and must not re-add the hidden folder through
+  /// [_ensureFolderOption] — that side door is how the tab kept coming back.
+  final Set<int> _playlistFolderIds = {};
+
   void _loadFilters() {
     // The cached bootstrap update belongs to the foreground account. A pinned
     // list must read its own account's chat folders, never the foreground's.
@@ -668,15 +674,16 @@ class ChatListViewModel extends ChangeNotifier {
         object.objects('chat_folder_infos') ??
         const <Map<String, dynamic>>[];
     final folders = <ChatFilterOption>[];
+    _playlistFolderIds.clear();
     for (final folder in raw) {
       final id = folder.integer('id') ?? folder.integer('chat_folder_id');
       if (id == null) continue;
       final title = _folderTitle(folder, id);
       // The music library's playlist folder is plumbing, not a tab the reader
       // asked for. Hidden by default; Features brings it back.
-      if (PlaylistFolderVisibility.shared.hidden &&
-          title == MusicPlaylistService.folderTitle) {
-        continue;
+      if (title == MusicPlaylistService.folderTitle) {
+        _playlistFolderIds.add(id);
+        if (PlaylistFolderVisibility.shared.hidden) continue;
       }
       ChatFilterOption? previous;
       for (final candidate in _filters) {
@@ -769,6 +776,12 @@ class ChatListViewModel extends ChangeNotifier {
 
   void _ensureFolderOption(int id) {
     if (_filters.any((f) => f.folderId == id)) return;
+    // A position update must not resurrect the hidden playlist folder: the
+    // snapshot already classified this id, so there is nothing to resolve.
+    if (PlaylistFolderVisibility.shared.hidden &&
+        _playlistFolderIds.contains(id)) {
+      return;
+    }
     _filters = [
       ..._filters,
       ChatFilterOption(
@@ -785,8 +798,29 @@ class ChatListViewModel extends ChangeNotifier {
         .then((folder) {
           if (_disposed) return;
           _resolvingFolders.remove(id);
+          final title = _folderTitle(folder, id);
+          if (title == MusicPlaylistService.folderTitle) {
+            _playlistFolderIds.add(id);
+            if (PlaylistFolderVisibility.shared.hidden) {
+              // The placeholder went up before any snapshot classified the
+              // folder. Take it back down instead of naming it, and leave the
+              // selection on a tab that still exists.
+              _filters = [
+                for (final filter in _filters)
+                  if (filter.folderId != id) filter,
+              ];
+              if (_selectedFilter.folderId == id) {
+                _selectedFilter = _allFilter;
+                _loadChats(_pageSize);
+                _prefetchMainChats();
+                _resort();
+              }
+              _notifyIfAlive();
+              return;
+            }
+          }
           final option = ChatFilterOption(
-            title: _folderTitle(folder, id),
+            title: title,
             folderId: id,
             iconName: folder.obj('icon')?.str('name') ?? 'Custom',
           );

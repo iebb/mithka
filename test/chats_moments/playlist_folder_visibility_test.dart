@@ -29,6 +29,18 @@ Map<String, dynamic> _foldersUpdate() => {
   'main_chat_list_position': 0,
 };
 
+/// A playlist chat moving inside its folder — the update that used to
+/// resurrect the hidden tab between snapshots.
+Map<String, dynamic> _positionUpdate(int chatId, int folderId) => {
+  '@type': 'updateChatPosition',
+  'chat_id': chatId,
+  'position': {
+    'list': {'@type': 'chatListFolder', 'chat_folder_id': folderId},
+    'order': 100,
+    'is_pinned': false,
+  },
+};
+
 Future<ChatListViewModel> _model() async {
   final model = ChatListViewModel(selectFirstFilterOnLoad: true);
   addTearDown(model.dispose);
@@ -86,6 +98,83 @@ void main() {
     final store = PlaylistFolderVisibility()..initialize(prefs);
     expect(store.hidden, isFalse);
   });
+
+  test(
+    'a position update cannot resurrect the hidden playlist folder',
+    () async {
+      final queries = <Map<String, dynamic>>[];
+      final model = ChatListViewModel(
+        selectFirstFilterOnLoad: true,
+        queryForTesting: (request) async {
+          queries.add(request);
+          if (request['@type'] == 'getChatFolder') {
+            return {'@type': 'chatFolder', 'id': 8, 'title': '_Playlist'};
+          }
+          return {'@type': 'ok'};
+        },
+      );
+      addTearDown(model.dispose);
+      model.applyUpdateForTesting(_foldersUpdate());
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(model.filters.map((f) => f.folderId), isNot(contains(8)));
+
+      // Every playlist chat that moves sends this update; none of them may put
+      // the tab back, and a classified id needs no getChatFolder round trip.
+      model.applyUpdateForTesting(_positionUpdate(555, 8));
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(
+        model.filters.map((f) => f.folderId),
+        isNot(contains(8)),
+        reason: 'the hidden tab must not come back between snapshots',
+      );
+      expect(queries.where((q) => q['@type'] == 'getChatFolder'), isEmpty);
+    },
+  );
+
+  test(
+    'a placeholder resolved as the playlist folder is taken back down',
+    () async {
+      final model = ChatListViewModel(
+        selectFirstFilterOnLoad: true,
+        queryForTesting: (request) async {
+          if (request['@type'] == 'getChatFolder') {
+            return {'@type': 'chatFolder', 'id': 8, 'title': '_Playlist'};
+          }
+          return {'@type': 'ok'};
+        },
+      );
+      addTearDown(model.dispose);
+      // No snapshot has classified the folder yet: the position update raises a
+      // placeholder, and the resolution must remove it instead of naming it.
+      model.applyUpdateForTesting(_positionUpdate(555, 8));
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(model.filters.map((f) => f.folderId), isNot(contains(8)));
+
+      model.applyUpdateForTesting(_foldersUpdate());
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(model.filters.map((f) => f.folderId), isNot(contains(8)));
+    },
+  );
+
+  test(
+    'with the switch off a position update still names the folder',
+    () async {
+      PlaylistFolderVisibility.shared.hidden = false;
+      final model = ChatListViewModel(
+        selectFirstFilterOnLoad: true,
+        queryForTesting: (request) async {
+          if (request['@type'] == 'getChatFolder') {
+            return {'@type': 'chatFolder', 'id': 8, 'title': '_Playlist'};
+          }
+          return {'@type': 'ok'};
+        },
+      );
+      addTearDown(model.dispose);
+      model.applyUpdateForTesting(_positionUpdate(555, 8));
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(model.filters.map((f) => f.title), contains('_Playlist'));
+    },
+  );
 
   testWidgets('the Features switch reads and writes the store', (tester) async {
     final prefs = await SharedPreferences.getInstance();
