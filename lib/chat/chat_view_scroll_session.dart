@@ -1533,6 +1533,9 @@ extension _ChatViewScrollSession on _ChatViewState {
             !hasPendingMessageTarget &&
             _vm.initialLoaded &&
             !identical(_transcriptCacheMessages, _vm.messages));
+    if (_vm.messages.isEmpty && _transcriptPivot != null) {
+      _resetTranscriptPivot();
+    }
     if (shouldResetParkedPivot) {
       // Cold local pages may be followed by a larger remote hydration. Until
       // the latest arm fills a viewport (or the user scrolls), let that fuller
@@ -1678,12 +1681,18 @@ extension _ChatViewScrollSession on _ChatViewState {
       _didInitialScroll = true;
       if (_vm.messages.isEmpty) {
         _initialTranscriptReady = true;
+        // A restored session whose every cached message is now filtered has
+        // no anchor row left to hold; keeping the anchor lock would stop the
+        // short-transcript fill from paging back to visible history.
+        _cancelSessionScrollAnchorMaintenance();
+        if (_vm.canLoadOlder) _scheduleShortTranscriptFill();
       } else {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           unawaited(_completeInitialScroll());
         });
       }
-    } else if (_vm.initialLoaded && _vm.messages.isNotEmpty) {
+    } else if (_vm.initialLoaded &&
+        (_vm.messages.isNotEmpty || _vm.canLoadOlder)) {
       _scheduleShortTranscriptFill();
     }
     // The new-messages pill stays until the reader reaches the bottom or taps
@@ -2074,7 +2083,13 @@ extension _ChatViewScrollSession on _ChatViewState {
     }
     // Keep one target key through every alignment pass. Clearing it inside
     // the loop leaves later passes pointing at a key that was never built.
-    if (corrected && mounted && _scrollTargetId == initialTarget) {
+    // An automatic read-boundary target that never mounted (for example when
+    // filtered or replaced during latest hydration) must also clear here, or
+    // the lingering target blocks short-transcript fill until a user drag.
+    if (mounted &&
+        _scrollTargetId == initialTarget &&
+        (corrected ||
+            decision.kind == ChatInitialViewportTargetKind.readBoundary)) {
       _updateState(() => _setScrollTarget(null));
     }
   }
@@ -2402,7 +2417,7 @@ extension _ChatViewScrollSession on _ChatViewState {
         !_scroll.hasClients ||
         (_vm.anchoredHistory && !_isTranscriptShort()) ||
         _maintainSessionScrollAnchor ||
-        _autoScrollPolicy.preservesViewport ||
+        (_autoScrollPolicy.preservesViewport && _vm.messages.isNotEmpty) ||
         _scrollTargetId != null ||
         _initialTranscriptPositionCancelled ||
         _transcriptViewportClaimedByUser ||
@@ -2473,7 +2488,7 @@ extension _ChatViewScrollSession on _ChatViewState {
         !_transcriptViewportClaimedByUser &&
         !(_vm.anchoredHistory && !_isTranscriptShort()) &&
         !_maintainSessionScrollAnchor &&
-        !_autoScrollPolicy.preservesViewport &&
+        (!_autoScrollPolicy.preservesViewport || _vm.messages.isEmpty) &&
         _scrollTargetId == null &&
         (!_transcriptPivotFrozen || _isTranscriptShort());
   }

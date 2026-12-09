@@ -346,6 +346,7 @@ extension ChatViewModelHistory on ChatViewModel {
       _resolveRepliesIfNeeded(fetched);
       _resolveForwardsIfNeeded(fetched);
       _resolveServiceUsersIfNeeded(fetched);
+      await _backfillFilteredInitialHistory();
     } finally {
       _latestHistoryLoadInFlight = false;
       _latestHistoryLiveArrivals.clear();
@@ -487,7 +488,7 @@ extension ChatViewModelHistory on ChatViewModel {
     final localLoaded = await _fetchHistory(0, 0, 40, onlyLocal: true);
     if (_chatOpenWorkIsStale) return;
     if (shouldHydrateInitialHistoryInBackground(
-      loadedMessageCount: _allMessages.length,
+      loadedMessageCount: messages.length,
     )) {
       // The chat-list seed or a local TDLib page is enough to make the view
       // interactive. Refreshing through loadLatestHistory publishes its own
@@ -496,7 +497,33 @@ extension ChatViewModelHistory on ChatViewModel {
       unawaited(loadLatestHistory());
       return;
     }
-    if (!localLoaded) await _fetchHistory(0, 0, 40);
+    if (!localLoaded || messages.isEmpty) {
+      await _fetchHistory(0, 0, 40);
+      if (_chatOpenWorkIsStale) return;
+    }
+    await _backfillFilteredInitialHistory();
+  }
+
+  /// When every initially loaded message is hidden by local filters (for
+  /// example a channel whose locally cached latest post matches the keyword
+  /// blocker, so TDLib's first `getChatHistory(from_message_id: 0)` returns
+  /// only that cached message before a cache gap), page backward before
+  /// marking the transcript initially loaded.
+  Future<void> _backfillFilteredInitialHistory() async {
+    const maxPages = 8;
+    for (var page = 0; page < maxPages; page++) {
+      if (_chatOpenWorkIsStale ||
+          messages.isNotEmpty ||
+          !_hasOlderHistory ||
+          _allMessages.isEmpty) {
+        return;
+      }
+      final cursor = _oldestServerMessageId;
+      if (cursor <= 0) return;
+      final loaded = await _fetchHistory(cursor, 0, 30, isOlder: true);
+      if (!loaded || _chatOpenWorkIsStale) return;
+      if (_oldestServerMessageId >= cursor) return;
+    }
   }
 
   Future<void> _hydrateRestoredLatestHistory() async {
@@ -996,7 +1023,18 @@ extension ChatViewModelHistory on ChatViewModel {
       return false;
     }
 
-    _merge(parsed);
+    // A page fetched inside loadLatestHistory (its filtered-tail backfill)
+    // must not bring back a message deleted while the request was in flight.
+    _merge(
+      _latestHistoryLoadInFlight
+          ? parsed
+                .where(
+                  (message) =>
+                      !_latestHistoryDeletedMessageIds.contains(message.id),
+                )
+                .toList()
+          : parsed,
+    );
     if (fromMessageId == 0) {
       _historyReachesLatest =
           _knownLatestMessageId <= 0 ||
