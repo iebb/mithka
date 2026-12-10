@@ -10,11 +10,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mithka/auth/account_store.dart';
 import 'package:mithka/chat/messages/message_bubble.dart';
 import 'package:mithka/components/ui_components.dart';
 import 'package:mithka/l10n/app_localizations.dart';
-import 'package:mithka/settings/downloads_storage/auto_download_media_controller.dart';
-import 'package:mithka/settings/general_settings_view.dart';
+import 'package:mithka/settings/appearance/app_icon_controller.dart';
+import 'package:mithka/settings/appearance/appearance_view.dart';
 import 'package:mithka/tdlib/td_models.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
@@ -163,14 +164,19 @@ void main() {
   ) async {
     final theme = await _theme();
     final prefs = await SharedPreferences.getInstance();
-    final auto = AutoDownloadMediaController.shared..initialize(prefs);
+    final icons = AppIconController(prefs);
+    final accounts = AccountStore(prefs);
+    addTearDown(icons.dispose);
+    addTearDown(accounts.dispose);
+    tester.view.physicalSize = const Size(900, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MultiProvider(
         providers: [
           ChangeNotifierProvider<ThemeController>.value(value: theme),
-          ChangeNotifierProvider<AutoDownloadMediaController>.value(
-            value: auto,
-          ),
+          ChangeNotifierProvider<AppIconController>.value(value: icons),
+          ChangeNotifierProvider<AccountStore>.value(value: accounts),
         ],
         child: MaterialApp(
           theme: ThemeData(extensions: [AppColors.light]),
@@ -182,13 +188,13 @@ void main() {
             GlobalCupertinoLocalizations.delegate,
           ],
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const ChatBehaviorSettingsView(),
+          home: const ChatViewAppearanceSettingsView(),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    final row = find.byKey(const ValueKey('chat-behavior-wide-channel-posts'));
-    await tester.scrollUntilVisible(row, 200);
+    final row = find.byKey(const ValueKey('appearance-wide-channel-posts'));
+    await tester.ensureVisible(row);
     await tester.pumpAndSettle();
     expect(row, findsOneWidget);
     final toggle = find.descendant(of: row, matching: find.byType(AppSwitch));

@@ -12,7 +12,7 @@ import 'package:mithka/chats/chat_list_view_model.dart';
 import 'package:mithka/chats/playlist_folder_visibility.dart';
 import 'package:mithka/components/ui_components.dart';
 import 'package:mithka/l10n/app_localizations.dart';
-import 'package:mithka/settings/feature_settings_view.dart';
+import 'package:mithka/settings/appearance/appearance_view.dart';
 import 'package:mithka/settings/privacy_security/safety_notice_controller.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
@@ -176,7 +176,9 @@ void main() {
     },
   );
 
-  testWidgets('the Features switch reads and writes the store', (tester) async {
+  testWidgets('the folder-settings switch reads and writes the store', (
+    tester,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
     final theme = ThemeController(prefs);
     final safety = SafetyNoticeController(prefs);
@@ -196,7 +198,7 @@ void main() {
           localizationsDelegates: const [AppLocalizations.delegate],
           supportedLocales: AppLocalizations.supportedLocales,
           theme: ThemeData(extensions: [AppColors.light]),
-          home: const FeatureSettingsView(),
+          home: const ChatFolderSettingsView(),
         ),
       ),
     );

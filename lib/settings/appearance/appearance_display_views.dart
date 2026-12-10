@@ -103,6 +103,14 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
       ),
       icon: HeroAppIcons.bell.data,
     );
+    final wideChannelPosts = SettingsSwitchRow(
+      key: const ValueKey('appearance-wide-channel-posts'),
+      title: AppStrings.t(AppStringKeys.generalWideChannelPosts),
+      subtitle: AppStrings.t(AppStringKeys.generalWideChannelPostsHint),
+      value: theme.wideChannelPosts,
+      leading: const SettingsLeadingIcon(icon: HeroAppIcons.expand),
+      onChanged: (value) => theme.wideChannelPosts = value,
+    );
     final actionMenu = KeyedSubtree(
       key: const ValueKey('mobile-message-action-menu-style-row'),
       child: appearance._navigationRow(
@@ -186,7 +194,7 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
             context,
             AppStrings.t(AppStringKeys.appearanceChatViewChannel),
           ),
-          appearance._card(context, [channelBar]),
+          appearance._card(context, [channelBar, wideChannelPosts]),
           appearance._label(
             context,
             AppStrings.t(AppStringKeys.appearanceChatViewGestures),
@@ -711,6 +719,9 @@ class ChatFolderSettingsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.watch<ThemeController>();
+    final playlistFolder =
+        context.watch<PlaylistFolderVisibility?>() ??
+        PlaylistFolderVisibility.shared;
     return SettingsPageScaffold(
       title: AppStrings.t(AppStringKeys.appearanceChatFolders),
       onBack: () => Navigator.of(context).pop(),
@@ -743,6 +754,16 @@ class ChatFolderSettingsView extends StatelessWidget {
                 (value) => theme.restoreLastFolderOnLaunch = value,
                 subtitle: AppStrings.t(
                   AppStringKeys.appearanceOpenLastFolderHint,
+                ),
+              ),
+              AppearanceView()._toggleRow(
+                context,
+                HeroAppIcons.folder.data,
+                AppStrings.t(AppStringKeys.featureHidePlaylistFolder),
+                playlistFolder.hidden,
+                (value) => playlistFolder.hidden = value,
+                subtitle: AppStrings.t(
+                  AppStringKeys.featureHidePlaylistFolderHint,
                 ),
               ),
             ]),

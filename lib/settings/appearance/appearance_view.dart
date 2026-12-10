@@ -30,6 +30,7 @@ import '../../chat/messages/message_bubble_chat_preview.dart';
 import '../../chat/messages/message_double_tap_action.dart';
 import '../../chat/messages/quick_reaction_choice.dart';
 import '../../chat/stickers/emoji_store.dart';
+import '../../chats/playlist_folder_visibility.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/settings_window_chrome.dart';

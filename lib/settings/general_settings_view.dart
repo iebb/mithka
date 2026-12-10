@@ -217,14 +217,6 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
                 ),
                 onChanged: (value) => theme.mediaMetadataEnabled = value,
               ),
-              SettingsSwitchRow(
-                key: const ValueKey('chat-behavior-wide-channel-posts'),
-                title: AppStringKeys.generalWideChannelPosts,
-                subtitle: AppStringKeys.generalWideChannelPostsHint,
-                value: theme.wideChannelPosts,
-                leading: const SettingsLeadingIcon(icon: HeroAppIcons.expand),
-                onChanged: (value) => theme.wideChannelPosts = value,
-              ),
               // Only mobile composers offer a camera button, so only they can
               // put a capture in the system album.
               if (!isDesktopTargetPlatform(Theme.of(context).platform))

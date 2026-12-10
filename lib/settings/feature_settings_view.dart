@@ -6,7 +6,6 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../chats/playlist_folder_visibility.dart';
 import '../components/app_icons.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
@@ -21,7 +20,6 @@ class FeatureSettingsView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.watch<ThemeController>();
     final safetyNotice = context.watch<SafetyNoticeController>();
-    final playlistFolder = context.watch<PlaylistFolderVisibility>();
     return SettingsPageScaffold(
       title: AppStrings.t(AppStringKeys.featureTitle),
       onBack: () => Navigator.of(context).pop(),
@@ -58,20 +56,6 @@ class FeatureSettingsView extends StatelessWidget {
                   onChanged: (value) => theme.showShortVideos = value,
                 ),
               ],
-            ],
-          ),
-          SettingsSection(
-            titleKey: AppStringKeys.featureChatFolders,
-            rows: [
-              SettingsSwitchRow(
-                title: AppStrings.t(AppStringKeys.featureHidePlaylistFolder),
-                subtitle: AppStrings.t(
-                  AppStringKeys.featureHidePlaylistFolderHint,
-                ),
-                value: playlistFolder.hidden,
-                leading: const SettingsLeadingIcon(icon: HeroAppIcons.folder),
-                onChanged: (value) => playlistFolder.hidden = value,
-              ),
             ],
           ),
           SettingsSection(
