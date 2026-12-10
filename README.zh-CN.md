@@ -215,7 +215,7 @@ flutter test --concurrency=4
 
 - **`master` 分支维护下一完整次版本号（`X.Y.0`）**：每次推送与 PR 均通过 `Quality` 与各平台构建验证，不直接对外发布安装包。
 - **每日自动构建（`sync-nightly.yml`，00:00 UTC / 09:00 东京时间）**：当 `master` 有新提交时，GitHub Actions 将其合并至 `nightly`，将修订号递增一次（`X.Y.1`、`X.Y.2`……；若刚进入新次版本则首次直接发布 `X.Y.0`），并触发多平台 GitHub 预发布版、Google Play 公开测试以及 iOS / macOS TestFlight 上传，绝不将修订号重置为 `.0`。
-- **每月两次正式版发布（`weekly-store-release.yml`，每月 1 日与 15 日 09:00 东京时间）**：分配高于当前次版本所有已用版本号的 `store-vX.Y.Z` 标签，使用该确切版本号提交至 App Store（iOS 与 macOS）、Google Play 与 GitHub Releases，并将 HarmonyOS hap 交由华为应用市场 AppGallery 提交（`appgallery-submit.yml`）；随后将 `master` 推进至 `X.(Y+1).0` 并立即触发 `sync-nightly.yml`，使测试渠道当天即可收到 `X.(Y+1).0` 更新。
+- **正式版发布（`weekly-store-release.yml`，每月 1 日、10 日和 20 日 09:00 东京时间）**：分配高于当前次版本所有已用版本号的 `store-vX.Y.Z` 标签，使用该确切版本号提交至 App Store（iOS 与 macOS）、Google Play 与 GitHub Releases，并将 HarmonyOS hap 交由华为应用市场 AppGallery 提交（`appgallery-submit.yml`）；随后将 `master` 推进至 `X.(Y+1).0` 并立即触发 `sync-nightly.yml`，使测试渠道当天即可收到 `X.(Y+1).0` 更新。
 
 ---
 

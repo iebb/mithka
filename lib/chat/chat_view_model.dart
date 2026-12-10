@@ -145,7 +145,9 @@ class ChatViewModel extends ChangeNotifier {
     _historyAnchorMessageId = initialMessageId ?? sessionAnchorMessageId;
     if (sessionMessages != null && sessionMessages.isNotEmpty) {
       _allMessages = List<ChatMessage>.from(sessionMessages);
-      messages = List<ChatMessage>.from(sessionMessages);
+      messages = sessionMessages
+          .where((message) => !_isBlockedMessage(message))
+          .toList();
       _knownLatestMessageId = latestServerMessageId(sessionMessages);
       anchoredHistory = sessionAnchoredHistory;
       firstContactInfo = sessionFirstContactInfo;
@@ -153,7 +155,7 @@ class ChatViewModel extends ChangeNotifier {
       _restoredFromSession = true;
     } else if (seedMessage != null) {
       _allMessages = [seedMessage];
-      messages = [seedMessage];
+      messages = _isBlockedMessage(seedMessage) ? [] : [seedMessage];
     }
     _relabelChannelServiceMessages();
   }
