@@ -385,9 +385,9 @@ void main() {
     support = Directory.systemTemp.createTempSync('sticker_finder_catalog');
   });
 
-  tearDown(() {
-    if (support.existsSync()) support.deleteSync(recursive: true);
-  });
+  // Background saves (helper-isolate writes, temp-file renames) can still
+  // land just after a test ends, so retry until the folder is gone.
+  tearDown(() => _deleteTempDir(support));
 
   test('a second account reuses titles, previews and emoji sets with no '
       'set lookups, and keeps its own added state', () async {
@@ -1107,4 +1107,16 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
   });
+}
+
+Future<void> _deleteTempDir(Directory dir) async {
+  for (var attempt = 0; ; attempt++) {
+    try {
+      if (dir.existsSync()) await dir.delete(recursive: true);
+      return;
+    } on FileSystemException {
+      if (attempt >= 20) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
 }
