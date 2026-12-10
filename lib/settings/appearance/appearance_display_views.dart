@@ -756,7 +756,7 @@ class ChatFolderSettingsView extends StatelessWidget {
                   AppStringKeys.appearanceOpenLastFolderHint,
                 ),
               ),
-              AppearanceView()._toggleRow(
+              const AppearanceView()._toggleRow(
                 context,
                 HeroAppIcons.folder.data,
                 AppStrings.t(AppStringKeys.featureHidePlaylistFolder),
