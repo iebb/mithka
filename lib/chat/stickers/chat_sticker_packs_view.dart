@@ -127,7 +127,11 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
     final scanner = chatId == null
         ? await _service.openGlobalScanner()
         : _service.chatScanner(chatId);
-    if (!mounted) return;
+    if (!mounted) {
+      // Closed while the saved scan was read: nothing will close it later.
+      scanner.close();
+      return;
+    }
     _scanner = scanner..onChanged = _onScannerChanged;
     if (scanner.scannedMessages > 0) {
       // A restored scan: put back what it found before reading anything new.
@@ -955,15 +959,20 @@ class _PreviewThumbState extends State<_PreviewThumb> {
     if (_path != path) setState(() => _path = path);
   }
 
-  /// The cached file did not decode: forget it and fetch the image again.
+  /// The image did not decode: forget the shared cache's copy, if that is
+  /// what this was (a file of TDLib's is not the cache's to delete), and
+  /// fetch the image again.
   Widget _broken(BuildContext context) {
     if (!_dropped) {
       _dropped = true;
       final scanner = widget.scanner;
       final item = widget.item;
+      final path = _path;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || scanner == null || widget.item != item) return;
-        scanner.dropThumb(item);
+        if (path != null && scanner.isSharedThumb(item, path)) {
+          scanner.dropThumb(item);
+        }
         setState(() => _path = null);
         unawaited(_resolve(scanner, item));
       });

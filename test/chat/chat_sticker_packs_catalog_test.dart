@@ -6,7 +6,9 @@
 //  shows cached titles and previews with no getStickerSet or
 //  getCustomEmojiStickers round trip, while whether a set is added stays the
 //  account's own. Also covers freshness, negative answers, the old
-//  per-account v2 save, and the cost of prioritising on-screen rows.
+//  per-account v2 save, the cost of prioritising on-screen rows, added
+//  state while the installed lists are changing or unknown, and that a
+//  thumbnail is shared only under the unique id TDLib vouches for.
 //
 
 import 'dart:async';
@@ -62,6 +64,19 @@ class _FakeAccount {
 
   /// getStickerSet waits on this when set.
   Completer<void>? setGate;
+
+  /// getInstalledStickerSets fails, as when offline.
+  bool installedFails = false;
+
+  /// getStickerSet fails (not a 400) for these sets.
+  Set<int> failingSets = {};
+
+  /// File ids getRemoteFile handed out, with the unique id it reported.
+  final Map<int, String> remoteFiles = {};
+
+  /// Overrides the unique id getRemoteFile / getFile report.
+  String Function(String remoteId)? remoteUnique;
+  String Function(int fileId)? fileUnique;
   // Lives as long as the fake account; tests end with it.
   // ignore: close_sinks
   final StreamController<Map<String, dynamic>> updates =
@@ -153,6 +168,9 @@ class _FakeAccount {
       case 'getMe':
         return {'@type': 'user', 'id': userId};
       case 'getInstalledStickerSets':
+        if (installedFails) {
+          throw TdError({'code': 500, 'message': 'offline'});
+        }
         final type = (request['sticker_type'] as Map)['@type'];
         final ids = switch (type) {
           'stickerTypeRegular' => installed,
@@ -193,6 +211,9 @@ class _FakeAccount {
         if (goneSets.contains(id)) {
           throw TdError({'code': 400, 'message': 'STICKERSET_INVALID'});
         }
+        if (failingSets.contains(id)) {
+          throw TdError({'code': 500, 'message': 'timeout'});
+        }
         final isEmoji = emojiSets.containsValue(id);
         return {
           '@type': 'stickerSet',
@@ -206,13 +227,43 @@ class _FakeAccount {
           'stickers': [for (var i = 0; i < 20; i++) _sticker(id, i)],
         };
       case 'getRemoteFile':
+        final remote = request['remote_file_id'] as String;
+        final id = 900000 + requests.length;
+        final unique = remoteUnique?.call(remote) ?? _uniqueOfRemote(remote);
+        remoteFiles[id] = unique;
         return {
           '@type': 'file',
-          'id': 900000 + requests.length,
-          'remote': {'id': request['remote_file_id']},
+          'id': id,
+          'remote': {'id': remote, 'unique_id': unique},
         };
+      case 'getFile':
+        final id = request['file_id'] as int;
+        return {
+          '@type': 'file',
+          'id': id,
+          'remote': {
+            'unique_id':
+                fileUnique?.call(id) ?? remoteFiles[id] ?? _uniqueOfFile(id),
+          },
+        };
+      case 'changeStickerSet':
+        return {'@type': 'ok'};
     }
     throw TdError({'code': 400, 'message': 'unexpected ${request['@type']}'});
+  }
+
+  /// remote-thumb-S-I-acctX → uthumb_S_I, as [_sticker] names them.
+  static String _uniqueOfRemote(String remote) {
+    final parts = remote.split('-');
+    return 'u${parts[1]}_${parts[2]}_${parts[3]}';
+  }
+
+  /// This account's file ids, as [_sticker] numbers them.
+  String _uniqueOfFile(int id) {
+    final local = id - fileBase;
+    final setId = local ~/ 100;
+    final index = (local % 100) ~/ 2;
+    return local.isOdd ? 'uthumb_${setId}_$index' : 'usticker_${setId}_$index';
   }
 }
 
@@ -337,7 +388,11 @@ void main() {
     expect(path, isNotNull);
     final remote = b.requests.where((r) => r['@type'] == 'getRemoteFile');
     expect(remote.single['remote_file_id'], 'remote-thumb-10-0-acct1000000');
+    // B downloads the file its own TDLib resolved the remote id to.
     expect(downloads, hasLength(1));
+    expect(b.remoteFiles[downloads.single], 'uthumb_10_0');
+    // getRemoteFile already said which file it is.
+    expect(b.count('getFile'), 0);
     scannerB.close();
     // The copy lands in the background.
     for (var i = 0; i < 50; i++) {
@@ -354,7 +409,11 @@ void main() {
       scannerC.stickers.single.previews[0],
       10,
     );
-    expect(cached, endsWith('/sticker-catalog-v1/thumbs/uthumb_10_0'));
+    expect(cached, isNotNull);
+    expect(
+      scannerC.isSharedThumb(scannerC.stickers.single.previews[0], cached!),
+      isTrue,
+    );
     expect(c.count('getRemoteFile'), 0);
     expect(downloads, hasLength(1));
     expect(scannerC.knownThumb(scannerC.stickers.single.previews[0]), cached);
@@ -449,42 +508,201 @@ void main() {
     scanner.close();
   });
 
-  test(
-    'without the installed lists, shown rows fall back to a lookup',
-    () async {
-      final a = accountA();
-      await finish(await scan(service(a)));
+  test('without the installed lists, catalogue rows are listed only once '
+      'a lookup or the lists say whether they are added', () async {
+    final cache = catalog();
+    for (var id = 1; id <= 6; id++) {
+      cache.putSet(
+        StickerCatalogSet(
+          id: id,
+          name: 'set$id',
+          title: 'Set $id',
+          stickerType: 'stickerTypeRegular',
+          itemCount: 20,
+          fetchedAt: clock,
+        ),
+      );
+    }
+    final b = _FakeAccount(fileBase: 5000000, installed: {1, 5})
+      ..stickerUses = [1, 2, 3, 4, 5, 6]
+      ..installedFails = true
+      ..setGate = Completer<void>();
+    final scanner = service(b, cache: cache).chatScanner(_chatId);
+    await scanner.loadMore();
+    expect(scanner.tracksInstalled, isFalse);
+    // No row offers "Add", or passes the "not added" filter, on a guess.
+    expect(scanner.stickers, isEmpty);
+    expect(filterPacks(scanner.stickers, onlyMissing: true), isEmpty);
+    // So each is looked up, a batch at a time.
+    expect(b.setLookups(), hasLength(4));
 
-      final b = _FakeAccount(fileBase: 5000000)
-        ..stickerUses = [10, 20]
-        ..titles = {10: 'Cats', 20: 'Dogs'};
-      Future<Map<String, dynamic>> failing(Map<String, dynamic> request) async {
-        if (request['@type'] == 'getInstalledStickerSets') {
-          b.requests.add(request);
-          throw TdError({'code': 500, 'message': 'offline'});
-        }
-        return b.query(request);
+    // Updates complete the lists while that batch is in flight.
+    for (final (type, ids) in [
+      ('stickerTypeRegular', [1, 5]),
+      ('stickerTypeMask', <int>[]),
+      ('stickerTypeCustomEmoji', <int>[]),
+    ]) {
+      b.updates.add({
+        '@type': 'updateInstalledStickerSets',
+        'sticker_type': {'@type': type},
+        'sticker_set_ids': ids,
+      });
+    }
+    await Future<void>.delayed(Duration.zero);
+    expect(scanner.tracksInstalled, isTrue);
+    expect(
+      {for (final p in scanner.stickers) p.id: p.installed},
+      {1: true, 2: false, 3: false, 4: false, 5: true, 6: false},
+    );
+    b.setGate!.complete();
+    await scanner.settle();
+    // The rest needed no lookup once the lists were known, and a row shown
+    // now does not fall back to one.
+    scanner.requestPack(5);
+    scanner.requestPack(6);
+    await scanner.settle();
+    expect(b.setLookups(), hasLength(4));
+    expect(filterPacks(scanner.stickers, onlyMissing: true).map((p) => p.id), [
+      2,
+      3,
+      4,
+      6,
+    ]);
+    scanner.close();
+  });
+
+  test('a lookup answer in flight when the lists changed does not override '
+      'them', () async {
+    final a = accountA()..setGate = Completer<void>();
+    final scanner = service(a).chatScanner(_chatId);
+    await scanner.loadMore();
+    expect(a.setLookups()..sort(), [10, 20, 30]);
+    // Dogs is added in another app; getStickerSet already answered "no".
+    a.updates.add({
+      '@type': 'updateInstalledStickerSets',
+      'sticker_type': {'@type': 'stickerTypeRegular'},
+      'sticker_set_ids': [10, 20],
+    });
+    await Future<void>.delayed(Duration.zero);
+    a.setGate!.complete();
+    await scanner.settle();
+    expect(
+      {for (final p in scanner.stickers) p.id: p.installed},
+      {10: true, 20: true},
+    );
+    scanner.close();
+  });
+
+  test('an add made here survives updates for other sticker types', () async {
+    final a = accountA();
+    final finder = service(a);
+    final scanner = await scan(finder);
+    final dogs = scanner.stickers.firstWhere((p) => p.id == 20);
+    expect(dogs.installed, isFalse);
+    expect(await finder.install(dogs), isTrue);
+    for (final type in ['stickerTypeMask', 'stickerTypeCustomEmoji']) {
+      a.updates.add({
+        '@type': 'updateInstalledStickerSets',
+        'sticker_type': {'@type': type},
+        'sticker_set_ids': <int>[],
+      });
+    }
+    await Future<void>.delayed(Duration.zero);
+    expect(scanner.stickers.firstWhere((p) => p.id == 20).installed, isTrue);
+    expect(
+      filterPacks(scanner.stickers, onlyMissing: true).map((p) => p.id),
+      isEmpty,
+    );
+    scanner.close();
+  });
+
+  test('a remote id that resolves but does not download asks for the set '
+      'again, once', () async {
+    final a = accountA();
+    await finish(await scan(service(a)));
+
+    final b = accountB();
+    final downloads = <int>[];
+    final scanner = await scan(
+      service(
+        b,
+        filePath: (fileId) async {
+          downloads.add(fileId);
+          return null;
+        },
+      ),
+    );
+    expect(b.count('getStickerSet'), 0);
+    final preview = scanner.stickers.firstWhere((p) => p.id == 10).previews[0];
+    expect(await scanner.resolveThumb(preview, 10), isNull);
+    expect(b.remoteFiles.keys, contains(downloads.single));
+    await scanner.settle();
+    expect(b.setLookups(), [10]);
+    // The new answer carries B's own file ids; failing again asks no more.
+    final fresh = scanner.stickers.firstWhere((p) => p.id == 10).previews[0];
+    expect(fresh.thumbFileId, 5000000 + 10 * 100 + 1);
+    expect(await scanner.resolveThumb(fresh, 10), isNull);
+    await scanner.settle();
+    expect(b.setLookups(), [10]);
+    scanner.close();
+  });
+
+  test('a set that keeps failing is not asked for again by previews', () async {
+    final a = accountA();
+    await finish(await scan(service(a)));
+
+    final b = accountB()..failingSets = {10};
+    final scanner = await scan(service(b));
+    for (var i = 0; i < 5; i++) {
+      scanner.requestRefresh(10);
+      await scanner.settle();
+    }
+    expect(b.setLookups(), [10, 10, 10]);
+    scanner.close();
+  });
+
+  test('a thumbnail is shared only under the unique id TDLib reports for '
+      'the downloaded file', () async {
+    final tdFiles = Directory('${support.path}/tdlib')..createSync();
+    Future<String?> download(int fileId) async {
+      final file = File('${tdFiles.path}/$fileId.webp')
+        ..writeAsBytesSync(List.filled(64, 1));
+      return file.path;
+    }
+
+    Future<String?> shared(String uniqueId) async {
+      for (var i = 0; i < 20; i++) {
+        final path = await catalog().thumbPath(uniqueId);
+        if (path != null) return path;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
       }
+      return null;
+    }
 
-      final scanner = ChatStickerPacksService(
-        query: failing,
-        store: ChatPackScanStore(supportDirectory: () async => support),
-        catalog: catalog(),
-        now: () => clock,
-        knownUserId: () => null,
-        installedUpdates: () => b.updates.stream,
-        filePath: (_) async => null,
-      ).chatScanner(_chatId);
-      await scanner.loadMore();
-      await scanner.settle();
-      expect(scanner.tracksInstalled, isFalse);
-      expect(b.count('getStickerSet'), 0);
-      scanner.requestPack(10);
-      await scanner.settle();
-      expect(b.setLookups(), [10]);
-      scanner.close();
-    },
-  );
+    // This account's own file: TDLib now says it is another file.
+    final a = accountA()..fileUnique = (_) => 'not_it';
+    final scannerA = await scan(service(a, filePath: download));
+    final own = scannerA.stickers.firstWhere((p) => p.id == 10).previews[0];
+    expect(own.thumbFileId, isNotNull);
+    expect(await scannerA.resolveThumb(own, 10), isNotNull);
+    expect(await shared('uthumb_10_0'), isNull);
+    expect(a.requests.last, {'@type': 'getFile', 'file_id': own.thumbFileId});
+    // Once TDLib vouches for it, it is shared.
+    a.fileUnique = null;
+    expect(await scannerA.resolveThumb(own, 10), isNotNull);
+    expect(await shared('uthumb_10_0'), isNotNull);
+    await finish(scannerA);
+
+    // Another account's remote id resolves to a different file.
+    final b = accountB()..remoteUnique = (_) => 'someone_else';
+    final scannerB = await scan(service(b, filePath: download));
+    final other = scannerB.stickers.firstWhere((p) => p.id == 10).previews[1];
+    expect(other.thumbFileId, isNull);
+    expect(await scannerB.resolveThumb(other, 10), isNotNull);
+    expect(b.count('getRemoteFile'), 1);
+    expect(await shared('uthumb_10_1'), isNull);
+    scannerB.close();
+  });
 
   test('an old v2 per-account save still restores, with catalogue '
       'previews and no getMe when the account is known', () async {
@@ -599,8 +817,18 @@ void main() {
       final source = File('${support.path}/a.png')..writeAsBytesSync(_png);
       thumb = (await catalog().storeThumb('uthumb_10_0', source.path))!;
     });
+    // The other previews download through B's TDLib (a download that fails
+    // would rightly ask for the set again).
+    final tdFiles = Directory('${support.path}/tdlib')..createSync();
+    Future<String?> download(int fileId) async {
+      final file = File('${tdFiles.path}/$fileId.png')..writeAsBytesSync(_png);
+      return file.path;
+    }
 
-    final view = ChatStickerPacksView(chatId: _chatId, service: service(b));
+    final view = ChatStickerPacksView(
+      chatId: _chatId,
+      service: service(b, filePath: download),
+    );
     await tester.runAsync(() async {
       await tester.pumpWidget(
         ChangeNotifierProvider<ThemeController>.value(

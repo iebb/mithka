@@ -4,9 +4,11 @@
 //  The finder's account-neutral catalogue on disk: what one instance writes
 //  another reads, two engines writing at once both keep their entries,
 //  damaged files cost nothing but their own lines, negative answers expire,
-//  and the thumbnail folder stays under its byte cap.
+//  compaction never loses a line another writer appends and keeps the
+//  catalogue bounded, and the thumbnail folder stays under its byte cap.
 //
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -38,14 +40,35 @@ void main() {
   late Directory support;
   var clock = 1000;
 
-  StickerCatalogCache cache({int thumbByteCap = 1 << 20}) =>
-      StickerCatalogCache(
-        supportDirectory: () async => support,
-        now: () => clock,
-        thumbByteCap: thumbByteCap,
-      );
+  StickerCatalogCache cache({
+    int thumbByteCap = 1 << 20,
+    int maxSnapshotSets = StickerCatalogCache.defaultMaxSnapshotSets,
+  }) => StickerCatalogCache(
+    supportDirectory: () async => support,
+    now: () => clock,
+    thumbByteCap: thumbByteCap,
+    maxSnapshotSets: maxSnapshotSets,
+  );
 
   Directory logDir() => Directory('${support.path}/sticker-catalog-v1/log');
+
+  List<File> logs() => logDir().listSync().whereType<File>().toList();
+
+  /// Ages every log past the compaction threshold.
+  void ageLogs() {
+    final old = DateTime.now().subtract(const Duration(hours: 1));
+    for (final file in logs()) {
+      file.setLastModifiedSync(old);
+    }
+  }
+
+  /// [count] logs of other writers, one set each from [firstId] on.
+  Future<void> writeLogs(int count, {int firstId = 300}) async {
+    for (var i = 0; i < count; i++) {
+      final writer = cache()..putSet(_set(firstId + i));
+      await writer.flush();
+    }
+  }
 
   setUp(() {
     clock = 1000;
@@ -78,13 +101,39 @@ void main() {
     expect(second.setForEmoji(501), 10);
     expect(second.isUnresolvableEmoji(502), isTrue);
     expect(second.isGone(30), isTrue);
-    final text = logDir()
-        .listSync()
-        .whereType<File>()
-        .map((f) => f.readAsStringSync())
-        .join();
-    expect(text, isNot(contains('installed')));
-    expect(text, isNot(contains('78')));
+    final records = [
+      for (final file in logs())
+        for (final line in const LineSplitter().convert(
+          file.readAsStringSync(),
+        ))
+          jsonDecode(line) as Map<String, dynamic>,
+    ];
+    expect(records, hasLength(4));
+    final set10 = records.singleWhere((r) => r['k'] == 's');
+    // Set name, title, type, size, fetch time and previews; no added state.
+    expect(set10.keys.toSet(), {'k', 'id', 'n', 't', 'y', 'c', 'f', 'p'});
+    // The preview keeps remote and unique ids only. The sticker's own ids
+    // are left out too: it has an image thumbnail, which is what is shown.
+    expect(set10['p'], [
+      [
+        '🙂',
+        'stickerFormatTgs',
+        512,
+        512,
+        0,
+        null,
+        null,
+        'remote-thumb',
+        'unique-thumb',
+        null,
+      ],
+    ]);
+    for (final record in records.where((r) => r['k'] != 's')) {
+      expect(
+        record.keys.toSet(),
+        anyOf({'k', 'id', 't'}, {'k', 'e', 's'}, {'k', 'e', 't'}),
+      );
+    }
   });
 
   test('two instances writing at once both keep their entries', () async {
@@ -176,23 +225,248 @@ void main() {
   );
 
   test('many old logs fold into one snapshot that keeps every entry', () async {
-    for (var i = 0; i < 14; i++) {
-      final writer = cache()..putSet(_set(300 + i));
-      await writer.flush();
-    }
-    final old = DateTime.now().subtract(const Duration(hours: 1));
-    for (final file in logDir().listSync().whereType<File>()) {
-      file.setLastModifiedSync(old);
-    }
+    await writeLogs(14);
+    ageLogs();
     final compactor = cache();
     await compactor.load();
-    final files = logDir().listSync().whereType<File>().toList();
+    final files = logs();
     expect(files, hasLength(1));
     expect(files.single.path, endsWith('.jsonl'));
 
     final reader = cache();
     await reader.load();
     expect(reader.setCount, 14);
+  });
+
+  test('an idle writer starts a new log rather than append to its old '
+      'one', () async {
+    final writer = cache()..putSet(_set(1));
+    await writer.flush();
+    writer.putSet(_set(2));
+    await writer.flush();
+    final first = logs().single;
+    final before = first.readAsStringSync();
+
+    writer.debugIdle(const Duration(minutes: 6));
+    writer.putSet(_set(3));
+    await writer.flush();
+    expect(logs(), hasLength(2));
+    expect(first.readAsStringSync(), before);
+    final reader = cache();
+    await reader.load();
+    expect(reader.setCount, 3);
+  });
+
+  test('a writer whose log another engine compacted away appends to a new '
+      'log, so nothing is lost or written into the merged file', () async {
+    final writer = cache()..putSet(_set(1));
+    await writer.flush();
+    final live = logs().single;
+    await writeLogs(12, firstId: 100);
+    ageLogs();
+    // The other engine compacts while this writer sits idle.
+    writer.debugIdle(const Duration(minutes: 11));
+    final compactor = cache();
+    await compactor.load();
+    expect(live.existsSync(), isFalse);
+    expect(logs().where((f) => f.path.endsWith('.merging')), isEmpty);
+
+    writer.putSet(_set(2));
+    await writer.flush();
+    // Not recreated under the compacted name.
+    expect(live.existsSync(), isFalse);
+    final reader = cache();
+    await reader.load();
+    expect(reader.set(1), isNotNull);
+    expect(reader.set(2), isNotNull);
+    expect(reader.setCount, 14);
+    // The writer reads back the merged snapshot without losing its own.
+    await writer.load();
+    expect(writer.setCount, 14);
+  });
+
+  test('two engines compacting at once keep every entry', () async {
+    await writeLogs(14);
+    ageLogs();
+    final a = cache();
+    final b = cache();
+    await Future.wait([a.load(), b.load()]);
+    expect(logs().where((f) => !f.path.endsWith('.jsonl')), isEmpty);
+    expect(logs().length, lessThanOrEqualTo(2));
+
+    final reader = cache();
+    await reader.load();
+    expect(reader.setCount, 14);
+    // A log the other engine renamed mid-read is picked up on the next load.
+    await Future.wait([a.load(), b.load()]);
+    expect(a.setCount, 14);
+    expect(b.setCount, 14);
+  });
+
+  test('a log left mid-compaction by a crash is still read, then folded '
+      'in', () async {
+    logDir().createSync(recursive: true);
+    File('${logDir().path}/crashed.jsonl.merging').writeAsStringSync(
+      '${jsonEncode(_set(9, title: 'Recovered').toJson())}\n'
+      '${jsonEncode({'k': 'e', 'e': 901, 's': 9})}\n',
+    );
+    final first = cache();
+    await first.load();
+    expect(first.set(9)?.title, 'Recovered');
+    expect(first.setForEmoji(901), 9);
+
+    await writeLogs(12);
+    ageLogs();
+    final compactor = cache();
+    await compactor.load();
+    expect(logs(), hasLength(1));
+    expect(logs().single.path, isNot(endsWith('.merging')));
+    final reader = cache();
+    await reader.load();
+    expect(reader.set(9)?.title, 'Recovered');
+    expect(reader.setForEmoji(901), 9);
+    expect(reader.setCount, 13);
+  });
+
+  test('compaction keeps recent sets, at most the newest maxSnapshotSets, '
+      'and drops what went with the rest', () async {
+    clock = 30000000;
+    const retention = 180 * 24 * 3600;
+    final writer = cache();
+    // Two sets nobody has fetched for longer than the retention.
+    writer
+      ..putSet(_set(1, fetchedAt: clock - retention - 10))
+      ..putSet(_set(2, fetchedAt: clock - retention - 20))
+      ..putEmoji(701, 1)
+      ..putEmoji(702, 50)
+      // Mapped to a set not looked up yet: kept.
+      ..putEmoji(703, 999);
+    for (var i = 0; i < 8; i++) {
+      writer.putSet(_set(50 + i, fetchedAt: clock - i));
+    }
+    writer.putGone(60);
+    clock += 2 * 24 * 3600;
+    writer
+      ..putGone(61)
+      ..putUnresolvableEmoji(704);
+    await writer.flush();
+    await writeLogs(12, firstId: 400);
+    // The writer's log too: it is idle.
+    ageLogs();
+
+    clock += 1;
+    final compactor = cache(maxSnapshotSets: 5);
+    await compactor.load();
+    expect(logs(), hasLength(1));
+
+    final reader = cache();
+    await reader.load();
+    expect(reader.setCount, 5);
+    // The twelve one-set logs were fetched at 1000: past the retention.
+    expect(reader.set(400), isNull);
+    expect(reader.set(1), isNull);
+    expect(reader.set(2), isNull);
+    expect(
+      [for (var i = 0; i < 8; i++) reader.set(50 + i) != null],
+      [true, true, true, true, true, false, false, false],
+    );
+    expect(reader.setForEmoji(701), isNull);
+    expect(reader.setForEmoji(702), 50);
+    expect(reader.setForEmoji(703), 999);
+    // Expired negatives are dropped, fresh ones kept.
+    expect(reader.isGone(61), isTrue);
+    expect(reader.isUnresolvableEmoji(704), isTrue);
+    final text = logs().single.readAsStringSync();
+    expect(text, isNot(contains('"id":60')));
+  });
+
+  test('only still-image thumbnails are used, and a sticker keeps its own '
+      'ids only when it has none', () {
+    Map<String, dynamic> sticker(String format, String? thumbFormat) => {
+      '@type': 'sticker',
+      'emoji': '🙂',
+      'format': {'@type': format},
+      if (thumbFormat != null)
+        'thumbnail': {
+          'format': {'@type': thumbFormat},
+          'file': {
+            'id': 5,
+            'remote': {'id': 'rt', 'unique_id': 'ut'},
+          },
+        },
+      'sticker': {
+        'id': 4,
+        'remote': {'id': 'rs', 'unique_id': 'us'},
+      },
+    };
+    StickerCatalogPreview parse(String format, String? thumbFormat) =>
+        StickerCatalogPreview.fromSticker(sticker(format, thumbFormat))!;
+    StickerCatalogPreview roundTrip(StickerCatalogPreview p) =>
+        StickerCatalogPreview.fromJson(jsonDecode(jsonEncode(p.toJson())))!;
+
+    final webpThumb = parse('stickerFormatTgs', 'thumbnailFormatWebp');
+    expect(webpThumb.hasStaticImage, isTrue);
+    expect(webpThumb.imageUniqueId, 'ut');
+    expect(webpThumb.imageFileId, 5);
+    final stored = roundTrip(webpThumb);
+    expect(stored.thumbFormat, 'thumbnailFormatWebp');
+    expect(stored.imageUniqueId, 'ut');
+    expect(stored.stickerUniqueId, isNull);
+    expect(stored.stickerRemoteId, isNull);
+
+    for (final format in [
+      'thumbnailFormatTgs',
+      'thumbnailFormatWebm',
+      'thumbnailFormatMpeg4',
+    ]) {
+      // An animated or video sticker with only an animated thumbnail draws
+      // its emoji.
+      expect(parse('stickerFormatTgs', format).hasStaticImage, isFalse);
+      expect(parse('stickerFormatWebm', format).hasStaticImage, isFalse);
+      // A still sticker paints its own file, whose ids are kept.
+      final still = roundTrip(parse('stickerFormatWebp', format));
+      expect(still.hasStaticImage, isTrue);
+      expect(still.imageUniqueId, 'us');
+      expect(still.imageRemoteId, 'rs');
+    }
+    // An entry from before formats were stored is taken as an image.
+    final legacy = StickerCatalogPreview.fromJson([
+      '🙂',
+      'stickerFormatTgs',
+      512,
+      512,
+      0,
+      'rs',
+      'us',
+      'rt',
+      'ut',
+    ])!;
+    expect(legacy.imageUniqueId, 'ut');
+  });
+
+  test('thumbnail names are hashed: no unique id escapes the folder or '
+      'collides with another by case', () async {
+    final source = Directory('${support.path}/tdlib')..createSync();
+    final catalog = cache();
+    await catalog.load();
+    final thumbs = '${support.path}/sticker-catalog-v1/thumbs/';
+    final stored = <String, String>{};
+    for (final (i, id) in ['../x', 'Ab', 'aB', '/abs/path', '..'].indexed) {
+      final file = File('${source.path}/$i.webp')
+        ..writeAsBytesSync(List.filled(16, i + 1));
+      final path = (await catalog.storeThumb(id, file.path))!;
+      expect(path, startsWith(thumbs));
+      expect(path.substring(thumbs.length), matches(RegExp(r'^[0-9a-f]{64}$')));
+      expect(catalog.isThumbPath(id, path), isTrue);
+      stored[id] = path;
+    }
+    expect(stored.values.toSet(), hasLength(5));
+    expect(File(stored['Ab']!).readAsBytesSync().first, 2);
+    expect(File(stored['aB']!).readAsBytesSync().first, 3);
+    expect(catalog.isThumbPath('Ab', stored['aB']!), isFalse);
+    expect(File('${support.path}/sticker-catalog-v1/x').existsSync(), isFalse);
+    final other = cache();
+    expect(await other.thumbPath('aB'), stored['aB']);
   });
 
   test('thumbnails are shared and evicted oldest first past the cap', () async {

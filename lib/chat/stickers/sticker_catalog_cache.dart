@@ -15,11 +15,15 @@
 //                         and a reader that meets a half-written tail line
 //                         stops before it and picks it up on the next load.
 //                         Lines that do not parse are skipped.
+//                         A writer idle for a few minutes (or whose file is
+//                         gone) moves on to a new file name rather than
+//                         appending to one another engine may be compacting.
 //    log/<x>.merging      a log being folded into a compacted snapshot; still
 //                         read, so a crash mid-compaction loses nothing.
-//    thumbs/<unique_id>   small static preview thumbnails, keyed by TDLib's
-//                         remote unique_id (stable across accounts), written
-//                         aside and renamed into place.
+//    thumbs/<sha256>      small static preview thumbnails, keyed by a hash
+//                         of TDLib's remote unique_id (stable across accounts;
+//                         hashed so case-insensitive file systems cannot mix
+//                         two ids up), written aside and renamed into place.
 //
 //  Only global facts are stored: set name/title/type/size, preview
 //  descriptors (emoji, format, size, custom_emoji_id, remote ids and unique
@@ -35,7 +39,13 @@
 //    * Negative answers (an emoji id with no sticker, a set Telegram says is
 //      gone) are trusted for [negativeTtl] (1 day), then asked again.
 //    * Thumbnails are content-addressed and never stale; the folder is kept
-//      under [thumbByteCap] by deleting the least recently used files.
+//      under [thumbByteCap] by deleting the least recently used files. Only
+//      image thumbnails (WEBP/JPEG/PNG/GIF) are kept, never TGS/WEBM/MPEG4.
+//    * Size: compaction keeps sets fetched within [setRetention] (180 days;
+//      any set the finder shows is refetched weekly, so only sets nobody has
+//      seen for months go), at most [maxSnapshotSets] of them, newest first,
+//      and the emoji mappings of the sets it keeps. A preview stores the
+//      sticker's own file ids only when it has no image thumbnail.
 //
 
 import 'dart:async';
@@ -62,6 +72,7 @@ class StickerCatalogPreview {
     this.stickerUniqueId,
     this.thumbRemoteId,
     this.thumbUniqueId,
+    this.thumbFormat,
     this.stickerFileId,
     this.thumbFileId,
   });
@@ -79,6 +90,9 @@ class StickerCatalogPreview {
   final String? thumbRemoteId;
   final String? thumbUniqueId;
 
+  /// TDLib's thumbnail format (thumbnailFormatWebp, …), when known.
+  final String? thumbFormat;
+
   /// Session-only: the current account's TDLib file ids.
   final int? stickerFileId;
   final int? thumbFileId;
@@ -86,8 +100,18 @@ class StickerCatalogPreview {
   bool get isAnimated => format == 'stickerFormatTgs';
   bool get isVideo => format == 'stickerFormatWebm';
 
+  static const Set<String> _imageThumbFormats = {
+    'thumbnailFormatWebp',
+    'thumbnailFormatJpeg',
+    'thumbnailFormatPng',
+    'thumbnailFormatGif',
+  };
+
+  /// A thumbnail exists and is a still image the finder can decode; a
+  /// TGS/WEBM/MPEG4 thumbnail counts as none.
   bool get _hasThumb =>
-      thumbUniqueId != null || thumbRemoteId != null || thumbFileId != null;
+      (thumbUniqueId != null || thumbRemoteId != null || thumbFileId != null) &&
+      (thumbFormat == null || _imageThumbFormats.contains(thumbFormat));
 
   /// The static image the finder paints: the thumbnail, or a static
   /// sticker's own file when it has none. Null means draw the emoji instead
@@ -98,16 +122,18 @@ class StickerCatalogPreview {
   String? get imageRemoteId => _hasThumb ? thumbRemoteId : stickerRemoteId;
   int? get imageFileId => _hasThumb ? thumbFileId : stickerFileId;
 
+  /// The sticker's own ids are only kept when the preview paints them.
   List<Object?> toJson() => [
     emoji,
     format,
     width,
     height,
     customEmojiId,
-    stickerRemoteId,
-    stickerUniqueId,
+    _hasThumb ? null : stickerRemoteId,
+    _hasThumb ? null : stickerUniqueId,
     thumbRemoteId,
     thumbUniqueId,
+    thumbFormat,
   ];
 
   static StickerCatalogPreview? fromJson(Object? json) {
@@ -126,6 +152,7 @@ class StickerCatalogPreview {
       stickerUniqueId: text(json[6]),
       thumbRemoteId: text(json[7]),
       thumbUniqueId: text(json[8]),
+      thumbFormat: json.length > 9 ? text(json[9]) : null,
     );
   }
 
@@ -133,7 +160,8 @@ class StickerCatalogPreview {
   static StickerCatalogPreview? fromSticker(Map<String, dynamic> sticker) {
     final file = sticker.obj('sticker');
     if (file == null) return null;
-    final thumbFile = sticker.obj('thumbnail')?.obj('file');
+    final thumbnail = sticker.obj('thumbnail');
+    final thumbFile = thumbnail?.obj('file');
     String? text(String? v) => v != null && v.isNotEmpty ? v : null;
     return StickerCatalogPreview(
       emoji: sticker.str('emoji') ?? '',
@@ -145,6 +173,7 @@ class StickerCatalogPreview {
       stickerUniqueId: text(file.obj('remote')?.str('unique_id')),
       thumbRemoteId: text(thumbFile?.obj('remote')?.str('id')),
       thumbUniqueId: text(thumbFile?.obj('remote')?.str('unique_id')),
+      thumbFormat: thumbFile == null ? null : thumbnail?.obj('format')?.type,
       stickerFileId: file.integer('id'),
       thumbFileId: thumbFile?.integer('id'),
     );
@@ -312,27 +341,70 @@ class _CatalogData {
     other.unresolvableEmoji.forEach(applyUnresolvable);
   }
 
-  /// Every record still worth keeping, one JSON object per line.
-  String snapshot({required int dropNegativesBefore}) {
+  /// Drops what a compaction no longer keeps: sets older than
+  /// [keepSetsSince] or past the newest [maxSets], their emoji mappings,
+  /// and expired negative answers.
+  void trim({
+    required int keepSetsSince,
+    required int maxSets,
+    required int dropNegativesBefore,
+  }) {
+    final dropped = <int>{
+      for (final set in sets.values)
+        if (set.fetchedAt < keepSetsSince) set.id,
+    };
+    sets.removeWhere((id, _) => dropped.contains(id));
+    if (sets.length > maxSets) {
+      final newest = sets.values.toList()
+        ..sort((a, b) => b.fetchedAt.compareTo(a.fetchedAt));
+      for (final set in newest.skip(maxSets)) {
+        sets.remove(set.id);
+        dropped.add(set.id);
+      }
+    }
+    // A mapping to a set still being looked up stays.
+    emojiSets.removeWhere((_, setId) => dropped.contains(setId));
+    goneSets.removeWhere((_, at) => at < dropNegativesBefore);
+    unresolvableEmoji.removeWhere((_, at) => at < dropNegativesBefore);
+  }
+
+  /// Every record, one JSON object per line.
+  String snapshot() {
     final out = StringBuffer();
     for (final set in sets.values) {
       out.writeln(jsonEncode(set.toJson()));
     }
     goneSets.forEach((id, at) {
-      if (at >= dropNegativesBefore) {
-        out.writeln(jsonEncode({'k': 'g', 'id': id, 't': at}));
-      }
+      out.writeln(jsonEncode({'k': 'g', 'id': id, 't': at}));
     });
     emojiSets.forEach(
       (e, s) => out.writeln(jsonEncode({'k': 'e', 'e': e, 's': s})),
     );
     unresolvableEmoji.forEach((e, at) {
-      if (at >= dropNegativesBefore) {
-        out.writeln(jsonEncode({'k': 'u', 'e': e, 't': at}));
-      }
+      out.writeln(jsonEncode({'k': 'u', 'e': e, 't': at}));
     });
     return out.toString();
   }
+}
+
+/// Encodes and writes a compaction snapshot on a helper isolate.
+Future<void> _writeSnapshotOffThread(_CatalogData data, String path) =>
+    Isolate.run(() {
+      File(path).writeAsStringSync(data.snapshot(), flush: true);
+    });
+
+/// The complete lines a log gained since [_LogRead.offset] was last
+/// committed, or a failed read.
+class _LogRead {
+  const _LogRead(this.text, this.offset) : failed = false;
+  const _LogRead.failed() : text = null, offset = 0, failed = true;
+
+  /// Null when nothing new (or failed).
+  final String? text;
+
+  /// Where the next read starts once [text] is merged.
+  final int offset;
+  final bool failed;
 }
 
 /// Parses big reads on a helper isolate; the result moves back uncopied.
@@ -360,6 +432,7 @@ class StickerCatalogCache {
     Future<Directory> Function()? supportDirectory,
     int Function()? now,
     this.thumbByteCap = defaultThumbByteCap,
+    this.maxSnapshotSets = defaultMaxSnapshotSets,
   }) : _supportDirectory = supportDirectory ?? getApplicationSupportDirectory,
        _now = now ?? _unixNow;
 
@@ -369,6 +442,8 @@ class StickerCatalogCache {
 
   static const Duration setTtl = Duration(days: 7);
   static const Duration negativeTtl = Duration(days: 1);
+  static const Duration setRetention = Duration(days: 180);
+  static const int defaultMaxSnapshotSets = 20000;
   static const int defaultThumbByteCap = 64 * 1024 * 1024;
 
   /// Thumbnails bigger than this are not copied (a sticker without a
@@ -382,6 +457,10 @@ class StickerCatalogCache {
   static const int _compactAt = 12;
   static const Duration _compactAge = Duration(minutes: 10);
 
+  /// A writer idle this long starts a new log instead of appending: its old
+  /// one may soon be compacted. Well under [_compactAge].
+  static const Duration _rotateAfter = Duration(minutes: 5);
+
   /// A thumbnail cap check after this many new bytes.
   static const int _evictEveryBytes = 4 * 1024 * 1024;
 
@@ -389,15 +468,21 @@ class StickerCatalogCache {
   final int Function() _now;
   final int thumbByteCap;
 
+  /// Most sets a compacted snapshot keeps, newest first.
+  final int maxSnapshotSets;
+
   static int _unixNow() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+  static String _newName() =>
+      '${DateTime.now().microsecondsSinceEpoch}-'
+      '${math.Random().nextInt(1 << 32).toRadixString(36)}';
 
   final _CatalogData _data = _CatalogData();
 
   /// Bytes of each log consumed so far (up to its last complete line).
   final Map<String, int> _offsets = {};
-  final String _writer =
-      '${DateTime.now().microsecondsSinceEpoch}-'
-      '${math.Random().nextInt(1 << 32).toRadixString(36)}';
+  String _writer = _newName();
+  DateTime? _lastAppend;
   final List<String> _pending = [];
   final Set<String> _thumbs = {};
   final Set<String> _touched = {};
@@ -450,6 +535,12 @@ class StickerCatalogCache {
   @visibleForTesting
   int get setCount => _data.sets.length;
 
+  @visibleForTesting
+  void debugIdle(Duration idle) {
+    final last = _lastAppend;
+    if (last != null) _lastAppend = last.subtract(idle);
+  }
+
   // --------------------------------------------------------------- writes
 
   void putSet(StickerCatalogSet set) => _put(set.toJson());
@@ -476,20 +567,29 @@ class StickerCatalogCache {
     _pending.clear();
     try {
       final dir = await _dir();
-      final log = File('${dir.path}/log/$_writer.jsonl');
-      await log.parent.create(recursive: true);
+      final logDir = Directory('${dir.path}/log');
+      await logDir.create(recursive: true);
+      var log = File('${logDir.path}/$_writer.jsonl');
+      final last = _lastAppend;
+      // Never append to a file that is gone (compacted) or idle long enough
+      // that another engine may be about to compact it: start a new one.
+      if (last != null &&
+          (DateTime.now().difference(last) > _rotateAfter ||
+              !await log.exists())) {
+        _writer = _newName();
+        log = File('${logDir.path}/$_writer.jsonl');
+      }
       final before = await log.exists() ? await log.length() : 0;
       final known = _offsets[log.path] ?? 0;
       await log.writeAsString(lines, mode: FileMode.append, flush: true);
+      _lastAppend = DateTime.now();
       // Only this instance writes this file, so it already holds every line
-      // in it; a reload need not read them back. A file the other engine
-      // compacted away was recreated by this append: read it from the top.
-      if (known == before) {
-        _offsets[log.path] = await log.length();
-      } else if (known > before) {
-        _offsets[log.path] = 0;
-      }
-    } catch (_) {}
+      // in it; a reload need not read them back.
+      if (known == before) _offsets[log.path] = await log.length();
+    } catch (_) {
+      // Not written: keep the lines for the next flush.
+      _pending.insert(0, lines.substring(0, lines.length - 1));
+    }
   });
 
   // ---------------------------------------------------------------- loads
@@ -529,50 +629,65 @@ class StickerCatalogCache {
     }
     final present = {for (final f in files) f.path};
     _offsets.removeWhere((path, _) => !present.contains(path));
-    final chunks = <String>[];
-    var bytes = 0;
+    final reads = <String, _LogRead>{};
     for (final file in files) {
-      final chunk = await _readNew(file);
-      if (chunk == null) continue;
-      chunks.add(chunk);
-      bytes += chunk.length;
+      final read = await _readNew(file);
+      if (read.text != null) reads[file.path] = read;
     }
-    if (chunks.isNotEmpty) {
+    if (!await _mergeReads(reads)) return;
+    await _compact(dir, files);
+  }
+
+  /// Parses [reads] and folds them in; only then are their offsets
+  /// committed, so a failed parse is read again next time.
+  Future<bool> _mergeReads(Map<String, _LogRead> reads) async {
+    if (reads.isEmpty) return true;
+    final chunks = [for (final read in reads.values) read.text!];
+    final bytes = chunks.fold<int>(0, (sum, c) => sum + c.length);
+    try {
       final parsed = bytes > _isolateParseBytes
           ? await _parseOffThread(chunks)
           : _parseLines(chunks);
       _data.merge(parsed);
+    } catch (_) {
+      return false;
     }
-    await _compact(dir, files);
+    reads.forEach((path, read) => _offsets[path] = read.offset);
+    return true;
   }
 
-  /// The complete lines [file] gained since it was last read.
-  Future<String?> _readNew(File file) async {
+  /// The complete lines [file] gained since its committed offset.
+  Future<_LogRead> _readNew(File file) async {
     RandomAccessFile? raf;
     try {
       raf = await file.open();
       final length = await raf.length();
       var offset = _offsets[file.path] ?? 0;
       if (offset > length) offset = 0;
-      if (offset == length) return null;
+      if (offset == length) return _LogRead(null, offset);
       await raf.setPosition(offset);
       final bytes = await raf.read(length - offset);
       // A writer may be mid-line: stop at the last complete one.
       final end = bytes.lastIndexOf(0x0a);
-      if (end < 0) return null;
-      _offsets[file.path] = offset + end + 1;
-      return utf8.decode(bytes.sublist(0, end + 1), allowMalformed: true);
+      if (end < 0) return _LogRead(null, offset);
+      return _LogRead(
+        utf8.decode(bytes.sublist(0, end + 1), allowMalformed: true),
+        offset + end + 1,
+      );
     } catch (_) {
-      return null;
+      return const _LogRead.failed();
     } finally {
-      await raf?.close();
+      try {
+        await raf?.close();
+      } catch (_) {}
     }
   }
 
   /// Folds other writers' logs that have not changed for a while into one
   /// snapshot of this instance's merged view. Each log is renamed aside
-  /// first, so a writer that appends afterwards starts a fresh file rather
-  /// than writing into one about to be deleted.
+  /// first; writers never append to a log idle this long (they rotate), so
+  /// nothing lands in a file after it was read. A log that cannot be read
+  /// is left in place for a later compaction.
   Future<void> _compact(Directory dir, List<File> files) async {
     final own = '${dir.path}/log/$_writer.jsonl';
     final cutoff = DateTime.now().subtract(_compactAge);
@@ -594,28 +709,32 @@ class StickerCatalogCache {
         continue;
       }
       try {
-        merging.add(await file.rename('${file.path}.merging'));
+        final renamed = await file.rename('${file.path}.merging');
+        _offsets[renamed.path] = _offsets.remove(file.path) ?? 0;
+        merging.add(renamed);
       } catch (_) {
         // The other engine is compacting it.
       }
     }
     // Pick up anything appended between the last read and the rename.
-    final tails = <String>[];
+    final tails = <String, _LogRead>{};
+    final readable = <File>[];
     for (final file in merging) {
-      final old = file.path.substring(0, file.path.length - '.merging'.length);
-      _offsets[file.path] ??= _offsets.remove(old) ?? 0;
-      final tail = await _readNew(file);
-      if (tail != null) tails.add(tail);
+      final read = await _readNew(file);
+      if (read.failed) continue;
+      readable.add(file);
+      if (read.text != null) tails[file.path] = read;
     }
-    if (tails.isNotEmpty) _data.merge(_parseLines(tails));
-    final snapshotName =
-        '${DateTime.now().microsecondsSinceEpoch}-c'
-        '${math.Random().nextInt(1 << 32).toRadixString(36)}.jsonl';
-    final target = File('${dir.path}/log/$snapshotName');
+    if (readable.isEmpty || !await _mergeReads(tails)) return;
+    _data.trim(
+      keepSetsSince: _now() - setRetention.inSeconds,
+      maxSets: maxSnapshotSets,
+      dropNegativesBefore: _negativeCutoff,
+    );
+    final target = File('${dir.path}/log/${_newName()}-c.jsonl');
     final temp = File('${target.path}.tmp');
     try {
-      final text = _data.snapshot(dropNegativesBefore: _negativeCutoff);
-      await temp.writeAsString(text, flush: true);
+      await _writeSnapshotOffThread(_data, temp.path);
       await temp.rename(target.path);
       _offsets[target.path] = await target.length();
     } catch (_) {
@@ -624,7 +743,7 @@ class StickerCatalogCache {
       } catch (_) {}
       return;
     }
-    for (final file in merging) {
+    for (final file in readable) {
       try {
         await file.delete();
       } catch (_) {}
@@ -634,11 +753,10 @@ class StickerCatalogCache {
 
   // ----------------------------------------------------------- thumbnails
 
-  static final RegExp _safeKey = RegExp(r'^[A-Za-z0-9_-]{1,120}$');
-
-  static String _fileName(String uniqueId) => _safeKey.hasMatch(uniqueId)
-      ? uniqueId
-      : sha256.convert(utf8.encode(uniqueId)).toString();
+  /// Always hashed: unique ids are case-sensitive, and some file systems
+  /// are not.
+  static String _fileName(String uniqueId) =>
+      sha256.convert(utf8.encode(uniqueId)).toString();
 
   Future<void> _indexThumbs(Directory dir) async {
     try {
@@ -663,6 +781,12 @@ class StickerCatalogCache {
       unawaited(_touch(path));
     }
     return path;
+  }
+
+  /// Whether [path] is where this cache keeps [uniqueId]'s thumbnail.
+  bool isThumbPath(String uniqueId, String path) {
+    final root = _root;
+    return root != null && path == '${root.path}/thumbs/${_fileName(uniqueId)}';
   }
 
   Future<void> _touch(String path) async {
@@ -700,6 +824,7 @@ class StickerCatalogCache {
   }
 
   /// Copies a downloaded thumbnail into the cache; returns the cached path.
+  /// The caller vouches that [sourcePath] is the file with [uniqueId].
   Future<String?> storeThumb(String uniqueId, String sourcePath) {
     final name = _fileName(uniqueId);
     return _storing[name] ??= _storeThumb(name, sourcePath).whenComplete(() {
@@ -718,9 +843,7 @@ class StickerCatalogCache {
       final length = await source.length();
       if (length <= 0 || length > maxThumbBytes) return null;
       await target.parent.create(recursive: true);
-      final temp = File(
-        '${target.path}.${math.Random().nextInt(1 << 32).toRadixString(36)}.tmp',
-      );
+      final temp = File('${target.path}.${_newName()}.tmp');
       await source.copy(temp.path);
       await temp.rename(target.path);
       _thumbs.add(name);
