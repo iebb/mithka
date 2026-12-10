@@ -166,6 +166,7 @@ class MessageBubble extends StatelessWidget {
   const MessageBubble({
     super.key,
     required this.message,
+    this.accountSlot,
     this.groupedMedia = const <ChatMessage>[],
     this.targetMediaMessageId,
     this.targetMediaKey,
@@ -239,6 +240,12 @@ class MessageBubble extends StatelessWidget {
   });
 
   final ChatMessage message;
+
+  /// The account whose transcript shows this bubble. Reads the bubble starts
+  /// (the contact card's avatar lookup) go to that account's client, never to
+  /// whichever account happens to be active.
+  final int? accountSlot;
+
   final TranslationDisplayStyle translationDisplayStyle;
   final Set<int> showOriginalTranslationMessageIds;
 
@@ -2103,6 +2110,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     if (message.contact != null) {
       body = MessageContactCardContent(
         contact: message.contact!,
+        accountSlot: widget.bubble.accountSlot,
         background: specialBackground,
         foreground: specialForeground,
         secondary: specialSecondary,

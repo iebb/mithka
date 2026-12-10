@@ -2277,6 +2277,7 @@ class _ChatViewState extends State<ChatView> {
         : null;
     return MessageBubble(
       message: message,
+      accountSlot: _sessionKey.accountSlot,
       selected: _selectedMessageIds.contains(message.id),
       groupedMedia: groupedMedia,
       targetMediaMessageId: targetMediaMessageId,

@@ -19,6 +19,7 @@ class MessageContactCardContent extends StatelessWidget {
     required this.secondary,
     this.borderRadius,
     this.onOpen,
+    this.accountSlot,
   });
 
   final MessageContactCard contact;
@@ -27,6 +28,10 @@ class MessageContactCardContent extends StatelessWidget {
   final Color secondary;
   final BorderRadius? borderRadius;
   final VoidCallback? onOpen;
+
+  /// The account whose transcript shows the card; the avatar lookup goes to
+  /// that account's client, never to whichever account is active.
+  final int? accountSlot;
 
   @override
   Widget build(BuildContext context) {
@@ -50,6 +55,7 @@ class MessageContactCardContent extends StatelessWidget {
               userId: contact.userId,
               title: contact.displayName,
               initials: initials,
+              accountSlot: accountSlot,
             ),
             const SizedBox(width: 11),
             Expanded(
@@ -91,18 +97,22 @@ class MessageContactCardContent extends StatelessWidget {
 ///
 /// TDLib's `contact` has no photo field, but `user_id` points at the account
 /// the card was built from, so one `getUser` recovers the profile photo the
-/// sender saw. Initials remain the fallback for `user_id == 0`, a deleted
-/// account, or a lookup that fails.
+/// sender saw. The lookup goes to the account that owns the transcript —
+/// user ids and their photos are per account, so the foreground client would
+/// answer with another account's user (or none). Initials remain the fallback
+/// for `user_id == 0`, a deleted account, or a lookup that fails.
 class _ContactCardAvatar extends StatefulWidget {
   const _ContactCardAvatar({
     required this.userId,
     required this.title,
     required this.initials,
+    this.accountSlot,
   });
 
   final int userId;
   final String title;
   final String initials;
+  final int? accountSlot;
 
   @override
   State<_ContactCardAvatar> createState() => _ContactCardAvatarState();
@@ -119,10 +129,11 @@ class _ContactCardAvatarState extends State<_ContactCardAvatar> {
 
   Future<void> _load() async {
     try {
-      final user = await TdClient.shared.query({
-        '@type': 'getUser',
-        'user_id': widget.userId,
-      });
+      final request = {'@type': 'getUser', 'user_id': widget.userId};
+      final slot = widget.accountSlot;
+      final user = slot == null
+          ? await TdClient.shared.query(request)
+          : await TdClient.shared.queryForSlot(request, slot);
       if (!mounted) return;
       final rawPhoto = user['profile_photo'];
       final photo = rawPhoto is Map
