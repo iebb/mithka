@@ -1526,6 +1526,10 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
   }
 
   void _close() {
+    final closingController = _controller;
+    if (closingController != null && closingController.value.isInitialized) {
+      unawaited(closingController.pause());
+    }
     _releaseVideoOrientation();
     unawaited(_restorePlayerBrightness());
     if (_wakelockActive) {
@@ -1559,6 +1563,16 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     required Future<bool>? pendingPiPStart,
     required TdVideoStreamServer? streamServer,
   }) async {
+    // Silence the player before the async PiP cleanup so the sound stops at once
+    // even when the platform dispose is delayed. Skip the PiP handoff: that
+    // player keeps playing in the picture-in-picture window.
+    if (disposeController &&
+        controller != null &&
+        controller.value.isInitialized) {
+      try {
+        await controller.pause();
+      } catch (_) {}
+    }
     // A prepared native PiP session may still retain the player's texture.
     // Release that platform session before disposing the Flutter controller.
     if (pendingPiPPreparation != null) {

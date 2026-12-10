@@ -951,9 +951,30 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   /// the new screen.
   bool _tickersEnabled = true;
 
+  /// The hosting route's transition animation, watched so a pop silences the
+  /// player on the first frame of the exit transition.
+  Animation<double>? _routeAnimation;
+
+  void _onRouteAnimationStatus(AnimationStatus status) {
+    if (status != AnimationStatus.reverse) return;
+    // The route is being popped. Pause now rather than waiting for the exit
+    // animation to finish and the async dispose chain (PiP cancel + platform
+    // dispose) to run — otherwise the soundtrack lingers for a few hundred ms.
+    final controller = _controller;
+    if (controller != null && controller.value.isInitialized) {
+      unawaited(controller.pause());
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final routeAnimation = ModalRoute.of(context)?.animation;
+    if (!identical(routeAnimation, _routeAnimation)) {
+      _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
+      _routeAnimation = routeAnimation;
+      _routeAnimation?.addStatusListener(_onRouteAnimationStatus);
+    }
     final enabled = TickerMode.valuesOf(context).enabled;
     if (enabled != _tickersEnabled) {
       _tickersEnabled = enabled;
@@ -1001,6 +1022,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
     _cancelHeldSpeed();
     // A write already on the wire is not recalled; the pump re-checks this
     // flag after every completion and must not touch the player again.
