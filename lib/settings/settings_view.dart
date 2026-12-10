@@ -39,7 +39,6 @@ import 'chat_folder_management_view.dart';
 import 'desktop_hotkey_settings_view.dart';
 import 'developer_mode_controller.dart';
 import 'developer_settings_view.dart';
-import 'downloads_storage/desktop_download_location_view.dart';
 import 'downloads_storage/storage_usage_view.dart';
 import 'feature_settings_view.dart';
 import 'general_settings_view.dart';
@@ -562,7 +561,7 @@ class _SettingsViewState extends State<SettingsView> {
     final c = context.colors;
     final desktopDense = !kIsWeb && isDesktopTargetPlatform();
     final primary = !indented;
-    final foreground = selected || active ? c.linkBlue : c.textPrimary;
+    final foreground = AppTheme.brand;
     final radius = BorderRadius.circular(desktopDense ? 7 : 9);
 
     return Padding(
@@ -593,7 +592,7 @@ class _SettingsViewState extends State<SettingsView> {
           ),
           decoration: BoxDecoration(
             color: selected
-                ? c.linkBlue.withValues(alpha: 0.18)
+                ? AppTheme.brand.withValues(alpha: 0.18)
                 : Colors.transparent,
             borderRadius: radius,
           ),
@@ -814,16 +813,26 @@ class _SettingsViewState extends State<SettingsView> {
   }
 
   List<_SettingsDestination> _destinations(BuildContext context) {
-    final developer = context.watch<DeveloperModeController>();
     final pro = context.watch<MithkaProService>();
+    final developer = context.watch<DeveloperModeController>();
     return [
+      if (pro.storeAvailable || pro.canManageSubscriptions)
+        _SettingsDestination(
+          id: 'mithka-pro',
+          owner: _SettingsOwner.mithka,
+          group: 1,
+          order: 0,
+          titleKey: AppStringKeys.mithkaProTitle,
+          icon: HeroAppIcons.star,
+          destination: () => const MithkaProView(),
+          searchTerms: const ['pro', 'support', 'subscription'],
+        ),
       _SettingsDestination(
         id: 'notifications',
-        group: 2,
+        group: 1,
         order: 0,
         titleKey: AppStringKeys.notificationNotifications,
         icon: HeroAppIcons.bell,
-        color: const Color(0xFFF5A623),
         destination: () => const NotificationSettingsView(),
         splitDestination: () =>
             const NotificationSettingsView(showBackButton: false),
@@ -848,10 +857,9 @@ class _SettingsViewState extends State<SettingsView> {
         id: 'telegram-privacy',
         owner: _SettingsOwner.telegram,
         group: 2,
-        order: 20,
+        order: 0,
         titleKey: AppStringKeys.privacySecurityTitle,
         icon: HeroAppIcons.shieldHalved,
-        color: const Color(0xFF16B05A),
         destination: () => const PrivacySecurityView(),
         searchTerms: const [
           'privacy',
@@ -870,182 +878,67 @@ class _SettingsViewState extends State<SettingsView> {
         id: 'telegram-blocked-users',
         owner: _SettingsOwner.telegram,
         group: 2,
-        order: 30,
+        order: 10,
         titleKey: AppStringKeys.blockingBlocklist,
         icon: HeroAppIcons.ban,
-        color: const Color(0xFFDA405B),
         destination: () => const BlockedUsersView(),
         searchTerms: const ['blocked users', 'blocklist', 'unblock'],
       ),
       _SettingsDestination(
-        id: 'telegram-chat-folders',
-        owner: _SettingsOwner.telegram,
-        group: 3,
-        order: 10,
-        titleKey: AppStringKeys.appearanceChatFolders,
-        icon: HeroAppIcons.folder,
-        color: const Color(0xFF34A2DF),
-        destination: () => const ChatFolderManagementView(),
-        searchTerms: const ['folders', 'tabs', 'chat lists', 'organize'],
-      ),
-      _SettingsDestination(
-        id: 'telegram-sticker-finder',
-        owner: _SettingsOwner.telegram,
-        group: 3,
-        order: 15,
-        titleKey: AppStringKeys.chatStickerPacksFinderTitle,
-        icon: HeroAppIcons.faceSmile,
-        color: const Color(0xFFF2A516),
-        destination: () => const ChatStickerPacksView(),
-        searchTerms: const [
-          'stickers',
-          'emoji',
-          'custom emoji',
-          'sticker packs',
-          'add stickers',
-        ],
-      ),
-      _SettingsDestination(
-        id: 'telegram-language',
-        owner: _SettingsOwner.telegram,
-        group: 4,
-        order: 10,
-        titleKey: AppStringKeys.languageMithkaLanguage,
-        icon: HeroAppIcons.globe,
-        color: const Color(0xFF34A2DF),
-        destination: () => const AppLanguageSettingsView(),
-        searchTerms: const [
-          'language pack',
-          'telegram text',
-          'app language',
-          'interface language',
-          'locale',
-        ],
-      ),
-      if (pro.storeAvailable || pro.canManageSubscriptions)
-        _SettingsDestination(
-          id: 'mithka-pro',
-          owner: _SettingsOwner.mithka,
-          group: 1,
-          order: 0,
-          titleKey: AppStringKeys.mithkaProTitle,
-          icon: HeroAppIcons.star,
-          color: const Color(0xFF7C5CFC),
-          destination: () => const MithkaProView(),
-          searchTerms: const ['pro', 'support', 'subscription'],
-        ),
-      _SettingsDestination(
-        id: 'mithka-theme',
+        id: 'mithka-content-filters',
         owner: _SettingsOwner.mithka,
-        group: 3,
-        order: 0,
-        titleKey: AppStringKeys.appearanceTheme,
-        icon: HeroAppIcons.palette,
-        color: const Color(0xFF6C5CE7),
-        destination: () => const ThemeSettingsView(),
-        searchTerms: const ['theme', 'colors', 'wallpaper', 'background'],
+        group: 2,
+        order: 20,
+        titleKey: AppStringKeys.settingsContentFilters,
+        icon: HeroAppIcons.filter,
+        destination: () => const BlockingSettingsView(),
+        searchTerms: const [
+          'filter',
+          'keywords',
+          'countries',
+          'hide blocked messages',
+        ],
       ),
+      _SettingsDestination(
+        id: 'mithka-app-lock',
+        owner: _SettingsOwner.mithka,
+        group: 2,
+        order: 30,
+        titleKey: AppStringKeys.appLockTitle,
+        icon: HeroAppIcons.lock,
+        destination: () => const AppLockSettingsView(),
+        searchTerms: const ['app lock', 'pin', 'gesture', 'biometrics'],
+      ),
+      // 外观 is the single "how it looks" hub: theme, interface, font,
+      // bubbles, chat-view and chat-list appearance all live behind it.
       _SettingsDestination(
         id: 'mithka-appearance',
         owner: _SettingsOwner.mithka,
         group: 3,
-        order: 5,
-        titleKey: AppStringKeys.appearanceSize,
+        order: 0,
+        titleKey: AppStringKeys.appearanceTitle,
         icon: HeroAppIcons.wandMagicSparkles,
-        color: const Color(0xFF8E7BFF),
         destination: () => const AppearanceView(),
         searchTerms: const [
           'theme',
+          'colors',
+          'wallpaper',
+          'background',
           'font',
           'icon',
           'emoji',
-          'wallpaper',
           'bubbles',
           'message bubbles',
-          'show message bubbles',
-          'disable message bubbles',
           'interface',
         ],
       ),
       _SettingsDestination(
-        id: 'mithka-translation',
-        owner: _SettingsOwner.mithka,
-        group: 4,
-        order: 20,
-        titleKey: AppStringKeys.translationSettingsTitle,
-        icon: HeroAppIcons.comment,
-        color: const Color(0xFF16B0A0),
-        destination: () => const TranslationSettingsView(),
-        searchTerms: const ['translate', 'languages', 'automatic translation'],
-      ),
-      _SettingsDestination(
-        id: 'mithka-data-storage',
-        owner: _SettingsOwner.mithka,
-        group: 3,
-        order: 30,
-        titleKey: AppStringKeys.settingsDataAndStorage,
-        icon: HeroAppIcons.compactDisc,
-        color: const Color(0xFF16B0A0),
-        destination: () => const StorageUsageView(),
-        splitDestination: () => const StorageUsageView(showBackButton: false),
-        searchTerms: const [
-          'data',
-          'storage',
-          'cache',
-          'downloads',
-          'network',
-          'auto download',
-        ],
-      ),
-      if (isDesktopTargetPlatform())
-        _SettingsDestination(
-          id: 'mithka-download-location',
-          owner: _SettingsOwner.mithka,
-          group: 3,
-          order: 31,
-          titleKey: AppStringKeys.storageDownloadLocation,
-          icon: HeroAppIcons.solidFolder,
-          color: const Color(0xFF3C8CF0),
-          destination: () => const DesktopDownloadLocationView(),
-          splitDestination: () =>
-              const DesktopDownloadLocationView(showBackButton: false),
-          searchTerms: const [
-            'downloads',
-            'download folder',
-            'save location',
-            'save files',
-          ],
-        ),
-      if (!kIsWeb && isDesktopTargetPlatform())
-        _SettingsDestination(
-          id: 'mithka-hotkeys',
-          owner: _SettingsOwner.mithka,
-          group: 3,
-          order: 40,
-          titleKey: AppStringKeys.desktopHotkeysTitle,
-          icon: HeroAppIcons.key,
-          color: const Color(0xFF7467F0),
-          destination: () => const DesktopHotkeySettingsView(),
-          splitDestination: () =>
-              const DesktopHotkeySettingsView(showBackButton: false),
-          searchTerms: const [
-            'keyboard',
-            'shortcut',
-            'hotkey',
-            'screenshot',
-            'new chat',
-            'search',
-            'send with enter',
-          ],
-        ),
-      _SettingsDestination(
         id: 'mithka-chat-behavior',
         owner: _SettingsOwner.mithka,
-        group: 3,
-        order: 20,
+        group: 4,
+        order: 0,
         titleKey: AppStringKeys.settingsChatBehavior,
         icon: HeroAppIcons.message,
-        color: const Color(0xFF3C8CF0),
         destination: () => const ChatBehaviorSettingsView(),
         searchTerms: const [
           'chat controls',
@@ -1064,51 +957,92 @@ class _SettingsViewState extends State<SettingsView> {
         ],
       ),
       _SettingsDestination(
-        id: 'mithka-content-filters',
-        owner: _SettingsOwner.mithka,
-        group: 2,
-        order: 40,
-        titleKey: AppStringKeys.settingsContentFilters,
-        icon: HeroAppIcons.filter,
-        color: const Color(0xFFDA405B),
-        destination: () => const BlockingSettingsView(),
+        id: 'telegram-chat-folders',
+        owner: _SettingsOwner.telegram,
+        group: 4,
+        order: 10,
+        titleKey: AppStringKeys.appearanceChatFolders,
+        icon: HeroAppIcons.folder,
+        destination: () => const ChatFolderManagementView(),
+        searchTerms: const ['folders', 'tabs', 'chat lists', 'organize'],
+      ),
+      _SettingsDestination(
+        id: 'telegram-sticker-finder',
+        owner: _SettingsOwner.telegram,
+        group: 4,
+        order: 20,
+        titleKey: AppStringKeys.chatStickerPacksFinderTitle,
+        icon: HeroAppIcons.faceSmile,
+        destination: () => const ChatStickerPacksView(),
         searchTerms: const [
-          'filter',
-          'keywords',
-          'countries',
-          'hide blocked messages',
+          'stickers',
+          'emoji',
+          'custom emoji',
+          'sticker packs',
+          'add stickers',
         ],
       ),
       _SettingsDestination(
-        id: 'mithka-app-lock',
+        id: 'mithka-data-storage',
         owner: _SettingsOwner.mithka,
-        group: 2,
-        order: 50,
-        titleKey: AppStringKeys.appLockTitle,
-        icon: HeroAppIcons.lock,
-        color: const Color(0xFF16B05A),
-        destination: () => const AppLockSettingsView(),
-        searchTerms: const ['app lock', 'pin', 'gesture', 'biometrics'],
+        group: 5,
+        order: 0,
+        titleKey: AppStringKeys.settingsDataAndStorage,
+        icon: HeroAppIcons.compactDisc,
+        destination: () => const StorageUsageView(),
+        splitDestination: () => const StorageUsageView(showBackButton: false),
+        searchTerms: const [
+          'data',
+          'storage',
+          'cache',
+          'downloads',
+          'network',
+          'auto download',
+        ],
       ),
       _SettingsDestination(
         id: 'mithka-account-backup',
         owner: _SettingsOwner.mithka,
-        group: 2,
-        order: 60,
+        group: 5,
+        order: 10,
         titleKey: AppStringKeys.accountBackupTitle,
         icon: HeroAppIcons.cloudArrowDown,
-        color: const Color(0xFF7467F0),
         destination: () => const AccountBackupView(),
         searchTerms: const ['backup', 'restore', 'session', 'export', 'import'],
       ),
       _SettingsDestination(
+        id: 'telegram-language',
+        owner: _SettingsOwner.telegram,
+        group: 6,
+        order: 0,
+        titleKey: AppStringKeys.languageMithkaLanguage,
+        icon: HeroAppIcons.globe,
+        destination: () => const AppLanguageSettingsView(),
+        searchTerms: const [
+          'language pack',
+          'telegram text',
+          'app language',
+          'interface language',
+          'locale',
+        ],
+      ),
+      _SettingsDestination(
+        id: 'mithka-translation',
+        owner: _SettingsOwner.mithka,
+        group: 6,
+        order: 10,
+        titleKey: AppStringKeys.translationSettingsTitle,
+        icon: HeroAppIcons.comment,
+        destination: () => const TranslationSettingsView(),
+        searchTerms: const ['translate', 'languages', 'automatic translation'],
+      ),
+      _SettingsDestination(
         id: 'mithka-features',
         owner: _SettingsOwner.mithka,
-        group: 5,
-        order: 10,
+        group: 7,
+        order: 0,
         titleKey: AppStringKeys.featureTitle,
         icon: HeroAppIcons.grip,
-        color: const Color(0xFF3C8CF0),
         destination: () => const FeatureSettingsView(),
         searchTerms: const [
           'tabs',
@@ -1121,11 +1055,10 @@ class _SettingsViewState extends State<SettingsView> {
       _SettingsDestination(
         id: 'mithka-ai',
         owner: _SettingsOwner.mithka,
-        group: 5,
-        order: 20,
+        group: 7,
+        order: 10,
         titleKey: AppStringKeys.aiSettingsTitle,
         icon: HeroAppIcons.cpuChip,
-        color: const Color(0xFF7467F0),
         destination: () => const AiSettingsView(),
         searchTerms: const [
           'ai',
@@ -1139,22 +1072,20 @@ class _SettingsViewState extends State<SettingsView> {
       _SettingsDestination(
         id: 'mithka-proxy',
         owner: _SettingsOwner.mithka,
-        group: 5,
-        order: 30,
+        group: 7,
+        order: 20,
         titleKey: AppStringKeys.proxyTitle,
         icon: HeroAppIcons.globe,
-        color: const Color(0xFF34A2DF),
         destination: () => const ProxyView(),
         searchTerms: const ['proxy', 'socks5', 'http', 'mtproto', 'connection'],
       ),
       _SettingsDestination(
         id: 'mithka-advanced',
         owner: _SettingsOwner.mithka,
-        group: 5,
-        order: 40,
+        group: 7,
+        order: 30,
         titleKey: AppStringKeys.advancedTitle,
         icon: HeroAppIcons.objectGroup,
-        color: const Color(0xFF16B0A0),
         destination: () => const AdvancedSettingsView(),
         searchTerms: const [
           'advanced',
@@ -1164,15 +1095,35 @@ class _SettingsViewState extends State<SettingsView> {
           'telegram api endpoint',
         ],
       ),
+      if (!kIsWeb && isDesktopTargetPlatform())
+        _SettingsDestination(
+          id: 'mithka-hotkeys',
+          owner: _SettingsOwner.mithka,
+          group: 7,
+          order: 40,
+          titleKey: AppStringKeys.desktopHotkeysTitle,
+          icon: HeroAppIcons.key,
+          destination: () => const DesktopHotkeySettingsView(),
+          splitDestination: () =>
+              const DesktopHotkeySettingsView(showBackButton: false),
+          searchTerms: const [
+            'keyboard',
+            'shortcut',
+            'hotkey',
+            'screenshot',
+            'new chat',
+            'search',
+            'send with enter',
+          ],
+        ),
       if (developer.unlocked)
         _SettingsDestination(
           id: 'mithka-developer',
           owner: _SettingsOwner.mithka,
-          group: 5,
+          group: 7,
           order: 50,
           titleKey: AppStringKeys.developerModeTitle,
           icon: HeroAppIcons.code,
-          color: const Color(0xFFFF5A5F),
           destination: () => const DeveloperSettingsView(),
           searchTerms: const [
             'developer',
@@ -1184,11 +1135,10 @@ class _SettingsViewState extends State<SettingsView> {
       _SettingsDestination(
         id: 'mithka-about',
         owner: _SettingsOwner.mithka,
-        group: 5,
-        order: 60,
+        group: 8,
+        order: 0,
         titleKey: AppStringKeys.settingsAboutMithka,
         icon: HeroAppIcons.circleInfo,
-        color: const Color(0xFF8E8E93),
         destination: () => const AboutView(),
         splitDestination: () => const AboutView(showBackButton: false),
         showsVersion: true,
@@ -1338,10 +1288,7 @@ class _SettingsViewState extends State<SettingsView> {
       key: ValueKey('settings-destination-${destination.id}'),
       title: destination.titleKey,
       value: showOwner ? destination.owner?.titleKey ?? '' : version ?? '',
-      leading: SettingsIconTile(
-        icon: destination.icon,
-        backgroundColor: destination.color,
-      ),
+      leading: SettingsLeadingIcon(icon: destination.icon),
       onTap: () {
         if (onOpen != null) {
           onOpen(destination);
@@ -1455,7 +1402,6 @@ const _settingsCategoryDefinitions = <_SettingsCategoryDefinition>[
       'telegram-blocked-users',
       'mithka-content-filters',
       'mithka-app-lock',
-      'mithka-account-backup',
     ],
   ),
   _SettingsCategoryDefinition(
@@ -1463,32 +1409,25 @@ const _settingsCategoryDefinitions = <_SettingsCategoryDefinition>[
     titleKey: AppStringKeys.appearanceTitle,
     icon: HeroAppIcons.wandMagicSparkles,
     selectedIcon: HeroAppIcons.solidWandMagicSparkles,
-    destinationIds: [
-      'mithka-theme',
-      'mithka-appearance',
-      'mithka-chat-behavior',
-    ],
+    destinationIds: ['mithka-appearance'],
   ),
   _SettingsCategoryDefinition(
-    id: 'chat-folders',
-    titleKey: AppStringKeys.appearanceChatFolders,
-    icon: HeroAppIcons.folder,
-    selectedIcon: HeroAppIcons.solidFolder,
-    destinationIds: ['telegram-chat-folders'],
+    id: 'chats',
+    titleKey: AppStringKeys.appearanceSectionChat,
+    icon: HeroAppIcons.message,
+    selectedIcon: HeroAppIcons.solidMessage,
+    destinationIds: [
+      'mithka-chat-behavior',
+      'telegram-chat-folders',
+      'telegram-sticker-finder',
+    ],
   ),
   _SettingsCategoryDefinition(
     id: 'data-storage',
     titleKey: AppStringKeys.settingsDataAndStorage,
     icon: HeroAppIcons.compactDisc,
     selectedIcon: HeroAppIcons.solidCompactDisc,
-    destinationIds: ['mithka-data-storage', 'mithka-download-location'],
-  ),
-  _SettingsCategoryDefinition(
-    id: 'hotkeys',
-    titleKey: AppStringKeys.desktopHotkeysTitle,
-    icon: HeroAppIcons.key,
-    selectedIcon: HeroAppIcons.solidKey,
-    destinationIds: ['mithka-hotkeys'],
+    destinationIds: ['mithka-data-storage', 'mithka-account-backup'],
   ),
   _SettingsCategoryDefinition(
     id: 'language',
@@ -1507,6 +1446,7 @@ const _settingsCategoryDefinitions = <_SettingsCategoryDefinition>[
       'mithka-ai',
       'mithka-proxy',
       'mithka-advanced',
+      'mithka-hotkeys',
       'mithka-developer',
     ],
   ),
@@ -1562,7 +1502,6 @@ class _SettingsDestination {
     required this.order,
     required this.titleKey,
     required this.icon,
-    required this.color,
     required this.destination,
     this.splitDestination,
     this.owner,
@@ -1576,7 +1515,6 @@ class _SettingsDestination {
   final int order;
   final String titleKey;
   final AppIconData icon;
-  final Color color;
   final Widget Function() destination;
   final Widget Function()? splitDestination;
   final bool showsVersion;

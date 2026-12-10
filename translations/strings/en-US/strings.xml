@@ -1717,7 +1717,7 @@
     <string name="generalOpenChatAtLatestMessage">Open chats at latest message</string>
     <string name="generalRepeatPreserveSender">Preserve sender when using +1</string>
     <string name="generalFixLinkPreviews">Fix link previews</string>
-    <string name="generalFixLinkPreviewsHint">Fetches previews for links to x.com, Instagram and similar sites from community mirrors. The link in your message is unchanged; its query and fragment are dropped before the mirror is asked.</string>
+    <string name="generalFixLinkPreviewsHint">Fetches previews for x.com, Instagram and similar sites from community mirrors; the link in your message is unchanged.</string>
     <string name="generalForwardRichMarkdown">Render Markdown when forwarding</string>
     <string name="generalForwardRichMarkdownHint">Offer to send Markdown-formatted text (like AI replies) as rich text</string>
     <string name="generalPanguSpacing">Pangu spacing</string>
@@ -1728,9 +1728,9 @@
     <string name="generalKeepChatContextPaneClosed">Keep the group side panel closed</string>
     <string name="generalKeepChatContextPaneClosedHint">On tablet and desktop, a group or channel opens without the member and announcement panel on the right. The chat header button still opens it</string>
     <string name="generalMediaMetadata">Show media metadata</string>
-    <string name="generalMediaMetadataHint">Adds an image and video viewer menu entry listing resolution, size, duration, codec, frame rate and MIME type.</string>
+    <string name="generalMediaMetadataHint">Shows resolution, size, duration and other media info in the image and video viewer menu.</string>
     <string name="generalWideChannelPosts">Wide channel posts</string>
-    <string name="generalWideChannelPostsHint">Let a channel\'s posts use the full width instead of the usual narrower bubble. Groups, private chats and channels that show author profiles are unchanged.</string>
+    <string name="generalWideChannelPostsHint">Channel posts use the full width; groups, private chats and channels that show authors are unchanged.</string>
     <string name="generalSaveCapturedPhotos">Save captured photos to the system album</string>
     <string name="generalSaveCapturedPhotosHint">When off, photos are taken with the in-app camera and never reach the album.</string>
     <string name="generalSendMessageWithEnter">Send messages with Enter</string>

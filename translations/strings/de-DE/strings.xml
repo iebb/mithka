@@ -1717,7 +1717,7 @@
     <string name="generalOpenChatAtLatestMessage">Chat mit neuester Nachricht öffnen</string>
     <string name="generalRepeatPreserveSender">Absender bei +1 beibehalten</string>
     <string name="generalFixLinkPreviews">Linkvorschauen reparieren</string>
-    <string name="generalFixLinkPreviewsHint">Holt Vorschauen für Links zu x.com, Instagram und ähnlichen Seiten von Community-Spiegeln. Der Link in Ihrer Nachricht bleibt unverändert; Query und Fragment werden vor der Anfrage entfernt.</string>
+    <string name="generalFixLinkPreviewsHint">Holt Vorschauen für x.com, Instagram und ähnliche Seiten von Community-Spiegeln; der Link in Ihrer Nachricht bleibt unverändert.</string>
     <string name="generalForwardRichMarkdown">Markdown beim Weiterleiten darstellen</string>
     <string name="generalForwardRichMarkdownHint">Bei Markdown-Texten (z. B. KI-Antworten) Weiterleitung als Rich Text anbieten</string>
     <string name="generalPanguSpacing">Pangu-Leerzeichen</string>
@@ -1728,9 +1728,9 @@
     <string name="generalKeepChatContextPaneClosed">Gruppen-Seitenleiste geschlossen lassen</string>
     <string name="generalKeepChatContextPaneClosedHint">Auf Tablets und dem Desktop öffnet eine Gruppe oder ein Kanal nicht automatisch das Mitglieder- und Ankündigungsfeld rechts. Die Schaltfläche im Chat-Kopf öffnet es weiterhin</string>
     <string name="generalMediaMetadata">Medien-Metadaten anzeigen</string>
-    <string name="generalMediaMetadataHint">Zeigt im Menü der Bild- und Videoansicht einen Eintrag mit Auflösung, Größe, Dauer, Codec, Bildrate und MIME-Typ.</string>
+    <string name="generalMediaMetadataHint">Zeigt im Menü der Bild- und Videoansicht Auflösung, Größe, Dauer und weitere Medieninfos.</string>
     <string name="generalWideChannelPosts">Breite Kanalbeiträge</string>
-    <string name="generalWideChannelPostsHint">Beiträge in Kanälen nutzen die volle Breite statt der üblichen schmaleren Sprechblase. Gruppen, private Chats und Kanäle mit Autorenprofil bleiben unverändert.</string>
+    <string name="generalWideChannelPostsHint">Kanalbeiträge nutzen die volle Breite; Gruppen, private Chats und Kanäle mit Autorenprofil bleiben unverändert.</string>
     <string name="generalSaveCapturedPhotos">Aufgenommene Fotos im System-Album speichern</string>
     <string name="generalSaveCapturedPhotosHint">Aus: Fotos werden mit der App-Kamera aufgenommen und gelangen nie ins Album.</string>
     <string name="generalSendMessageWithEnter">Nachricht mit Eingabetaste senden</string>

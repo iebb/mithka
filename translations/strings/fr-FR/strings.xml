@@ -1717,7 +1717,7 @@
     <string name="generalOpenChatAtLatestMessage">Ouvrir les discussions au dernier message</string>
     <string name="generalRepeatPreserveSender">Conserver l’expéditeur avec +1</string>
     <string name="generalFixLinkPreviews">Corriger les aperçus de liens</string>
-    <string name="generalFixLinkPreviewsHint">Récupère les aperçus des liens vers x.com, Instagram et des sites similaires depuis des miroirs communautaires. Le lien de votre message reste inchangé ; sa requête et son fragment sont retirés avant l'envoi au miroir.</string>
+    <string name="generalFixLinkPreviewsHint">Récupère les aperçus des liens vers x.com, Instagram et des sites similaires depuis des miroirs communautaires ; le lien de votre message reste inchangé.</string>
     <string name="generalForwardRichMarkdown">Rendre le Markdown lors du transfert</string>
     <string name="generalForwardRichMarkdownHint">Proposer d’envoyer le texte Markdown (réponses IA) en texte enrichi</string>
     <string name="generalPanguSpacing">Espacement Pangu</string>
@@ -1728,9 +1728,9 @@
     <string name="generalKeepChatContextPaneClosed">Garder le panneau latéral du groupe fermé</string>
     <string name="generalKeepChatContextPaneClosedHint">Sur tablette et ordinateur, un groupe ou un canal s’ouvre sans le panneau des membres et de l’annonce à droite. Le bouton de l’en-tête du chat l’ouvre toujours</string>
     <string name="generalMediaMetadata">Afficher les métadonnées des médias</string>
-    <string name="generalMediaMetadataHint">Ajoute dans le menu de la visionneuse d'images et de vidéos une entrée listant résolution, taille, durée, codec, fréquence d'images et type MIME.</string>
+    <string name="generalMediaMetadataHint">Affiche résolution, taille, durée et autres infos média dans le menu de la visionneuse d'images et de vidéos.</string>
     <string name="generalWideChannelPosts">Publications de canal larges</string>
-    <string name="generalWideChannelPostsHint">Les publications des canaux utilisent toute la largeur au lieu de la bulle plus étroite habituelle. Les groupes, les discussions privées et les canaux qui affichent le profil de auteur ne changent pas.</string>
+    <string name="generalWideChannelPostsHint">Les publications des canaux utilisent toute la largeur ; les groupes, les discussions privées et les canaux qui affichent l'auteur ne changent pas.</string>
     <string name="generalSaveCapturedPhotos">Enregistrer les photos prises dans l’album système</string>
     <string name="generalSaveCapturedPhotosHint">Désactivé, les photos sont prises avec l’appareil photo intégré et n’arrivent jamais dans l’album.</string>
     <string name="generalSendMessageWithEnter">Envoyer avec Entrée</string>

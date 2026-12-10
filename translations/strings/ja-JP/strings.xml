@@ -1710,7 +1710,7 @@
     <string name="generalOpenChatAtLatestMessage">チャットを最新メッセージで開く</string>
     <string name="generalRepeatPreserveSender">+1 で送信者を保持</string>
     <string name="generalFixLinkPreviews">リンクプレビューを修正</string>
-    <string name="generalFixLinkPreviewsHint">x.com や Instagram などのリンクはコミュニティミラーからプレビューを取得します。メッセージ内のリンクは変わりません。ミラーへ送信する前にクエリとフラグメントは削除されます。</string>
+    <string name="generalFixLinkPreviewsHint">x.com や Instagram などのリンクはコミュニティミラーからプレビューを取得します。メッセージ内のリンクは変わりません。</string>
     <string name="generalForwardRichMarkdown">転送時にMarkdownを反映</string>
     <string name="generalForwardRichMarkdownHint">Markdown形式のテキスト（AIの返信など）をリッチテキストとして転送するか選べます</string>
     <string name="generalPanguSpacing">盤古の白</string>
@@ -1721,9 +1721,9 @@
     <string name="generalKeepChatContextPaneClosed">グループのサイドパネルを閉じたままにする</string>
     <string name="generalKeepChatContextPaneClosedHint">タブレットやデスクトップでグループやチャンネルを開いたとき、右側のメンバーと告知のパネルを自動では開きません。チャット上部のボタンからは開けます</string>
     <string name="generalMediaMetadata">メディアのメタデータを表示</string>
-    <string name="generalMediaMetadataHint">画像・動画ビューアのメニューに、解像度・サイズ・長さ・コーデック・フレームレート・MIME タイプを表示する項目を追加します。</string>
+    <string name="generalMediaMetadataHint">画像・動画ビューアのメニューに解像度・サイズ・長さなどのメディア情報を表示します。</string>
     <string name="generalWideChannelPosts">チャンネル投稿をワイド表示</string>
-    <string name="generalWideChannelPostsHint">チャンネルの投稿を通常の狭い吹き出しではなく全幅で表示します。グループ、個人チャット、作成者プロフィールを表示するチャンネルは変わりません。</string>
+    <string name="generalWideChannelPostsHint">チャンネルの投稿を全幅で表示します。グループ、個人チャット、作成者を表示するチャンネルは変わりません。</string>
     <string name="generalSaveCapturedPhotos">撮影した写真をシステムのアルバムに保存</string>
     <string name="generalSaveCapturedPhotosHint">オフにするとアプリ内カメラで撮影し、写真はアルバムに保存されません。</string>
     <string name="generalSendMessageWithEnter">Enterキーでメッセージを送信</string>

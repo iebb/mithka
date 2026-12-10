@@ -727,6 +727,9 @@ class ChatFolderSettingsView extends StatelessWidget {
             context,
             AppStrings.t(AppStringKeys.appearanceUnreadBadge),
           ),
+          // Only the folder-specific toggle lives here. The shared unread
+          // cap/round switches are global, so they have a single home in the
+          // chat-list unread-badge card rather than being repeated per surface.
           const AppearanceView()._card(context, [
             const AppearanceView()._toggleRow(
               context,
@@ -734,23 +737,6 @@ class ChatFolderSettingsView extends StatelessWidget {
               AppStrings.t(AppStringKeys.appearanceShowFolderBadges),
               theme.showFolderUnreadBadges,
               (value) => theme.showFolderUnreadBadges = value,
-            ),
-            const AppearanceView()._toggleRow(
-              context,
-              HeroAppIcons.bell.data,
-              AppStrings.t(AppStringKeys.appearanceCapUnreadCountAt99),
-              theme.capUnreadBadgeAt99,
-              (value) => theme.capUnreadBadgeAt99 = value,
-            ),
-            const AppearanceView()._toggleRow(
-              context,
-              HeroAppIcons.bell.data,
-              AppStrings.t(AppStringKeys.appearanceRoundUnreadCounts),
-              theme.roundUnreadCounts,
-              (value) => theme.roundUnreadCounts = value,
-              subtitle: AppStrings.t(
-                AppStringKeys.appearanceRoundUnreadCountsHint,
-              ),
             ),
           ]),
         ],

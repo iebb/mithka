@@ -1710,7 +1710,7 @@
     <string name="generalOpenChatAtLatestMessage">打开聊天显示最新消息</string>
     <string name="generalRepeatPreserveSender">+1 时保留发送者</string>
     <string name="generalFixLinkPreviews">修复链接预览</string>
-    <string name="generalFixLinkPreviewsHint">x.com、Instagram 等站点的链接改由社区镜像生成预览，消息里的链接保持不变；请求镜像前会去掉链接的查询参数和片段。</string>
+    <string name="generalFixLinkPreviewsHint">x.com、Instagram 等站点改由社区镜像生成预览，消息中的链接不变。</string>
     <string name="generalForwardRichMarkdown">转发时渲染 Markdown</string>
     <string name="generalForwardRichMarkdownHint">识别 Markdown 排版的文本（如 AI 回复），转发时可渲染为富文本</string>
     <string name="generalPanguSpacing">盘古之白</string>
@@ -1721,9 +1721,9 @@
     <string name="generalKeepChatContextPaneClosed">保持群侧栏收起</string>
     <string name="generalKeepChatContextPaneClosedHint">平板和桌面端进入群组或频道时，不再自动展开右侧的成员与公告面板，聊天顶栏按钮仍可手动打开</string>
     <string name="generalMediaMetadata">显示媒体信息</string>
-    <string name="generalMediaMetadataHint">在图片和视频查看器的菜单里加入一项，显示分辨率、大小、时长、编码、帧率和 MIME 类型。</string>
+    <string name="generalMediaMetadataHint">在图片/视频查看器菜单中显示分辨率、大小、时长等媒体信息。</string>
     <string name="generalWideChannelPosts">频道帖子宽版</string>
-    <string name="generalWideChannelPostsHint">让频道里的帖子占满整个宽度，而不是通常较窄的气泡。群聊、私聊和开启了显示作者资料的频道不受影响。</string>
+    <string name="generalWideChannelPostsHint">频道帖子占满整行宽度；群聊、私聊和显示作者的频道不受影响。</string>
     <string name="generalSaveCapturedPhotos">拍摄的照片保存到系统相册</string>
     <string name="generalSaveCapturedPhotosHint">关闭后改用应用内相机拍摄，照片不会进入系统相册。</string>
     <string name="generalSendMessageWithEnter">回车键发送消息</string>

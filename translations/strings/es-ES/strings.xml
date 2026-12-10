@@ -1717,7 +1717,7 @@
     <string name="generalOpenChatAtLatestMessage">Abrir chats en el mensaje más reciente</string>
     <string name="generalRepeatPreserveSender">Conservar remitente al usar +1</string>
     <string name="generalFixLinkPreviews">Arreglar vistas previas de enlaces</string>
-    <string name="generalFixLinkPreviewsHint">Obtiene las vistas previas de enlaces a x.com, Instagram y sitios similares desde réplicas de la comunidad. El enlace de tu mensaje no cambia; la consulta y el fragmento se eliminan antes de pedirlos.</string>
+    <string name="generalFixLinkPreviewsHint">Obtiene vistas previas de x.com, Instagram y sitios similares desde réplicas de la comunidad; el enlace de tu mensaje no cambia.</string>
     <string name="generalForwardRichMarkdown">Renderizar Markdown al reenviar</string>
     <string name="generalForwardRichMarkdownHint">Ofrecer enviar texto con Markdown (como respuestas de IA) como texto enriquecido</string>
     <string name="generalPanguSpacing">Espaciado Pangu</string>
@@ -1728,9 +1728,9 @@
     <string name="generalKeepChatContextPaneClosed">Mantener cerrado el panel lateral del grupo</string>
     <string name="generalKeepChatContextPaneClosedHint">En tabletas y escritorio, un grupo o canal se abre sin el panel de miembros y anuncios de la derecha. El botón de la cabecera del chat lo abre igual</string>
     <string name="generalMediaMetadata">Mostrar metadatos de medios</string>
-    <string name="generalMediaMetadataHint">Añade en el menú del visor de imágenes y vídeo una entrada con resolución, tamaño, duración, códec, velocidad de fotogramas y tipo MIME.</string>
+    <string name="generalMediaMetadataHint">Muestra resolución, tamaño, duración y otros datos multimedia en el menú del visor de imágenes y vídeo.</string>
     <string name="generalWideChannelPosts">Publicaciones de canal anchas</string>
-    <string name="generalWideChannelPostsHint">Las publicaciones de los canales usan todo el ancho en lugar de la burbuja más estrecha habitual. Los grupos, los chats privados y los canales que muestran el perfil del autor no cambian.</string>
+    <string name="generalWideChannelPostsHint">Las publicaciones de los canales usan todo el ancho; los grupos, los chats privados y los canales que muestran el autor no cambian.</string>
     <string name="generalSaveCapturedPhotos">Guardar las fotos tomadas en el álbum del sistema</string>
     <string name="generalSaveCapturedPhotosHint">Al desactivarlo, las fotos se toman con la cámara integrada y nunca llegan al álbum.</string>
     <string name="generalSendMessageWithEnter">Enviar mensajes con Enter</string>

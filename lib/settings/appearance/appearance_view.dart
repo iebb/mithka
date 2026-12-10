@@ -83,9 +83,23 @@ class AppearanceView extends StatelessWidget {
         children: [
           // What the app looks like as a whole. No heading: it is the
           // first card, and a "Theme" heading over a "Theme" row only
-          // says it twice.
-          if (showAppIconPicker)
-            _card(context, [
+          // says it twice. 主题 opens the theme hub (mode, palette,
+          // wallpaper); the app icon sits beside it as the other
+          // whole-app identity control.
+          _card(context, [
+            _navigationRow(
+              context,
+              AppStrings.t(AppStringKeys.appearanceTheme),
+              theme.cloudTheme?.displayTitle ??
+                  AppStrings.t(AppStringKeys.globalThemeDefault),
+              () => Navigator.of(context).push(
+                AppPageRoute<void>(
+                  pageBuilder: (_, _, _) => const ThemeSettingsView(),
+                ),
+              ),
+              icon: HeroAppIcons.palette.data,
+            ),
+            if (showAppIconPicker)
               _navigationRow(
                 context,
                 AppStrings.t(AppStringKeys.appIconTitle),
@@ -120,7 +134,7 @@ class AppearanceView extends StatelessWidget {
                             : FilterQuality.medium,
                       ),
               ),
-            ]),
+          ]),
           SettingsSection(
             titleKey: AppStringKeys.featureBottomTabs,
             rows: [

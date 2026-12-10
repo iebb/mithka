@@ -30,7 +30,6 @@ import '../../settings/business/business_settings_view.dart';
 import '../../settings/chat_folder_management_view.dart';
 import '../../settings/downloads_storage/auto_download_settings_view.dart';
 import '../../settings/downloads_storage/storage_usage_view.dart';
-import '../../settings/general_settings_view.dart';
 import '../../settings/language_settings_view.dart';
 import '../../settings/network_proxy/network_usage_view.dart';
 import '../../settings/network_proxy/proxy_config.dart';
@@ -812,7 +811,7 @@ Future<bool> _openSettingsLink(
     'settingsSectionDataAndStorage'
         when subsection.startsWith('auto-download') =>
       const AutoDownloadSettingsView(),
-    'settingsSectionDataAndStorage' => const GeneralSettingsView(),
+    'settingsSectionDataAndStorage' => const StorageUsageView(),
     'settingsSectionDevices' => const ActiveSessionsView(),
     'settingsSectionEditProfile' => const EditProfileView(),
     'settingsSectionLanguage' => const AppLanguageSettingsView(),
