@@ -1506,7 +1506,9 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
 
     final server = _streamServer;
     final shouldCancelOnStop =
-        !_openedCompletedLocalFile && _progress?.isCompleted != true;
+        _ownsDownload &&
+        !_openedCompletedLocalFile &&
+        _progress?.isCompleted != true;
     final id = '${widget.video.id}-${DateTime.now().microsecondsSinceEpoch}';
     _systemPiPId = id;
     final sourceRect = _systemPictureInPictureSourceRect(c);

@@ -523,8 +523,32 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     with WidgetsBindingObserver {
   void _updateState(VoidCallback fn) => setState(fn);
 
-  late final TdVideoStreamQuery _streamQuery =
-      widget.streamQuery ?? tdVideoStreamQueryForAccount(widget.accountSlot);
+  late final TdVideoStreamQuery _streamQuery = _trackDownloadOwnership(
+    widget.streamQuery ?? tdVideoStreamQueryForAccount(widget.accountSlot),
+  );
+
+  /// Whether this page may cancel the file's download when it closes. Only
+  /// a download the page itself started is its to cancel: a clip already
+  /// downloading elsewhere (a manual tap, auto-download) must survive the
+  /// gallery closing, and a page that never loaded never cancels anything.
+  bool _ownsDownload = false;
+  bool _fileStateObserved = false;
+  bool _fileWasAlreadyDownloading = false;
+
+  TdVideoStreamQuery _trackDownloadOwnership(TdVideoStreamQuery inner) {
+    return (request) async {
+      final response = await inner(request);
+      final type = request['@type'];
+      if (type == 'getFile' && !_fileStateObserved) {
+        _fileStateObserved = true;
+        _fileWasAlreadyDownloading =
+            response.obj('local')?.boolean('is_downloading_active') == true;
+      } else if (type == 'downloadFile' && !_fileWasAlreadyDownloading) {
+        _ownsDownload = true;
+      }
+      return response;
+    };
+  }
 
   VideoPlayerController? _controller;
   final FVideoThumbnailCache _scrubThumbnailCache = FVideoThumbnailCache();
@@ -1067,7 +1091,8 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
         streamServer: _streamServer,
       ),
     );
-    if (!_systemPiPHandoff &&
+    if (_ownsDownload &&
+        !_systemPiPHandoff &&
         !_openedCompletedLocalFile &&
         _progress?.isCompleted != true) {
       unawaited(_cancelIncompleteDownload());
