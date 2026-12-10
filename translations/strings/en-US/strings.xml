@@ -1721,7 +1721,7 @@
     <string name="generalForwardRichMarkdown">Render Markdown when forwarding</string>
     <string name="generalForwardRichMarkdownHint">Offer to send Markdown-formatted text (like AI replies) as rich text</string>
     <string name="generalPanguSpacing">Pangu spacing</string>
-    <string name="generalPanguSpacingNote">Adds a space between CJK characters and half-width letters or digits so mixed text reads better. Received messages are only re-spaced on screen; sending and editing change the text that goes out. Code, links, mentions and hashtags stay untouched.</string>
+    <string name="generalPanguSpacingNote">Adds a space between CJK and Latin letters or digits so mixed text reads better.</string>
     <string name="generalPanguOnReceive">Received messages</string>
     <string name="generalPanguOnSend">Outgoing messages</string>
     <string name="generalPanguOnEdit">Edited messages</string>
@@ -1737,7 +1737,7 @@
     <string name="generalShowSavedMessagesIdentity">Show “Saved Messages” instead of my profile</string>
     <string name="generalStorage">Storage</string>
     <string name="generalSystemPhotoPicker">Use the system photo picker</string>
-    <string name="generalSystemPhotoPickerHint">Choose photos and videos without giving Mithka access to your library. Original and Live Photo options are not available.</string>
+    <string name="generalSystemPhotoPickerHint">Pick photos and videos without granting album access.</string>
     <string name="generalTitle">General</string>
     <string name="gesturesChatActions">Chat actions</string>
     <string name="gesturesChatActionsModeDescription">1 finger: chat actions · 2 fingers: folders · 3 fingers: accounts</string>
@@ -2664,6 +2664,7 @@
     <string name="notificationCurrentAccount">Current Account</string>
     <string name="notificationException">{value1} exception</string>
     <string name="notificationExceptions">{value1} exceptions</string>
+    <string name="notificationExceptionsTitle">Exceptions</string>
     <string name="notificationExceptionChatValue1">Chat {value1}</string>
     <string name="notificationExceptionCustom">Custom settings</string>
     <string name="notificationExceptionCustomSound">Custom sound</string>
@@ -2781,7 +2782,7 @@
     <string name="privacyAddUsers">Add users</string>
     <string name="privacyAlwaysShareWith">Always share with</string>
     <string name="privacyAutoRevealRestrictedMedia">Reveal restricted media automatically</string>
-    <string name="privacyAutoRevealRestrictedMediaHint">Skips the in-app confirmation and shows restricted message content right away. Your Telegram sensitive-content setting stays unchanged.</string>
+    <string name="privacyAutoRevealRestrictedMediaHint">Shows content flagged as restricted directly, without the confirmation prompt.</string>
     <string name="privacyBio">Bio</string>
     <string name="privacyBirthDate">Birth date</string>
     <string name="privacyBlockedUsers">Blocked users</string>
@@ -4311,7 +4312,7 @@
     <string name="androidShareFailed">Couldn’t read the shared file</string>
     <string name="hapticsSection">Vibration</string>
     <string name="hapticsTitle">Vibration feedback</string>
-    <string name="hapticsHint">Ticks on taps, long presses and confirmations, even when system touch vibration is off.</string>
+    <string name="hapticsHint">Vibrates on taps, long presses and action confirmations.</string>
     <string name="scheduledDeleteTitle">Scheduled deletion</string>
     <string name="scheduledDeleteEnable">Auto-delete my group messages</string>
     <string name="aiReplyButton">AI Reply Button</string>
@@ -4347,4 +4348,12 @@
     <string name="datacenterSingapore">Singapore</string>
     <string name="datacenterDocs">About datacenters</string>
     <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
+    <string name="appearanceChatViewBubbles">Bubbles &amp; messages</string>
+    <string name="appearanceChatViewMembers">Members &amp; names</string>
+    <string name="appearanceChatViewChannel">Channel</string>
+    <string name="appearanceChatViewGestures">Gestures &amp; actions</string>
+    <string name="chatBehaviorSend">Sending</string>
+    <string name="chatBehaviorOpen">Opening chats</string>
+    <string name="chatBehaviorLinks">Links &amp; browser</string>
+    <string name="chatBehaviorMedia">Media &amp; camera</string>
 </resources>

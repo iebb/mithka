@@ -168,23 +168,53 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('kept hub does not repeat ghost mode or the database reset', (
+    testWidgets(
+      'kept hub hosts ghost mode; the database reset lives elsewhere',
+      (tester) async {
+        if (!allowTelegramTosViolations) return;
+        await _pump(tester, const KeptMessagesSettingsView());
+        // Ghost mode's single home is the experimental hub.
+        expect(find.byKey(const ValueKey('kept-ghost-mode')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('kept-messages-reset-database')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('settings-reset-database')),
+          findsNothing,
+        );
+        // The mirror-only clear and the premium knob remain.
+        expect(
+          find.byKey(const ValueKey('kept-clear-database')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('kept-local-premium')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
+  group('chat view appearance', () {
+    testWidgets('channel post counts have no toggle; rows are sectioned', (
       tester,
     ) async {
-      if (!allowTelegramTosViolations) return;
-      await _pump(tester, const KeptMessagesSettingsView());
-      expect(find.byKey(const ValueKey('kept-ghost-mode')), findsNothing);
+      await _pump(tester, const ChatViewAppearanceSettingsView());
+      // The view/forward counts are always on — the switch was removed.
       expect(
-        find.byKey(const ValueKey('kept-messages-reset-database')),
+        find.text(AppStrings.t(AppStringKeys.channelPostStats)),
         findsNothing,
       );
       expect(
-        find.byKey(const ValueKey('settings-reset-database')),
-        findsNothing,
+        find.text(AppStrings.t(AppStringKeys.appearanceChatViewBubbles)),
+        findsOneWidget,
       );
-      // The mirror-only clear and the premium knob remain.
-      expect(find.byKey(const ValueKey('kept-clear-database')), findsOneWidget);
-      expect(find.byKey(const ValueKey('kept-local-premium')), findsOneWidget);
+      expect(
+        find.text(AppStrings.t(AppStringKeys.appearanceChatViewGestures)),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
   });

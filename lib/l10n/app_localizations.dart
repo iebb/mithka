@@ -648,6 +648,14 @@ abstract final class AppStringKeys {
   static const appearanceChatListFolderSwipeSwitching =
       'appearanceChatListFolderSwipeSwitching';
   static const appearanceChatView = 'appearanceChatView';
+  static const appearanceChatViewBubbles = 'appearanceChatViewBubbles';
+  static const appearanceChatViewChannel = 'appearanceChatViewChannel';
+  static const appearanceChatViewGestures = 'appearanceChatViewGestures';
+  static const appearanceChatViewMembers = 'appearanceChatViewMembers';
+  static const chatBehaviorLinks = 'chatBehaviorLinks';
+  static const chatBehaviorMedia = 'chatBehaviorMedia';
+  static const chatBehaviorOpen = 'chatBehaviorOpen';
+  static const chatBehaviorSend = 'chatBehaviorSend';
   static const appearanceSimpleMode = 'appearanceSimpleMode';
   static const appearanceSimpleModeDescription =
       'appearanceSimpleModeDescription';
@@ -2674,6 +2682,7 @@ abstract final class AppStringKeys {
       'notificationExceptionStorySoundOff';
   static const notificationExceptionUnmuted = 'notificationExceptionUnmuted';
   static const notificationExceptions = 'notificationExceptions';
+  static const notificationExceptionsTitle = 'notificationExceptionsTitle';
   static const notificationGroupMessages = 'notificationGroupMessages';
   static const notificationInAppBanners = 'notificationInAppBanners';
   static const notificationInAppPreview = 'notificationInAppPreview';

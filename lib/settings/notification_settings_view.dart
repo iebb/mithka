@@ -323,6 +323,25 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
     } catch (_) {}
   }
 
+  /// Opens the exceptions sheet for a scope from its detail page and returns
+  /// the refreshed count, so the detail row stays honest after a reset.
+  Future<int> _openExceptionsReturningCount(
+    String scope,
+    String title,
+    Map<String, dynamic> settings,
+  ) async {
+    await showNotificationExceptionsSheet(
+      context: context,
+      scope: scope,
+      title: title,
+      scopeSettings: settings,
+      onOpenChat: (chatId, chatTitle) =>
+          openChatFromCurrentWindow(context, chatId: chatId, title: chatTitle),
+      onExceptionsChanged: () => _refreshExceptionCount(scope),
+    );
+    return _countExceptions(scope);
+  }
+
   void _openScope(String scope, String title) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -332,6 +351,11 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
           exceptionCount: _exceptionCounts[scope] ?? 0,
           defaultSoundId: _defaultSoundId,
           onChanged: (settings) => _setScopeSettings(scope, settings),
+          onOpenExceptions: () => _openExceptionsReturningCount(
+            scope,
+            title,
+            Map<String, dynamic>.from(_settings[scope] ?? const {}),
+          ),
         ),
       ),
     );
@@ -345,6 +369,11 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
           exceptionCount: _exceptionCounts['stories'] ?? 0,
           defaultSoundId: _defaultSoundId,
           onChanged: (settings) => _setScopeSettings(_private, settings),
+          onOpenExceptions: () => _openExceptionsReturningCount(
+            storiesNotificationScope,
+            AppStrings.t(AppStringKeys.notificationStories),
+            Map<String, dynamic>.from(_settings[_private] ?? const {}),
+          ),
         ),
       ),
     );
@@ -876,6 +905,7 @@ class _ScopeNotificationSettingsView extends StatefulWidget {
     required this.exceptionCount,
     required this.defaultSoundId,
     required this.onChanged,
+    this.onOpenExceptions,
   });
 
   final String title;
@@ -883,6 +913,7 @@ class _ScopeNotificationSettingsView extends StatefulWidget {
   final int exceptionCount;
   final int defaultSoundId;
   final Future<void> Function(Map<String, dynamic>) onChanged;
+  final Future<int> Function()? onOpenExceptions;
 
   @override
   State<_ScopeNotificationSettingsView> createState() =>
@@ -893,6 +924,7 @@ class _ScopeNotificationSettingsViewState
     extends State<_ScopeNotificationSettingsView> {
   static const _muteForever = 365 * 24 * 60 * 60;
   late final Map<String, dynamic> _settings = Map.from(widget.settings);
+  late int _exceptionCount = widget.exceptionCount;
 
   void _set(String key, Object value) {
     setState(() => _settings[key] = value);
@@ -910,7 +942,7 @@ class _ScopeNotificationSettingsViewState
   @override
   Widget build(BuildContext context) {
     final enabled = (_settings.integer('mute_for') ?? 0) == 0;
-    final hasNotifications = enabled || widget.exceptionCount > 0;
+    final hasNotifications = enabled || _exceptionCount > 0;
     return _NotificationDetailScaffold(
       title: widget.title,
       children: [
@@ -946,8 +978,21 @@ class _ScopeNotificationSettingsViewState
             ],
           ),
         ],
-        _NotificationFootnote(
-          notificationExceptionCountLabel(widget.exceptionCount),
+        _NotificationCard(
+          children: [
+            SettingsRow(
+              title: AppStrings.t(AppStringKeys.notificationExceptionsTitle),
+              value: notificationExceptionCountLabel(_exceptionCount),
+              leading: const SettingsLeadingIcon(icon: HeroAppIcons.listCheck),
+              showChevron: _exceptionCount > 0,
+              onTap: _exceptionCount > 0 && widget.onOpenExceptions != null
+                  ? () async {
+                      final n = await widget.onOpenExceptions!();
+                      if (mounted) setState(() => _exceptionCount = n);
+                    }
+                  : null,
+            ),
+          ],
         ),
       ],
     );
@@ -960,12 +1005,14 @@ class _StoryNotificationSettingsView extends StatefulWidget {
     required this.exceptionCount,
     required this.defaultSoundId,
     required this.onChanged,
+    this.onOpenExceptions,
   });
 
   final Map<String, dynamic> settings;
   final int exceptionCount;
   final int defaultSoundId;
   final Future<void> Function(Map<String, dynamic>) onChanged;
+  final Future<int> Function()? onOpenExceptions;
 
   @override
   State<_StoryNotificationSettingsView> createState() =>
@@ -975,6 +1022,7 @@ class _StoryNotificationSettingsView extends StatefulWidget {
 class _StoryNotificationSettingsViewState
     extends State<_StoryNotificationSettingsView> {
   late Map<String, dynamic> _settings = Map.from(widget.settings);
+  late int _exceptionCount = widget.exceptionCount;
 
   void _replace(Map<String, dynamic> settings) {
     setState(() => _settings = settings);
@@ -1015,7 +1063,7 @@ class _StoryNotificationSettingsViewState
   Widget build(BuildContext context) {
     final mode = storyNotificationMode(_settings);
     final hasNotifications =
-        mode != StoryNotificationMode.off || widget.exceptionCount > 0;
+        mode != StoryNotificationMode.off || _exceptionCount > 0;
     return _NotificationDetailScaffold(
       title: AppStrings.t(AppStringKeys.notificationStories),
       children: [
@@ -1065,8 +1113,21 @@ class _StoryNotificationSettingsViewState
             ],
           ),
         ],
-        _NotificationFootnote(
-          notificationExceptionCountLabel(widget.exceptionCount),
+        _NotificationCard(
+          children: [
+            SettingsRow(
+              title: AppStrings.t(AppStringKeys.notificationExceptionsTitle),
+              value: notificationExceptionCountLabel(_exceptionCount),
+              leading: const SettingsLeadingIcon(icon: HeroAppIcons.listCheck),
+              showChevron: _exceptionCount > 0,
+              onTap: _exceptionCount > 0 && widget.onOpenExceptions != null
+                  ? () async {
+                      final n = await widget.onOpenExceptions!();
+                      if (mounted) setState(() => _exceptionCount = n);
+                    }
+                  : null,
+            ),
+          ],
         ),
       ],
     );

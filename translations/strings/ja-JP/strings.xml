@@ -1714,7 +1714,7 @@
     <string name="generalForwardRichMarkdown">転送時にMarkdownを反映</string>
     <string name="generalForwardRichMarkdownHint">Markdown形式のテキスト（AIの返信など）をリッチテキストとして転送するか選べます</string>
     <string name="generalPanguSpacing">盤古の白</string>
-    <string name="generalPanguSpacingNote">CJK（中国語・日本語・韓国語）と半角英数字の間にスペースを入れ、混在したテキストを読みやすくします。受信メッセージは画面の表示だけを整え、送信と編集は実際に送るテキストを変えます。コード・リンク・メンション・ハッシュタグの中は変更しません。</string>
+    <string name="generalPanguSpacingNote">中国語と英数字の間に自動でスペースを入れ、混在テキストを読みやすくします。</string>
     <string name="generalPanguOnReceive">受信メッセージ</string>
     <string name="generalPanguOnSend">送信メッセージ</string>
     <string name="generalPanguOnEdit">編集メッセージ</string>
@@ -1730,7 +1730,7 @@
     <string name="generalShowSavedMessagesIdentity">自分のプロフィールの代わりに「保存済みメッセージ」を表示</string>
     <string name="generalStorage">ストレージ</string>
     <string name="generalSystemPhotoPicker">システムの写真ピッカーを使用</string>
-    <string name="generalSystemPhotoPickerHint">写真ライブラリへのアクセスを許可せずに写真や動画を選べます。オリジナルとLive Photosのオプションは使えません。</string>
+    <string name="generalSystemPhotoPickerHint">アルバムへのアクセスを許可せずに写真や動画を選べます。</string>
     <string name="generalTitle">一般</string>
     <string name="gesturesChatActions">チャット操作</string>
     <string name="gesturesChatActionsModeDescription">1本指：チャット操作・2本指：フォルダー切替・3本指：アカウント切替</string>
@@ -2654,6 +2654,7 @@
     <string name="notificationCurrentAccount">現在のアカウント</string>
     <string name="notificationException">例外 {value1} 件</string>
     <string name="notificationExceptions">例外 {value1} 件</string>
+    <string name="notificationExceptionsTitle">例外</string>
     <string name="notificationExceptionChatValue1">チャット {value1}</string>
     <string name="notificationExceptionCustom">カスタム設定</string>
     <string name="notificationExceptionCustomSound">カスタム着信音</string>
@@ -2770,7 +2771,7 @@
     <string name="privacyAddUsers">ユーザーを追加</string>
     <string name="privacyAlwaysShareWith">常に共有</string>
     <string name="privacyAutoRevealRestrictedMedia">制限付きメディアを自動的に表示</string>
-    <string name="privacyAutoRevealRestrictedMediaHint">アプリ内の確認をスキップして、制限付きメッセージの内容をすぐに表示します。Telegram のセンシティブなコンテンツ設定は変更されません。</string>
+    <string name="privacyAutoRevealRestrictedMediaHint">制限付きとマークされたコンテンツを確認なしで直接表示します。</string>
     <string name="privacyBio">自己紹介</string>
     <string name="privacyBirthDate">生年月日</string>
     <string name="privacyBlockedUsers">ブロック済みユーザー</string>
@@ -4293,7 +4294,7 @@
     <string name="androidShareFailed">共有されたファイルを読み取れませんでした</string>
     <string name="hapticsSection">バイブレーション</string>
     <string name="hapticsTitle">振動フィードバック</string>
-    <string name="hapticsHint">タップ・長押し・操作の確認時に振動します。システムの触覚フィードバックがオフでも動作します。</string>
+    <string name="hapticsHint">タップ・長押し・操作確認時に振動します。</string>
     <string name="scheduledDeleteTitle">定時削除</string>
     <string name="scheduledDeleteEnable">グループのメッセージを自動削除</string>
     <string name="aiReplyButton">AI 返信ボタン</string>
@@ -4329,4 +4330,12 @@
     <string name="datacenterSingapore">シンガポール</string>
     <string name="datacenterDocs">データセンターについて</string>
     <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
+    <string name="appearanceChatViewBubbles">吹き出しとメッセージ</string>
+    <string name="appearanceChatViewMembers">メンバーと名前</string>
+    <string name="appearanceChatViewChannel">チャンネル</string>
+    <string name="appearanceChatViewGestures">ジェスチャーと操作</string>
+    <string name="chatBehaviorSend">送信</string>
+    <string name="chatBehaviorOpen">チャットを開く</string>
+    <string name="chatBehaviorLinks">リンクとブラウザ</string>
+    <string name="chatBehaviorMedia">メディアとカメラ</string>
 </resources>

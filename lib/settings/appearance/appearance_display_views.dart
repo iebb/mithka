@@ -8,174 +8,197 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
     final theme = context.watch<ThemeController>();
     final desktop = isDesktopTargetPlatform(Theme.of(context).platform);
     const appearance = AppearanceView();
+    final stickerSize = appearance._navigationRow(
+      context,
+      AppStrings.t(AppStringKeys.stickerSizeTitle),
+      '${(theme.stickerMediaScale * 100).round()}%',
+      () => Navigator.of(context).push(
+        AppPageRoute<void>(
+          pageBuilder: (_, _, _) => const StickerSizeSettingsView(),
+        ),
+      ),
+      icon: HeroAppIcons.faceSmile.data,
+    );
+    final replyStyle = appearance._toggleRow(
+      context,
+      HeroAppIcons.reply.data,
+      AppStrings.t(AppStringKeys.appearanceReplySenderStyle),
+      theme.replyQuoteSenderStyle,
+      (value) => theme.replyQuoteSenderStyle = value,
+    );
+    final mergeImages = appearance._toggleRow(
+      context,
+      HeroAppIcons.images.data,
+      AppStrings.t(AppStringKeys.appearanceMergeConsecutiveImages),
+      theme.groupImageMessages,
+      (value) => theme.groupImageMessages = value,
+    );
+    final alwaysTime = appearance._toggleRow(
+      context,
+      HeroAppIcons.clock.data,
+      AppStrings.t(AppStringKeys.appearanceAlwaysShowMessageTime),
+      theme.alwaysShowMessageTime,
+      (value) => theme.alwaysShowMessageTime = value,
+    );
+    final memberTitles = appearance._toggleRow(
+      context,
+      HeroAppIcons.listCheck.data,
+      AppStrings.t(AppStringKeys.appearanceShowGroupMemberTitles),
+      theme.showMemberTags,
+      (value) => theme.showMemberTags = value,
+    );
+    final roleTags = appearance._toggleRow(
+      context,
+      HeroAppIcons.idBadge.data,
+      AppStrings.t(AppStringKeys.appearanceShowPlainMemberRoleTags),
+      theme.showPlainMemberRoleTags,
+      (value) => theme.showPlainMemberRoleTags = value,
+    );
+    final readability = appearance._navigationRow(
+      context,
+      AppStrings.t(AppStringKeys.appearanceSenderNameReadability),
+      AppStrings.t(switch (theme.senderNameReadabilityMode) {
+        SenderNameReadabilityMode.background =>
+          AppStringKeys.appearanceSenderNameReadabilityBackground,
+        SenderNameReadabilityMode.blend =>
+          AppStringKeys.appearanceSenderNameReadabilityBlend,
+        SenderNameReadabilityMode.none =>
+          AppStringKeys.appearanceSenderNameReadabilityNone,
+      }),
+      () => Navigator.of(context).push(
+        AppPageRoute<void>(
+          pageBuilder: (_, _, _) => const SenderNameReadabilitySettingsView(),
+        ),
+      ),
+      icon: HeroAppIcons.eye.data,
+    );
+    final nameColors = appearance._navigationRow(
+      context,
+      AppStrings.t(AppStringKeys.appearanceShowNameColors),
+      _nameColorSummary(theme.chatNameColorAudience, theme.chatStatusEmojiMode),
+      () => Navigator.of(context).push(
+        AppPageRoute<void>(
+          pageBuilder: (_, _, _) => const NameColorSettingsView(
+            surface: NameColorSettingsSurface.chat,
+          ),
+        ),
+      ),
+      icon: HeroAppIcons.faceSmile.data,
+    );
+    final avatarOnline = appearance._toggleRow(
+      context,
+      HeroAppIcons.circleUser.data,
+      AppStrings.t(AppStringKeys.appearanceAvatarOnlineStatus),
+      theme.showAvatarOnlineStatus,
+      (value) => theme.showAvatarOnlineStatus = value,
+    );
+    final channelBar = appearance._navigationRow(
+      context,
+      AppStrings.t(AppStringKeys.channelBottomBar),
+      AppStrings.t(theme.channelBottomBarMode.label),
+      () => Navigator.of(context).push(
+        AppPageRoute<void>(
+          pageBuilder: (_, _, _) => const ChannelBottomBarSettingsView(),
+        ),
+      ),
+      icon: HeroAppIcons.bell.data,
+    );
+    final actionMenu = KeyedSubtree(
+      key: const ValueKey('mobile-message-action-menu-style-row'),
+      child: appearance._navigationRow(
+        context,
+        AppStrings.t(AppStringKeys.appearanceMessageActionMenu),
+        AppStrings.t(theme.mobileMessageActionMenuStyle.label),
+        () => Navigator.of(context).push(
+          AppPageRoute<void>(
+            pageBuilder: (_, _, _) =>
+                const MobileMessageActionMenuSettingsView(),
+          ),
+        ),
+        icon: HeroAppIcons.listCheck.data,
+      ),
+    );
+    final quickReactions = appearance._navigationRow(
+      context,
+      AppStrings.t(AppStringKeys.quickReactionsTitle),
+      AppStrings.t(AppStringKeys.quickReactionsCount, {
+        'value1': theme.quickReactions.length,
+      }),
+      () => Navigator.of(context).push(
+        AppPageRoute<void>(
+          pageBuilder: (_, _, _) => const QuickReactionSettingsView(),
+        ),
+      ),
+      icon: HeroAppIcons.thumbsUp.data,
+    );
+    final doubleTapIn = appearance._navigationRow(
+      context,
+      AppStrings.t(AppStringKeys.doubleTapIncoming),
+      AppStrings.t(theme.doubleTapIncoming.label),
+      () => Navigator.of(context).push(
+        AppPageRoute<void>(
+          pageBuilder: (_, _, _) =>
+              const DoubleTapActionSettingsView(outgoing: false),
+        ),
+      ),
+      icon: HeroAppIcons.faceSmile.data,
+    );
+    final doubleTapOut = appearance._navigationRow(
+      context,
+      AppStrings.t(AppStringKeys.doubleTapOutgoing),
+      AppStrings.t(theme.doubleTapOutgoing.label),
+      () => Navigator.of(context).push(
+        AppPageRoute<void>(
+          pageBuilder: (_, _, _) =>
+              const DoubleTapActionSettingsView(outgoing: true),
+        ),
+      ),
+      icon: HeroAppIcons.paperPlane.data,
+    );
     return _DisplaySectionPage(
       title: AppStrings.t(AppStringKeys.appearanceChatView),
       preview: const _ChatViewSettingsPreview(),
-      controls: appearance._card(context, [
-        appearance._navigationRow(
-          context,
-          AppStrings.t(AppStringKeys.stickerSizeTitle),
-          '${(theme.stickerMediaScale * 100).round()}%',
-          () => Navigator.of(context).push(
-            AppPageRoute<void>(
-              pageBuilder: (_, _, _) => const StickerSizeSettingsView(),
-            ),
+      controls: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          appearance._label(
+            context,
+            AppStrings.t(AppStringKeys.appearanceChatViewBubbles),
           ),
-          icon: HeroAppIcons.faceSmile.data,
-        ),
-        appearance._toggleRow(
-          context,
-          HeroAppIcons.reply.data,
-          AppStrings.t(AppStringKeys.appearanceReplySenderStyle),
-          theme.replyQuoteSenderStyle,
-          (value) => theme.replyQuoteSenderStyle = value,
-          subtitle: AppStrings.t(AppStringKeys.appearanceReplySenderStyleNote),
-        ),
-        appearance._toggleRow(
-          context,
-          HeroAppIcons.images.data,
-          AppStrings.t(AppStringKeys.appearanceMergeConsecutiveImages),
-          theme.groupImageMessages,
-          (value) => theme.groupImageMessages = value,
-        ),
-        appearance._toggleRow(
-          context,
-          HeroAppIcons.listCheck.data,
-          AppStrings.t(AppStringKeys.appearanceShowGroupMemberTitles),
-          theme.showMemberTags,
-          (value) => theme.showMemberTags = value,
-        ),
-        appearance._toggleRow(
-          context,
-          HeroAppIcons.idBadge.data,
-          AppStrings.t(AppStringKeys.appearanceShowPlainMemberRoleTags),
-          theme.showPlainMemberRoleTags,
-          (value) => theme.showPlainMemberRoleTags = value,
-        ),
-        appearance._navigationRow(
-          context,
-          AppStrings.t(AppStringKeys.appearanceSenderNameReadability),
-          AppStrings.t(switch (theme.senderNameReadabilityMode) {
-            SenderNameReadabilityMode.background =>
-              AppStringKeys.appearanceSenderNameReadabilityBackground,
-            SenderNameReadabilityMode.blend =>
-              AppStringKeys.appearanceSenderNameReadabilityBlend,
-            SenderNameReadabilityMode.none =>
-              AppStringKeys.appearanceSenderNameReadabilityNone,
-          }),
-          () => Navigator.of(context).push(
-            AppPageRoute<void>(
-              pageBuilder: (_, _, _) =>
-                  const SenderNameReadabilitySettingsView(),
-            ),
+          appearance._card(context, [
+            replyStyle,
+            mergeImages,
+            alwaysTime,
+            stickerSize,
+          ]),
+          appearance._label(
+            context,
+            AppStrings.t(AppStringKeys.appearanceChatViewMembers),
           ),
-          icon: HeroAppIcons.eye.data,
-        ),
-        appearance._navigationRow(
-          context,
-          AppStrings.t(AppStringKeys.appearanceShowNameColors),
-          _nameColorSummary(
-            theme.chatNameColorAudience,
-            theme.chatStatusEmojiMode,
+          appearance._card(context, [
+            memberTitles,
+            roleTags,
+            readability,
+            nameColors,
+            avatarOnline,
+          ]),
+          appearance._label(
+            context,
+            AppStrings.t(AppStringKeys.appearanceChatViewChannel),
           ),
-          () => Navigator.of(context).push(
-            AppPageRoute<void>(
-              pageBuilder: (_, _, _) => const NameColorSettingsView(
-                surface: NameColorSettingsSurface.chat,
-              ),
-            ),
+          appearance._card(context, [channelBar]),
+          appearance._label(
+            context,
+            AppStrings.t(AppStringKeys.appearanceChatViewGestures),
           ),
-          icon: HeroAppIcons.faceSmile.data,
-        ),
-        appearance._toggleRow(
-          context,
-          HeroAppIcons.clock.data,
-          AppStrings.t(AppStringKeys.appearanceAlwaysShowMessageTime),
-          theme.alwaysShowMessageTime,
-          (value) => theme.alwaysShowMessageTime = value,
-        ),
-        appearance._navigationRow(
-          context,
-          AppStrings.t(AppStringKeys.channelBottomBar),
-          AppStrings.t(theme.channelBottomBarMode.label),
-          () => Navigator.of(context).push(
-            AppPageRoute<void>(
-              pageBuilder: (_, _, _) => const ChannelBottomBarSettingsView(),
-            ),
-          ),
-          icon: HeroAppIcons.bell.data,
-        ),
-        appearance._toggleRow(
-          context,
-          HeroAppIcons.eye.data,
-          AppStrings.t(AppStringKeys.channelPostStats),
-          theme.showChannelPostStats,
-          (value) => theme.showChannelPostStats = value,
-        ),
-        if (!desktop)
-          KeyedSubtree(
-            key: const ValueKey('mobile-message-action-menu-style-row'),
-            child: appearance._navigationRow(
-              context,
-              AppStrings.t(AppStringKeys.appearanceMessageActionMenu),
-              AppStrings.t(theme.mobileMessageActionMenuStyle.label),
-              () => Navigator.of(context).push(
-                AppPageRoute<void>(
-                  pageBuilder: (_, _, _) =>
-                      const MobileMessageActionMenuSettingsView(),
-                ),
-              ),
-              icon: HeroAppIcons.listCheck.data,
-            ),
-          ),
-        appearance._navigationRow(
-          context,
-          AppStrings.t(AppStringKeys.quickReactionsTitle),
-          AppStrings.t(AppStringKeys.quickReactionsCount, {
-            'value1': theme.quickReactions.length,
-          }),
-          () => Navigator.of(context).push(
-            AppPageRoute<void>(
-              pageBuilder: (_, _, _) => const QuickReactionSettingsView(),
-            ),
-          ),
-          icon: HeroAppIcons.thumbsUp.data,
-        ),
-        appearance._navigationRow(
-          context,
-          AppStrings.t(AppStringKeys.doubleTapIncoming),
-          AppStrings.t(theme.doubleTapIncoming.label),
-          () => Navigator.of(context).push(
-            AppPageRoute<void>(
-              pageBuilder: (_, _, _) =>
-                  const DoubleTapActionSettingsView(outgoing: false),
-            ),
-          ),
-          icon: HeroAppIcons.faceSmile.data,
-        ),
-        appearance._navigationRow(
-          context,
-          AppStrings.t(AppStringKeys.doubleTapOutgoing),
-          AppStrings.t(theme.doubleTapOutgoing.label),
-          () => Navigator.of(context).push(
-            AppPageRoute<void>(
-              pageBuilder: (_, _, _) =>
-                  const DoubleTapActionSettingsView(outgoing: true),
-            ),
-          ),
-          icon: HeroAppIcons.paperPlane.data,
-        ),
-        appearance._toggleRow(
-          context,
-          HeroAppIcons.circleUser.data,
-          AppStrings.t(AppStringKeys.appearanceAvatarOnlineStatus),
-          theme.showAvatarOnlineStatus,
-          (value) => theme.showAvatarOnlineStatus = value,
-          subtitle: AppStrings.t(
-            AppStringKeys.appearanceAvatarOnlineStatusNote,
-          ),
-        ),
-      ]),
+          appearance._card(context, [
+            if (!desktop) actionMenu,
+            quickReactions,
+            doubleTapIn,
+            doubleTapOut,
+          ]),
+        ],
+      ),
     );
   }
 }

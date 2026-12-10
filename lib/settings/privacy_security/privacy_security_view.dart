@@ -18,7 +18,6 @@ import '../../chat/group_scheduled_deletion.dart';
 import '../../components/app_icons.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
-import '../../config/build_flags.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../theme/app_theme.dart';
@@ -26,7 +25,6 @@ import '../../theme/theme_controller.dart';
 import '../scheduled_deletion_view.dart';
 import 'account_security_views.dart';
 import 'auto_delete_view.dart';
-import 'ghost_mode_settings_view.dart';
 import 'passkeys_view.dart';
 import 'privacy_detail_views.dart';
 import 'privacy_rule_options.dart';
@@ -337,18 +335,6 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
               _scheduledDeletionValue,
               () => _open(const ScheduledDeletionSettingsView()),
             ),
-            // Compile-time gated: the row (and the whole ghost-mode surface
-            // behind it) does not exist in builds without the ToS define.
-            // Ghost mode is a privacy control, so privacy is its single home;
-            // the kept-message mirror and local premium live in the Advanced
-            // hub instead of being pointed at from here too.
-            if (allowTelegramTosViolations)
-              _Row(
-                HeroAppIcons.eyeSlash,
-                AppStrings.t(AppStringKeys.ghostModeTitle),
-                '',
-                () => _open(const GhostModeSettingsView()),
-              ),
           ]),
           _group(AppStrings.t(AppStringKeys.privacyDangerZone), [
             _Row(

@@ -27,6 +27,7 @@ import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
 import '../local_premium.dart';
 import '../profile_account/message_history_transfer_view.dart';
+import 'ghost_mode_settings_view.dart';
 
 /// Hub page for every kept-message (§1.4) feature. Exists only in opted-in
 /// self-built binaries; the settings root omits the row otherwise.
@@ -48,6 +49,7 @@ class KeptMessagesSettingsView extends StatelessWidget {
           _TransferSection(),
           SettingsNote(text: AppStringKeys.historyRecordNote),
           _ForwardingSection(),
+          _GhostSection(),
           _PremiumSection(),
         ],
       ),
@@ -371,6 +373,32 @@ class _ForwardingSection extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Ghost-mode navigation. Ghost mode lives in this experimental-features hub
+/// (its single home in the settings menu); the privacy page no longer points
+/// at it.
+class _GhostSection extends StatelessWidget {
+  const _GhostSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsSection(
+      titleKey: AppStringKeys.keptGhostSection,
+      rows: [
+        SettingsRow(
+          key: const ValueKey('kept-ghost-mode'),
+          title: AppStringKeys.ghostModeTitle,
+          leading: const SettingsLeadingIcon(icon: HeroAppIcons.eyeSlash),
+          onTap: () => Navigator.of(context).push(
+            AppPageRoute<void>(
+              pageBuilder: (_, _, _) => const GhostModeSettingsView(),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

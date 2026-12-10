@@ -84,7 +84,8 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
       onBack: () => Navigator.of(context).pop(),
       child: SettingsListView(
         children: [
-          SettingsCard.rows(
+          SettingsSection(
+            titleKey: AppStringKeys.chatBehaviorSend,
             rows: [
               SettingsSwitchRow(
                 key: const ValueKey('chat-behavior-enter-to-send'),
@@ -92,20 +93,6 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
                 value: theme.enterToSend,
                 leading: const SettingsLeadingIcon(icon: HeroAppIcons.reply),
                 onChanged: (value) => theme.enterToSend = value,
-              ),
-              SettingsSwitchRow(
-                key: const ValueKey('chat-behavior-open-at-latest'),
-                title: AppStringKeys.generalOpenChatAtLatestMessage,
-                value: theme.openChatsAtLatest,
-                leading: const SettingsLeadingIcon(icon: HeroAppIcons.download),
-                onChanged: (value) => theme.openChatsAtLatest = value,
-              ),
-              SettingsSwitchRow(
-                key: const ValueKey('chat-behavior-saved-messages-identity'),
-                title: AppStringKeys.generalShowSavedMessagesIdentity,
-                value: theme.showSavedMessagesIdentity,
-                leading: const SettingsLeadingIcon(icon: HeroAppIcons.bookmark),
-                onChanged: (value) => theme.showSavedMessagesIdentity = value,
               ),
               SettingsSwitchRow(
                 key: const ValueKey('chat-behavior-preserve-sender'),
@@ -130,66 +117,36 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
                 onChanged: (value) => theme.forwardRichMarkdown = value,
               ),
               SettingsSwitchRow(
-                key: const ValueKey('chat-behavior-media-metadata'),
-                title: AppStringKeys.generalMediaMetadata,
-                subtitle: AppStringKeys.generalMediaMetadataHint,
-                value: theme.mediaMetadataEnabled,
-                leading: const SettingsLeadingIcon(
-                  icon: HeroAppIcons.circleInfo,
-                ),
-                onChanged: (value) => theme.mediaMetadataEnabled = value,
-              ),
-              SettingsSwitchRow(
-                key: const ValueKey('chat-behavior-wide-channel-posts'),
-                title: AppStringKeys.generalWideChannelPosts,
-                subtitle: AppStringKeys.generalWideChannelPostsHint,
-                value: theme.wideChannelPosts,
-                leading: const SettingsLeadingIcon(icon: HeroAppIcons.expand),
-                onChanged: (value) => theme.wideChannelPosts = value,
-              ),
-              // Reads its own preference store, so the row rebuilds when the
-              // switch is flipped from another surface.
-              ListenableBuilder(
-                listenable: LinkPreviewFixer.shared,
-                builder: (context, _) => SettingsSwitchRow(
-                  key: const ValueKey('chat-behavior-fix-link-previews'),
-                  title: AppStringKeys.generalFixLinkPreviews,
-                  subtitle: AppStringKeys.generalFixLinkPreviewsHint,
-                  value: LinkPreviewFixer.shared.enabled,
-                  leading: const SettingsLeadingIcon(icon: HeroAppIcons.link),
-                  onChanged: (value) =>
-                      unawaited(LinkPreviewFixer.shared.setEnabled(value)),
-                ),
-              ),
-              // Only mobile composers offer a camera button, so only they can
-              // put a capture in the system album.
-              if (!isDesktopTargetPlatform(Theme.of(context).platform))
-                SettingsSwitchRow(
-                  key: const ValueKey('chat-behavior-save-captured-photos'),
-                  title: AppStringKeys.generalSaveCapturedPhotos,
-                  subtitle: AppStringKeys.generalSaveCapturedPhotosHint,
-                  value: theme.saveCapturedPhotosToAlbum,
-                  leading: const SettingsLeadingIcon(icon: HeroAppIcons.camera),
-                  onChanged: (value) => theme.saveCapturedPhotosToAlbum = value,
-                ),
-              // HarmonyOS always uses its system picker.
-              if (!isDesktopTargetPlatform(Theme.of(context).platform) &&
-                  !isOhos)
-                SettingsSwitchRow(
-                  key: const ValueKey('chat-behavior-system-photo-picker'),
-                  title: AppStringKeys.generalSystemPhotoPicker,
-                  subtitle: AppStringKeys.generalSystemPhotoPickerHint,
-                  value: theme.useSystemPhotoPicker,
-                  leading: const SettingsLeadingIcon(icon: HeroAppIcons.image),
-                  onChanged: (value) => theme.useSystemPhotoPicker = value,
-                ),
-              SettingsSwitchRow(
                 key: const ValueKey('chat-behavior-quick-replies'),
                 title: AppStringKeys.businessToolsQuickReplies,
                 value: theme.quickRepliesEnabled,
                 leading: const SettingsLeadingIcon(icon: HeroAppIcons.message),
                 onChanged: (value) => theme.quickRepliesEnabled = value,
               ),
+            ],
+          ),
+          SettingsSection(
+            titleKey: AppStringKeys.chatBehaviorOpen,
+            rows: [
+              SettingsSwitchRow(
+                key: const ValueKey('chat-behavior-open-at-latest'),
+                title: AppStringKeys.generalOpenChatAtLatestMessage,
+                value: theme.openChatsAtLatest,
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.download),
+                onChanged: (value) => theme.openChatsAtLatest = value,
+              ),
+              SettingsSwitchRow(
+                key: const ValueKey('chat-behavior-saved-messages-identity'),
+                title: AppStringKeys.generalShowSavedMessagesIdentity,
+                value: theme.showSavedMessagesIdentity,
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.bookmark),
+                onChanged: (value) => theme.showSavedMessagesIdentity = value,
+              ),
+            ],
+          ),
+          SettingsSection(
+            titleKey: AppStringKeys.chatBehaviorLinks,
+            rows: [
               SettingsSelectionRow<LinkOpenMode>(
                 key: const ValueKey('chat-behavior-link-browser'),
                 title: AppStrings.t(AppStringKeys.linkBrowserOpenLinksIn),
@@ -230,6 +187,65 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
                   onTap: () => unawaited(
                     ExternalLinksPlatform.openOpenByDefaultSettings(),
                   ),
+                ),
+              // Reads its own preference store, so the row rebuilds when the
+              // switch is flipped from another surface.
+              ListenableBuilder(
+                listenable: LinkPreviewFixer.shared,
+                builder: (context, _) => SettingsSwitchRow(
+                  key: const ValueKey('chat-behavior-fix-link-previews'),
+                  title: AppStringKeys.generalFixLinkPreviews,
+                  subtitle: AppStringKeys.generalFixLinkPreviewsHint,
+                  value: LinkPreviewFixer.shared.enabled,
+                  leading: const SettingsLeadingIcon(icon: HeroAppIcons.link),
+                  onChanged: (value) =>
+                      unawaited(LinkPreviewFixer.shared.setEnabled(value)),
+                ),
+              ),
+            ],
+          ),
+          SettingsSection(
+            titleKey: AppStringKeys.chatBehaviorMedia,
+            rows: [
+              SettingsSwitchRow(
+                key: const ValueKey('chat-behavior-media-metadata'),
+                title: AppStringKeys.generalMediaMetadata,
+                subtitle: AppStringKeys.generalMediaMetadataHint,
+                value: theme.mediaMetadataEnabled,
+                leading: const SettingsLeadingIcon(
+                  icon: HeroAppIcons.circleInfo,
+                ),
+                onChanged: (value) => theme.mediaMetadataEnabled = value,
+              ),
+              SettingsSwitchRow(
+                key: const ValueKey('chat-behavior-wide-channel-posts'),
+                title: AppStringKeys.generalWideChannelPosts,
+                subtitle: AppStringKeys.generalWideChannelPostsHint,
+                value: theme.wideChannelPosts,
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.expand),
+                onChanged: (value) => theme.wideChannelPosts = value,
+              ),
+              // Only mobile composers offer a camera button, so only they can
+              // put a capture in the system album.
+              if (!isDesktopTargetPlatform(Theme.of(context).platform))
+                SettingsSwitchRow(
+                  key: const ValueKey('chat-behavior-save-captured-photos'),
+                  title: AppStringKeys.generalSaveCapturedPhotos,
+                  subtitle: AppStringKeys.generalSaveCapturedPhotosHint,
+                  value: theme.saveCapturedPhotosToAlbum,
+                  leading: const SettingsLeadingIcon(icon: HeroAppIcons.camera),
+                  onChanged: (value) => theme.saveCapturedPhotosToAlbum = value,
+                ),
+              // HarmonyOS always uses its system picker.
+              if (!isDesktopTargetPlatform(Theme.of(context).platform) &&
+                  !isOhos)
+                SettingsSwitchRow(
+                  key: const ValueKey('chat-behavior-system-photo-picker'),
+                  title: AppStringKeys.generalSystemPhotoPicker,
+                  subtitle: AppStringKeys.generalSystemPhotoPickerHint,
+                  value: theme.useSystemPhotoPicker,
+                  leading: const SettingsLeadingIcon(icon: HeroAppIcons.image),
+                  onChanged: (value) => theme.useSystemPhotoPicker = value,
                 ),
               SettingsRow(
                 key: const ValueKey('chat-behavior-video-playback'),

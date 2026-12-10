@@ -613,39 +613,6 @@ class _SenderNameReadabilityPreview extends StatelessWidget {
   }
 }
 
-class DisplaySettingsView extends StatelessWidget {
-  const DisplaySettingsView({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    const appearance = AppearanceView();
-    return SettingsPageScaffold(
-      title: AppStrings.t(AppStringKeys.appearanceSize),
-      onBack: () => Navigator.of(context).pop(),
-      child: SettingsListView(
-        children: [
-          appearance._card(context, [
-            appearance._chatViewNavigationRow(context),
-          ]),
-          appearance._label(
-            context,
-            AppStrings.t(AppStringKeys.appearanceSectionChatList),
-          ),
-          appearance._card(
-            context,
-            appearance._chatListNavigationRows(context),
-          ),
-          appearance._label(
-            context,
-            AppStrings.t(AppStringKeys.appearanceAvatarsAndSidebar),
-          ),
-          appearance._avatarsAndSidebarControls(context),
-        ],
-      ),
-    );
-  }
-}
-
 class MobileMessageActionMenuSettingsView extends StatelessWidget {
   const MobileMessageActionMenuSettingsView({super.key});
 

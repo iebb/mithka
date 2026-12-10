@@ -1714,7 +1714,7 @@
     <string name="generalForwardRichMarkdown">전달할 때 Markdown 렌더링</string>
     <string name="generalForwardRichMarkdownHint">Markdown 형식 텍스트(AI 답장 등)을 리치 텍스트로 전달할지 선택해요</string>
     <string name="generalPanguSpacing">판구 띄어쓰기</string>
-    <string name="generalPanguSpacingNote">CJK(중국어·일본어·한국어) 문자와 반각 영문·숫자 사이에 공백을 넣어 섞인 텍스트를 읽기 좋게 만들어요. 받은 메시지는 화면에서만 띄어 쓰고, 보내기와 수정은 실제로 나가는 텍스트를 바꿔요. 코드, 링크, 멘션, 해시태그 내부는 그대로 둬요.</string>
+    <string name="generalPanguSpacingNote">중국어와 영문·숫자 사이에 자동으로 공백을 넣어 혼합 텍스트를 읽기 쉽게 합니다.</string>
     <string name="generalPanguOnReceive">받은 메시지</string>
     <string name="generalPanguOnSend">보내는 메시지</string>
     <string name="generalPanguOnEdit">수정하는 메시지</string>
@@ -1730,7 +1730,7 @@
     <string name="generalShowSavedMessagesIdentity">내 프로필 대신 ‘저장된 메시지’ 표시</string>
     <string name="generalStorage">저장 공간</string>
     <string name="generalSystemPhotoPicker">시스템 사진 선택기 사용</string>
-    <string name="generalSystemPhotoPickerHint">사진 보관함 접근 권한 없이 사진과 동영상을 선택합니다. 원본 및 Live Photo 옵션은 사용할 수 없습니다.</string>
+    <string name="generalSystemPhotoPickerHint">앨범 접근 권한 없이 사진과 동영상을 선택합니다.</string>
     <string name="generalTitle">일반</string>
     <string name="gesturesChatActions">채팅 동작</string>
     <string name="gesturesChatActionsModeDescription">한 손가락: 채팅 동작 · 두 손가락: 폴더 전환 · 세 손가락: 계정 전환</string>
@@ -2654,6 +2654,7 @@
     <string name="notificationCurrentAccount">현재 계정</string>
     <string name="notificationException">예외 {value1}개</string>
     <string name="notificationExceptions">예외 {value1}개</string>
+    <string name="notificationExceptionsTitle">예외</string>
     <string name="notificationExceptionChatValue1">채팅 {value1}</string>
     <string name="notificationExceptionCustom">사용자 지정 설정</string>
     <string name="notificationExceptionCustomSound">사용자 지정 소리</string>
@@ -2770,7 +2771,7 @@
     <string name="privacyAddUsers">사용자 추가</string>
     <string name="privacyAlwaysShareWith">항상 공유</string>
     <string name="privacyAutoRevealRestrictedMedia">제한된 미디어 자동 표시</string>
-    <string name="privacyAutoRevealRestrictedMediaHint">앱 내 확인창을 건너뛰고 제한된 메시지 내용을 바로 표시합니다. Telegram의 민감한 콘텐츠 설정은 변경되지 않습니다.</string>
+    <string name="privacyAutoRevealRestrictedMediaHint">제한으로 표시된 콘텐츠를 확인 프롬프트 없이 바로 표시합니다.</string>
     <string name="privacyBio">소개</string>
     <string name="privacyBirthDate">생년월일</string>
     <string name="privacyBlockedUsers">차단 목록</string>
@@ -4293,7 +4294,7 @@
     <string name="androidShareFailed">공유된 파일을 읽을 수 없습니다</string>
     <string name="hapticsSection">진동</string>
     <string name="hapticsTitle">진동 피드백</string>
-    <string name="hapticsHint">탭, 길게 누르기, 동작 확인 시 진동합니다. 시스템의 터치 진동이 꺼져 있어도 동작합니다.</string>
+    <string name="hapticsHint">탭, 길게 누르기, 작업 확인 시 진동합니다.</string>
     <string name="scheduledDeleteTitle">예약 삭제</string>
     <string name="scheduledDeleteEnable">그룹 메시지 자동 삭제</string>
     <string name="aiReplyButton">AI 답장 버튼</string>
@@ -4329,4 +4330,12 @@
     <string name="datacenterSingapore">싱가포르</string>
     <string name="datacenterDocs">데이터 센터 정보</string>
     <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
+    <string name="appearanceChatViewBubbles">말풍선 및 메시지</string>
+    <string name="appearanceChatViewMembers">멤버 및 이름</string>
+    <string name="appearanceChatViewChannel">채널</string>
+    <string name="appearanceChatViewGestures">제스처 및 작업</string>
+    <string name="chatBehaviorSend">보내기</string>
+    <string name="chatBehaviorOpen">채팅 열기</string>
+    <string name="chatBehaviorLinks">링크 및 브라우저</string>
+    <string name="chatBehaviorMedia">미디어 및 카메라</string>
 </resources>

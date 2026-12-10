@@ -1714,7 +1714,7 @@
     <string name="generalForwardRichMarkdown">轉發時渲染 Markdown</string>
     <string name="generalForwardRichMarkdownHint">識別 Markdown 排版的文字（如 AI 回覆），轉發時可渲染為富文本</string>
     <string name="generalPanguSpacing">盤古之白</string>
-    <string name="generalPanguSpacingNote">在中文（含日文、韓文）與半形英文、數字之間補一個空格，讓混排文字更易讀。接收訊息只在本地顯示時排版，傳送和編輯會改變真正傳出去的文字。程式碼、連結、@提及和主題標籤內部不會被改動。</string>
+    <string name="generalPanguSpacingNote">在中文與英文、數字之間自動補空格，讓混排文字更易讀。</string>
     <string name="generalPanguOnReceive">接收訊息</string>
     <string name="generalPanguOnSend">傳送訊息</string>
     <string name="generalPanguOnEdit">編輯訊息</string>
@@ -1730,7 +1730,7 @@
     <string name="generalShowSavedMessagesIdentity">顯示「已儲存的訊息」而不是我的個人資料</string>
     <string name="generalStorage">儲存空間</string>
     <string name="generalSystemPhotoPicker">使用系統圖片選擇器</string>
-    <string name="generalSystemPhotoPickerHint">無需授予相簿存取權限即可選擇照片和影片。不提供原圖和原況照片選項。</string>
+    <string name="generalSystemPhotoPickerHint">無需相簿權限即可選擇照片和影片。</string>
     <string name="generalTitle">一般</string>
     <string name="gesturesChatActions">聊天操作</string>
     <string name="gesturesChatActionsModeDescription">單指：聊天操作 · 雙指：切換資料夾 · 三指：切換帳號</string>
@@ -2654,6 +2654,7 @@
     <string name="notificationCurrentAccount">目前帳號</string>
     <string name="notificationException">{value1} 個例外</string>
     <string name="notificationExceptions">{value1} 個例外</string>
+    <string name="notificationExceptionsTitle">通知例外</string>
     <string name="notificationExceptionChatValue1">聊天 {value1}</string>
     <string name="notificationExceptionCustom">自訂設定</string>
     <string name="notificationExceptionCustomSound">自訂提示音</string>
@@ -2770,7 +2771,7 @@
     <string name="privacyAddUsers">新增使用者</string>
     <string name="privacyAlwaysShareWith">一律分享給</string>
     <string name="privacyAutoRevealRestrictedMedia">自動顯示受限媒體</string>
-    <string name="privacyAutoRevealRestrictedMediaHint">僅跳過應用程式內的確認提示，直接顯示被 Telegram 標記為受限的訊息內容；不會修改帳號的敏感內容設定。</string>
+    <string name="privacyAutoRevealRestrictedMediaHint">直接顯示被標記為受限的內容，不再彈出確認提示。</string>
     <string name="privacyBio">個人簡介</string>
     <string name="privacyBirthDate">出生日期</string>
     <string name="privacyBlockedUsers">黑名單</string>
@@ -4293,7 +4294,7 @@
     <string name="androidShareFailed">無法讀取分享的檔案</string>
     <string name="hapticsSection">震動</string>
     <string name="hapticsTitle">震動回饋</string>
-    <string name="hapticsHint">點擊、長按與操作確認時震動；系統關閉觸感回饋時也會生效。</string>
+    <string name="hapticsHint">點擊、長按和操作確認時震動。</string>
     <string name="scheduledDeleteTitle">定時刪除</string>
     <string name="scheduledDeleteEnable">自動刪除我在群組中的訊息</string>
     <string name="aiReplyButton">AI 回覆按鈕</string>
@@ -4329,4 +4330,12 @@
     <string name="datacenterSingapore">新加坡</string>
     <string name="datacenterDocs">資料中心說明</string>
     <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
+    <string name="appearanceChatViewBubbles">氣泡與訊息</string>
+    <string name="appearanceChatViewMembers">成員與名字</string>
+    <string name="appearanceChatViewChannel">頻道</string>
+    <string name="appearanceChatViewGestures">手勢與操作</string>
+    <string name="chatBehaviorSend">傳送</string>
+    <string name="chatBehaviorOpen">開啟聊天</string>
+    <string name="chatBehaviorLinks">連結與瀏覽器</string>
+    <string name="chatBehaviorMedia">媒體與相機</string>
 </resources>

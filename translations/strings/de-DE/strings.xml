@@ -1721,7 +1721,7 @@
     <string name="generalForwardRichMarkdown">Markdown beim Weiterleiten darstellen</string>
     <string name="generalForwardRichMarkdownHint">Bei Markdown-Texten (z. B. KI-Antworten) Weiterleitung als Rich Text anbieten</string>
     <string name="generalPanguSpacing">Pangu-Leerzeichen</string>
-    <string name="generalPanguSpacingNote">Fügt zwischen CJK-Zeichen und halbbreiten Buchstaben oder Ziffern ein Leerzeichen ein, damit gemischter Text besser lesbar ist. Empfangene Nachrichten werden nur auf dem Bildschirm neu gesetzt; Senden und Bearbeiten ändern den Text, der wirklich verschickt wird. Code, Links, Erwähnungen und Hashtags bleiben unverändert.</string>
+    <string name="generalPanguSpacingNote">Fügt zwischen CJK und lateinischen Buchstaben oder Ziffern ein Leerzeichen ein, damit gemischter Text besser lesbar ist.</string>
     <string name="generalPanguOnReceive">Empfangene Nachrichten</string>
     <string name="generalPanguOnSend">Ausgehende Nachrichten</string>
     <string name="generalPanguOnEdit">Bearbeitete Nachrichten</string>
@@ -1737,7 +1737,7 @@
     <string name="generalShowSavedMessagesIdentity">„Gespeicherte Nachrichten“ statt meines Profils anzeigen</string>
     <string name="generalStorage">Speicher</string>
     <string name="generalSystemPhotoPicker">System-Fotoauswahl verwenden</string>
-    <string name="generalSystemPhotoPickerHint">Fotos und Videos auswählen, ohne Mithka Zugriff auf deine Mediathek zu geben. Original und Live Photos sind nicht verfügbar.</string>
+    <string name="generalSystemPhotoPickerHint">Fotos und Videos auswählen, ohne Zugriff auf das Album zu gewähren.</string>
     <string name="generalTitle">Allgemein</string>
     <string name="gesturesChatActions">Chat-Aktionen</string>
     <string name="gesturesChatActionsModeDescription">1 Finger: Chat-Aktionen · 2 Finger: Ordner · 3 Finger: Konten</string>
@@ -2664,6 +2664,7 @@
     <string name="notificationCurrentAccount">Aktuelles Konto</string>
     <string name="notificationException">{value1} Ausnahme</string>
     <string name="notificationExceptions">{value1} Ausnahmen</string>
+    <string name="notificationExceptionsTitle">Ausnahmen</string>
     <string name="notificationExceptionChatValue1">Chat {value1}</string>
     <string name="notificationExceptionCustom">Eigene Einstellungen</string>
     <string name="notificationExceptionCustomSound">Eigener Ton</string>
@@ -2781,7 +2782,7 @@
     <string name="privacyAddUsers">Benutzer hinzufügen</string>
     <string name="privacyAlwaysShareWith">Immer teilen mit</string>
     <string name="privacyAutoRevealRestrictedMedia">Eingeschränkte Medien automatisch anzeigen</string>
-    <string name="privacyAutoRevealRestrictedMediaHint">Überspringt die Bestätigung in der App und zeigt eingeschränkte Nachrichteninhalte sofort an. Ihre Telegram-Einstellung für sensible Inhalte bleibt unverändert.</string>
+    <string name="privacyAutoRevealRestrictedMediaHint">Zeigt als eingeschränkt markierte Inhalte direkt an, ohne die Bestätigungsaufforderung.</string>
     <string name="privacyBio">Biografie</string>
     <string name="privacyBirthDate">Geburtsdatum</string>
     <string name="privacyBlockedUsers">Blockierte Nutzer</string>
@@ -4311,7 +4312,7 @@
     <string name="androidShareFailed">Die geteilte Datei konnte nicht gelesen werden</string>
     <string name="hapticsSection">Vibration</string>
     <string name="hapticsTitle">Vibrationsfeedback</string>
-    <string name="hapticsHint">Vibriert bei Tippen, langem Drücken und Bestätigungen, auch wenn die Touch-Vibration des Systems aus ist.</string>
+    <string name="hapticsHint">Vibriert bei Tippen, langem Drücken und Aktionsbestätigungen.</string>
     <string name="scheduledDeleteTitle">Geplantes Löschen</string>
     <string name="scheduledDeleteEnable">Meine Gruppennachrichten automatisch löschen</string>
     <string name="aiReplyButton">KI-Antwortschaltfläche</string>
@@ -4347,4 +4348,12 @@
     <string name="datacenterSingapore">Singapur</string>
     <string name="datacenterDocs">Über Rechenzentren</string>
     <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
+    <string name="appearanceChatViewBubbles">Sprechblasen &amp; Nachrichten</string>
+    <string name="appearanceChatViewMembers">Mitglieder &amp; Namen</string>
+    <string name="appearanceChatViewChannel">Kanal</string>
+    <string name="appearanceChatViewGestures">Gesten &amp; Aktionen</string>
+    <string name="chatBehaviorSend">Senden</string>
+    <string name="chatBehaviorOpen">Chats öffnen</string>
+    <string name="chatBehaviorLinks">Links &amp; Browser</string>
+    <string name="chatBehaviorMedia">Medien &amp; Kamera</string>
 </resources>
