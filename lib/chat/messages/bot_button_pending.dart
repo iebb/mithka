@@ -16,6 +16,8 @@ import 'dart:math' as math;
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
+import '../../components/app_interactive_surface.dart';
+
 /// How long the pending rail stays up even when the answer beats it.
 ///
 /// A cached bot answer can return in a few milliseconds; without a floor the
@@ -184,22 +186,25 @@ class _BotAnswerPendingButtonState extends State<BotAnswerPendingButton>
 
   @override
   Widget build(BuildContext context) {
-    final shape = widget.stadium
-        ? const StadiumBorder()
-        : RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(widget.borderRadius),
-            side: BorderSide(color: widget.border, width: 0.5),
-          );
+    final radius = widget.stadium
+        ? BorderRadius.circular(widget.height / 2)
+        : BorderRadius.circular(widget.borderRadius);
     return SizedBox(
       width: widget.width,
       height: widget.height,
-      child: Material(
-        color: widget.background,
-        shape: shape,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          customBorder: shape,
-          onTap: widget.onTap == null ? null : () => unawaited(_press()),
+      child: AppInteractiveSurface(
+        onTap: widget.onTap == null ? null : () => unawaited(_press()),
+        borderRadius: radius,
+        isButton: true,
+        child: Container(
+          decoration: BoxDecoration(
+            color: widget.background,
+            borderRadius: radius,
+            border: widget.stadium
+                ? null
+                : Border.all(color: widget.border, width: 0.5),
+          ),
+          clipBehavior: Clip.antiAlias,
           child: Stack(
             alignment: Alignment.center,
             children: [

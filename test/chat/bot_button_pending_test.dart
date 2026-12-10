@@ -15,8 +15,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/messages/bot_button_pending.dart';
+import 'package:mithka/theme/app_theme.dart';
 
 Widget _host({required Widget child}) => MaterialApp(
+  theme: ThemeData(extensions: [AppColors.light]),
   home: Scaffold(body: Center(child: child)),
 );
 
@@ -180,5 +182,37 @@ void main() {
     answer.complete();
     await tester.pump(botButtonPendingMinimum);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the button wears the app surface, not Material', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      _host(
+        child: BotAnswerPendingButton(
+          height: 36,
+          borderRadius: 8,
+          background: const Color(0xFFEFEFEF),
+          foreground: const Color(0xFF3388FF),
+          border: const Color(0xFFDDDDDD),
+          onTap: () async {
+            taps++;
+          },
+          child: const Text('Open'),
+        ),
+      ),
+    );
+    final button = find.byType(BotAnswerPendingButton);
+    expect(
+      find.descendant(of: button, matching: find.byType(Material)),
+      findsNothing,
+      reason: 'new controls use the app-owned surface, not Material',
+    );
+    expect(
+      find.descendant(of: button, matching: find.byType(InkWell)),
+      findsNothing,
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+    expect(taps, 1);
   });
 }
