@@ -618,6 +618,11 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
 
   bool _lastKnownPlaybackWasPlaying = false;
 
+  /// The reader paused this clip. The active gate resumes a clip the swipe
+  /// itself paused, but never one the reader paused: coming back to the page
+  /// or uncovering the route must not start talking over their pause.
+  bool _userPaused = false;
+
   Duration _lastKnownPlaybackPosition = Duration.zero;
 
   bool _systemPiPHandoff = false;
@@ -931,11 +936,19 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
       return;
     }
     if (_controller == null) {
-      if (resume) unawaited(_load(resumeOverride: _inactiveResume));
+      if (resume) {
+        unawaited(
+          _load(
+            resumeOverride: _inactiveResume,
+            playOverride: _userPaused ? false : null,
+          ),
+        );
+      }
       return;
     }
     final controller = _controller!;
     if (resume &&
+        !_userPaused &&
         !controller.value.isPlaying &&
         !controller.value.isCompleted) {
       unawaited(controller.play());

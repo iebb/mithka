@@ -864,6 +864,13 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     if (value != null && !value.hasError) {
       if (!value.isBuffering) {
         _lastKnownPlaybackWasPlaying = value.isPlaying;
+        if (value.isPlaying) {
+          _userPaused = false;
+        } else if (!value.isCompleted && widget.active && _tickersEnabled) {
+          // A pause while the page is live is the reader's: the gate only
+          // pauses on the way out, when the page is no longer live.
+          _userPaused = true;
+        }
       }
       _lastKnownPlaybackPosition = value.position;
     }

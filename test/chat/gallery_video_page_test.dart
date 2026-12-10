@@ -1276,6 +1276,94 @@ void main() {
     );
   });
 
+  testWidgets('a reader-paused clip stays paused across a swipe back', (
+    tester,
+  ) async {
+    // The gate resumes a clip the swipe itself paused, but it used to play
+    // over the reader's own pause too: reactivation only looked at
+    // isPlaying/isCompleted, not at who stopped the clip.
+    final previous = VideoPlayerPlatform.instance;
+    final platform = _FakeVideoPlatform();
+    VideoPlayerPlatform.instance = platform;
+    addTearDown(() => VideoPlayerPlatform.instance = previous);
+    Widget host({required bool active}) => MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: const [AppLocalizations.delegate],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: VideoPlayerView(
+        video: TdFileRef(id: 78, localPath: _mediaPath, mimeType: 'video/mp4'),
+        active: active,
+        keepWarm: true,
+        streamQuery: (request) async => {
+          '@type': 'file',
+          'id': 78,
+          'size': 1024,
+          'expected_size': 1024,
+          'local': {
+            '@type': 'localFile',
+            'path': _mediaPath,
+            'download_offset': 0,
+            'downloaded_prefix_size': 1024,
+            'downloaded_size': 1024,
+            'is_downloading_active': false,
+            'is_downloading_completed': true,
+          },
+        },
+      ),
+    );
+    await tester.pumpWidget(host(active: true));
+    for (var attempt = 0; attempt < 60 && platform.playCalls == 0; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+    }
+    expect(platform.playCalls, greaterThan(0));
+    await _awaitChrome(tester);
+
+    // The reader taps pause on the transport row.
+    final chrome = find.byKey(const ValueKey('mithka-video-player-chrome'));
+    final pauses = find
+        .descendant(of: chrome, matching: find.byIcon(HeroAppIcons.pause.data))
+        .evaluate()
+        .map((e) => e.renderObject as RenderBox)
+        .toList();
+    expect(pauses, isNotEmpty);
+    final row = pauses.reduce(
+      (a, b) =>
+          a.localToGlobal(Offset.zero).dy > b.localToGlobal(Offset.zero).dy
+          ? a
+          : b,
+    );
+    await tester.tapAt(row.localToGlobal(row.size.center(Offset.zero)));
+    for (var attempt = 0; attempt < 20 && platform.pauseCalls == 0; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+    }
+    expect(platform.pauseCalls, greaterThan(0));
+    final plays = platform.playCalls;
+
+    // Away and back: the gate must not resume over the reader's pause.
+    await tester.pumpWidget(host(active: false));
+    await tester.pump();
+    await tester.pumpWidget(host(active: true));
+    for (var attempt = 0; attempt < 20; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+    }
+    expect(
+      platform.playCalls,
+      plays,
+      reason: 'the reader paused it; the swipe back must not resume',
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 6));
+  });
+
   group('tapping a video decides where it plays', () {
     ChatMessage video({int id = 5}) => ChatMessage(
       id: id,
