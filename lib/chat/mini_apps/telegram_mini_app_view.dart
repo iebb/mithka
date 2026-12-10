@@ -833,7 +833,6 @@ class _TelegramMiniAppViewState extends State<TelegramMiniAppView>
 
     final controller = WebViewController.fromPlatformCreationParams(params)
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setUserAgent(_miniAppUserAgent)
       ..addJavaScriptChannel(
         'MithkaTelegramBridge',
         onMessageReceived: (message) {
@@ -2682,10 +2681,6 @@ class _MiniAppButtonShineState extends State<_MiniAppButtonShine>
     ),
   );
 }
-
-final _miniAppUserAgent =
-    'Mozilla/5.0 (${Platform.operatingSystem}) AppleWebKit/605.1.15 '
-    '(KHTML, like Gecko) Mithka/1.0 TelegramWebView/1.0';
 
 String _telegramBridgeScript(String bridgeNonce) =>
     '''

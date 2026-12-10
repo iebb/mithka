@@ -74,14 +74,66 @@ void main() {
           reason: unsafe,
         );
       }
-      expect(
-        telegramMiniAppNavigationAction(
-          expectedOrigin: origin,
-          url: 'data:text/html,frame',
-          isMainFrame: false,
-        ),
-        TelegramWebViewNavigationAction.block,
-      );
+    });
+
+    test('only Mini App subframes allow embedded browser documents', () {
+      final origin = TelegramWebViewOrigin.fromUrl('https://mini.example/app')!;
+
+      for (final url in [
+        'about:blank',
+        'about:srcdoc',
+        'blob:https://mini.example/00000000-0000-4000-8000-000000000000',
+        'data:text/html,frame',
+      ]) {
+        expect(
+          telegramMiniAppNavigationAction(
+            expectedOrigin: origin,
+            url: url,
+            isMainFrame: false,
+          ),
+          TelegramWebViewNavigationAction.navigateUntrusted,
+          reason: url,
+        );
+        expect(origin.matches(Uri.parse(url)), isFalse, reason: url);
+        expect(
+          telegramMiniAppNavigationAction(
+            expectedOrigin: origin,
+            url: url,
+            isMainFrame: true,
+          ),
+          TelegramWebViewNavigationAction.block,
+          reason: url,
+        );
+        expect(
+          telegramPaymentNavigationAction(
+            expectedOrigin: origin,
+            url: url,
+            isMainFrame: false,
+          ),
+          TelegramWebViewNavigationAction.block,
+          reason: url,
+        );
+      }
+
+      for (final url in [
+        'about:config',
+        'about:blank#extra',
+        'about:srcdoc?x',
+        'http://example.org/',
+        'file:///frame.html',
+        'content://example.org/frame',
+        'javascript:void(0)',
+      ]) {
+        expect(
+          telegramMiniAppNavigationAction(
+            expectedOrigin: origin,
+            url: url,
+            isMainFrame: false,
+          ),
+          TelegramWebViewNavigationAction.block,
+          reason: url,
+        );
+      }
     });
 
     test('payment redirects remain isolated from the trusted bridge', () {

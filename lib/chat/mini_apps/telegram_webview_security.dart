@@ -47,6 +47,12 @@ TelegramWebViewNavigationAction telegramMiniAppNavigationAction({
 }) {
   final uri = Uri.tryParse(url);
   if (!isMainFrame) {
+    // Let WebKit handle embedded browser documents under its own origin rules.
+    if (url == 'about:blank' ||
+        url == 'about:srcdoc' ||
+        const {'blob', 'data'}.contains(uri?.scheme)) {
+      return TelegramWebViewNavigationAction.navigateUntrusted;
+    }
     return _isSafeHttpsUri(uri)
         ? TelegramWebViewNavigationAction.navigateUntrusted
         : TelegramWebViewNavigationAction.block;
