@@ -63,7 +63,25 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
   }
 
-  Future<void> _load({Duration? resumeOverride, bool? playOverride}) async {
+  Future<void> _load({Duration? resumeOverride, bool? playOverride}) {
+    final inFlight = _loadOperation;
+    if (inFlight != null) return inFlight;
+    late final Future<void> operation;
+    operation =
+        _performLoad(
+          resumeOverride: resumeOverride,
+          playOverride: playOverride,
+        ).whenComplete(() {
+          if (identical(_loadOperation, operation)) _loadOperation = null;
+        });
+    _loadOperation = operation;
+    return operation;
+  }
+
+  Future<void> _performLoad({
+    Duration? resumeOverride,
+    bool? playOverride,
+  }) async {
     final preferredViewType = preferredCompatibleVideoViewType;
     await _progressSub?.cancel();
     _progressSub = TdFileCenter.shared
@@ -391,6 +409,25 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       await c.dispose();
       return true;
     }
+    // A recovery or a reactivation can finish while another controller is
+    // still installed. Hand the old one back at once: left behind, it keeps
+    // decoding (and sounding) with nothing ever disposing it.
+    final superseded = _controller;
+    if (superseded != null &&
+        !identical(superseded, c) &&
+        !(_systemPiPHandoff && _systemPiPUsesActivePlayer)) {
+      superseded.removeListener(_onTick);
+      unawaited(
+        _releasePlaybackResources(
+          controller: superseded,
+          disposeController: true,
+          preparedPiPId: null,
+          pendingPiPPreparation: null,
+          pendingPiPStart: null,
+          streamServer: null,
+        ),
+      );
+    }
     c.addListener(_onTick);
     _recordDebugEvent(
       '${_debugTimestamp()}  controller ready  ${_VideoPlayerViewState._fmt(c.value.duration)}',
@@ -402,6 +439,11 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     }
     _updateWakelock();
     unawaited(_refreshFVideoPictureInPictureSupport());
+    // A load that lands while its page is off screen (the reader swiped away
+    // mid-load) must not start sounding under the page being watched.
+    if (!widget.active || !_tickersEnabled) {
+      _applyActiveGate(resume: false);
+    }
     return true;
   }
 

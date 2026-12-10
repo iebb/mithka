@@ -573,6 +573,11 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
 
   Future<String?>? _completedFileDownloadOperation;
 
+  /// The load currently opening a player for this page. A swipe away and back
+  /// while the first load is still travelling joins it instead of opening a
+  /// second player beside it.
+  Future<void>? _loadOperation;
+
   int _automaticStreamRecoveryCount = 0;
 
   Object? _lastControllerInitializationError;

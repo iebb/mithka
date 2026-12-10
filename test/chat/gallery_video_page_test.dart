@@ -1189,6 +1189,93 @@ void main() {
     await disposeViewer(tester);
   });
 
+  testWidgets('a swipe back mid-load joins the load, not opens a second', (
+    tester,
+  ) async {
+    // The pager keeps the page mounted while its first load is still
+    // travelling. A swipe away and back used to start a second load: both
+    // finished, both played, and the first controller — unreachable from the
+    // active gate and from dispose — kept sounding under the gallery and
+    // after the route popped.
+    final previous = VideoPlayerPlatform.instance;
+    final platform = _FakeVideoPlatform();
+    VideoPlayerPlatform.instance = platform;
+    addTearDown(() => VideoPlayerPlatform.instance = previous);
+    Future<Map<String, dynamic>> slowCompletedQuery(
+      Map<String, dynamic> request,
+    ) async {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      return {
+        '@type': 'file',
+        'id': 78,
+        'size': 1024,
+        'expected_size': 1024,
+        'local': {
+          '@type': 'localFile',
+          'path': _mediaPath,
+          'download_offset': 0,
+          'downloaded_prefix_size': 1024,
+          'downloaded_size': 1024,
+          'is_downloading_active': false,
+          'is_downloading_completed': true,
+        },
+      };
+    }
+
+    Widget host({required bool active}) => MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: const [AppLocalizations.delegate],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: VideoPlayerView(
+        video: TdFileRef(id: 78, localPath: _mediaPath, mimeType: 'video/mp4'),
+        active: active,
+        keepWarm: true,
+        streamQuery: slowCompletedQuery,
+      ),
+    );
+    await tester.pumpWidget(host(active: true));
+    await tester.pump();
+    // Away and back before the first load answers.
+    await tester.pumpWidget(host(active: false));
+    await tester.pump();
+    await tester.pumpWidget(host(active: true));
+    for (var attempt = 0; attempt < 80 && platform.playCalls == 0; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+    }
+    // Give a second load, were one started, time to land as well.
+    for (var attempt = 0; attempt < 30; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+    }
+    expect(
+      platform.createCalls,
+      1,
+      reason: 'the reactivation joins the load in flight, not opens another',
+    );
+    expect(platform.playCalls, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    for (
+      var attempt = 0;
+      attempt < 20 && platform.disposeCalls < platform.createCalls;
+      attempt++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+    }
+    expect(
+      platform.disposeCalls,
+      platform.createCalls,
+      reason: 'every controller opened is handed back when the page closes',
+    );
+  });
+
   group('tapping a video decides where it plays', () {
     ChatMessage video({int id = 5}) => ChatMessage(
       id: id,
