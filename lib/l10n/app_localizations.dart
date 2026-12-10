@@ -5745,6 +5745,8 @@ abstract final class AppStringKeys {
   static const datacenterAmsterdam = 'datacenterAmsterdam';
   static const datacenterSingapore = 'datacenterSingapore';
   static const datacenterDocs = 'datacenterDocs';
+  static const datacenterDirectNote = 'datacenterDirectNote';
+  static const datacenterProxyPaused = 'datacenterProxyPaused';
 }
 
 abstract final class AppStrings {

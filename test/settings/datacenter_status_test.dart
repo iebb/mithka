@@ -16,6 +16,7 @@ import 'package:mithka/components/app_icons.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/platform/datacenter_latency.dart';
 import 'package:mithka/settings/datacenter_status_view.dart';
+import 'package:mithka/settings/network_proxy/proxy_status.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
@@ -191,10 +192,44 @@ void main() {
   });
 
   group('status page', () {
+    /// A proxy status the test drives itself, so the page never reads the
+    /// process-wide singleton (which would query a client that is not there).
+    ProxyStatusController proxyController({required bool enabled}) {
+      final controller = ProxyStatusController.forTesting(
+        queryForSlot: (request, slot) async {
+          if (request['@type'] == 'getProxies') {
+            return {
+              '@type': 'proxies',
+              'proxies': [
+                if (enabled)
+                  {
+                    '@type': 'addedProxy',
+                    'is_enabled': true,
+                    'proxy': {
+                      '@type': 'proxy',
+                      'server': '127.0.0.1',
+                      'port': 1080,
+                    },
+                  },
+              ],
+            };
+          }
+          return {
+            '@type': 'connectionState',
+            'state': {'@type': 'connectionStateReady'},
+          };
+        },
+        activeSlot: () => 0,
+      );
+      addTearDown(controller.dispose);
+      return controller;
+    }
+
     Future<void> pumpView(
       WidgetTester tester,
-      DatacenterStatusController controller,
-    ) async {
+      DatacenterStatusController controller, {
+      ProxyStatusController? proxyStatus,
+    }) async {
       SharedPreferences.setMockInitialValues({});
       final theme = ThemeController(await SharedPreferences.getInstance());
       addTearDown(theme.dispose);
@@ -211,10 +246,14 @@ void main() {
             ],
             supportedLocales: AppLocalizations.supportedLocales,
             theme: ThemeData(extensions: [AppColors.light]),
-            home: DatacenterStatusView(controller: controller),
+            home: DatacenterStatusView(
+              controller: controller,
+              proxyStatus: proxyStatus ?? proxyController(enabled: false),
+            ),
           ),
         ),
       );
+      await tester.pump();
       await tester.pump();
     }
 
@@ -309,5 +348,90 @@ void main() {
         );
       },
     );
+
+    testWidgets('an enabled proxy pauses the direct probe', (tester) async {
+      // The probe dials the production DC addresses directly, around the
+      // proxy a reader may depend on. While one is enabled the page must not
+      // send those handshakes, and it says so.
+      final probe = RecordingProbe();
+      final controller = DatacenterStatusController(
+        tester: DatacenterLatencyTester(probe: probe.call),
+      );
+      addTearDown(controller.dispose);
+      await pumpView(
+        tester,
+        controller,
+        proxyStatus: proxyController(enabled: true),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(
+        probe.calls,
+        isEmpty,
+        reason: 'no direct handshake around an enabled proxy',
+      );
+      expect(find.text('探针直接连接数据中心，不经过代理。'), findsOneWidget);
+      expect(find.text('代理已开启，直连探针已暂停。关闭代理后即可测量延迟。'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is AppIcon && w.icon == HeroAppIcons.arrowsRotate,
+        ),
+        findsNothing,
+        reason: 'the header refresh is paused with the probe',
+      );
+      await tester.tap(find.byKey(const ValueKey('datacenter-status-2')));
+      await tester.pump();
+      expect(probe.calls, isEmpty, reason: 'a row tap does not dial either');
+    });
+
+    testWidgets('turning the proxy off resumes the probe', (tester) async {
+      final probe = RecordingProbe();
+      final controller = DatacenterStatusController(
+        tester: DatacenterLatencyTester(probe: probe.call),
+      );
+      addTearDown(controller.dispose);
+      var enabled = true;
+      final proxy = ProxyStatusController.forTesting(
+        queryForSlot: (request, slot) async {
+          if (request['@type'] == 'getProxies') {
+            return {
+              '@type': 'proxies',
+              'proxies': [
+                if (enabled)
+                  {
+                    '@type': 'addedProxy',
+                    'is_enabled': true,
+                    'proxy': {
+                      '@type': 'proxy',
+                      'server': '127.0.0.1',
+                      'port': 1080,
+                    },
+                  },
+              ],
+            };
+          }
+          return {
+            '@type': 'connectionState',
+            'state': {'@type': 'connectionStateReady'},
+          };
+        },
+        activeSlot: () => 0,
+      );
+      addTearDown(proxy.dispose);
+      await pumpView(tester, controller, proxyStatus: proxy);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(probe.calls, isEmpty);
+
+      enabled = false;
+      await proxy.refresh();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        probe.calls.length,
+        5 * DatacenterLatencyTester.sampleCount,
+        reason: 'with the proxy off the direct probe measures again',
+      );
+      expect(find.text('代理已开启，直连探针已暂停。关闭代理后即可测量延迟。'), findsNothing);
+    });
   });
 }

@@ -4348,6 +4348,8 @@
     <string name="datacenterSingapore">Singapour</string>
     <string name="datacenterDocs">À propos des centres de données</string>
     <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
+    <string name="datacenterDirectNote">La sonde se connecte directement aux centres de données et ne passe pas par votre proxy.</string>
+    <string name="datacenterProxyPaused">Un proxy est actif, la sonde directe est donc en pause. Désactivez le proxy pour mesurer la latence.</string>
     <string name="appearanceChatViewBubbles">Bulles et messages</string>
     <string name="appearanceChatViewMembers">Membres et noms</string>
     <string name="appearanceChatViewChannel">Canal</string>

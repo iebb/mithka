@@ -4348,6 +4348,8 @@
     <string name="datacenterSingapore">Singapur</string>
     <string name="datacenterDocs">Über Rechenzentren</string>
     <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
+    <string name="datacenterDirectNote">Die Messung verbindet sich direkt mit den Rechenzentren und läuft nicht über deinen Proxy.</string>
+    <string name="datacenterProxyPaused">Ein Proxy ist aktiv, die direkte Messung pausiert. Schalte den Proxy aus, um die Latenz zu messen.</string>
     <string name="appearanceChatViewBubbles">Sprechblasen &amp; Nachrichten</string>
     <string name="appearanceChatViewMembers">Mitglieder &amp; Namen</string>
     <string name="appearanceChatViewChannel">Kanal</string>

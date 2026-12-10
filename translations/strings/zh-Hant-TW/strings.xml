@@ -4330,6 +4330,8 @@
     <string name="datacenterSingapore">新加坡</string>
     <string name="datacenterDocs">資料中心說明</string>
     <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
+    <string name="datacenterDirectNote">探針直接連線資料中心，不經過代理。</string>
+    <string name="datacenterProxyPaused">代理已開啟，直連探針已暫停。關閉代理後即可測量延遲。</string>
     <string name="appearanceChatViewBubbles">氣泡與訊息</string>
     <string name="appearanceChatViewMembers">成員與名字</string>
     <string name="appearanceChatViewChannel">頻道</string>

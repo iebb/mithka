@@ -4348,6 +4348,8 @@
     <string name="datacenterSingapore">Singapore</string>
     <string name="datacenterDocs">About datacenters</string>
     <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
+    <string name="datacenterDirectNote">The probe connects directly to the datacenters and does not go through your proxy.</string>
+    <string name="datacenterProxyPaused">A proxy is enabled, so the direct probe is paused. Turn the proxy off to measure latency.</string>
     <string name="appearanceChatViewBubbles">Bubbles &amp; messages</string>
     <string name="appearanceChatViewMembers">Members &amp; names</string>
     <string name="appearanceChatViewChannel">Channel</string>

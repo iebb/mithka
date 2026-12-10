@@ -4330,6 +4330,8 @@
     <string name="datacenterSingapore">シンガポール</string>
     <string name="datacenterDocs">データセンターについて</string>
     <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
+    <string name="datacenterDirectNote">プローブはデータセンターに直接接続し、プロキシを経由しません。</string>
+    <string name="datacenterProxyPaused">プロキシが有効なため、直接プローブは一時停止中です。プロキシをオフにすると遅延を測定できます。</string>
     <string name="appearanceChatViewBubbles">吹き出しとメッセージ</string>
     <string name="appearanceChatViewMembers">メンバーと名前</string>
     <string name="appearanceChatViewChannel">チャンネル</string>
