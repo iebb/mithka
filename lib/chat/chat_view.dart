@@ -12,6 +12,7 @@ import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -1101,6 +1102,14 @@ class _ChatViewState extends State<ChatView> {
   /// emits the same `UserScrollNotification` stream as a drag, and treating
   /// one as a drag claims the viewport for the hand that never touched it.
   bool _transcriptDragInProgress = false;
+
+  /// Whether a wheel/trackpad scroll is dispatching its notifications right
+  /// now. A pointer signal carries no drag details, so the drag flag above
+  /// stays false for it; the signal handler marks exactly this event's
+  /// notifications as the reader's input (the scrollable's own pointer-signal
+  /// callback runs after every listener on the path, and a microtask clears
+  /// the flag before any later programmatic scroll can borrow it).
+  bool _transcriptPointerScrollInProgress = false;
 
   bool _backSwipePopping = false;
 
@@ -4655,6 +4664,7 @@ class _ChatViewState extends State<ChatView> {
           onPointerDown: _onTranscriptPointerDown,
           onPointerUp: _onTranscriptPointerEnd,
           onPointerCancel: _onTranscriptPointerEnd,
+          onPointerSignal: _onTranscriptPointerSignal,
           child: CustomScrollView(
             key: _transcriptViewportKey,
             controller: _scroll,

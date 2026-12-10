@@ -81,8 +81,13 @@ extension _ChatViewScrollSession on _ChatViewState {
       // rebase) reports a direction too, and treating it as the reader's hand
       // claimed the viewport and left a drag baseline behind: the next
       // release then measured the jump's own travel against it and discarded
-      // the return target. Only a drag may claim the viewport.
-      if (!_transcriptDragInProgress) return false;
+      // the return target. Only the reader's own input may claim the
+      // viewport: a drag, or a wheel/trackpad scroll — which arrives as a
+      // pointer signal with no drag details, flagged just before its
+      // notifications dispatch.
+      if (!_transcriptDragInProgress && !_transcriptPointerScrollInProgress) {
+        return false;
+      }
       // A drag starting means the reader is leaving the composer: fold its
       // open panels the same way the OS folds the keyboard on drag.
       if (_lastTranscriptUserScrollDirection == ScrollDirection.idle &&
@@ -121,6 +126,7 @@ extension _ChatViewScrollSession on _ChatViewState {
       _beginFloatingDate();
     } else if (notification is ScrollEndNotification) {
       _transcriptDragInProgress = false;
+      _transcriptPointerScrollInProgress = false;
       _olderHistoryPull.reset();
       _scheduleLoadedOlderReveal();
       _scheduleTranscriptBottomGapCorrection();
@@ -285,6 +291,12 @@ extension _ChatViewScrollSession on _ChatViewState {
       }
       _saveSessionScrollSnapshot();
     });
+  }
+
+  void _onTranscriptPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    _transcriptPointerScrollInProgress = true;
+    scheduleMicrotask(() => _transcriptPointerScrollInProgress = false);
   }
 
   void _onTranscriptPointerDown(PointerDownEvent event) {
