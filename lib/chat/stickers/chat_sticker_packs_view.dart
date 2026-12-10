@@ -23,8 +23,6 @@ import '../../components/app_interactive_surface.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../platform/adaptive_platform.dart';
-import '../../tdlib/json_helpers.dart';
-import '../../tdlib/td_client.dart';
 import '../../theme/app_theme.dart';
 import 'chat_sticker_packs_service.dart';
 import 'sticker_catalog_cache.dart';
@@ -212,7 +210,7 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
   }
 
   Future<void> _add(ChatUsedPack pack) async {
-    if (pack.installed || _working.contains(pack.id)) return;
+    if (!pack.addable || _working.contains(pack.id)) return;
     setState(() => _working.add(pack.id));
     final ok = await _service.install(pack);
     if (ok) ChatStickerPacksService.refreshComposerStores();
@@ -231,7 +229,7 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
 
   Future<void> _addAll(List<ChatUsedPack> visible) async {
     if (_addingAll) return;
-    final pending = visible.where((p) => !p.installed).toList();
+    final pending = visible.where((p) => p.addable).toList();
     if (pending.isEmpty) return;
     setState(() {
       _addingAll = true;
@@ -257,25 +255,16 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
       MaterialPageRoute(builder: (_) => StickerSetDetailView(setId: pack.id)),
     );
     // The detail page can install or remove the set; mirror its state.
-    // A scanner following the installed lists already has it.
+    // A scanner following the installed lists already has it. Otherwise
+    // ask the finder's own account, not whichever one is active now.
     if (_scanner?.tracksInstalled ?? false) {
       if (mounted) setState(() => _localRevision += 1);
       return;
     }
-    try {
-      final set = await TdClient.shared.query({
-        '@type': 'getStickerSet',
-        'set_id': pack.id,
-      });
-      final installed = set.boolean('is_installed') ?? pack.installed;
-      if (mounted && installed != pack.installed) {
-        setState(() {
-          pack.installed = installed;
-          _localRevision += 1;
-        });
-        ChatStickerPacksService.refreshComposerStores();
-      }
-    } catch (_) {}
+    if (await _service.refreshInstalled(pack)) {
+      if (mounted) setState(() => _localRevision += 1);
+      ChatStickerPacksService.refreshComposerStores();
+    }
   }
 
   @override
@@ -456,7 +445,7 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
 
   Widget _summaryBar(bool dense, List<ChatUsedPack> visible) {
     final c = context.colors;
-    final missing = visible.where((p) => !p.installed).length;
+    final missing = visible.where((p) => p.addable).length;
     final scope = AppStrings.plural(
       _global
           ? AppStringKeys.chatStickerPacksScannedGlobal
@@ -790,6 +779,9 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
   Widget _addButton(ChatUsedPack pack, {required bool dense}) {
     final c = context.colors;
     final fontSize = dense ? AppTextSize.caption : AppTextSize.footnote;
+    // Added state not known yet (installed lists and lookup both pending):
+    // no button rather than a guess.
+    if (!pack.installedKnown) return const SizedBox.shrink();
     if (pack.installed) {
       return Row(
         mainAxisSize: MainAxisSize.min,

@@ -122,6 +122,11 @@ class StickerCatalogPreview {
   String? get imageRemoteId => _hasThumb ? thumbRemoteId : stickerRemoteId;
   int? get imageFileId => _hasThumb ? thumbFileId : stickerFileId;
 
+  /// An image thumbnail another account can fetch: the sticker's own ids
+  /// are then never painted.
+  bool get _sharesThumb =>
+      _hasThumb && (thumbRemoteId != null || thumbUniqueId != null);
+
   /// The sticker's own ids are only kept when the preview paints them.
   List<Object?> toJson() => [
     emoji,
@@ -129,8 +134,8 @@ class StickerCatalogPreview {
     width,
     height,
     customEmojiId,
-    _hasThumb ? null : stickerRemoteId,
-    _hasThumb ? null : stickerUniqueId,
+    _sharesThumb ? null : stickerRemoteId,
+    _sharesThumb ? null : stickerUniqueId,
     thumbRemoteId,
     thumbUniqueId,
     thumbFormat,

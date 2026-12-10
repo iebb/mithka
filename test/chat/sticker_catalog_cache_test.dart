@@ -442,6 +442,25 @@ void main() {
       'ut',
     ])!;
     expect(legacy.imageUniqueId, 'ut');
+
+    // A thumbnail known only by this session's file id is not stored, so
+    // the sticker keeps its own ids to be painted from.
+    const localThumb = StickerCatalogPreview(
+      emoji: '🙂',
+      format: 'stickerFormatWebp',
+      stickerRemoteId: 'rs',
+      stickerUniqueId: 'us',
+      thumbFormat: 'thumbnailFormatWebp',
+      stickerFileId: 4,
+      thumbFileId: 5,
+    );
+    expect(localThumb.imageFileId, 5);
+    final kept = roundTrip(localThumb);
+    expect(kept.stickerRemoteId, 'rs');
+    expect(kept.stickerUniqueId, 'us');
+    expect(kept.hasStaticImage, isTrue);
+    expect(kept.imageUniqueId, 'us');
+    expect(kept.imageRemoteId, 'rs');
   });
 
   test('thumbnail names are hashed: no unique id escapes the folder or '

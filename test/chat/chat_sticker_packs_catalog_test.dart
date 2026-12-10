@@ -7,8 +7,9 @@
 //  getCustomEmojiStickers round trip, while whether a set is added stays the
 //  account's own. Also covers freshness, negative answers, the old
 //  per-account v2 save, the cost of prioritising on-screen rows, added
-//  state while the installed lists are changing or unknown, and that a
-//  thumbnail is shared only under the unique id TDLib vouches for.
+//  state while the installed lists are changing or unknown, a finder pinned
+//  to one account, and that a thumbnail is shared only under the unique id
+//  TDLib vouches for.
 //
 
 import 'dart:async';
@@ -65,11 +66,17 @@ class _FakeAccount {
   /// getStickerSet waits on this when set.
   Completer<void>? setGate;
 
+  /// getInstalledStickerSets waits on this when set.
+  Completer<void>? installedGate;
+
   /// getInstalledStickerSets fails, as when offline.
   bool installedFails = false;
 
   /// getStickerSet fails (not a 400) for these sets.
   Set<int> failingSets = {};
+
+  /// getStickerSet is rate limited this many times per set first.
+  Map<int, int> rateLimits = {};
 
   /// File ids getRemoteFile handed out, with the unique id it reported.
   final Map<int, String> remoteFiles = {};
@@ -168,6 +175,7 @@ class _FakeAccount {
       case 'getMe':
         return {'@type': 'user', 'id': userId};
       case 'getInstalledStickerSets':
+        await installedGate?.future;
         if (installedFails) {
           throw TdError({'code': 500, 'message': 'offline'});
         }
@@ -213,6 +221,14 @@ class _FakeAccount {
         }
         if (failingSets.contains(id)) {
           throw TdError({'code': 500, 'message': 'timeout'});
+        }
+        final limits = rateLimits[id] ?? 0;
+        if (limits > 0) {
+          rateLimits[id] = limits - 1;
+          throw TdError({
+            'code': 429,
+            'message': 'Too Many Requests: retry after 0',
+          });
         }
         final isEmoji = emojiSets.containsValue(id);
         return {
@@ -303,6 +319,52 @@ void main() {
   Future<void> finish(ChatPackScanner scanner) async {
     await scanner.flushCatalog();
     scanner.close();
+  }
+
+  /// Sets [ids] in [cache] as another account found them.
+  void putSets(StickerCatalogCache cache, Iterable<int> ids) {
+    for (final id in ids) {
+      cache.putSet(
+        StickerCatalogSet(
+          id: id,
+          name: 'set$id',
+          title: 'Set $id',
+          stickerType: 'stickerTypeRegular',
+          itemCount: 20,
+          fetchedAt: clock,
+        ),
+      );
+    }
+  }
+
+  Future<void> pumpFinder(WidgetTester tester, Widget view) async {
+    SharedPreferences.setMockInitialValues(const {});
+    final prefs = await SharedPreferences.getInstance();
+    final theme = ThemeController(prefs);
+    addTearDown(theme.dispose);
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ThemeController>.value(
+          value: theme,
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: view),
+          ),
+        ),
+      );
+      for (var i = 0; i < 20; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await tester.pump();
+      }
+    });
+    await tester.pump(const Duration(milliseconds: 300));
   }
 
   _FakeAccount accountA() => _FakeAccount(fileBase: 1000000, installed: {10})
@@ -508,21 +570,10 @@ void main() {
     scanner.close();
   });
 
-  test('without the installed lists, catalogue rows are listed only once '
-      'a lookup or the lists say whether they are added', () async {
+  test('without the installed lists, catalogue rows are listed with no '
+      'added state until a lookup or the lists say', () async {
     final cache = catalog();
-    for (var id = 1; id <= 6; id++) {
-      cache.putSet(
-        StickerCatalogSet(
-          id: id,
-          name: 'set$id',
-          title: 'Set $id',
-          stickerType: 'stickerTypeRegular',
-          itemCount: 20,
-          fetchedAt: clock,
-        ),
-      );
-    }
+    putSets(cache, [1, 2, 3, 4, 5, 6]);
     final b = _FakeAccount(fileBase: 5000000, installed: {1, 5})
       ..stickerUses = [1, 2, 3, 4, 5, 6]
       ..installedFails = true
@@ -530,8 +581,11 @@ void main() {
     final scanner = service(b, cache: cache).chatScanner(_chatId);
     await scanner.loadMore();
     expect(scanner.tracksInstalled, isFalse);
-    // No row offers "Add", or passes the "not added" filter, on a guess.
-    expect(scanner.stickers, isEmpty);
+    // Every row is listed, but none offers "Add", or passes the "not
+    // added" filter, on a guess.
+    expect(scanner.stickers.map((p) => p.id).toSet(), {1, 2, 3, 4, 5, 6});
+    expect(scanner.stickers.where((p) => p.installedKnown), isEmpty);
+    expect(scanner.stickers.where((p) => p.addable), isEmpty);
     expect(filterPacks(scanner.stickers, onlyMissing: true), isEmpty);
     // So each is looked up, a batch at a time.
     expect(b.setLookups(), hasLength(4));
@@ -568,6 +622,175 @@ void main() {
       4,
       6,
     ]);
+    scanner.close();
+  });
+
+  test('when neither the lists nor the lookups answer, rows stay listed '
+      'but are not offered for adding', () async {
+    final cache = catalog();
+    putSets(cache, [1, 2]);
+    final b = _FakeAccount(fileBase: 5000000, installed: {1})
+      ..stickerUses = [1, 2]
+      ..installedFails = true
+      ..failingSets = {1, 2};
+    final finder = service(b, cache: cache);
+    final scanner = await scan(finder);
+    expect(scanner.tracksInstalled, isFalse);
+    // Each lookup was tried again, then given up for this session.
+    expect(b.setLookups().where((id) => id == 1), hasLength(3));
+    expect(b.setLookups().where((id) => id == 2), hasLength(3));
+    final rows = scanner.stickers;
+    expect(rows.map((p) => p.id).toSet(), {1, 2});
+    expect(rows.where((p) => p.installedKnown || p.addable), isEmpty);
+    expect(filterPacks(rows, onlyMissing: true), isEmpty);
+    expect(await finder.installAll(rows), 0);
+    expect(b.count('changeStickerSet'), 0);
+    scanner.close();
+  });
+
+  test('a rate-limited lookup of a row with no added state is asked '
+      'again', () async {
+    final cache = catalog();
+    putSets(cache, [1, 2]);
+    final b = _FakeAccount(fileBase: 5000000, installed: {1})
+      ..stickerUses = [1, 2]
+      ..installedFails = true
+      ..rateLimits = {1: 1, 2: 2};
+    final scanner = await scan(service(b, cache: cache));
+    expect(b.setLookups().where((id) => id == 1), hasLength(2));
+    expect(b.setLookups().where((id) => id == 2), hasLength(3));
+    expect(
+      {for (final p in scanner.stickers) p.id: (p.installedKnown, p.installed)},
+      {1: (true, true), 2: (true, false)},
+    );
+    expect(filterPacks(scanner.stickers, onlyMissing: true).map((p) => p.id), [
+      2,
+    ]);
+    scanner.close();
+  });
+
+  test('an add made here survives an installed-list read that predates '
+      'it, until TDLib updates that list', () async {
+    final a = accountA();
+    final finder = service(a);
+    final first = await scan(finder);
+    final dogs = first.stickers.firstWhere((p) => p.id == 20);
+    expect(dogs.installed, isFalse);
+    // A second finder page asks for the lists; they answer after the add,
+    // from before it.
+    a.installedGate = Completer<void>();
+    final second = finder.chatScanner(_chatId);
+    await Future<void>.delayed(Duration.zero);
+    expect(await finder.install(dogs), isTrue);
+    a.installedGate!.complete();
+    while (!second.exhausted) {
+      await second.loadMore();
+    }
+    await second.settle();
+    expect(second.tracksInstalled, isTrue);
+    expect(second.stickers.firstWhere((p) => p.id == 20).installed, isTrue);
+    expect(
+      filterPacks(second.stickers, onlyMissing: true).map((p) => p.id),
+      isEmpty,
+    );
+    // TDLib's own list for the type replaces the local add: here the set
+    // was removed again elsewhere.
+    a.updates.add({
+      '@type': 'updateInstalledStickerSets',
+      'sticker_type': {'@type': 'stickerTypeRegular'},
+      'sticker_set_ids': [10],
+    });
+    await Future<void>.delayed(Duration.zero);
+    expect(second.stickers.firstWhere((p) => p.id == 20).installed, isFalse);
+    first.close();
+    second.close();
+  });
+
+  test('a finder pinned to an account follows only that account, and '
+      'mirrors a detail page change', () async {
+    final a = accountA();
+    // Every account's updates, as TdClient fans them in.
+    final all = StreamController<Map<String, dynamic>>.broadcast();
+    addTearDown(all.close);
+    final finder = ChatStickerPacksService.pinned(
+      slot: 2,
+      query: a.query,
+      allInstalledUpdates: () => all.stream,
+      slotForClient: (clientId) => const {10: 2, 11: 3}[clientId],
+      filePath: (_) async => null,
+      store: ChatPackScanStore(supportDirectory: () async => support),
+      catalog: catalog(),
+      now: () => clock,
+      knownUserId: () => null,
+    );
+    expect(finder.accountSlot, 2);
+    final scanner = await scan(finder);
+    bool added(int id) =>
+        scanner.stickers.firstWhere((p) => p.id == id).installed;
+    expect(added(20), isFalse);
+    Map<String, dynamic> update(int? clientId) => {
+      '@type': 'updateInstalledStickerSets',
+      '@client_id': ?clientId,
+      'sticker_type': {'@type': 'stickerTypeRegular'},
+      'sticker_set_ids': [10, 20],
+    };
+    // Another account's update, and one that does not say whose it is.
+    all
+      ..add(update(11))
+      ..add(update(null));
+    await Future<void>.delayed(Duration.zero);
+    expect(added(20), isFalse);
+    all.add(update(10));
+    await Future<void>.delayed(Duration.zero);
+    expect(added(20), isTrue);
+
+    // Cats was removed on its detail page: asked on this finder's account.
+    a.installed.remove(10);
+    final cats = scanner.stickers.firstWhere((p) => p.id == 10);
+    final lookups = a.setLookups().length;
+    expect(await finder.refreshInstalled(cats), isTrue);
+    expect(a.setLookups(), hasLength(lookups + 1));
+    expect(added(10), isFalse);
+    expect(filterPacks(scanner.stickers, onlyMissing: true).map((p) => p.id), [
+      10,
+    ]);
+    expect(await finder.refreshInstalled(cats), isFalse);
+    scanner.close();
+  });
+
+  test('a refreshed preview does not join a pending fetch by another '
+      'account remote id', () async {
+    final a = accountA();
+    await finish(await scan(service(a)));
+
+    final tdFiles = Directory('${support.path}/tdlib')..createSync();
+    final remoteGate = Completer<void>();
+    final downloads = <int>[];
+    final b = accountB();
+    Future<String?> download(int fileId) async {
+      downloads.add(fileId);
+      // Files getRemoteFile handed out wait; B's own do not.
+      if (b.remoteFiles.containsKey(fileId)) await remoteGate.future;
+      final file = File('${tdFiles.path}/$fileId.webp')
+        ..writeAsBytesSync(List.filled(64, 1));
+      return file.path;
+    }
+
+    final scanner = await scan(service(b, filePath: download));
+    final stale = scanner.stickers.firstWhere((p) => p.id == 10).previews[0];
+    expect(stale.thumbFileId, isNull);
+    final byRemote = scanner.resolveThumb(stale, 10);
+    await Future<void>.delayed(Duration.zero);
+    // The set is looked up again; its preview has B's own file id.
+    scanner.requestRefresh(10);
+    await scanner.settle();
+    final fresh = scanner.stickers.firstWhere((p) => p.id == 10).previews[0];
+    expect(fresh.imageUniqueId, stale.imageUniqueId);
+    expect(fresh.thumbFileId, 5000000 + 10 * 100 + 1);
+    expect(await scanner.resolveThumb(fresh, 10), isNotNull);
+    expect(downloads, contains(fresh.thumbFileId));
+    remoteGate.complete();
+    expect(await byRemote, isNotNull);
     scanner.close();
   });
 
@@ -804,12 +1027,40 @@ void main() {
     scanner.close();
   });
 
+  testWidgets('a row whose added state is unknown shows no add button', (
+    tester,
+  ) async {
+    final cache = catalog();
+    putSets(cache, [1, 2]);
+    final b = _FakeAccount(fileBase: 5000000, installed: {1})
+      ..stickerUses = [1, 2]
+      ..installedFails = true
+      ..failingSets = {1, 2};
+    await pumpFinder(
+      tester,
+      ChatStickerPacksView(
+        chatId: _chatId,
+        service: service(b, cache: cache),
+      ),
+    );
+    expect(find.text('Set 1'), findsOneWidget);
+    expect(find.text('Set 2'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-sticker-pack-add-1')), findsNothing);
+    expect(find.byKey(const ValueKey('chat-sticker-pack-add-2')), findsNothing);
+    expect(
+      find.text(AppStrings.t(AppStringKeys.chatStickerPacksAdded)),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('chat-sticker-packs-add-all')),
+      findsNothing,
+    );
+    expect(b.count('changeStickerSet'), 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the finder paints another account rows from the catalogue '
       'and the shared thumbnail cache', (tester) async {
-    SharedPreferences.setMockInitialValues(const {});
-    final prefs = await SharedPreferences.getInstance();
-    final theme = ThemeController(prefs);
-    addTearDown(theme.dispose);
     final b = accountB();
     late String thumb;
     await tester.runAsync(() async {
@@ -825,33 +1076,13 @@ void main() {
       return file.path;
     }
 
-    final view = ChatStickerPacksView(
-      chatId: _chatId,
-      service: service(b, filePath: download),
+    await pumpFinder(
+      tester,
+      ChatStickerPacksView(
+        chatId: _chatId,
+        service: service(b, filePath: download),
+      ),
     );
-    await tester.runAsync(() async {
-      await tester.pumpWidget(
-        ChangeNotifierProvider<ThemeController>.value(
-          value: theme,
-          child: MaterialApp(
-            locale: const Locale('en'),
-            localizationsDelegates: const [
-              AppLocalizations.delegate,
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: Scaffold(body: view),
-          ),
-        ),
-      );
-      for (var i = 0; i < 20; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        await tester.pump();
-      }
-    });
-    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Cats'), findsOneWidget);
     expect(find.text('Dogs'), findsOneWidget);

@@ -71,9 +71,13 @@ class ChatUsedPack {
   bool installed;
 
   /// False for a pack from the catalogue while this account's installed
-  /// lists are not known: it is not listed until they are, or until its
-  /// own lookup says.
+  /// lists are not known and its own lookup has not answered: the row is
+  /// listed without an add button, and is left out of "not added" and of
+  /// adding all.
   bool installedKnown;
+
+  /// Known not to be added to this account yet.
+  bool get addable => installedKnown && !installed;
 }
 
 /// Raw set/emoji references pulled out of message JSON, before resolution.
@@ -325,6 +329,35 @@ class ChatStickerPacksService {
              : null,
        );
 
+  /// A finder pinned to account [slot], fed every account's
+  /// updateInstalledStickerSets by [allInstalledUpdates] and told which
+  /// slot a TDLib client id belongs to by [slotForClient].
+  @visibleForTesting
+  ChatStickerPacksService.pinned({
+    required int slot,
+    required TdQuery query,
+    required Stream<Map<String, dynamic>> Function() allInstalledUpdates,
+    required int? Function(int clientId) slotForClient,
+    required Future<String?> Function(int fileId) filePath,
+    ChatPackScanStore? store,
+    StickerCatalogCache? catalog,
+    int Function()? now,
+    int? Function()? knownUserId,
+  }) : this._(
+         query: query,
+         store: store,
+         catalog: catalog,
+         now: now,
+         knownUserId: knownUserId,
+         installedUpdates: _slotInstalledUpdates(
+           slot,
+           all: allInstalledUpdates,
+           slotForClient: slotForClient,
+         ),
+         filePath: filePath,
+         slot: slot,
+       );
+
   ChatStickerPacksService._({
     required TdQuery? query,
     required ChatPackScanStore? store,
@@ -337,12 +370,17 @@ class ChatStickerPacksService {
   }) : _store = store ?? ChatPackScanStore(),
        _now = now ?? _unixNow,
        _knownUserId = knownUserId ?? _proxyUserId,
+       accountSlot = slot,
        _env = _ScanEnv(
          query: query ?? _slotQuery(slot!),
          catalog: catalog ?? StickerCatalogCache.shared,
          installedUpdates: installedUpdates ?? _slotInstalledUpdates(slot!),
          filePath: filePath ?? _slotFilePath(slot!),
        );
+
+  /// The account this finder works on, when pinned to one (null when every
+  /// TDLib seam was injected).
+  final int? accountSlot;
 
   /// Scanners this service opened that are still open, so an add made here
   /// reaches their installed state at once.
@@ -363,18 +401,28 @@ class ChatStickerPacksService {
   static TdQuery _slotQuery(int slot) =>
       (request) => TdClient.shared.queryForSlot(request, slot);
 
+  /// [slot]'s installed-list updates. One that does not say which client
+  /// sent it is not attributed to any account (a secondary engine's proxy
+  /// stamps every update with its client id).
   static Stream<Map<String, dynamic>> Function() _slotInstalledUpdates(
-    int slot,
-  ) =>
-      () => TdClient.shared
-          .updatesOf('updateInstalledStickerSets', allAccounts: true)
-          .where((update) {
-            final clientId = update.integer('@client_id');
-            final from = clientId == null
-                ? TdClient.shared.activeSlot
-                : TdClient.shared.slotForClient(clientId);
-            return from == slot;
-          });
+    int slot, {
+    Stream<Map<String, dynamic>> Function()? all,
+    int? Function(int clientId)? slotForClient,
+  }) =>
+      () =>
+          (all?.call() ??
+                  TdClient.shared.updatesOf(
+                    'updateInstalledStickerSets',
+                    allAccounts: true,
+                  ))
+              .where((update) {
+                final clientId = update.integer('@client_id');
+                if (clientId == null) return false;
+                final from = (slotForClient ?? TdClient.shared.slotForClient)(
+                  clientId,
+                );
+                return from == slot;
+              });
 
   static Future<String?> Function(int fileId) _slotFilePath(int slot) =>
       (fileId) =>
@@ -446,10 +494,37 @@ class ChatStickerPacksService {
     }
   }
 
-  /// Installs every pack not yet installed; returns how many succeeded.
+  /// Re-reads [pack]'s added state on this finder's account, as after the
+  /// set's detail page (which can add or remove it), and mirrors it into
+  /// the open scanners; true if the row changed.
+  Future<bool> refreshInstalled(ChatUsedPack pack) async {
+    final bool? installed;
+    try {
+      final set = await _query({'@type': 'getStickerSet', 'set_id': pack.id});
+      installed = set.boolean('is_installed');
+    } catch (_) {
+      return false;
+    }
+    if (installed == null) return false;
+    final changed = installed != pack.installed || !pack.installedKnown;
+    pack
+      ..installed = installed
+      ..installedKnown = true;
+    for (final scanner in _open) {
+      if (installed) {
+        scanner._noteInstalled(pack.id, isCustomEmoji: pack.isCustomEmoji);
+      } else {
+        scanner._noteRemoved(pack.id);
+      }
+    }
+    return changed;
+  }
+
+  /// Installs every pack known not to be installed; returns how many
+  /// succeeded.
   Future<int> installAll(Iterable<ChatUsedPack> packs) async {
     var added = 0;
-    for (final pack in packs.where((p) => !p.installed).toList()) {
+    for (final pack in packs.where((p) => p.addable).toList()) {
       if (await install(pack)) added += 1;
     }
     if (added > 0) refreshComposerStores();
@@ -794,6 +869,11 @@ class ChatPackScanner {
   /// Lookups that were in flight when their set was added here: the answer
   /// may predate the add.
   final Set<int> _addedInFlight = {};
+
+  /// Sets added here per sticker type, until TDLib's next installed-list
+  /// update for that type (which has them) arrives: an installed-list read
+  /// that was already in flight, or no list at all yet, must not undo them.
+  final Map<String, Set<int>> _localAdds = {};
   Completer<void>? _worker;
   DateTime? _pausedUntil;
   bool _closed = false;
@@ -860,19 +940,16 @@ class ChatPackScanner {
   bool get _installedComplete =>
       _stickerTypes.every(_installedByType.containsKey);
 
-  /// A pack whose added state is not known yet is left out: a row must not
-  /// offer "Add" for a set that may be added, nor pass the "not added"
-  /// filter. It is listed once the installed lists or its lookup say.
   void _splitTabs() {
     if (_membershipRevision == _revision) return;
     _membershipRevision = _revision;
     _stickers = List.unmodifiable([
       for (final p in _packs.values)
-        if (!p.isCustomEmoji && p.installedKnown) p,
+        if (!p.isCustomEmoji) p,
     ]);
     _emoji = List.unmodifiable([
       for (final p in _packs.values)
-        if (p.isCustomEmoji && p.installedKnown) p,
+        if (p.isCustomEmoji) p,
     ]);
   }
 
@@ -1057,20 +1134,23 @@ class ChatPackScanner {
     final ids = update.int64Array('sticker_set_ids');
     if (type == null || ids == null || !_stickerTypes.contains(type)) return;
     _installedByType[type] = ids.toSet();
+    // TDLib's own list for this type now includes (or has since dropped)
+    // what was added here.
+    _localAdds.remove(type);
     // Updates can complete lists an earlier read could not get.
     if (_installedComplete) _installedFailed = false;
     if (_applyInstalled()) onChanged?.call();
   }
 
-  /// [ChatStickerPacksService.install] added set [id]. Recorded in the
-  /// installed lists, so an update for another sticker type (or one sent
-  /// before the add) does not turn the row back into "Add"; TDLib's own
-  /// update for this type replaces the list with one that has it.
+  /// [ChatStickerPacksService.install] added set [id]. Kept as a local
+  /// add, so an update for another sticker type, an installed-list read
+  /// already in flight, or lists not loaded yet do not turn the row back
+  /// into "Add"; TDLib's own update for this type replaces it.
   void _noteInstalled(int id, {required bool isCustomEmoji}) {
     final type = isCustomEmoji
         ? 'stickerTypeCustomEmoji'
         : (_catalog.set(id)?.stickerType ?? 'stickerTypeRegular');
-    _installedByType[type]?.add(id);
+    (_localAdds[type] ??= {}).add(id);
     if (_inFlight.contains(id)) _addedInFlight.add(id);
     final pack = _packs[id];
     if (pack != null && (!pack.installed || !pack.installedKnown)) {
@@ -1081,13 +1161,32 @@ class ChatPackScanner {
     }
   }
 
+  /// Set [id] was removed on this account (seen on its detail page).
+  void _noteRemoved(int id) {
+    for (final ids in _localAdds.values) {
+      ids.remove(id);
+    }
+    for (final ids in _installedByType.values) {
+      ids.remove(id);
+    }
+    final pack = _packs[id];
+    if (pack != null && (pack.installed || !pack.installedKnown)) {
+      pack
+        ..installed = false
+        ..installedKnown = true;
+      _revision += 1;
+    }
+  }
+
+  bool _addedHere(int id) => _localAdds.values.any((ids) => ids.contains(id));
+
   /// This account's added state for [id], or null while not known.
   bool? _installedOf(int id) {
     if (!_installedComplete) return null;
     for (final ids in _installedByType.values) {
       if (ids.contains(id)) return true;
     }
-    return false;
+    return _addedHere(id);
   }
 
   /// Mirrors the installed lists onto every pack; true if any changed.
@@ -1119,8 +1218,9 @@ class ChatPackScanner {
       itemCount: set.itemCount,
       uses: 0,
       lastUsed: 0,
-      installed: tracked ?? installed ?? false,
-      installedKnown: tracked != null || installed != null,
+      installed: tracked ?? installed ?? _addedHere(set.id),
+      installedKnown:
+          tracked != null || installed != null || _addedHere(set.id),
       previews: set.previews,
     );
   }
@@ -1274,10 +1374,12 @@ class ChatPackScanner {
   /// file cannot be had from another account's reference, the set is
   /// looked up again for current references.
   Future<String?> resolveThumb(StickerCatalogPreview preview, int setId) {
-    final key =
-        preview.imageUniqueId ??
-        (preview.imageFileId == null ? null : 'file:${preview.imageFileId}');
-    if (key == null) return Future.value();
+    final unique = preview.imageUniqueId;
+    final fileId = preview.imageFileId;
+    if (unique == null && fileId == null) return Future.value();
+    // By source too: a refreshed preview with this session's file id must
+    // not join a pending fetch by another account's remote id.
+    final key = '${unique ?? ''}|${fileId ?? 'remote'}';
     return _thumbLoads[key] ??= _resolveThumb(preview, setId).whenComplete(() {
       _thumbLoads.remove(key);
     });
@@ -1458,7 +1560,9 @@ class ChatPackScanner {
             // the answer's is_installed; so is an add made while it was in
             // flight.
             pack
-              ..installed = _installedOf(id) ?? (addedHere || pack.installed)
+              ..installed =
+                  _installedOf(id) ??
+                  (addedHere || _addedHere(id) || pack.installed)
               ..installedKnown = true;
             final previous = _packs[id];
             if (previous != null) {
@@ -1476,23 +1580,12 @@ class ChatPackScanner {
             changed = _packs.remove(id) != null || changed;
           case _SetRateLimited(:final retryAfter):
             _pausedUntil = DateTime.now().add(retryAfter);
-            // A background refresh goes back behind the misses.
-            if (_catalog.set(id) != null && _packs.containsKey(id)) {
-              _refreshQueue.add(id);
-            } else {
-              _queue.add(id);
-            }
+            _requeue(id);
           case _SetFailed():
             final attempts = (_attempts[id] ?? 0) + 1;
             _attempts[id] = attempts;
             // Try again later this session; a saved pack keeps its details.
-            if (attempts < _maxAttempts) {
-              if (_catalog.set(id) != null && _packs.containsKey(id)) {
-                _refreshQueue.add(id);
-              } else {
-                _queue.add(id);
-              }
-            }
+            if (attempts < _maxAttempts) _requeue(id);
         }
       }
       unawaited(_catalog.flush());
@@ -1504,6 +1597,18 @@ class ChatPackScanner {
         // saved details up with them.
         unawaited(save());
       }
+    }
+  }
+
+  /// Puts a lookup that did not land back in line: a background refresh
+  /// behind the misses, but a row still missing its details or its added
+  /// state with the misses.
+  void _requeue(int id) {
+    final pack = _packs[id];
+    if (_catalog.set(id) != null && pack != null && pack.installedKnown) {
+      _refreshQueue.add(id);
+    } else {
+      _queue.add(id);
     }
   }
 
@@ -1930,7 +2035,7 @@ List<ChatUsedPack> filterPacks(
   final needle = query.trim().toLowerCase();
   return [
     for (final pack in packs)
-      if ((!onlyMissing || !pack.installed) &&
+      if ((!onlyMissing || pack.addable) &&
           (needle.isEmpty || pack.title.toLowerCase().contains(needle)))
         pack,
   ];
