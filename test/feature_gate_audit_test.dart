@@ -25,9 +25,10 @@ const _enabled = allowTelegramTosViolations;
 /// view's own build-time shrink — both require the symbol).
 const _entryFiles = <String, List<String>>{
   'lib/settings/advanced_settings_view.dart': ['KeptMessagesSettingsView'],
-  'lib/settings/privacy_security/privacy_security_view.dart': [
+  // Ghost mode's single home is the kept-features experimental hub; the
+  // privacy page no longer mounts it (1.15.435 settings reorganization).
+  'lib/settings/privacy_security/kept_messages_settings_view.dart': [
     'GhostModeSettingsView',
-    'KeptMessagesSettingsView',
   ],
   'lib/profile/profile_view.dart': ['GhostModeSettingsView'],
   'lib/app/main_tab_view.dart': ['GhostModeSettingsView'],

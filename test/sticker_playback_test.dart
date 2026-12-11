@@ -1,18 +1,19 @@
 //
 //  Mithka sticker playback: a Telegram `.tgs` is content with an authored
-//  three-second loop, driven by one long-lived controller instead of lottie's
-//  auto controller (which every parent rebuild restarts and which inherits
-//  the platform's reduced-motion scaling). Telegram's rlottie loop is likewise
-//  independent of the UI animation scale.
+//  three-second loop. The sticker advances on the shared sticker clock rather
+//  than a framework AnimationController, so it neither restarts on parent
+//  rebuilds nor inherits the platform's reduced-motion scaling.
 //
 
-import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
-import 'package:flutter/animation.dart';
+import 'package:archive/archive.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lottie/lottie.dart';
 import 'package:mithka/chat/stickers/animated_sticker_view.dart';
+import 'package:mithka/chat/stickers/sticker_animation_clock.dart';
+import 'package:mithka/tdlib/td_models.dart';
 
 String _tgsJson() => jsonEncode({
   'v': '5.5.2',
@@ -72,6 +73,8 @@ String _tgsJson() => jsonEncode({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  tearDown(StickerAnimationClock.shared.resetForTesting);
+
   testWidgets('a sticker loop keeps three seconds when UI animations are off', (
     tester,
   ) async {
@@ -81,43 +84,57 @@ void main() {
       tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
     );
 
-    final composition = await LottieComposition.fromBytes(
-      utf8.encode(_tgsJson()),
+    final compressed = const GZipEncoder().encode(utf8.encode(_tgsJson()));
+    final file = File(
+      '${Directory.systemTemp.path}/mithka_sticker_playback_${DateTime.now().microsecondsSinceEpoch}.tgs',
     );
-    expect(composition.duration, const Duration(seconds: 3));
+    file.writeAsBytesSync(compressed);
+    addTearDown(() {
+      if (file.existsSync()) file.deleteSync();
+    });
 
-    // Control: the framework's default controller is shortened by the flag,
-    // which is the behavior the sticker used to inherit.
-    final control = AnimationController(
-      vsync: const TestVSync(),
-      duration: composition.duration,
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: SizedBox(
+            width: 200,
+            height: 200,
+            child: AnimatedStickerView(
+              file: TdFileRef(id: 11, localPath: file.path),
+            ),
+          ),
+        ),
+      ),
     );
-    addTearDown(control.dispose);
-    unawaited(control.forward());
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(
-      control.value,
-      1,
-      reason: 'the platform flag shortens a default AnimationController',
-    );
+    for (var i = 0; i < 100; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+      if (tester
+              .state<AnimatedStickerViewState>(find.byType(AnimatedStickerView))
+              .playback !=
+          null) {
+        break;
+      }
+    }
 
-    // A sticker controller preserves the authored duration.
-    final sticker = createStickerPlaybackController(
-      vsync: const TestVSync(),
-      duration: composition.duration,
+    final state = tester.state<AnimatedStickerViewState>(
+      find.byType(AnimatedStickerView),
     );
-    addTearDown(sticker.dispose);
-    expect(sticker.animationBehavior, AnimationBehavior.preserve);
-    unawaited(sticker.repeat());
+    expect(state.composition!.duration, const Duration(seconds: 3));
+    final playback = state.playback!;
+
+    // The first ticker callback establishes the epoch; prime it before
+    // measuring a wall-clock interval.
     await tester.pump();
+    final start = playback.progress;
     await tester.pump(const Duration(milliseconds: 1500));
     expect(
-      sticker.value,
-      closeTo(0.5, 0.08),
+      (playback.progress - start) % 1.0,
+      closeTo(0.5, 0.1),
       reason: 'halfway through the authored three seconds at 1.5s',
     );
-    // The framework checks for stray tickers before tearDowns run.
-    sticker.stop();
   });
 }

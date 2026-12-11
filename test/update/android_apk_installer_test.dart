@@ -241,4 +241,57 @@ ${'b' * 64} *app-arm64-v8a-release.apk
     expect(parseSha256Sums(body, 'missing.apk'), isNull);
     expect(parseSha256Sums('garbage', 'app-arm64-v8a-release.apk'), isNull);
   });
+
+  test('a check sweeps the previous build out of the cache', () async {
+    final staleBuild = File(
+      '${scratch.path}/mithka-update-app-arm64-v8a-release.apk',
+    )..writeAsBytesSync(const [1, 2, 3]);
+    final stalePart = File(
+      '${scratch.path}/mithka-update-app-arm64-v8a-release.apk.part',
+    )..writeAsBytesSync(const [4, 5]);
+    // Anything the updater did not write must be left alone.
+    final unrelated = File('${scratch.path}/downloaded-photo.jpg')
+      ..writeAsBytesSync(const [6]);
+
+    await pruneDownloadedUpdates(destination: scratch);
+
+    expect(staleBuild.existsSync(), isFalse);
+    expect(stalePart.existsSync(), isFalse);
+    expect(unrelated.existsSync(), isTrue);
+  });
+
+  test('the file about to be downloaded survives its own prune', () async {
+    final keep = File('${scratch.path}/mithka-update-app-arm64-v8a-release.apk')
+      ..writeAsBytesSync(const [1, 2, 3]);
+    final keepPart = File('${keep.path}.part')..writeAsBytesSync(const [4, 5]);
+    final oldBuild = File(
+      '${scratch.path}/mithka-update-app-armeabi-v7a-release.apk',
+    )..writeAsBytesSync(const [7]);
+
+    await pruneDownloadedUpdates(destination: scratch, keep: keep.path);
+
+    expect(keep.existsSync(), isTrue);
+    expect(keepPart.existsSync(), isTrue);
+    expect(oldBuild.existsSync(), isFalse);
+  });
+
+  test('starting a download clears the previous package', () async {
+    final previous = File(
+      '${scratch.path}/mithka-update-app-armeabi-v7a-release.apk',
+    )..writeAsBytesSync(const [7, 8, 9]);
+    final file = await downloadReleaseApk(
+      asset: asset('/release.apk'),
+      sha256Hex: sha256.convert(payload).toString(),
+      destination: scratch,
+      retryDelay: (_) => Duration.zero,
+    );
+    expect(previous.existsSync(), isFalse);
+    expect(await file.readAsBytes(), payload);
+    final leftovers = scratch
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.path.contains('mithka-update-'))
+        .toList();
+    expect(leftovers, hasLength(1), reason: 'one installer at a time');
+  });
 }

@@ -852,41 +852,60 @@ class _EditProfileViewState extends State<EditProfileView> {
       child: Column(
         children: [
           const SizedBox(height: AppSpacing.section),
-          AppInteractiveSurface(
-            onTap: _changeAvatar,
-            semanticLabel: AppStrings.t(AppStringKeys.editProfileChangeAvatar),
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            child: SizedBox(
-              width: _heroAvatarSize,
-              height: _heroAvatarSize,
-              child: Stack(
-                children: [
-                  PhotoAvatar(
-                    title: name,
-                    photo: _photo,
-                    size: _heroAvatarSize,
+          // The press surface clips its child to the avatar's circle (its
+          // ripple is a pill-radius ClipRRect). The camera disc deliberately
+          // hangs over that rim, so it has to be a SIBLING of the surface: as
+          // a child, the circular clip sliced its outer edge into a crescent —
+          // the reported "the camera button looks like it is wrapped in a
+          // frame". The badge keeps its own tap target because most of its
+          // face lies outside the avatar's circular hit area.
+          SizedBox(
+            width: _heroAvatarSize,
+            height: _heroAvatarSize,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AppInteractiveSurface(
+                  onTap: _changeAvatar,
+                  semanticLabel: AppStrings.t(
+                    AppStringKeys.editProfileChangeAvatar,
                   ),
-                  Positioned(
-                    right: 0,
-                    bottom: 0,
-                    child: Container(
-                      width: _cameraBadgeSize,
-                      height: _cameraBadgeSize,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: AppTheme.brand,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: c.card, width: 2),
-                      ),
-                      child: const AppIcon(
-                        HeroAppIcons.camera,
-                        size: AppIconSize.xs,
-                        color: Color(0xFFFFFFFF),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  child: SizedBox(
+                    width: _heroAvatarSize,
+                    height: _heroAvatarSize,
+                    child: PhotoAvatar(
+                      title: name,
+                      photo: _photo,
+                      size: _heroAvatarSize,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: -1,
+                  bottom: -1,
+                  child: ExcludeSemantics(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _changeAvatar,
+                      child: Container(
+                        width: _cameraBadgeSize,
+                        height: _cameraBadgeSize,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: AppTheme.brand,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const AppIcon(
+                          HeroAppIcons.camera,
+                          size: AppIconSize.xs,
+                          color: Color(0xFFFFFFFF),
+                        ),
                       ),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: AppSpacing.lg),

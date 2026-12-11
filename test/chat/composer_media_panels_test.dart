@@ -96,7 +96,7 @@ void main() {
     expect(find.byKey(const ValueKey('gifPanelTabs')), findsNothing);
   });
 
-  testWidgets('the media glyphs fill only while their panel is open', (
+  testWidgets('the composer smiley stays outline while a segment fills', (
     tester,
   ) async {
     await _pumpComposer(tester);
@@ -111,15 +111,23 @@ void main() {
     await tester.tap(button);
     await tester.pumpAndSettle();
 
-    // Open: the toggle fills, and so does the selected segment — while the
-    // two unselected segments stay outline.
-    expect(glyphIn(button, HeroAppIcons.solidFaceSmile), findsOneWidget);
+    // Open: the toggle keeps the outline smile — the filled one read as a
+    // pressed state — and so does the selected Emoji segment.
+    expect(glyphIn(button, HeroAppIcons.faceSmile), findsOneWidget);
+    expect(glyphIn(button, HeroAppIcons.solidFaceSmile), findsNothing);
+    expect(
+      glyphIn(
+        find.byKey(const ValueKey('mediaSegment-emoji')),
+        HeroAppIcons.faceSmile,
+      ),
+      findsOneWidget,
+    );
     expect(
       glyphIn(
         find.byKey(const ValueKey('mediaSegment-emoji')),
         HeroAppIcons.solidFaceSmile,
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       glyphIn(
@@ -132,19 +140,24 @@ void main() {
       glyphIn(find.byKey(const ValueKey('mediaSegment-gif')), HeroAppIcons.gif),
       findsOneWidget,
     );
+
+    // The other segments still fill once they are the selected one.
+    _seedStickerPacks();
+    await tester.tap(find.byKey(const ValueKey('mediaSegment-sticker')));
+    await tester.pumpAndSettle();
     expect(
       glyphIn(
         find.byKey(const ValueKey('mediaSegment-sticker')),
         HeroAppIcons.solidGrip,
       ),
-      findsNothing,
+      findsOneWidget,
     );
     expect(
       glyphIn(
-        find.byKey(const ValueKey('mediaSegment-gif')),
-        HeroAppIcons.solidGif,
+        find.byKey(const ValueKey('mediaSegment-emoji')),
+        HeroAppIcons.faceSmile,
       ),
-      findsNothing,
+      findsOneWidget,
     );
   });
 

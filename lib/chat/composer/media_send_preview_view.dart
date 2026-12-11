@@ -229,8 +229,12 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
                           Expanded(
                             child: Text(
                               coverPath == null
-                                  ? 'Choose video cover'
-                                  : 'Change video cover',
+                                  ? AppStrings.t(
+                                      AppStringKeys.mediaChooseVideoCover,
+                                    )
+                                  : AppStrings.t(
+                                      AppStringKeys.mediaChangeVideoCover,
+                                    ),
                               style: TextStyle(
                                 color: c.textPrimary,
                                 fontSize: 15,

@@ -214,6 +214,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
               );
             }
             isChannel = sg.boolean('is_channel') ?? false;
+            channelSignsMessages = sg.boolean('sign_messages') ?? false;
             final usernames = sg.obj('usernames');
             final activeUsernames = usernames?['active_usernames'];
             final repositoryNames = <String>{
@@ -631,14 +632,13 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
                 info.boolean('is_closed') == true ||
                 topic.boolean('is_closed') == true,
             creatorId: _forumTopicCreatorId(info),
-            lastPreview: parsed != null ? parsed.text.trim() : '',
+            lastPreview: parsed != null ? messagePreviewText(parsed) : '',
             lastSender: parsed != null ? _topicPreviewSender(id, parsed) : null,
             lastMessageDate: parsed?.date ?? 0,
             lastMessageId: parsed?.id ?? 0,
           ),
         );
       }
-      final previous = forumTopics;
       forumTopics = orderForumTopics(
         topics,
         isPinned: (topic) => topic.isPinned,
@@ -672,6 +672,9 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       } else if (previous.isNotEmpty) {
         forumTopics = previous;
       } else {
+        // Nothing cached and no earlier page: the failure is authoritative
+        // for an empty list, otherwise a stale tab strip would outlive its
+        // topics after an account wipe.
         forumTopics = const [];
       }
     } finally {
@@ -1156,7 +1159,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       isGeneral: topic.isGeneral,
       isClosed: topic.isClosed,
       creatorId: topic.creatorId,
-      lastPreview: message.text.trim(),
+      lastPreview: messagePreviewText(message),
       lastSender: _topicPreviewSender(topic.id, message),
       lastMessageDate: message.date,
       lastMessageId: message.id,

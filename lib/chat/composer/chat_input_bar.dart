@@ -3749,8 +3749,12 @@ class _ChatInputBarState extends State<ChatInputBar>
                               Semantics(
                                 button: true,
                                 label: _replyKeyboardVisible
-                                    ? 'Hide bot keyboard'
-                                    : 'Show bot keyboard',
+                                    ? AppStrings.t(
+                                        AppStringKeys.chatHideBotKeyboard,
+                                      )
+                                    : AppStrings.t(
+                                        AppStringKeys.chatShowBotKeyboard,
+                                      ),
                                 child: GestureDetector(
                                   key: const ValueKey(
                                     'composerReplyKeyboardToggle',
@@ -4536,9 +4540,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                       overlayChildBuilder: _desktopMediaPopover,
                       child: _desktopIcon(
                         key: const ValueKey('desktopComposerMediaAction'),
-                        icon: _desktopMediaPopoverVisible
-                            ? HeroAppIcons.solidFaceSmile
-                            : HeroAppIcons.faceSmile,
+                        icon: HeroAppIcons.faceSmile,
                         semanticLabel: AppStrings.t(
                           AppStringKeys.composerMediaPicker,
                         ),
@@ -4661,8 +4663,8 @@ class _ChatInputBarState extends State<ChatInputBar>
                           ? HeroAppIcons.chevronDown
                           : HeroAppIcons.tableCells,
                       semanticLabel: _replyKeyboardVisible
-                          ? 'Hide bot keyboard'
-                          : 'Show bot keyboard',
+                          ? AppStrings.t(AppStringKeys.chatHideBotKeyboard)
+                          : AppStrings.t(AppStringKeys.chatShowBotKeyboard),
                       active: _replyKeyboardVisible,
                       enabled: canToggleReplyKeyboard,
                       onTap: _toggleReplyKeyboard,
@@ -4853,9 +4855,7 @@ class _ChatInputBarState extends State<ChatInputBar>
             _pickPhotos,
           ),
           _icon(
-            _panel == _Panel.emoji || _panel == _Panel.sticker
-                ? HeroAppIcons.solidFaceSmile
-                : HeroAppIcons.faceSmile,
+            HeroAppIcons.faceSmile,
             AppStrings.t(AppStringKeys.composerMediaPicker),
             _panel == _Panel.emoji || _panel == _Panel.sticker,
             _toggleMediaPanel,
@@ -6072,7 +6072,7 @@ class _ChatInputBarState extends State<ChatInputBar>
         segment(
           _MediaKind.emoji,
           HeroAppIcons.faceSmile,
-          HeroAppIcons.solidFaceSmile,
+          HeroAppIcons.faceSmile,
           AppStrings.t(AppStringKeys.composerEmoji),
         ),
         segment(

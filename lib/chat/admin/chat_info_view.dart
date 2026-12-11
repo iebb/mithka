@@ -405,6 +405,23 @@ class _ChatInfoViewState extends State<ChatInfoView> {
     super.dispose();
   }
 
+  /// Opens the peer's own profile from this chat's settings.
+  ///
+  /// A private chat's settings screen describes a person, so the identity row
+  /// carries the same "open the user's profile" action the avatar has
+  /// everywhere else: the screen describes a person, so the way to that person
+  /// is on it. The row used to be inert for a private chat (only a group's had
+  /// an action, the QR page), which left 资料页 as the only route.
+  void _openPeerProfile() {
+    final uid = _vm.peerUserId;
+    if (uid <= 0 || _vm.isGroup) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ProfileDetailView(userId: uid, name: _vm.title),
+      ),
+    );
+  }
+
   void _openMemberProfile(ChatMember member) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -604,7 +621,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
       decoration: _card,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: _vm.isGroup ? _openQR : null,
+        onTap: _vm.isGroup ? _openQR : _openPeerProfile,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 14, 16),
           child: Row(
@@ -2303,6 +2320,11 @@ class ChatInfoViewModel extends ChangeNotifier {
   bool isDirectMessagesGroup = false;
   bool isAdministeredDirectMessagesGroup = false;
   int directMessagesChatId = 0;
+
+  /// The peer of a private / secret chat; 0 for groups and channels. Parsed
+  /// from `chatTypePrivate` / `chatTypeSecret` on load, so the identity row can
+  /// open their profile.
+  int peerUserId = 0;
   bool get canOpenDirectMessages =>
       directMessagesChatId != 0 && !isDirectMessagesGroup;
   bool get opensDirectMessagesAsTopics =>
@@ -2419,6 +2441,9 @@ class ChatInfoViewModel extends ChangeNotifier {
         chat.integer('auto_delete_time') ??
         0;
     final type = chat.obj('type');
+    if (type?.type == 'chatTypePrivate' || type?.type == 'chatTypeSecret') {
+      peerUserId = type?.int64('user_id') ?? 0;
+    }
     if (type?.type == 'chatTypeSupergroup') {
       groupNumber = type?.int64('supergroup_id')?.toString() ?? '';
     } else if (type?.type == 'chatTypeBasicGroup') {

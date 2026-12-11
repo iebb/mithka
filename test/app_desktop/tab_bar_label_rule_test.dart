@@ -2,12 +2,11 @@
 //  tab_bar_label_rule_test.dart
 //
 //  The bottom bar's label rule, exercised on the production bar without the
-//  shell around it. A host that spans the window — the compact shell, the only
-//  one that reserves the home indicator's clearance — names every tab under
-//  its icon and grows with the scaled label line. A host docked in the split
-//  shell's sidebar column keeps the icon-only row: its slot is narrower than a
-//  label line, so the selection capsule around it would reach past the tab it
-//  marks.
+//  shell around it. The rule follows the width the host actually gives the bar,
+//  not which shell it is: a cell that can hold a label line inside a
+//  square-or-wider box names its tab, so the split shell's sidebar column names
+//  its tabs too. Only a column too narrow for that drops the line and centres
+//  the glyph, keeping the accessible name on the press surface.
 //
 //  Android takes the Flutter glass host, which is the path this rule governs.
 //
@@ -63,34 +62,81 @@ void main() {
     variant: android,
   );
 
-  testWidgets('docked host stays icon-only at every text scale', (
-    tester,
-  ) async {
-    await _pump(tester, reserveBottomInset: false);
-    final bar = find.byType(LiquidGlassBottomBar);
-    expect(bar, findsOneWidget);
+  testWidgets('a docked column with room names its tabs too', (tester) async {
+    // The split shell's sidebar column is a docked host, but at a tablet's
+    // width each of its cells is wider than it is tall and fits the name.
+    await _pump(tester, reserveBottomInset: false, hostWidth: 340);
     for (final tab in _tabs) {
       final slot = find.byKey(ValueKey('bottom-tab-${tab.index}'));
       expect(
         find.descendant(of: slot, matching: find.text(tab.label)),
-        findsNothing,
-      );
-      // The icon is what the slot shows, centred in the label's place, and
-      // the accessible name survives on the press surface.
-      expect(
-        find.descendant(of: slot, matching: find.byType(AppIcon)),
         findsOneWidget,
       );
+      final rect = tester.getRect(slot);
+      expect(rect.width, greaterThanOrEqualTo(rect.height));
     }
-    final unscaled = tester.getRect(bar).height;
-    await _pump(tester, reserveBottomInset: false, textScale: 2);
-    expect(
-      tester.getRect(bar).height,
-      unscaled,
-      reason: 'the icon-only row never reserves label height',
-    );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: android);
+
+  testWidgets(
+    'a column too narrow for a square labelled cell goes icon-only',
+    (tester) async {
+      // 180px across four tabs leaves 35px each: below the 44pt tap target, and
+      // far below what a label line needs inside a square cell. The bar centres
+      // the glyph rather than stacking a tall thin sliver.
+      await _pump(tester, reserveBottomInset: false, hostWidth: 180);
+      final bar = find.byType(LiquidGlassBottomBar);
+      expect(bar, findsOneWidget);
+      for (final tab in _tabs) {
+        final slot = find.byKey(ValueKey('bottom-tab-${tab.index}'));
+        expect(
+          find.descendant(of: slot, matching: find.text(tab.label)),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: slot, matching: find.byType(AppIcon)),
+          findsOneWidget,
+        );
+        final rect = tester.getRect(slot);
+        expect(rect.width, greaterThanOrEqualTo(rect.height));
+      }
+      final unscaled = tester.getRect(bar).height;
+      await _pump(
+        tester,
+        reserveBottomInset: false,
+        hostWidth: 180,
+        textScale: 2,
+      );
+      expect(
+        tester.getRect(bar).height,
+        unscaled,
+        reason: 'the icon-only row never reserves label height',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: android,
+  );
+
+  testWidgets('every cell stays square-or-wider as the host narrows', (
+    tester,
+  ) async {
+    for (final width in [800.0, 390.0, 340.0, 260.0, 200.0, 180.0]) {
+      await _pump(tester, reserveBottomInset: false, hostWidth: width);
+      for (final tab in _tabs) {
+        final rect = tester.getRect(
+          find.byKey(ValueKey('bottom-tab-${tab.index}')),
+        );
+        expect(
+          rect.width,
+          greaterThanOrEqualTo(rect.height - 0.01),
+          reason: 'cell ${tab.index} at host width $width',
+        );
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   }, variant: android);
 }
 
@@ -107,6 +153,7 @@ Future<void> _pump(
   WidgetTester tester, {
   required bool reserveBottomInset,
   double textScale = 1,
+  double? hostWidth,
 }) async {
   tester.binding.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.binding.platformDispatcher.clearTextScaleFactorTestValue);
@@ -135,12 +182,15 @@ Future<void> _pump(
         home: Scaffold(
           body: Align(
             alignment: Alignment.bottomCenter,
-            child: Builder(
-              builder: (context) => mainBottomBarForTesting(
-                selection: 0,
-                onSelect: (_) {},
-                onClearUnread: () {},
-                reserveBottomInset: reserveBottomInset,
+            child: SizedBox(
+              width: hostWidth,
+              child: Builder(
+                builder: (context) => mainBottomBarForTesting(
+                  selection: 0,
+                  onSelect: (_) {},
+                  onClearUnread: () {},
+                  reserveBottomInset: reserveBottomInset,
+                ),
               ),
             ),
           ),

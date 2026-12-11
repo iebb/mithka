@@ -25,6 +25,7 @@ import '../chat/forum_topic_transcript.dart';
 import '../chat/forward_handoff.dart';
 import '../chat/links_search/link_preview_fixer.dart';
 import '../chat/messages/forward_markdown.dart';
+import '../chat/messages/message_preview_text.dart';
 import '../chat/messages/message_replies_sheet.dart';
 import '../chat/messages/pangu_spacing.dart';
 import '../components/app_icons.dart';
@@ -1049,7 +1050,9 @@ class _TopicChatViewState extends State<TopicChatView> {
     isPinned: topic.isPinned,
     isGeneral: topic.isGeneral,
     isClosed: topic.isClosed,
-    lastPreview: topic.hasRealLastMessage ? topic.lastMessage.text.trim() : '',
+    lastPreview: topic.hasRealLastMessage
+        ? messagePreviewText(topic.lastMessage)
+        : '',
     lastSender: topic.hasRealLastMessage ? _topicPreviewSender(topic) : null,
     lastMessageDate: topic.hasRealLastMessage ? topic.lastMessage.date : 0,
   );
@@ -1965,6 +1968,10 @@ class _TopicChatViewState extends State<TopicChatView> {
             onSelected: _selectTopic,
             onCreateTopic: _canCreateTopics ? _openCreateTopicDialog : null,
             onMarkAllRead: _hasUnreadTopics ? _markAllTopicsRead : null,
+            onMarkRead: (id) {
+              final topic = _topicById(id);
+              if (topic != null) unawaited(_markTopicRead(topic));
+            },
             onTopicMenu: _showTopicRowMenu,
             generalAvatarTitle: widget.chat.title,
             generalAvatarPhoto: widget.chat.photo,

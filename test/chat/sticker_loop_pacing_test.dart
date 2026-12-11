@@ -1,90 +1,127 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/stickers/sticker_loop_pacing.dart';
+import 'package:mithka/chat/stickers/video_sticker_view.dart';
 
 void main() {
-  group('stickerLoopSpeed', () {
-    test('a pass that matches the file is left at 1.0', () {
+  group('shouldDriveWebmStickerLoop', () {
+    test('Android only hands alpha files to MDK', () {
       expect(
-        stickerLoopSpeed(
-          const Duration(milliseconds: 480),
-          const Duration(milliseconds: 480),
+        shouldDriveWebmStickerLoop(
+          platform: TargetPlatform.android,
+          hasAlpha: true,
         ),
-        1.0,
+        isTrue,
       );
-      // Within 5%: the decoder's clock is noisier than that on a short clip.
       expect(
-        stickerLoopSpeed(
-          const Duration(milliseconds: 480),
-          const Duration(milliseconds: 470),
+        shouldDriveWebmStickerLoop(
+          platform: TargetPlatform.android,
+          hasAlpha: false,
         ),
-        1.0,
+        isFalse,
       );
     });
 
-    test('a pass that ends early is slowed by exactly that ratio', () {
-      // 0.48s of sticker looping in 0.40s: play it at 0.833 so one pass lasts
-      // the 0.48 the file declares.
+    test('the other platforms decode WebM through the same backend', () {
       expect(
-        stickerLoopSpeed(
+        shouldDriveWebmStickerLoop(
+          platform: TargetPlatform.iOS,
+          hasAlpha: false,
+        ),
+        isTrue,
+      );
+    });
+  });
+
+  group('stickerLoopSegments', () {
+    test('splits a six-frame 0.48s clip into pass and last-frame hold', () {
+      final segments = stickerLoopSegments(
+        const Duration(milliseconds: 480),
+        const Duration(milliseconds: 80),
+      );
+      expect(segments, isNotNull);
+      expect(segments!.pass, const Duration(milliseconds: 400));
+      expect(segments.hold, const Duration(milliseconds: 80));
+      expect(segments.total, const Duration(milliseconds: 480));
+    });
+
+    test('a frame hold longer than the cap is trimmed', () {
+      final segments = stickerLoopSegments(
+        const Duration(seconds: 3),
+        const Duration(seconds: 1),
+      );
+      expect(segments!.hold, const Duration(milliseconds: 250));
+      expect(segments.pass, const Duration(milliseconds: 2750));
+    });
+
+    test('an unknown or impossible hold leaves the native loop alone', () {
+      expect(
+        stickerLoopSegments(const Duration(milliseconds: 480), null),
+        isNull,
+      );
+      expect(
+        stickerLoopSegments(
+          const Duration(milliseconds: 480),
+          const Duration(milliseconds: 480),
+        ),
+        isNull,
+      );
+      expect(
+        stickerLoopSegments(Duration.zero, const Duration(milliseconds: 80)),
+        isNull,
+      );
+    });
+  });
+
+  group('stickerLoopHold', () {
+    test('a pass that ends early holds the missing time', () {
+      // A six-frame, 0.48s sticker whose decoder stops at the last frame's
+      // timestamp after 0.40s needs an 80ms hold on every pass.
+      expect(
+        stickerLoopHold(
           const Duration(milliseconds: 480),
           const Duration(milliseconds: 400),
         ),
-        closeTo(400 / 480, 0.001),
+        const Duration(milliseconds: 80),
       );
     });
 
-    test('a pass that runs long is sped up, not slowed further', () {
+    test('a pass that matches the file adds no hold', () {
       expect(
-        stickerLoopSpeed(
+        stickerLoopHold(
           const Duration(milliseconds: 480),
-          const Duration(milliseconds: 600),
+          const Duration(milliseconds: 480),
         ),
-        closeTo(600 / 480, 0.001),
+        Duration.zero,
+      );
+      expect(
+        stickerLoopHold(
+          const Duration(milliseconds: 480),
+          const Duration(milliseconds: 520),
+        ),
+        Duration.zero,
       );
     });
 
-    test(
-      'an absurd measurement is capped instead of turning slow motion on',
-      () {
-        expect(
-          stickerLoopSpeed(
-            const Duration(milliseconds: 480),
-            const Duration(milliseconds: 60),
-          ),
-          closeTo(1 / 1.6, 0.001),
-        );
-      },
-    );
-
-    test('an unknown duration leaves the sticker alone', () {
+    test('an absurd measurement is capped instead of freezing the sticker', () {
       expect(
-        stickerLoopSpeed(Duration.zero, const Duration(milliseconds: 400)),
-        1.0,
-      );
-      expect(
-        stickerLoopSpeed(const Duration(milliseconds: 480), Duration.zero),
-        1.0,
+        stickerLoopHold(
+          const Duration(seconds: 3),
+          const Duration(milliseconds: 40),
+        ),
+        const Duration(milliseconds: 250),
       );
     });
-  });
 
-  test('a timeline running twice as fast is slowed by half', () {
-    // A decoder replaying a 12.5fps clip at 25fps advances 2ms per ms.
-    expect(stickerSlopeSpeed(2.0), closeTo(0.5, 1e-9));
-  });
-
-  test('a timeline already on the wall clock keeps its speed', () {
-    expect(stickerSlopeSpeed(1.02, current: 0.83), 0.83);
-    expect(stickerSlopeSpeed(1.1), 1.0);
-  });
-
-  test('a slow timeline is sped up, within the cap', () {
-    expect(stickerSlopeSpeed(0.5), closeTo(1.6, 1e-9));
-    expect(stickerSlopeSpeed(0.5, maxSpeed: 2.0), 2.0);
-  });
-
-  test('nonsense samples leave the speed alone', () {
-    expect(stickerSlopeSpeed(0), 1.0);
-    expect(stickerSlopeSpeed(double.nan), 1.0);
+    test('an unknown duration or pass adds no hold', () {
+      expect(
+        stickerLoopHold(Duration.zero, const Duration(milliseconds: 400)),
+        Duration.zero,
+      );
+      expect(
+        stickerLoopHold(const Duration(milliseconds: 480), Duration.zero),
+        Duration.zero,
+      );
+    });
   });
 }

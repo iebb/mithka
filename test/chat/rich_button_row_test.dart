@@ -164,16 +164,25 @@ void main() {
     expect(a.width + b.width + c.width + 14, closeTo(row.width, 0.6));
     expect(row.width, greaterThan(250));
 
-    // Pills, not rounded cards: the material's shape is a stadium.
-    final material = tester.widget<Material>(
+    // Pills, not rounded cards: the cell's decoration is a stadium (half
+    // its 34pt height), painted by the app surface rather than a Material.
+    final cell = tester.widget<Container>(
       find
           .descendant(
             of: find.byKey(const ValueKey('rich-message-button-A')),
-            matching: find.byType(Material),
+            matching: find.byType(Container),
           )
           .first,
     );
-    expect(material.shape, isA<StadiumBorder>());
+    final decoration = cell.decoration! as BoxDecoration;
+    expect(decoration.borderRadius, BorderRadius.circular(17));
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('rich-message-button-A')),
+        matching: find.byType(Material),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('a centered row keeps natural widths and centers itself', (

@@ -787,7 +787,9 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
           valueListenable: FVideoDesktopWindows.currentWindowAlwaysOnTop,
           builder: (context, pinned, _) => MithkaVideoChromeAction(
             icon: HeroAppIcons.pin,
-            label: pinned ? 'Unpin window' : 'Pin window on top',
+            label: pinned
+                ? AppStrings.t(AppStringKeys.desktopUnpinWindow)
+                : 'Pin window on top',
             onTap: () {
               unawaited(FVideoDesktopWindows.toggleCurrentWindowAlwaysOnTop());
               scope.actions.showControls();

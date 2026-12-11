@@ -1488,7 +1488,7 @@ class _DesktopCompactSearchThumb extends StatelessWidget {
 
 /// Which chat list this search belongs to.
 ///
-/// the reference client searches the folder it was opened from: the main list searches
+/// The reference client searches the folder it was opened from: the main list searches
 /// `folder_id = 0`, the archive searches `folder_id = 1`, and the local dialog
 /// query is filtered by that id — so a chat archived behind the archive row is
 /// invisible to the main list's search, while the archive's own search finds it.
@@ -2546,7 +2546,7 @@ class _SearchViewModel extends ChangeNotifier {
       if (!_isCurrent(tab, runId, trimmed)) return;
       for (final s in localChats) {
         if (s == null || out.length >= resultLimit) continue;
-        // the reference client's local search filters by folder_id: the archive searches
+        // The reference client's local search filters by folder_id: the archive searches
         // only archived chats, the main list only the rest.
         if (!_inScope(s)) continue;
         out.add(_SearchHit.chat(s));

@@ -437,7 +437,6 @@ abstract final class AppStringKeys {
   static const supporterBillingNoticeGoogle = 'supporterBillingNoticeGoogle';
   static const supporterCancellation = 'supporterCancellation';
   static const supporterFunctionalAccess = 'supporterFunctionalAccess';
-  static const supporterIconAccess = 'supporterIconAccess';
   static const supporterIconAccessibility = 'supporterIconAccessibility';
   static const supporterIconAvailable = 'supporterIconAvailable';
   static const supporterIconLockedHint = 'supporterIconLockedHint';
@@ -474,73 +473,17 @@ abstract final class AppStringKeys {
   static const mithkaProSupportDevelopment = 'mithkaProSupportDevelopment';
   static const mithkaProSupportDevelopmentDescription =
       'mithkaProSupportDevelopmentDescription';
-  static const vipBadgeLabel = 'vipBadgeLabel';
   static const mithkaProSupportOnly = 'mithkaProSupportOnly';
   static const mithkaProTerms = 'mithkaProTerms';
   static const mithkaProTitle = 'mithkaProTitle';
   static const mithkaProYearly = 'mithkaProYearly';
 
-  static const aiReplyButton = 'aiReplyButton';
-  static const aiReplyButtonHint = 'aiReplyButtonHint';
-  static const androidShareFailed = 'androidShareFailed';
-  static const hapticsSection = 'hapticsSection';
-  static const hapticsTitle = 'hapticsTitle';
-  static const hapticsHint = 'hapticsHint';
-  static const pushServiceTitle = 'pushServiceTitle';
-  static const pushServiceMode = 'pushServiceMode';
-  static const pushServiceInApp = 'pushServiceInApp';
-  static const pushServiceFcm = 'pushServiceFcm';
-  static const pushServiceUnified = 'pushServiceUnified';
-  static const pushServiceMicroG = 'pushServiceMicroG';
-  static const pushServiceInAppDescription = 'pushServiceInAppDescription';
-  static const pushServiceFcmDescription = 'pushServiceFcmDescription';
-  static const pushServiceUnifiedDescription = 'pushServiceUnifiedDescription';
-  static const pushServiceMicroGDescription = 'pushServiceMicroGDescription';
-  static const pushServiceResident = 'pushServiceResident';
-  static const pushServiceGateway = 'pushServiceGateway';
-  static const pushServiceDistributor = 'pushServiceDistributor';
-  static const pushServiceDistributorUnset = 'pushServiceDistributorUnset';
-  static const pushServiceStatus = 'pushServiceStatus';
-  static const pushServiceStatusRegistering = 'pushServiceStatusRegistering';
-  static const pushServiceStatusActive = 'pushServiceStatusActive';
-  static const pushServiceStatusFallback = 'pushServiceStatusFallback';
-  static const pushServiceStatusNoDistributor =
-      'pushServiceStatusNoDistributor';
-  static const pushServiceRetry = 'pushServiceRetry';
-  static const pushServiceStatusUnavailable = 'pushServiceStatusUnavailable';
-  static const pushServiceRestartNote = 'pushServiceRestartNote';
-  static const channelBottomBar = 'channelBottomBar';
-  static const channelBottomBarMute = 'channelBottomBarMute';
-  static const channelBottomBarActions = 'channelBottomBarActions';
-  static const channelBottomBarHidden = 'channelBottomBarHidden';
-  static const channelBottomBarNote = 'channelBottomBarNote';
-  static const channelPanelDiscussion = 'channelPanelDiscussion';
-  static const channelPanelDirect = 'channelPanelDirect';
-  static const channelPostStats = 'channelPostStats';
-  static const channelPostViews = 'channelPostViews';
-  static const channelPostForwards = 'channelPostForwards';
-  static const deleteTopic = 'deleteTopic';
-  static const readAllFailed = 'readAllFailed';
-  static const scheduledDeleteTitle = 'scheduledDeleteTitle';
-  static const scheduledDeleteEnable = 'scheduledDeleteEnable';
-  static const scheduledDeleteDescription = 'scheduledDeleteDescription';
-  static const scheduledDeleteDuration = 'scheduledDeleteDuration';
-  static const scheduledDeleteNote = 'scheduledDeleteNote';
-  static const scheduledDeleteOneHour = 'scheduledDeleteOneHour';
-  static const scheduledDeleteOneDay = 'scheduledDeleteOneDay';
-  static const scheduledDeleteThreeDays = 'scheduledDeleteThreeDays';
-  static const scheduledDeleteOneWeek = 'scheduledDeleteOneWeek';
-  static const scheduledDeleteOneMonth = 'scheduledDeleteOneMonth';
-  static const stickerSizeTitle = 'stickerSizeTitle';
-  static const stickerSizeNote = 'stickerSizeNote';
-  static const stickerSizeSmall = 'stickerSizeSmall';
-  static const stickerSizeLarge = 'stickerSizeLarge';
-  static const stickerSizeReset = 'stickerSizeReset';
-  static const topicTabsDone = 'topicTabsDone';
-  static const topicTabsReorder = 'topicTabsReorder';
-  static const topicTabsMoveToBottom = 'topicTabsMoveToBottom';
-  static const topicTabsMoveToSide = 'topicTabsMoveToSide';
-  static const topicTabsMoveToTop = 'topicTabsMoveToTop';
+  static const pushServiceStatusNotificationsOff =
+      'pushServiceStatusNotificationsOff';
+
+  static const pushServiceOpenNotificationSettings =
+      'pushServiceOpenNotificationSettings';
+
   static const addMembersDone = 'addMembersDone';
   static const addMembersDoneWithCount = 'addMembersDoneWithCount';
   static const addMembersInviteMembersTitle = 'addMembersInviteMembersTitle';
@@ -770,6 +713,14 @@ abstract final class AppStringKeys {
   static const appearanceChatListFolderSwipeSwitching =
       'appearanceChatListFolderSwipeSwitching';
   static const appearanceChatView = 'appearanceChatView';
+  static const appearanceChatViewBubbles = 'appearanceChatViewBubbles';
+  static const appearanceChatViewChannel = 'appearanceChatViewChannel';
+  static const appearanceChatViewGestures = 'appearanceChatViewGestures';
+  static const appearanceChatViewMembers = 'appearanceChatViewMembers';
+  static const chatBehaviorLinks = 'chatBehaviorLinks';
+  static const chatBehaviorMedia = 'chatBehaviorMedia';
+  static const chatBehaviorOpen = 'chatBehaviorOpen';
+  static const chatBehaviorSend = 'chatBehaviorSend';
   static const appearanceSimpleMode = 'appearanceSimpleMode';
   static const appearanceSimpleModeDescription =
       'appearanceSimpleModeDescription';
@@ -2084,6 +2035,9 @@ abstract final class AppStringKeys {
   static const emojiStatusSetRequiresPremiumFailed =
       'emojiStatusSetRequiresPremiumFailed';
   static const emojiStatusSetTitle = 'emojiStatusSetTitle';
+  static const featureChatFolders = 'featureChatFolders';
+  static const featureHidePlaylistFolder = 'featureHidePlaylistFolder';
+  static const featureHidePlaylistFolderHint = 'featureHidePlaylistFolderHint';
   static const featureLiquidGlassBottomBar = 'featureLiquidGlassBottomBar';
   static const featureLiquidGlassBottomBarHint =
       'featureLiquidGlassBottomBarHint';
@@ -2136,6 +2090,8 @@ abstract final class AppStringKeys {
       'generalKeepChatContextPaneClosedHint';
   static const generalMediaMetadata = 'generalMediaMetadata';
   static const generalMediaMetadataHint = 'generalMediaMetadataHint';
+  static const generalWideChannelPosts = 'generalWideChannelPosts';
+  static const generalWideChannelPostsHint = 'generalWideChannelPostsHint';
   static const generalSaveCapturedPhotos = 'generalSaveCapturedPhotos';
   static const generalSaveCapturedPhotosHint = 'generalSaveCapturedPhotosHint';
   static const generalSystemPhotoPicker = 'generalSystemPhotoPicker';
@@ -2543,6 +2499,14 @@ abstract final class AppStringKeys {
   static const messageActionReport = 'messageActionReport';
   static const messageActionSaveAs = 'messageActionSaveAs';
   static const messageActionSaveToPhotos = 'messageActionSaveToPhotos';
+
+  static const imageViewerSaveAlbumTitle = 'imageViewerSaveAlbumTitle';
+
+  static const imageViewerSaveAlbumMessage = 'imageViewerSaveAlbumMessage';
+
+  static const imageViewerSaveAlbumOne = 'imageViewerSaveAlbumOne';
+
+  static const imageViewerSaveAlbumAll = 'imageViewerSaveAlbumAll';
   static const messageActionSelectText = 'messageActionSelectText';
   static const messageActionSetTodo = 'messageActionSetTodo';
   static const messageActionSticker = 'messageActionSticker';
@@ -2632,8 +2596,6 @@ abstract final class AppStringKeys {
   static const momentsLikeFailed = 'momentsLikeFailed';
   static const momentsLoadingPosts = 'momentsLoadingPosts';
   static const momentsMore = 'momentsMore';
-  static const momentsFeedLoadFailed = 'momentsFeedLoadFailed';
-  static const momentsForYou = 'momentsForYou';
   static const momentsMusic = 'momentsMusic';
   static const momentsNewPostsCount = 'momentsNewPostsCount';
   static const momentsNoChannelContent = 'momentsNoChannelContent';
@@ -2787,6 +2749,7 @@ abstract final class AppStringKeys {
       'notificationExceptionStorySoundOff';
   static const notificationExceptionUnmuted = 'notificationExceptionUnmuted';
   static const notificationExceptions = 'notificationExceptions';
+  static const notificationExceptionsTitle = 'notificationExceptionsTitle';
   static const notificationGroupMessages = 'notificationGroupMessages';
   static const notificationInAppBanners = 'notificationInAppBanners';
   static const notificationInAppPreview = 'notificationInAppPreview';
@@ -4568,7 +4531,6 @@ abstract final class AppStringKeys {
   static const publicDiscoveryLoadMore = 'publicDiscoveryLoadMore';
   static const publicDiscoveryPaidPublicSearch =
       'publicDiscoveryPaidPublicSearch';
-  static const publicDiscoveryPublicChannel = 'publicDiscoveryPublicChannel';
   static const savedMessagesRefreshSavedMessages =
       'savedMessagesRefreshSavedMessages';
   static const savedMessagesSearchSavedMessages =
@@ -5658,8 +5620,17 @@ abstract final class AppStringKeys {
       'storyAuthoringAreaUpgradedGift';
   static const profilePhotoBadgeCurrent = 'profilePhotoBadgeCurrent';
   static const profilePhotoBadgePublic = 'profilePhotoBadgePublic';
+  static const channelBottomBar = 'channelBottomBar';
+  static const channelBottomBarHidden = 'channelBottomBarHidden';
+  static const channelBottomBarMute = 'channelBottomBarMute';
+  static const channelBottomBarNote = 'channelBottomBarNote';
   static const channelDeleteTopic = 'channelDeleteTopic';
   static const channelMarkAllReadFailed = 'channelMarkAllReadFailed';
+  static const channelPanelDirect = 'channelPanelDirect';
+  static const channelPanelDiscussion = 'channelPanelDiscussion';
+  static const channelPostForwards = 'channelPostForwards';
+  static const channelPostStats = 'channelPostStats';
+  static const channelPostViews = 'channelPostViews';
   static const chatInfoKeepRecording = 'chatInfoKeepRecording';
   static const chatInfoStopRecordingConfirmMessage =
       'chatInfoStopRecordingConfirmMessage';
@@ -5723,6 +5694,113 @@ abstract final class AppStringKeys {
   static const localPremiumNote = 'localPremiumNote';
   static const localPremiumTitle = 'localPremiumTitle';
   static const messageActionViewEdits = 'messageActionViewEdits';
+  static const channelBottomBarActions = 'channelBottomBarActions';
+  static const filteredChatsTitle = 'filteredChatsTitle';
+  static const profilePhotoUpdated = 'profilePhotoUpdated';
+  static const profilePhotoSetProfile = 'profilePhotoSetProfile';
+  static const profilePhotoSetProfileDescription =
+      'profilePhotoSetProfileDescription';
+  static const profilePhotoSetPublic = 'profilePhotoSetPublic';
+  static const profilePhotoSetPublicDescription =
+      'profilePhotoSetPublicDescription';
+  static const profilePhotoUseCurrent = 'profilePhotoUseCurrent';
+  static const profilePhotoUsePublic = 'profilePhotoUsePublic';
+  static const profilePhotoDeleteFromHistory = 'profilePhotoDeleteFromHistory';
+  static const storyAreaLink = 'storyAreaLink';
+  static const storyAreaMessage = 'storyAreaMessage';
+  static const loginSendEmailCode = 'loginSendEmailCode';
+  static const loginVerifyEmail = 'loginVerifyEmail';
+  static const loginResetEmail = 'loginResetEmail';
+  static const loginEmailResetWait = 'loginEmailResetWait';
+  static const loginCodeSentToEmail = 'loginCodeSentToEmail';
+  static const loginCodeSentToPattern = 'loginCodeSentToPattern';
+  static const loginPremiumPurchaseDays = 'loginPremiumPurchaseDays';
+  static const loginPremiumPurchaseRequired = 'loginPremiumPurchaseRequired';
+  static const loginContinueWithAppStore = 'loginContinueWithAppStore';
+  static const loginPurchaseUnavailable = 'loginPurchaseUnavailable';
+  static const messageTranscribing = 'messageTranscribing';
+  static const messageTranscribeVoice = 'messageTranscribeVoice';
+  static const messageTranscribeVideo = 'messageTranscribeVideo';
+  static const pollNoVisibleVoters = 'pollNoVisibleVoters';
+  static const pollNoMatches = 'pollNoMatches';
+  static const pollAnonymous = 'pollAnonymous';
+  static const pollVoterListUnavailable = 'pollVoterListUnavailable';
+  static const videoNotePauseRecording = 'videoNotePauseRecording';
+  static const videoNoteStop = 'videoNoteStop';
+  static const videoNoteHint = 'videoNoteHint';
+  static const mediaChooseVideoCover = 'mediaChooseVideoCover';
+  static const mediaChangeVideoCover = 'mediaChangeVideoCover';
+  static const chatHideBotKeyboard = 'chatHideBotKeyboard';
+  static const chatShowBotKeyboard = 'chatShowBotKeyboard';
+  static const videoExpandPlayer = 'videoExpandPlayer';
+  static const desktopUnpinWindow = 'desktopUnpinWindow';
+  static const publicDiscoveryPublicChannel = 'publicDiscoveryPublicChannel';
+  static const invoiceTelegramInvoice = 'invoiceTelegramInvoice';
+  static const invoiceSavedPaymentMethod = 'invoiceSavedPaymentMethod';
+  static const invoiceAdditionalPaymentMethod =
+      'invoiceAdditionalPaymentMethod';
+  static const invoiceInvalidCardDetails = 'invoiceInvalidCardDetails';
+  static const bubbleRepoInvalidSwatches = 'bubbleRepoInvalidSwatches';
+  static const bubbleRepoInvalidImage = 'bubbleRepoInvalidImage';
+  static const memberListOwnershipUnavailable =
+      'memberListOwnershipUnavailable';
+  static const videoNotePreparing = 'videoNotePreparing';
+
+  static const supporterIconAccess = 'supporterIconAccess';
+  static const vipBadgeLabel = 'vipBadgeLabel';
+  static const aiReplyButton = 'aiReplyButton';
+  static const aiReplyButtonHint = 'aiReplyButtonHint';
+  static const androidShareFailed = 'androidShareFailed';
+  static const hapticsSection = 'hapticsSection';
+  static const hapticsTitle = 'hapticsTitle';
+  static const hapticsHint = 'hapticsHint';
+  static const pushServiceTitle = 'pushServiceTitle';
+  static const pushServiceMode = 'pushServiceMode';
+  static const pushServiceInApp = 'pushServiceInApp';
+  static const pushServiceFcm = 'pushServiceFcm';
+  static const pushServiceUnified = 'pushServiceUnified';
+  static const pushServiceMicroG = 'pushServiceMicroG';
+  static const pushServiceInAppDescription = 'pushServiceInAppDescription';
+  static const pushServiceFcmDescription = 'pushServiceFcmDescription';
+  static const pushServiceUnifiedDescription = 'pushServiceUnifiedDescription';
+  static const pushServiceMicroGDescription = 'pushServiceMicroGDescription';
+  static const pushServiceResident = 'pushServiceResident';
+  static const pushServiceGateway = 'pushServiceGateway';
+  static const pushServiceDistributor = 'pushServiceDistributor';
+  static const pushServiceDistributorUnset = 'pushServiceDistributorUnset';
+  static const pushServiceStatus = 'pushServiceStatus';
+  static const pushServiceStatusRegistering = 'pushServiceStatusRegistering';
+  static const pushServiceStatusActive = 'pushServiceStatusActive';
+  static const pushServiceStatusFallback = 'pushServiceStatusFallback';
+  static const pushServiceStatusNoDistributor =
+      'pushServiceStatusNoDistributor';
+  static const pushServiceRetry = 'pushServiceRetry';
+  static const pushServiceStatusUnavailable = 'pushServiceStatusUnavailable';
+  static const pushServiceRestartNote = 'pushServiceRestartNote';
+  static const deleteTopic = 'deleteTopic';
+  static const readAllFailed = 'readAllFailed';
+  static const scheduledDeleteTitle = 'scheduledDeleteTitle';
+  static const scheduledDeleteEnable = 'scheduledDeleteEnable';
+  static const scheduledDeleteDescription = 'scheduledDeleteDescription';
+  static const scheduledDeleteDuration = 'scheduledDeleteDuration';
+  static const scheduledDeleteNote = 'scheduledDeleteNote';
+  static const scheduledDeleteOneHour = 'scheduledDeleteOneHour';
+  static const scheduledDeleteOneDay = 'scheduledDeleteOneDay';
+  static const scheduledDeleteThreeDays = 'scheduledDeleteThreeDays';
+  static const scheduledDeleteOneWeek = 'scheduledDeleteOneWeek';
+  static const scheduledDeleteOneMonth = 'scheduledDeleteOneMonth';
+  static const stickerSizeTitle = 'stickerSizeTitle';
+  static const stickerSizeNote = 'stickerSizeNote';
+  static const stickerSizeSmall = 'stickerSizeSmall';
+  static const stickerSizeLarge = 'stickerSizeLarge';
+  static const stickerSizeReset = 'stickerSizeReset';
+  static const topicTabsDone = 'topicTabsDone';
+  static const topicTabsReorder = 'topicTabsReorder';
+  static const topicTabsMoveToBottom = 'topicTabsMoveToBottom';
+  static const topicTabsMoveToSide = 'topicTabsMoveToSide';
+  static const topicTabsMoveToTop = 'topicTabsMoveToTop';
+  static const momentsFeedLoadFailed = 'momentsFeedLoadFailed';
+  static const momentsForYou = 'momentsForYou';
 }
 
 abstract final class AppStrings {

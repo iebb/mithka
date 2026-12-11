@@ -8,7 +8,6 @@
 
 import 'dart:async';
 import 'dart:math' as math;
-
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -1339,7 +1338,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       addRow(
         _profileRow(
           HeroAppIcons.penToSquare.data,
-          'Manage stories',
+          AppStrings.t(AppStringKeys.businessToolsRightManageStories),
           onTap: _manageStories,
         ),
       );

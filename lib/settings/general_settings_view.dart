@@ -1,8 +1,9 @@
 //
 //  general_settings_view.dart
 //
-//  Data and storage controls plus Mithka's separate chat-behavior settings.
-//  Port of the Swift `GeneralSettingsView` / `GeneralSettingsViewModel`.
+//  Mithka's chat-behavior settings. Data and storage live in StorageUsageView;
+//  the legacy GeneralSettingsView duplicate was removed so each setting has a
+//  single home.
 //
 
 import 'dart:async';
@@ -13,165 +14,13 @@ import '../chat/links_search/link_browser.dart';
 import '../chat/links_search/link_preview_fixer.dart';
 import '../components/app_icons.dart';
 import '../components/settings_selection_row.dart';
-import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
-import '../media/media_metadata.dart';
 import '../platform/adaptive_platform.dart';
 import '../platform/external_links.dart';
 import '../platform/ohos_support.dart';
-import '../tdlib/json_helpers.dart';
-import '../tdlib/td_client.dart';
-import '../theme/app_theme.dart';
 import '../theme/theme_controller.dart';
-import 'downloads_storage/auto_download_media_controller.dart';
-import 'downloads_storage/auto_download_settings_view.dart';
-import 'downloads_storage/downloads_view.dart';
-import 'downloads_storage/reset_database_settings_row.dart';
-import 'downloads_storage/storage_usage_view.dart';
-import 'network_proxy/network_usage_view.dart';
 import 'video_playback_settings_view.dart';
-
-class GeneralSettingsView extends StatefulWidget {
-  const GeneralSettingsView({super.key, this.showBackButton = true});
-
-  final bool showBackButton;
-
-  @override
-  State<GeneralSettingsView> createState() => _GeneralSettingsViewState();
-}
-
-class _GeneralSettingsViewState extends State<GeneralSettingsView> {
-  String _cacheSize = '—';
-  bool _loadingCache = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadCache();
-  }
-
-  Future<void> _loadCache() async {
-    setState(() => _loadingCache = true);
-    try {
-      final stats = await TdClient.shared.query({
-        '@type': 'getStorageStatisticsFast',
-      });
-      _cacheSize = formatMediaByteSize(stats.int64('files_size') ?? 0);
-    } catch (_) {
-      _cacheSize = '—';
-    }
-    if (mounted) setState(() => _loadingCache = false);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SettingsPageScaffold(
-      title: AppStringKeys.settingsDataAndStorage,
-      showBackButton: widget.showBackButton,
-      onBack: () => Navigator.of(context).pop(),
-      child: SettingsListView(children: [_storageCard(), _autoDownloadCard()]),
-    );
-  }
-
-  Widget _autoDownloadCard() {
-    final auto = context.watch<AutoDownloadMediaController>();
-    final desktop = isDesktopTargetPlatform(Theme.of(context).platform);
-    return SettingsSection(
-      titleKey: AppStringKeys.generalAutoDownloadMedia,
-      rows: [
-        if (!desktop)
-          SettingsSwitchRow(
-            key: const ValueKey('general-auto-download-mobile'),
-            title: AppStrings.t(AppStringKeys.generalAutoDownloadMobileData),
-            subtitle: auto.mobileHighResImages
-                ? AppStrings.t(AppStringKeys.generalAutoDownloadHighResImages)
-                : AppStrings.t(AppStringKeys.generalAutoDownloadDisabled),
-            value: auto.mobileHighResImages,
-            enabled: !auto.isApplying,
-            leading: const SettingsLeadingIcon(
-              icon: HeroAppIcons.mobileScreenButton,
-            ),
-            onChanged: (value) =>
-                _setAutoDownload(() => auto.setMobileHighResImages(value)),
-          ),
-        SettingsSwitchRow(
-          key: const ValueKey('general-auto-download-wifi'),
-          title: AppStrings.t(AppStringKeys.generalAutoDownloadWifi),
-          subtitle: auto.wifiHighResImages
-              ? AppStrings.t(AppStringKeys.generalAutoDownloadHighResImages)
-              : AppStrings.t(AppStringKeys.generalAutoDownloadDisabled),
-          value: auto.wifiHighResImages,
-          enabled: !auto.isApplying,
-          leading: const SettingsLeadingIcon(icon: HeroAppIcons.image),
-          onChanged: (value) =>
-              _setAutoDownload(() => auto.setWifiHighResImages(value)),
-        ),
-        SettingsRow(
-          title: AppStrings.t(AppStringKeys.generalAdvancedAutomaticDownload),
-          leading: const SettingsLeadingIcon(icon: HeroAppIcons.gear),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const AutoDownloadSettingsView()),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _setAutoDownload(Future<void> Function() update) async {
-    try {
-      await update();
-    } catch (_) {
-      if (mounted) {
-        showToast(
-          context,
-          AppStrings.t(AppStringKeys.generalAutoDownloadFailed),
-        );
-      }
-    }
-  }
-
-  Widget _storageCard() {
-    return SettingsSection(
-      titleKey: AppStringKeys.generalStorage,
-      rows: [
-        SettingsRow(
-          title: AppStrings.t(AppStringKeys.generalCacheSize),
-          value: _loadingCache ? '' : _cacheSize,
-          leading: const SettingsLeadingIcon(icon: HeroAppIcons.folder),
-          trailing: _loadingCache
-              ? const AppActivityIndicator(size: AppIconSize.md)
-              : null,
-          showChevron: false,
-        ),
-        SettingsRow(
-          title: AppStrings.t(AppStringKeys.generalDetailedStorageUsage),
-          leading: const SettingsLeadingIcon(icon: HeroAppIcons.compactDisc),
-          onTap: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute(builder: (_) => const StorageUsageView())),
-        ),
-        SettingsRow(
-          title: AppStrings.t(AppStringKeys.generalDownloads),
-          leading: const SettingsLeadingIcon(icon: HeroAppIcons.download),
-          onTap: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute(builder: (_) => const DownloadsView())),
-        ),
-        SettingsRow(
-          title: AppStrings.t(AppStringKeys.generalNetworkUsage),
-          leading: const SettingsLeadingIcon(icon: HeroAppIcons.networkWired),
-          onTap: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute(builder: (_) => const NetworkUsageView())),
-        ),
-        // The destructive wipe belongs where a reader looks for storage, not
-        // only behind the kept-messages switches. Same confirm, same run.
-        const ResetDatabaseSettingsRow(),
-      ],
-    );
-  }
-}
 
 /// Mithka-only chat behavior that was previously mixed into data and storage.
 class ChatBehaviorSettingsView extends StatefulWidget {
@@ -235,7 +84,8 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
       onBack: () => Navigator.of(context).pop(),
       child: SettingsListView(
         children: [
-          SettingsCard.rows(
+          SettingsSection(
+            titleKey: AppStringKeys.chatBehaviorSend,
             rows: [
               SettingsSwitchRow(
                 key: const ValueKey('chat-behavior-enter-to-send'),
@@ -243,20 +93,6 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
                 value: theme.enterToSend,
                 leading: const SettingsLeadingIcon(icon: HeroAppIcons.reply),
                 onChanged: (value) => theme.enterToSend = value,
-              ),
-              SettingsSwitchRow(
-                key: const ValueKey('chat-behavior-open-at-latest'),
-                title: AppStringKeys.generalOpenChatAtLatestMessage,
-                value: theme.openChatsAtLatest,
-                leading: const SettingsLeadingIcon(icon: HeroAppIcons.download),
-                onChanged: (value) => theme.openChatsAtLatest = value,
-              ),
-              SettingsSwitchRow(
-                key: const ValueKey('chat-behavior-saved-messages-identity'),
-                title: AppStringKeys.generalShowSavedMessagesIdentity,
-                value: theme.showSavedMessagesIdentity,
-                leading: const SettingsLeadingIcon(icon: HeroAppIcons.bookmark),
-                onChanged: (value) => theme.showSavedMessagesIdentity = value,
               ),
               SettingsSwitchRow(
                 key: const ValueKey('chat-behavior-preserve-sender'),
@@ -281,58 +117,36 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
                 onChanged: (value) => theme.forwardRichMarkdown = value,
               ),
               SettingsSwitchRow(
-                key: const ValueKey('chat-behavior-media-metadata'),
-                title: AppStringKeys.generalMediaMetadata,
-                subtitle: AppStringKeys.generalMediaMetadataHint,
-                value: theme.mediaMetadataEnabled,
-                leading: const SettingsLeadingIcon(
-                  icon: HeroAppIcons.circleInfo,
-                ),
-                onChanged: (value) => theme.mediaMetadataEnabled = value,
-              ),
-              // Reads its own preference store, so the row rebuilds when the
-              // switch is flipped from another surface.
-              ListenableBuilder(
-                listenable: LinkPreviewFixer.shared,
-                builder: (context, _) => SettingsSwitchRow(
-                  key: const ValueKey('chat-behavior-fix-link-previews'),
-                  title: AppStringKeys.generalFixLinkPreviews,
-                  subtitle: AppStringKeys.generalFixLinkPreviewsHint,
-                  value: LinkPreviewFixer.shared.enabled,
-                  leading: const SettingsLeadingIcon(icon: HeroAppIcons.link),
-                  onChanged: (value) =>
-                      unawaited(LinkPreviewFixer.shared.setEnabled(value)),
-                ),
-              ),
-              // Only mobile composers offer a camera button, so only they can
-              // put a capture in the system album.
-              if (!isDesktopTargetPlatform(Theme.of(context).platform))
-                SettingsSwitchRow(
-                  key: const ValueKey('chat-behavior-save-captured-photos'),
-                  title: AppStringKeys.generalSaveCapturedPhotos,
-                  subtitle: AppStringKeys.generalSaveCapturedPhotosHint,
-                  value: theme.saveCapturedPhotosToAlbum,
-                  leading: const SettingsLeadingIcon(icon: HeroAppIcons.camera),
-                  onChanged: (value) => theme.saveCapturedPhotosToAlbum = value,
-                ),
-              // HarmonyOS always uses its system picker.
-              if (!isDesktopTargetPlatform(Theme.of(context).platform) &&
-                  !isOhos)
-                SettingsSwitchRow(
-                  key: const ValueKey('chat-behavior-system-photo-picker'),
-                  title: AppStringKeys.generalSystemPhotoPicker,
-                  subtitle: AppStringKeys.generalSystemPhotoPickerHint,
-                  value: theme.useSystemPhotoPicker,
-                  leading: const SettingsLeadingIcon(icon: HeroAppIcons.image),
-                  onChanged: (value) => theme.useSystemPhotoPicker = value,
-                ),
-              SettingsSwitchRow(
                 key: const ValueKey('chat-behavior-quick-replies'),
                 title: AppStringKeys.businessToolsQuickReplies,
                 value: theme.quickRepliesEnabled,
                 leading: const SettingsLeadingIcon(icon: HeroAppIcons.message),
                 onChanged: (value) => theme.quickRepliesEnabled = value,
               ),
+            ],
+          ),
+          SettingsSection(
+            titleKey: AppStringKeys.chatBehaviorOpen,
+            rows: [
+              SettingsSwitchRow(
+                key: const ValueKey('chat-behavior-open-at-latest'),
+                title: AppStringKeys.generalOpenChatAtLatestMessage,
+                value: theme.openChatsAtLatest,
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.download),
+                onChanged: (value) => theme.openChatsAtLatest = value,
+              ),
+              SettingsSwitchRow(
+                key: const ValueKey('chat-behavior-saved-messages-identity'),
+                title: AppStringKeys.generalShowSavedMessagesIdentity,
+                value: theme.showSavedMessagesIdentity,
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.bookmark),
+                onChanged: (value) => theme.showSavedMessagesIdentity = value,
+              ),
+            ],
+          ),
+          SettingsSection(
+            titleKey: AppStringKeys.chatBehaviorLinks,
+            rows: [
               SettingsSelectionRow<LinkOpenMode>(
                 key: const ValueKey('chat-behavior-link-browser'),
                 title: AppStrings.t(AppStringKeys.linkBrowserOpenLinksIn),
@@ -373,6 +187,57 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
                   onTap: () => unawaited(
                     ExternalLinksPlatform.openOpenByDefaultSettings(),
                   ),
+                ),
+              // Reads its own preference store, so the row rebuilds when the
+              // switch is flipped from another surface.
+              ListenableBuilder(
+                listenable: LinkPreviewFixer.shared,
+                builder: (context, _) => SettingsSwitchRow(
+                  key: const ValueKey('chat-behavior-fix-link-previews'),
+                  title: AppStringKeys.generalFixLinkPreviews,
+                  subtitle: AppStringKeys.generalFixLinkPreviewsHint,
+                  value: LinkPreviewFixer.shared.enabled,
+                  leading: const SettingsLeadingIcon(icon: HeroAppIcons.link),
+                  onChanged: (value) =>
+                      unawaited(LinkPreviewFixer.shared.setEnabled(value)),
+                ),
+              ),
+            ],
+          ),
+          SettingsSection(
+            titleKey: AppStringKeys.chatBehaviorMedia,
+            rows: [
+              SettingsSwitchRow(
+                key: const ValueKey('chat-behavior-media-metadata'),
+                title: AppStringKeys.generalMediaMetadata,
+                subtitle: AppStringKeys.generalMediaMetadataHint,
+                value: theme.mediaMetadataEnabled,
+                leading: const SettingsLeadingIcon(
+                  icon: HeroAppIcons.circleInfo,
+                ),
+                onChanged: (value) => theme.mediaMetadataEnabled = value,
+              ),
+              // Only mobile composers offer a camera button, so only they can
+              // put a capture in the system album.
+              if (!isDesktopTargetPlatform(Theme.of(context).platform))
+                SettingsSwitchRow(
+                  key: const ValueKey('chat-behavior-save-captured-photos'),
+                  title: AppStringKeys.generalSaveCapturedPhotos,
+                  subtitle: AppStringKeys.generalSaveCapturedPhotosHint,
+                  value: theme.saveCapturedPhotosToAlbum,
+                  leading: const SettingsLeadingIcon(icon: HeroAppIcons.camera),
+                  onChanged: (value) => theme.saveCapturedPhotosToAlbum = value,
+                ),
+              // HarmonyOS always uses its system picker.
+              if (!isDesktopTargetPlatform(Theme.of(context).platform) &&
+                  !isOhos)
+                SettingsSwitchRow(
+                  key: const ValueKey('chat-behavior-system-photo-picker'),
+                  title: AppStringKeys.generalSystemPhotoPicker,
+                  subtitle: AppStringKeys.generalSystemPhotoPickerHint,
+                  value: theme.useSystemPhotoPicker,
+                  leading: const SettingsLeadingIcon(icon: HeroAppIcons.image),
+                  onChanged: (value) => theme.useSystemPhotoPicker = value,
                 ),
               SettingsRow(
                 key: const ValueKey('chat-behavior-video-playback'),

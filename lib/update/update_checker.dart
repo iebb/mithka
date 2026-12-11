@@ -16,6 +16,7 @@
 //  fails silently (offline / rate-limited).
 //
 
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -104,6 +105,11 @@ class UpdateChecker {
     BuildContext context, {
     required bool unasked,
   }) async {
+    // A check is the one moment nothing is downloading, so it is also where
+    // the previous build's installer package (and any abandoned partial) is
+    // cleared out of the cache. Fire and forget: a cache sweep must never
+    // delay or fail the check.
+    if (Platform.isAndroid) unawaited(pruneDownloadedUpdates());
     final current = await _installedVersion();
     if (current.isEmpty) return UpdateCheckOutcome.unavailable;
 
@@ -171,6 +177,8 @@ class UpdateChecker {
       current: current,
       latest: release.version,
       confirmText: AppStrings.t(AppStringKeys.updateInstallAction),
+      releaseText: AppStrings.t(AppStringKeys.updateOpenReleasePage),
+      onReleasePage: _openReleasesPage,
     );
     if (!ok || !context.mounted) return UpdateCheckOutcome.updateAvailable;
 
@@ -220,6 +228,8 @@ class UpdateChecker {
       current: current,
       latest: release.version,
       confirmText: AppStrings.t(AppStringKeys.updateInstallAction),
+      releaseText: AppStrings.t(AppStringKeys.updateOpenReleasePage),
+      onReleasePage: _openReleasesPage,
     );
     if (!ok || !context.mounted) return UpdateCheckOutcome.updateAvailable;
 
@@ -248,6 +258,15 @@ class UpdateChecker {
   /// before it can replace the directory the app is running from.
   static Future<Never> _restartInto(PreparedDesktopUpdate update) =>
       update.apply(drain: TdClient.shared.shutdown);
+
+  static void _openReleasesPage() {
+    unawaited(
+      launchUrl(
+        Uri.parse(releasesPageUrl),
+        mode: LaunchMode.externalApplication,
+      ),
+    );
+  }
 
   static Future<void> _offerManualDownload(
     BuildContext context,

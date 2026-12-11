@@ -438,16 +438,22 @@ extension _ChatViewChrome on _ChatViewState {
     );
   }
 
-  Future<void> _openReplyMessage(int messageId) async {
+  Future<void> _openReplyMessage(int messageId, [int? sourceMessageId]) async {
     // Capture before the viewport is claimed: the claim marks a navigation in
     // progress and the recorded origin is the frame the reader just left.
-    _captureJumpOrigin();
+    // `sourceMessageId` is the row that carried the marker — the reference client's
+    // `fromMessageId`, the arrow's return target.
+    _captureJumpOrigin(sourceMessageId: sourceMessageId);
     _claimTranscriptViewport();
     final didReachTarget = await _scrollToMessageAndReport(messageId);
     if (!didReachTarget || !mounted) return;
     // The reference client confirms the destination on every platform. Keeping this
     // desktop-only left a phone reply jump with no visible landing mark.
     _flashLinkedMessageHighlight(messageId);
+    // The arrow is refreshed inside the jump itself and shown unconditionally
+    // (`canShowPagedownButton = true`), so the way back exists the moment the
+    // jump lands — even next to the tail.
+    _refreshJumpDownVisibility(landed: true);
   }
 
   /// Waits (a bounded handful of frames) for the message a link named to be
@@ -510,6 +516,10 @@ extension _ChatViewChrome on _ChatViewState {
   }) async {
     if (isCancelled?.call() ?? false) return false;
     if (!mounted) return false;
+    // Which way the reader is travelling, measured before a page load can
+    // replace the window: toward newer messages or toward older ones.
+    final departureId = _topmostVisibleMessageId();
+    final towardNewer = departureId != null && messageId > departureId;
     _updateState(() => _setScrollTarget(messageId, forceNavigation: true));
     final navigationGeneration = _scrollTargetGeneration;
     bool targetCancelled() =>
@@ -528,6 +538,7 @@ extension _ChatViewChrome on _ChatViewState {
         alignment: alignment,
         forceAlignment: forceAlignment,
         alignUnreadDivider: alignUnreadDivider,
+        towardNewer: towardNewer,
         isCancelled: targetCancelled,
       );
     }
@@ -546,6 +557,7 @@ extension _ChatViewChrome on _ChatViewState {
       alignment: alignment,
       forceAlignment: forceAlignment,
       alignUnreadDivider: alignUnreadDivider,
+      towardNewer: towardNewer,
       isCancelled: targetCancelled,
     );
   }
@@ -634,6 +646,7 @@ extension _ChatViewChrome on _ChatViewState {
     double? alignment,
     bool forceAlignment = false,
     bool alignUnreadDivider = false,
+    bool towardNewer = false,
     bool Function()? isCancelled,
   }) async {
     bool targetCancelled() =>
@@ -643,6 +656,7 @@ extension _ChatViewChrome on _ChatViewState {
     final targetAlignment =
         alignment ?? (pinnedJump ? pinnedMessageScrollAlignment : 0.3);
     var stagedAtTranscriptCenter = false;
+    var prePositioned = false;
     for (var tries = 0; tries < 6; tries++) {
       if (targetCancelled()) return false;
       // Unread navigation targets the divider, not a fraction of the message
@@ -669,10 +683,12 @@ extension _ChatViewChrome on _ChatViewState {
             return false;
           }
         }
-        // Do not realign a message that is already on screen. Reply, search,
-        // and other linked-message jumps used to always force the row to 30%
-        // of the viewport, which made an already-visible target bounce.
-        if (!forceAlignment && _isKeyMostlyVisible(activeKey)) {
+        // Do not realign a message that is already fully on screen. Reply,
+        // search, and other linked-message jumps used to always force the row
+        // to 30% of the viewport, which made an already-visible target bounce.
+        // A row hanging half off an edge is NOT "already there": the reader
+        // tapped to read it, so it still gets brought in.
+        if (!forceAlignment && _isKeyFullyVisible(activeKey)) {
           if (mounted && !targetCancelled()) {
             _updateState(() => _setScrollTarget(null));
             return true;
@@ -713,6 +729,22 @@ extension _ChatViewChrome on _ChatViewState {
       }
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted || targetCancelled()) return false;
+      // The staged row is laid out now: put it on the far side of its landing
+      // spot before the animated pass, so the sweep follows the message order.
+      if (stagedAtTranscriptCenter && !prePositioned) {
+        prePositioned = true;
+        final stagedCtx =
+            (alignUnreadDivider ? _unreadKey : _targetKey).currentContext;
+        if (stagedCtx != null && stagedCtx.mounted) {
+          _prePositionStagedTarget(
+            alignUnreadDivider ? _unreadKey : _targetKey,
+            targetAlignment,
+            towardNewer: towardNewer,
+          );
+          await WidgetsBinding.instance.endOfFrame;
+          if (!mounted || targetCancelled()) return false;
+        }
+      }
     }
     if (mounted && !targetCancelled()) {
       _updateState(() => _setScrollTarget(null));
@@ -735,35 +767,94 @@ extension _ChatViewChrome on _ChatViewState {
       // animations would only spend their duration re-issuing the offset the
       // row already sits at.
       if (pass > 0 && _isTargetAtAlignment(targetKey, alignment)) return true;
+      final travelBefore = pass == 0 ? _rowViewportTop(targetKey) : null;
       await Scrollable.ensureVisible(
         ctx,
         alignment: alignment,
         duration: instant
             ? Duration.zero
-            : pass == 0
-            ? pinnedJump
-                  ? const Duration(milliseconds: 140)
-                  : const Duration(milliseconds: 220)
-            : const Duration(milliseconds: 80),
-        curve: Curves.easeOutCubic,
+            : _jumpScrollDuration(
+                targetKey,
+                alignment,
+                pass: pass,
+                pinnedJump: pinnedJump,
+              ),
+        // Accelerate into the move and settle out of it: a decelerate-only
+        // curve starts at full speed, which reads as a flick rather than a
+        // guided jump.
+        curve: Curves.easeInOutCubic,
       );
       if (isCancelled()) return false;
       await WidgetsBinding.instance.endOfFrame;
+      if (pass == 0 && travelBefore != null) {
+        final after = _rowViewportTop(targetKey);
+        if (after != null) debugChatJumpRowTravel = after - travelBefore;
+      }
     }
     return !isCancelled();
   }
 
+  /// The row's top in viewport pixels, or null when it is not laid out.
+  double? _rowViewportTop(GlobalKey key) {
+    final render = key.currentContext?.findRenderObject();
+    final viewport = _transcriptViewportKey.currentContext?.findRenderObject();
+    if (render is! RenderBox ||
+        !render.attached ||
+        viewport is! RenderBox ||
+        !viewport.attached) {
+      return null;
+    }
+    return render.localToGlobal(Offset.zero, ancestor: viewport).dy;
+  }
+
   bool _isTargetAtAlignment(GlobalKey targetKey, double alignment) {
-    if (!_scroll.hasClients) return false;
+    final target = _scrollOffsetForAlignment(targetKey, alignment);
+    if (target == null) return false;
+    return (target - _scroll.position.pixels).abs() <= 0.5;
+  }
+
+  /// The scroll offset that puts the row at [alignment], or null when the row
+  /// is not laid out.
+  double? _scrollOffsetForAlignment(GlobalKey targetKey, double alignment) {
+    if (!_scroll.hasClients) return null;
     final object = targetKey.currentContext?.findRenderObject();
-    if (object == null || !object.attached) return false;
+    if (object == null || !object.attached) return null;
     final viewport = RenderAbstractViewport.maybeOf(object);
-    if (viewport == null) return false;
-    final target = clampScrollOffset(
+    if (viewport == null) return null;
+    return clampScrollOffset(
       _scroll.position,
       viewport.getOffsetToReveal(object, alignment).offset,
     );
-    return (target - _scroll.position.pixels).abs() <= 0.5;
+  }
+
+  /// A jump's motion scales with the ground it covers.
+  ///
+  /// One fixed duration read as a flick across twenty screens and as a crawl
+  /// across two rows. About 1.6 px/ms with a floor and a ceiling keeps a short
+  /// hop snappy and a long sweep legible; the correction passes after a row
+  /// reflows stay brief, and reduced motion skips the animation entirely.
+  Duration _jumpScrollDuration(
+    GlobalKey targetKey,
+    double alignment, {
+    required int pass,
+    required bool pinnedJump,
+  }) {
+    if (pass > 0) return const Duration(milliseconds: 80);
+    if (AppMotion.isReduced(context)) return Duration.zero;
+    final target = _scrollOffsetForAlignment(targetKey, alignment);
+    if (target == null) {
+      return pinnedJump
+          ? const Duration(milliseconds: 140)
+          : const Duration(milliseconds: 220);
+    }
+    final distance = (target - _scroll.position.pixels).abs();
+    debugChatJumpScrollDistance = distance;
+    if (distance <= 1) return Duration.zero;
+    final duration = Duration(
+      milliseconds: (distance / 1.6).clamp(160.0, 460.0).round(),
+    );
+    debugChatJumpScrollDuration = duration;
+    return duration;
   }
 
   Future<bool> _alignPinnedMessage(
@@ -811,7 +902,7 @@ extension _ChatViewChrome on _ChatViewState {
     return !targetCancelled();
   }
 
-  bool _isKeyMostlyVisible(GlobalKey key) {
+  bool _isKeyFullyVisible(GlobalKey key) {
     final ctx = key.currentContext;
     if (ctx == null) return false;
     final renderObject = ctx.findRenderObject();
@@ -830,16 +921,18 @@ extension _ChatViewChrome on _ChatViewState {
     // The viewport already excludes the header, bottom composer, keyboard,
     // and safe areas. Comparing against those widgets' assumed heights was the
     // source of false "already visible" results after an Android resize.
-    return targetTop >= viewportTop + pinnedOverlayInset - 24 &&
-        targetBottom <= viewportBottom + 24;
+    // A pixel of slack for fractional layout, not the old 24 px: that
+    // tolerance let a row clipped by the composer or the pinned bar count as
+    // visible, so tapping its reply marker only flashed the highlight.
+    return targetTop >= viewportTop + pinnedOverlayInset - 1 &&
+        targetBottom <= viewportBottom + 1;
   }
 
   /// The topic tab strip: a folder-tab-styled selector pinned under the
   /// header, shown for forum groups and bot topic chats on narrow layouts —
   /// the whole chat included, where the "All" tab is the selected one. Wide
-  /// shells render their rail instead. A bot topic chat's placement can dock
-  /// it at the side as the reference client's vertical tabs do; every other topic chat
-  /// keeps the top bar and hides the control.
+  /// shells render their rail instead. Any topic chat can dock the strip at
+  /// the side or above the composer, the way the reference client's vertical tabs do.
   Widget? _topicTabsOrNull(ThemeController theme) {
     if (!_topicsKnown || usesSplitSelectionLayout(MediaQuery.sizeOf(context))) {
       return null;
@@ -847,9 +940,7 @@ extension _ChatViewChrome on _ChatViewState {
     final topics = [
       for (final topic in _vm.forumTopics) _topicNavigationItem(topic),
     ];
-    final toggle = _vm.isBotTopicChat
-        ? () => unawaited(_toggleTopicTabsPlacement())
-        : null;
+    void toggle() => unawaited(_toggleTopicTabsPlacement());
     final placement = _effectiveTopicTabsPlacement;
     if (placement == TopicTabsPlacement.side) {
       return TopicTabsSideBar(
@@ -865,6 +956,10 @@ extension _ChatViewChrome on _ChatViewState {
         reordering: _reorderingTopicTabs,
         onReorder: _reorderTopicTabs,
         onReorderDone: () => _updateState(() => _reorderingTopicTabs = false),
+        onMarkRead: (id) {
+          final topic = _topicById(id);
+          if (topic != null) unawaited(_markTopicRead(topic));
+        },
       );
     }
     return TopicTabStrip(
@@ -881,6 +976,10 @@ extension _ChatViewChrome on _ChatViewState {
       reordering: _reorderingTopicTabs,
       onReorder: _reorderTopicTabs,
       onReorderDone: () => _updateState(() => _reorderingTopicTabs = false),
+      onMarkRead: (id) {
+        final topic = _topicById(id);
+        if (topic != null) unawaited(_markTopicRead(topic));
+      },
     );
   }
 
@@ -899,9 +998,6 @@ extension _ChatViewChrome on _ChatViewState {
   }
 
   Future<void> _toggleTopicTabsPlacement() async {
-    // Only a bot topic chat offers the control (the reference client's bot forum); a
-    // stored placement from an older build must not move anyone else's tabs.
-    if (!_vm.isBotTopicChat) return;
     final next = nextTopicTabsPlacement(_topicTabsPlacement);
     _updateState(() => _topicTabsPlacement = next);
     await TopicTabsPlacementStore.shared.save(
@@ -1070,17 +1166,15 @@ extension _ChatViewChrome on _ChatViewState {
           onSelected: () => _updateState(() => _reorderingTopicTabs = true),
         ),
       // The strip's leading arrow is the quick control; repeating the move in
-      // the tab menu makes the interaction reachable from any topic tab. Only
-      // a bot topic chat offers it (the reference client's bot forum).
-      if (_vm.isBotTopicChat)
-        AppMenuAction(
-          key: 'tabs-position',
-          label: AppStrings.t(
-            topicTabsMoveLabelKey(_effectiveTopicTabsPlacement),
-          ),
-          icon: topicTabsMoveIcon(_effectiveTopicTabsPlacement),
-          onSelected: () => unawaited(_toggleTopicTabsPlacement()),
+      // the tab menu makes the interaction reachable from any topic tab.
+      AppMenuAction(
+        key: 'tabs-position',
+        label: AppStrings.t(
+          topicTabsMoveLabelKey(_effectiveTopicTabsPlacement),
         ),
+        icon: topicTabsMoveIcon(_effectiveTopicTabsPlacement),
+        onSelected: () => unawaited(_toggleTopicTabsPlacement()),
+      ),
       if (_vm.canCloseTopic(topic))
         AppMenuAction(
           key: 'close',

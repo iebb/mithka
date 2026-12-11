@@ -54,7 +54,9 @@ class _MessageBubbleSettingsViewState extends State<MessageBubbleSettingsView> {
         MaterialPageRoute<void>(
           builder: (_) => ChatView(
             chatId: chatId,
-            title: chat.str('title') ?? 'Message bubbles',
+            title:
+                chat.str('title') ??
+                AppStrings.t(AppStringKeys.messageBubbleRepoTitle),
           ),
         ),
       );

@@ -61,10 +61,12 @@ const _phoneBottomInset = 34.0;
 /// sidebar column instead of spanning the window.
 const _tabletSize = Size(900, 800);
 
-/// The bar geometry both glass hosts share: the 62px control row inside a 5px
-/// capsule inset, with 14px lateral and 8px top margins, and a 10px gap above
-/// the surface's own bottom (the Flutter bar's `minimum` for the safe area).
-const _rowHeight = 62.0;
+/// The bar geometry both glass hosts share: the content-derived control row
+/// inside a 5px capsule inset, with 14px lateral and 8px top margins, and a 10px
+/// gap above the surface's own bottom (the Flutter bar's `minimum` for the safe
+/// area). At the default text scale the row is the 28px icon block + 2px gap +
+/// the 11px label's 1.3 line box + 12px of vertical breathing room = 56.3px.
+const _rowHeight = 56.3;
 const _capsuleInset = 5.0;
 const _surfaceHeight = _rowHeight + 2 * _capsuleInset;
 const _surfaceBottomGap = 10.0;
@@ -196,7 +198,7 @@ void main() {
       // and draws no phantom bar of its own.
       final surface = tester.getRect(find.byKey(_surfaceKey));
       expect(surface.bottom, 800 - _surfaceBottomGap);
-      expect(surface.height, _surfaceHeight);
+      expect(surface.height, moreOrLessEquals(_surfaceHeight, epsilon: 0.01));
       expect(
         tester.getRect(slots).bottom,
         800 - _surfaceBottomGap - _capsuleInset,
@@ -255,7 +257,10 @@ void main() {
       expect(surfaceRect.bottom, lessThanOrEqualTo(homeIndicatorTop));
       // ...but it is still the bottom bar, not a surface collapsed by the fix.
       expect(surfaceRect.bottom, homeIndicatorTop);
-      expect(surfaceRect.height, _surfaceHeight);
+      expect(
+        surfaceRect.height,
+        moreOrLessEquals(_surfaceHeight, epsilon: 0.01),
+      );
       expect(surfaceRect.left, _sideMargin);
       expect(surfaceRect.right, _phoneSize.width - _sideMargin);
       expect(tester.getRect(find.byType(UiKitView)), surfaceRect);
@@ -411,19 +416,25 @@ void main() {
                             .decoration
                         as BoxDecoration;
                 expect(
-                  selection.borderRadius,
-                  BorderRadius.circular(first.height / 2),
+                  (selection.borderRadius! as BorderRadius).topLeft.x,
+                  moreOrLessEquals(first.height / 2, epsilon: 0.01),
                 );
               }
               expect(_configuredSelectionRect(tester), first);
-              expect(outer.height / 2 - first.height / 2, _capsuleInset);
+              expect(
+                outer.height / 2 - first.height / 2,
+                moreOrLessEquals(_capsuleInset, epsilon: 0.01),
+              );
               for (final tab in _tabs) {
                 final slot = find.byKey(ValueKey('bottom-tab-${tab.index}'));
                 final control = tester.widget<AppInteractiveSurface>(slot);
-                final radius = BorderRadius.circular(
-                  tester.getSize(slot).height / 2,
+                expect(
+                  (control.borderRadius as BorderRadius).topLeft.x,
+                  moreOrLessEquals(
+                    tester.getSize(slot).height / 2,
+                    epsilon: 0.01,
+                  ),
                 );
-                expect(control.borderRadius, radius);
                 expect(control.semanticLabel, tab.label);
                 final icon = tester.widget<AppIcon>(
                   find.descendant(of: slot, matching: find.byType(AppIcon)),
@@ -565,7 +576,10 @@ void main() {
       final surfaceRect = tester.getRect(find.byKey(_surfaceKey));
       expect(surfaceRect.bottom, lessThanOrEqualTo(size.height - 34));
       // The status-bar inset never leaks into the bar's own height.
-      expect(surfaceRect.height, _surfaceHeight);
+      expect(
+        surfaceRect.height,
+        moreOrLessEquals(_surfaceHeight, epsilon: 0.01),
+      );
       // The lateral margins never push the row outside the window.
       expect(surfaceRect.left, _sideMargin);
       expect(surfaceRect.right, size.width - _sideMargin);
@@ -575,6 +589,97 @@ void main() {
       expect(tester.takeException(), isNull);
       await _dispose(tester);
     });
+  });
+
+  /// The pill's own rect, and the tab slots it carries.
+  Rect pillRect(WidgetTester tester) =>
+      tester.getRect(find.byKey(const ValueKey('liquid-glass-pill')));
+
+  List<Rect> slotRects(WidgetTester tester) {
+    final finder = find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key as ValueKey<String>).value.startsWith('bottom-tab-'),
+    );
+    return finder.evaluate().map((e) {
+      final box = e.renderObject! as RenderBox;
+      return box.localToGlobal(Offset.zero) & box.size;
+    }).toList();
+  }
+
+  testWidgets('the glass pill hugs its tabs instead of spanning the window', (
+    tester,
+  ) async {
+    // Two tabs used to stretch a stadium across the whole window. The pill now
+    // measures its slots from the labels it carries and centres the result.
+    await _pumpShell(
+      tester,
+      _phoneSize,
+      extraPrefs: const {'showChannelsTab': false, 'showMomentsTab': false},
+    );
+    final few = pillRect(tester);
+    final fewSlots = slotRects(tester);
+    expect(fewSlots.length, greaterThanOrEqualTo(2));
+    for (final slot in fewSlots) {
+      expect(slot.width, moreOrLessEquals(fewSlots.first.width, epsilon: 0.01));
+    }
+    expect(
+      few.width,
+      moreOrLessEquals(
+        fewSlots.first.width * fewSlots.length + 2 * _capsuleInset,
+        epsilon: 0.5,
+      ),
+      reason: 'the surface is its slots plus the capsule inset, nothing more',
+    );
+    expect(
+      few.width,
+      lessThan(_phoneSize.width - 2 * _sideMargin),
+      reason: 'a short row does not span the window',
+    );
+    expect(
+      few.center.dx,
+      moreOrLessEquals(_phoneSize.width / 2, epsilon: 0.5),
+      reason: 'and it sits centred',
+    );
+    expect(few.left, greaterThanOrEqualTo(_sideMargin));
+    expect(few.right, lessThanOrEqualTo(_phoneSize.width - _sideMargin));
+    await _dispose(tester);
+
+    // More tabs: the same rule yields a wider pill, still inside the margins.
+    await _pumpShell(tester, _phoneSize);
+    final many = pillRect(tester);
+    final manySlots = slotRects(tester);
+    expect(manySlots.length, greaterThan(fewSlots.length));
+    expect(many.width, greaterThan(few.width));
+    expect(
+      many.width,
+      moreOrLessEquals(
+        manySlots.first.width * manySlots.length + 2 * _capsuleInset,
+        epsilon: 0.5,
+      ),
+    );
+    expect(many.left, greaterThanOrEqualTo(_sideMargin));
+    expect(many.right, lessThanOrEqualTo(_phoneSize.width - _sideMargin));
+    await _dispose(tester);
+  });
+
+  testWidgets('a crowded glass bar shrinks its slots instead of overflowing', (
+    tester,
+  ) async {
+    // The narrowest phone with every tab on: the pill still fits the window.
+    await _pumpShell(tester, const Size(320, 568));
+    final pill = pillRect(tester);
+    final slots = slotRects(tester);
+    expect(pill.left, greaterThanOrEqualTo(_sideMargin));
+    expect(pill.right, lessThanOrEqualTo(320 - _sideMargin));
+    expect(
+      pill.width,
+      moreOrLessEquals(
+        slots.first.width * slots.length + 2 * _capsuleInset,
+        epsilon: 0.5,
+      ),
+    );
+    await _dispose(tester);
   });
 
   testWidgets('split shell column honors the bottom inset too', (tester) async {
@@ -589,7 +694,10 @@ void main() {
       );
       final surfaceRect = tester.getRect(find.byKey(_surfaceKey));
       expect(surfaceRect.bottom, lessThanOrEqualTo(800 - 34));
-      expect(surfaceRect.height, _surfaceHeight);
+      expect(
+        surfaceRect.height,
+        moreOrLessEquals(_surfaceHeight, epsilon: 0.01),
+      );
       final slot = find.byKey(_firstSlotKey);
       expect(tester.getRect(slot).bottom, lessThanOrEqualTo(800 - 34));
       expect(tester.getRect(slot), _configuredSelectionRect(tester));
@@ -616,7 +724,10 @@ void main() {
       }
       final surfaceRect = tester.getRect(find.byKey(_surfaceKey));
       expect(surfaceRect.bottom, lessThanOrEqualTo(homeIndicatorTop));
-      expect(surfaceRect.height, _surfaceHeight);
+      expect(
+        surfaceRect.height,
+        moreOrLessEquals(_surfaceHeight, epsilon: 0.01),
+      );
       final slot = find.byKey(_firstSlotKey);
       expect(tester.getRect(slot).bottom, lessThanOrEqualTo(homeIndicatorTop));
       // Both the row and the pill mirror: the first slot sits on the right.
@@ -678,7 +789,7 @@ void main() {
   // narrower than a label line: that host keeps the icon-only row so the
   // selection capsule never reaches past the tab it marks. The accessible name
   // stays on each slot's AppInteractiveSurface.
-  testWidgets('tablet sidebar glass bar stays icon-only', (tester) async {
+  testWidgets('tablet sidebar glass bar names its tabs', (tester) async {
     await onIOS(() async {
       installMockGlassSurface(tester);
       await _pumpShell(tester, _tabletSize);
@@ -689,49 +800,152 @@ void main() {
       expect(tester.getRect(bar).width, lessThan(_tabletSize.width / 3));
       for (final tab in _tabs) {
         final slot = find.byKey(ValueKey('bottom-tab-${tab.index}'));
+        // The column has room for a square-or-wider labelled cell, so it names
+        // the tab under the glyph instead of falling back to the icon alone.
         expect(
           find.descendant(of: slot, matching: find.text(tab.label)),
-          findsNothing,
-        );
-        expect(
-          find.descendant(of: slot, matching: find.byType(AppIcon)),
           findsOneWidget,
         );
+        final rect = tester.getRect(slot);
+        expect(rect.width, greaterThanOrEqualTo(rect.height));
         expect(
           semanticLabelOf(tester, ValueKey('bottom-tab-${tab.index}')),
           tab.label,
         );
       }
-      expect(tester.getRect(bar).height, _surfaceHeight);
       await _dispose(tester);
     });
   });
 
-  // The icon-only row reserves no label height at any text scale, and the
-  // sidebar header beside it survives 200% text without overflowing.
-  testWidgets('sidebar glass row never reserves label height', (tester) async {
+  // The sidebar's labelled row grows with the scaled label line, and the header
+  // beside it survives 200% text without overflowing.
+  testWidgets('sidebar glass row grows with the label line', (tester) async {
     await onIOS(() async {
       installMockGlassSurface(tester);
+      await _pumpShell(tester, _tabletSize);
+      final unscaled = tester.getRect(find.byKey(_barKey)).height;
+      await _dispose(tester);
       tester.binding.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(
         tester.binding.platformDispatcher.clearTextScaleFactorTestValue,
       );
       await _pumpShell(tester, _tabletSize);
-      final bar = find.byKey(_barKey);
-      expect(bar, findsOneWidget);
-      expect(tester.getRect(bar).height, _surfaceHeight);
-      for (final tab in _tabs) {
-        expect(
-          find.descendant(
-            of: find.byKey(ValueKey('bottom-tab-${tab.index}')),
-            matching: find.text(tab.label),
-          ),
-          findsNothing,
-        );
-      }
+      expect(
+        tester.getRect(find.byKey(_barKey)).height,
+        greaterThan(unscaled),
+        reason: 'the label line the cell reserved grows with the text scale',
+      );
       expect(tester.takeException(), isNull);
       await _dispose(tester);
     });
+  });
+
+  // Apple's tab bar is a row of horizontal capsules: no cell may read as a tall
+  // thin sliver, on any host width or text scale the shell can produce.
+  testWidgets('no glass cell is taller than it is wide', (tester) async {
+    for (final size in [
+      _phoneSize,
+      _tabletSize,
+      const Size(320, 568),
+      const Size(900, 420),
+    ]) {
+      await _pumpShell(tester, size);
+      for (final tab in _tabs) {
+        final rect = tester.getRect(
+          find.byKey(ValueKey('bottom-tab-${tab.index}')),
+        );
+        expect(
+          rect.width,
+          greaterThanOrEqualTo(rect.height - 0.01),
+          reason: 'cell ${tab.index} at $size',
+        );
+      }
+      await _dispose(tester);
+    }
+    tester.binding.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(
+      tester.binding.platformDispatcher.clearTextScaleFactorTestValue,
+    );
+    await _pumpShell(tester, _phoneSize);
+    for (final tab in _tabs) {
+      final rect = tester.getRect(
+        find.byKey(ValueKey('bottom-tab-${tab.index}')),
+      );
+      expect(rect.width, greaterThanOrEqualTo(rect.height - 0.01));
+    }
+    await _dispose(tester);
+  });
+
+  // Apple's tab bar keeps a minimum touch target of air between neighbouring
+  // glyphs: the slot floor is the 28pt icon block + 44pt, and label-driven
+  // slots breathe 24pt around the widest name. The old 56pt floor left only
+  // 28pt between glyph edges and read as a crowded strip.
+  testWidgets('glass slots keep a touch target of air between glyphs', (
+    tester,
+  ) async {
+    // CJK names are short, so the floor is the active constraint: every slot
+    // is exactly the icon block plus one touch target on a roomy phone host.
+    await _pumpShell(tester, _phoneSize, locale: const Locale('zh'));
+    final slots = slotRects(tester);
+    expect(slots.length, _tabs.length);
+    for (final slot in slots) {
+      expect(slot.width, moreOrLessEquals(72, epsilon: 0.01));
+    }
+    for (var i = 0; i + 1 < _tabs.length; i++) {
+      final left = tester.getRect(
+        find.descendant(
+          of: find.byKey(ValueKey('bottom-tab-${_tabs[i].index}')),
+          matching: find.byType(AppIcon),
+        ),
+      );
+      final right = tester.getRect(
+        find.descendant(
+          of: find.byKey(ValueKey('bottom-tab-${_tabs[i + 1].index}')),
+          matching: find.byType(AppIcon),
+        ),
+      );
+      expect(
+        right.left - left.right,
+        greaterThanOrEqualTo(44),
+        reason: 'glyph air at tab pair $i',
+      );
+    }
+    await _dispose(tester);
+
+    // Latin names measure wider: the slot grows with the widest label plus
+    // 24pt of breathing (the test font draws "Contacts" as 8 x 11px), capped
+    // at 116. Two tabs leave the host enough room that the cap is the bound.
+    await _pumpShell(
+      tester,
+      _phoneSize,
+      extraPrefs: const {'showChannelsTab': false, 'showMomentsTab': false},
+    );
+    final wide = slotRects(tester);
+    expect(wide.length, 2);
+    for (final slot in wide) {
+      expect(slot.width, moreOrLessEquals(116, epsilon: 0.01));
+    }
+    await _dispose(tester);
+
+    // The narrowest phone with every tab on shrinks the slots to the host but
+    // still keeps the touch-target air between the glyphs.
+    await _pumpShell(tester, const Size(320, 568));
+    for (var i = 0; i + 1 < _tabs.length; i++) {
+      final left = tester.getRect(
+        find.descendant(
+          of: find.byKey(ValueKey('bottom-tab-${_tabs[i].index}')),
+          matching: find.byType(AppIcon),
+        ),
+      );
+      final right = tester.getRect(
+        find.descendant(
+          of: find.byKey(ValueKey('bottom-tab-${_tabs[i + 1].index}')),
+          matching: find.byType(AppIcon),
+        ),
+      );
+      expect(right.left - left.right, greaterThanOrEqualTo(44));
+    }
+    await _dispose(tester);
   });
 
   // Icon-only is deliberate for the glass bar only: the classic bar (the
@@ -922,6 +1136,8 @@ Future<void> _pumpShell(
   TextDirection textDirection = TextDirection.ltr,
   bool liquidGlass = true,
   Brightness brightness = Brightness.light,
+  Map<String, Object> extraPrefs = const {},
+  Locale locale = const Locale('en'),
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -936,6 +1152,7 @@ Future<void> _pumpShell(
     'showMomentsTab': true,
     'communitiesEnabled': false,
     'liquidGlassBottomBar': liquidGlass,
+    ...extraPrefs,
   });
   final prefs = await SharedPreferences.getInstance();
   final theme = ThemeController(prefs);
@@ -965,7 +1182,7 @@ Future<void> _pumpShell(
         ChangeNotifierProvider<dc.DrawerController>.value(value: drawer),
       ],
       child: MaterialApp(
-        locale: const Locale('en'),
+        locale: locale,
         localizationsDelegates: const [
           AppLocalizations.delegate,
           GlobalMaterialLocalizations.delegate,

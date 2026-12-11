@@ -1076,6 +1076,12 @@ class ChatMessage {
   /// update the reader never saw arrive.
   int contentFlashAtMillis = 0;
 
+  /// Bumped when an edit replaced this message's keyboard. A waiting callback
+  /// button watches it (with [contentFlashToken]) to learn that the bot's new
+  /// content has actually landed, instead of dropping its indicator the moment
+  /// the answer came back — the edit usually arrives after the answer.
+  int keyboardRevision = 0;
+
   bool isSending;
   bool isSendAcknowledged;
 

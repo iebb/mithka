@@ -63,6 +63,7 @@ import 'chat/stickers/animated_sticker_view.dart';
 import 'chats/chat_folder_tag_controller.dart';
 import 'chats/local_folder_order_store.dart';
 import 'chats/local_pin_store.dart';
+import 'chats/playlist_folder_visibility.dart';
 import 'components/drawer_controller.dart' as dc;
 import 'config/build_flags.dart';
 import 'history/message_history_settings.dart';
@@ -79,6 +80,7 @@ import 'notifications/notification_preferences.dart';
 import 'notifications/push_device_registrar.dart';
 import 'platform/app_haptics.dart';
 import 'platform/application_exit_coordinator.dart';
+import 'platform/desktop_audio_backend.dart';
 import 'platform/firebase_configuration.dart';
 import 'platform/network_change_monitor.dart';
 import 'platform/ohos_support.dart';
@@ -283,6 +285,9 @@ Future<void> _bootstrapAndRunApp() async {
   );
   registerOhosDartPluginFallbacks();
   _initializeVideoBackend();
+  // flutter_sound has no Windows/Linux/macOS native player; answer it with the
+  // media engine the desktop already bundles for video, or nothing plays.
+  registerDesktopAudioPlayerFallback();
   final isMobile = isMobilePlatform;
   if (isMobile) {
     // Let iPhone and iPad follow every physical orientation. Desktop windows
@@ -336,6 +341,7 @@ Future<void> _bootstrapAndRunApp() async {
   // The topic index is cached on disk so a bot forum's tabs and transcripts
   // stay reachable after an offline restart (getForumTopics needs the network).
   ForumTopicIndex.shared.initialize(prefs);
+  PlaylistFolderVisibility.shared.initialize(prefs);
   // Telegram §1.4 exception: the deleted/edited message mirror exists only in
   // opted-in self-builds — with the flag off nothing is subscribed, read or
   // written, and old saved state stays inert.
@@ -720,13 +726,8 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
     unawaited(DesktopChatWindowService.instance.notifyPresentationChanged());
   }
 
-  bool get _resolvedDesktopDark => switch (_theme.mode) {
-    AppearanceMode.light => false,
-    AppearanceMode.dark => true,
-    AppearanceMode.system =>
-      WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-          Brightness.dark,
-  };
+  bool get _resolvedDesktopDark =>
+      _theme.effectiveBrightness == Brightness.dark;
 
   Future<void> _reloadDesktopSettings() async {
     if (_desktopSettingsReloading) {
@@ -972,6 +973,9 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
         ChangeNotifierProvider.value(value: _appLock),
         ChangeNotifierProvider.value(value: _calls),
         ChangeNotifierProvider<dc.DrawerController>.value(value: _drawer),
+        ChangeNotifierProvider<PlaylistFolderVisibility>.value(
+          value: PlaylistFolderVisibility.shared,
+        ),
       ],
       child: _MithkaAppConsumer(
         builder: (context, theme, accounts, locale, _) {

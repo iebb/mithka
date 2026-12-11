@@ -1,7 +1,8 @@
 //
-//  Mithka sticker loop: AnimatedStickerView drives a `.tgs` with its own
-//  long-lived controller, so one authored loop takes its authored time
-//  regardless of parent rebuilds or the platform's reduced-motion flag.
+//  Mithka sticker loop: AnimatedStickerView advances a `.tgs` on the shared
+//  animation clock, so one authored loop takes its authored time regardless of
+//  parent rebuilds, the platform's reduced-motion flag or how many other
+//  emoji share the screen.
 //
 
 import 'dart:convert';
@@ -10,8 +11,8 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lottie/lottie.dart';
 import 'package:mithka/chat/stickers/animated_sticker_view.dart';
+import 'package:mithka/chat/stickers/sticker_animation_clock.dart';
 import 'package:mithka/tdlib/td_models.dart';
 
 String _tgsJson() => jsonEncode({
@@ -72,6 +73,8 @@ String _tgsJson() => jsonEncode({
 });
 
 void main() {
+  tearDown(StickerAnimationClock.shared.resetForTesting);
+
   testWidgets('a tgs plays one loop in its authored three seconds', (
     tester,
   ) async {
@@ -104,22 +107,32 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
       await tester.pump();
-      if (find.byType(Lottie).evaluate().isNotEmpty) break;
+      if (tester
+              .state<AnimatedStickerViewState>(find.byType(AnimatedStickerView))
+              .playback !=
+          null) {
+        break;
+      }
     }
 
-    final lottie = tester.widget<Lottie>(find.byType(Lottie));
+    final state = tester.state<AnimatedStickerViewState>(
+      find.byType(AnimatedStickerView),
+    );
     expect(
-      lottie.composition!.duration,
+      state.composition!.duration,
       const Duration(seconds: 3),
       reason: 'a 180-frame, 60 fps tgs is a three-second loop',
     );
-    final controller = lottie.controller! as AnimationController;
-    expect(controller.animationBehavior, AnimationBehavior.preserve);
+    final playback = state.playback!;
+    expect(playback.duration, const Duration(seconds: 3));
 
-    final start = controller.value;
+    // The first ticker callback establishes the epoch; prime it before
+    // measuring a wall-clock interval.
+    await tester.pump();
+    final start = playback.progress;
     await tester.pump(const Duration(milliseconds: 1500));
     expect(
-      (controller.value - start) % 1.0,
+      (playback.progress - start) % 1.0,
       closeTo(0.5, 0.1),
       reason: 'half the loop after half its duration',
     );

@@ -355,12 +355,13 @@ void main() {
       greaterThan(art.bottom),
       reason: 'the clock must clear the sticker',
     );
-    // 4dp of air under the artwork, and nothing reserved under the label: the
-    // gap to the next message is the list's own spacing, not a second hole.
+    // 2px of air under the artwork — the outside time of a bare sticker keeps
+    // the same tight gap a bare album does — and nothing reserved under the
+    // label: the gap to the next message is the list's own spacing.
     expect(
       clock.top - art.bottom,
-      closeTo(4, 1.5),
-      reason: 'the time hangs a hair under the sticker',
+      closeTo(2, 1.5),
+      reason: 'the time hangs 2px under the sticker',
     );
     expect(
       rectOf(tester, find.byType(MessageBubble)).bottom - clock.bottom,
@@ -390,8 +391,8 @@ void main() {
       tester,
       find.byKey(const ValueKey('messageMediaClip-22')),
     );
-    // Never on the picture: 4dp of air under its bottom edge.
-    expect(clock.top, closeTo(clip.bottom + 4, 1.5));
+    // Never on the picture: 2px of air under its bottom edge.
+    expect(clock.top, closeTo(clip.bottom + 2, 1.5));
     expect(tester.takeException(), isNull);
   });
 
@@ -430,21 +431,40 @@ void main() {
           .first,
     );
     expect(clock.bottom, lessThan(row.bottom));
-    // The clock FLOWS after the caption's last word: for a short caption it
-    // sits at the card's bottom-left instead of being pinned to the far right
-    // edge of a full-width photo card.
-    expect(clock.left, greaterThan(card.left));
+    // The clock sits in the card's bottom-right corner — the SAME place a text
+    // bubble keeps it, instead of trailing the caption's last word at the
+    // card's bottom-left.
+    expect(clock.left, greaterThan(card.center.dx));
     expect(
-      clock.right,
-      lessThan(card.right - 30),
-      reason: 'the clock follows the caption text instead of the card corner',
+      (card.right - clock.right).abs(),
+      lessThan(9),
+      reason: 'the clock closes on the card\'s right edge',
     );
+    // A text bubble's clock rides its last line; a caption whose line has room
+    // does the same, so the card grows by nothing.
     expect(
       clock.center.dy,
-      moreOrLessEquals(caption.center.dy, epsilon: 12),
-      reason: 'the clock flows on the caption line, not on a corner strip',
+      moreOrLessEquals(caption.center.dy, epsilon: 9),
+      reason: 'the clock shares the caption line',
     );
     expect(tester.takeException(), isNull);
+
+    await pumpBubble(
+      tester,
+      photo,
+      isGroup: true,
+      groupCaptions: true,
+      alwaysShowTime: false,
+    );
+    final plainCard = rectOf(
+      tester,
+      find.byKey(const ValueKey('messageMediaClip-23')),
+    );
+    expect(
+      card.height - plainCard.height,
+      lessThan(1.5),
+      reason: 'the shared line costs the card no strip',
+    );
   });
 
   testWidgets('the edited pen hangs outside the bubble with the clock off', (

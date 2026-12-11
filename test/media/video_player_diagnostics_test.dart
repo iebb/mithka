@@ -199,4 +199,90 @@ void main() {
       VideoPlayerPlatform.instance = previousPlatform;
     }
   });
+
+  testWidgets('two double-taps do not copy anything', (tester) async {
+    // The zoom gesture is a double-tap. Two of them in a row are four pointer
+    // downs inside the old 700 ms window, which reached three and popped
+    // "copied" over the picture. Only fingers still on the glass may count.
+    tester.view
+      ..physicalSize = const Size(1080, 2400)
+      ..devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    final copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add(
+            (call.arguments as Map<Object?, Object?>)['text'] as String,
+          );
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+
+    final previousPlatform = VideoPlayerPlatform.instance;
+    VideoPlayerPlatform.instance = _FakeVideoPlatform();
+    try {
+      SharedPreferences.setMockInitialValues(const {});
+      final path = File('pubspec.yaml').absolute.path;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: const [AppLocalizations.delegate],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: VideoPlayerView(
+            video: TdFileRef(id: 931, localPath: path),
+            width: 1920,
+            height: 1080,
+            streamQuery: (request) async {
+              final length = await File(path).length();
+              return <String, dynamic>{
+                '@type': 'file',
+                'id': 931,
+                'size': length,
+                'expected_size': length,
+                'local': {
+                  '@type': 'localFile',
+                  'path': path,
+                  'download_offset': 0,
+                  'downloaded_prefix_size': length,
+                  'downloaded_size': length,
+                  'is_downloading_active': false,
+                  'is_downloading_completed': true,
+                },
+              };
+            },
+          ),
+        ),
+      );
+      await _pumpUntilPlayerReady(tester);
+
+      final center = tester.getCenter(find.byType(FVideoPlayer));
+      // Two double-taps, well inside the old window, each finger lifting
+      // before the next lands.
+      for (var tap = 0; tap < 4; tap++) {
+        final finger = await tester.startGesture(center, pointer: tap + 1);
+        await tester.pump(const Duration(milliseconds: 30));
+        await finger.up();
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(copied, isEmpty);
+      expect(find.text('Copied'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(minutes: 11));
+    } finally {
+      VideoPlayerPlatform.instance = previousPlatform;
+    }
+  });
 }

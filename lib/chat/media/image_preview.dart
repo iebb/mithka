@@ -34,6 +34,10 @@ Future<void> openImagePreview(
   ImageViewerMessageActions? messageActions,
   List<MediaMetadata?> metadata = const [],
   List<TdFileRef?> animations = const [],
+  List<bool> videoPages = const [],
+  int? accountSlot,
+  List<String?> videoTitles = const [],
+  Future<void> Function(int index)? onOpenPlayer,
 }) async {
   if (items.isEmpty) return;
   final index = startIndex.clamp(0, items.length - 1);
@@ -57,6 +61,10 @@ Future<void> openImagePreview(
   await Navigator.of(context, rootNavigator: true).push<void>(
     AppPageRoute<void>(
       fullscreenDialog: true,
+      // A viewer is touched the moment it appears. Animating a snapshot of it
+      // instead of the live gallery freezes the first frames of the entrance:
+      // the first tap or swipe looks ignored until the route settles.
+      allowSnapshotting: false,
       pageBuilder: (_, _, _) => FullImageViewer(
         items: items,
         startIndex: index,
@@ -66,6 +74,10 @@ Future<void> openImagePreview(
         messageActions: messageActions,
         metadata: metadata,
         animations: animations,
+        videoPages: videoPages,
+        accountSlot: accountSlot,
+        videoTitles: videoTitles,
+        onOpenPlayer: onOpenPlayer,
       ),
     ),
   );

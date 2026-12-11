@@ -7,12 +7,9 @@
 //
 
 import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
-import 'package:mithka/settings/appearance/appearance_view.dart';
 import 'package:provider/provider.dart';
-
 import '../../app/primary_chat_launcher.dart';
 import '../../call/call_manager.dart';
 import '../../call/calls_view.dart';
@@ -28,11 +25,11 @@ import '../../moments/story_viewer_view.dart';
 import '../../platform/ohos_support.dart';
 import '../../profile/profile_view.dart';
 import '../../profile/qr_code_view.dart';
+import '../../settings/appearance/appearance_view.dart';
 import '../../settings/business/business_settings_view.dart';
 import '../../settings/chat_folder_management_view.dart';
 import '../../settings/downloads_storage/auto_download_settings_view.dart';
 import '../../settings/downloads_storage/storage_usage_view.dart';
-import '../../settings/general_settings_view.dart';
 import '../../settings/language_settings_view.dart';
 import '../../settings/network_proxy/network_usage_view.dart';
 import '../../settings/network_proxy/proxy_config.dart';
@@ -814,7 +811,7 @@ Future<bool> _openSettingsLink(
     'settingsSectionDataAndStorage'
         when subsection.startsWith('auto-download') =>
       const AutoDownloadSettingsView(),
-    'settingsSectionDataAndStorage' => const GeneralSettingsView(),
+    'settingsSectionDataAndStorage' => const StorageUsageView(),
     'settingsSectionDevices' => const ActiveSessionsView(),
     'settingsSectionEditProfile' => const EditProfileView(),
     'settingsSectionLanguage' => const AppLanguageSettingsView(),

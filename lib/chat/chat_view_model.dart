@@ -707,6 +707,12 @@ class ChatViewModel extends ChangeNotifier {
   // a join request was sent (awaiting approval)
   bool isChannel = false;
 
+  /// The channel signs its posts with the author's profile (`sign_messages`).
+  /// Such a channel keeps the ordinary bubble band even when wide channel
+  /// posts are on: the author header needs the narrower column to read as a
+  /// byline rather than a caption stretched across the screen.
+  bool channelSignsMessages = false;
+
   // broadcast channel (members can't post)
   bool isMessageBubbleRepository = false;
 
@@ -1449,6 +1455,12 @@ class ChatViewModel extends ChangeNotifier {
 
   Future<bool> _submitMessageRequest(Map<String, dynamic> request) async {
     final startedBotTopicId = await _scopeSendToNewBotTopic(request);
+    if (_startsBotTopicFor(request)) {
+      // Topic creation failed: abort instead of sending unscoped into the bot's
+      // private chat (TDLib would accept and queue it even offline).
+      _publishBotTopicCreateFailure();
+      return false;
+    }
     try {
       await _client.query(
         _withPaidMessageOptions(_withFixedLinkPreview(request)),
@@ -1982,6 +1994,10 @@ class ChatViewModel extends ChangeNotifier {
     // A rich message is still a new message: a bot topic chat's "All" view has
     // to start a topic for it exactly like the plain composer path does.
     final startedBotTopicId = await _scopeSendToNewBotTopic(request);
+    if (_startsBotTopicFor(request)) {
+      _publishBotTopicCreateFailure();
+      return;
+    }
     late final Map<String, dynamic> pendingMessage;
     try {
       pendingMessage = await _client.query(_withPaidMessageOptions(request));
@@ -2495,6 +2511,10 @@ class ChatViewModel extends ChangeNotifier {
         },
       };
       startedTopicId = await _scopeSendToNewBotTopic(audioRequest);
+      if (_startsBotTopicFor(audioRequest)) {
+        _publishBotTopicCreateFailure();
+        return;
+      }
       topicRef = audioRequest.obj('topic_id');
       try {
         await _client.query(_withPaidMessageOptions(audioRequest));
@@ -2516,6 +2536,10 @@ class ChatViewModel extends ChangeNotifier {
       'remove_caption': false,
     };
     final startedForwardTopicId = await _scopeSendToNewBotTopic(forwardRequest);
+    if (_startsBotTopicFor(forwardRequest)) {
+      _publishBotTopicCreateFailure();
+      return;
+    }
     try {
       await _client.query(_withPaidMessageOptions(forwardRequest));
     } finally {

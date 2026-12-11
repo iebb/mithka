@@ -47,6 +47,21 @@ Future<ChatDeleteScope?> showChatDeleteScopeDialog(
   );
 }
 
+/// A secret chat has one possible outcome — the encryption is discarded and
+/// the conversation leaves both devices — so it asks exactly once. Routing it
+/// through the scope chooser made the reader confirm the same irreversible
+/// action twice, with the second dialog adding nothing.
+Future<bool> confirmSecretChatDeletion(
+  BuildContext context, {
+  required String chatTitle,
+}) => showAppConfirmDialog(
+  context,
+  title: AppStringKeys.chatListDeleteChatQuestion.l10n(context),
+  message: AppStrings.t(AppStringKeys.chatDeleteBothSidesDescription),
+  confirmText: AppStringKeys.chatDelete.l10n(context),
+  destructive: true,
+);
+
 /// Requires both a deletion-scope decision and a distinct final confirmation.
 /// Saved Messages is a self-chat, so it receives two dedicated clear prompts
 /// rather than the irrelevant self/all-users scope chooser.

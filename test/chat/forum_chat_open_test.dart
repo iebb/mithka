@@ -21,6 +21,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/settings/ai_translation/translation_controller.dart';
 import 'package:mithka/tdlib/forum_topic_index.dart';
 import 'package:mithka/tdlib/td_client.dart';
+import 'package:mithka/tdlib/td_image_loader.dart';
 import 'package:mithka/theme/app_motion.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
@@ -28,6 +29,28 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _forumChatId = -1001234;
+
+/// When set, topic 50's last message is a photo forwarded into the forum with
+/// no caption — the shape that used to leave the row's preview empty.
+var _photoLast = false;
+
+Map<String, dynamic> _photoContent() => {
+  '@type': 'messagePhoto',
+  'photo': {
+    '@type': 'photo',
+    'id': 9001,
+    'sizes': [
+      {
+        '@type': 'photoSize',
+        'type': 'm',
+        'width': 320,
+        'height': 240,
+        'photo': {'@type': 'file', 'id': 9002},
+      },
+    ],
+  },
+  'caption': {'@type': 'formattedText', 'text': ''},
+};
 
 Map<String, dynamic> _topic(int id, String name) => {
   '@type': 'forumTopic',
@@ -46,10 +69,18 @@ Map<String, dynamic> _topic(int id, String name) => {
     'date': 1700000000,
     'is_outgoing': false,
     'sender_id': {'@type': 'messageSenderUser', 'user_id': 5},
-    'content': {
-      '@type': 'messageText',
-      'text': {'@type': 'formattedText', 'text': 'last in $name'},
-    },
+    'content': _photoLast && id == 50
+        ? _photoContent()
+        : {
+            '@type': 'messageText',
+            'text': {'@type': 'formattedText', 'text': 'last in $name'},
+          },
+    if (_photoLast && id == 50)
+      'forward_info': {
+        '@type': 'messageForwardInfo',
+        'origin': {'@type': 'messageOriginChannel', 'chat_id': -100999},
+        'date': 1699999999,
+      },
   },
 };
 
@@ -63,6 +94,7 @@ void main() {
   setUp(() {
     sent.clear();
     includeTopic42 = false;
+    _photoLast = false;
   });
 
   setUpAll(() {
@@ -210,6 +242,73 @@ void main() {
       contains('hello topic'),
       reason: 'the echo belongs to the open topic transcript',
     );
+  });
+
+  testWidgets('a captionless forwarded photo names its kind in the topic row', (
+    tester,
+  ) async {
+    _photoLast = true;
+    final model = ChatViewModel(
+      chatId: _forumChatId,
+      title: 'Forum Group',
+      markReadOnOpen: false,
+      forumTopicId: 42,
+    );
+    addTearDown(model.dispose);
+    model.onAppear();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final row = model.forumTopics.firstWhere((topic) => topic.id == 50);
+    expect(
+      row.lastPreview,
+      AppStrings.t(AppStringKeys.composerImagePreview),
+      reason:
+          'a photo with no caption still names its kind, never an empty row',
+    );
+  });
+
+  testWidgets('a live captionless photo updates the topic preview', (
+    tester,
+  ) async {
+    // A photo row asks TDLib for its file; without a transport that wait
+    // outlives the test.
+    TdFileCenter.pathWaitTimeout = const Duration(milliseconds: 1);
+    addTearDown(
+      () => TdFileCenter.pathWaitTimeout = const Duration(seconds: 180),
+    );
+    includeTopic42 = true;
+    final model = ChatViewModel(
+      chatId: _forumChatId,
+      title: 'Forum Group',
+      markReadOnOpen: false,
+      forumTopicId: 42,
+    );
+    addTearDown(model.dispose);
+    model.onAppear();
+    await tester.pump();
+
+    updates.add({
+      '@type': 'updateNewMessage',
+      'message': {
+        '@type': 'message',
+        'id': 777,
+        'chat_id': _forumChatId,
+        'date': 1700000300,
+        'is_outgoing': false,
+        'topic_id': {'@type': 'messageTopicForum', 'forum_topic_id': 42},
+        'sender_id': {'@type': 'messageSenderUser', 'user_id': 5},
+        'content': _photoContent(),
+      },
+    });
+    await tester.pump();
+
+    final row = model.forumTopics.firstWhere((topic) => topic.id == 42);
+    expect(row.lastMessageId, 777);
+    expect(row.lastPreview, AppStrings.t(AppStringKeys.composerImagePreview));
+    // The index is app-wide; leave the next test a clean slate.
+    addTearDown(ForumTopicIndex.shared.clear);
+    await tester.pump(const Duration(seconds: 10));
   });
 
   testWidgets('a settled topic send moves the topic row and the index', (

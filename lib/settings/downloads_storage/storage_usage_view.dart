@@ -396,7 +396,7 @@ class _StorageUsageViewState extends State<StorageUsageView> {
   @override
   Widget build(BuildContext context) {
     return SettingsPageScaffold(
-      title: AppStrings.t(AppStringKeys.storageUsageStorageUsage),
+      title: AppStrings.t(AppStringKeys.settingsDataAndStorage),
       showBackButton: widget.showBackButton,
       onBack: () => Navigator.of(context).pop(),
       trailing: AppInteractiveSurface(
