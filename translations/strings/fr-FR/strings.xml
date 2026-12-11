@@ -3963,6 +3963,7 @@
     <string name="translationDisplayQuote">Style citation</string>
     <string name="translationDisplayTranslatedOnly">Traduction uniquement</string>
     <string name="translationInternalNoExternalApi">La traduction interne n’utilise pas d’API externe</string>
+    <string name="translationLanguageTraditionalChinese">繁體中文</string>
     <string name="translationLibreTranslateNoResult">LibreTranslate n’a renvoyé aucune traduction</string>
     <string name="translationLibreTranslateUrlRequired">Définissez d’abord l’adresse LibreTranslate</string>
     <string name="translationLingvaNoResult">Lingva n’a renvoyé aucune traduction</string>

@@ -7,7 +7,6 @@ import 'package:flutter/cupertino.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:intl/intl.dart';
 
 import '../../chat/media/full_image_viewer.dart' show ImageViewerMessageActions;
 import '../../chat/media/image_edit_view.dart';
@@ -133,7 +132,7 @@ class DesktopImagePreviewWindowService {
     }
     final arguments = DesktopImagePreviewWindowArguments(
       title: AppStrings.t(AppStringKeys.imagePreviewTitle),
-      localeTag: Intl.getCurrentLocale(),
+      localeTag: AppStrings.currentLocale.toLanguageTag(),
       dark: dark,
       startIndex: initialIndex,
       canReply: hasActions && messageActions?.onReply != null,

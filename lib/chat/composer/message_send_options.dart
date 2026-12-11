@@ -807,7 +807,7 @@ class _MessageSendOptionsSheetState extends State<_MessageSendOptionsSheet> {
       );
 
   String _formatDate(BuildContext context, DateTime value) => DateFormat.yMd(
-    Localizations.localeOf(context).toLanguageTag(),
+    AppLocalizations.intlLocaleFor(Localizations.localeOf(context)),
   ).add_Hm().format(value);
 }
 
@@ -985,7 +985,9 @@ class _OwnedSchedulePickerState extends State<_OwnedSchedulePicker> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final locale = Localizations.localeOf(context).toLanguageTag();
+    final locale = AppLocalizations.intlLocaleFor(
+      Localizations.localeOf(context),
+    );
     final bottomInset = widget.centeredModal
         ? 0.0
         : MediaQuery.paddingOf(context).bottom;

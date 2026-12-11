@@ -254,7 +254,11 @@ class TranslationController extends ChangeNotifier {
 
   static const targetLanguages = <TranslationLanguage>[
     TranslationLanguage('zh-Hans', AppStringKeys.appLocaleSimplifiedChinese),
-    TranslationLanguage('zh-Hant', AppStringKeys.appLocaleTraditionalChinese),
+    // A script, not a region: the app-language label names Taiwan.
+    TranslationLanguage(
+      'zh-Hant',
+      AppStringKeys.translationLanguageTraditionalChinese,
+    ),
     TranslationLanguage('en', AppStringKeys.appLocaleEnglish),
     TranslationLanguage('ja', AppStringKeys.appLocaleJapanese),
     TranslationLanguage('ko', AppStringKeys.appLocaleKorean),

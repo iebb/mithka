@@ -76,6 +76,22 @@ class AppLocalizations {
     );
   }
 
+  /// The locale name to hand package:intl — [Intl.defaultLocale],
+  /// `DateFormat`, `NumberFormat`.
+  ///
+  /// intl ignores script subtags: it reads `zh-Hant-TW` as plain `zh` and
+  /// would format Traditional Chinese with Simplified symbols (周 for 週).
+  /// Chinese therefore maps onto intl's own data — `zh_TW`, `zh_HK`, and `zh`
+  /// for Simplified, which is what `zh-Hans` already fell back to. Other
+  /// languages pass through as their language tag.
+  static String intlLocaleFor(Locale locale) {
+    if (locale.languageCode != 'zh') return locale.toLanguageTag();
+    final resolved = resolve(locale);
+    if (resolved == traditionalChineseHongKong) return 'zh_HK';
+    if (resolved == traditionalChineseTaiwan) return 'zh_TW';
+    return 'zh';
+  }
+
   /// The [WidgetsApp.localeResolutionCallback] every window installs, so the
   /// Localizations locale — which [RichText] and [EditableText] pass to the
   /// engine as their paragraph locale — is always one of [supportedLocales].
@@ -3716,6 +3732,8 @@ abstract final class AppStringKeys {
       'translationDisplayTranslatedOnly';
   static const translationAiProviderUnavailable =
       'translationAiProviderUnavailable';
+  static const translationLanguageTraditionalChinese =
+      'translationLanguageTraditionalChinese';
   static const translationLibreTranslateNoResult =
       'translationLibreTranslateNoResult';
   static const translationLibreTranslateUrlRequired =
@@ -5733,11 +5751,17 @@ abstract final class AppStrings {
   /// briefly mix the previous language with the new catalogue.
   static void setLocale(Locale locale) {
     final resolved = AppLocalizations.resolve(locale);
-    final tag = resolved.toLanguageTag();
-    Intl.defaultLocale = tag;
-    _cachedTag = tag;
+    Intl.defaultLocale = AppLocalizations.intlLocaleFor(resolved);
+    _cachedTag = Intl.getCurrentLocale();
     _cachedLocaleKey = AppLocalizations.localeKeyFor(resolved);
   }
+
+  /// The app language [t] resolves against, as one of
+  /// [AppLocalizations.supportedLocales] — for handing to another window.
+  static Locale get currentLocale => AppLocalizations.resolve(
+    AppLocalizations.localeFromTag(Intl.getCurrentLocale()) ??
+        AppLocalizations.fallbackLocale,
+  );
 
   static String t(String key, [Map<String, Object?> placeholders = const {}]) {
     return tForLocale(_currentLocaleKey, key, placeholders);

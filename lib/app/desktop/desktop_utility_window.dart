@@ -174,7 +174,12 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
   );
   late TranslationController _translation = TranslationController(widget.prefs);
   late final AiSettingsController _ai = AiSettingsController(widget.prefs);
-  late AppLocaleController _locale = AppLocaleController(widget.prefs);
+  // Child engine: resolve a legacy tag, but leave migrating it to the main
+  // window.
+  late AppLocaleController _locale = AppLocaleController(
+    widget.prefs,
+    persistMigration: false,
+  );
   late final GroupRemarkController _groupRemarks = GroupRemarkController(
     widget.prefs,
     initialAccountUserId: widget.arguments.accountUserId,
@@ -399,7 +404,10 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
               userId: widget.arguments.accountUserId,
             );
         final nextTranslation = TranslationController(widget.prefs);
-        final nextLocale = AppLocaleController(widget.prefs);
+        final nextLocale = AppLocaleController(
+          widget.prefs,
+          persistMigration: false,
+        );
 
         if (widget.arguments.kind == DesktopUtilityWindowKind.settings) {
           _settingsSyncDebounce?.cancel();

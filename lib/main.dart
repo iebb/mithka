@@ -110,16 +110,10 @@ import 'theme/theme_controller.dart';
 
 /// The language saved in the picker, or null for "follow the system".
 ///
-/// Reading it also settles the one-time migration of a legacy `zh-Hant`
-/// choice (see [AppLocaleController]).
-Locale? _savedAppLocale(SharedPreferences? prefs) {
-  if (prefs == null) return null;
-  // Only the stored value is wanted here; the tree builds its own controller.
-  final reader = AppLocaleController(prefs);
-  final saved = reader.locale;
-  reader.dispose();
-  return saved;
-}
+/// Read-only: a legacy `zh-Hant` resolves as it will after migration, but only
+/// the main window's [AppLocaleController] writes the migrated tag back.
+Locale? _savedAppLocale(SharedPreferences? prefs) =>
+    prefs == null ? null : AppLocaleController.storedLocale(prefs);
 
 /// Loads the locale catalogue before the first frame.
 ///

@@ -529,6 +529,9 @@ class PlatformFontDefaults {
     ),
     'Segoe UI',
     'Arial',
+    // Last resort for CJK Extension B ideographs, which none of the faces
+    // above cover; it sits after every group so it never wins ordinary Han.
+    'SimSun-ExtB',
   ];
 
   static List<String> _linuxFallback(CjkScriptPreference pref) => [

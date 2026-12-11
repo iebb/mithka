@@ -17,13 +17,27 @@ class AppLocaleController extends ChangeNotifier {
   /// [systemLocale] only decides the one-time migration of a stored
   /// region-less `zh-Hant` (see [AppLocalizations.resolveStored]); it defaults
   /// to the platform locale.
-  AppLocaleController(this._prefs, {Locale? systemLocale})
-    : _locale = _localeFromTag(
-        _prefs.getString(_localeKey),
-        systemLocale ?? ui.PlatformDispatcher.instance.locale,
-      ) {
-    _persistMigratedTag();
+  ///
+  /// Only the primary engine writes the migrated tag back. Desktop child
+  /// windows pass `persistMigration: false`: they resolve the legacy tag the
+  /// same way, but leave the store to the main window.
+  AppLocaleController(
+    this._prefs, {
+    Locale? systemLocale,
+    bool persistMigration = true,
+  }) : _locale = storedLocale(_prefs, systemLocale: systemLocale) {
+    if (persistMigration) _persistMigratedTag();
   }
+
+  /// The saved language, resolved as the controller would resolve it, without
+  /// writing anything; null means "follow the system".
+  static Locale? storedLocale(
+    SharedPreferences prefs, {
+    Locale? systemLocale,
+  }) => _localeFromTag(
+    prefs.getString(_localeKey),
+    systemLocale ?? ui.PlatformDispatcher.instance.locale,
+  );
 
   static const _localeKey = 'app.locale';
 

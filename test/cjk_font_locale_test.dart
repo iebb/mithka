@@ -16,10 +16,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 import 'package:mithka/app/desktop/desktop_image_preview_window.dart';
 import 'package:mithka/l10n/app_locale_controller.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/l10n/gram_amount.dart';
+import 'package:mithka/settings/ai_translation/translation_controller.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/platform_font_defaults.dart';
 import 'package:mithka/theme/theme_controller.dart';
@@ -171,7 +174,9 @@ void main() {
 
   group('CJK fallback chain', () {
     final platforms = <TargetPlatform, (_Groups, List<String>)>{
-      TargetPlatform.windows: (_windows, ['Segoe UI', 'Arial']),
+      // SimSun-ExtB closes the Windows chain, after every group, for CJK
+      // Extension B.
+      TargetPlatform.windows: (_windows, ['Segoe UI', 'Arial', 'SimSun-ExtB']),
       TargetPlatform.macOS: (_apple, ['Helvetica Neue', 'Arial']),
       TargetPlatform.iOS: (_apple, ['Helvetica Neue', 'Arial']),
       TargetPlatform.linux: (
@@ -238,8 +243,10 @@ void main() {
       expect(chain.first, 'Segoe UI');
       expect(chain[1], 'Noto Sans HK');
       expect(chain.where((family) => family == 'Segoe UI'), hasLength(1));
-      expect(chain.sublist(chain.length - 4), [
+      expect(chain.where((family) => family == 'SimSun-ExtB'), hasLength(1));
+      expect(chain.sublist(chain.length - 5), [
         'Arial',
+        'SimSun-ExtB',
         'Segoe UI Emoji',
         'Segoe UI Symbol',
         'Noto Color Emoji',
@@ -580,6 +587,101 @@ void main() {
       controller.locale = const Locale('zh', 'TW');
       expect(controller.locale, _tw);
       expect(prefs.getString('app.locale'), 'zh-Hant-TW');
+    });
+  });
+
+  group('child windows', () {
+    test('read a legacy zh-Hant without writing it back', () async {
+      SharedPreferences.setMockInitialValues({'app.locale': 'zh-Hant'});
+      final prefs = await SharedPreferences.getInstance();
+
+      expect(
+        AppLocaleController.storedLocale(
+          prefs,
+          systemLocale: const Locale('zh', 'HK'),
+        ),
+        _hk,
+      );
+      final child = AppLocaleController(
+        prefs,
+        systemLocale: const Locale('zh', 'HK'),
+        persistMigration: false,
+      );
+      addTearDown(child.dispose);
+      expect(child.locale, _hk);
+      expect(prefs.getString('app.locale'), 'zh-Hant');
+    });
+  });
+
+  group('dates and numbers', () {
+    setUpAll(initializeDateFormatting);
+    tearDown(() {
+      Intl.defaultLocale = null;
+      AppStrings.resetLocaleCache();
+    });
+
+    test('Chinese maps onto intl\'s own regional data', () {
+      expect(AppLocalizations.intlLocaleFor(_tw), 'zh_TW');
+      expect(AppLocalizations.intlLocaleFor(_hk), 'zh_HK');
+      expect(AppLocalizations.intlLocaleFor(const Locale('zh', 'MO')), 'zh_HK');
+      expect(AppLocalizations.intlLocaleFor(_sc), 'zh');
+      expect(AppLocalizations.intlLocaleFor(const Locale('ja')), 'ja');
+    });
+
+    test('Traditional Chinese weekdays use Traditional symbols', () {
+      final monday = DateTime(2024);
+      String weekday(Locale locale) =>
+          DateFormat.E(AppLocalizations.intlLocaleFor(locale)).format(monday);
+
+      expect(weekday(_tw), DateFormat.E('zh_TW').format(monday));
+      expect(weekday(_tw), contains('週'));
+      expect(weekday(_hk), DateFormat.E('zh_HK').format(monday));
+      expect(weekday(_hk), contains('週'));
+      // Simplified is unchanged: zh-Hans always fell back to intl's zh.
+      expect(weekday(_sc), DateFormat.E('zh-Hans').format(monday));
+      expect(weekday(_sc), DateFormat.E('zh').format(monday));
+    });
+
+    test('the default intl locale follows the app language region', () {
+      AppStrings.setLocale(_hk);
+      expect(Intl.getCurrentLocale(), 'zh_HK');
+      expect(AppStrings.currentLocaleKey, 'zhHantHK');
+      expect(AppStrings.currentLocale, _hk);
+      expect(
+        DateFormat.yMMMMEEEEd().format(DateTime(2024)),
+        DateFormat.yMMMMEEEEd('zh_HK').format(DateTime(2024)),
+      );
+
+      AppStrings.setLocale(const Locale('zh', 'TW'));
+      expect(Intl.getCurrentLocale(), 'zh_TW');
+      expect(AppStrings.currentLocale, _tw);
+
+      AppStrings.setLocale(_sc);
+      expect(Intl.getCurrentLocale(), 'zh');
+      expect(AppStrings.currentLocaleKey, 'zhHans');
+      expect(AppStrings.currentLocale, _sc);
+    });
+  });
+
+  group('translation target', () {
+    test('Traditional Chinese keeps its region-neutral label', () {
+      final hant = TranslationController.targetLanguages.singleWhere(
+        (language) => language.code == 'zh-Hant',
+      );
+      expect(hant.label, AppStringKeys.translationLanguageTraditionalChinese);
+      for (final key in [
+        'zhHans',
+        'zhHant',
+        'zhHantHK',
+        'ja',
+        'ko',
+        'en',
+        'fr',
+        'es',
+        'de',
+      ]) {
+        expect(AppStrings.tForLocale(key, hant.label), '繁體中文', reason: key);
+      }
     });
   });
 

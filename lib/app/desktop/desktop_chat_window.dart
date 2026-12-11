@@ -142,7 +142,12 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
     initialAccountSlot: widget.arguments.accountSlot,
   );
   late TranslationController _translation = TranslationController(widget.prefs);
-  late AppLocaleController _locale = AppLocaleController(widget.prefs);
+  // Child engine: resolve a legacy tag, but leave migrating it to the main
+  // window.
+  late AppLocaleController _locale = AppLocaleController(
+    widget.prefs,
+    persistMigration: false,
+  );
   late final AiSettingsController _ai = AiSettingsController(widget.prefs);
   late final GroupRemarkController _groupRemarks = GroupRemarkController(
     widget.prefs,
@@ -255,7 +260,10 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
               userId: widget.arguments.accountUserId,
             );
         final nextTranslation = TranslationController(widget.prefs);
-        final nextLocale = AppLocaleController(widget.prefs);
+        final nextLocale = AppLocaleController(
+          widget.prefs,
+          persistMigration: false,
+        );
 
         setState(() {
           _theme = nextTheme;

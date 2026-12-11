@@ -3950,6 +3950,7 @@
     <string name="translationDisplayQuote">引用樣式</string>
     <string name="translationDisplayTranslatedOnly">僅顯示譯文</string>
     <string name="translationInternalNoExternalApi">內部翻譯不使用外部 API</string>
+    <string name="translationLanguageTraditionalChinese">繁體中文</string>
     <string name="translationLibreTranslateNoResult">LibreTranslate 未傳回譯文</string>
     <string name="translationLibreTranslateUrlRequired">請先設定 LibreTranslate 地址</string>
     <string name="translationLingvaNoResult">Lingva 未傳回譯文</string>
