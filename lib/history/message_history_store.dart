@@ -302,7 +302,7 @@ class MessageHistoryStore extends ChangeNotifier {
   StreamSubscription<Map<String, dynamic>>? _tdSub;
   StreamSubscription<int>? _activeSlotSub;
   Timer? _persistTimer;
-  bool _persisting = false;
+  Completer<void>? _persisting;
   bool _dirtyWhilePersisting = false;
   bool _disposed = false;
 
@@ -2225,11 +2225,12 @@ class MessageHistoryStore extends ChangeNotifier {
 
   Future<void> _persistNow() async {
     if (!allowTelegramTosViolations || _disposed) return;
-    if (_persisting) {
+    if (_persisting != null) {
       _dirtyWhilePersisting = true;
       return;
     }
-    _persisting = true;
+    final writing = Completer<void>();
+    _persisting = writing;
     try {
       final dir = fileDir ?? await getApplicationSupportDirectory();
       final tmp = File('${dir.path}/$_fileName$_tmpSuffix');
@@ -2253,7 +2254,8 @@ class MessageHistoryStore extends ChangeNotifier {
     } catch (_) {
       return;
     } finally {
-      _persisting = false;
+      _persisting = null;
+      writing.complete();
     }
     if (_dirtyWhilePersisting) {
       _dirtyWhilePersisting = false;
@@ -2262,7 +2264,16 @@ class MessageHistoryStore extends ChangeNotifier {
   }
 
   @visibleForTesting
-  Future<void> persistNowForTesting() => _persistNow();
+  Future<void> persistNowForTesting() async {
+    if (!allowTelegramTosViolations || _disposed) return;
+    // A timer may already be writing an older snapshot. Wait for its rename
+    // before flushing the current state, including any pending debounced save.
+    while (_persisting != null) {
+      await _persisting!.future;
+    }
+    _persistTimer?.cancel();
+    await _persistNow();
+  }
 
   void _trim() {
     while (_byKey.length > maxEntries) {
