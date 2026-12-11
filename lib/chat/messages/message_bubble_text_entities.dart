@@ -686,8 +686,13 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
         case 'textEntityTypeUrl':
           return segment;
         case 'textEntityTypeMention':
+          // A mention resolves in-app through TDLib like any tg:// link. The
+          // tg:// spelling also keeps a FAILED resolution out of the web
+          // browser: _openUnhandledLink offers tg:// to other Telegram apps
+          // (or reports it), while an https://t.me fallback opens a browser
+          // tab — the reported "tap @name, land in the browser".
           return segment.startsWith('@')
-              ? 'https://t.me/${segment.substring(1)}'
+              ? 'tg://resolve?domain=${segment.substring(1)}'
               : null;
         case 'textEntityTypeHashtag':
           return '__hashtag__';
@@ -726,7 +731,7 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
       final isMention = m.group(2) != null;
       final isHashtag = m.group(3) != null;
       final target = isMention
-          ? 'https://t.me/${matched.substring(1)}'
+          ? 'tg://resolve?domain=${matched.substring(1)}'
           : matched;
       if (isHashtag && widget.bubble.onHashtagTap == null) {
         spans.add(
@@ -789,15 +794,18 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
   }
 
   /// A URL copies as itself; a mail or phone run copies the readable value,
-  /// the way the reference client's CopyLink/CopyMail items do.
+  /// the way the reference client's CopyLink/CopyMail items do. A mention
+  /// copies the visible @name, not its tg:// resolve target.
   String _linkCopyValueFor(String target, String visible) {
     final lower = target.toLowerCase();
     if (lower.startsWith('mailto:')) return target.substring(7);
     if (lower.startsWith('tel:')) return visible;
+    if (lower.startsWith('tg://resolve?domain=')) return visible;
     return target;
   }
 
-  /// Only a real web address can be shared as a QR code.
+  /// Only a real web address can be shared as a QR code. A mention's QR is
+  /// its t.me spelling — the scannable form of the same destination.
   String? _linkQrValueFor(String target) {
     final lower = target.toLowerCase();
     if (lower.startsWith('http://') || lower.startsWith('https://')) {
@@ -805,6 +813,10 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
     }
     if (lower.startsWith('www.')) return 'https://$target';
     if (lower.startsWith('t.me/')) return 'https://$target';
+    const resolvePrefix = 'tg://resolve?domain=';
+    if (lower.startsWith(resolvePrefix)) {
+      return 'https://t.me/${target.substring(resolvePrefix.length)}';
+    }
     return null;
   }
 
