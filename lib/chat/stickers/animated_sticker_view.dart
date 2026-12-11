@@ -22,6 +22,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
+import '../../components/photo_avatar.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_image_loader.dart';
 import '../../tdlib/td_models.dart';
@@ -130,6 +131,8 @@ class AnimatedStickerView extends StatefulWidget {
     super.key,
     required this.file,
     this.onReady,
+    this.fallback,
+    this.placeholder,
     this.frameRate,
     this.animate = true,
     this.isolateRepaints = true,
@@ -137,6 +140,8 @@ class AnimatedStickerView extends StatefulWidget {
   });
   final TdFileRef file;
   final VoidCallback? onReady;
+  final TdFileRef? fallback;
+  final Widget? placeholder;
   final bool animate;
 
   /// Playback frame rate; null keeps the composition's own rate. Inline
@@ -166,6 +171,8 @@ class AnimatedStickerViewState extends State<AnimatedStickerView> {
   LottieComposition? _composition;
   LottieDrawable? _drawable;
   StickerPlayback? _playback;
+  String? _loadedPath;
+  int _generation = 0;
   int? _loadedId;
   int? _loadedSlot;
   bool _tickerEnabled = true;
@@ -246,55 +253,64 @@ class AnimatedStickerViewState extends State<AnimatedStickerView> {
   Future<void> _load() async {
     final ref = widget.file;
     final slot = TdClient.shared.activeSlot;
-    if (_loadedId == ref.id && _loadedSlot == slot) return;
-    _loadedId = ref.id;
-    _loadedSlot = slot;
-
-    final path = await TdFileCenter.shared.pathFor(ref);
-    if (!mounted || path == null || _loadedId != ref.id) return;
-    // .tgs = gzipped Lottie JSON. Inflate away from the UI isolate and reuse
-    // decoded bytes across recycled chat rows / emoji-grid cells.
-    final inflated = await _loadInflatedTgsSticker('$slot:${ref.id}', path);
-    if (!mounted || _loadedId != ref.id || inflated == null) return;
-    final composition = await _prewarmTgsComposition(
-      inflated,
-      () => mounted && _loadedId == ref.id,
-    );
-    if (!mounted || _loadedId != ref.id || composition == null) return;
-
-    final rate = _playbackRate(composition);
-    final previous = _playback;
-    final sameComposition =
-        previous != null &&
-        _drawable != null &&
-        identical(_drawable!.composition, composition) &&
-        previous.duration == composition.duration &&
-        previous.frameRate == rate;
-    if (!sameComposition) {
-      previous?.dispose();
-      final playback = StickerPlayback(
-        duration: composition.duration,
-        frameRate: rate,
-      );
-      playback.visibilityProvider = _isVisibleOnScreen;
-      playback.setTickerEnabled(_tickerEnabled);
-      playback.setPlaybackEnabled(widget.animate);
-      _playback = playback;
-      _drawable = LottieDrawable(composition, frameRate: widget.frameRate);
-      setState(() => _composition = composition);
-      StickerAnimationClock.shared.register(playback);
-      playback.reset();
-      widget.onReady?.call();
+    if (_loadedId == ref.id &&
+        _loadedSlot == slot &&
+        _loadedPath == ref.localPath) {
       return;
     }
+    final generation = ++_generation;
+    bool stillWanted() =>
+        mounted &&
+        generation == _generation &&
+        TdClient.shared.activeSlot == slot;
+    _loadedId = ref.id;
+    _loadedSlot = slot;
+    _loadedPath = ref.localPath;
+    _playback?.dispose();
+    _playback = null;
+    _drawable = null;
+    _composition = null;
 
-    if (!identical(_drawable!.composition, composition) ||
-        _drawable!.frameRate != widget.frameRate) {
-      _drawable = LottieDrawable(composition, frameRate: widget.frameRate);
+    final files = TdFileCenter.shared;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final path = await files.pathFor(ref, accountSlot: slot);
+      if (!stillWanted()) return;
+      if (path != null) {
+        final cacheKey = '$slot:${ref.id}:$path';
+        final bytes = await _loadInflatedTgsSticker(cacheKey, path);
+        if (!stillWanted()) return;
+        if (bytes != null) {
+          final composition = await _prewarmTgsComposition(bytes, stillWanted);
+          if (!stillWanted()) return;
+          if (composition != null) {
+            _startPlayback(composition);
+            return;
+          }
+          _inflatedTgsCache.remove(cacheKey)?.ignore();
+        }
+        files.forget(ref.id, accountSlot: slot);
+      }
+      if (attempt == 0) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+        if (!stillWanted()) return;
+      }
     }
-    if (!identical(_composition, composition)) {
-      setState(() => _composition = composition);
-    }
+  }
+
+  void _startPlayback(LottieComposition composition) {
+    final rate = _playbackRate(composition);
+    final playback = StickerPlayback(
+      duration: composition.duration,
+      frameRate: rate,
+    );
+    playback.visibilityProvider = _isVisibleOnScreen;
+    playback.setTickerEnabled(_tickerEnabled);
+    playback.setPlaybackEnabled(widget.animate);
+    _playback = playback;
+    _drawable = LottieDrawable(composition, frameRate: widget.frameRate);
+    setState(() => _composition = composition);
+    StickerAnimationClock.shared.register(playback);
+    playback.reset();
     widget.onReady?.call();
   }
 
@@ -304,7 +320,16 @@ class AnimatedStickerViewState extends State<AnimatedStickerView> {
     final drawable = _drawable;
     final playback = _playback;
     if (composition == null || drawable == null || playback == null) {
-      return const SizedBox.expand();
+      final fallback = widget.fallback;
+      if (fallback == null || fallback.id == widget.file.id) {
+        return widget.placeholder ?? const SizedBox.expand();
+      }
+      return TDImage(
+        photo: fallback,
+        fit: BoxFit.contain,
+        cornerRadius: 0,
+        showPlaceholder: false,
+      );
     }
     return LayoutBuilder(
       builder: (context, constraints) {
