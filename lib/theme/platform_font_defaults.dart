@@ -9,9 +9,14 @@ import 'dart:ui' show Locale;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 
+/// Which regional Han glyph standard leads the CJK fallback groups.
+///
+/// [traditionalChinese] is the Taiwan standard (zh-Hant-TW) and
+/// [hongKongChinese] the Hong Kong one (zh-Hant-HK, also used for Macau).
 enum CjkScriptPreference {
   simplifiedChinese,
   traditionalChinese,
+  hongKongChinese,
   japanese,
   korean,
 }
@@ -90,15 +95,20 @@ class PlatformFontDefaults {
     if (normalized == null) return null;
     return switch (normalized.languageCode) {
       'zh' =>
-        normalized.scriptCode == 'Hant'
-            ? CjkScriptPreference.traditionalChinese
-            : CjkScriptPreference.simplifiedChinese,
+        normalized.scriptCode != 'Hant'
+            ? CjkScriptPreference.simplifiedChinese
+            : const {'HK', 'MO'}.contains(normalized.countryCode)
+            ? CjkScriptPreference.hongKongChinese
+            : CjkScriptPreference.traditionalChinese,
       'ja' => CjkScriptPreference.japanese,
       'ko' => CjkScriptPreference.korean,
       _ => null,
     };
   }
 
+  /// The app language decides when it is Chinese, Japanese or Korean; any
+  /// other app language (or none) defers to the system locale, and the final
+  /// fallback is Simplified Chinese.
   static CjkScriptPreference cjkPreferenceFor({
     Locale? appLocale,
     Locale? systemLocale,
@@ -128,13 +138,13 @@ class PlatformFontDefaults {
       appLocale: appLocale,
       systemLocale: systemLocale,
     );
-    return switch (target) {
+    return _dedupe(switch (target) {
       TargetPlatform.iOS || TargetPlatform.macOS => _appleFallback(cjkPref),
       TargetPlatform.android => _androidFallback(cjkPref),
       TargetPlatform.windows => _windowsFallback(cjkPref),
       TargetPlatform.linux => _linuxFallback(cjkPref),
       _ => _windowsFallback(cjkPref),
-    };
+    });
   }
 
   static List<String> effectiveFontChain({
@@ -235,10 +245,11 @@ class PlatformFontDefaults {
         '.AppleSystemUIFont',
         ..._orderedCjkGroups(
           cjkPref,
-          sc: const ['PingFang SC'],
-          tc: const ['PingFang TC', 'PingFang HK'],
-          ja: const ['Hiragino Sans'],
-          ko: const ['Apple SD Gothic Neo'],
+          sc: _appleSc,
+          tc: _appleTc,
+          hk: _appleHk,
+          ja: _appleJa,
+          ko: _appleKo,
         ),
         'SF Pro',
         'SF Pro Text',
@@ -268,37 +279,18 @@ class PlatformFontDefaults {
         ..._orderedCjkGroups(
           cjkPref,
           sc: const [
-            'Microsoft YaHei UI',
-            'Microsoft YaHei',
-            'DengXian',
-            'Noto Sans SC',
-            'Source Han Sans SC',
-            'Noto Sans CJK SC',
+            ..._windowsSc,
             'HarmonyOS Sans SC',
             'MiSans',
             'PingFang SC',
             'SimHei',
-            'SimSun',
             'KaiTi',
             'FangSong',
           ],
-          tc: const [
-            'Microsoft JhengHei UI',
-            'Microsoft JhengHei',
-            'Noto Sans TC',
-            'Source Han Sans TC',
-            'Noto Sans CJK TC',
-            'PingFang TC',
-            'PMingLiU',
-          ],
-          ja: const [
-            'Yu Gothic UI',
-            'Yu Gothic',
-            'Meiryo UI',
-            'Meiryo',
-            'Noto Sans JP',
-          ],
-          ko: const ['Malgun Gothic', 'Noto Sans KR'],
+          tc: const [..._windowsTc, 'PingFang TC'],
+          hk: const [..._windowsHk, 'PingFang HK'],
+          ja: _windowsJa,
+          ko: _windowsKo,
         ),
         'Cascadia Mono',
         'Cascadia Code',
@@ -317,10 +309,11 @@ class PlatformFontDefaults {
         'Roboto',
         ..._orderedCjkGroups(
           cjkPref,
-          sc: const ['Noto Sans CJK SC', 'Noto Sans SC'],
-          tc: const ['Noto Sans CJK TC', 'Noto Sans TC'],
-          ja: const ['Noto Sans CJK JP', 'Noto Sans JP'],
-          ko: const ['Noto Sans CJK KR', 'Noto Sans KR'],
+          sc: const [..._androidSc, 'Noto Sans SC'],
+          tc: const [..._androidTc, 'Noto Sans TC'],
+          hk: const [..._androidHk, 'Noto Sans HK'],
+          ja: const [..._androidJa, 'Noto Sans JP'],
+          ko: const [..._androidKo, 'Noto Sans KR'],
         ),
         'Noto Sans',
         'Noto Serif',
@@ -335,15 +328,11 @@ class PlatformFontDefaults {
         'Cantarell',
         ..._orderedCjkGroups(
           cjkPref,
-          sc: const [
-            'Noto Sans CJK SC',
-            'Noto Sans SC',
-            'Source Han Sans SC',
-            'WenQuanYi Micro Hei',
-          ],
-          tc: const ['Noto Sans CJK TC', 'Noto Sans TC', 'Source Han Sans TC'],
-          ja: const ['Noto Sans CJK JP', 'Noto Sans JP'],
-          ko: const ['Noto Sans CJK KR', 'Noto Sans KR'],
+          sc: _linuxSc,
+          tc: _linuxTc,
+          hk: _linuxHk,
+          ja: _linuxJa,
+          ko: _linuxKo,
         ),
         'Noto Sans',
         'DejaVu Sans',
@@ -361,10 +350,11 @@ class PlatformFontDefaults {
         'Roboto',
         ..._orderedCjkGroups(
           cjkPref,
-          sc: const ['Noto Sans CJK SC', 'Noto Sans SC', 'Source Han Sans SC'],
-          tc: const ['Noto Sans CJK TC', 'Noto Sans TC', 'Source Han Sans TC'],
-          ja: const ['Noto Sans CJK JP', 'Noto Sans JP'],
-          ko: const ['Noto Sans CJK KR', 'Noto Sans KR'],
+          sc: _linuxSc,
+          tc: _linuxTc,
+          hk: _linuxHk,
+          ja: _linuxJa,
+          ko: _linuxKo,
         ),
         'Noto Sans',
         'Arial',
@@ -376,8 +366,11 @@ class PlatformFontDefaults {
         'serif',
       ],
     };
+    // A family listed by two groups (the HK group repeats JhengHei) keeps the
+    // position of its first appearance.
+    final deduped = _dedupe(ordered);
     return <String, int>{
-      for (var i = 0; i < ordered.length; i++) ordered[i]: i,
+      for (var i = 0; i < deduped.length; i++) deduped[i]: i,
     };
   }
 
@@ -416,13 +409,97 @@ class PlatformFontDefaults {
     return priorities.length + 1;
   }
 
+  // Per-group font lists. The first installed family of a group wins, so
+  // each list runs from the preferred face to the broadest last resort.
+  static const _windowsSc = [
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'DengXian',
+    'Noto Sans SC',
+    'Source Han Sans SC',
+    'Noto Sans CJK SC',
+    'SimSun',
+  ];
+  static const _windowsTc = [
+    'Microsoft JhengHei UI',
+    'Microsoft JhengHei',
+    'Noto Sans TC',
+    'Source Han Sans TC',
+    'Noto Sans CJK TC',
+    'PMingLiU',
+  ];
+  // Windows ships no Hong Kong-standard UI face; JhengHei is the closest
+  // stock design, and MingLiU_HKSCS covers HKSCS-only characters.
+  static const _windowsHk = [
+    'Noto Sans HK',
+    'Source Han Sans HC',
+    'Noto Sans CJK HK',
+    'Microsoft JhengHei UI',
+    'Microsoft JhengHei',
+    'MingLiU_HKSCS',
+  ];
+  static const _windowsJa = [
+    'Yu Gothic UI',
+    'Yu Gothic',
+    'Meiryo UI',
+    'Meiryo',
+    'Noto Sans JP',
+    'Noto Sans CJK JP',
+    'MS PGothic',
+  ];
+  static const _windowsKo = [
+    'Malgun Gothic',
+    'Noto Sans KR',
+    'Noto Sans CJK KR',
+  ];
+
+  static const _appleSc = ['PingFang SC'];
+  static const _appleTc = ['PingFang TC'];
+  static const _appleHk = ['PingFang HK', 'PingFang TC'];
+  static const _appleJa = ['Hiragino Sans'];
+  static const _appleKo = ['Apple SD Gothic Neo'];
+
+  static const _linuxSc = [
+    'Noto Sans CJK SC',
+    'Noto Sans SC',
+    'Source Han Sans SC',
+    'WenQuanYi Micro Hei',
+  ];
+  static const _linuxTc = [
+    'Noto Sans CJK TC',
+    'Noto Sans TC',
+    'Source Han Sans TC',
+  ];
+  static const _linuxHk = [
+    'Noto Sans CJK HK',
+    'Noto Sans HK',
+    'Source Han Sans HC',
+  ];
+  static const _linuxJa = [
+    'Noto Sans CJK JP',
+    'Noto Sans JP',
+    'Source Han Sans',
+  ];
+  static const _linuxKo = [
+    'Noto Sans CJK KR',
+    'Noto Sans KR',
+    'Source Han Sans K',
+  ];
+
+  static const _androidSc = ['Noto Sans CJK SC'];
+  static const _androidTc = ['Noto Sans CJK TC'];
+  static const _androidHk = ['Noto Sans CJK HK'];
+  static const _androidJa = ['Noto Sans CJK JP'];
+  static const _androidKo = ['Noto Sans CJK KR'];
+
   static List<String> _appleFallback(CjkScriptPreference pref) => [
     ..._orderedCjkGroups(
       pref,
-      sc: const ['PingFang SC'],
-      tc: const ['PingFang TC'],
-      ja: const ['Hiragino Sans'],
-      ko: const ['Apple SD Gothic Neo'],
+      sc: _appleSc,
+      tc: _appleTc,
+      hk: _appleHk,
+      ja: _appleJa,
+      ko: _appleKo,
     ),
     'Helvetica Neue',
     'Arial',
@@ -431,10 +508,11 @@ class PlatformFontDefaults {
   static List<String> _androidFallback(CjkScriptPreference pref) => [
     ..._orderedCjkGroups(
       pref,
-      sc: const ['Noto Sans CJK SC'],
-      tc: const ['Noto Sans CJK TC'],
-      ja: const ['Noto Sans CJK JP'],
-      ko: const ['Noto Sans CJK KR'],
+      sc: _androidSc,
+      tc: _androidTc,
+      hk: _androidHk,
+      ja: _androidJa,
+      ko: _androidKo,
     ),
     'Noto Sans',
     'sans-serif',
@@ -443,51 +521,27 @@ class PlatformFontDefaults {
   static List<String> _windowsFallback(CjkScriptPreference pref) => [
     ..._orderedCjkGroups(
       pref,
-      sc: const [
-        'Microsoft YaHei UI',
-        'Microsoft YaHei',
-        'Noto Sans SC',
-        'Noto Sans CJK SC',
-        'Source Han Sans SC',
-        'DengXian',
-        'SimSun',
-        'SimSun-ExtB',
-      ],
-      tc: const [
-        'Microsoft JhengHei UI',
-        'Microsoft JhengHei',
-        'Noto Sans TC',
-        'Noto Sans CJK TC',
-        'Source Han Sans TC',
-        'PMingLiU',
-      ],
-      ja: const [
-        'Yu Gothic UI',
-        'Yu Gothic',
-        'Meiryo UI',
-        'Meiryo',
-        'Noto Sans JP',
-        'Noto Sans CJK JP',
-        'MS PGothic',
-      ],
-      ko: const ['Malgun Gothic', 'Noto Sans KR', 'Noto Sans CJK KR'],
+      sc: _windowsSc,
+      tc: _windowsTc,
+      hk: _windowsHk,
+      ja: _windowsJa,
+      ko: _windowsKo,
     ),
     'Segoe UI',
     'Arial',
+    // Last resort for CJK Extension B ideographs, which none of the faces
+    // above cover; it sits after every group so it never wins ordinary Han.
+    'SimSun-ExtB',
   ];
 
   static List<String> _linuxFallback(CjkScriptPreference pref) => [
     ..._orderedCjkGroups(
       pref,
-      sc: const [
-        'Noto Sans CJK SC',
-        'Noto Sans SC',
-        'Source Han Sans SC',
-        'WenQuanYi Micro Hei',
-      ],
-      tc: const ['Noto Sans CJK TC', 'Noto Sans TC', 'Source Han Sans TC'],
-      ja: const ['Noto Sans CJK JP', 'Noto Sans JP'],
-      ko: const ['Noto Sans CJK KR', 'Noto Sans KR'],
+      sc: _linuxSc,
+      tc: _linuxTc,
+      hk: _linuxHk,
+      ja: _linuxJa,
+      ko: _linuxKo,
     ),
     'Noto Sans',
     'Ubuntu',
@@ -495,16 +549,40 @@ class PlatformFontDefaults {
     'sans-serif',
   ];
 
+  /// The designer's group order for each app language. Deduping keeps the
+  /// first position of a family shared by two groups.
   static List<String> _orderedCjkGroups(
     CjkScriptPreference pref, {
     required List<String> sc,
     required List<String> tc,
+    required List<String> hk,
     required List<String> ja,
     required List<String> ko,
-  }) => switch (pref) {
-    CjkScriptPreference.simplifiedChinese => [...sc, ...tc, ...ja, ...ko],
-    CjkScriptPreference.traditionalChinese => [...tc, ...sc, ...ja, ...ko],
-    CjkScriptPreference.japanese => [...ja, ...sc, ...tc, ...ko],
-    CjkScriptPreference.korean => [...ko, ...sc, ...tc, ...ja],
-  };
+  }) => _dedupe(switch (pref) {
+    CjkScriptPreference.simplifiedChinese => [
+      ...sc,
+      ...tc,
+      ...hk,
+      ...ja,
+      ...ko,
+    ],
+    CjkScriptPreference.traditionalChinese => [
+      ...tc,
+      ...hk,
+      ...sc,
+      ...ja,
+      ...ko,
+    ],
+    CjkScriptPreference.hongKongChinese => [...hk, ...tc, ...sc, ...ja, ...ko],
+    CjkScriptPreference.japanese => [...ja, ...sc, ...tc, ...hk, ...ko],
+    CjkScriptPreference.korean => [...ko, ...sc, ...tc, ...hk, ...ja],
+  });
+
+  static List<String> _dedupe(Iterable<String> families) {
+    final seen = <String>{};
+    return [
+      for (final family in families)
+        if (family.isNotEmpty && seen.add(family)) family,
+    ];
+  }
 }

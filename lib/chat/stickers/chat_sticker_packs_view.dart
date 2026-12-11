@@ -15,6 +15,7 @@
 //
 
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import '../../components/app_icons.dart';
@@ -22,12 +23,9 @@ import '../../components/app_interactive_surface.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../platform/adaptive_platform.dart';
-import '../../tdlib/json_helpers.dart';
-import '../../tdlib/td_client.dart';
 import '../../theme/app_theme.dart';
 import 'chat_sticker_packs_service.dart';
-import 'sticker_item.dart';
-import 'sticker_preview.dart';
+import 'sticker_catalog_cache.dart';
 import 'sticker_set_detail_view.dart';
 
 class ChatStickerPacksView extends StatefulWidget {
@@ -78,11 +76,33 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
 
   List<ChatUsedPack> get _tabPacks => _tab == 0 ? _stickers : _emoji;
 
-  List<ChatUsedPack> get _visible => sortPacks(
-    filterPacks(_tabPacks, query: _filter.text, onlyMissing: _onlyMissing),
-    _sort,
-    descending: _descending,
-  );
+  /// Added state changed here (an add, the detail page): derived lists
+  /// must be rebuilt even though the scanner did not move.
+  int _localRevision = 0;
+  Object? _visibleKey;
+  List<ChatUsedPack> _visibleCache = const [];
+
+  /// The filtered, sorted rows, rebuilt only when the packs or the
+  /// controls change — not on every repaint of the page.
+  List<ChatUsedPack> get _visible {
+    final key = (
+      _scanner,
+      _scanner?.revision,
+      _localRevision,
+      _tab,
+      _filter.text,
+      _onlyMissing,
+      _sort,
+      _descending,
+    );
+    if (key == _visibleKey) return _visibleCache;
+    _visibleKey = key;
+    return _visibleCache = sortPacks(
+      filterPacks(_tabPacks, query: _filter.text, onlyMissing: _onlyMissing),
+      _sort,
+      descending: _descending,
+    );
+  }
 
   @override
   void initState() {
@@ -105,7 +125,11 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
     final scanner = chatId == null
         ? await _service.openGlobalScanner()
         : _service.chatScanner(chatId);
-    if (!mounted) return;
+    if (!mounted) {
+      // Closed while the saved scan was read: nothing will close it later.
+      scanner.close();
+      return;
+    }
     _scanner = scanner..onChanged = _onScannerChanged;
     if (scanner.scannedMessages > 0) {
       // A restored scan: put back what it found before reading anything new.
@@ -186,12 +210,15 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
   }
 
   Future<void> _add(ChatUsedPack pack) async {
-    if (pack.installed || _working.contains(pack.id)) return;
+    if (!pack.addable || _working.contains(pack.id)) return;
     setState(() => _working.add(pack.id));
     final ok = await _service.install(pack);
     if (ok) ChatStickerPacksService.refreshComposerStores();
     if (!mounted) return;
-    setState(() => _working.remove(pack.id));
+    setState(() {
+      _working.remove(pack.id);
+      _localRevision += 1;
+    });
     if (!ok) {
       showToast(
         context,
@@ -202,7 +229,7 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
 
   Future<void> _addAll(List<ChatUsedPack> visible) async {
     if (_addingAll) return;
-    final pending = visible.where((p) => !p.installed).toList();
+    final pending = visible.where((p) => p.addable).toList();
     if (pending.isEmpty) return;
     setState(() {
       _addingAll = true;
@@ -213,6 +240,7 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
     setState(() {
       _addingAll = false;
       _working.removeAll(pending.map((p) => p.id));
+      _localRevision += 1;
     });
     showToast(
       context,
@@ -227,17 +255,16 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
       MaterialPageRoute(builder: (_) => StickerSetDetailView(setId: pack.id)),
     );
     // The detail page can install or remove the set; mirror its state.
-    try {
-      final set = await TdClient.shared.query({
-        '@type': 'getStickerSet',
-        'set_id': pack.id,
-      });
-      final installed = set.boolean('is_installed') ?? pack.installed;
-      if (mounted && installed != pack.installed) {
-        setState(() => pack.installed = installed);
-        ChatStickerPacksService.refreshComposerStores();
-      }
-    } catch (_) {}
+    // A scanner following the installed lists already has it. Otherwise
+    // ask the finder's own account, not whichever one is active now.
+    if (_scanner?.tracksInstalled ?? false) {
+      if (mounted) setState(() => _localRevision += 1);
+      return;
+    }
+    if (await _service.refreshInstalled(pack)) {
+      if (mounted) setState(() => _localRevision += 1);
+      ChatStickerPacksService.refreshComposerStores();
+    }
   }
 
   @override
@@ -418,7 +445,7 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
 
   Widget _summaryBar(bool dense, List<ChatUsedPack> visible) {
     final c = context.colors;
-    final missing = visible.where((p) => !p.installed).length;
+    final missing = visible.where((p) => p.addable).length;
     final scope = AppStrings.plural(
       _global
           ? AppStringKeys.chatStickerPacksScannedGlobal
@@ -690,7 +717,9 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
                     ),
                     SizedBox(height: dense ? 4 : 6),
                     _PreviewStrip(
+                      setId: pack.id,
                       items: pack.previews,
+                      scanner: _scanner,
                       size: dense ? 24 : 32,
                       gap: dense ? 4 : 5,
                     ),
@@ -750,6 +779,9 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
   Widget _addButton(ChatUsedPack pack, {required bool dense}) {
     final c = context.colors;
     final fontSize = dense ? AppTextSize.caption : AppTextSize.footnote;
+    // Added state not known yet (installed lists and lookup both pending):
+    // no button rather than a guess.
+    if (!pack.installedKnown) return const SizedBox.shrink();
     if (pack.installed) {
       return Row(
         mainAxisSize: MainAxisSize.min,
@@ -809,12 +841,16 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
 /// thumbnails only, so a long list never starts animated decoders.
 class _PreviewStrip extends StatelessWidget {
   const _PreviewStrip({
+    required this.setId,
     required this.items,
+    required this.scanner,
     required this.size,
     required this.gap,
   });
 
-  final List<StickerItem> items;
+  final int setId;
+  final List<StickerCatalogPreview> items;
+  final ChatPackScanner? scanner;
   final double size;
   final double gap;
 
@@ -833,7 +869,14 @@ class _PreviewStrip extends StatelessWidget {
                   if (i > 0) SizedBox(width: gap),
                   SizedBox.square(
                     dimension: size,
-                    child: Center(child: StickerTabPreview(item: items[i])),
+                    child: Center(
+                      child: _PreviewThumb(
+                        setId: setId,
+                        item: items[i],
+                        scanner: scanner,
+                        size: size,
+                      ),
+                    ),
                   ),
                 ],
               ],
@@ -842,5 +885,126 @@ class _PreviewStrip extends StatelessWidget {
         },
       ),
     );
+  }
+}
+
+/// One preview cell, painted like the sticker tab strip's static cover:
+/// the thumbnail (or a static sticker's own image) with 4pt corners, else
+/// the item's emoji. The image comes from the shared thumbnail cache when
+/// it is there — no TDLib download at all — and is decoded at cell size.
+class _PreviewThumb extends StatefulWidget {
+  const _PreviewThumb({
+    required this.setId,
+    required this.item,
+    required this.scanner,
+    required this.size,
+  });
+
+  final int setId;
+  final StickerCatalogPreview item;
+  final ChatPackScanner? scanner;
+  final double size;
+
+  @override
+  State<_PreviewThumb> createState() => _PreviewThumbState();
+}
+
+class _PreviewThumbState extends State<_PreviewThumb> {
+  String? _path;
+  bool _dropped = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_PreviewThumb oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final before = oldWidget.item;
+    final after = widget.item;
+    if (before.imageUniqueId != after.imageUniqueId ||
+        before.imageFileId != after.imageFileId ||
+        oldWidget.scanner != widget.scanner) {
+      _path = null;
+      _dropped = false;
+      _load();
+    }
+  }
+
+  void _load() {
+    final scanner = widget.scanner;
+    final item = widget.item;
+    if (scanner == null || !item.hasStaticImage) return;
+    _path = scanner.knownThumb(item);
+    if (_path != null) return;
+    unawaited(_resolve(scanner, item));
+  }
+
+  Future<void> _resolve(
+    ChatPackScanner scanner,
+    StickerCatalogPreview item,
+  ) async {
+    final path = await scanner.resolveThumb(item, widget.setId);
+    if (!mounted || path == null || widget.item != item) return;
+    if (_path != path) setState(() => _path = path);
+  }
+
+  /// The image did not decode: forget the shared cache's copy, if that is
+  /// what this was (a file of TDLib's is not the cache's to delete), and
+  /// fetch the image again.
+  Widget _broken(BuildContext context) {
+    if (!_dropped) {
+      _dropped = true;
+      final scanner = widget.scanner;
+      final item = widget.item;
+      final path = _path;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || scanner == null || widget.item != item) return;
+        if (path != null && scanner.isSharedThumb(item, path)) {
+          scanner.dropThumb(item);
+        }
+        setState(() => _path = null);
+        unawaited(_resolve(scanner, item));
+      });
+    }
+    return _placeholder(context);
+  }
+
+  Widget _placeholder(BuildContext context) =>
+      ColoredBox(color: context.colors.groupedBackground);
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    if (!item.hasStaticImage) {
+      if (item.emoji.isNotEmpty) {
+        return Text(item.emoji, style: const TextStyle(fontSize: 22));
+      }
+      return AppIcon(
+        HeroAppIcons.faceSmile,
+        size: 20,
+        color: context.colors.textSecondary,
+      );
+    }
+    final path = _path;
+    final Widget child;
+    if (path == null) {
+      child = SizedBox.expand(child: _placeholder(context));
+    } else {
+      // Bound the longer side only, as TDImage does, so the decode keeps
+      // the thumbnail's proportions.
+      final cacheWidth = (widget.size * MediaQuery.devicePixelRatioOf(context))
+          .ceil();
+      child = Image.file(
+        File(path),
+        fit: BoxFit.contain,
+        cacheWidth: cacheWidth,
+        gaplessPlayback: true,
+        errorBuilder: (context, _, _) => _broken(context),
+      );
+    }
+    return ClipRRect(borderRadius: BorderRadius.circular(4), child: child);
   }
 }

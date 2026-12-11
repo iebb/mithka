@@ -113,7 +113,10 @@ class _AppDatePickerDialogState extends State<_AppDatePickerDialog> {
   }
 
   List<String> _weekdayLabels(BuildContext context) {
-    final locale = Localizations.maybeLocaleOf(context)?.toLanguageTag();
+    final appLocale = Localizations.maybeLocaleOf(context);
+    final locale = appLocale == null
+        ? null
+        : AppLocalizations.intlLocaleFor(appLocale);
     try {
       final formatter = DateFormat.E(locale);
       final monday = DateTime.utc(2024); // 2024-01-01 is a Monday.

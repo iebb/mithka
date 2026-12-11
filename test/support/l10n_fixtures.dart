@@ -40,6 +40,7 @@ class L10nFixtures {
     'en',
     'zhHans',
     'zhHant',
+    'zhHantHK',
     'ja',
     'ko',
     'fr',

@@ -26,12 +26,23 @@
     {
       "tag": "zh-Hant-TW",
       "appKey": "zhHant",
-      "name": "Chinese (Traditional)",
-      "nativeName": "繁體中文",
+      "name": "Chinese (Traditional, Taiwan)",
+      "nativeName": "繁體中文（台灣）",
       "pluralCategories": [
         "other"
       ],
       "telegramCode": "zh-hant"
+    },
+    {
+      "tag": "zh-Hant-HK",
+      "appKey": "zhHantHK",
+      "name": "Chinese (Traditional, Hong Kong)",
+      "nativeName": "繁體中文（香港）",
+      "pluralCategories": [
+        "other"
+      ],
+      "telegramCode": "zh-hant",
+      "fallback": "zh-Hant-TW"
     },
     {
       "tag": "ja-JP",
@@ -87,5 +98,6 @@
       "telegramCode": "de"
     }
   ],
-  "_telegramCode": "Language code on translations.telegram.org, used only by tools/import_telegram.py to fill untranslated strings."
+  "_telegramCode": "Language code on translations.telegram.org, used only by tools/import_telegram.py to fill untranslated strings.",
+  "_fallback": "Optional tag of a parent locale. The app resolves a key this locale lacks from the parent before English, and tools/check.py lets the locale omit keys the parent supplies."
 }

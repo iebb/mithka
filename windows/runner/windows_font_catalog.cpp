@@ -210,7 +210,13 @@ std::vector<std::wstring> BuildUserDisplayLocaleCandidates() {
         ContainsIgnoreCaseWide(user_locale, L"HK") ||
         ContainsIgnoreCaseWide(user_locale, L"MO") ||
         ::_wcsnicmp(user_locale.c_str(), L"zh-Hant", 7) == 0;
-    if (traditional) {
+    const bool hong_kong = ContainsIgnoreCaseWide(user_locale, L"HK") ||
+                           ContainsIgnoreCaseWide(user_locale, L"MO");
+    if (traditional && hong_kong) {
+      candidates.emplace_back(L"zh-hk");
+      candidates.emplace_back(L"zh-tw");
+      candidates.emplace_back(L"zh-hant");
+    } else if (traditional) {
       candidates.emplace_back(L"zh-tw");
       candidates.emplace_back(L"zh-hk");
       candidates.emplace_back(L"zh-hant");

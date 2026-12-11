@@ -21,6 +21,7 @@ const _locales = [
   'ko-KR',
   'zh-Hans-CN',
   'zh-Hant-TW',
+  'zh-Hant-HK',
 ];
 
 /// Keys whose English value is already the natural word in these languages.

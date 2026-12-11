@@ -7,6 +7,8 @@ import 'dart:typed_data';
 import 'package:cineplay/cineplay.dart';
 import 'package:cineplay_fvp/cineplay_fvp.dart';
 import 'package:cineplay_pip/cineplay_pip.dart';
+import 'package:flutter/cupertino.dart'
+    show CupertinoTextThemeData, NoDefaultCupertinoThemeData;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
     show
@@ -30,6 +32,7 @@ import '../../tdlib/td_image_loader.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/platform_font_defaults.dart';
+import '../../theme/text_theme_mapping.dart';
 import '../video_split_controller.dart';
 import 'desktop_media_window_registry.dart';
 import 'desktop_video_window_actions.dart';
@@ -270,9 +273,18 @@ class _VideoWindowActions {
 }
 
 class DesktopVideoWindowApp extends StatefulWidget {
-  const DesktopVideoWindowApp({super.key, required this.arguments});
+  const DesktopVideoWindowApp({
+    super.key,
+    required this.arguments,
+    this.appLocale,
+  });
 
   final DesktopVideoWindowArguments arguments;
+
+  /// The language chosen in the app's picker, or null to follow the system.
+  /// It decides the player's strings, CJK font order and typography locale,
+  /// exactly as it does in the main window.
+  final Locale? appLocale;
 
   @override
   State<DesktopVideoWindowApp> createState() => _DesktopVideoWindowAppState();
@@ -311,41 +323,41 @@ class _DesktopVideoWindowAppState extends State<DesktopVideoWindowApp>
     debugPaintPointersEnabled = false;
     debugRepaintRainbowEnabled = false;
     final systemLocale = WidgetsBinding.instance.platformDispatcher.locale;
+    final appLocale = widget.appLocale;
     final typographyLocale = PlatformFontDefaults.effectiveTypographyLocale(
+      appLocale: appLocale,
       systemLocale: systemLocale,
     );
     final families = PlatformFontDefaults.effectiveFontChain(
+      appLocale: appLocale,
       systemLocale: systemLocale,
     );
     final primaryFont = families.isEmpty ? null : families.first;
     final fallbackFonts = families.length > 1
         ? families.skip(1).toList()
         : null;
-    final darkBase = ThemeData.dark();
-    final darkTextTheme = darkBase.textTheme.apply(
-      fontFamily: primaryFont,
-      fontFamilyFallback: fallbackFonts,
-    );
-    final darkPrimaryTextTheme = darkBase.primaryTextTheme.apply(
-      fontFamily: primaryFont,
-      fontFamilyFallback: fallbackFonts,
-    );
-    final rootTextStyle = AppTextStyle.body(Colors.white).copyWith(
+    TextStyle typography(TextStyle style) => style.copyWith(
       fontFamily: primaryFont,
       fontFamilyFallback: fallbackFonts,
       locale: typographyLocale,
     );
+    final darkBase = ThemeData.dark();
+    final rootTextStyle = typography(AppTextStyle.body(Colors.white));
     return MaterialApp(
       title: arguments.title,
       debugShowCheckedModeBanner: false,
-      locale: AppLocalizations.resolve(systemLocale),
-      localeResolutionCallback: (locale, _) => locale == null
-          ? AppLocalizations.fallbackLocale
-          : AppLocalizations.resolve(locale),
+      locale: AppLocalizations.resolve(appLocale ?? systemLocale),
+      localeResolutionCallback: AppLocalizations.resolveForApp,
       theme: darkBase.copyWith(
         scaffoldBackgroundColor: Colors.black,
-        textTheme: darkTextTheme,
-        primaryTextTheme: darkPrimaryTextTheme,
+        textTheme: mapTextTheme(darkBase.textTheme, typography),
+        primaryTextTheme: mapTextTheme(darkBase.primaryTextTheme, typography),
+        cupertinoOverrideTheme: NoDefaultCupertinoThemeData(
+          textTheme: mapCupertinoTextTheme(
+            CupertinoTextThemeData(primaryColor: darkBase.colorScheme.primary),
+            typography,
+          ),
+        ),
       ),
       // The player's screens bring no text style of their own; without this
       // default a Text that omits its weight draws at weight 900.

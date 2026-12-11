@@ -19,6 +19,7 @@ const _locales = [
   'ko-KR',
   'zh-Hans-CN',
   'zh-Hant-TW',
+  'zh-Hant-HK',
 ];
 
 void main() {
@@ -32,7 +33,8 @@ void main() {
 
   test('the direct-messages row is translated in every locale', () async {
     expect((await catalogue('zh-Hans-CN'))['channelDirectMessages'], '频道私聊');
-    expect((await catalogue('zh-Hant-TW'))['channelDirectMessages'], '頻道私聊');
+    expect((await catalogue('zh-Hant-TW'))['channelDirectMessages'], '頻道私訊');
+    expect((await catalogue('zh-Hant-HK'))['channelDirectMessages'], '頻道私訊');
     expect(
       (await catalogue('de-DE'))['channelDirectMessages'],
       'Kanal-Direktnachrichten',

@@ -105,6 +105,71 @@ void main() {
     });
   });
 
+  group('regional fallback', () {
+    setUp(() {
+      LocaleCatalogues.install([
+        catalogue(
+          appKey: 'en',
+          strings: {
+            'regional': 'English regional',
+            'traditional': 'English traditional',
+            'englishOnly': 'English only',
+          },
+          plurals: {
+            'photos': {'one': '{count} photo', 'other': '{count} photos'},
+          },
+          countries: {'countryJP': 'Japan', 'countryFR': 'France'},
+        ),
+        catalogue(
+          appKey: 'zhHant',
+          pluralCategories: const ['other'],
+          strings: {'regional': '台灣用語', 'traditional': '繁體'},
+          plurals: {
+            'photos': {'other': '{count} 張相片'},
+          },
+          countries: {'countryJP': '日本'},
+        ),
+        catalogue(
+          appKey: 'zhHantHK',
+          pluralCategories: const ['other'],
+          strings: {'regional': '香港用語'},
+        ),
+      ]);
+    });
+
+    test('Hong Kong Chinese resolves Hong Kong, then Taiwan, then English', () {
+      expect(AppStrings.tForLocale('zhHantHK', 'regional'), '香港用語');
+      expect(AppStrings.tForLocale('zhHantHK', 'traditional'), '繁體');
+      expect(AppStrings.tForLocale('zhHantHK', 'englishOnly'), 'English only');
+      expect(AppStrings.pluralForLocale('zhHantHK', 'photos', 3), '3 張相片');
+      expect(AppStrings.tForLocale('zhHantHK', 'countryJP'), '日本');
+      expect(AppStrings.tForLocale('zhHantHK', 'countryFR'), 'France');
+      expect(AppStrings.tForLocale('zhHantHK', 'missingKey'), 'missingKey');
+    });
+
+    test('Taiwan Chinese never borrows Hong Kong wording', () {
+      expect(AppStrings.tForLocale('zhHant', 'regional'), '台灣用語');
+      expect(AppStrings.tForLocale('zhHant', 'englishOnly'), 'English only');
+    });
+
+    test('the parent is known before the manifest is read', () {
+      expect(LocaleCatalogues.parentAppKeyOf('zhHantHK'), 'zhHant');
+      expect(LocaleCatalogues.parentAppKeyOf('zhHant'), isNull);
+      expect(LocaleCatalogues.parentAppKeyOf('en'), isNull);
+    });
+
+    test('the shipped Hong Kong catalogue is complete', () {
+      final hk = fixtures.messages('zhHantHK');
+      final en = fixtures.messages('en');
+      expect(en.keys.where((key) => !hk.containsKey(key)), isEmpty);
+      expect(hk[AppStringKeys.appLocaleTraditionalChineseHongKong], '繁體中文（香港）');
+      expect(
+        fixtures.messages('zhHant')[AppStringKeys.appLocaleTraditionalChinese],
+        '繁體中文（台灣）',
+      );
+    });
+  });
+
   group('placeholder interpolation', () {
     setUp(() {
       LocaleCatalogues.install([

@@ -7,7 +7,7 @@ back into the app except through `tools/`.
 
 | | |
 | --- | --- |
-| Locales | 8 |
+| Locales | 9 |
 | Keys per locale | 3059 (2893 messages + 166 country names) |
 | Counted keys | 6 |
 | Source locale | `en-US` |
@@ -120,6 +120,12 @@ A key is a plural set in every locale or in none.
 Adding a key means adding it to **every** locale — the checker fails on a
 locale that is missing one. Translating it properly can come later; copied
 English is not a completed translation, but a missing key is a hole in the UI.
+
+A regional locale may name a parent with `"fallback"` in `locales.json`
+(`zh-Hant-HK` → `zh-Hant-TW`). The checker lets it omit keys the parent
+supplies, and the app reads the parent before English. The shipped Hong Kong
+catalogue is nevertheless complete: wording that matches Taiwan is written out,
+not inherited.
 
 ## Tools
 

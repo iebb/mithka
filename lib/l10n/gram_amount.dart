@@ -45,6 +45,7 @@ abstract final class GramAmount {
     final locale = switch (localeKey) {
       'zhHans' => 'zh',
       'zhHant' => 'zh_TW',
+      'zhHantHK' => 'zh_HK',
       _ => localeKey,
     };
     return NumberFormat.localeExists(locale) ? locale : 'en';

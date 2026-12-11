@@ -32,7 +32,8 @@ first launch, and while signed out.
 The important files:
 
 - `translations/locales.json` — the locale registry: tag, app locale key,
-  display names, and the CLDR plural categories that locale uses.
+  display names, the CLDR plural categories that locale uses, and an optional
+  `fallback` parent (emitted to the manifest as `fallbackAppKey`).
 - `lib/l10n/locale_catalogue.dart` — the catalogue model, the asset loader, and
   CLDR plural selection.
 - `lib/l10n/app_localizations.dart` — `AppStringKeys`, locale resolution,
@@ -43,8 +44,23 @@ The important files:
 - `translations/tools/check.py` — key, placeholder, and plural parity.
 - `test/locale_catalogue_test.dart` — interpolation, plural selection, fallback.
 
-Mithka bundles Simplified Chinese, Traditional Chinese, Japanese, Korean,
-English, French, Spanish, and German.
+Mithka bundles Simplified Chinese, Traditional Chinese (Taiwan), Traditional
+Chinese (Hong Kong), Japanese, Korean, English, French, Spanish, and German.
+
+### Chinese variants
+
+The picker offers `zh-Hans`, `zh-Hant-TW` and `zh-Hant-HK`. Following the
+system maps `zh-TW` to Taiwan, `zh-HK` and `zh-MO` to Hong Kong, a region-less
+`zh-Hant` to Taiwan, and every other Chinese locale to Simplified Chinese
+(`AppLocalizations.resolve`). Every window installs
+`AppLocalizations.resolveForApp` as its `localeResolutionCallback`, so the
+`Localizations` locale — which text fields and paragraphs hand the engine for
+glyph selection — always carries the region.
+
+Builds before Hong Kong Chinese stored a region-less `zh-Hant`. On first launch
+it becomes Hong Kong when the system region is HK or MO and Taiwan otherwise,
+and the stored tag is rewritten so the decision is made once
+(`AppLocalizations.resolveStored`).
 
 ### Why not Telegram's language packs
 
@@ -71,8 +87,10 @@ Text(AppStringKeys.confirmOk.l10n(context))
 
 1. the active locale's catalogue;
 2. its country-name map, for a `countryXX` key;
-3. the English catalogue;
-4. the key itself, as a visible signal of a broken invariant.
+3. the parent locale's catalogue and country names, for a regional locale
+   that declares one (`zh-Hant-HK` falls back to `zh-Hant-TW`);
+4. the English catalogue;
+5. the key itself, as a visible signal of a broken invariant.
 
 `main()` awaits `AppStrings.ensureLoaded` before `runApp`, so step 1 is
 populated before the first frame. The delegate then resolves synchronously and
