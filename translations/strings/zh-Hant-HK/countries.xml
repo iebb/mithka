@@ -93,7 +93,7 @@
     <string name="countryGU">關島</string>
     <string name="countryGW">幾內亞比紹</string>
     <string name="countryGY">圭亞那</string>
-    <string name="countryHK">中國香港</string>
+    <string name="countryHK">香港</string>
     <string name="countryHN">洪都拉斯</string>
     <string name="countryHR">克羅地亞</string>
     <string name="countryHT">海地</string>
@@ -145,7 +145,7 @@
     <string name="countryML">馬里</string>
     <string name="countryMM">緬甸</string>
     <string name="countryMN">蒙古</string>
-    <string name="countryMO">中國澳門</string>
+    <string name="countryMO">澳門</string>
     <string name="countryMP">北馬利安納群島</string>
     <string name="countryMQ">馬丁尼克</string>
     <string name="countryMR">毛里塔尼亞</string>
@@ -224,7 +224,7 @@
     <string name="countryTR">土耳其</string>
     <string name="countryTT">千里達和多巴哥</string>
     <string name="countryTV">圖瓦盧</string>
-    <string name="countryTW">中國台灣</string>
+    <string name="countryTW">台灣</string>
     <string name="countryTZ">坦桑尼亞</string>
     <string name="countryUA">烏克蘭</string>
     <string name="countryUG">烏干達</string>

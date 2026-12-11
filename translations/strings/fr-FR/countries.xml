@@ -93,7 +93,7 @@
     <string name="countryGU">Guam</string>
     <string name="countryGW">Guinée-Bissau</string>
     <string name="countryGY">Guyana</string>
-    <string name="countryHK">Hong Kong, Chine</string>
+    <string name="countryHK">Hong Kong</string>
     <string name="countryHN">Honduras</string>
     <string name="countryHR">Croatie</string>
     <string name="countryHT">Haïti</string>
@@ -145,7 +145,7 @@
     <string name="countryML">Mali</string>
     <string name="countryMM">Myanmar</string>
     <string name="countryMN">Mongolie</string>
-    <string name="countryMO">Macao, Chine</string>
+    <string name="countryMO">Macao</string>
     <string name="countryMP">Îles Mariannes du Nord</string>
     <string name="countryMQ">Martinique</string>
     <string name="countryMR">Mauritanie</string>
@@ -224,7 +224,7 @@
     <string name="countryTR">Turquie</string>
     <string name="countryTT">Trinité-et-Tobago</string>
     <string name="countryTV">Tuvalu</string>
-    <string name="countryTW">Taïwan, Chine</string>
+    <string name="countryTW">Taïwan</string>
     <string name="countryTZ">Tanzanie</string>
     <string name="countryUA">Ukraine</string>
     <string name="countryUG">Ouganda</string>
