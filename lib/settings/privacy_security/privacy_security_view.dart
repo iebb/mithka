@@ -18,11 +18,12 @@ import '../../chat/group_scheduled_deletion.dart';
 import '../../components/app_icons.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
+import '../../security/local_app_lock_controller.dart';
+import '../../security/local_app_lock_views.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/theme_controller.dart';
-import '../scheduled_deletion_view.dart';
 import 'account_security_views.dart';
 import 'auto_delete_view.dart';
 import 'passkeys_view.dart';
@@ -309,6 +310,18 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
                 '$_passkeyCount',
                 () => _open(const PasskeysView()).then((_) => _loadPasskeys()),
               ),
+            _Row(
+              HeroAppIcons.lock,
+              AppStrings.t(AppStringKeys.appLockTitle),
+              AppStrings.t(
+                (context.watch<LocalAppLockController?>() ??
+                            LocalAppLockController.shared)
+                        .enabled
+                    ? AppStringKeys.privacyEnabled
+                    : AppStringKeys.privacyDisabled,
+              ),
+              () => _open(const AppLockSettingsView()),
+            ),
             if (sensitiveContent.shouldShowToggle)
               _SwitchRow(
                 HeroAppIcons.eye,
@@ -325,15 +338,9 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
             ),
             _Row(
               HeroAppIcons.stopwatch,
-              AppStringKeys.chatInfoAutoDeleteMessages,
-              '',
-              () => _open(const AutoDeleteView()),
-            ),
-            _Row(
-              HeroAppIcons.clock,
-              AppStrings.t(AppStringKeys.scheduledDeleteTitle),
+              AppStrings.t(AppStringKeys.chatInfoAutoDeleteMessages),
               _scheduledDeletionValue,
-              () => _open(const ScheduledDeletionSettingsView()),
+              () => _open(const AutoDeleteView()),
             ),
           ]),
           _group(AppStrings.t(AppStringKeys.privacyDangerZone), [

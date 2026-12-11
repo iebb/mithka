@@ -5,9 +5,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/group_scheduled_deletion.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka/settings/privacy_security/auto_delete_view.dart';
 import 'package:mithka/settings/privacy_security/privacy_security_view.dart';
 import 'package:mithka/settings/privacy_security/sensitive_content_controller.dart';
-import 'package:mithka/settings/scheduled_deletion_view.dart';
 import 'package:mithka/tdlib/json_helpers.dart';
 import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/theme/theme_controller.dart';
@@ -780,6 +780,9 @@ void main() {
   });
 
   testWidgets('settings page persists the switch and delay', (tester) async {
+    // No TDLib proxy here: the default-timer load fails harmlessly without a
+    // client (the page catches it), and the file's privacy test owns the
+    // single configureProxy call.
     GroupScheduledDeletionController.shared.resetForTesting();
     GroupScheduledDeletionController.shared.initialize(prefs);
     addTearDown(GroupScheduledDeletionController.shared.resetForTesting);
@@ -798,16 +801,20 @@ void main() {
             GlobalCupertinoLocalizations.delegate,
           ],
           supportedLocales: AppLocalizations.supportedLocales,
-          home: ScheduledDeletionSettingsView(),
+          home: AutoDeleteView(),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
+    // One menu for both timers: the page title is the merged auto-delete
+    // entry, and the scheduled-deletion section lives inside it.
+    expect(find.text('Auto-delete messages'), findsOneWidget);
     expect(find.text('Scheduled deletion'), findsOneWidget);
     expect(find.text('Auto-delete my group messages'), findsOneWidget);
     expect(find.text('1 hour'), findsOneWidget);
-    expect(find.text('1 month'), findsOneWidget);
+    // '1 month' is both a new-chat default and a group-deletion delay.
+    expect(find.text('1 month'), findsNWidgets(2));
 
     await tester.tap(find.byKey(const ValueKey('scheduled-delete-master')));
     await tester.pump();
@@ -878,7 +885,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Scheduled deletion'), findsOneWidget);
+    // The merged row carries the auto-delete title; the scheduled delay is
+    // its trailing value while the group timer is on.
+    expect(find.text('Auto-delete messages'), findsOneWidget);
+    expect(find.text('Scheduled deletion'), findsNothing);
     expect(find.text('1 hour'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());

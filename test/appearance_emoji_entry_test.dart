@@ -46,12 +46,12 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 400));
-    // The removed row must stay gone no matter how far the list scrolls.
-    await tester.scrollUntilVisible(
-      find.byType(ColoredBox).first,
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
+    // Tall surface so every row of the (now longer) appearance page mounts.
+    tester.view.physicalSize = const Size(900, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpAndSettle();
+    // The removed row must stay gone anywhere on the page.
     expect(
       find.byKey(const ValueKey('appearance-emoji-font-row')),
       findsNothing,
@@ -59,7 +59,7 @@ void main() {
 
     // The second-level entry survives: 外观 → 字体 → 表情字体.
     final fontRow = find.byKey(const ValueKey('appearance-font-settings-row'));
-    await tester.scrollUntilVisible(fontRow, -200);
+    await tester.ensureVisible(fontRow);
     await tester.pump(const Duration(milliseconds: 200));
     final fontTitle = find.descendant(of: fontRow, matching: find.text('Font'));
     expect(fontTitle, findsOneWidget);

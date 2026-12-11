@@ -1,21 +1,22 @@
 //
 //  auto_delete_view.dart
 //
-//  自动删除消息 — the default message auto-delete timer. A pushed screen with one
-//  white card of radio rows (关闭 / 1 天 / 1 周 / 1 个月); the row matching the
-//  current default carries a brand checkmark. Reads via
-//  getDefaultMessageAutoDeleteTime and writes via setDefaultMessageAutoDeleteTime.
-//  Port of the Swift `AutoDeleteView`.
+//  自动删除消息 — one menu for both deletion timers: the account-wide default
+//  for new chats (getDefaultMessageAutoDeleteTime / setDefault...) and the
+//  client-side scheduled deletion of this account's messages in groups that
+//  have no server timer (GroupScheduledDeletionController).
 //
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
+import '../../chat/group_scheduled_deletion.dart';
 import '../../components/app_icons.dart';
 import '../../components/ui_components.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
-import '../../theme/app_theme.dart';
 
 /// One radio choice: a display title and its auto-delete duration in seconds
 /// (0 = off).
@@ -82,6 +83,7 @@ class _AutoDeleteViewState extends State<AutoDeleteView> {
 
   @override
   Widget build(BuildContext context) {
+    final controller = GroupScheduledDeletionController.shared;
     return SettingsPageScaffold(
       title: AppStringKeys.chatInfoAutoDeleteMessages,
       onBack: () => Navigator.of(context).pop(),
@@ -89,29 +91,63 @@ class _AutoDeleteViewState extends State<AutoDeleteView> {
           ? const Center(child: AppActivityIndicator(size: 24))
           : SettingsListView(
               children: [
-                _card(),
+                SettingsSection(
+                  titleKey: AppStringKeys.autoDeleteNewChatsSection,
+                  rows: [
+                    for (final option in _options)
+                      SettingsRow(
+                        title: option.title,
+                        showChevron: false,
+                        onTap: () => _set(option.seconds),
+                        trailing: _selected == option.seconds
+                            ? const AppIcon(HeroAppIcons.check, size: 18)
+                            : null,
+                      ),
+                  ],
+                ),
                 SettingsNote(
                   text: AppStrings.t(AppStringKeys.autoDeleteDescription),
                 ),
+                ListenableBuilder(
+                  listenable: controller,
+                  builder: (context, _) => SettingsSection(
+                    titleKey: AppStringKeys.scheduledDeleteTitle,
+                    rows: [
+                      SettingsSwitchRow(
+                        key: const ValueKey('scheduled-delete-master'),
+                        title: AppStringKeys.scheduledDeleteEnable,
+                        subtitle: AppStringKeys.scheduledDeleteDescription,
+                        value: controller.enabled,
+                        leading: const SettingsLeadingIcon(
+                          icon: HeroAppIcons.stopwatch,
+                        ),
+                        onChanged: (value) =>
+                            unawaited(controller.setEnabled(value)),
+                      ),
+                      for (final seconds
+                          in GroupScheduledDeletionController
+                              .durationOptionsSeconds)
+                        SettingsRow(
+                          key: ValueKey('scheduled-delete-$seconds'),
+                          title:
+                              GroupScheduledDeletionController.durationLabelKey(
+                                seconds,
+                              ),
+                          showChevron: false,
+                          onTap: () =>
+                              unawaited(controller.setDurationSeconds(seconds)),
+                          trailing: controller.durationSeconds == seconds
+                              ? const AppIcon(HeroAppIcons.check, size: 18)
+                              : null,
+                        ),
+                    ],
+                  ),
+                ),
+                SettingsNote(
+                  text: AppStrings.t(AppStringKeys.scheduledDeleteNote),
+                ),
               ],
             ),
-    );
-  }
-
-  Widget _card() {
-    return SettingsCard.rows(
-      dividerInset: AppMetric.settingsTextDividerInset,
-      rows: [
-        for (final option in _options)
-          SettingsRow(
-            title: option.title,
-            showChevron: false,
-            onTap: () => _set(option.seconds),
-            trailing: _selected == option.seconds
-                ? const AppIcon(HeroAppIcons.check, size: 18)
-                : null,
-          ),
-      ],
     );
   }
 }

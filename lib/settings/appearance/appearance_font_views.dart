@@ -1,38 +1,5 @@
 part of 'appearance_view.dart';
 
-class ChannelBottomBarSettingsView extends StatelessWidget {
-  const ChannelBottomBarSettingsView({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.watch<ThemeController>();
-    const appearance = AppearanceView();
-    return SettingsPageScaffold(
-      key: const ValueKey('channel-bottom-bar-settings-page'),
-      title: AppStrings.t(AppStringKeys.channelBottomBar),
-      onBack: () => Navigator.of(context).pop(),
-      child: SettingsListView(
-        children: [
-          appearance._card(context, [
-            for (final mode in ChannelBottomBarMode.values)
-              KeyedSubtree(
-                key: ValueKey('channel-bottom-bar-${mode.name}'),
-                child: appearance._choiceRow(
-                  context,
-                  mode.icon.data,
-                  AppStrings.t(mode.label),
-                  theme.channelBottomBarMode == mode,
-                  () => theme.channelBottomBarMode = mode,
-                ),
-              ),
-          ]),
-          SettingsNote(text: AppStrings.t(AppStringKeys.channelBottomBarNote)),
-        ],
-      ),
-    );
-  }
-}
-
 class FontSettingsView extends StatelessWidget {
   const FontSettingsView({super.key});
 
