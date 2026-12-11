@@ -2299,7 +2299,7 @@
     <string name="loginQrCodeSubtitle">使用另一台已登入 Telegram 的手機掃描此 QR 碼。</string>
     <string name="loginQrCodeTitle">QR 碼登入</string>
     <string name="loginReenterPhoneNumber">重新輸入手機號碼</string>
-    <string name="loginRefreshQrCode">重新整理 QR Code</string>
+    <string name="loginRefreshQrCode">重新整理 QR 碼</string>
     <string name="loginResendEmailCode">重新傳送電子郵件驗證碼</string>
     <string name="loginResendVerificationCode">重新傳送驗證碼</string>
     <string name="loginRestoreAppStorePurchase">恢復 App Store 購買</string>
@@ -3039,12 +3039,12 @@
     <string name="publicDiscoveryTabMedia">全域媒體</string>
     <string name="publicDiscoveryTabPosts">公開貼文</string>
     <string name="publicDiscoveryThisSearchCostsValue1TelegramStars">此搜尋花費 {value1} Telegram Stars。</string>
-    <string name="qrCodeGroupTitle">群組 QR Code</string>
-    <string name="qrCodeMineTitle">我的 QR Code</string>
-    <string name="qrCodeNoGroupQrCode">尚無群組 QR Code</string>
-    <string name="qrCodeScanToAddFriend">掃描上方 QR Code，加我為好友</string>
-    <string name="qrCodeScanToJoinGroup">掃描上方 QR Code，加入群組聊天</string>
-    <string name="qrScannerCameraUnavailable">無法使用相機掃描 QR Code</string>
+    <string name="qrCodeGroupTitle">群組 QR 碼</string>
+    <string name="qrCodeMineTitle">我的 QR 碼</string>
+    <string name="qrCodeNoGroupQrCode">尚無群組 QR 碼</string>
+    <string name="qrCodeScanToAddFriend">掃描上方 QR 碼，加我為好友</string>
+    <string name="qrCodeScanToJoinGroup">掃描上方 QR 碼，加入群組聊天</string>
+    <string name="qrScannerCameraUnavailable">無法使用相機掃描 QR 碼</string>
     <string name="qrScannerCopied">已複製</string>
     <string name="qrScannerCopy">複製</string>
     <string name="qrScannerDetailsTitle">QR 碼詳情</string>
