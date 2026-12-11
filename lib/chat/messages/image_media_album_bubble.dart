@@ -101,6 +101,8 @@ class ImageMediaAlbumBubble extends StatelessWidget {
     this.showCommentAttachment = false,
     this.channelHasLinkedDiscussion = false,
     this.showChannelPostStats = false,
+    this.showAvatarOnlineStatus = false,
+    this.peerPresence = AvatarPresence.none,
     this.isChannelPost = false,
     this.channelShowsAuthors = false,
     this.selecting = false,
@@ -160,6 +162,8 @@ class ImageMediaAlbumBubble extends StatelessWidget {
   /// Whether this channel album carries its interaction owner's view and
   /// forward counts in the band under the card.
   final bool showChannelPostStats;
+  final bool showAvatarOnlineStatus;
+  final AvatarPresence peerPresence;
 
   /// Whether this album is a channel post. A channel post's card bottom belongs
   /// to its band (views, forwards, comments), so the clock lives there too
@@ -252,6 +256,9 @@ class ImageMediaAlbumBubble extends StatelessWidget {
         photo: avatarPhoto,
         size: 38 * ContentSizeScope.of(context).appScale,
         isDeleted: !outgoing && isGroup && first.senderIsDeleted,
+        onlinePresence: showAvatarOnlineStatus && !outgoing
+            ? (isGroup ? first.senderPresence : peerPresence)
+            : AvatarPresence.none,
       ),
     );
 

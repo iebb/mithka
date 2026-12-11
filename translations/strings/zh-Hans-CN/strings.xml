@@ -436,7 +436,7 @@
     <string name="appLockPinMismatch">两次 PIN 不一致，请重试。</string>
     <string name="appLockResetGesture">重置手势密码</string>
     <string name="appLockSetupFailed">无法更新应用锁，请重试。</string>
-    <string name="appLockTitle">解锁设置</string>
+    <string name="appLockTitle">应用锁</string>
     <string name="appLockTryBiometric">使用{value1}</string>
     <string name="appLockUnlockMethod">解锁方式</string>
     <string name="appLockUnlockTitle">解锁 Mithka</string>
@@ -591,7 +591,7 @@
     <string name="autoDeleteAfterOneDay">1 天</string>
     <string name="autoDeleteAfterOneMonth">1 个月</string>
     <string name="autoDeleteAfterOneWeek">1 周</string>
-    <string name="autoDeleteDescription">新消息将在设定时间后自动从聊天中删除。</string>
+    <string name="autoDeleteDescription">新聊天默认按此时长自动删除消息。</string>
     <string name="autoDownloadSettingsAutomaticDownload">自动下载</string>
     <string name="autoDownloadSettingsAutomaticMediaDownload">自动下载媒体文件</string>
     <string name="autoDownloadSettingsFileSizeLimits">文件大小限制</string>
@@ -4318,9 +4318,9 @@
     <string name="scheduledDeleteEnable">自动删除我在群组中的消息</string>
     <string name="aiReplyButton">AI 回复按钮</string>
     <string name="aiReplyButtonHint">在输入框旁显示 AI 回复按钮。</string>
-    <string name="scheduledDeleteDescription">仅适用于未开启「自动删除消息」的群组；私聊和频道不受影响。</string>
+    <string name="scheduledDeleteDescription">仅适用于未开启自动删除的群组。</string>
     <string name="scheduledDeleteDuration">删除时间</string>
-    <string name="scheduledDeleteNote">在这些群组中发送的消息会在所选时间后为所有人删除。关闭后，尚未执行的删除会被取消。</string>
+    <string name="scheduledDeleteNote">到时为所有人删除；关闭后取消尚未执行的删除。</string>
     <string name="scheduledDeleteOneHour">1 小时</string>
     <string name="scheduledDeleteOneDay">1 天</string>
     <string name="scheduledDeleteThreeDays">3 天</string>
@@ -4365,4 +4365,8 @@
     <string name="imageShareFailed">无法分享图片</string>
     <string name="savedTags">标签</string>
     <string name="savedTagsHint">给收藏的消息添加表情回应即可创建标签。</string>
+    <string name="autoDeleteNewChatsSection">新聊天默认</string>
+    <string name="chatFolderDisplayModeTitle">显示方式</string>
+    <string name="appearancePreviewReplySenderName">林一</string>
+    <string name="appearancePreviewReplyQuote">看看这个！</string>
 </resources>

@@ -436,7 +436,7 @@
     <string name="appLockPinMismatch">兩次 PIN 不一致，請再試一次。</string>
     <string name="appLockResetGesture">重設手勢密碼</string>
     <string name="appLockSetupFailed">無法更新 App 鎖定，請再試一次。</string>
-    <string name="appLockTitle">解鎖設定</string>
+    <string name="appLockTitle">應用鎖</string>
     <string name="appLockTryBiometric">使用{value1}</string>
     <string name="appLockUnlockMethod">解鎖方式</string>
     <string name="appLockUnlockTitle">解鎖 Mithka</string>
@@ -591,7 +591,7 @@
     <string name="autoDeleteAfterOneDay">1 天</string>
     <string name="autoDeleteAfterOneMonth">1 個月</string>
     <string name="autoDeleteAfterOneWeek">1 週</string>
-    <string name="autoDeleteDescription">新訊息會在設定時間後自動從聊天中刪除。</string>
+    <string name="autoDeleteDescription">新聊天預設按此時長自動刪除訊息。</string>
     <string name="autoDownloadSettingsAutomaticDownload">自動下載</string>
     <string name="autoDownloadSettingsAutomaticMediaDownload">媒體自動下載</string>
     <string name="autoDownloadSettingsFileSizeLimits">檔案大小限制</string>
@@ -4217,9 +4217,9 @@
     <string name="scheduledDeleteEnable">自動刪除我在群組中的訊息</string>
     <string name="aiReplyButton">AI 回覆按鈕</string>
     <string name="aiReplyButtonHint">在輸入框旁顯示 AI 回覆按鈕。</string>
-    <string name="scheduledDeleteDescription">僅適用於未開啓「自動刪除訊息」的群組；私人聊天和頻道不受影響。</string>
+    <string name="scheduledDeleteDescription">僅適用於未開啟自動刪除的群組。</string>
     <string name="scheduledDeleteDuration">刪除時間</string>
-    <string name="scheduledDeleteNote">在這些群組中傳送的訊息會在所選時間後為所有人刪除。關閉後，尚未執行的刪除會被取消。</string>
+    <string name="scheduledDeleteNote">到時為所有人刪除；關閉後取消尚未執行的刪除。</string>
     <string name="scheduledDeleteOneHour">1 小時</string>
     <string name="scheduledDeleteOneDay">1 天</string>
     <string name="scheduledDeleteThreeDays">3 天</string>
@@ -4365,4 +4365,8 @@
     <string name="imageShareFailed">無法分享圖片</string>
     <string name="savedTags">標籤</string>
     <string name="savedTagsHint">為已儲存的訊息加上表情回應即可建立標籤。</string>
+    <string name="autoDeleteNewChatsSection">新聊天預設</string>
+    <string name="chatFolderDisplayModeTitle">顯示方式</string>
+    <string name="appearancePreviewReplySenderName">林一</string>
+    <string name="appearancePreviewReplyQuote">看看這個！</string>
 </resources>

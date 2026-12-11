@@ -591,7 +591,7 @@
     <string name="autoDeleteAfterOneDay">1일</string>
     <string name="autoDeleteAfterOneMonth">1개월</string>
     <string name="autoDeleteAfterOneWeek">1주</string>
-    <string name="autoDeleteDescription">새 메시지는 설정한 시간이 지나면 채팅에서 자동 삭제됩니다.</string>
+    <string name="autoDeleteDescription">새 채팅은 기본적으로 이 시간 후에 메시지를 자동 삭제합니다.</string>
     <string name="autoDownloadSettingsAutomaticDownload">자동 다운로드</string>
     <string name="autoDownloadSettingsAutomaticMediaDownload">미디어 자동 다운로드</string>
     <string name="autoDownloadSettingsFileSizeLimits">파일 크기 제한</string>
@@ -4318,9 +4318,9 @@
     <string name="scheduledDeleteEnable">그룹 메시지 자동 삭제</string>
     <string name="aiReplyButton">AI 답장 버튼</string>
     <string name="aiReplyButtonHint">입력창 옆에 AI 답장 버튼을 표시합니다.</string>
-    <string name="scheduledDeleteDescription">'메시지 자동 삭제'가 꺼져 있는 그룹에만 적용됩니다. 개인 채팅과 채널에는 적용되지 않습니다.</string>
+    <string name="scheduledDeleteDescription">자동 삭제가 켜져 있지 않은 그룹에만 적용됩니다.</string>
     <string name="scheduledDeleteDuration">삭제 시점</string>
-    <string name="scheduledDeleteNote">이 그룹에서 보낸 메시지는 선택한 시간이 지나면 모든 사람에게서 삭제됩니다. 끄면 아직 실행되지 않은 삭제가 취소됩니다.</string>
+    <string name="scheduledDeleteNote">시간이 되면 모든 사람에게서 삭제됩니다. 끄면 대기 중인 삭제가 취소됩니다.</string>
     <string name="scheduledDeleteOneHour">1시간</string>
     <string name="scheduledDeleteOneDay">1일</string>
     <string name="scheduledDeleteThreeDays">3일</string>
@@ -4365,4 +4365,8 @@
     <string name="imageShareFailed">이미지를 공유하지 못했습니다</string>
     <string name="savedTags">태그</string>
     <string name="savedTagsHint">저장한 메시지에 반응을 추가해 태그를 만드세요.</string>
+    <string name="autoDeleteNewChatsSection">새 채팅 기본값</string>
+    <string name="chatFolderDisplayModeTitle">표시</string>
+    <string name="appearancePreviewReplySenderName">린이</string>
+    <string name="appearancePreviewReplyQuote">이것 봐!</string>
 </resources>

@@ -725,6 +725,7 @@ abstract final class AppStringKeys {
   static const appearanceRoundUnreadCountsHint =
       'appearanceRoundUnreadCountsHint';
   static const appearanceChatFolders = 'appearanceChatFolders';
+  static const chatFolderDisplayModeTitle = 'chatFolderDisplayModeTitle';
   static const appearanceChatFoldersHidden = 'appearanceChatFoldersHidden';
   static const appearanceChatFoldersMenu = 'appearanceChatFoldersMenu';
   static const appearanceChatFoldersTabs = 'appearanceChatFoldersTabs';
@@ -5273,6 +5274,9 @@ abstract final class AppStringKeys {
   static const appearancePreviewAlbumSenderTitle =
       'appearancePreviewAlbumSenderTitle';
   static const appearancePreviewAlbumCaption = 'appearancePreviewAlbumCaption';
+  static const appearancePreviewReplySenderName =
+      'appearancePreviewReplySenderName';
+  static const appearancePreviewReplyQuote = 'appearancePreviewReplyQuote';
   static const appearancePreviewGroupTitle = 'appearancePreviewGroupTitle';
   static const messageBubblePreviewRepositoryLong =
       'messageBubblePreviewRepositoryLong';
@@ -5817,6 +5821,7 @@ abstract final class AppStringKeys {
   static const deleteTopic = 'deleteTopic';
   static const readAllFailed = 'readAllFailed';
   static const scheduledDeleteTitle = 'scheduledDeleteTitle';
+  static const autoDeleteNewChatsSection = 'autoDeleteNewChatsSection';
   static const scheduledDeleteEnable = 'scheduledDeleteEnable';
   static const scheduledDeleteDescription = 'scheduledDeleteDescription';
   static const scheduledDeleteDuration = 'scheduledDeleteDuration';

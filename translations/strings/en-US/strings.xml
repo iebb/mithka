@@ -591,7 +591,7 @@
     <string name="autoDeleteAfterOneDay">1 day</string>
     <string name="autoDeleteAfterOneMonth">1 month</string>
     <string name="autoDeleteAfterOneWeek">1 week</string>
-    <string name="autoDeleteDescription">New messages will be automatically deleted from the chat after the set time.</string>
+    <string name="autoDeleteDescription">New chats auto-delete messages after this time by default.</string>
     <string name="autoDownloadSettingsAutomaticDownload">Automatic download</string>
     <string name="autoDownloadSettingsAutomaticMediaDownload">Automatic media download</string>
     <string name="autoDownloadSettingsFileSizeLimits">File size limits</string>
@@ -4336,9 +4336,9 @@
     <string name="scheduledDeleteEnable">Auto-delete my group messages</string>
     <string name="aiReplyButton">AI Reply Button</string>
     <string name="aiReplyButtonHint">Show the AI Reply button beside the composer.</string>
-    <string name="scheduledDeleteDescription">Only applies to groups that don't have Auto-Delete enabled. Private chats and channels are not affected.</string>
+    <string name="scheduledDeleteDescription">Only applies to groups without auto-delete enabled.</string>
     <string name="scheduledDeleteDuration">Delete after</string>
-    <string name="scheduledDeleteNote">Messages you send in those groups are deleted for everyone after the selected time. Turning this off cancels deletions that haven't happened yet.</string>
+    <string name="scheduledDeleteNote">Deleted for everyone when due; turning it off cancels pending deletions.</string>
     <string name="scheduledDeleteOneHour">1 hour</string>
     <string name="scheduledDeleteOneDay">1 day</string>
     <string name="scheduledDeleteThreeDays">3 days</string>
@@ -4383,4 +4383,8 @@
     <string name="imageShareFailed">Couldn’t share the image</string>
     <string name="savedTags">Tags</string>
     <string name="savedTagsHint">React to a saved message to create a tag.</string>
+    <string name="autoDeleteNewChatsSection">Default for new chats</string>
+    <string name="chatFolderDisplayModeTitle">Display</string>
+    <string name="appearancePreviewReplySenderName">Lin Yi</string>
+    <string name="appearancePreviewReplyQuote">Look at this!</string>
 </resources>

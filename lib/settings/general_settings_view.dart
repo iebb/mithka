@@ -3,7 +3,9 @@
 //
 //  Mithka's chat-behavior settings. Data and storage live in StorageUsageView;
 //  the legacy GeneralSettingsView duplicate was removed so each setting has a
-//  single home.
+//  single home. Gestures and message actions belong here too — they are what
+//  the chat DOES, not how it looks — and the video-playback choices sit inline
+//  instead of behind their own page.
 //
 
 import 'dart:async';
@@ -12,15 +14,19 @@ import 'package:provider/provider.dart';
 import '../auth/account_store.dart';
 import '../chat/links_search/link_browser.dart';
 import '../chat/links_search/link_preview_fixer.dart';
+import '../chat/media/video_playback_preferences.dart';
+import '../chat/messages/message_double_tap_action.dart';
 import '../components/app_icons.dart';
 import '../components/settings_selection_row.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
+import '../media/video_view_compatibility.dart';
 import '../platform/adaptive_platform.dart';
 import '../platform/external_links.dart';
 import '../platform/ohos_support.dart';
+import '../theme/app_motion.dart';
 import '../theme/theme_controller.dart';
-import 'video_playback_settings_view.dart';
+import 'quick_reaction_settings_view.dart';
 
 /// Mithka-only chat behavior that was previously mixed into data and storage.
 class ChatBehaviorSettingsView extends StatefulWidget {
@@ -35,12 +41,14 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
     with WidgetsBindingObserver {
   /// Android 12+ only; null until read, and on other platforms.
   OpenByDefaultState? _openByDefault;
+  VideoPlaybackPreferences _video = const VideoPlaybackPreferences();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_loadOpenByDefault());
+    unawaited(_loadVideoPreferences());
   }
 
   @override
@@ -60,14 +68,54 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
     if (mounted) setState(() => _openByDefault = state);
   }
 
+  Future<void> _loadVideoPreferences() async {
+    final preferences = await VideoPlaybackPreferences.load();
+    if (mounted) setState(() => _video = preferences);
+  }
+
+  Future<void> _setSwipeAction(VideoHorizontalSwipeAction action) async {
+    setState(() => _video = _video.copyWith(horizontalSwipeAction: action));
+    await VideoPlaybackPreferences.saveHorizontalSwipeAction(action);
+  }
+
+  Future<void> _setLeftVerticalSwipeAction(
+    VideoVerticalSwipeAction action,
+  ) async {
+    setState(() => _video = _video.copyWith(leftVerticalSwipeAction: action));
+    await VideoPlaybackPreferences.saveLeftVerticalSwipeAction(action);
+  }
+
+  Future<void> _setRightVerticalSwipeAction(
+    VideoVerticalSwipeAction action,
+  ) async {
+    setState(() => _video = _video.copyWith(rightVerticalSwipeAction: action));
+    await VideoPlaybackPreferences.saveRightVerticalSwipeAction(action);
+  }
+
+  Future<void> _setCompletionAction(VideoCompletionAction action) async {
+    setState(() => _video = _video.copyWith(completionAction: action));
+    await VideoPlaybackPreferences.saveCompletionAction(action);
+  }
+
+  Future<void> _setAndroidVideoCompatibility(bool enabled) async {
+    await VideoPlaybackPreferences.saveAndroidVideoCompatibility(enabled);
+    await initializeCompatibleVideoViewType();
+    if (!mounted) return;
+    setState(
+      () => _video = _video.copyWith(androidVideoCompatibility: enabled),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.watch<ThemeController>();
     // The cached Premium flag decides on the first frame, so the row never
     // shifts between enabled and locked after the account answers.
     final isPremium = context.watch<AccountStore?>()?.activeIsPremium ?? false;
+    final platform = Theme.of(context).platform;
+    final desktop = isDesktopTargetPlatform(platform);
     final supportsInternalBrowser = internalBrowserSupported(
-      platform: Theme.of(context).platform,
+      platform: platform,
     );
     final selectedLinkMode = supportsInternalBrowser
         ? theme.linkOpenMode
@@ -219,7 +267,7 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
               ),
               // Only mobile composers offer a camera button, so only they can
               // put a capture in the system album.
-              if (!isDesktopTargetPlatform(Theme.of(context).platform))
+              if (!desktop)
                 SettingsSwitchRow(
                   key: const ValueKey('chat-behavior-save-captured-photos'),
                   title: AppStringKeys.generalSaveCapturedPhotos,
@@ -229,8 +277,7 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
                   onChanged: (value) => theme.saveCapturedPhotosToAlbum = value,
                 ),
               // HarmonyOS always uses its system picker.
-              if (!isDesktopTargetPlatform(Theme.of(context).platform) &&
-                  !isOhos)
+              if (!desktop && !isOhos)
                 SettingsSwitchRow(
                   key: const ValueKey('chat-behavior-system-photo-picker'),
                   title: AppStringKeys.generalSystemPhotoPicker,
@@ -239,15 +286,214 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
                   leading: const SettingsLeadingIcon(icon: HeroAppIcons.image),
                   onChanged: (value) => theme.useSystemPhotoPicker = value,
                 ),
+            ],
+          ),
+          SettingsSection(
+            titleKey: AppStringKeys.videoPlaybackSettingsTitle,
+            rows: [
+              if (platform == TargetPlatform.android)
+                SettingsSwitchRow(
+                  key: const ValueKey('android-video-compatibility-toggle'),
+                  title: AppStringKeys.videoPlaybackAndroidCompatibility,
+                  subtitle: AppStringKeys.videoPlaybackAndroidCompatibilityHint,
+                  value: _video.androidVideoCompatibility,
+                  leading: const SettingsLeadingIcon(icon: HeroAppIcons.video),
+                  onChanged: (value) =>
+                      unawaited(_setAndroidVideoCompatibility(value)),
+                ),
+              if (!desktop) ...[
+                SettingsSelectionRow<VideoHorizontalSwipeAction>(
+                  key: const ValueKey('video-playback-horizontal-swipe'),
+                  title: AppStrings.t(
+                    AppStringKeys.videoPlaybackHorizontalSwipe,
+                  ),
+                  value: AppStrings.t(
+                    _swipeLabel(_video.horizontalSwipeAction),
+                  ),
+                  menuTitle: AppStringKeys.videoPlaybackHorizontalSwipe,
+                  menuKey: const ValueKey(
+                    'video-playback-horizontal-swipe-menu',
+                  ),
+                  leading: const SettingsLeadingIcon(
+                    icon: HeroAppIcons.arrowsRightLeft,
+                  ),
+                  options: [
+                    for (final action in VideoHorizontalSwipeAction.values)
+                      SettingsSelectionOption<VideoHorizontalSwipeAction>(
+                        id: 'video-horizontal-swipe-${action.name}',
+                        value: action,
+                        label: AppStrings.t(_swipeLabel(action)),
+                      ),
+                  ],
+                  isSelected: (action) =>
+                      action == _video.horizontalSwipeAction,
+                  onSelected: (action) => unawaited(_setSwipeAction(action)),
+                ),
+                SettingsSelectionRow<VideoVerticalSwipeAction>(
+                  key: const ValueKey('video-playback-left-vertical-swipe'),
+                  title: AppStrings.t(
+                    AppStringKeys.videoPlaybackLeftVerticalSwipe,
+                  ),
+                  value: AppStrings.t(
+                    _verticalSwipeLabel(_video.leftVerticalSwipeAction),
+                  ),
+                  menuTitle: AppStringKeys.videoPlaybackLeftVerticalSwipe,
+                  menuKey: const ValueKey(
+                    'video-playback-left-vertical-swipe-menu',
+                  ),
+                  leading: const SettingsLeadingIcon(
+                    icon: HeroAppIcons.arrowUp,
+                  ),
+                  options: [
+                    for (final action in VideoVerticalSwipeAction.values)
+                      SettingsSelectionOption<VideoVerticalSwipeAction>(
+                        id: 'video-left-vertical-swipe-${action.name}',
+                        value: action,
+                        label: AppStrings.t(_verticalSwipeLabel(action)),
+                      ),
+                  ],
+                  isSelected: (action) =>
+                      action == _video.leftVerticalSwipeAction,
+                  onSelected: (action) =>
+                      unawaited(_setLeftVerticalSwipeAction(action)),
+                ),
+                SettingsSelectionRow<VideoVerticalSwipeAction>(
+                  key: const ValueKey('video-playback-right-vertical-swipe'),
+                  title: AppStrings.t(
+                    AppStringKeys.videoPlaybackRightVerticalSwipe,
+                  ),
+                  value: AppStrings.t(
+                    _verticalSwipeLabel(_video.rightVerticalSwipeAction),
+                  ),
+                  menuTitle: AppStringKeys.videoPlaybackRightVerticalSwipe,
+                  menuKey: const ValueKey(
+                    'video-playback-right-vertical-swipe-menu',
+                  ),
+                  leading: const SettingsLeadingIcon(
+                    icon: HeroAppIcons.arrowDown,
+                  ),
+                  options: [
+                    for (final action in VideoVerticalSwipeAction.values)
+                      SettingsSelectionOption<VideoVerticalSwipeAction>(
+                        id: 'video-right-vertical-swipe-${action.name}',
+                        value: action,
+                        label: AppStrings.t(_verticalSwipeLabel(action)),
+                      ),
+                  ],
+                  isSelected: (action) =>
+                      action == _video.rightVerticalSwipeAction,
+                  onSelected: (action) =>
+                      unawaited(_setRightVerticalSwipeAction(action)),
+                ),
+              ],
+              SettingsSelectionRow<VideoCompletionAction>(
+                key: const ValueKey('video-playback-completion'),
+                title: AppStrings.t(AppStringKeys.videoPlaybackWhenFinished),
+                value: AppStrings.t(_completionLabel(_video.completionAction)),
+                menuTitle: AppStringKeys.videoPlaybackWhenFinished,
+                menuKey: const ValueKey('video-playback-completion-menu'),
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.check),
+                options: [
+                  for (final action in VideoCompletionAction.values)
+                    SettingsSelectionOption<VideoCompletionAction>(
+                      id: 'video-completion-${action.name}',
+                      value: action,
+                      label: AppStrings.t(_completionLabel(action)),
+                    ),
+                ],
+                isSelected: (action) => action == _video.completionAction,
+                onSelected: (action) => unawaited(_setCompletionAction(action)),
+              ),
+            ],
+          ),
+          // Gestures and message actions: what a press, a hold or a double
+          // tap DOES belongs with the rest of chat behavior, not with the
+          // chat's appearance.
+          SettingsSection(
+            titleKey: AppStringKeys.appearanceChatViewGestures,
+            rows: [
+              if (!desktop)
+                SettingsSelectionRow<MobileMessageActionMenuStyle>(
+                  key: const ValueKey('mobile-message-action-menu-style-row'),
+                  title: AppStrings.t(
+                    AppStringKeys.appearanceMessageActionMenu,
+                  ),
+                  value: AppStrings.t(theme.mobileMessageActionMenuStyle.label),
+                  menuTitle: AppStringKeys.appearanceMessageActionMenu,
+                  menuKey: const ValueKey(
+                    'mobile-message-action-menu-style-menu',
+                  ),
+                  leading: const SettingsLeadingIcon(
+                    icon: HeroAppIcons.listCheck,
+                  ),
+                  options: [
+                    for (final style in MobileMessageActionMenuStyle.values)
+                      SettingsSelectionOption<MobileMessageActionMenuStyle>(
+                        id: 'mobile-message-action-menu-style-${style.name}',
+                        value: style,
+                        label: AppStrings.t(style.label),
+                        icon: style.icon,
+                      ),
+                  ],
+                  isSelected: (style) =>
+                      style == theme.mobileMessageActionMenuStyle,
+                  onSelected: (style) =>
+                      theme.mobileMessageActionMenuStyle = style,
+                ),
               SettingsRow(
-                key: const ValueKey('chat-behavior-video-playback'),
-                title: AppStringKeys.videoPlaybackSettingsTitle,
-                leading: const SettingsLeadingIcon(icon: HeroAppIcons.video),
+                key: const ValueKey('chat-behavior-quick-reactions'),
+                title: AppStrings.t(AppStringKeys.quickReactionsTitle),
+                value: AppStrings.t(AppStringKeys.quickReactionsCount, {
+                  'value1': theme.quickReactions.length,
+                }),
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.thumbsUp),
                 onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const VideoPlaybackSettingsView(),
+                  AppPageRoute<void>(
+                    pageBuilder: (_, _, _) => const QuickReactionSettingsView(),
                   ),
                 ),
+              ),
+              SettingsSelectionRow<MessageDoubleTapAction>(
+                key: const ValueKey('double-tap-incoming-row'),
+                title: AppStrings.t(AppStringKeys.doubleTapIncoming),
+                value: AppStrings.t(theme.doubleTapIncoming.label),
+                menuTitle: AppStringKeys.doubleTapIncoming,
+                menuKey: const ValueKey('double-tap-incoming-menu'),
+                leading: const SettingsLeadingIcon(
+                  icon: HeroAppIcons.faceSmile,
+                ),
+                options: [
+                  for (final action in MessageDoubleTapAction.values)
+                    SettingsSelectionOption<MessageDoubleTapAction>(
+                      id: 'double-tap-in-${action.name}',
+                      value: action,
+                      label: AppStrings.t(action.label),
+                      icon: AppIconData(action.icon),
+                    ),
+                ],
+                isSelected: (action) => action == theme.doubleTapIncoming,
+                onSelected: (action) => theme.doubleTapIncoming = action,
+              ),
+              SettingsSelectionRow<MessageDoubleTapAction>(
+                key: const ValueKey('double-tap-outgoing-row'),
+                title: AppStrings.t(AppStringKeys.doubleTapOutgoing),
+                value: AppStrings.t(theme.doubleTapOutgoing.label),
+                menuTitle: AppStringKeys.doubleTapOutgoing,
+                menuKey: const ValueKey('double-tap-outgoing-menu'),
+                leading: const SettingsLeadingIcon(
+                  icon: HeroAppIcons.paperPlane,
+                ),
+                options: [
+                  for (final action in MessageDoubleTapAction.values)
+                    SettingsSelectionOption<MessageDoubleTapAction>(
+                      id: 'double-tap-out-${action.name}',
+                      value: action,
+                      label: AppStrings.t(action.label),
+                      icon: AppIconData(action.icon),
+                    ),
+                ],
+                isSelected: (action) => action == theme.doubleTapOutgoing,
+                onSelected: (action) => theme.doubleTapOutgoing = action,
               ),
             ],
           ),
@@ -289,4 +535,34 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
       ),
     );
   }
+
+  String _swipeLabel(VideoHorizontalSwipeAction action) => switch (action) {
+    VideoHorizontalSwipeAction.disabled =>
+      AppStringKeys.videoPlaybackSwipeDisabled,
+    VideoHorizontalSwipeAction.adjustProgress =>
+      AppStringKeys.videoPlaybackSwipeAdjustProgress,
+    VideoHorizontalSwipeAction.changeVideo =>
+      AppStringKeys.videoPlaybackSwipeChangeVideo,
+    VideoHorizontalSwipeAction.skipTenSeconds =>
+      AppStringKeys.videoPlaybackSwipeSkipTenSeconds,
+  };
+
+  String _verticalSwipeLabel(VideoVerticalSwipeAction action) =>
+      switch (action) {
+        VideoVerticalSwipeAction.disabled =>
+          AppStringKeys.videoPlaybackSwipeDisabled,
+        VideoVerticalSwipeAction.brightness =>
+          AppStringKeys.videoPlaybackSwipeAdjustBrightness,
+        VideoVerticalSwipeAction.volume =>
+          AppStringKeys.videoPlaybackSwipeAdjustVolume,
+      };
+
+  String _completionLabel(VideoCompletionAction action) => switch (action) {
+    VideoCompletionAction.prompt => AppStringKeys.videoPlaybackFinishedAsk,
+    VideoCompletionAction.autoplayNext =>
+      AppStringKeys.videoPlaybackFinishedAutoplayNext,
+    VideoCompletionAction.replay => AppStringKeys.videoPlaybackFinishedReplay,
+    VideoCompletionAction.returnToChat =>
+      AppStringKeys.videoPlaybackFinishedReturnToChat,
+  };
 }

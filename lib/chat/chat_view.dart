@@ -5250,6 +5250,10 @@ class _ChatViewState extends State<ChatView> {
         showChannelPostStats:
             _vm.isChannel &&
             context.read<ThemeController>().showChannelPostStats,
+        showAvatarOnlineStatus: context
+            .read<ThemeController>()
+            .showAvatarOnlineStatus,
+        peerPresence: _vm.peerPresence,
         isChannelPost: _vm.isChannel,
         channelShowsAuthors: _vm.channelSignsMessages,
         selecting: _isSelecting,

@@ -198,7 +198,7 @@ void main() {
           localizationsDelegates: const [AppLocalizations.delegate],
           supportedLocales: AppLocalizations.supportedLocales,
           theme: ThemeData(extensions: [AppColors.light]),
-          home: const ChatFolderSettingsView(),
+          home: const ChatListAppearanceSettingsView(),
         ),
       ),
     );
@@ -214,6 +214,8 @@ void main() {
     expect(tester.widget<AppSwitch>(toggle).value, isTrue);
 
     // The row is the press surface; the switch itself is decoration.
+    await tester.ensureVisible(find.text(title));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(title));
     await tester.pumpAndSettle();
     expect(store.hidden, isFalse);

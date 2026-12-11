@@ -4,27 +4,36 @@
 //  Pins the reorganized settings menu:
 //  * one design language — every first-level entry draws the theme-coloured
 //    SettingsLeadingIcon glyph, never a multicolour SettingsIconTile;
-//  * intuitive grouping — 外观 is the single appearance hub (主题 lives inside
-//    it), 聊天 collects behavior/folders/stickers, 数据与存储 collects storage
-//    and account backup;
+//  * intuitive grouping — 外观 is the single appearance hub with the theme
+//    controls INLINE (no theme submenu), 聊天 collects behavior/folders/
+//    stickers, 数据与存储 collects storage and account backup;
 //  * a single entry per setting inside the settings menu — the shared unread
-//    cap/round switches live only in the chat-list card, and the kept-message
-//    hub no longer repeats ghost mode or the database reset.
+//    cap/round switches live only in the chat-list card, the app lock lives
+//    inside 隐私与安全, and both deletion timers share one menu;
+//  * gestures and message actions belong to chat behavior, not appearance.
 //
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/auth/account_store.dart';
 import 'package:mithka/auth/auth_manager.dart';
+import 'package:mithka/chat/messages/message_action_menu.dart';
 import 'package:mithka/components/ui_components.dart';
 import 'package:mithka/config/build_flags.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/pro/mithka_pro_service.dart';
+import 'package:mithka/settings/appearance/app_icon_controller.dart';
 import 'package:mithka/settings/appearance/appearance_view.dart';
 import 'package:mithka/settings/developer_mode_controller.dart';
+import 'package:mithka/settings/general_settings_view.dart';
 import 'package:mithka/settings/privacy_security/kept_messages_settings_view.dart';
+import 'package:mithka/settings/privacy_security/privacy_security_view.dart';
+import 'package:mithka/settings/privacy_security/sensitive_content_controller.dart';
 import 'package:mithka/settings/settings_view.dart';
+import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
@@ -40,11 +49,13 @@ Future<ThemeController> _pump(WidgetTester tester, Widget home) async {
   // service. An uninitialized service hides the entry, which is what these
   // structural assertions expect.
   final pro = MithkaProService();
+  final icons = AppIconController(prefs);
   addTearDown(theme.dispose);
   addTearDown(accounts.dispose);
   addTearDown(auth.dispose);
   addTearDown(developer.dispose);
   addTearDown(pro.dispose);
+  addTearDown(icons.dispose);
   await tester.pumpWidget(
     MultiProvider(
       providers: [
@@ -53,6 +64,7 @@ Future<ThemeController> _pump(WidgetTester tester, Widget home) async {
         ChangeNotifierProvider<AuthManager>.value(value: auth),
         ChangeNotifierProvider<DeveloperModeController>.value(value: developer),
         ChangeNotifierProvider<MithkaProService>.value(value: pro),
+        ChangeNotifierProvider<AppIconController>.value(value: icons),
       ],
       child: MaterialApp(
         locale: const Locale('en'),
@@ -94,8 +106,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('appearance is the hub; theme and download location are not '
-        'separate top-level entries', (tester) async {
+    testWidgets('appearance is the hub; theme, app lock and download location '
+        'are not separate top-level entries', (tester) async {
       await _pump(tester, const SettingsView());
       expect(
         find.byKey(const ValueKey('settings-destination-mithka-appearance')),
@@ -103,6 +115,11 @@ void main() {
       );
       expect(
         find.byKey(const ValueKey('settings-destination-mithka-theme')),
+        findsNothing,
+      );
+      // The app lock moved inside 隐私与安全.
+      expect(
+        find.byKey(const ValueKey('settings-destination-mithka-app-lock')),
         findsNothing,
       );
       expect(
@@ -159,9 +176,24 @@ void main() {
         find.text(AppStrings.t(AppStringKeys.appearanceRoundUnreadCounts)),
         findsOneWidget,
       );
+      expect(
+        find.text(AppStrings.t(AppStringKeys.appearanceCapUnreadCountAt99)),
+        findsOneWidget,
+      );
+      // The folder-specific toggle shares the chat-list page now; the folder
+      // display choices are a selection row, not a pushed page.
+      expect(
+        find.text(AppStrings.t(AppStringKeys.appearanceShowFolderBadges)),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('chat-folder-display-mode-row')),
+        findsOneWidget,
+      );
       await tester.pumpWidget(const SizedBox.shrink());
 
-      await _pump(tester, const ChatFolderSettingsView());
+      // The chat-view page does not repeat the unread switches.
+      await _pump(tester, const ChatViewAppearanceSettingsView());
       expect(
         find.text(AppStrings.t(AppStringKeys.appearanceRoundUnreadCounts)),
         findsNothing,
@@ -169,11 +201,6 @@ void main() {
       expect(
         find.text(AppStrings.t(AppStringKeys.appearanceCapUnreadCountAt99)),
         findsNothing,
-      );
-      // The folder-specific toggle stays.
-      expect(
-        find.text(AppStrings.t(AppStringKeys.appearanceShowFolderBadges)),
-        findsOneWidget,
       );
       expect(tester.takeException(), isNull);
     });
@@ -207,6 +234,105 @@ void main() {
     );
   });
 
+  group('privacy & security', () {
+    testWidgets('app lock and one merged auto-delete menu live inside', (
+      tester,
+    ) async {
+      final updates = StreamController<Map<String, dynamic>>.broadcast();
+      addTearDown(updates.close);
+      TdClient.shared.configureProxy(
+        TdClientProxyTransport(
+          accountSlot: 0,
+          query: (_) async => <String, dynamic>{'@type': 'error'},
+          send: (_) async {},
+          updates: updates.stream,
+        ),
+      );
+      addTearDown(TdClient.shared.closeProxy);
+      final prefs = await SharedPreferences.getInstance();
+      final theme = ThemeController(prefs);
+      addTearDown(theme.dispose);
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<ThemeController>.value(value: theme),
+            ChangeNotifierProvider<SensitiveContentController>.value(
+              value: SensitiveContentController.shared,
+            ),
+          ],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: ThemeData(extensions: [AppColors.light]),
+            home: const PrivacySecurityView(),
+          ),
+        ),
+      );
+      tester.view.physicalSize = const Size(900, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(AppStrings.t(AppStringKeys.appLockTitle)),
+        findsOneWidget,
+      );
+      // One row for both deletion timers; the separate scheduled-deletion
+      // row is gone.
+      expect(
+        find.text(AppStrings.t(AppStringKeys.chatInfoAutoDeleteMessages)),
+        findsOneWidget,
+      );
+      expect(
+        find.text(AppStrings.t(AppStringKeys.scheduledDeleteTitle)),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
+  group('appearance hub', () {
+    testWidgets('theme controls are inline — no theme submenu', (tester) async {
+      final theme = await _pump(tester, const AppearanceView());
+      // The mode choice and the theming toggles sit on the hub itself.
+      expect(
+        find.text(AppStrings.t(AppStringKeys.appearanceEnableTheming)),
+        findsOneWidget,
+      );
+      for (final mode in AppearanceMode.values) {
+        expect(find.text(AppStrings.t(mode.label)), findsOneWidget);
+      }
+      // Tapping a mode changes it right there — no navigation.
+      final navigator = tester.state<NavigatorState>(
+        find.byType(Navigator).first,
+      );
+      expect(navigator.canPop(), isFalse);
+      await tester.tap(find.text(AppStrings.t(AppearanceMode.dark.label)));
+      await tester.pumpAndSettle();
+      expect(theme.mode, AppearanceMode.dark);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('simple mode moved to the chat-view page', (tester) async {
+      await _pump(tester, const AppearanceView());
+      expect(find.byKey(const ValueKey('settings-simple-mode')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pump(tester, const ChatViewAppearanceSettingsView());
+      expect(
+        find.byKey(const ValueKey('settings-simple-mode')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('chat view appearance', () {
     testWidgets('channel post counts have no toggle; rows are sectioned', (
       tester,
@@ -221,8 +347,73 @@ void main() {
         find.text(AppStrings.t(AppStringKeys.appearanceChatViewBubbles)),
         findsOneWidget,
       );
+      // Gestures moved out to chat behavior.
       expect(
         find.text(AppStrings.t(AppStringKeys.appearanceChatViewGestures)),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('double-tap-incoming-row')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the preview shows the reply marker, hugs its content and '
+        'ignores long press', (tester) async {
+      await _pump(tester, const ChatViewAppearanceSettingsView());
+      // The first preview message replies to an older one: the marker is
+      // part of the preview so the reply-style toggle has something to show.
+      expect(
+        find.byKey(const ValueKey('messageAlbumReplyQuote--9101')),
+        findsOneWidget,
+      );
+      // No dead strip under the content: the box ends where the album ends
+      // (plus the preview's own padding), not at a fixed height.
+      final previewBottom = tester
+          .getBottomRight(find.byKey(const ValueKey('chat-view-preview')))
+          .dy;
+      final albumBottom = tester
+          .getBottomRight(find.byKey(const ValueKey('chat-view-preview-album')))
+          .dy;
+      expect(previewBottom - albumBottom, lessThanOrEqualTo(12));
+
+      // A long press on the preview must not open the reaction picker.
+      await tester.longPress(
+        find.byKey(const ValueKey('chat-view-preview-album')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(QuickReactionBar), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('chat behavior', () {
+    testWidgets('gestures and message actions live here', (tester) async {
+      await _pump(tester, const ChatBehaviorSettingsView());
+      expect(
+        find.text(AppStrings.t(AppStringKeys.appearanceChatViewGestures)),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('double-tap-incoming-row')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('double-tap-outgoing-row')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('mobile-message-action-menu-style-row')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('chat-behavior-quick-reactions')),
+        findsOneWidget,
+      );
+      // Video playback choices are inline too.
+      expect(
+        find.byKey(const ValueKey('video-playback-completion')),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

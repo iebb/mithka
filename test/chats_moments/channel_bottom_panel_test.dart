@@ -199,16 +199,25 @@ void main() {
     expect(find.byKey(ChannelBottomPanel.emptyKey), findsNothing);
   });
 
-  testWidgets('the settings page persists the chosen mode', (tester) async {
+  testWidgets('the settings row persists the chosen mode', (tester) async {
     final theme = await _theme();
-    await tester.pumpWidget(_app(theme, const ChannelBottomBarSettingsView()));
+    await tester.pumpWidget(
+      _app(theme, const ChatViewAppearanceSettingsView()),
+    );
     await tester.pumpAndSettle();
 
     expect(theme.channelBottomBarMode, ChannelBottomBarMode.mute);
+    final row = find.byKey(const ValueKey('channel-bottom-bar-row'));
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('channel-bottom-bar-hidden')));
     await tester.pumpAndSettle();
     expect(theme.channelBottomBarMode, ChannelBottomBarMode.hidden);
 
+    await tester.tap(row);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('channel-bottom-bar-actions')));
     await tester.pumpAndSettle();
     expect(theme.channelBottomBarMode, ChannelBottomBarMode.actions);

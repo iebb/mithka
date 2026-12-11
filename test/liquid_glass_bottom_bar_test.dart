@@ -123,6 +123,12 @@ void main() {
         ),
       ),
     );
+    // Tall surface: the inline theme block pushes the switch down, and a
+    // lazy list only mounts what the viewport reaches.
+    tester.view.physicalSize = const Size(900, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpAndSettle();
     final row = find.byKey(const ValueKey('settings-liquid-glass-bottom-bar'));
     expect(tester.widget<SettingsSwitchRow>(row).value, isFalse);
     for (final value in [true, false]) {

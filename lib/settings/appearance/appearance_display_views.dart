@@ -72,36 +72,12 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
       ),
       icon: HeroAppIcons.eye.data,
     );
-    final nameColors = appearance._navigationRow(
-      context,
-      AppStrings.t(AppStringKeys.appearanceShowNameColors),
-      _nameColorSummary(theme.chatNameColorAudience, theme.chatStatusEmojiMode),
-      () => Navigator.of(context).push(
-        AppPageRoute<void>(
-          pageBuilder: (_, _, _) => const NameColorSettingsView(
-            surface: NameColorSettingsSurface.chat,
-          ),
-        ),
-      ),
-      icon: HeroAppIcons.faceSmile.data,
-    );
     final avatarOnline = appearance._toggleRow(
       context,
       HeroAppIcons.circleUser.data,
       AppStrings.t(AppStringKeys.appearanceAvatarOnlineStatus),
       theme.showAvatarOnlineStatus,
       (value) => theme.showAvatarOnlineStatus = value,
-    );
-    final channelBar = appearance._navigationRow(
-      context,
-      AppStrings.t(AppStringKeys.channelBottomBar),
-      AppStrings.t(theme.channelBottomBarMode.label),
-      () => Navigator.of(context).push(
-        AppPageRoute<void>(
-          pageBuilder: (_, _, _) => const ChannelBottomBarSettingsView(),
-        ),
-      ),
-      icon: HeroAppIcons.bell.data,
     );
     final wideChannelPosts = SettingsSwitchRow(
       key: const ValueKey('appearance-wide-channel-posts'),
@@ -110,58 +86,6 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
       value: theme.wideChannelPosts,
       leading: const SettingsLeadingIcon(icon: HeroAppIcons.expand),
       onChanged: (value) => theme.wideChannelPosts = value,
-    );
-    final actionMenu = KeyedSubtree(
-      key: const ValueKey('mobile-message-action-menu-style-row'),
-      child: appearance._navigationRow(
-        context,
-        AppStrings.t(AppStringKeys.appearanceMessageActionMenu),
-        AppStrings.t(theme.mobileMessageActionMenuStyle.label),
-        () => Navigator.of(context).push(
-          AppPageRoute<void>(
-            pageBuilder: (_, _, _) =>
-                const MobileMessageActionMenuSettingsView(),
-          ),
-        ),
-        icon: HeroAppIcons.listCheck.data,
-      ),
-    );
-    final quickReactions = appearance._navigationRow(
-      context,
-      AppStrings.t(AppStringKeys.quickReactionsTitle),
-      AppStrings.t(AppStringKeys.quickReactionsCount, {
-        'value1': theme.quickReactions.length,
-      }),
-      () => Navigator.of(context).push(
-        AppPageRoute<void>(
-          pageBuilder: (_, _, _) => const QuickReactionSettingsView(),
-        ),
-      ),
-      icon: HeroAppIcons.thumbsUp.data,
-    );
-    final doubleTapIn = appearance._navigationRow(
-      context,
-      AppStrings.t(AppStringKeys.doubleTapIncoming),
-      AppStrings.t(theme.doubleTapIncoming.label),
-      () => Navigator.of(context).push(
-        AppPageRoute<void>(
-          pageBuilder: (_, _, _) =>
-              const DoubleTapActionSettingsView(outgoing: false),
-        ),
-      ),
-      icon: HeroAppIcons.faceSmile.data,
-    );
-    final doubleTapOut = appearance._navigationRow(
-      context,
-      AppStrings.t(AppStringKeys.doubleTapOutgoing),
-      AppStrings.t(theme.doubleTapOutgoing.label),
-      () => Navigator.of(context).push(
-        AppPageRoute<void>(
-          pageBuilder: (_, _, _) =>
-              const DoubleTapActionSettingsView(outgoing: true),
-        ),
-      ),
-      icon: HeroAppIcons.paperPlane.data,
     );
     return _DisplaySectionPage(
       title: AppStrings.t(AppStringKeys.appearanceChatView),
@@ -174,6 +98,17 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
             AppStrings.t(AppStringKeys.appearanceChatViewBubbles),
           ),
           appearance._card(context, [
+            // Simple mode only reshapes the phone composer; the desktop
+            // composer never changes, so the switch would do nothing there.
+            if (!desktop)
+              SettingsSwitchRow(
+                key: const ValueKey('settings-simple-mode'),
+                title: AppStringKeys.appearanceSimpleMode,
+                subtitle: AppStringKeys.appearanceSimpleModeDescription,
+                value: theme.simpleMode,
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.comment),
+                onChanged: (value) => theme.simpleMode = value,
+              ),
             replyStyle,
             mergeImages,
             alwaysTime,
@@ -187,23 +122,35 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
             memberTitles,
             roleTags,
             readability,
-            nameColors,
+            const _NameColorAudienceRow(surface: NameColorSettingsSurface.chat),
+            const _StatusEmojiRow(surface: NameColorSettingsSurface.chat),
             avatarOnline,
           ]),
           appearance._label(
             context,
             AppStrings.t(AppStringKeys.appearanceChatViewChannel),
           ),
-          appearance._card(context, [channelBar, wideChannelPosts]),
-          appearance._label(
-            context,
-            AppStrings.t(AppStringKeys.appearanceChatViewGestures),
-          ),
           appearance._card(context, [
-            if (!desktop) actionMenu,
-            quickReactions,
-            doubleTapIn,
-            doubleTapOut,
+            SettingsSelectionRow<ChannelBottomBarMode>(
+              key: const ValueKey('channel-bottom-bar-row'),
+              title: AppStrings.t(AppStringKeys.channelBottomBar),
+              value: AppStrings.t(theme.channelBottomBarMode.label),
+              menuTitle: AppStringKeys.channelBottomBar,
+              menuKey: const ValueKey('channel-bottom-bar-menu'),
+              leading: const SettingsLeadingIcon(icon: HeroAppIcons.bell),
+              options: [
+                for (final mode in ChannelBottomBarMode.values)
+                  SettingsSelectionOption<ChannelBottomBarMode>(
+                    id: 'channel-bottom-bar-${mode.name}',
+                    value: mode,
+                    label: AppStrings.t(mode.label),
+                    icon: mode.icon,
+                  ),
+              ],
+              isSelected: (mode) => mode == theme.channelBottomBarMode,
+              onSelected: (mode) => theme.channelBottomBarMode = mode,
+            ),
+            wideChannelPosts,
           ]),
         ],
       ),
@@ -223,6 +170,9 @@ class ChatListAppearanceSettingsView extends StatelessWidget {
     final archiveMode = theme.archivedChatsDisplayMode.effectiveForPlatform(
       platform: platform,
     );
+    final playlistFolder =
+        context.watch<PlaylistFolderVisibility?>() ??
+        PlaylistFolderVisibility.shared;
     return _DisplaySectionPage(
       title: AppStrings.t(AppStringKeys.appearanceChatList),
       controls: Column(
@@ -230,43 +180,48 @@ class ChatListAppearanceSettingsView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           appearance._card(context, [
-            appearance._navigationRow(
-              context,
-              AppStrings.t(AppStringKeys.appearanceChatFolders),
-              AppStrings.t(theme.chatFolderDisplayMode.label),
-              () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const ChatFolderSettingsView(),
-                ),
-              ),
-              icon: HeroAppIcons.folder.data,
-            ),
             if (!desktop)
-              KeyedSubtree(
+              SettingsSelectionRow<ChatListSwipeMode>(
                 key: const ValueKey('chat-list-swipe-settings-row'),
-                child: appearance._navigationRow(
-                  context,
-                  AppStrings.t(AppStringKeys.gesturesChatListSwipe),
-                  AppStrings.t(theme.chatListSwipeMode.label),
-                  () => Navigator.of(context).push(
-                    AppPageRoute<void>(
-                      pageBuilder: (_, _, _) =>
-                          const ChatListGestureSettingsView(),
+                title: AppStrings.t(AppStringKeys.gesturesChatListSwipe),
+                value: AppStrings.t(theme.chatListSwipeMode.label),
+                menuTitle: AppStringKeys.gesturesChatListSwipe,
+                menuKey: const ValueKey('chat-list-swipe-menu'),
+                leading: const SettingsLeadingIcon(
+                  icon: HeroAppIcons.arrowsRightLeft,
+                ),
+                options: [
+                  for (final mode in ChatListSwipeMode.values)
+                    SettingsSelectionOption<ChatListSwipeMode>(
+                      id: 'chat-list-swipe-mode-${mode.name}',
+                      value: mode,
+                      label: AppStrings.t(mode.label),
+                      subtitle: AppStrings.t(mode.description),
+                      icon: mode.icon,
                     ),
-                  ),
-                  icon: HeroAppIcons.arrowsRightLeft.data,
-                ),
+                ],
+                isSelected: (mode) => mode == theme.chatListSwipeMode,
+                onSelected: (mode) => theme.chatListSwipeMode = mode,
               ),
-            appearance._navigationRow(
-              context,
-              AppStrings.t(AppStringKeys.appearanceArchivedChats),
-              AppStrings.t(archiveMode.label),
-              () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const ArchivedChatsSettingsView(),
-                ),
-              ),
-              icon: HeroAppIcons.inbox.data,
+            SettingsSelectionRow<ArchivedChatsDisplayMode>(
+              key: const ValueKey('archived-chats-row'),
+              title: AppStrings.t(AppStringKeys.appearanceArchivedChats),
+              value: AppStrings.t(archiveMode.label),
+              menuTitle: AppStringKeys.appearanceArchivedChats,
+              menuKey: const ValueKey('archived-chats-menu'),
+              leading: const SettingsLeadingIcon(icon: HeroAppIcons.inbox),
+              options: [
+                for (final mode in ArchivedChatsDisplayMode.values)
+                  if (!desktop || mode != ArchivedChatsDisplayMode.pullDown)
+                    SettingsSelectionOption<ArchivedChatsDisplayMode>(
+                      id: 'archived-chats-${mode.name}',
+                      value: mode,
+                      label: AppStrings.t(mode.label),
+                      icon: AppIconData(mode.icon),
+                    ),
+              ],
+              isSelected: (mode) => mode == archiveMode,
+              onSelected: (mode) => theme.archivedChatsDisplayMode = mode,
             ),
             if (!desktop)
               appearance._toggleRow(
@@ -276,22 +231,78 @@ class ChatListAppearanceSettingsView extends StatelessWidget {
                 theme.showChatListSearch,
                 (value) => theme.showChatListSearch = value,
               ),
-            appearance._navigationRow(
-              context,
-              AppStrings.t(AppStringKeys.appearanceShowNameColors),
-              _nameColorSummary(
-                theme.chatListNameColorAudience,
-                theme.chatListStatusEmojiMode,
-              ),
-              () => Navigator.of(context).push(
-                AppPageRoute<void>(
-                  pageBuilder: (_, _, _) => const NameColorSettingsView(
-                    surface: NameColorSettingsSurface.chatList,
+          ]),
+          appearance._label(
+            context,
+            AppStrings.t(AppStringKeys.appearanceChatFolders),
+          ),
+          appearance._card(context, [
+            SettingsSelectionRow<ChatFolderDisplayMode>(
+              key: const ValueKey('chat-folder-display-mode-row'),
+              title: AppStrings.t(AppStringKeys.chatFolderDisplayModeTitle),
+              value: AppStrings.t(theme.chatFolderDisplayMode.label),
+              menuTitle: AppStringKeys.chatFolderDisplayModeTitle,
+              menuKey: const ValueKey('chat-folder-display-mode-menu'),
+              leading: const SettingsLeadingIcon(icon: HeroAppIcons.folder),
+              options: [
+                for (final mode in ChatFolderDisplayMode.values)
+                  SettingsSelectionOption<ChatFolderDisplayMode>(
+                    id: 'chat-folder-display-${mode.name}',
+                    value: mode,
+                    label: AppStrings.t(mode.label),
+                    icon: AppIconData(mode.icon),
                   ),
+              ],
+              isSelected: (mode) => mode == theme.chatFolderDisplayMode,
+              onSelected: (mode) => theme.chatFolderDisplayMode = mode,
+            ),
+            if (theme.chatFolderDisplayMode !=
+                ChatFolderDisplayMode.hidden) ...[
+              appearance._toggleRow(
+                context,
+                HeroAppIcons.eyeSlash.data,
+                AppStrings.t(AppStringKeys.appearanceHideAllChatsFolder),
+                theme.hideAllChatsFolder,
+                (value) => theme.hideAllChatsFolder = value,
+              ),
+              appearance._toggleRow(
+                context,
+                HeroAppIcons.folder.data,
+                AppStrings.t(AppStringKeys.appearanceOpenLastFolder),
+                theme.restoreLastFolderOnLaunch,
+                (value) => theme.restoreLastFolderOnLaunch = value,
+                subtitle: AppStrings.t(
+                  AppStringKeys.appearanceOpenLastFolderHint,
                 ),
               ),
-              icon: HeroAppIcons.wandMagicSparkles.data,
+              appearance._toggleRow(
+                context,
+                HeroAppIcons.folder.data,
+                AppStrings.t(AppStringKeys.featureHidePlaylistFolder),
+                playlistFolder.hidden,
+                (value) => playlistFolder.hidden = value,
+                subtitle: AppStrings.t(
+                  AppStringKeys.featureHidePlaylistFolderHint,
+                ),
+              ),
+            ],
+            appearance._toggleRow(
+              context,
+              HeroAppIcons.bell.data,
+              AppStrings.t(AppStringKeys.appearanceShowFolderBadges),
+              theme.showFolderUnreadBadges,
+              (value) => theme.showFolderUnreadBadges = value,
             ),
+          ]),
+          appearance._label(
+            context,
+            AppStrings.t(AppStringKeys.appearanceShowNameColors),
+          ),
+          appearance._card(context, [
+            const _NameColorAudienceRow(
+              surface: NameColorSettingsSurface.chatList,
+            ),
+            const _StatusEmojiRow(surface: NameColorSettingsSurface.chatList),
           ]),
           appearance._label(
             context,
@@ -332,6 +343,101 @@ class ChatListAppearanceSettingsView extends StatelessWidget {
   }
 }
 
+/// Which surfaces a name colour applies to. A selection row instead of a
+/// pushed page: three options do not need their own screen.
+class _NameColorAudienceRow extends StatelessWidget {
+  const _NameColorAudienceRow({required this.surface});
+
+  final NameColorSettingsSurface surface;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.watch<ThemeController>();
+    final isChatList = surface == NameColorSettingsSurface.chatList;
+    final audience = isChatList
+        ? theme.chatListNameColorAudience
+        : theme.chatNameColorAudience;
+    return SettingsSelectionRow<NameColorAudience>(
+      key: ValueKey(
+        isChatList
+            ? 'chat-list-name-color-audience-row'
+            : 'chat-name-color-audience-row',
+      ),
+      title: AppStrings.t(AppStringKeys.appearanceNameColorAudience),
+      value: AppStrings.t(audience.label),
+      menuTitle: AppStringKeys.appearanceNameColorAudience,
+      menuKey: ValueKey(
+        isChatList
+            ? 'chat-list-name-color-audience-menu'
+            : 'chat-name-color-audience-menu',
+      ),
+      leading: const SettingsLeadingIcon(icon: HeroAppIcons.wandMagicSparkles),
+      options: [
+        for (final option in NameColorAudience.values)
+          SettingsSelectionOption<NameColorAudience>(
+            id: 'name-color-audience-${option.name}',
+            value: option,
+            label: AppStrings.t(option.label),
+            icon: AppIconData(option.icon),
+          ),
+      ],
+      isSelected: (option) => option == audience,
+      onSelected: (option) {
+        if (isChatList) {
+          theme.chatListNameColorAudience = option;
+        } else {
+          theme.chatNameColorAudience = option;
+        }
+      },
+    );
+  }
+}
+
+/// How a sender's emoji status is drawn next to the name.
+class _StatusEmojiRow extends StatelessWidget {
+  const _StatusEmojiRow({required this.surface});
+
+  final NameColorSettingsSurface surface;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.watch<ThemeController>();
+    final isChatList = surface == NameColorSettingsSurface.chatList;
+    final status = isChatList
+        ? theme.chatListStatusEmojiMode
+        : theme.chatStatusEmojiMode;
+    return SettingsSelectionRow<StatusEmojiDisplayMode>(
+      key: ValueKey(
+        isChatList ? 'chat-list-status-emoji-row' : 'chat-status-emoji-row',
+      ),
+      title: AppStrings.t(AppStringKeys.appearanceStatusDisplay),
+      value: AppStrings.t(status.label),
+      menuTitle: AppStringKeys.appearanceStatusDisplay,
+      menuKey: ValueKey(
+        isChatList ? 'chat-list-status-emoji-menu' : 'chat-status-emoji-menu',
+      ),
+      leading: const SettingsLeadingIcon(icon: HeroAppIcons.faceSmile),
+      options: [
+        for (final option in StatusEmojiDisplayMode.values)
+          SettingsSelectionOption<StatusEmojiDisplayMode>(
+            id: 'status-emoji-${option.name}',
+            value: option,
+            label: AppStrings.t(option.label),
+            icon: AppIconData(option.icon),
+          ),
+      ],
+      isSelected: (option) => option == status,
+      onSelected: (option) {
+        if (isChatList) {
+          theme.chatListStatusEmojiMode = option;
+        } else {
+          theme.chatStatusEmojiMode = option;
+        }
+      },
+    );
+  }
+}
+
 class _DisplaySectionPage extends StatelessWidget {
   const _DisplaySectionPage({
     required this.title,
@@ -360,11 +466,6 @@ class _DisplaySectionPage extends StatelessWidget {
     );
   }
 }
-
-String _nameColorSummary(
-  NameColorAudience audience,
-  StatusEmojiDisplayMode status,
-) => '${AppStrings.t(audience.label)} · ${AppStrings.t(status.label)}';
 
 String _messageBubbleBackgroundLabel(ThemeController theme) {
   if (!theme.messageBubblesEnabled) {
@@ -397,39 +498,49 @@ String _messageBubbleBackgroundLabel(ThemeController theme) {
   });
 }
 
-class _ChatViewSettingsPreview extends StatefulWidget {
+/// The live preview of the chat-view settings. It shows what the toggles
+/// actually change: a reply marker in the current reply style, the sender's
+/// online dot, name colours and the album merge — sized to its content, with
+/// no gesture handlers of its own (a long press must not open the reaction
+/// picker here).
+class _ChatViewSettingsPreview extends StatelessWidget {
   const _ChatViewSettingsPreview();
 
-  @override
-  State<_ChatViewSettingsPreview> createState() =>
-      _ChatViewSettingsPreviewState();
-}
-
-class _ChatViewSettingsPreviewState extends State<_ChatViewSettingsPreview> {
   static final List<ChatMessage> _albumMessages = [
     ChatMessage(
-      id: -9101,
-      isOutgoing: false,
-      text: '',
-      date: 1785862260,
-      senderId: 42,
-      senderName: AppStrings.t(AppStringKeys.appearancePreviewAlbumSenderName),
-      senderRole: MemberRole.member,
-      senderTitle: AppStrings.t(
-        AppStringKeys.appearancePreviewAlbumSenderTitle,
-      ),
-      senderAccentColorId: 3,
-      contentType: 'messagePhoto',
-      mediaAlbumId: 91,
-      imageWidth: 1600,
-      imageHeight: 1200,
-      image: TdFileRef(
         id: -9101,
-        miniThumb: base64Decode(
-          'iVBORw0KGgoAAAANSUhEUgAAADAAAAAkCAYAAADPRbkKAAABoElEQVR42tXPDWsMABzH8f/LQ0Ye8pCHPOQhjzNmbYZ7vt3D7mH3uNt2u+127nbNJIkkkkjakkQSSSStSSKJ9PV/G7938PkYiwH+XQ3ydyHIn26I3/MhfnXC/GyH+dGK8H0uwrdmlK+zUVYbMVamY3ypx/k8FefTxAgfayN8GE/wvprgXTnJ21KSN8UUrwspXuXTvMyleZEd5XlmlGfpDMupDEvJLE8TWZ7EczyO5XgUzfMwkudBaIz7wTHuBQrcvVzgzsUit4eL3LpQ4uZQmRuDZa4PVLh2vsJif5WFc1VMGd/tG8eU8Z0zHlDGt3trmDK+ddoDyvjmyQlMGT9zwgPK+MbxSUwZXz/mAWX85NEpTBlfO+IBZXz1cB1TxlcOeUAZXzo4jSnjCwc8oIzP729gyvjcPg8o4zN7ZzBlfHqPB5Txyd2zmDI+scsDyvj4ziamjI/u8IAyPrx9DlPGB7d5QBkf2NrClPGXtnhAGT+8+QqmjB/a5AFl/ODGNqaMH9jgAWV8f08HU8afXe8BZXzfunlMGd+71gPK+FNruvwHhyS2QTVTO4sAAAAASUVORK5CYII=',
+        isOutgoing: false,
+        text: '',
+        date: 1785862260,
+        senderId: 42,
+        senderName: AppStrings.t(
+          AppStringKeys.appearancePreviewAlbumSenderName,
         ),
+        senderRole: MemberRole.member,
+        senderTitle: AppStrings.t(
+          AppStringKeys.appearancePreviewAlbumSenderTitle,
+        ),
+        senderAccentColorId: 3,
+        senderPresence: AvatarPresence.online,
+        contentType: 'messagePhoto',
+        mediaAlbumId: 91,
+        imageWidth: 1600,
+        imageHeight: 1200,
+        replyToMessageId: -9100,
+        replyToSenderAccentColorId: 2,
+        image: TdFileRef(
+          id: -9101,
+          miniThumb: base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAADAAAAAkCAYAAADPRbkKAAABoElEQVR42tXPDWsMABzH8f/LQ0Ye8pCHPOQhjzNmbYZ7vt3D7mH3uNt2u+127nbNJIkkkkjakkQSSSStSSKJ9PV/G7938PkYiwH+XQ3ydyHIn26I3/MhfnXC/GyH+dGK8H0uwrdmlK+zUVYbMVamY3ypx/k8FefTxAgfayN8GE/wvprgXTnJ21KSN8UUrwspXuXTvMyleZEd5XlmlGfpDMupDEvJLE8TWZ7EczyO5XgUzfMwkudBaIz7wTHuBQrcvVzgzsUit4eL3LpQ4uZQmRuDZa4PVLh2vsJif5WFc1VMGd/tG8eU8Z0zHlDGt3trmDK+ddoDyvjmyQlMGT9zwgPK+MbxSUwZXz/mAWX85NEpTBlfO+IBZXz1cB1TxlcOeUAZXzo4jSnjCwc8oIzP729gyvjcPg8o4zN7ZzBlfHqPB5Txyd2zmDI+scsDyvj4ziamjI/u8IAyPrx9DlPGB7d5QBkf2NrClPGXtnhAGT+8+QqmjB/a5AFl/ODGNqaMH9jgAWV8f08HU8afXe8BZXzfunlMGd+71gPK+FNruvwHhyS2QTVTO4sAAAAASUVORK5CYII=',
+          ),
+        ),
+      )
+      ..replyToSender = AppStrings.t(
+        AppStringKeys.appearancePreviewReplySenderName,
+      )
+      ..replyToPreview = AppStrings.t(
+        AppStringKeys.appearancePreviewReplyQuote,
       ),
-    ),
     ChatMessage(
       id: -9102,
       isOutgoing: false,
@@ -442,6 +553,7 @@ class _ChatViewSettingsPreviewState extends State<_ChatViewSettingsPreview> {
         AppStringKeys.appearancePreviewAlbumSenderTitle,
       ),
       senderAccentColorId: 3,
+      senderPresence: AvatarPresence.online,
       contentType: 'messagePhoto',
       mediaAlbumId: 91,
       imageWidth: 1200,
@@ -471,95 +583,43 @@ class _ChatViewSettingsPreviewState extends State<_ChatViewSettingsPreview> {
         child: ExcludeSemantics(
           child: TickerMode(
             enabled: false,
-            child: SizedBox(
-              height: 280,
-              child: SingleChildScrollView(
-                physics: const NeverScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                child: theme.groupImageMessages
-                    ? ImageMediaAlbumBubble(
-                        key: const ValueKey('chat-view-preview-album'),
-                        messages: _albumMessages,
-                        peerTitle: AppStrings.t(
-                          AppStringKeys.appearancePreviewGroupTitle,
-                        ),
-                        isGroup: true,
-                        meName: 'You',
-                        imageBuilder: _previewAlbumImage,
-                        onLongPress: _showQuickReactions,
-                      )
-                    : Column(
-                        children: [
-                          for (final message in _albumMessages)
-                            MessageBubble(
-                              key: ValueKey(
-                                'chat-view-preview-message-${message.id}',
-                              ),
-                              message: message,
-                              peerTitle: AppStrings.t(
-                                AppStringKeys.appearancePreviewGroupTitle,
-                              ),
-                              isGroup: true,
-                              meName: 'You',
-                              onLongPress: _showQuickReactions,
-                            ),
-                        ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+              child: theme.groupImageMessages
+                  ? ImageMediaAlbumBubble(
+                      key: const ValueKey('chat-view-preview-album'),
+                      messages: _albumMessages,
+                      peerTitle: AppStrings.t(
+                        AppStringKeys.appearancePreviewGroupTitle,
                       ),
-              ),
+                      isGroup: true,
+                      meName: 'You',
+                      showAvatarOnlineStatus: theme.showAvatarOnlineStatus,
+                      imageBuilder: _previewAlbumImage,
+                    )
+                  : Column(
+                      children: [
+                        for (final message in _albumMessages)
+                          MessageBubble(
+                            key: ValueKey(
+                              'chat-view-preview-message-${message.id}',
+                            ),
+                            message: message,
+                            peerTitle: AppStrings.t(
+                              AppStringKeys.appearancePreviewGroupTitle,
+                            ),
+                            isGroup: true,
+                            meName: 'You',
+                            showAvatarOnlineStatus:
+                                theme.showAvatarOnlineStatus,
+                          ),
+                      ],
+                    ),
             ),
           ),
         ),
       ),
     );
-  }
-
-  OverlayEntry? _quickReactionOverlay;
-
-  void _showQuickReactions(
-    ChatMessage message,
-    Rect? globalBounds,
-    MessageActionSource _,
-  ) {
-    _dismissQuickReactions();
-    EmojiStore.shared.loadIfNeeded();
-
-    final overlay = Overlay.of(context, rootOverlay: true);
-    final overlayBox = overlay.context.findRenderObject() as RenderBox?;
-    final anchorRect = globalBounds != null && overlayBox?.hasSize == true
-        ? MessageActionMenu.rectInOverlay(
-            globalBounds,
-            globalToLocal: overlayBox!.globalToLocal,
-          )
-        : null;
-    late final OverlayEntry entry;
-    void dismiss() {
-      if (_quickReactionOverlay != entry) return;
-      entry.remove();
-      _quickReactionOverlay = null;
-    }
-
-    entry = OverlayEntry(
-      builder: (context) => _ChatViewQuickReactionOverlay(
-        anchorRect: anchorRect,
-        outgoing: message.isOutgoing,
-        onDismiss: dismiss,
-        onReaction: (_) => dismiss(),
-        onExpand: dismiss,
-      ),
-    );
-    _quickReactionOverlay = entry;
-    overlay.insert(entry);
-  }
-
-  void _dismissQuickReactions() {
-    _quickReactionOverlay?.remove();
-    _quickReactionOverlay = null;
-  }
-
-  @override
-  void dispose() {
-    _dismissQuickReactions();
-    super.dispose();
   }
 
   static Widget _previewAlbumImage(
@@ -574,342 +634,7 @@ class _ChatViewSettingsPreviewState extends State<_ChatViewSettingsPreview> {
   );
 }
 
-class _ChatViewQuickReactionOverlay extends StatelessWidget {
-  const _ChatViewQuickReactionOverlay({
-    required this.anchorRect,
-    required this.outgoing,
-    required this.onDismiss,
-    required this.onReaction,
-    required this.onExpand,
-  });
-
-  final Rect? anchorRect;
-  final bool outgoing;
-  final VoidCallback onDismiss;
-  final ValueChanged<QuickReactionChoice> onReaction;
-  final VoidCallback onExpand;
-
-  @override
-  Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final topSafe = media.padding.top + AppSpacing.sm;
-    final bottomSafe = media.size.height - media.padding.bottom - AppSpacing.sm;
-    final barHeight = QuickReactionBar.heightFor(context);
-    final top = anchorRect == null
-        ? (media.size.height - barHeight) / 2
-        : (anchorRect!.top - barHeight - AppSpacing.sm).clamp(
-            topSafe,
-            bottomSafe - barHeight,
-          );
-    final alignment = outgoing ? Alignment.centerRight : Alignment.centerLeft;
-
-    return Material(
-      type: MaterialType.transparency,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              key: const ValueKey('chat-view-preview-reaction-dismiss'),
-              behavior: HitTestBehavior.opaque,
-              onTap: onDismiss,
-              child: const SizedBox.expand(),
-            ),
-          ),
-          Positioned(
-            top: top,
-            left: 10,
-            right: 10,
-            child: AnimatedBuilder(
-              animation: EmojiStore.shared,
-              builder: (context, _) => Align(
-                alignment: alignment,
-                child: QuickReactionBar(
-                  reactions: effectiveQuickReactions(
-                    context.watch<ThemeController>().quickReactions,
-                    allowCustomEmoji: EmojiStore.shared.isPremium,
-                  ),
-                  onReaction: onReaction,
-                  onExpand: onExpand,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 enum NameColorSettingsSurface { chat, chatList }
-
-class NameColorSettingsView extends StatelessWidget {
-  const NameColorSettingsView({required this.surface, super.key});
-
-  final NameColorSettingsSurface surface;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.watch<ThemeController>();
-    final isChatList = surface == NameColorSettingsSurface.chatList;
-    final audience = isChatList
-        ? theme.chatListNameColorAudience
-        : theme.chatNameColorAudience;
-    final status = isChatList
-        ? theme.chatListStatusEmojiMode
-        : theme.chatStatusEmojiMode;
-
-    return SettingsPageScaffold(
-      title: AppStrings.t(
-        isChatList
-            ? AppStringKeys.appearanceChatListNameColorsTitle
-            : AppStringKeys.appearanceChatNameColorsTitle,
-      ),
-      onBack: () => Navigator.of(context).pop(),
-      child: SettingsListView(
-        children: [
-          const AppearanceView()._label(
-            context,
-            AppStrings.t(AppStringKeys.appearanceNameColorAudience),
-          ),
-          const AppearanceView()._card(context, [
-            for (final option in NameColorAudience.values)
-              const AppearanceView()._choiceRow(
-                context,
-                option.icon,
-                option.label,
-                audience == option,
-                () {
-                  if (isChatList) {
-                    theme.chatListNameColorAudience = option;
-                  } else {
-                    theme.chatNameColorAudience = option;
-                  }
-                },
-              ),
-          ]),
-          const AppearanceView()._label(
-            context,
-            AppStrings.t(AppStringKeys.appearanceStatusDisplay),
-          ),
-          const AppearanceView()._card(context, [
-            for (final option in StatusEmojiDisplayMode.values)
-              const AppearanceView()._choiceRow(
-                context,
-                option.icon,
-                option.label,
-                status == option,
-                () {
-                  if (isChatList) {
-                    theme.chatListStatusEmojiMode = option;
-                  } else {
-                    theme.chatStatusEmojiMode = option;
-                  }
-                },
-              ),
-          ]),
-        ],
-      ),
-    );
-  }
-}
-
-class ChatFolderSettingsView extends StatelessWidget {
-  const ChatFolderSettingsView({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.watch<ThemeController>();
-    final playlistFolder =
-        context.watch<PlaylistFolderVisibility?>() ??
-        PlaylistFolderVisibility.shared;
-    return SettingsPageScaffold(
-      title: AppStrings.t(AppStringKeys.appearanceChatFolders),
-      onBack: () => Navigator.of(context).pop(),
-      child: SettingsListView(
-        children: [
-          const AppearanceView()._card(context, [
-            for (final mode in ChatFolderDisplayMode.values)
-              const AppearanceView()._choiceRow(
-                context,
-                mode.icon,
-                mode.label,
-                theme.chatFolderDisplayMode == mode,
-                () => theme.chatFolderDisplayMode = mode,
-              ),
-          ]),
-          if (theme.chatFolderDisplayMode != ChatFolderDisplayMode.hidden)
-            const AppearanceView()._card(context, [
-              const AppearanceView()._toggleRow(
-                context,
-                HeroAppIcons.eyeSlash.data,
-                AppStrings.t(AppStringKeys.appearanceHideAllChatsFolder),
-                theme.hideAllChatsFolder,
-                (value) => theme.hideAllChatsFolder = value,
-              ),
-              const AppearanceView()._toggleRow(
-                context,
-                HeroAppIcons.folder.data,
-                AppStrings.t(AppStringKeys.appearanceOpenLastFolder),
-                theme.restoreLastFolderOnLaunch,
-                (value) => theme.restoreLastFolderOnLaunch = value,
-                subtitle: AppStrings.t(
-                  AppStringKeys.appearanceOpenLastFolderHint,
-                ),
-              ),
-              const AppearanceView()._toggleRow(
-                context,
-                HeroAppIcons.folder.data,
-                AppStrings.t(AppStringKeys.featureHidePlaylistFolder),
-                playlistFolder.hidden,
-                (value) => playlistFolder.hidden = value,
-                subtitle: AppStrings.t(
-                  AppStringKeys.featureHidePlaylistFolderHint,
-                ),
-              ),
-            ]),
-          const AppearanceView()._label(
-            context,
-            AppStrings.t(AppStringKeys.appearanceUnreadBadge),
-          ),
-          // Only the folder-specific toggle lives here. The shared unread
-          // cap/round switches are global, so they have a single home in the
-          // chat-list unread-badge card rather than being repeated per surface.
-          const AppearanceView()._card(context, [
-            const AppearanceView()._toggleRow(
-              context,
-              HeroAppIcons.bell.data,
-              AppStrings.t(AppStringKeys.appearanceShowFolderBadges),
-              theme.showFolderUnreadBadges,
-              (value) => theme.showFolderUnreadBadges = value,
-            ),
-          ]),
-        ],
-      ),
-    );
-  }
-}
-
-class ChatListGestureSettingsView extends StatelessWidget {
-  const ChatListGestureSettingsView({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.watch<ThemeController>();
-    const appearance = AppearanceView();
-    return SettingsPageScaffold(
-      title: AppStrings.t(AppStringKeys.gesturesChatListSwipe),
-      onBack: () => Navigator.of(context).pop(),
-      child: SettingsListView(
-        children: [
-          appearance._card(context, [
-            for (final mode in ChatListSwipeMode.values)
-              _modeRow(context, theme, mode),
-          ]),
-        ],
-      ),
-    );
-  }
-
-  Widget _modeRow(
-    BuildContext context,
-    ThemeController theme,
-    ChatListSwipeMode mode,
-  ) {
-    final c = context.colors;
-    final selected = theme.chatListSwipeMode == mode;
-    final label = AppStrings.t(mode.label);
-    final description = AppStrings.t(mode.description);
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '$label. $description',
-      child: GestureDetector(
-        key: ValueKey('chat-list-swipe-mode-${mode.name}'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => theme.chatListSwipeMode = mode,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 80),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.xxl,
-              vertical: AppSpacing.md,
-            ),
-            child: Row(
-              children: [
-                AppIcon(mode.icon, size: AppIconSize.xl, color: AppTheme.brand),
-                const SizedBox(width: AppSpacing.xl),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: AppTextSize.bodyLarge,
-                          color: c.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
-                      Text(
-                        description,
-                        style: TextStyle(
-                          fontSize: AppTextSize.footnote,
-                          height: 1.25,
-                          color: c.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                if (selected)
-                  AppIcon(
-                    HeroAppIcons.check,
-                    size: AppIconSize.lg,
-                    color: AppTheme.brand,
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class ArchivedChatsSettingsView extends StatelessWidget {
-  const ArchivedChatsSettingsView({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.watch<ThemeController>();
-    final platform = Theme.of(context).platform;
-    final desktop = isDesktopTargetPlatform(platform);
-    final selectedMode = theme.archivedChatsDisplayMode.effectiveForPlatform(
-      platform: platform,
-    );
-    return SettingsPageScaffold(
-      title: AppStrings.t(AppStringKeys.appearanceArchivedChats),
-      onBack: () => Navigator.of(context).pop(),
-      child: SettingsListView(
-        children: [
-          const AppearanceView()._card(context, [
-            for (final mode in ArchivedChatsDisplayMode.values)
-              if (!desktop || mode != ArchivedChatsDisplayMode.pullDown)
-                const AppearanceView()._choiceRow(
-                  context,
-                  mode.icon,
-                  mode.label,
-                  selectedMode == mode,
-                  () => theme.archivedChatsDisplayMode = mode,
-                ),
-          ]),
-        ],
-      ),
-    );
-  }
-}
 
 extension _DisplayAppearanceHelpers on AppearanceView {
   /// What a single conversation looks like.
