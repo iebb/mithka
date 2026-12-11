@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/cupertino.dart'
+    show CupertinoTextThemeData, NoDefaultCupertinoThemeData;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -22,6 +24,7 @@ import '../../tdlib/td_image_loader.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/platform_font_defaults.dart';
+import '../../theme/text_theme_mapping.dart';
 import 'desktop_image_preview_window_models.dart';
 import 'desktop_image_preview_window_stub.dart'
     if (dart.library.io) 'desktop_image_preview_window_io.dart'
@@ -272,40 +275,53 @@ class _DesktopImagePreviewWindowAppState
       appLocale: rawLocale ?? locale,
       systemLocale: systemLocale,
     );
+    final typography = TextStyle(
+      fontFamily: families.isEmpty ? null : families.first,
+      fontFamilyFallback: families.length > 1
+          ? families.skip(1).toList()
+          : null,
+      locale: typographyLocale,
+    );
     return WidgetsApp(
       color: const Color(0xFF0C0D0F),
       debugShowCheckedModeBanner: false,
       title: arguments.title,
       locale: locale,
+      localeResolutionCallback: AppLocalizations.resolveForApp,
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: const [
         AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,
+        // The caption field's context menu takes its labels from here on
+        // macOS.
+        GlobalCupertinoLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
       ],
       builder: (context, child) => DefaultTextStyle.merge(
-        style: TextStyle(
-          fontFamily: families.isEmpty ? null : families.first,
-          fontFamilyFallback: families.length > 1
-              ? families.skip(1).toList()
-              : null,
-          locale: typographyLocale,
-        ),
+        style: typography,
         child: child ?? const SizedBox.shrink(),
       ),
       pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
         settings: settings,
         pageBuilder: (context, _, _) => builder(context),
       ),
-      home: _DesktopImagePreview(arguments: arguments),
+      home: _DesktopImagePreview(arguments: arguments, typography: typography),
     );
   }
 }
 
 class _DesktopImagePreview extends StatefulWidget {
-  const _DesktopImagePreview({required this.arguments});
+  const _DesktopImagePreview({
+    required this.arguments,
+    required this.typography,
+  });
 
   final DesktopImagePreviewWindowArguments arguments;
+
+  /// The window's font chain and typography locale, which the Material theme
+  /// below carries too: a TextField (the editor's caption) and a Tooltip
+  /// style their text from the theme, not from the DefaultTextStyle.
+  final TextStyle typography;
 
   @override
   State<_DesktopImagePreview> createState() => _DesktopImagePreviewState();
@@ -532,11 +548,27 @@ class _DesktopImagePreviewState extends State<_DesktopImagePreview> {
 
   ThemeData _theme() {
     final colors = _dark ? AppColors.dark : AppColors.light;
-    return ThemeData(
+    final base = ThemeData(
       brightness: _dark ? Brightness.dark : Brightness.light,
       useMaterial3: true,
       scaffoldBackgroundColor: colors.background,
       extensions: [colors],
+    );
+    final typography = widget.typography;
+    TextStyle apply(TextStyle style) => style.copyWith(
+      fontFamily: typography.fontFamily,
+      fontFamilyFallback: typography.fontFamilyFallback,
+      locale: typography.locale,
+    );
+    return base.copyWith(
+      textTheme: mapTextTheme(base.textTheme, apply),
+      primaryTextTheme: mapTextTheme(base.primaryTextTheme, apply),
+      cupertinoOverrideTheme: NoDefaultCupertinoThemeData(
+        textTheme: mapCupertinoTextTheme(
+          CupertinoTextThemeData(primaryColor: base.colorScheme.primary),
+          apply,
+        ),
+      ),
     );
   }
 

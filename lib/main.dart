@@ -108,24 +108,41 @@ import 'theme/app_motion.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_controller.dart';
 
+/// The language saved in the picker, or null for "follow the system".
+///
+/// Reading it also settles the one-time migration of a legacy `zh-Hant`
+/// choice (see [AppLocaleController]).
+Locale? _savedAppLocale(SharedPreferences? prefs) {
+  if (prefs == null) return null;
+  // Only the stored value is wanted here; the tree builds its own controller.
+  final reader = AppLocaleController(prefs);
+  final saved = reader.locale;
+  reader.dispose();
+  return saved;
+}
+
 /// Loads the locale catalogue before the first frame.
 ///
 /// Strings come from assets now, so every entry point — the app and each
 /// desktop child window — has to await this or its early widgets render bare
-/// keys. [prefs] supplies the saved language when the entry point has it;
-/// without it the window follows the system language.
-Future<void> _preloadLocaleCatalogue([SharedPreferences? prefs]) {
+/// keys. [appLocale] is the window's app language when the entry point knows
+/// it; without it the window follows the system language.
+Future<void> _preloadLocaleCatalogue(Locale? appLocale) {
   WidgetsFlutterBinding.ensureInitialized();
-  Locale? saved;
-  if (prefs != null) {
-    // Only the stored value is wanted here; the tree builds its own controller.
-    final reader = AppLocaleController(prefs);
-    saved = reader.locale;
-    reader.dispose();
-  }
-  final locale = saved ?? ui.PlatformDispatcher.instance.locale;
+  final locale = appLocale ?? ui.PlatformDispatcher.instance.locale;
   AppStrings.setLocale(locale);
   return AppStrings.ensureLoaded(locale);
+}
+
+/// The preferences store, or null when this engine cannot reach it: a video
+/// window must still open, in the system language.
+Future<SharedPreferences?> _optionalPreferences() async {
+  try {
+    return await SharedPreferences.getInstance();
+  } on Object catch (error) {
+    debugPrint('Preferences unavailable in this window: $error');
+    return null;
+  }
 }
 
 Future<void> main(List<String> arguments) async {
@@ -133,9 +150,13 @@ Future<void> main(List<String> arguments) async {
     final videoArguments = await FVideoDesktopWindows.initialize(arguments);
     if (videoArguments != null) {
       _initializeVideoBackend(installGlobalLogHandler: false);
-      await _preloadLocaleCatalogue();
+      // The player's chrome follows the app language like every other window.
+      final appLocale = _savedAppLocale(await _optionalPreferences());
+      await _preloadLocaleCatalogue(appLocale);
       await initializeVideoWindowTelemetry();
-      runApp(DesktopVideoWindowApp(arguments: videoArguments));
+      runApp(
+        DesktopVideoWindowApp(arguments: videoArguments, appLocale: appLocale),
+      );
       return;
     }
     final miniAppArguments =
@@ -146,7 +167,7 @@ Future<void> main(List<String> arguments) async {
           .configureChildProxy(miniAppArguments);
       final prefs = await SharedPreferences.getInstance();
       await Future.wait<void>([
-        _preloadLocaleCatalogue(prefs),
+        _preloadLocaleCatalogue(_savedAppLocale(prefs)),
         ThemeController.preloadCachedEmojiFont(prefs),
       ]);
       runApp(DesktopMiniAppWindowApp(launch: launch, prefs: prefs));
@@ -156,7 +177,9 @@ Future<void> main(List<String> arguments) async {
         DesktopImagePreviewWindowArguments.tryParseLaunchArguments(arguments);
     if (imageArguments != null) {
       configureAppImageCache();
-      await _preloadLocaleCatalogue();
+      await _preloadLocaleCatalogue(
+        AppLocalizations.localeFromTag(imageArguments.localeTag),
+      );
       runApp(DesktopImagePreviewWindowApp(arguments: imageArguments));
       return;
     }
@@ -171,7 +194,7 @@ Future<void> main(List<String> arguments) async {
       final prefs = await SharedPreferences.getInstance();
       DesktopHotkeyController.initializeShared(prefs, replace: true);
       await Future.wait<void>([
-        _preloadLocaleCatalogue(prefs),
+        _preloadLocaleCatalogue(_savedAppLocale(prefs)),
         ThemeController.preloadCachedEmojiFont(prefs),
       ]);
       runApp(
@@ -190,7 +213,7 @@ Future<void> main(List<String> arguments) async {
       );
       final prefs = await SharedPreferences.getInstance();
       await Future.wait<void>([
-        _preloadLocaleCatalogue(prefs),
+        _preloadLocaleCatalogue(_savedAppLocale(prefs)),
         ThemeController.preloadCachedEmojiFont(prefs),
       ]);
       runApp(DesktopChatWindowApp(arguments: chatArguments, prefs: prefs));
@@ -294,7 +317,7 @@ Future<void> _bootstrapAndRunApp() async {
   // video surfaces must be selected before any controller is created. Their
   // platform and asset reads are independent, so they overlap.
   await Future.wait<void>([
-    _preloadLocaleCatalogue(prefs),
+    _preloadLocaleCatalogue(_savedAppLocale(prefs)),
     appLockReady,
     ThemeController.preloadCachedEmojiFont(prefs),
     videoViewTypeReady,
@@ -920,10 +943,7 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
     );
-    final data = base.copyWith(
-      textTheme: theme.applyAppTextTheme(base.textTheme),
-      primaryTextTheme: theme.applyAppTextTheme(base.primaryTextTheme),
-    );
+    final data = theme.applyAppTypography(base);
     _themeDataMemo[brightness] = _ThemeDataMemo(
       colors: colors,
       families: families,
@@ -973,9 +993,7 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
             // Null follows the system language, which is what
             // AppLocaleController stores for "follow system".
             locale: locale.locale,
-            localeResolutionCallback: (locale, _) => locale == null
-                ? AppLocalizations.fallbackLocale
-                : AppLocalizations.resolve(locale),
+            localeResolutionCallback: AppLocalizations.resolveForApp,
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: const [
               AppLocalizations.delegate,
@@ -1005,15 +1023,9 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
                 onAccent: usesCloudTheme ? context.colors.onAccent : null,
               );
               final themedChild = Theme(
-                data: currentTheme.copyWith(
-                  textTheme: theme.applyAppTextTheme(
-                    currentTheme.textTheme,
-                    boldText: boldText,
-                  ),
-                  primaryTextTheme: theme.applyAppTextTheme(
-                    currentTheme.primaryTextTheme,
-                    boldText: boldText,
-                  ),
+                data: theme.applyAppTypography(
+                  currentTheme,
+                  boldText: boldText,
                 ),
                 // Cupertino-rooted screens (SearchView and friends) sit under no
                 // text style of their own, so any Text that omits a decoration
