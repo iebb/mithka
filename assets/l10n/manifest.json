@@ -16,8 +16,15 @@
     {
       "tag": "zh-Hant-TW",
       "appKey": "zhHant",
-      "name": "Chinese (Traditional)",
-      "nativeName": "繁體中文"
+      "name": "Chinese (Traditional, Taiwan)",
+      "nativeName": "繁體中文（台灣）"
+    },
+    {
+      "tag": "zh-Hant-HK",
+      "appKey": "zhHantHK",
+      "name": "Chinese (Traditional, Hong Kong)",
+      "nativeName": "繁體中文（香港）",
+      "fallbackAppKey": "zhHant"
     },
     {
       "tag": "ja-JP",

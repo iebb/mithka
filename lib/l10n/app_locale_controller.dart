@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,19 +14,31 @@ class AppLocaleOption {
 }
 
 class AppLocaleController extends ChangeNotifier {
-  AppLocaleController(this._prefs)
-    : _locale = _localeFromTag(_prefs.getString(_localeKey));
+  /// [systemLocale] only decides the one-time migration of a stored
+  /// region-less `zh-Hant` (see [AppLocalizations.resolveStored]); it defaults
+  /// to the platform locale.
+  AppLocaleController(this._prefs, {Locale? systemLocale})
+    : _locale = _localeFromTag(
+        _prefs.getString(_localeKey),
+        systemLocale ?? ui.PlatformDispatcher.instance.locale,
+      ) {
+    _persistMigratedTag();
+  }
 
   static const _localeKey = 'app.locale';
 
   static const options = <AppLocaleOption>[
     AppLocaleOption(
-      locale: Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
+      locale: AppLocalizations.simplifiedChinese,
       label: AppStringKeys.appLocaleSimplifiedChinese,
     ),
     AppLocaleOption(
-      locale: Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+      locale: AppLocalizations.traditionalChineseTaiwan,
       label: AppStringKeys.appLocaleTraditionalChinese,
+    ),
+    AppLocaleOption(
+      locale: AppLocalizations.traditionalChineseHongKong,
+      label: AppStringKeys.appLocaleTraditionalChineseHongKong,
     ),
     AppLocaleOption(
       locale: Locale('ja'),
@@ -79,11 +92,23 @@ class AppLocaleController extends ChangeNotifier {
     return AppStrings.t(option.label);
   }
 
-  static Locale? _localeFromTag(String? tag) {
+  static Locale? _localeFromTag(String? tag, Locale systemLocale) {
     final locale = AppLocalizations.localeFromTag(tag);
     if (locale == null) return null;
     if (!AppLocalizations.isSupportedLocale(locale)) return null;
-    return AppLocalizations.resolve(locale);
+    return AppLocalizations.resolveStored(locale, systemLocale: systemLocale);
+  }
+
+  /// Rewrites a legacy or non-canonical stored tag (`zh-Hant`) to the one it
+  /// resolved to, so the migration happens once and every window — each
+  /// desktop child engine reads the same store — agrees from then on.
+  void _persistMigratedTag() {
+    final locale = _locale;
+    if (locale == null) return;
+    final tag = locale.toLanguageTag();
+    if (_prefs.getString(_localeKey) != tag) {
+      unawaited(_prefs.setString(_localeKey, tag));
+    }
   }
 
   static bool _sameLocale(Locale? a, Locale? b) =>

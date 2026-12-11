@@ -9,9 +9,31 @@ class AppLocalizations {
   final Locale locale;
 
   static const fallbackLocale = Locale('en');
+
+  static const simplifiedChinese = Locale.fromSubtags(
+    languageCode: 'zh',
+    scriptCode: 'Hans',
+  );
+
+  /// Traditional Chinese with Taiwan wording and Taiwan glyph standards.
+  static const traditionalChineseTaiwan = Locale.fromSubtags(
+    languageCode: 'zh',
+    scriptCode: 'Hant',
+    countryCode: 'TW',
+  );
+
+  /// Traditional Chinese with Hong Kong wording and the Hong Kong glyph
+  /// standard (常用字字形表). Macau follows it too.
+  static const traditionalChineseHongKong = Locale.fromSubtags(
+    languageCode: 'zh',
+    scriptCode: 'Hant',
+    countryCode: 'HK',
+  );
+
   static const supportedLocales = [
-    Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
-    Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+    simplifiedChinese,
+    traditionalChineseTaiwan,
+    traditionalChineseHongKong,
     Locale('ja'),
     Locale('ko'),
     Locale('en'),
@@ -23,31 +45,60 @@ class AppLocalizations {
   static const LocalizationsDelegate<AppLocalizations> delegate =
       _AppLocalizationsDelegate();
 
-  static bool isSupportedLocale(Locale locale) =>
-      supportedLocales.any((supported) {
-        if (supported.languageCode != locale.languageCode) return false;
-        if (supported.scriptCode == null) return true;
-        return supported.scriptCode == locale.scriptCode ||
-            (supported.scriptCode == 'Hans' &&
-                locale.languageCode == 'zh' &&
-                locale.scriptCode == null);
-      });
+  static bool isSupportedLocale(Locale locale) => supportedLocales.any(
+    (supported) => supported.languageCode == locale.languageCode,
+  );
 
+  static bool _isHongKongRegion(String? countryCode) =>
+      countryCode == 'HK' || countryCode == 'MO';
+
+  /// Maps any locale onto one of [supportedLocales].
+  ///
+  /// Chinese: an explicit `Hans` script is Simplified; `Hant`, or a bare `zh`
+  /// with region TW/HK/MO, is Traditional. Traditional with region HK or MO is
+  /// Hong Kong, every other Traditional form (including a region-less
+  /// `zh-Hant`) is Taiwan. Anything else is Simplified.
   static Locale resolve(Locale locale) {
     if (locale.languageCode == 'zh') {
+      final script = locale.scriptCode;
+      final country = locale.countryCode;
       final isTraditional =
-          locale.scriptCode == 'Hant' ||
-          locale.countryCode == 'TW' ||
-          locale.countryCode == 'HK' ||
-          locale.countryCode == 'MO';
-      return isTraditional
-          ? const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant')
-          : const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans');
+          script == 'Hant' ||
+          (script == null && (country == 'TW' || _isHongKongRegion(country)));
+      if (!isTraditional) return simplifiedChinese;
+      return _isHongKongRegion(country)
+          ? traditionalChineseHongKong
+          : traditionalChineseTaiwan;
     }
     return supportedLocales.firstWhere(
       (supported) => supported.languageCode == locale.languageCode,
       orElse: () => fallbackLocale,
     );
+  }
+
+  /// The [WidgetsApp.localeResolutionCallback] every window installs, so the
+  /// Localizations locale — which [RichText] and [EditableText] pass to the
+  /// engine as their paragraph locale — is always one of [supportedLocales].
+  /// Flutter's default matcher would turn a region-only `zh-TW` or `zh-HK`
+  /// into the first `zh` entry, Simplified Chinese.
+  static Locale resolveForApp(Locale? locale, Iterable<Locale> _) =>
+      locale == null ? fallbackLocale : resolve(locale);
+
+  /// Resolves a stored language preference.
+  ///
+  /// Before Hong Kong Chinese existed the picker stored a region-less
+  /// `zh-Hant`. That choice becomes Hong Kong when the system region is HK or
+  /// MO and Taiwan otherwise, so the migration is decided by [systemLocale]
+  /// alone and never by the order of anything else.
+  static Locale resolveStored(Locale stored, {Locale? systemLocale}) {
+    if (stored.languageCode == 'zh' &&
+        stored.scriptCode == 'Hant' &&
+        stored.countryCode == null) {
+      return _isHongKongRegion(systemLocale?.countryCode)
+          ? traditionalChineseHongKong
+          : traditionalChineseTaiwan;
+    }
+    return resolve(stored);
   }
 
   static Locale? localeFromTag(String? tag) {
@@ -87,12 +138,10 @@ class AppLocalizations {
 
   static String localeKeyFor(Locale locale) {
     if (locale.languageCode == 'zh') {
-      return locale.scriptCode == 'Hant' ||
-              locale.countryCode == 'TW' ||
-              locale.countryCode == 'HK' ||
-              locale.countryCode == 'MO'
-          ? 'zhHant'
-          : 'zhHans';
+      final resolved = resolve(locale);
+      if (resolved == traditionalChineseHongKong) return 'zhHantHK';
+      if (resolved == traditionalChineseTaiwan) return 'zhHant';
+      return 'zhHans';
     }
     return locale.languageCode;
   }
@@ -929,6 +978,8 @@ abstract final class AppStringKeys {
   static const appLocaleSpanish = 'appLocaleSpanish';
   static const appLocaleThai = 'appLocaleThai';
   static const appLocaleTraditionalChinese = 'appLocaleTraditionalChinese';
+  static const appLocaleTraditionalChineseHongKong =
+      'appLocaleTraditionalChineseHongKong';
   static const appLocaleTurkish = 'appLocaleTurkish';
   static const appLocaleUkrainian = 'appLocaleUkrainian';
   static const appLocaleVietnamese = 'appLocaleVietnamese';
@@ -5754,11 +5805,19 @@ abstract final class AppStrings {
   ) {
     // Country names live in their own map so the common message lookup does
     // not pay for them; the two key spaces are disjoint by construction.
+    // A regional locale (zh-Hant-HK) consults its parent (zh-Hant-TW) before
+    // English.
     final catalogue = LocaleCatalogues.forAppKey(localeKey);
+    final parentKey = LocaleCatalogues.parentAppKeyOf(localeKey);
+    final parent = parentKey == null
+        ? null
+        : LocaleCatalogues.forAppKey(parentKey);
     final fallback = LocaleCatalogues.fallback;
     final template =
         catalogue?.template(key, count: count) ??
         _countryName(catalogue, key) ??
+        parent?.template(key, count: count) ??
+        _countryName(parent, key) ??
         fallback?.template(key, count: count) ??
         _countryName(fallback, key) ??
         key;

@@ -62,6 +62,7 @@ def main() -> int:
             locale, messages, countries
         )
 
+    app_key_for_tag = {locale.tag: locale.app_key for locale in locales}
     manifest = {
         "source": source.tag,
         "locales": [
@@ -70,6 +71,12 @@ def main() -> int:
                 "appKey": locale.app_key,
                 "name": locale.name,
                 "nativeName": locale.native_name,
+                # The app looks a key up here before falling back to English.
+                **(
+                    {"fallbackAppKey": app_key_for_tag[locale.fallback]}
+                    if locale.fallback
+                    else {}
+                ),
             }
             for locale in locales
         ],

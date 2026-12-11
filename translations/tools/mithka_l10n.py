@@ -39,6 +39,9 @@ class Locale:
     native_name: str
     plural_categories: tuple[str, ...]
     telegram_code: str
+    # Tag of the parent locale the app consults before English for a key this
+    # locale does not define (zh-Hant-HK falls back to zh-Hant-TW).
+    fallback: str | None = None
 
     @property
     def directory(self) -> Path:
@@ -68,10 +71,27 @@ def load_locales() -> tuple[Locale, list[Locale]]:
             native_name=entry["nativeName"],
             plural_categories=tuple(entry["pluralCategories"]),
             telegram_code=entry["telegramCode"],
+            fallback=entry.get("fallback"),
         )
         for entry in data["locales"]
     ]
     by_tag = {locale.tag: locale for locale in locales}
+    for locale in locales:
+        if locale.fallback is None:
+            continue
+        parent = by_tag.get(locale.fallback)
+        if parent is None:
+            raise ValueError(f"{locale.tag}: unknown fallback {locale.fallback}")
+        if parent.fallback is not None or parent.tag == data["source"]:
+            raise ValueError(
+                f"{locale.tag}: fallback {parent.tag} must be a complete, "
+                "non-source locale without a fallback of its own"
+            )
+        if parent.plural_categories != locale.plural_categories:
+            raise ValueError(
+                f"{locale.tag}: fallback {parent.tag} selects different plural "
+                "categories"
+            )
     source = by_tag[data["source"]]
     ordered = [source] + [locale for locale in locales if locale.tag != source.tag]
     return source, ordered
