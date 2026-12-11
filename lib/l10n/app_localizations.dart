@@ -2046,9 +2046,9 @@ abstract final class AppStringKeys {
   static const emojiFontCatalogSystemDefault = 'emojiFontCatalogSystemDefault';
   static const emojiFontDownloaded = 'emojiFontDownloaded';
   static const emojiFontNotDownloaded = 'emojiFontNotDownloaded';
+  static const emojiFontDeleteFailed = 'emojiFontDeleteFailed';
   static const emojiPanelPreview = 'emojiPanelPreview';
-  static const emojiPreviewFaceWithTearsOfJoy =
-      'emojiPreviewFaceWithTearsOfJoy';
+  static const emojiPreviewPenguin = 'emojiPreviewPenguin';
   static const emojiRecentsSection = 'emojiRecentsSection';
   static const emojiStatusClear = 'emojiStatusClear';
   static const emojiStatusNoAvailableStatuses =

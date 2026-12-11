@@ -1662,8 +1662,9 @@
     <string name="emojiFontCatalogSystemDefault">系統預設</string>
     <string name="emojiFontDownloaded">已下載</string>
     <string name="emojiFontNotDownloaded">未下載</string>
+    <string name="emojiFontDeleteFailed">刪除失敗，字型檔案可能正被佔用</string>
     <string name="emojiPanelPreview">表情符號預覽</string>
-    <string name="emojiPreviewFaceWithTearsOfJoy">笑到流淚表情</string>
+    <string name="emojiPreviewPenguin">企鵝表情預覽</string>
     <string name="emojiRecentsSection">最近使用</string>
     <string name="emojiStatusClear">清除</string>
     <string name="emojiStatusNoAvailableStatuses">此表情包尚無可用狀態</string>

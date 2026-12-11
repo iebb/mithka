@@ -1422,7 +1422,25 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
       onSwipeDelete: downloadedBytes == null
           ? null
           : () async {
-              await EmojiFontCatalog.shared.deleteCachedFont(entry.key);
+              final theme = context.read<ThemeController>();
+              final wasSelected = theme.emojiFontChoice.key == entry.key;
+              // A pack in use goes back to the system face first: the
+              // selection must not point at a file that is about to go.
+              if (wasSelected) theme.useSystemEmojiFont();
+              final deleted = await theme.emojiFontCatalog.deleteCachedFont(
+                entry.key,
+              );
+              if (!deleted) {
+                if (context.mounted) {
+                  showToast(
+                    context,
+                    AppStrings.t(AppStringKeys.emojiFontDeleteFailed),
+                  );
+                }
+                // The file survived the delete: give the reader their pack
+                // back instead of leaving them on the system face.
+                if (wasSelected) unawaited(theme.setEmojiFont(entry));
+              }
               await _refreshDownloadedSizes();
             },
     );
@@ -1472,9 +1490,7 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
                 SizedBox(
                   width: 30,
                   child: Semantics(
-                    label: AppStringKeys.emojiPreviewFaceWithTearsOfJoy.l10n(
-                      context,
-                    ),
+                    label: AppStringKeys.emojiPreviewPenguin.l10n(context),
                     image: true,
                     child: ExcludeSemantics(child: preview),
                   ),

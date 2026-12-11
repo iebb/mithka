@@ -1669,8 +1669,9 @@
     <string name="emojiFontCatalogSystemDefault">System default</string>
     <string name="emojiFontDownloaded">Downloaded</string>
     <string name="emojiFontNotDownloaded">Not downloaded</string>
+    <string name="emojiFontDeleteFailed">Couldn’t delete the font file</string>
     <string name="emojiPanelPreview">Emoji preview</string>
-    <string name="emojiPreviewFaceWithTearsOfJoy">Face with tears of joy</string>
+    <string name="emojiPreviewPenguin">Penguin emoji preview</string>
     <string name="emojiRecentsSection">Recently Used</string>
     <string name="emojiStatusClear">Clear</string>
     <string name="emojiStatusNoAvailableStatuses">No available statuses in this emoji pack</string>

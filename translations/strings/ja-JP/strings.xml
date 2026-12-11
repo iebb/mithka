@@ -1662,8 +1662,9 @@
     <string name="emojiFontCatalogSystemDefault">システム標準</string>
     <string name="emojiFontDownloaded">ダウンロード済み</string>
     <string name="emojiFontNotDownloaded">未ダウンロード</string>
+    <string name="emojiFontDeleteFailed">フォントファイルを削除できませんでした</string>
     <string name="emojiPanelPreview">絵文字プレビュー</string>
-    <string name="emojiPreviewFaceWithTearsOfJoy">うれし泣きの顔</string>
+    <string name="emojiPreviewPenguin">ペンギン絵文字のプレビュー</string>
     <string name="emojiRecentsSection">最近使用</string>
     <string name="emojiStatusClear">クリア</string>
     <string name="emojiStatusNoAvailableStatuses">この絵文字パックには利用可能なステータスがありません</string>
