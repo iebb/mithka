@@ -50,7 +50,7 @@ void main() {
     );
   });
   tearDownAll(() async => TdClient.shared.closeProxy());
-  setUp(() => requests.clear());
+  setUp(requests.clear);
 
   testWidgets('dragging a track to the top sets its position after 0', (
     tester,
