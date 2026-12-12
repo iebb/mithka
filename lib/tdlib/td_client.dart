@@ -979,9 +979,9 @@ class TdClient {
   ///
   /// macOS unloads `libtdjson` during normal AppKit termination. Letting that
   /// happen while its receive isolate or native workers are still active can
-  /// abort inside the library's static destructors. This latch keeps normal
-  /// Quit cancelable until every native client confirms
-  /// authorizationStateClosed and the receive isolate itself has exited.
+  /// abort inside the library's static destructors. Only report a clean drain
+  /// after every native client confirms authorizationStateClosed and the
+  /// receive isolate itself has exited.
   /// Persisted accounts, tokens, sessions, and local databases are untouched.
   Future<bool> shutdown() {
     if (_proxyTransport != null) {
@@ -1003,19 +1003,11 @@ class TdClient {
   }
 
   Future<bool> _runShutdown() async {
-    try {
-      final closed = await _shutdownOwnedClients();
-      if (closed) {
-        _shutdownComplete = true;
-      }
-      return closed;
-    } catch (_) {
-      // Shutdown is a process-terminal latch. If Quit is cancelled because a
-      // native client failed to close, do not resume ordinary traffic or let a
-      // still-running startup operation create replacement clients. A later
-      // Quit request can retry the remaining close operation safely.
-      rethrow;
-    }
+    // Keep the terminal latch set even on failure. The macOS host will
+    // exit without running destructors against any remaining native workers.
+    final closed = await _shutdownOwnedClients();
+    if (closed) _shutdownComplete = true;
+    return closed;
   }
 
   Future<bool> _shutdownOwnedClients() async {
@@ -1042,17 +1034,13 @@ class TdClient {
       for (final slot in slots) _closeSlotForApplicationShutdown(slot),
     ]);
     if (results.any((closed) => !closed)) {
-      debugPrint(
-        '🔑 [Mithka] Quit cancelled: a TDLib client did not close in time',
-      );
+      debugPrint('🔑 [Mithka] A TDLib client did not close in time');
       return false;
     }
 
     final receiverStopped = await _stopReceivePump();
     if (!receiverStopped) {
-      debugPrint(
-        '🔑 [Mithka] Quit cancelled: the TDLib receive isolate did not exit',
-      );
+      debugPrint('🔑 [Mithka] The TDLib receive isolate did not exit');
       return false;
     }
 
@@ -1061,9 +1049,9 @@ class TdClient {
       if (!waiter.isCompleted) waiter.complete();
     }
     _clientClosedWaiters.clear();
-    // Nothing is left to reclaim, so a later engine in this process must not
-    // try to close these ids again.
-    await _prefs.remove(_liveClientIdsKey);
+    // Quit can arrive before startup has initialized preferences. No client
+    // ids could have been persisted by this engine in that case.
+    if (slots.isNotEmpty) await _prefs.remove(_liveClientIdsKey);
     _clientForSlot.clear();
     _slotForClient.clear();
     _botApiBackendForClient.clear();
@@ -2459,15 +2447,14 @@ class TdClient {
     // later, so its states must not reach the active account's subscribers
     // (AuthManager would leave every UI on the login surface).
     final retiredForReset = _retiredForReset.contains(clientId);
-    // A reset in progress leaves the account signed in: its auth states are
-    // bookkeeping, not a new login step.
-    final heldResetAuthState =
-        _verifyingResetClients.contains(clientId) &&
+    // Both Quit and database reset close a client while keeping its session.
+    // The waiter above still needs Closed, but forwarding it to AuthManager
+    // would replace the conversation with the phone login screen.
+    final holdAuthState =
+        (_isShuttingDown || _verifyingResetClients.contains(clientId)) &&
         object.type == 'updateAuthorizationState';
     // Most UI consumers only need the active account's updates.
-    if (clientId == _activeClientId &&
-        !retiredForReset &&
-        !heldResetAuthState) {
+    if (clientId == _activeClientId && !retiredForReset && !holdAuthState) {
       _dispatchToActiveSubscribers(object);
     }
     if (retiredForReset &&
