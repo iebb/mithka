@@ -209,7 +209,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                 )
               : user.boolean('is_premium') ?? false;
           _isContact = _isMe || (user.boolean('is_contact') ?? false);
-          _isBot = user.obj('type')?.type == 'userTypeBot';
+          _isBot = TDParse.isBotUser(user);
           _isDeleted = TDParse.isDeletedUser(user);
           _isRegularUser = user.obj('type')?.type == 'userTypeRegular';
           _hasLoadedUser = true;
@@ -876,9 +876,13 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   Widget _header() {
     final top = topChromeInsetOf(context);
     final bannerH = top + 232;
-    final status = _isOnline
-        ? AppStrings.t(AppStringKeys.presenceOnline)
-        : _statusText;
+    // Bots carry no presence: never paint them "online" (or last-seen) here,
+    // matching the chat header subtitle which also drops a bot's status.
+    final status = _isBot
+        ? ''
+        : (_isOnline
+              ? AppStrings.t(AppStringKeys.presenceOnline)
+              : _statusText);
     // A window that draws its own caption buttons floats them over this
     // cover, where a bare glyph disappears; the page's own corner actions then
     // move to the bar that keeps those buttons readable.
