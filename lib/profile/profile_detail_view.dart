@@ -58,6 +58,7 @@ import '../tdlib/td_models.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_controller.dart';
+import 'bot_info_edit_view.dart';
 import 'profile_common_groups_view.dart';
 import 'profile_contact_management_view.dart';
 import 'profile_contact_service.dart';
@@ -127,6 +128,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   bool _canBeCalled = true;
   bool _botHasMainApp = false;
   bool _botNoChats = false;
+  bool _botCanBeEdited = false;
   bool _notificationsMuted = false;
   int _giftCount = 0;
   List<StickerItem> _gifts = const [];
@@ -231,6 +233,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           _isVerified = user.boolean('is_verified') ?? false;
           _botHasMainApp = user.boolean('bot_has_main_app') ?? false;
           _botNoChats = user.boolean('bot_nochats') ?? false;
+          _botCanBeEdited = user.obj('type')?.boolean('can_be_edited') ?? false;
           _hasLoadedUser = true;
           _statusText = TDParse.userStatus(user);
         });
@@ -750,6 +753,17 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     if (!opened && mounted) {
       showToast(context, AppStrings.t(AppStringKeys.miniAppCannotStart));
     }
+  }
+
+  /// The owner of a bot (`userTypeBot.can_be_edited`) edits its info here;
+  /// the profile re-reads afterwards so the new name / about show at once.
+  Future<void> _openBotEdit() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => BotInfoEditView(botUserId: widget.userId, name: _name),
+      ),
+    );
+    if (mounted) await _load();
   }
 
   /// A bot that can join groups (`bot_nochats` false) is added through the
@@ -1305,7 +1319,11 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
             children: [
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: _isMe ? _changeAvatar : null,
+                onTap: _isMe
+                    ? _changeAvatar
+                    : (_isBot && _botCanBeEdited
+                          ? () => unawaited(_openBotEdit())
+                          : null),
                 child: Container(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
@@ -1580,6 +1598,15 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       ),
     );
     if (_chatId != null && !_isMe) addRow(_notificationsRow());
+    if (_isBot && _botCanBeEdited) {
+      addRow(
+        _profileRow(
+          HeroAppIcons.penToSquare.data,
+          AppStrings.t(AppStringKeys.botInfoEditTitle),
+          onTap: () => unawaited(_openBotEdit()),
+        ),
+      );
+    }
     if (_isBot && _botHasMainApp) {
       addRow(
         _profileRow(

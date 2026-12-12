@@ -4398,4 +4398,10 @@
     <string name="messageActionAddToProfileMusic">프로필 음악에 추가</string>
     <string name="messageActionAddedToProfileMusic">프로필 음악에 추가했습니다</string>
     <string name="messageActionAddToProfileMusicFailed">프로필 음악에 추가할 수 없습니다: {value1}</string>
+    <string name="botInfoEditTitle">봇 편집</string>
+    <string name="botInfoShortDescription">짧은 설명</string>
+    <string name="botInfoShortDescriptionHint">이 봇은 무엇을 할 수 있나요?</string>
+    <string name="botInfoDescription">설명</string>
+    <string name="botInfoDescriptionHint">봇의 기능을 사용자에게 알려주세요</string>
+    <string name="botInfoBotFatherNote">명령, 메뉴 버튼 등 기타 설정은 @BotFather에서 관리합니다.</string>
 </resources>

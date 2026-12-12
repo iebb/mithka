@@ -4398,4 +4398,10 @@
     <string name="messageActionAddToProfileMusic">加入個人資料音樂</string>
     <string name="messageActionAddedToProfileMusic">已加入個人資料音樂</string>
     <string name="messageActionAddToProfileMusicFailed">無法加入個人資料音樂：{value1}</string>
+    <string name="botInfoEditTitle">編輯機器人</string>
+    <string name="botInfoShortDescription">簡短描述</string>
+    <string name="botInfoShortDescriptionHint">這個機器人能做什麼？</string>
+    <string name="botInfoDescription">描述</string>
+    <string name="botInfoDescriptionHint">告訴用戶你的機器人的用途</string>
+    <string name="botInfoBotFatherNote">命令、選單按鈕等設定請透過 @BotFather 管理。</string>
 </resources>

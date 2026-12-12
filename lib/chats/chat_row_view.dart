@@ -18,7 +18,7 @@ import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import '../platform/adaptive_platform.dart';
-import '../settings/appearance/accent_color_picker_view.dart';
+import '../settings/appearance/accent_palette.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/content_size.dart';
@@ -113,16 +113,22 @@ class ChatRowView extends StatelessWidget {
     // the one the chat list has always shown). The profile colour is only the
     // fallback for peers who never set a name colour, so a profile-only colour
     // still reaches the list instead of leaving the row unstyled.
-    final accentColorId = chat.peerAccentColorId >= 0
-        ? chat.peerAccentColorId
-        : chat.peerProfileAccentColorId;
+    final bool accentFromProfile =
+        chat.peerAccentColorId < 0 && chat.peerProfileAccentColorId >= 0;
+    final accentColorId = accentFromProfile
+        ? chat.peerProfileAccentColorId
+        : chat.peerAccentColorId;
     final nameColor =
         !showSavedMessagesIdentity &&
             theme.chatListNameColorAudience.shows(
               isPremium: chat.peerIsPremium,
             ) &&
             accentColorId >= 0
-        ? _accentColor(accentColorId)
+        ? _accentColor(
+            accentColorId,
+            profile: accentFromProfile,
+            dark: Theme.of(context).brightness == Brightness.dark,
+          )
         : c.textPrimary;
     final showStatus =
         !showSavedMessagesIdentity &&
@@ -328,14 +334,11 @@ class ChatRowView extends StatelessWidget {
     );
   }
 
-  Color _accentColor(int id) {
-    // Premium palettes deliver ids past the built-in seven; those hues need
-    // updateAccentColors, which this list does not carry, so they keep the
-    // brand colour rather than throwing on the index.
-    if (id >= 0 && id < kAccentColors.length) {
-      return kAccentColors[id];
-    }
-    return AppTheme.brand;
+  Color _accentColor(int id, {bool profile = false, required bool dark}) {
+    // Premium palettes deliver ids past the built-in seven; resolve them
+    // through the live TDLib palette, falling back to the brand colour only
+    // when the hue genuinely cannot be resolved.
+    return accentColorById(id, dark: dark, profile: profile) ?? AppTheme.brand;
   }
 
   Widget _avatar(

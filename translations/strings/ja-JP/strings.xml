@@ -4398,4 +4398,10 @@
     <string name="messageActionAddToProfileMusic">プロフィール音楽に追加</string>
     <string name="messageActionAddedToProfileMusic">プロフィール音楽に追加しました</string>
     <string name="messageActionAddToProfileMusicFailed">プロフィール音楽に追加できませんでした: {value1}</string>
+    <string name="botInfoEditTitle">ボットを編集</string>
+    <string name="botInfoShortDescription">短い説明</string>
+    <string name="botInfoShortDescriptionHint">このボットは何ができますか？</string>
+    <string name="botInfoDescription">説明</string>
+    <string name="botInfoDescriptionHint">ボットの機能をユーザーに伝えましょう</string>
+    <string name="botInfoBotFatherNote">コマンド、メニューボタンなどの設定は @BotFather で管理します。</string>
 </resources>

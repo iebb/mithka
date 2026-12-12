@@ -4398,4 +4398,10 @@
     <string name="messageActionAddToProfileMusic">添加到个人资料音乐</string>
     <string name="messageActionAddedToProfileMusic">已添加到个人资料音乐</string>
     <string name="messageActionAddToProfileMusicFailed">无法添加到个人资料音乐：{value1}</string>
+    <string name="botInfoEditTitle">编辑机器人</string>
+    <string name="botInfoShortDescription">简短描述</string>
+    <string name="botInfoShortDescriptionHint">这个机器人能做什么？</string>
+    <string name="botInfoDescription">描述</string>
+    <string name="botInfoDescriptionHint">告诉用户你的机器人的用途</string>
+    <string name="botInfoBotFatherNote">命令、菜单按钮等设置请通过 @BotFather 管理。</string>
 </resources>

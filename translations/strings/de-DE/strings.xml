@@ -4416,4 +4416,10 @@
     <string name="messageActionAddToProfileMusic">Zur Profilmusik hinzufügen</string>
     <string name="messageActionAddedToProfileMusic">Zur Profilmusik hinzugefügt</string>
     <string name="messageActionAddToProfileMusicFailed">Hinzufügen zur Profilmusik fehlgeschlagen: {value1}</string>
+    <string name="botInfoEditTitle">Bot bearbeiten</string>
+    <string name="botInfoShortDescription">Kurzbeschreibung</string>
+    <string name="botInfoShortDescriptionHint">Was kann dieser Bot?</string>
+    <string name="botInfoDescription">Beschreibung</string>
+    <string name="botInfoDescriptionHint">Beschreibe, was dein Bot tut</string>
+    <string name="botInfoBotFatherNote">Befehle, Menü-Schaltfläche und weitere Einstellungen werden über @BotFather verwaltet.</string>
 </resources>

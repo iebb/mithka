@@ -38,6 +38,7 @@ import '../../tdlib/td_models.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
 import '../appearance/accent_color_picker_view.dart';
+import '../appearance/accent_palette.dart';
 import '../business/business_settings_view.dart';
 import '../local_premium.dart';
 import 'animated_avatar_crop_view.dart';
@@ -451,6 +452,7 @@ class _EditProfileViewState extends State<EditProfileView> {
       title: AppStrings.t(AppStringKeys.editProfileProfileColor),
       selectedId: _profileAccentColorId,
       allowNone: true,
+      profile: true,
       footnote: AppStrings.t(AppStringKeys.editProfileProfileColorDescription),
     );
     if (id == null || id == _profileAccentColorId) return;
@@ -911,8 +913,14 @@ class _EditProfileViewState extends State<EditProfileView> {
                         title: AppStrings.t(
                           AppStringKeys.editProfileProfileColor,
                         ),
-                        value: _accentColorLabel(_profileAccentColorId),
-                        trailing: _colorSwatch(_profileAccentColorId),
+                        value: _accentColorLabel(
+                          _profileAccentColorId,
+                          profile: true,
+                        ),
+                        trailing: _colorSwatch(
+                          _profileAccentColorId,
+                          profile: true,
+                        ),
                         onTap: _editProfileColor,
                       ),
                       const InsetDivider(
@@ -1182,19 +1190,21 @@ class _EditProfileViewState extends State<EditProfileView> {
     );
   }
 
-  Color? _accentColor(int colorId) =>
-      (colorId >= 0 && colorId < kAccentColors.length)
-      ? kAccentColors[colorId]
-      : null;
+  Color? _accentColor(int colorId, {bool profile = false}) => accentColorById(
+    colorId,
+    dark: Theme.of(context).brightness == Brightness.dark,
+    profile: profile,
+  );
 
   /// An unset accent reads as a word, not an absent swatch, so the row still
   /// says something. [SettingsRow] draws whichever of the two is non-null.
-  String _accentColorLabel(int colorId) => _accentColor(colorId) == null
+  String _accentColorLabel(int colorId, {bool profile = false}) =>
+      _accentColor(colorId, profile: profile) == null
       ? AppStrings.t(AppStringKeys.editProfileDefault)
       : '';
 
-  Widget? _colorSwatch(int colorId) {
-    final color = _accentColor(colorId);
+  Widget? _colorSwatch(int colorId, {bool profile = false}) {
+    final color = _accentColor(colorId, profile: profile);
     if (color == null) return null;
     return Container(
       width: AppIconSize.xl,

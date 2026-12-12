@@ -2964,6 +2964,12 @@ abstract final class AppStringKeys {
   static const profileUsernameDisabledSection =
       'profileUsernameDisabledSection';
   static const profileUsernameManagerTitle = 'profileUsernameManagerTitle';
+  static const botInfoBotFatherNote = 'botInfoBotFatherNote';
+  static const botInfoDescription = 'botInfoDescription';
+  static const botInfoDescriptionHint = 'botInfoDescriptionHint';
+  static const botInfoEditTitle = 'botInfoEditTitle';
+  static const botInfoShortDescription = 'botInfoShortDescription';
+  static const botInfoShortDescriptionHint = 'botInfoShortDescriptionHint';
   static const profileDetailAddFriendDone = 'profileDetailAddFriendDone';
   static const profileDetailAddFriendFailed = 'profileDetailAddFriendFailed';
   static const profileDetailArchivedPosts = 'profileDetailArchivedPosts';
