@@ -4423,4 +4423,5 @@
     <string name="botInfoDescriptionHint">Tell users what your bot does</string>
     <string name="botInfoBotFatherNote">Commands, menu button and other settings are managed via @BotFather.</string>
     <string name="personalChatPickerEmpty">No suitable channels yet. A personal channel must be a channel you administer.</string>
+    <string name="profileDetailChannelSubscribers">{value1} subscribers</string>
 </resources>

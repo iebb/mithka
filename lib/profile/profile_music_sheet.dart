@@ -88,14 +88,27 @@ class _ProfileMusicSheetState extends State<_ProfileMusicSheet> {
     }
   }
 
-  Future<void> _moveToTop(int index) async {
-    if (_busy || index <= 0) return;
+  /// Drag-to-reorder: move the track at [oldIndex] to [newIndex] (already
+  /// adjusted for the removal by onReorderItem) by telling TDLib which track
+  /// it should follow.
+  void _reorder(int oldIndex, int newIndex) {
+    if (_busy) return;
+    if (oldIndex == newIndex || oldIndex >= _fileIds.length) return;
+    final ids = [..._fileIds];
+    final moved = ids.removeAt(oldIndex);
+    ids.insert(newIndex, moved);
+    final afterId = newIndex == 0 ? 0 : ids[newIndex - 1];
+    unawaited(_setPosition(moved, afterId));
+  }
+
+  Future<void> _setPosition(int fileId, int afterFileId) async {
+    if (_busy) return;
     setState(() => _busy = true);
     try {
       await _client.query({
         '@type': 'setProfileAudioPosition',
-        'file_id': _fileIds[index],
-        'after_file_id': 0,
+        'file_id': fileId,
+        'after_file_id': afterFileId,
       });
       _changed = true;
       await _load();
@@ -196,11 +209,12 @@ class _ProfileMusicSheetState extends State<_ProfileMusicSheet> {
                   )
                 else
                   Flexible(
-                    child: ListView.separated(
+                    child: ReorderableListView.builder(
                       shrinkWrap: true,
+                      padding: EdgeInsets.zero,
+                      buildDefaultDragHandles: false,
                       itemCount: _tracks.length,
-                      separatorBuilder: (_, _) =>
-                          const InsetDivider(leadingInset: 72),
+                      onReorderItem: _reorder,
                       itemBuilder: _row,
                     ),
                   ),
@@ -217,6 +231,7 @@ class _ProfileMusicSheetState extends State<_ProfileMusicSheet> {
     final track = _tracks[index];
     final isFirst = index == 0;
     return SizedBox(
+      key: ValueKey(_fileIds[index]),
       height: 64,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -272,19 +287,17 @@ class _ProfileMusicSheetState extends State<_ProfileMusicSheet> {
                 ],
               ),
             ),
-            if (!isFirst)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => unawaited(_moveToTop(index)),
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: AppIcon(
-                    HeroAppIcons.arrowUp,
-                    size: 18,
-                    color: c.textSecondary,
-                  ),
+            ReorderableDragStartListener(
+              index: index,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: AppIcon(
+                  HeroAppIcons.bars,
+                  size: 18,
+                  color: c.textTertiary,
                 ),
               ),
+            ),
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => unawaited(_remove(index)),

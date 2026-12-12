@@ -293,4 +293,36 @@ void main() {
     expect(set['chat_id'], 8001);
     while (tester.takeException() != null) {}
   });
+
+  testWidgets('the bio row carries no inline preview of the text', (
+    tester,
+  ) async {
+    full['bio'] = {'@type': 'formattedText', 'text': 'My secret bio'};
+    await pumpEdit(tester);
+    expect(find.text('Bio'), findsOneWidget);
+    expect(find.text('My secret bio'), findsNothing);
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('profile icon sits right under emoji status', (tester) async {
+    await pumpEdit(tester);
+    await tester.ensureVisible(find.text('Profile icon'));
+    await tester.pumpAndSettle();
+    final status = tester.getTopLeft(find.text('Emoji status')).dy;
+    final icon = tester.getTopLeft(find.text('Profile icon')).dy;
+    final nameColor = tester.getTopLeft(find.text('Name color')).dy;
+    expect(status, lessThan(icon));
+    expect(icon, lessThan(nameColor));
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('the name colour previews an Aa sample in the hue', (
+    tester,
+  ) async {
+    await pumpEdit(tester);
+    await tester.ensureVisible(find.text('Name color'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aa'), findsOneWidget);
+    while (tester.takeException() != null) {}
+  });
 }

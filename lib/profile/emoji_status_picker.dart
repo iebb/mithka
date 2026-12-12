@@ -5,6 +5,7 @@ import '../chat/stickers/emoji_store.dart';
 import '../components/app_icons.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
+import '../media/looping_media_playback.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../theme/app_motion.dart';
@@ -56,7 +57,17 @@ Future<void> showEmojiStatusPicker(
               onTap: () => pick(id),
               child: Padding(
                 padding: const EdgeInsets.all(5),
-                child: StatusEmojiView(id: id, size: 34, color: c.textPrimary),
+                // A picker grid shows a whole viewport of glyphs at once; the
+                // inline-emoji budget (6) would freeze most of the animated
+                // ones on their thumbnail. Use the sticker-picker budget and
+                // always animate so every option previews in motion.
+                child: StatusEmojiView(
+                  id: id,
+                  size: 34,
+                  color: c.textPrimary,
+                  animate: true,
+                  pool: stickerPlayerPool,
+                ),
               ),
             );
           },

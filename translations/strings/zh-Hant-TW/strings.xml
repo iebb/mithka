@@ -4405,4 +4405,5 @@
     <string name="botInfoDescriptionHint">告訴用戶你的機器人的用途</string>
     <string name="botInfoBotFatherNote">命令、選單按鈕等設定請透過 @BotFather 管理。</string>
     <string name="personalChatPickerEmpty">還沒有合適的頻道。個人頻道必須是您管理的頻道。</string>
+    <string name="profileDetailChannelSubscribers">{value1} 位訂閱者</string>
 </resources>
