@@ -75,6 +75,20 @@ extension _ChatViewHeaderMenu on _ChatViewState {
     _handleInfoPressed();
   }
 
+  Future<void> _openSavedTags() async {
+    final owner = _vm;
+    final messageId = await showSavedTagsDialog(
+      context,
+      query: forwardQueryForOwner(
+        TdClient.shared,
+        accountSlot: owner.accountSlot,
+        clientId: owner.accountClientIdForForwarding,
+      ),
+    );
+    if (!mounted || owner != _vm || messageId == null) return;
+    await _scrollToMessage(messageId, alignment: 0.38, forceAlignment: true);
+  }
+
   /// Opens the topic list the way the chat title's chevron promises: a
   /// sidebar-placement shell whose list the user dismissed gets it back;
   /// every other shell picks from the sheet.
@@ -166,6 +180,13 @@ extension _ChatViewHeaderMenu on _ChatViewState {
           icon: HeroAppIcons.magnifyingGlass,
           onSelected: _openSearch,
         ),
+      if (_vm.isSavedMessages && _vm.meIsPremium)
+        AppMenuAction(
+          key: 'saved-tags',
+          label: AppStrings.t(AppStringKeys.savedTags),
+          icon: HeroAppIcons.hashtag,
+          onSelected: () => unawaited(_openSavedTags()),
+        ),
       if (_vm.pinnedMessage != null)
         AppMenuAction(
           key: 'pinned-messages',
@@ -201,7 +222,21 @@ extension _ChatViewHeaderMenu on _ChatViewState {
                       label: AppStrings.t(option.$1),
                       onSelected: () => unawaited(_vm.setMuteFor(option.$2)),
                     ),
+                  AppMenuAction(
+                    key: 'mute-until',
+                    label: AppStrings.t(
+                      AppStringKeys.messageSendOptionsChooseDate,
+                    ),
+                    onSelected: () => unawaited(_muteUntil()),
+                  ),
                 ],
+        ),
+      if (_vm.isMember && !_vm.isSecretChat && !_vm.isSavedMessages)
+        AppMenuAction(
+          key: 'chat-sound',
+          icon: HeroAppIcons.volumeHigh,
+          label: AppStrings.t(AppStringKeys.notificationSound),
+          onSelected: () => unawaited(_chooseTone()),
         ),
       if (_canToggleChatTranslation)
         AppMenuAction(
@@ -349,9 +384,95 @@ extension _ChatViewHeaderMenu on _ChatViewState {
     ];
   }
 
-  /// Mute with the reference client's durations. An already-muted chat unmutes on the
-  /// tap; otherwise the sheet asks until when.
-  /// The auto-delete chooser, same options and request as the details page.
+  Future<void> _muteUntil() async {
+    final owner = _vm;
+    final now = DateTime.now();
+    final end = await showOwnedSchedulePicker(
+      context: context,
+      initial: now.add(const Duration(hours: 1)),
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 366)),
+    );
+    if (!mounted || end == null || !identical(owner, _vm)) return;
+    final seconds = end.difference(DateTime.now()).inSeconds;
+    if (seconds > 0) await owner.setMuteFor(seconds);
+  }
+
+  Future<void> _chooseTone() async {
+    final owner = _vm;
+    try {
+      final tones = await owner.notificationTones();
+      if (!mounted || !identical(owner, _vm)) return;
+      final choice = await showGeneralDialog<({int? id, bool upload})>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: AppStringKeys.confirmCancel.l10n(context),
+        pageBuilder: (dialog, _, _) => AppDialogSurface(
+          title: AppStringKeys.notificationSound.l10n(dialog),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final entry in <int?, String>{
+                null: AppStringKeys.editProfileDefault.l10n(dialog),
+                0: AppStringKeys.notificationExceptionSoundOff.l10n(dialog),
+                ...tones.tones,
+              }.entries)
+                AppInteractiveSurface(
+                  semanticLabel: entry.value,
+                  selected: tones.selected == entry.key,
+                  onTap: () =>
+                      Navigator.of(dialog).pop((id: entry.key, upload: false)),
+                  child: SizedBox(
+                    height: 44,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            entry.value,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (tones.selected == entry.key)
+                          AppIcon(
+                            HeroAppIcons.check,
+                            size: 18,
+                            color: AppTheme.brand,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          actions: [
+            AppDialogAction(
+              label: AppStringKeys.confirmCancel.l10n(dialog),
+              onTap: () => Navigator.of(dialog).pop(),
+            ),
+            AppDialogAction(
+              label: AppStringKeys.uploadTone.l10n(dialog),
+              onTap: () =>
+                  Navigator.of(dialog).pop((id: null as int?, upload: true)),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || choice == null || !identical(owner, _vm)) return;
+      if (!choice.upload) {
+        await owner.changeTone(id: choice.id);
+        return;
+      }
+      final picked = await FilePicker.platform.pickFiles(type: FileType.audio);
+      final path = picked?.files.singleOrNull?.path;
+      if (path != null && mounted && identical(owner, _vm)) {
+        await owner.changeTone(uploadPath: path);
+      }
+    } catch (_) {
+      if (mounted) showToast(context, AppStringKeys.archiveSettingsSaveFailed);
+    }
+  }
+
   void _openGroupManagement() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(

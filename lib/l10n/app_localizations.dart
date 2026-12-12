@@ -180,6 +180,27 @@ extension AppLocalizationsContext on BuildContext {
 }
 
 abstract final class AppStringKeys {
+  static const savedTags = 'savedTags';
+  static const savedTagsHint = 'savedTagsHint';
+  static const imageShareFailed = 'imageShareFailed';
+  static const uploadTone = 'uploadTone';
+  static const imageWatermark = 'imageWatermark';
+  static const messageRemindMe = 'messageRemindMe';
+  static const messageReminderScheduled = 'messageReminderScheduled';
+  static const desktopPreviousChat = 'desktopPreviousChat';
+  static const desktopNextChat = 'desktopNextChat';
+  static const desktopReopenChat = 'desktopReopenChat';
+  static const desktopPinImage = 'desktopPinImage';
+  static const downloadsPrioritize = 'downloadsPrioritize';
+  static const imageExtractText = 'imageExtractText';
+  static const imageAutoMask = 'imageAutoMask';
+  static const imageNoText = 'imageNoText';
+  static const imageScanFailed = 'imageScanFailed';
+  static const imageMaskReview = 'imageMaskReview';
+  static const imageMaskNone = 'imageMaskNone';
+  static const searchDateRange = 'searchDateRange';
+  static const imageStitch = 'imageStitch';
+  static const imageStitchFailed = 'imageStitchFailed';
   static const archiveSettingsTitle = 'archiveSettingsTitle';
   static const archiveSettingsOpen = 'archiveSettingsOpen';
   static const archiveSettingsUnmutedChats = 'archiveSettingsUnmutedChats';

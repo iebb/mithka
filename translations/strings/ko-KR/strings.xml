@@ -4339,4 +4339,25 @@
     <string name="chatBehaviorOpen">채팅 열기</string>
     <string name="chatBehaviorLinks">링크 및 브라우저</string>
     <string name="chatBehaviorMedia">미디어 및 카메라</string>
+    <string name="desktopPreviousChat">이전 대화</string>
+    <string name="desktopNextChat">다음 대화</string>
+    <string name="desktopReopenChat">닫은 대화 창 다시 열기</string>
+    <string name="desktopPinImage">이미지 항상 위에 표시</string>
+    <string name="downloadsPrioritize">먼저 다운로드</string>
+    <string name="imageExtractText">텍스트 추출</string>
+    <string name="imageAutoMask">민감한 텍스트 가리기</string>
+    <string name="imageNoText">텍스트를 찾을 수 없음</string>
+    <string name="imageScanFailed">이 기기에서 텍스트를 인식하지 못했습니다</string>
+    <string name="imageMaskReview">보내기 전에 빠진 곳이 없는지 확인하세요.</string>
+    <string name="imageMaskNone">전화번호, 긴 숫자 또는 이메일 주소를 찾지 못했습니다</string>
+    <string name="searchDateRange">날짜 범위</string>
+    <string name="imageStitch">스크린샷 이어 붙이기</string>
+    <string name="imageStitchFailed">너비가 같고 일부가 겹치는 스크린샷을 순서대로 선택하세요.</string>
+    <string name="messageRemindMe">저장한 메시지에서 알림 받기</string>
+    <string name="messageReminderScheduled">알림이 예약되었습니다</string>
+    <string name="uploadTone">소리 업로드</string>
+    <string name="imageWatermark">워터마크</string>
+    <string name="imageShareFailed">이미지를 공유하지 못했습니다</string>
+    <string name="savedTags">태그</string>
+    <string name="savedTagsHint">저장한 메시지에 반응을 추가해 태그를 만드세요.</string>
 </resources>

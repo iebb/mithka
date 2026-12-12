@@ -15,6 +15,7 @@ import '../../components/app_interactive_surface.dart';
 import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
+import '../../platform/image_text_recognition.dart';
 import '../../theme/app_theme.dart';
 
 part 'image_edit_painter.dart';
@@ -125,6 +126,7 @@ class _ImageEditViewState extends State<ImageEditView> {
   int? _selection;
   int? _handle;
   bool _ellipse = false;
+  bool _watermark = false;
   bool _highlighter = false;
   bool _region = false;
   final _pointers = <int, Offset>{};
@@ -146,6 +148,7 @@ class _ImageEditViewState extends State<ImageEditView> {
   double _drawSize = 4;
   double _maskSize = 34;
   bool _saving = false;
+  bool _lossless = false;
   bool _loadFailed = false;
 
   @override
@@ -171,6 +174,7 @@ class _ImageEditViewState extends State<ImageEditView> {
     final ui.Image image;
     try {
       final bytes = await File(widget.sourcePath).readAsBytes();
+      _lossless = !widget.avatar && image_lib.PngDecoder().isValidFile(bytes);
       image = await decodeImageFromList(bytes);
     } catch (_) {
       if (mounted) setState(() => _loadFailed = true);
@@ -570,6 +574,62 @@ class _ImageEditViewState extends State<ImageEditView> {
     setState(() => _crop = next);
   }
 
+  Future<void> _autoMask() async {
+    final source = _image;
+    if (source == null || _saving || _beforeGesture != null) return;
+    setState(() => _saving = true);
+    try {
+      final lines = await ImageTextRecognition.readFile(widget.sourcePath);
+      if (!mounted) return;
+      final full = _defaultCrop(source);
+      final regions = <_Stroke>[];
+      for (final line in lines) {
+        if (!ImageTextRecognition.isSensitive(line.text)) continue;
+        final box = line.bounds;
+        final rect = Rect.fromLTRB(
+          box.left * full.width,
+          box.top * full.height,
+          box.right * full.width,
+          box.bottom * full.height,
+        );
+        if (rect.isEmpty || !rect.overlaps(_crop!)) continue;
+        final padded = rect
+            .inflate(math.max(3.0, rect.height * 0.16))
+            .intersect(full);
+        regions.add(
+          _Stroke(
+            tool: _EditTool.mask,
+            color: Colors.black,
+            width: 1,
+            points: [padded.topLeft, padded.bottomRight],
+            ellipse: false,
+            region: true,
+            shader: null,
+          ),
+        );
+      }
+      if (regions.isEmpty) {
+        showToast(context, AppStringKeys.imageMaskNone);
+        return;
+      }
+      setState(() {
+        _remember(_snapshot());
+        _marks.addAll(regions);
+        _selection = null;
+        _tool = _EditTool.move;
+      });
+      showToast(
+        context,
+        AppStringKeys.imageMaskReview,
+        visibleFor: const Duration(seconds: 4),
+      );
+    } catch (_) {
+      if (mounted) showToast(context, AppStringKeys.imageScanFailed);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _done() async {
     final image = _image;
     final crop = _crop;
@@ -592,24 +652,34 @@ class _ImageEditViewState extends State<ImageEditView> {
       final picture = recorder.endRecording();
       final out = await picture.toImage(outW, outH);
       picture.dispose();
-      final data = await out.toByteData();
-      out.dispose();
+      final ByteData? data;
+      try {
+        data = await out.toByteData(
+          format: _lossless
+              ? ui.ImageByteFormat.png
+              : ui.ImageByteFormat.rawRgba,
+        );
+      } finally {
+        out.dispose();
+      }
       if (data == null) {
         if (mounted) showToast(context, AppStringKeys.editProfileSaveFailed);
         return;
       }
       final dir = await getTemporaryDirectory();
       final file = File(
-        '${dir.path}/mithka_edit_${DateTime.now().microsecondsSinceEpoch}.jpg',
+        '${dir.path}/mithka_edit_${DateTime.now().microsecondsSinceEpoch}.${_lossless ? 'png' : 'jpg'}',
       );
       // Full-size captures can take several frames to encode.
-      final jpeg = await compute(_encodePhoto, (
-        data: data,
-        width: outW,
-        height: outH,
-        quality: widget.avatar ? 90 : 88,
-      ));
-      await file.writeAsBytes(jpeg, flush: true);
+      final encoded = _lossless
+          ? Uint8List.sublistView(data)
+          : await compute(_encodePhoto, (
+              data: data,
+              width: outW,
+              height: outH,
+              quality: widget.avatar ? 90 : 88,
+            ));
+      await file.writeAsBytes(encoded, flush: true);
       if (!mounted || ModalRoute.of(context)?.isCurrent == false) {
         await file.delete();
         return;
@@ -727,10 +797,13 @@ class _ImageEditViewState extends State<ImageEditView> {
     double size, {
     _TextLabel? editing,
   }) async {
+    final watermark = editing?.watermark ?? _watermark;
     final text = await showAppTextEntryDialog(
       context,
       title: AppStrings.t(
-        editing == null
+        watermark
+            ? AppStringKeys.imageWatermark
+            : editing == null
             ? AppStringKeys.imageEditAddText
             : AppStringKeys.messageActionEdit,
       ),
@@ -757,6 +830,7 @@ class _ImageEditViewState extends State<ImageEditView> {
       size: size,
       color: editing?.color ?? _ink,
       turns: editing?.turns ?? _quarterTurns,
+      watermark: watermark,
     );
     _commit(() {
       if (editing == null) {

@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
@@ -8,9 +10,11 @@ import '../../components/toast.dart';
 import '../../l10n/app_localizations.dart';
 import '../../media/media_metadata.dart';
 import '../../media/video_view_compatibility.dart';
+import '../../platform/desktop_screenshot.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
 import '../media/image_edit_view.dart';
+import '../media/screenshot_stitch.dart';
 import '../media/video_trim_service.dart';
 import 'message_send_options.dart';
 import 'outgoing_attachment.dart';
@@ -96,6 +100,73 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
     if (!mounted || value == null) return;
     _sendConfiguration = value;
     _submit();
+  }
+
+  bool _joining = false;
+
+  bool get _canStitch =>
+      !_sendAsFile &&
+      _attachments.isNotEmpty &&
+      _attachments.length <= 10 &&
+      _attachments.every(
+        (a) =>
+            a.kind == OutgoingAttachmentKind.photo &&
+            a.path.toLowerCase().endsWith('.png'),
+      ) &&
+      (_attachments.length > 1 ||
+          (Platform.isMacOS || Platform.isWindows || Platform.isLinux) &&
+              _attachments.single.path.contains('mithka-screenshot-'));
+
+  Future<void> _stitch() async {
+    if (!_canStitch || _joining) return;
+    setState(() => _joining = true);
+    final sources = _attachments.map((a) => a.path).toList();
+    String? capture;
+    File? output;
+    try {
+      if (sources.length == 1) {
+        capture = await DesktopScreenshotService.captureInteractiveRegion();
+        if (capture == null || !mounted) return;
+        sources.add(capture);
+      }
+      final dir = await getTemporaryDirectory();
+      output = File(
+        '${dir.path}/mithka-stitch-${DateTime.now().microsecondsSinceEpoch}.png',
+      );
+      await compute(stitchScreenshots, (sources: sources, output: output.path));
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final path = output.path;
+      // Review the seam at full resolution. Cancel keeps the whole batch.
+      final result = await Navigator.of(context).push<ImageEditResult>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => ImageEditView(sourcePath: path, showCaption: false),
+        ),
+      );
+      if (!mounted || result == null) return;
+      setState(() {
+        final joined = _attachments.first.withEditedPhoto(
+          result.path,
+          width: result.width,
+          height: result.height,
+        );
+        _attachments
+          ..clear()
+          ..add(joined);
+        _selectedIndex = 0;
+      });
+    } catch (_) {
+      if (mounted) showToast(context, AppStringKeys.imageStitchFailed);
+    } finally {
+      for (final file in [if (capture != null) File(capture), ?output]) {
+        try {
+          await file.delete();
+        } on FileSystemException {
+          /* Already removed. */
+        }
+      }
+      if (mounted) setState(() => _joining = false);
+    }
   }
 
   Future<void> _editSelected() async {
@@ -391,21 +462,26 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
       backgroundColor: c.navBar,
       body: SafeArea(
         bottom: false,
-        child: ColoredBox(
-          color: c.background,
-          child: Column(
-            children: [
-              _topBar(c),
-              Divider(height: 1, color: c.divider),
-              Expanded(
-                child: _attachments.isEmpty
-                    ? const SizedBox.shrink()
-                    : _selectedMedia(c),
-              ),
-              if (_attachments.length > 1) _thumbnailStrip(c),
-              if (_canSendAsFile) _sendAsFileControl(c),
-              _captionBar(c),
-            ],
+        child: AbsorbPointer(
+          absorbing: _joining,
+          child: ColoredBox(
+            color: c.background,
+            child: Column(
+              children: [
+                _topBar(c),
+                if (_joining)
+                  Text(AppStringKeys.imageEditProcessing.l10n(context)),
+                Divider(height: 1, color: c.divider),
+                Expanded(
+                  child: _attachments.isEmpty
+                      ? const SizedBox.shrink()
+                      : _selectedMedia(c),
+                ),
+                if (_attachments.length > 1) _thumbnailStrip(c),
+                if (_canSendAsFile) _sendAsFileControl(c),
+                _captionBar(c),
+              ],
+            ),
           ),
         ),
       ),
@@ -525,6 +601,21 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
               style: AppTextStyle.title(c.textPrimary),
             ),
           ),
+          if (_canStitch)
+            AppInteractiveSurface(
+              key: const ValueKey('mediaPreviewStitch'),
+              semanticLabel: AppStringKeys.imageStitch.l10n(context),
+              enabled: !_joining,
+              onTap: _stitch,
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: AppIcon(
+                  HeroAppIcons.arrowsUpDown,
+                  size: 20,
+                  color: c.textPrimary,
+                ),
+              ),
+            ),
           _textAction(
             AppStringKeys.composerSend.l10n(context),
             AppTheme.brand,

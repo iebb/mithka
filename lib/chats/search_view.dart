@@ -22,6 +22,7 @@ import '../chat/links_search/telegram_link.dart';
 import '../chat/mini_apps/telegram_mini_app_recents.dart';
 import '../chat/mini_apps/telegram_mini_app_view.dart';
 import '../components/app_confirm_dialog.dart';
+import '../components/app_date_picker.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/photo_avatar.dart';
@@ -142,6 +143,7 @@ class DesktopInlineSearchController extends ChangeNotifier {
     if (scope == null) searchTokenInHint,
     if (resolvedSender == null) searchTokenFromHint,
     searchTokenHasHint,
+    searchTokenDateHint,
   ];
 
   bool get panelVisible => showsTokenHints || (_panelVisible && _hasSearch);
@@ -152,11 +154,11 @@ class DesktopInlineSearchController extends ChangeNotifier {
   List<SearchTab> get _activeTabs {
     final filter = _tokens.filter;
     if (filter != null) {
-      return _searchTabs
+      return SearchTab.values
           .where((tab) => tab.filter == filter.tdlibFilter)
           .toList();
     }
-    return _scope == null
+    return _scope == null && !MessageDateQuery.parse(_tokens.text).bounded
         ? _searchTabs
         : _searchTabs.where((tab) => tab != SearchTab.chats).toList();
   }
@@ -236,7 +238,7 @@ class DesktopInlineSearchController extends ChangeNotifier {
     _scopeFromToken = false;
     _model.scopeChatId = scope?.chatId;
     _debounce?.cancel();
-    _model.clearTabs(_searchTabs);
+    _model.clearTabs(SearchTab.values);
     _invalidateMiniApps();
     _debouncing = _hasSearch;
     if (!_hasSearch) return;
@@ -264,7 +266,7 @@ class DesktopInlineSearchController extends ChangeNotifier {
     // Invalidate every in-flight category as soon as the text changes. The
     // next network fan-out remains debounced, but an older query can never
     // repopulate the panel during that debounce window.
-    _model.clearTabs(_searchTabs);
+    _model.clearTabs(SearchTab.values);
     _invalidateMiniApps();
     _startSuggestions();
     _debouncing = _hasSearch;
@@ -287,14 +289,21 @@ class DesktopInlineSearchController extends ChangeNotifier {
       _committedSender != null;
 
   Future<void> _runSearch() async {
-    final query = _tokens.text.trim();
+    final tokens = _tokens;
+    final query = tokens.text.trim();
     await _resolveTokens();
-    if (_disposed) return;
+    if (_disposed || !identical(tokens, _tokens)) return;
     _debouncing = false;
+    if ((tokens.fromQuery != null && _resolvedSender == null) ||
+        (tokens.inQuery != null && _resolvedChat == null)) {
+      notifyListeners();
+      return;
+    }
     _model.searchMany(query, _activeTabs, resultLimitPerTab: 6);
     if (_scope == null &&
         _model.senderUserId == null &&
         _tokens.filter == null &&
+        !MessageDateQuery.parse(query).bounded &&
         query.isNotEmpty) {
       _startMiniAppSearch(query);
     }
@@ -306,6 +315,7 @@ class DesktopInlineSearchController extends ChangeNotifier {
   /// `in:` wins over a scope inherited from an open chat, since typing it is
   /// the more deliberate act.
   Future<void> _resolveTokens() async {
+    final tokens = _tokens;
     final committedChat = _committedChat;
     if (committedChat != null) {
       _scope = ActiveConversationScope(
@@ -327,7 +337,7 @@ class DesktopInlineSearchController extends ChangeNotifier {
           end: 0,
         ),
       );
-      if (_disposed) return;
+      if (_disposed || !identical(tokens, _tokens)) return;
       _resolvedChat = matches.firstOrNull;
     }
     final resolvedChat = _resolvedChat;
@@ -354,7 +364,7 @@ class DesktopInlineSearchController extends ChangeNotifier {
         ),
         scopeChatId: _scope?.chatId,
       );
-      if (_disposed) return;
+      if (_disposed || !identical(tokens, _tokens)) return;
       _resolvedSender = matches.firstOrNull;
     }
     if (committedSender == null) {
@@ -458,7 +468,7 @@ class DesktopInlineSearchController extends ChangeNotifier {
 
   void _restartSearch() {
     _debounce?.cancel();
-    _model.clearTabs(_searchTabs);
+    _model.clearTabs(SearchTab.values);
     _invalidateMiniApps();
     _debouncing = _hasSearch;
     if (_hasSearch) {
@@ -486,7 +496,7 @@ class DesktopInlineSearchController extends ChangeNotifier {
     _model.senderUserId = null;
     _panelVisible = false;
     _debouncing = false;
-    _model.clearTabs(_searchTabs);
+    _model.clearTabs(SearchTab.values);
     _invalidateMiniApps();
     focusNode.requestFocus();
     notifyListeners();
@@ -1547,6 +1557,7 @@ class _SearchViewState extends State<SearchView> {
   void initState() {
     super.initState();
     _query = widget.initialQuery.trim();
+    _selectQueryTab(_query);
     _controller = TextEditingController(text: _query);
     _vm.addListener(() => setState(() {}));
     _vm.scope = widget.scope;
@@ -1770,9 +1781,49 @@ class _SearchViewState extends State<SearchView> {
     }
   }
 
-  /// A keystroke fans out into searchChats + searchContacts + searchPublicChats
-  /// and up to 60 per-result round trips each, so coalesce a burst of typing
-  /// the way the desktop controller already does.
+  Future<void> _chooseRange() async {
+    _focus.unfocus();
+    final start = await showAppDatePicker(
+      context,
+      title: AppStringKeys.channelDirectMessagesRangeStart.l10n(context),
+    );
+    if (!mounted || start == null) return;
+    final end = await showAppDatePicker(
+      context,
+      initialDate: start,
+      firstDate: start,
+      title: AppStringKeys.channelDirectMessagesRangeEnd.l10n(context),
+    );
+    if (!mounted || end == null) return;
+    String day(DateTime value) => value.toIso8601String().split('T').first;
+    final until = DateTime(end.year, end.month, end.day + 1);
+    final words = MessageDateQuery.parse(_query).text;
+    final next = '$words after:${day(start)} before:${day(until)}'.trim();
+    _controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+    setState(() {
+      _query = next;
+      _selectQueryTab(next);
+    });
+    _searchNow(next, _tab);
+  }
+
+  void _selectQueryTab(String q) {
+    final tokens = parseChatSearchQuery(q);
+    if (tokens.filter != null) {
+      _tab = SearchTab.values.firstWhere(
+        (t) => t.filter == tokens.filter!.tdlibFilter,
+      );
+    } else if (_tab.filter == null &&
+        (tokens.inQuery != null ||
+            tokens.fromQuery != null ||
+            MessageDateQuery.parse(q).bounded)) {
+      _tab = SearchTab.posts;
+    }
+  }
+
   void _scheduleSearch(String q) {
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 240), () {
@@ -1887,9 +1938,32 @@ class _SearchViewState extends State<SearchView> {
                                   padding: EdgeInsets.zero,
                                   decoration: null,
                                   onChanged: (q) {
-                                    setState(() => _query = q);
+                                    setState(() {
+                                      _query = q;
+                                      _selectQueryTab(q);
+                                    });
                                     _scheduleSearch(q);
                                   },
+                                ),
+                              ),
+                              AppInteractiveSurface(
+                                key: const ValueKey('search-date-range'),
+                                semanticLabel: AppStringKeys.searchDateRange
+                                    .l10n(context),
+                                onTap: _chooseRange,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 5,
+                                  ),
+                                  child: AppIcon(
+                                    HeroAppIcons.calendarDays,
+                                    size: 17,
+                                    color:
+                                        MessageDateQuery.parse(_query).bounded
+                                        ? AppTheme.brand
+                                        : c.textTertiary,
+                                  ),
                                 ),
                               ),
                               if (_query.isNotEmpty)
@@ -2361,6 +2435,8 @@ enum SearchTab {
   miniApps,
   posts,
   media,
+  photos,
+  videos,
   links,
   files,
   music,
@@ -2370,6 +2446,8 @@ enum SearchTab {
     SearchTab.chats => AppStrings.t(AppStringKeys.searchTabChats),
     SearchTab.miniApps => AppStrings.t(AppStringKeys.searchTabMiniApps),
     SearchTab.posts => AppStrings.t(AppStringKeys.searchTabMessages),
+    SearchTab.photos => AppStrings.t(AppStringKeys.sharedMediaPhotos),
+    SearchTab.videos => AppStrings.t(AppStringKeys.sharedMediaVideos),
     SearchTab.media => AppStrings.t(AppStringKeys.searchTabMedia),
     SearchTab.links => AppStrings.t(AppStringKeys.searchTabLinks),
     SearchTab.files => AppStrings.t(AppStringKeys.searchTabFiles),
@@ -2382,6 +2460,8 @@ enum SearchTab {
     SearchTab.miniApps => null,
     SearchTab.posts => 'searchMessagesFilterEmpty',
     SearchTab.media => 'searchMessagesFilterPhotoAndVideo',
+    SearchTab.photos => 'searchMessagesFilterPhoto',
+    SearchTab.videos => 'searchMessagesFilterVideo',
     SearchTab.links => 'searchMessagesFilterUrl',
     SearchTab.files => 'searchMessagesFilterDocument',
     SearchTab.music => 'searchMessagesFilterAudio',
@@ -2649,15 +2729,59 @@ class _SearchViewModel extends ChangeNotifier {
   ) async {
     final filter = tab.filter;
     if (filter == null) return;
-    final scopeChatId = this.scopeChatId;
-    final senderUserId = this.senderUserId;
+    final tokens = parseChatSearchQuery(trimmed);
+    final dates = MessageDateQuery.parse(tokens.text);
+    if (dates.emptyRange) {
+      _finish(tab, runId, trimmed, const []);
+      return;
+    }
+    var scopeChatId = this.scopeChatId;
+    var senderUserId = this.senderUserId;
     try {
+      // The full-page search can be opened with the inline field's original
+      // tokens. Resolve them before requesting any page and never silently
+      // broaden an unresolved sender or chat to an unfiltered search.
+      Future<int?> resolve(ChatSearchTokenKind kind, String value) async {
+        final matches = await ChatSearchTokenSuggester().suggest(
+          ChatSearchActiveToken(kind: kind, value: value, start: 0, end: 0),
+          scopeChatId: scopeChatId,
+        );
+        final exact = matches.where(
+          (match) =>
+              match.title.toLowerCase() == value.toLowerCase() ||
+              match.token.toLowerCase() == value.toLowerCase(),
+        );
+        return (exact.firstOrNull ?? matches.firstOrNull)?.id;
+      }
+
+      if (tokens.inQuery case final chat?) {
+        scopeChatId = await resolve(ChatSearchTokenKind.chat, chat);
+        if (!_isCurrent(tab, runId, trimmed)) return;
+        if (scopeChatId == null) {
+          _finish(tab, runId, trimmed, const []);
+          return;
+        }
+        final summary = await _fetchChat(scopeChatId);
+        if (!_isCurrent(tab, runId, trimmed)) return;
+        if (summary == null || !_inScope(summary)) {
+          _finish(tab, runId, trimmed, const []);
+          return;
+        }
+      }
+      if (tokens.fromQuery case final sender?) {
+        senderUserId = await resolve(ChatSearchTokenKind.from, sender);
+        if (!_isCurrent(tab, runId, trimmed)) return;
+        if (senderUserId == null) {
+          _finish(tab, runId, trimmed, const []);
+          return;
+        }
+      }
       final List<List<Map<String, dynamic>>> pages;
       if (scopeChatId != null) {
         pages = [
           await _searchMessagesInChat(
             chatId: scopeChatId,
-            query: trimmed,
+            dates: dates,
             filter: filter,
             limit: resultLimit,
             senderUserId: senderUserId,
@@ -2670,7 +2794,7 @@ class _SearchViewModel extends ChangeNotifier {
           for (final chatId in chatIds)
             _searchMessagesInChat(
               chatId: chatId,
-              query: trimmed,
+              dates: dates,
               filter: filter,
               limit: resultLimit,
               senderUserId: senderUserId,
@@ -2683,7 +2807,7 @@ class _SearchViewModel extends ChangeNotifier {
         // one `chat_list`, so the scope cannot be lost in a merge of results.
         pages = [
           await _searchMessagesInList(
-            query: trimmed,
+            dates: dates,
             filter: filter,
             chatList: {
               '@type': _searchesArchive ? 'chatListArchive' : 'chatListMain',
@@ -2701,12 +2825,18 @@ class _SearchViewModel extends ChangeNotifier {
       final parsed = <(ChatMessage, int, _SearchSource)>[];
       final sourceCache = <int, _SearchSource>{};
       for (final object in raw) {
+        if (!dates.contains(object.integer('date'))) continue;
         if (!_isCurrent(tab, runId, trimmed) || parsed.length >= resultLimit) {
           break;
         }
         final chatId = object.int64('chat_id');
         if (chatId == null) continue;
         final source = sourceCache[chatId] ??= await _sourceFor(chatId);
+        if (senderUserId != null &&
+            scopeChatId == null &&
+            source.archived != _searchesArchive) {
+          continue;
+        }
         final message = TDParse.message(object, isChannel: source.isChannel);
         if (message == null) continue;
         final key = '$chatId:${message.id}';
@@ -2757,20 +2887,30 @@ class _SearchViewModel extends ChangeNotifier {
 
   Future<List<Map<String, dynamic>>> _searchMessagesInChat({
     required int chatId,
-    required String query,
+    required MessageDateQuery dates,
     required String filter,
     required int limit,
     int? senderUserId,
   }) async {
     try {
+      var from = 0;
+      if (dates.maxDate != 0) {
+        final anchor = await TdClient.shared.query({
+          '@type': 'getChatMessageByDate',
+          'chat_id': chatId,
+          'date': dates.maxDate,
+        });
+        from = anchor.int64('id') ?? 0;
+        if (from == 0 || _disposed) return const [];
+      }
       final res = await TdClient.shared.query({
         '@type': 'searchChatMessages',
         'chat_id': chatId,
-        'query': query,
+        'query': dates.text,
         'sender_id': senderUserId == null
             ? null
             : {'@type': 'messageSenderUser', 'user_id': senderUserId},
-        'from_message_id': 0,
+        'from_message_id': from,
         'offset': 0,
         'limit': limit,
         'filter': {'@type': filter},
@@ -2782,7 +2922,7 @@ class _SearchViewModel extends ChangeNotifier {
   }
 
   Future<List<Map<String, dynamic>>> _searchMessagesInList({
-    required String query,
+    required MessageDateQuery dates,
     required String filter,
     required Map<String, dynamic> chatList,
     required int limit,
@@ -2791,13 +2931,13 @@ class _SearchViewModel extends ChangeNotifier {
       final res = await TdClient.shared.query({
         '@type': 'searchMessages',
         'chat_list': chatList,
-        'query': query,
+        'query': dates.text,
         'offset': '',
         'limit': limit,
         'filter': {'@type': filter},
         'chat_type_filter': null,
-        'min_date': 0,
-        'max_date': 0,
+        'min_date': dates.minDate,
+        'max_date': dates.maxDate,
       });
       return res.objects('messages') ?? const <Map<String, dynamic>>[];
     } catch (_) {
@@ -2842,6 +2982,7 @@ class _SearchViewModel extends ChangeNotifier {
         title: chat.str('title') ?? '',
         photo: TDParse.smallPhoto(chat.obj('photo')),
         isChannel: TDParse.chatKind(chat) == ChatKind.channel,
+        archived: (TDParse.chat(chat)?.archiveOrder ?? 0) > 0,
       );
     } catch (_) {
       return const _SearchSource(title: '', photo: null);
@@ -3162,7 +3303,7 @@ class _SearchHit {
   /// sender avatar even when the message carries a picture.
   static TdFileRef? _messageMediaThumb(ChatMessage message, SearchTab tab) {
     return switch (tab) {
-      SearchTab.media => message.image,
+      SearchTab.media || SearchTab.photos || SearchTab.videos => message.image,
       SearchTab.music => message.music?.cover,
       _ => null,
     };
@@ -3200,8 +3341,10 @@ class _SearchSource {
     required this.title,
     required this.photo,
     this.isChannel = false,
+    this.archived,
   });
   final String title;
   final TdFileRef? photo;
   final bool isChannel;
+  final bool? archived;
 }

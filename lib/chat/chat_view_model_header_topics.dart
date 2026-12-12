@@ -1565,6 +1565,54 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     await setMuteFor(isMuted ? 0 : 2147483647);
   }
 
+  Future<TdObject> _notificationQuery(TdObject request) {
+    if (_client.clientId(_accountSlot) != _accountClientId) {
+      throw StateError('Chat account changed');
+    }
+    return _client.queryTo(request, _accountClientId);
+  }
+
+  Future<({int? selected, Map<int, String> tones})> notificationTones() async {
+    final chat = await _notificationQuery({
+      '@type': 'getChat',
+      'chat_id': chatId,
+    });
+    final settings = chat.obj('notification_settings');
+    final selected = settings?.boolean('use_default_sound') == false
+        ? settings?.int64('sound_id')
+        : null;
+    final sounds = await _notificationQuery({
+      '@type': 'getSavedNotificationSounds',
+    });
+    final tones = <int, String>{};
+    for (final sound
+        in sounds.objects('notification_sounds') ?? const <TdObject>[]) {
+      final id = sound.int64('id');
+      if (id != null && id > 0) {
+        final name = sound.str('title')?.trim() ?? '';
+        tones[id] = name.isEmpty ? '#$id' : name;
+      }
+    }
+    return (selected: selected, tones: tones);
+  }
+
+  Future<void> changeTone({int? id, String? uploadPath}) async {
+    if (uploadPath != null) {
+      final sound = await _notificationQuery({
+        '@type': 'addSavedNotificationSound',
+        'sound': {'@type': 'inputFileLocal', 'path': uploadPath},
+      });
+      id = sound.int64('id');
+      if (id == null || id <= 0) throw StateError('No notification sound');
+    }
+    await patchChatNotifications(
+      _notificationQuery,
+      chatId,
+      soundId: id,
+      inheritSound: id == null,
+    );
+  }
+
   /// Applies a mute duration (0 = unmute). The header menu's 1h / 8h / 2d /
   /// forever rows all land here.
   Future<void> setMuteFor(int seconds) async {
@@ -1573,13 +1621,11 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     isMuted = target;
     notifyListeners();
     try {
-      await _client.query({
-        '@type': 'setChatNotificationSettings',
-        'chat_id': chatId,
-        'notification_settings': inheritedChatNotificationSettings(
-          muteFor: seconds,
-        ),
-      });
+      await patchChatNotifications(
+        _notificationQuery,
+        chatId,
+        muteFor: seconds,
+      );
     } catch (_) {
       isMuted = previous;
       notifyListeners();

@@ -4339,4 +4339,25 @@
     <string name="chatBehaviorOpen">チャットを開く</string>
     <string name="chatBehaviorLinks">リンクとブラウザ</string>
     <string name="chatBehaviorMedia">メディアとカメラ</string>
+    <string name="desktopPreviousChat">前のチャット</string>
+    <string name="desktopNextChat">次のチャット</string>
+    <string name="desktopReopenChat">閉じたチャットウィンドウを再度開く</string>
+    <string name="desktopPinImage">画像を最前面に固定</string>
+    <string name="downloadsPrioritize">優先してダウンロード</string>
+    <string name="imageExtractText">テキストを抽出</string>
+    <string name="imageAutoMask">機密情報を隠す</string>
+    <string name="imageNoText">テキストが見つかりません</string>
+    <string name="imageScanFailed">この端末でテキストを認識できませんでした</string>
+    <string name="imageMaskReview">見落としがないか送信前に確認してください。</string>
+    <string name="imageMaskNone">電話番号、長い数字、メールアドレスは見つかりませんでした</string>
+    <string name="searchDateRange">日付範囲</string>
+    <string name="imageStitch">スクリーンショットを連結</string>
+    <string name="imageStitchFailed">幅が同じで一部が重なる画像を順番に選択してください。</string>
+    <string name="messageRemindMe">保存したメッセージでリマインド</string>
+    <string name="messageReminderScheduled">リマインダーを設定しました</string>
+    <string name="uploadTone">音をアップロード</string>
+    <string name="imageWatermark">透かし</string>
+    <string name="imageShareFailed">画像を共有できませんでした</string>
+    <string name="savedTags">タグ</string>
+    <string name="savedTagsHint">保存したメッセージにリアクションしてタグを作成します。</string>
 </resources>

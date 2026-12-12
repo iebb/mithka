@@ -10,6 +10,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../../chat/media/full_image_viewer.dart' show ImageViewerMessageActions;
 import '../../chat/media/image_edit_view.dart';
+import '../../chat/media/image_text_dialog.dart';
 import '../../chat/media/media_download_service.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
@@ -18,6 +19,7 @@ import '../../l10n/app_localizations.dart';
 import '../../media/media_metadata.dart';
 import '../../media/media_metadata_dialog.dart';
 import '../../platform/desktop_clipboard_images.dart';
+import '../../platform/image_text_recognition.dart';
 import '../../platform/keyboard_modifiers.dart';
 import '../../tdlib/td_image_loader.dart';
 import '../../tdlib/td_models.dart';
@@ -336,6 +338,19 @@ class _DesktopImagePreviewState extends State<_DesktopImagePreview> {
   double _scale = 1;
   int _quarterTurns = 0;
   bool _showMore = false;
+  bool _pinned = false;
+  final _edited = <int>{};
+
+  Future<void> _togglePin() async {
+    final value = await implementation.toggleImageWindowPin();
+    if (!mounted) return;
+    if (value == null) {
+      _showStatus(AppStrings.t(AppStringKeys.desktopChatWindowUnavailable));
+    } else {
+      setState(() => _pinned = value);
+    }
+  }
+
   String? _status;
   Timer? _statusTimer;
 
@@ -351,7 +366,7 @@ class _DesktopImagePreviewState extends State<_DesktopImagePreview> {
     ) {
       if (!mounted || update.index >= _items.length) return;
       final current = _items[update.index];
-      if (current.path == update.path) return;
+      if (_edited.contains(update.index) || current.path == update.path) return;
       setState(() {
         _items[update.index] = current.withPath(update.path);
       });
@@ -383,6 +398,13 @@ class _DesktopImagePreviewState extends State<_DesktopImagePreview> {
   }
 
   KeyEventResult _handleKey(FocusNode _, KeyEvent event) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.keyC &&
+        (HardwareKeyboard.instance.isControlPressed ||
+            HardwareKeyboard.instance.isMetaPressed)) {
+      unawaited(_copyCurrent());
+      return KeyEventResult.handled;
+    }
     if (event is! KeyDownEvent || keyboardModifiersPressed()) {
       return KeyEventResult.ignored;
     }
@@ -447,7 +469,8 @@ class _DesktopImagePreviewState extends State<_DesktopImagePreview> {
   }
 
   Future<void> _editCurrentImage() async {
-    final path = _items[_index].path;
+    final index = _index;
+    final path = _items[index].path;
     if (path == null) return;
     final result = await Navigator.of(context).push<ImageEditResult>(
       PageRouteBuilder<ImageEditResult>(
@@ -461,11 +484,29 @@ class _DesktopImagePreviewState extends State<_DesktopImagePreview> {
     final editedPath = normalizeDesktopImagePath(result.path);
     if (editedPath == null) return;
     setState(() {
-      _items[_index] = _items[_index].withPath(editedPath);
+      _edited.add(index);
+      _items[index] = _items[index].withPath(editedPath);
       _quarterTurns = 0;
       _showMore = false;
     });
     _setScale(1);
+  }
+
+  Future<void> _shareCurrent() async {
+    final item = _items[_index];
+    final path = item.path;
+    if (path == null) return;
+    try {
+      final bytes = await File(path).readAsBytes();
+      if (!mounted || !identical(item, _items[_index])) return;
+      final shared = await const MethodChannel(
+        'mithka/clipboard',
+      ).invokeMethod<bool>('shareImage', bytes);
+      if (shared == true) return;
+    } on Exception {
+      // Keep the image open if the operating system cannot offer a share target.
+    }
+    if (mounted) _showStatus(AppStrings.t(AppStringKeys.imageShareFailed));
   }
 
   Future<void> _saveCurrentImage() async {
@@ -483,23 +524,16 @@ class _DesktopImagePreviewState extends State<_DesktopImagePreview> {
   Future<void> _copyCurrent() async {
     final path = _items[_index].path;
     if (path == null) return;
-    if (Platform.isMacOS) {
-      final copied = await DesktopClipboardImageService.copyImageFile(
-        File(path),
-      );
-      if (!mounted) return;
-      _showStatus(
-        AppStrings.t(
-          copied
-              ? AppStringKeys.qrScannerCopied
-              : AppStringKeys.messageActionCopyImageFailed,
-        ),
-      );
-    } else {
-      await Clipboard.setData(ClipboardData(text: path));
-      if (!mounted) return;
-      _showStatus(AppStrings.t(AppStringKeys.qrScannerCopied));
-    }
+    final copied = await DesktopClipboardImageService.copyImageFile(File(path));
+    if (!mounted) return;
+    _showStatus(
+      AppStrings.t(
+        copied
+            ? AppStringKeys.qrScannerCopied
+            : AppStringKeys.messageActionCopyImageFailed,
+      ),
+    );
+
     if (mounted) setState(() => _showMore = false);
   }
 
@@ -658,7 +692,16 @@ class _DesktopImagePreviewState extends State<_DesktopImagePreview> {
                   onReset: _resetTransform,
                   onRotate: _rotate,
                   onEdit: _editCurrentImage,
+                  pinned: _pinned,
+                  onPin: _togglePin,
+                  onExtract: () {
+                    final path = _items[_index].path;
+                    if (path != null) {
+                      unawaited(showImageTextDialog(context, path));
+                    }
+                  },
                   onSave: _saveCurrentImage,
+                  onShare: _shareCurrent,
                   onMore: () => setState(() => _showMore = !_showMore),
                 ),
               ),
@@ -712,7 +755,11 @@ class _PreviewToolbar extends StatelessWidget {
     required this.onReset,
     required this.onRotate,
     required this.onEdit,
+    required this.pinned,
+    required this.onPin,
+    required this.onExtract,
     required this.onSave,
+    required this.onShare,
     required this.onMore,
   });
 
@@ -728,7 +775,11 @@ class _PreviewToolbar extends StatelessWidget {
   final VoidCallback onReset;
   final VoidCallback onRotate;
   final VoidCallback onEdit;
+  final bool pinned;
+  final VoidCallback onPin;
+  final VoidCallback onExtract;
   final VoidCallback onSave;
+  final VoidCallback onShare;
   final VoidCallback onMore;
 
   @override
@@ -839,36 +890,39 @@ class _PreviewToolbar extends StatelessWidget {
                   disabledReason: unavailable,
                   onTap: onEdit,
                 ),
+                if (ImageTextRecognition.supported)
+                  _PreviewToolbarButton(
+                    key: const ValueKey('desktop-image-preview-ocr'),
+                    icon: HeroAppIcons.font,
+                    label: AppStrings.t(AppStringKeys.imageExtractText),
+                    foreground: foreground,
+                    disabled: disabled,
+                    enabled: canEdit,
+                    disabledReason: unavailable,
+                    onTap: onExtract,
+                  ),
                 _PreviewToolbarButton(
-                  key: const ValueKey('desktop-image-preview-translate'),
-                  icon: HeroAppIcons.language,
-                  label: AppStrings.t(AppStringKeys.messageActionTranslate),
-                  foreground: foreground,
+                  key: const ValueKey('desktop-image-preview-pin'),
+                  icon: HeroAppIcons.pin,
+                  label: AppStrings.t(
+                    pinned
+                        ? AppStringKeys.desktopUnpinWindow
+                        : AppStringKeys.desktopPinImage,
+                  ),
+                  foreground: pinned ? AppTheme.brand : foreground,
                   disabled: disabled,
-                  enabled: false,
-                  disabledReason: unavailable,
-                  onTap: () {},
+                  onTap: onPin,
                 ),
-                _PreviewToolbarButton(
-                  key: const ValueKey('desktop-image-preview-ocr'),
-                  icon: HeroAppIcons.font,
-                  label: 'OCR',
-                  foreground: foreground,
-                  disabled: disabled,
-                  enabled: false,
-                  disabledReason: unavailable,
-                  onTap: () {},
-                ),
-                _PreviewToolbarButton(
-                  key: const ValueKey('desktop-image-preview-share'),
-                  icon: HeroAppIcons.share,
-                  label: AppStrings.t(AppStringKeys.topicChatShare),
-                  foreground: foreground,
-                  disabled: disabled,
-                  enabled: false,
-                  disabledReason: unavailable,
-                  onTap: () {},
-                ),
+                if (Platform.isMacOS)
+                  _PreviewToolbarButton(
+                    key: const ValueKey('desktop-image-preview-share'),
+                    icon: HeroAppIcons.share,
+                    label: AppStrings.t(AppStringKeys.topicChatShare),
+                    foreground: foreground,
+                    disabled: disabled,
+                    enabled: canSave,
+                    onTap: onShare,
+                  ),
                 _PreviewToolbarButton(
                   key: const ValueKey('desktop-image-preview-save'),
                   icon: HeroAppIcons.download,
@@ -1060,11 +1114,7 @@ class _PreviewMoreMenu extends StatelessWidget {
           ),
         _PreviewMoreAction(
           icon: HeroAppIcons.clipboard,
-          label: AppStrings.t(
-            Platform.isMacOS
-                ? AppStringKeys.messageActionCopyImage
-                : AppStringKeys.messageActionCopy,
-          ),
+          label: AppStrings.t(AppStringKeys.messageActionCopyImage),
           dark: dark,
           onTap: onCopy,
         ),

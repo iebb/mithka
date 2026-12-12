@@ -52,6 +52,7 @@ import '../profile/emoji_status_picker.dart';
 import '../security/local_app_lock_controller.dart';
 import '../settings/chat_folder_management_view.dart';
 import '../settings/chat_folder_service.dart';
+import '../settings/desktop_hotkey_controller.dart';
 import '../settings/local_premium.dart';
 import '../settings/profile_account/edit_field_view.dart';
 import '../tdlib/json_helpers.dart';
@@ -253,9 +254,66 @@ class _ChatListViewState extends State<ChatListView>
       ..addListener(_onScroll);
   }
 
+  final _navigationKeys = <DesktopHotkeyRegistration>[];
+
+  void _navigateChat(DesktopHotkeyAction action) {
+    if (!mounted ||
+        _selectionMode ||
+        !TickerMode.valuesOf(context).enabled ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    final chats = _model
+        .chatListEntries(
+          communitiesEnabled: context
+              .read<ThemeController>()
+              .communitiesEnabled,
+        )
+        .whereType<CommunityChatEntry>()
+        .map((e) => e.chat)
+        .toList();
+    if (chats.isEmpty) return;
+    if (action == DesktopHotkeyAction.reopenChat) {
+      final accounts = context.read<AccountStore>();
+      final userId = accounts.activeSummary?.userId;
+      if (userId == null) return;
+      final id = DesktopChatWindowService.instance.takeClosedChat(
+        accounts.activeSlot,
+        userId,
+        chats.map((c) => c.id).toSet(),
+      );
+      if (id != null) {
+        unawaited(
+          _openChatInSeparateWindow(chats.firstWhere((c) => c.id == id)),
+        );
+      }
+      return;
+    }
+    final current = chats.indexWhere((c) => c.id == widget.selectedChatId);
+    final previous = action == DesktopHotkeyAction.previousChat;
+    final index = current < 0
+        ? (previous ? chats.length - 1 : 0)
+        : (current + (previous ? -1 : 1)) % chats.length;
+    unawaited(_openChat(chats[index], focusComposer: true));
+  }
+
   @override
   void initState() {
     super.initState();
+    if (!kIsWeb && isDesktopTargetPlatform()) {
+      for (final action in [
+        DesktopHotkeyAction.previousChat,
+        DesktopHotkeyAction.nextChat,
+        DesktopHotkeyAction.reopenChat,
+      ]) {
+        _navigationKeys.add(
+          DesktopHotkeyRegistry.instance.register(
+            action,
+            () => _navigateChat(action),
+          ),
+        );
+      }
+    }
     _folderSettleController = AnimationController(
       vsync: this,
       duration: AppMotion.deliberate,
@@ -479,6 +537,9 @@ class _ChatListViewState extends State<ChatListView>
 
   @override
   void dispose() {
+    for (final key in _navigationKeys) {
+      key.dispose();
+    }
     widget.controller?.clearSideFolders(this);
     _dismissDesktopChatMenu();
     _dismissDesktopPlusMenu();

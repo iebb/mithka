@@ -51,3 +51,5 @@ Widget buildDesktopChatWindowHost({
   )
   builder,
 }) => Builder(builder: (context) => builder(context, initialArguments));
+
+int? takeClosedChat(int slot, int userId, Set<int> visible) => null;

@@ -4357,4 +4357,25 @@
     <string name="chatBehaviorOpen">Abrir chats</string>
     <string name="chatBehaviorLinks">Enlaces y navegador</string>
     <string name="chatBehaviorMedia">Multimedia y cámara</string>
+    <string name="desktopPreviousChat">Chat anterior</string>
+    <string name="desktopNextChat">Chat siguiente</string>
+    <string name="desktopReopenChat">Reabrir ventana de chat cerrada</string>
+    <string name="desktopPinImage">Mantener imagen al frente</string>
+    <string name="downloadsPrioritize">Descargar primero</string>
+    <string name="imageExtractText">Extraer texto</string>
+    <string name="imageAutoMask">Ocultar datos sensibles</string>
+    <string name="imageNoText">No se encontró texto</string>
+    <string name="imageScanFailed">No se pudo reconocer el texto en este dispositivo</string>
+    <string name="imageMaskReview">Comprueba las zonas ocultas antes de enviar. Puede faltar algún dato.</string>
+    <string name="imageMaskNone">No se encontraron teléfonos, números largos ni correos electrónicos</string>
+    <string name="searchDateRange">Intervalo de fechas</string>
+    <string name="imageStitch">Unir capturas</string>
+    <string name="imageStitchFailed">Selecciona en orden capturas superpuestas del mismo ancho.</string>
+    <string name="messageRemindMe">Recordarme en Mensajes guardados</string>
+    <string name="messageReminderScheduled">Recordatorio programado</string>
+    <string name="uploadTone">Subir sonido</string>
+    <string name="imageWatermark">Marca de agua</string>
+    <string name="imageShareFailed">No se pudo compartir la imagen</string>
+    <string name="savedTags">Etiquetas</string>
+    <string name="savedTagsHint">Reacciona a un mensaje guardado para crear una etiqueta.</string>
 </resources>

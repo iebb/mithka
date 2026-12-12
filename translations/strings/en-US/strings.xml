@@ -4357,4 +4357,25 @@
     <string name="chatBehaviorOpen">Opening chats</string>
     <string name="chatBehaviorLinks">Links &amp; browser</string>
     <string name="chatBehaviorMedia">Media &amp; camera</string>
+    <string name="desktopPreviousChat">Previous chat</string>
+    <string name="desktopNextChat">Next chat</string>
+    <string name="desktopReopenChat">Reopen closed chat window</string>
+    <string name="desktopPinImage">Keep image on top</string>
+    <string name="downloadsPrioritize">Download first</string>
+    <string name="imageExtractText">Extract text</string>
+    <string name="imageAutoMask">Mask sensitive text</string>
+    <string name="imageNoText">No text found</string>
+    <string name="imageScanFailed">Couldn’t recognize text on this device</string>
+    <string name="imageMaskReview">Check the masks before sending. Some details may be missed.</string>
+    <string name="imageMaskNone">No phone numbers, long numbers or email addresses found</string>
+    <string name="searchDateRange">Date range</string>
+    <string name="imageStitch">Stitch screenshots</string>
+    <string name="imageStitchFailed">Choose overlapping screenshots of the same width in order.</string>
+    <string name="messageRemindMe">Remind me in Saved Messages</string>
+    <string name="messageReminderScheduled">Reminder scheduled</string>
+    <string name="uploadTone">Upload sound</string>
+    <string name="imageWatermark">Watermark</string>
+    <string name="imageShareFailed">Couldn’t share the image</string>
+    <string name="savedTags">Tags</string>
+    <string name="savedTagsHint">React to a saved message to create a tag.</string>
 </resources>

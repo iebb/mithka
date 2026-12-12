@@ -207,6 +207,7 @@ class _TextLabel extends _ImageMark {
     required this.size,
     required this.color,
     required this.turns,
+    required this.watermark,
   });
 
   final String text;
@@ -215,6 +216,7 @@ class _TextLabel extends _ImageMark {
   final double size;
   final Color color;
   final int turns;
+  final bool watermark;
 
   @override
   _TextLabel shifted(Offset delta) => _TextLabel(
@@ -224,6 +226,7 @@ class _TextLabel extends _ImageMark {
     size: size,
     color: color,
     turns: turns,
+    watermark: watermark,
   );
 
   @override
@@ -246,7 +249,7 @@ class _TextLabel extends _ImageMark {
       text: TextSpan(
         text: text,
         style: style.copyWith(
-          color: color,
+          color: watermark ? color.withValues(alpha: 0.34) : color,
           fontSize: size,
           fontWeight: FontWeight.w600,
         ),
@@ -268,12 +271,38 @@ class _TextLabel extends _ImageMark {
     if (canvas != null) {
       canvas.save();
       canvas.transform(transform.storage);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(box, Radius.circular(padding)),
-        Paint()
-          ..color = color == Colors.black ? Colors.white70 : Colors.black54,
-      );
-      painter.paint(canvas, origin);
+      if (watermark) {
+        final dx = math.max(painter.width + 2 * size, bounds.width / 12);
+        final dy = math.max(painter.height + size * 2, bounds.height / 28);
+        for (
+          var row = ((bounds.top - box.center.dy) / dy).floor();
+          row <= ((bounds.bottom - box.center.dy) / dy).ceil();
+          row++
+        ) {
+          final x = box.center.dx + (row.isOdd ? dx / 2 : 0);
+          for (
+            var col = ((bounds.left - x) / dx).floor();
+            col <= ((bounds.right - x) / dx).ceil();
+            col++
+          ) {
+            canvas.save();
+            canvas.translate(x + col * dx, box.center.dy + row * dy);
+            canvas.rotate(-math.pi / 8);
+            painter.paint(
+              canvas,
+              Offset(-painter.width / 2, -painter.height / 2),
+            );
+            canvas.restore();
+          }
+        }
+      } else {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(box, Radius.circular(padding)),
+          Paint()
+            ..color = color == Colors.black ? Colors.white70 : Colors.black54,
+        );
+        painter.paint(canvas, origin);
+      }
       canvas.restore();
     }
     painter.dispose();

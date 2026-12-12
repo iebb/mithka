@@ -4339,4 +4339,25 @@
     <string name="videoNotePauseRecording">暫停錄製</string>
     <string name="videoNotePreparing">正在準備…</string>
     <string name="videoNoteStop">結束影片訊息</string>
+    <string name="desktopPreviousChat">上一個聊天</string>
+    <string name="desktopNextChat">下一個聊天</string>
+    <string name="desktopReopenChat">重新開啟已關閉的聊天視窗</string>
+    <string name="desktopPinImage">圖片置頂</string>
+    <string name="downloadsPrioritize">優先下載</string>
+    <string name="imageExtractText">提取文字</string>
+    <string name="imageAutoMask">自動遮蔽敏感文字</string>
+    <string name="imageNoText">未辨識到文字</string>
+    <string name="imageScanFailed">此裝置無法辨識文字</string>
+    <string name="imageMaskReview">傳送前請檢查遮蔽範圍，可能有遺漏。</string>
+    <string name="imageMaskNone">未偵測到電話號碼、長數字或電子郵件地址</string>
+    <string name="searchDateRange">日期範圍</string>
+    <string name="imageStitch">拼接長截圖</string>
+    <string name="imageStitchFailed">請依序選取寬度相同且有重疊的截圖。</string>
+    <string name="messageRemindMe">在已儲存的訊息中提醒我</string>
+    <string name="messageReminderScheduled">已設定提醒</string>
+    <string name="uploadTone">上載鈴聲</string>
+    <string name="imageWatermark">浮水印</string>
+    <string name="imageShareFailed">無法分享圖片</string>
+    <string name="savedTags">標籤</string>
+    <string name="savedTagsHint">為已儲存的訊息加上表情回應即可建立標籤。</string>
 </resources>

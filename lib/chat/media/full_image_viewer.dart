@@ -28,9 +28,11 @@ import '../../media/media_metadata.dart';
 import '../../media/media_metadata_dialog.dart';
 import '../../platform/adaptive_platform.dart';
 import '../../platform/desktop_clipboard_images.dart';
+import '../../platform/image_text_recognition.dart';
 import '../../tdlib/td_image_loader.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
+import 'image_text_dialog.dart';
 import 'looping_video_view.dart';
 import 'media_download_service.dart';
 import 'media_library_saver.dart';
@@ -324,11 +326,33 @@ class _FullImageViewerState extends State<FullImageViewer> {
     }
   }
 
+  Future<void> _extractCurrentImage() async {
+    setState(() => _menuVisible = false);
+    final index = _index;
+    try {
+      final path = await TdFileCenter.shared.pathFor(
+        widget.items[index],
+        accountSlot: widget.accountSlot,
+      );
+      if (!mounted || index != _index) return;
+      if (path == null) {
+        showToast(context, AppStringKeys.imageScanFailed);
+        return;
+      }
+      await showImageTextDialog(context, path);
+    } catch (_) {
+      if (mounted) showToast(context, AppStringKeys.imageScanFailed);
+    }
+  }
+
   Future<void> _copyCurrentImage() async {
     if (mounted) setState(() => _menuVisible = false);
     final ref = widget.items[_index];
     try {
-      final path = await TdFileCenter.shared.pathFor(ref);
+      final path = await TdFileCenter.shared.pathFor(
+        ref,
+        accountSlot: widget.accountSlot,
+      );
       final copied =
           path != null &&
           await DesktopClipboardImageService.copyImageFile(File(path));
@@ -747,22 +771,32 @@ class _FullImageViewerState extends State<FullImageViewer> {
           if (_menuVisible)
             Positioned(
               top: topChromeInsetOf(context) + 56,
+              bottom: 12,
               right: 16 + _chromeInset,
-              child: _ViewerActionsMenu(
-                canCopy: DesktopClipboardImageService.canWriteImage,
-                messageActions: _currentMessageId == null
-                    ? null
-                    : widget.messageActions,
-                onCopy: () => unawaited(_copyCurrentImage()),
-                onSave: () => unawaited(_saveCurrentImage()),
-                onViewInChat: () => unawaited(_viewInChat()),
-                onReply: widget.messageActions?.onReply == null
-                    ? null
-                    : () => unawaited(_viewInChat(reply: true)),
-                onShowMetadata: _currentMetadata == null
-                    ? null
-                    : () => unawaited(_showMetadata()),
-                onDismiss: () => setState(() => _menuVisible = false),
+              child: Align(
+                alignment: Alignment.topRight,
+                child: SingleChildScrollView(
+                  child: _ViewerActionsMenu(
+                    canCopy: DesktopClipboardImageService.canWriteImage,
+                    onExtract:
+                        !playerOwnsChrome && ImageTextRecognition.supported
+                        ? _extractCurrentImage
+                        : null,
+                    messageActions: _currentMessageId == null
+                        ? null
+                        : widget.messageActions,
+                    onCopy: () => unawaited(_copyCurrentImage()),
+                    onSave: () => unawaited(_saveCurrentImage()),
+                    onViewInChat: () => unawaited(_viewInChat()),
+                    onReply: widget.messageActions?.onReply == null
+                        ? null
+                        : () => unawaited(_viewInChat(reply: true)),
+                    onShowMetadata: _currentMetadata == null
+                        ? null
+                        : () => unawaited(_showMetadata()),
+                    onDismiss: () => setState(() => _menuVisible = false),
+                  ),
+                ),
               ),
             ),
           if (widget.primaryActionLabel != null &&
@@ -1406,6 +1440,7 @@ class _ViewerPageState extends State<_ViewerPage>
 class _ViewerActionsMenu extends StatelessWidget {
   const _ViewerActionsMenu({
     required this.canCopy,
+    required this.onExtract,
     required this.onCopy,
     required this.onSave,
     required this.onViewInChat,
@@ -1416,6 +1451,7 @@ class _ViewerActionsMenu extends StatelessWidget {
   });
 
   final bool canCopy;
+  final VoidCallback? onExtract;
   final ImageViewerMessageActions? messageActions;
   final VoidCallback onCopy;
   final VoidCallback onSave;
@@ -1460,6 +1496,13 @@ class _ViewerActionsMenu extends StatelessWidget {
                 onTap: onReply!,
               ),
           ],
+          if (onExtract case final extract?)
+            _ViewerActionsMenuItem(
+              key: const ValueKey('image-viewer-action-extract'),
+              icon: HeroAppIcons.font,
+              label: AppStringKeys.imageExtractText.l10n(context),
+              onTap: extract,
+            ),
           if (canCopy)
             _ViewerActionsMenuItem(
               key: const ValueKey('image-viewer-action-copy'),

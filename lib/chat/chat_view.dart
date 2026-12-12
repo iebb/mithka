@@ -131,6 +131,7 @@ import 'composer/chat_input_bar.dart';
 import 'composer/chat_media_drop_region.dart';
 import 'composer/checklist_composer_view.dart';
 import 'composer/media_send_preview_view.dart';
+import 'composer/message_send_options.dart' show showOwnedSchedulePicker;
 import 'composer/outgoing_attachment.dart';
 import 'composer/send_restriction_countdown.dart';
 import 'composer_reply_options_sheet.dart';
@@ -172,6 +173,7 @@ import 'messages/message_swipe_reply.dart';
 import 'messages/message_text_quote.dart';
 import 'messages/poll_results_view.dart';
 import 'messages/quick_reaction_choice.dart';
+import 'messages/saved_tags_dialog.dart';
 import 'messages/sender_name_run.dart';
 import 'messages/shared_contact_sheet.dart';
 import 'mini_apps/bot_api_access_warning.dart';
@@ -921,6 +923,7 @@ class _ChatViewState extends State<ChatView> {
   int _actionReactionAvailabilityGeneration = 0;
   bool? _actionMessageLinkAvailable;
   bool? _actionCanReply;
+  bool? _actionCanForward;
 
   /// `messageProperties.can_be_deleted_*`. Null while the query is in flight
   /// and whenever it failed: the menu keeps its Delete row hidden until the
@@ -5376,6 +5379,7 @@ class _ChatViewState extends State<ChatView> {
       message: target,
       isPinned: _vm.pinnedMessage?.id == target.id,
       allowForwarding: _vm.canForwardContent,
+      allowReminder: !_vm.isSecretChat && _actionCanForward == true,
       allowProtectedCopyForward: _protectedCopyEnabled && !target.isService,
       allowTranslation:
           _hasAvailableTranslationOption &&

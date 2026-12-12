@@ -4339,4 +4339,25 @@
     <string name="chatBehaviorOpen">打开聊天</string>
     <string name="chatBehaviorLinks">链接与浏览器</string>
     <string name="chatBehaviorMedia">媒体与相机</string>
+    <string name="desktopPreviousChat">上一个聊天</string>
+    <string name="desktopNextChat">下一个聊天</string>
+    <string name="desktopReopenChat">重新打开已关闭的聊天窗口</string>
+    <string name="desktopPinImage">图片置顶</string>
+    <string name="downloadsPrioritize">优先下载</string>
+    <string name="imageExtractText">提取文字</string>
+    <string name="imageAutoMask">自动遮盖敏感文字</string>
+    <string name="imageNoText">未识别到文字</string>
+    <string name="imageScanFailed">此设备无法识别文字</string>
+    <string name="imageMaskReview">请在发送前检查遮盖区域，可能有遗漏。</string>
+    <string name="imageMaskNone">未检测到电话号码、长数字或邮箱地址</string>
+    <string name="searchDateRange">日期范围</string>
+    <string name="imageStitch">拼接长截图</string>
+    <string name="imageStitchFailed">请按顺序选择宽度相同且有重叠部分的截图。</string>
+    <string name="messageRemindMe">在收藏夹中提醒我</string>
+    <string name="messageReminderScheduled">已设置提醒</string>
+    <string name="uploadTone">上传铃声</string>
+    <string name="imageWatermark">水印</string>
+    <string name="imageShareFailed">无法分享图片</string>
+    <string name="savedTags">标签</string>
+    <string name="savedTagsHint">给收藏的消息添加表情回应即可创建标签。</string>
 </resources>

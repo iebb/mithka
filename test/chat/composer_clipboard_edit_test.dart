@@ -13,6 +13,7 @@ import 'package:mithka/chat/composer/outgoing_attachment.dart';
 import 'package:mithka/chat/media/image_edit_view.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/platform/desktop_clipboard_images.dart';
+import 'package:mithka/platform/image_text_recognition.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -62,6 +63,85 @@ void main() {
     messenger.setMockMethodCallHandler(paths, (_) async => directory.path);
     addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
   });
+
+  testWidgets(
+    'recognized private lines become undoable solid masks on export',
+    (tester) async {
+      const channel = MethodChannel('mithka/clipboard');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'recognizeText');
+        return [
+          {
+            'text': 'user@example.com',
+            'left': .1,
+            'top': .2,
+            'right': .9,
+            'bottom': .3,
+          },
+          {'text': 'Hello', 'left': .1, 'top': .7, 'right': .9, 'bottom': .8},
+        ];
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final file = File('${directory.path}/mask.png')
+        ..writeAsBytesSync(
+          image_lib.encodePng(
+            image_lib.Image(width: 300, height: 300)
+              ..clear(image_lib.ColorRgb8(255, 255, 255)),
+          ),
+        );
+      await tester.pumpWidget(
+        DesktopImagePreviewWindowApp(
+          arguments: DesktopImagePreviewWindowArguments(
+            title: 'Preview',
+            localeTag: 'en',
+            dark: true,
+            items: [DesktopImagePreviewItemArguments(path: file.path)],
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('desktop-image-preview-ocr')));
+      await _pumpUntil(
+        tester,
+        () => find.textContaining('user@example.com').evaluate().isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Close window'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('desktop-image-preview-edit')),
+      );
+      final canvas = find.byKey(const ValueKey('imageEditCanvas'));
+      await _pumpUntil(tester, () => canvas.evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Obscure'));
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('Mask sensitive text'));
+      await tester.pump();
+      await _pumpUntil(
+        tester,
+        () => find.textContaining('Check the masks').evaluate().isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Undo'));
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('Redo'));
+      await tester.pump();
+      await tester.tap(find.text('Done'));
+      await _pumpUntil(tester, () => canvas.evaluate().isEmpty);
+      await tester.pumpAndSettle();
+      final edited =
+          tester.widget<Image>(find.byType(Image)).image as FileImage;
+      final png = image_lib.decodePng(edited.file.readAsBytesSync())!;
+      expect(png.getPixel(130, 75).r, 0);
+      expect(png.getPixel(130, 225).r, 255);
+    },
+    skip: !ImageTextRecognition.supported,
+  );
 
   testWidgets(
     'touch editor pinches, moves and resizes regions without painting controls',
@@ -156,7 +236,7 @@ void main() {
       await _pumpUntil(tester, () => canvas.evaluate().isEmpty);
       final edit = (await result)!;
       expect(edit.caption, 'Caption');
-      final output = image_lib.decodeJpg(File(edit.path).readAsBytesSync())!;
+      final output = image_lib.decodePng(File(edit.path).readAsBytesSync())!;
       expect((output.width, output.height), (340, 340));
       expect(
         output.getPixel(70, 60).r,
@@ -198,7 +278,7 @@ void main() {
   );
 
   testWidgets(
-    'annotation and mask pixels survive rotation and JPEG export',
+    'annotation and mask pixels survive rotation and PNG export',
     (tester) async {
       // An edge partway through an 8px mosaic cell distinguishes blocks from blur.
       final source = image_lib.Image(width: 512, height: 384);
@@ -282,9 +362,9 @@ void main() {
       final edited =
           tester.widget<Image>(find.byType(Image)).image as FileImage;
       expect(edited.file.path, isNot(file.path));
-      final jpeg = image_lib.decodeJpg(edited.file.readAsBytesSync())!;
-      expect((jpeg.width, jpeg.height), (384, 512));
-      image_lib.Pixel pixel(int x, int y) => jpeg.getPixel(383 - y, x);
+      final png = image_lib.decodePng(edited.file.readAsBytesSync())!;
+      expect((png.width, png.height), (384, 512));
+      image_lib.Pixel pixel(int x, int y) => png.getPixel(383 - y, x);
       expect(
         pixel(150, 48).r,
         lessThan(10),
@@ -416,7 +496,7 @@ void main() {
       expect(vm.sent.last, same(pasted.last));
       final edited = vm.sent[1];
       expect((edited.width, edited.height), (120, 240));
-      expect(edited.fileName, endsWith('.jpg'));
+      expect(edited.fileName, endsWith('.png'));
       expect(File(edited.path).existsSync(), isTrue);
       expect(second, findsNothing);
     },

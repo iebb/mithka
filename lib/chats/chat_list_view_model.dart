@@ -1794,28 +1794,29 @@ class ChatListViewModel extends ChangeNotifier {
     });
     _refreshBadges();
 
-    _client
-        .query({
-          '@type': 'setChatNotificationSettings',
-          'chat_id': id,
-          'notification_settings': inheritedChatNotificationSettings(
-            muteFor: newValue ? 2147483647 : 0,
-          ),
-        })
-        .catchError((Object _) {
-          _mutate(id, (summary) {
-            summary.useDefaultMuteFor = false;
-            summary.muteForOverride = newValue ? 0 : 2147483647;
-            summary.isMuted = !newValue;
-          });
-          notice = AppStrings.t(AppStringKeys.chatDeleteActionsFailed, {
-            'value1': AppStrings.t(
-              newValue ? AppStringKeys.callMute : AppStringKeys.chatUnmute,
-            ),
-          });
-          _refreshBadges();
-          return <String, dynamic>{};
-        });
+    final owner = _pinWriteOwner();
+    patchChatNotifications(
+      (request) {
+        if (!_writeOwnerIsLive(owner)) throw StateError('Chat account changed');
+        return owner.query(request);
+      },
+      id,
+      muteFor: newValue ? 2147483647 : 0,
+    ).catchError((Object _) {
+      if (!_writeOwnerIsLive(owner)) return <String, dynamic>{};
+      _mutate(id, (summary) {
+        summary.useDefaultMuteFor = false;
+        summary.muteForOverride = newValue ? 0 : 2147483647;
+        summary.isMuted = !newValue;
+      });
+      notice = AppStrings.t(AppStringKeys.chatDeleteActionsFailed, {
+        'value1': AppStrings.t(
+          newValue ? AppStringKeys.callMute : AppStringKeys.chatUnmute,
+        ),
+      });
+      _refreshBadges();
+      return <String, dynamic>{};
+    });
   }
 
   void markRead(ChatSummary chat) => _markRead(chat, refresh: true);

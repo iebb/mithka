@@ -274,3 +274,14 @@ class _DesktopImagePreviewOriginActionBridge with WindowListener {
     return handler(fromWindowId, request);
   }
 }
+
+Future<bool?> toggleImageWindowPin() async {
+  try {
+    final window = MultiWindowManager.current;
+    if (window.id == 0) return null;
+    await window.setAlwaysOnTop(!await window.isAlwaysOnTop());
+    return await window.isAlwaysOnTop();
+  } on Object {
+    return null;
+  }
+}

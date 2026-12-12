@@ -283,6 +283,13 @@ extension _ImageEditControls on _ImageEditViewState {
     return Row(
       children: [
         if (mask) ...[
+          if (ImageTextRecognition.supported)
+            _button(
+              HeroAppIcons.wandMagicSparkles,
+              AppStringKeys.imageAutoMask,
+              _autoMask,
+              width: 34,
+            ),
           _button(
             HeroAppIcons.pen,
             AppStringKeys.imageEditBrush,
@@ -300,6 +307,14 @@ extension _ImageEditControls on _ImageEditViewState {
           const SizedBox(width: 4),
           Expanded(flex: 3, child: _maskOptions()),
         ] else ...[
+          if (_tool == _EditTool.text)
+            _button(
+              HeroAppIcons.tableCells,
+              AppStringKeys.imageWatermark,
+              () => _change(() => _watermark = !_watermark),
+              selected: _watermark,
+              width: 36,
+            ),
           if (_tool == _EditTool.rectangle) ...[
             _button(
               HeroAppIcons.square,
