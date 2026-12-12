@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
+import '../../chat/chat_picker_view.dart';
 import '../../chat/media/image_edit_view.dart';
 import '../../chat/stickers/custom_emoji.dart';
 import '../../components/app_icons.dart';
@@ -24,10 +25,13 @@ import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../media/app_asset_picker.dart';
 import '../../platform/animated_avatar_preparer.dart';
+import '../../profile/emoji_status_picker.dart';
 import '../../profile/profile_contact_management_view.dart';
 import '../../profile/profile_contact_service.dart';
 import '../../profile/profile_icon_picker_view.dart';
+import '../../profile/profile_music_sheet.dart';
 import '../../profile/profile_photo_policy.dart';
+import '../../profile/profile_username_manager.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -38,6 +42,7 @@ import '../business/business_settings_view.dart';
 import '../local_premium.dart';
 import 'animated_avatar_crop_view.dart';
 import 'edit_field_view.dart';
+import 'edit_name_view.dart';
 
 class EditProfileView extends StatefulWidget {
   const EditProfileView({
@@ -79,6 +84,12 @@ class _EditProfileViewState extends State<EditProfileView> {
   List<ProfilePhotoEntry> _photos = const [];
   int _currentPhotoId = 0;
   int _publicPhotoId = 0;
+  int _emojiStatusId = 0;
+  MessageMusic? _profileAudio;
+  int _personalChatId = 0;
+  String _personalChatTitle = '';
+  List<String> _activeUsernames = const [];
+  List<String> _disabledUsernames = const [];
   bool _isPremium = false;
   bool _isBotApi = false;
   bool _loading = true;
@@ -104,6 +115,10 @@ class _EditProfileViewState extends State<EditProfileView> {
       _backgroundCustomEmojiId = me.int64('background_custom_emoji_id') ?? 0;
       _profileBackgroundCustomEmojiId =
           me.int64('profile_background_custom_emoji_id') ?? 0;
+      _emojiStatusId = TDParse.emojiStatusCustomEmojiId(me.obj('emoji_status'));
+      final usernamesObj = me.obj('usernames');
+      _activeUsernames = _strList(usernamesObj, 'active_usernames');
+      _disabledUsernames = _strList(usernamesObj, 'disabled_usernames');
       _isPremium = LocalPremium.shared.premiumForMe(
         me.boolean('is_premium') ?? false,
       );
@@ -115,6 +130,8 @@ class _EditProfileViewState extends State<EditProfileView> {
           'user_id': uid,
         });
         _bio = full.obj('bio')?.str('text') ?? '';
+        _profileAudio = TDParse.musicFromAudio(full.obj('first_profile_audio'));
+        _personalChatId = full.int64('personal_chat_id') ?? 0;
         final bd = full.obj('birthdate');
         if (bd != null) {
           _bDay = bd.integer('day');
@@ -126,6 +143,9 @@ class _EditProfileViewState extends State<EditProfileView> {
         _currentPhotoId = snapshot.currentPhotoId;
         _publicPhotoId = snapshot.publicPhotoId;
         await _loadPhotos(uid);
+        if (_personalChatId != 0) {
+          unawaited(_resolvePersonalChatTitle(_personalChatId));
+        }
       }
     } catch (_) {}
     if (!mounted) return;
@@ -209,27 +229,110 @@ class _EditProfileViewState extends State<EditProfileView> {
     }
   }
 
-  Future<void> _editFirstName() async {
-    final result = await _edit(
-      AppStrings.t(AppStringKeys.editProfileChangeName),
-      _firstName,
-      hint: AppStrings.t(AppStringKeys.loginFirstName),
-    );
-    if (result == null || result.trim().isEmpty) return;
-    await _setName(result, _lastName);
-  }
-
-  Future<void> _editLastName() async {
-    final result = await _edit(
-      AppStrings.t(AppStringKeys.loginLastNameOptional),
-      _lastName,
-      hint: AppStrings.t(AppStringKeys.loginLastNameOptional),
+  /// First and last name share one editor now — changing the whole name is
+  /// a single round trip instead of two separate field pages.
+  Future<void> _editName() async {
+    final result = await Navigator.of(context).push<EditNameResult>(
+      MaterialPageRoute(
+        builder: (_) => EditNameView(
+          firstName: _firstName,
+          lastName: _lastName,
+          showLastName: !_isBotApi,
+        ),
+      ),
     );
     if (result == null) return;
-    await _setName(_firstName, result);
+    await _setName(result.first, result.last);
+  }
+
+  static List<String> _strList(Map<String, dynamic>? obj, String key) {
+    final v = obj?[key];
+    return v is List ? v.whereType<String>().toList() : const [];
+  }
+
+  Future<void> _resolvePersonalChatTitle(int chatId) async {
+    try {
+      final chat = await _client.query({'@type': 'getChat', 'chat_id': chatId});
+      if (!mounted || _personalChatId != chatId) return;
+      setState(() => _personalChatTitle = chat.str('title') ?? '');
+    } catch (_) {}
+  }
+
+  Future<void> _editEmojiStatus() async {
+    await showEmojiStatusPicker(context, currentStatusId: _emojiStatusId);
+    if (!mounted) return;
+    // The picker writes setEmojiStatus itself; re-read the live value.
+    try {
+      final me = await _client.query({'@type': 'getMe'});
+      if (!mounted) return;
+      setState(
+        () => _emojiStatusId = TDParse.emojiStatusCustomEmojiId(
+          me.obj('emoji_status'),
+        ),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _editProfileMusic() async {
+    final changed = await showProfileMusicSheet(context, userId: _userId);
+    if (!changed || !mounted) return;
+    try {
+      final full = await _client.query({
+        '@type': 'getUserFullInfo',
+        'user_id': _userId,
+      });
+      if (!mounted) return;
+      setState(
+        () => _profileAudio = TDParse.musicFromAudio(
+          full.obj('first_profile_audio'),
+        ),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _editPersonalChat() async {
+    final chat = await Navigator.of(context).push<ChatSummary>(
+      MaterialPageRoute(
+        builder: (_) => const ChatPickerView(
+          title: AppStringKeys.profileToolsChooseProfileChat,
+          allowContacts: false,
+        ),
+      ),
+    );
+    if (chat == null || !mounted) return;
+    try {
+      await _client.query({'@type': 'setPersonalChat', 'chat_id': chat.id});
+      if (!mounted) return;
+      setState(() {
+        _personalChatId = chat.id;
+        _personalChatTitle = chat.title;
+      });
+    } catch (_) {
+      _toast(AppStrings.t(AppStringKeys.editProfileSaveFailed));
+    }
+  }
+
+  Future<void> _clearPersonalChat() async {
+    try {
+      await _client.query({'@type': 'setPersonalChat', 'chat_id': 0});
+      if (!mounted) return;
+      setState(() {
+        _personalChatId = 0;
+        _personalChatTitle = '';
+      });
+    } catch (_) {
+      _toast(AppStrings.t(AppStringKeys.editProfileSaveFailed));
+    }
   }
 
   Future<void> _editUsername() async {
+    // Several active handles (or parked ones) get the whole-picture manager;
+    // a single handle keeps the plain one-field editor.
+    if (_activeUsernames.length > 1 || _disabledUsernames.isNotEmpty) {
+      final changed = await showUsernameManager(context, userId: _userId);
+      if (changed && mounted) await _load();
+      return;
+    }
     final value = await _edit(
       AppStrings.t(AppStringKeys.editProfileChangeUsername),
       _username,
@@ -323,14 +426,11 @@ class _EditProfileViewState extends State<EditProfileView> {
   }
 
   Future<void> _editNameColor() async {
-    final id = await Navigator.of(context).push<int>(
-      MaterialPageRoute(
-        builder: (_) => AccentColorPickerView(
-          title: AppStrings.t(AppStringKeys.editProfileNameColor),
-          selectedId: _accentColorId,
-          footnote: AppStrings.t(AppStringKeys.editProfileNameColorDescription),
-        ),
-      ),
+    final id = await showAccentColorPickerSheet(
+      context,
+      title: AppStrings.t(AppStringKeys.editProfileNameColor),
+      selectedId: _accentColorId,
+      footnote: AppStrings.t(AppStringKeys.editProfileNameColorDescription),
     );
     if (id == null || id < 0 || id == _accentColorId) return;
     try {
@@ -346,17 +446,12 @@ class _EditProfileViewState extends State<EditProfileView> {
   }
 
   Future<void> _editProfileColor() async {
-    final id = await Navigator.of(context).push<int>(
-      MaterialPageRoute(
-        builder: (_) => AccentColorPickerView(
-          title: AppStrings.t(AppStringKeys.editProfileProfileColor),
-          selectedId: _profileAccentColorId,
-          allowNone: true,
-          footnote: AppStrings.t(
-            AppStringKeys.editProfileProfileColorDescription,
-          ),
-        ),
-      ),
+    final id = await showAccentColorPickerSheet(
+      context,
+      title: AppStrings.t(AppStringKeys.editProfileProfileColor),
+      selectedId: _profileAccentColorId,
+      allowNone: true,
+      footnote: AppStrings.t(AppStringKeys.editProfileProfileColorDescription),
     );
     if (id == null || id == _profileAccentColorId) return;
     try {
@@ -672,24 +767,12 @@ class _EditProfileViewState extends State<EditProfileView> {
                 SettingsCard(
                   children: [
                     SettingsRow(
-                      title: AppStrings.t(AppStringKeys.loginFirstName),
-                      value: _firstName.isEmpty
+                      title: AppStrings.t(AppStringKeys.editProfileName),
+                      value: '$_firstName $_lastName'.trim().isEmpty
                           ? AppStrings.t(AppStringKeys.editProfileTapToSet)
-                          : _firstName,
-                      onTap: _editFirstName,
+                          : '$_firstName $_lastName'.trim(),
+                      onTap: _editName,
                     ),
-                    if (!_isBotApi) ...[
-                      const InsetDivider(
-                        leadingInset: AppMetric.settingsLeadingInset,
-                      ),
-                      SettingsRow(
-                        title: AppStrings.t(AppStringKeys.editProfileLastName),
-                        value: _lastName.isEmpty
-                            ? AppStrings.t(AppStringKeys.editProfileTapToSet)
-                            : _lastName,
-                        onTap: _editLastName,
-                      ),
-                    ],
                   ],
                 ),
                 const SizedBox(height: AppSpacing.section),
@@ -747,6 +830,47 @@ class _EditProfileViewState extends State<EditProfileView> {
                           : _bio,
                       onTap: _editBio,
                     ),
+                    if (_isPremium || _profileAudio != null) ...[
+                      const InsetDivider(
+                        leadingInset: AppMetric.settingsLeadingInset,
+                      ),
+                      SettingsRow(
+                        title: AppStrings.t(AppStringKeys.editProfileMusic),
+                        value: _profileAudio == null
+                            ? AppStrings.t(AppStringKeys.editProfileTapToSet)
+                            : _profileAudio!.title,
+                        onTap: _editProfileMusic,
+                      ),
+                    ],
+                    if (_isPremium || _personalChatId != 0) ...[
+                      const InsetDivider(
+                        leadingInset: AppMetric.settingsLeadingInset,
+                      ),
+                      SettingsRow(
+                        title: AppStrings.t(
+                          AppStringKeys.editProfilePersonalChannel,
+                        ),
+                        value: _personalChatId == 0
+                            ? AppStrings.t(AppStringKeys.editProfileTapToSet)
+                            : (_personalChatTitle.isEmpty
+                                  ? _personalChatId.toString()
+                                  : _personalChatTitle),
+                        onTap: _editPersonalChat,
+                      ),
+                      if (_personalChatId != 0) ...[
+                        const InsetDivider(
+                          leadingInset: AppMetric.settingsLeadingInset,
+                        ),
+                        SettingsRow(
+                          title: AppStrings.t(
+                            AppStringKeys.editProfileRemovePersonalChannel,
+                          ),
+                          titleColor: AppTheme.tagRed,
+                          showChevron: false,
+                          onTap: _clearPersonalChat,
+                        ),
+                      ],
+                    ],
                   ],
                 ),
                 _footnote(
@@ -759,6 +883,21 @@ class _EditProfileViewState extends State<EditProfileView> {
                   ),
                   SettingsCard(
                     children: [
+                      SettingsRow(
+                        title: AppStrings.t(
+                          AppStringKeys.editProfileEmojiStatus,
+                        ),
+                        value: _emojiStatusId == 0
+                            ? AppStrings.t(AppStringKeys.editProfileTapToSet)
+                            : '',
+                        trailing: _emojiStatusId != 0
+                            ? StatusEmojiView(id: _emojiStatusId, size: 24)
+                            : null,
+                        onTap: _editEmojiStatus,
+                      ),
+                      const InsetDivider(
+                        leadingInset: AppMetric.settingsLeadingInset,
+                      ),
                       SettingsRow(
                         title: AppStrings.t(AppStringKeys.editProfileNameColor),
                         value: _accentColorLabel(_accentColorId),
