@@ -40,3 +40,5 @@ Future<bool> requestDesktopImagePreviewAction(
 Future<void> focusCurrentDesktopImagePreviewOrigin() async {}
 
 void detachDesktopImagePreviewBridgeIfIdle() {}
+
+Future<bool?> toggleImageWindowPin() async => null;

@@ -87,6 +87,9 @@ class DesktopChatWindowService {
   Future<void> notifyHiddenSendersChanged() =>
       implementation.notifyDesktopChatHiddenSendersChanged();
 
+  int? takeClosedChat(int slot, int userId, Set<int> visible) =>
+      implementation.takeClosedChat(slot, userId, visible);
+
   Future<bool> open(DesktopChatWindowArguments arguments) =>
       implementation.openDesktopChatWindow(arguments);
 

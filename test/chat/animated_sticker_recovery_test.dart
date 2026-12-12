@@ -24,12 +24,14 @@ void main() {
       ),
     );
     const id = 9519;
-    final slot = TdClient.shared.activeSlot;
+    // The sticker finder can be pinned to a different account.
+    final slot = TdClient.shared.activeSlot + 1;
     TdFileCenter.shared.rememberForTest(slot, id, missing.path);
     addTearDown(() => TdFileCenter.shared.forget(id, accountSlot: slot));
     var ready = 0;
     Widget sticker(String path) => AnimatedStickerView(
       file: TdFileRef(id: id, localPath: path),
+      accountSlot: slot,
       animate: false,
       onReady: () => ready++,
     );
@@ -43,6 +45,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 20));
     }
     expect(ready, 1);
+    expect(
+      TdFileCenter.shared.cachedPath(TdFileRef(id: id), accountSlot: slot),
+      valid.path,
+    );
     expect(
       tester
           .state<AnimatedStickerViewState>(find.byType(AnimatedStickerView))

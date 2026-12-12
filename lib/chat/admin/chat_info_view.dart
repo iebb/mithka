@@ -2723,12 +2723,16 @@ class ChatInfoViewModel extends ChangeNotifier {
   void setMuted(bool value) {
     isMuted = value;
     notifyListeners();
-    TdClient.shared.send({
-      '@type': 'setChatNotificationSettings',
-      'chat_id': chatId,
-      'notification_settings': inheritedChatNotificationSettings(
-        muteFor: value ? 2147483647 : 0,
-      ),
+    final client = TdClient.shared;
+    final id = client.activeClientId;
+    patchChatNotifications(
+      (request) => client.queryTo(request, id),
+      chatId,
+      muteFor: value ? 2147483647 : 0,
+    ).catchError((Object _) {
+      isMuted = !value;
+      if (hasListeners) notifyListeners();
+      return <String, dynamic>{};
     });
   }
 

@@ -15,6 +15,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/app/desktop/desktop_child_window_startup.dart';
@@ -303,6 +304,28 @@ void main() {
         );
       },
     );
+
+    test('on Windows the native first frame reveals Settings', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final settings = utility(DesktopUtilityWindowKind.settings);
+      expect(await openDesktopUtilityWindow(settings), isTrue);
+      final id = plugin.visible.keys.last;
+      expect(plugin.visible[id], isFalse);
+      // A second click during startup must not surface the blank window.
+      expect(await openDesktopUtilityWindow(settings), isTrue);
+      expect(plugin.visible.keys.last, id);
+      expect(plugin.visible[id], isFalse);
+      expect(
+        await plugin.callPrimary(id, _subscribe, settings.toIpcJson()),
+        isA<Map>(),
+      );
+      plugin.visible[id] = true;
+      plugin.emit('show', id);
+      await settle();
+      plugin.closeByUser(id);
+      await settle();
+    });
 
     test('a child is answered before it has been shown', () async {
       final files = utility(DesktopUtilityWindowKind.files);

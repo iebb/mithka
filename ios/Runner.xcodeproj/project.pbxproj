@@ -34,6 +34,7 @@
 		9A4F20F431E1000100000001 /* AppPurchases.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A4F20F331E1000100000001 /* AppPurchases.swift */; };
 		A17D0FF131E1000100000001 /* HandoffBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17D0FF031E1000100000001 /* HandoffBridge.swift */; };
 		A17D0FF731E1000100000001 /* WebProxyBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17D0FF631E1000100000001 /* WebProxyBridge.swift */; };
+		D34E0FF731E1000100000001 /* ImageTextRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = D34E0FF631E1000100000001 /* ImageTextRecognition.swift */; };
 		AF0EED0531E1000100000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AF0EED0631E1000100000001 /* PrivacyInfo.xcprivacy */; };
 		AF0EED0331E1000100000001 /* AirDeviceProof.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0EED0431E1000100000001 /* AirDeviceProof.swift */; };
 		AF0EED0131E1000100000001 /* AirCrashReports.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0EED0231E1000100000001 /* AirCrashReports.swift */; };
@@ -152,6 +153,7 @@
 		9AE1F80607B45379F5468F27 /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 		A17D0FF031E1000100000001 /* HandoffBridge.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = HandoffBridge.swift; path = ../../apple/HandoffBridge.swift; sourceTree = "<group>"; };
 		A17D0FF631E1000100000001 /* WebProxyBridge.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = WebProxyBridge.swift; path = ../../apple/WebProxyBridge.swift; sourceTree = "<group>"; };
+		D34E0FF631E1000100000001 /* ImageTextRecognition.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = ImageTextRecognition.swift; path = ../../apple/ImageTextRecognition.swift; sourceTree = "<group>"; };
 		AC39B11331E1000100000001 /* NativeGlassSurface.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NativeGlassSurface.swift; sourceTree = "<group>"; };
 		B02F5C04823E6F1B8B4DC318 /* NotificationCommunicationContent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotificationCommunicationContent.swift; sourceTree = "<group>"; };
 		D20D61E8E4A929586A940D51 /* NotificationService.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = NotificationService.entitlements; sourceTree = "<group>"; };
@@ -325,6 +327,7 @@
 				AC39B11331E1000100000001 /* NativeGlassSurface.swift */,
 				A17D0FF031E1000100000001 /* HandoffBridge.swift */,
 				A17D0FF631E1000100000001 /* WebProxyBridge.swift */,
+				D34E0FF631E1000100000001 /* ImageTextRecognition.swift */,
 				AF0EED0631E1000100000001 /* PrivacyInfo.xcprivacy */,
 				AF0EED0431E1000100000001 /* AirDeviceProof.swift */,
 				AF0EED0231E1000100000001 /* AirCrashReports.swift */,
@@ -804,6 +807,7 @@
 				AC39B11231E1000100000001 /* NativeGlassSurface.swift in Sources */,
 				A17D0FF131E1000100000001 /* HandoffBridge.swift in Sources */,
 				A17D0FF731E1000100000001 /* WebProxyBridge.swift in Sources */,
+				D34E0FF731E1000100000001 /* ImageTextRecognition.swift in Sources */,
 				AF0EED0331E1000100000001 /* AirDeviceProof.swift in Sources */,
 				AF0EED0131E1000100000001 /* AirCrashReports.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,

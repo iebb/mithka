@@ -104,6 +104,42 @@ extension ChatViewModelActions on ChatViewModel {
     await flush();
   }
 
+  /// A reminder is a scheduled forward into this account's Saved Messages.
+  /// Never fall back to an unscheduled send or a local copy.
+  Future<void> scheduleReminder(int messageId, DateTime when) async {
+    if (isSecretChat ||
+        hasProtectedContent ||
+        messageId <= 0 ||
+        !when.isAfter(DateTime.now())) {
+      throw const ForwardBlockedException();
+    }
+    final query = forwardQueryForOwner(
+      _client,
+      accountSlot: _accountSlot,
+      clientId: _accountClientId,
+    );
+    final me = await query({'@type': 'getMe'});
+    final user = me.int64('id');
+    if (user == null || user <= 0) throw const ForwardBlockedException();
+    final saved = await query({
+      '@type': 'createPrivateChat',
+      'user_id': user,
+      'force': false,
+    });
+    final target = saved.int64('id');
+    if (target == null || target != user) throw const ForwardBlockedException();
+    await forwardMessagesWithOptions(
+      client: _client,
+      query: query,
+      fromChatId: chatId,
+      targetChatId: target,
+      messageIds: [messageId],
+      schedulingState: MessageSendConfiguration(
+        scheduleAt: when,
+      ).schedulingState,
+    );
+  }
+
   Future<void> saveToFavorites(int messageId) async {
     await saveToFavoritesMany([messageId]);
   }
@@ -405,7 +441,9 @@ extension ChatViewModelActions on ChatViewModel {
   /// menu; a property error propagates and the caller keeps the entries
   /// hidden, which is exactly what the reference client's
   /// `MessageObject.canDeleteForAll` gate answers.
-  Future<({bool canGetLink, bool canBeReplied, bool canDelete})>
+  Future<
+    ({bool canGetLink, bool canBeReplied, bool canDelete, bool canForward})
+  >
   messageActionAvailability(int messageId) async {
     final properties = await _client.queryTo({
       '@type': 'getMessageProperties',
@@ -415,6 +453,7 @@ extension ChatViewModelActions on ChatViewModel {
     return (
       canGetLink: properties.boolean('can_get_link') ?? false,
       canBeReplied: properties.boolean('can_be_replied') ?? false,
+      canForward: properties.boolean('can_be_forwarded') ?? false,
       canDelete:
           (properties.boolean('can_be_deleted_only_for_self') ?? false) ||
           (properties.boolean('can_be_deleted_for_all_users') ?? false),

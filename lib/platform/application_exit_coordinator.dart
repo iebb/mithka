@@ -6,12 +6,9 @@ import '../tdlib/td_client.dart';
 
 typedef ApplicationShutdown = Future<bool> Function();
 
-/// Participates in Flutter's cancelable desktop application-exit handshake.
-///
-/// FlutterAppDelegate forwards every normal macOS Quit request through
-/// [WidgetsBindingObserver.didRequestAppExit]. Keeping this observer alive for
-/// the primary engine's full lifetime ensures TDLib is drained even when Quit
-/// is requested before the root widget finishes mounting.
+/// Reports whether TDLib drained to the macOS AppDelegate. The delegate
+/// owns explicit Quit and chooses the appropriate process teardown. Flutter
+/// can also request a cancelable exit through didRequestAppExit.
 final class ApplicationExitCoordinator with WidgetsBindingObserver {
   ApplicationExitCoordinator._(this._shutdown);
 
@@ -69,7 +66,7 @@ Future<AppExitResponse> applicationExitResponse(
   try {
     return await shutdown() ? AppExitResponse.exit : AppExitResponse.cancel;
   } catch (error) {
-    debugPrint('Application shutdown failed; Quit was cancelled: $error');
+    debugPrint('Application shutdown failed: $error');
     return AppExitResponse.cancel;
   }
 }

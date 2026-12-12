@@ -321,14 +321,16 @@ class _DownloadsViewState extends State<DownloadsView> {
     });
   }
 
-  Future<void> _toggle(_DownloadItem item) async {
+  Future<void> _toggle(_DownloadItem item, {bool prioritize = false}) async {
     if (!_toggling.add(item.fileId)) return;
     item.revision.value++;
-    final paused = !item.needsResume;
+    final paused = !prioritize && !item.needsResume;
     try {
       if (paused) {
         await _service.pauseDownload(item.fileId);
-      } else if (item.completeDate > 0 && !item.completed) {
+      } else if (prioritize || (item.completeDate > 0 && !item.completed)) {
+        // TDLib serves the latest request first among equal priorities.
+        // addDownload requests the maximum priority (32).
         // Completed download history can outlive the cached file. Unpausing
         // that historical task is a no-op in TDLib; re-register it explicitly.
         final file = await _service.addDownload(
@@ -794,6 +796,23 @@ class _DownloadsViewState extends State<DownloadsView> {
                   fileId: item.fileId,
                   title: item.title,
                   isVideo: item.isVideo,
+                ),
+              if (!item.completed &&
+                  item.active &&
+                  !item.isPaused &&
+                  item.chatId != 0 &&
+                  item.messageId != 0)
+                AppInteractiveSurface(
+                  key: ValueKey('download-prioritize-${item.fileId}'),
+                  semanticLabel: AppStrings.t(
+                    AppStringKeys.downloadsPrioritize,
+                  ),
+                  enabled: !_toggling.contains(item.fileId),
+                  onTap: () => _toggle(item, prioritize: true),
+                  child: const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: AppIcon(HeroAppIcons.arrowUp, size: 19),
+                  ),
                 ),
               if (!item.completed)
                 AppInteractiveSurface(

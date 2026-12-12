@@ -131,3 +131,34 @@ Map<String, dynamic> repairedChatNotificationSettings(
     useDefaultMuteFor: settings.boolean('use_default_mute_for') ?? false,
   );
 }
+
+/// TDLib replaces the entire per-chat object. Read it immediately before
+/// writing so changing a mute duration doesn't erase a custom sound, preview
+/// preference, story setting or mention exception.
+Future<TdObject> patchChatNotifications(
+  Future<TdObject> Function(TdObject) query,
+  int chatId, {
+  int? muteFor,
+  int? soundId,
+  bool inheritSound = false,
+}) async {
+  final chat = await query({'@type': 'getChat', 'chat_id': chatId});
+  final current = chat.obj('notification_settings');
+  if (current == null) throw StateError('Missing notification settings');
+  return query({
+    '@type': 'setChatNotificationSettings',
+    'chat_id': chatId,
+    'notification_settings': {
+      ...current,
+      '@type': 'chatNotificationSettings',
+      if (muteFor != null) ...{
+        'use_default_mute_for': false,
+        'mute_for': muteFor,
+      },
+      if (inheritSound || soundId != null) ...{
+        'use_default_sound': inheritSound,
+        'sound_id': soundId ?? 0,
+      },
+    },
+  });
+}

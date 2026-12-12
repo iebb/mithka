@@ -722,6 +722,10 @@ class MainActivity : FlutterFragmentActivity() {
             .setMethodCallHandler { call, result ->
                 var clipboardDescription: ClipDescription? = null
                 val requestedMimeType: String?
+                if (call.method == "recognizeText") {
+                    recognizeImageText(call.arguments as? ByteArray, result)
+                    return@setMethodCallHandler
+                }
                 if (call.method == "writeImage") {
                     val bytes = call.arguments as? ByteArray
                     if (bytes == null || bytes.isEmpty()) {

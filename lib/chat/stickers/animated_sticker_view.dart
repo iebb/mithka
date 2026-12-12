@@ -130,18 +130,20 @@ class AnimatedStickerView extends StatefulWidget {
   const AnimatedStickerView({
     super.key,
     required this.file,
+    this.accountSlot,
+    this.placeholder,
     this.onReady,
     this.fallback,
-    this.placeholder,
     this.frameRate,
     this.animate = true,
     this.isolateRepaints = true,
     this.cacheFrames = false,
   });
   final TdFileRef file;
+  final int? accountSlot;
+  final Widget? placeholder;
   final VoidCallback? onReady;
   final TdFileRef? fallback;
-  final Widget? placeholder;
   final bool animate;
 
   /// Playback frame rate; null keeps the composition's own rate. Inline
@@ -252,7 +254,7 @@ class AnimatedStickerViewState extends State<AnimatedStickerView> {
 
   Future<void> _load() async {
     final ref = widget.file;
-    final slot = TdClient.shared.activeSlot;
+    final slot = widget.accountSlot ?? TdClient.shared.activeSlot;
     if (_loadedId == ref.id &&
         _loadedSlot == slot &&
         _loadedPath == ref.localPath) {
@@ -262,7 +264,7 @@ class AnimatedStickerViewState extends State<AnimatedStickerView> {
     bool stillWanted() =>
         mounted &&
         generation == _generation &&
-        TdClient.shared.activeSlot == slot;
+        (widget.accountSlot ?? TdClient.shared.activeSlot) == slot;
     _loadedId = ref.id;
     _loadedSlot = slot;
     _loadedPath = ref.localPath;
@@ -326,6 +328,7 @@ class AnimatedStickerViewState extends State<AnimatedStickerView> {
       }
       return TDImage(
         photo: fallback,
+        accountSlot: widget.accountSlot,
         fit: BoxFit.contain,
         cornerRadius: 0,
         showPlaceholder: false,

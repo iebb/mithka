@@ -65,12 +65,14 @@ class VideoStickerView extends StatefulWidget {
   const VideoStickerView({
     super.key,
     required this.file,
+    this.accountSlot,
     this.fallback,
     this.placeholder,
     this.onReady,
     this.pool,
   });
   final TdFileRef file;
+  final int? accountSlot;
   final TdFileRef? fallback;
   final Widget? placeholder;
   final VoidCallback? onReady;
@@ -203,7 +205,7 @@ class _VideoStickerViewState extends State<VideoStickerView>
   }
 
   void _reconcilePlayback({bool rebuildOnRelease = true}) {
-    final slot = TdClient.shared.activeSlot;
+    final slot = widget.accountSlot ?? TdClient.shared.activeSlot;
     final sourceChanged =
         _loadedId != widget.file.id ||
         _loadedLocalPath != widget.file.localPath ||
@@ -239,7 +241,7 @@ class _VideoStickerViewState extends State<VideoStickerView>
       return;
     }
     final ref = widget.file;
-    final slot = TdClient.shared.activeSlot;
+    final slot = widget.accountSlot ?? TdClient.shared.activeSlot;
     final generation = ++_generation;
     final pool = widget.pool ?? stickerPlayerPool;
     final lease = pool.tryAcquire();
@@ -299,7 +301,7 @@ class _VideoStickerViewState extends State<VideoStickerView>
       return;
     }
 
-    final path = await TdFileCenter.shared.pathFor(ref);
+    final path = await TdFileCenter.shared.pathFor(ref, accountSlot: slot);
     if (!_ownsLoad(generation, ref, slot, lease)) {
       _clearLoadLease(lease);
       return;
@@ -523,7 +525,7 @@ class _VideoStickerViewState extends State<VideoStickerView>
       _loadedId == ref.id &&
       _loadedLocalPath == ref.localPath &&
       _loadedSlot == slot &&
-      slot == TdClient.shared.activeSlot;
+      slot == (widget.accountSlot ?? TdClient.shared.activeSlot);
 
   bool _ownsLoad(
     int generation,
@@ -661,7 +663,12 @@ class _VideoStickerViewState extends State<VideoStickerView>
       if (fallback == null) {
         return widget.placeholder ?? const SizedBox.expand();
       }
-      return TDImage(photo: fallback, cornerRadius: 0, fit: BoxFit.contain);
+      return TDImage(
+        photo: fallback,
+        accountSlot: widget.accountSlot,
+        cornerRadius: 0,
+        fit: BoxFit.contain,
+      );
     }
     return VideoPlayer(c);
   }

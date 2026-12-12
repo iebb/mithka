@@ -23,6 +23,7 @@ import '../chat/messages/message_double_tap_action.dart';
 import '../chat/messages/quick_reaction_choice.dart';
 import '../components/app_icons.dart';
 import '../platform/adaptive_platform.dart';
+import '../platform/windows_appearance.dart';
 import 'app_theme.dart';
 import 'custom_message_bubble_background.dart';
 import 'emoji_font_catalog.dart';
@@ -1499,7 +1500,8 @@ class ThemeController extends ChangeNotifier {
     AppearanceMode.light => Brightness.light,
     AppearanceMode.dark => Brightness.dark,
     AppearanceMode.system =>
-      WidgetsBinding.instance.platformDispatcher.platformBrightness,
+      WindowsAppearance.shared.value ??
+          WidgetsBinding.instance.platformDispatcher.platformBrightness,
   };
 
   bool get themingEnabled => _themingEnabled;

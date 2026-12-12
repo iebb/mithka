@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:screen_capturer/screen_capturer.dart';
@@ -37,9 +38,12 @@ class DesktopClipboardImageService {
   static const _channel = MethodChannel('mithka/clipboard');
 
   /// Whether this platform can place raw image bytes on the system clipboard.
-  /// macOS has its own handler; iOS and Android answer the same channel.
   static bool get canWriteImage =>
-      Platform.isMacOS || Platform.isIOS || Platform.isAndroid;
+      Platform.isMacOS ||
+      Platform.isIOS ||
+      Platform.isAndroid ||
+      Platform.isLinux ||
+      Platform.isWindows;
 
   /// Places bitmap data on the pasteboard so other apps can paste the photo
   /// itself instead of receiving a local TDLib file URL. Returns false on
@@ -50,12 +54,30 @@ class DesktopClipboardImageService {
     try {
       final data = await file.readAsBytes();
       if (data.isEmpty) return false;
+      if (Platform.isWindows || Platform.isLinux) {
+        final codec = await ui.instantiateImageCodec(data);
+        try {
+          final frame = await codec.getNextFrame();
+          try {
+            final pixels = await frame.image.toByteData(
+              format: ui.ImageByteFormat.rawStraightRgba,
+            );
+            if (pixels == null) return false;
+            return await _channel.invokeMethod<bool>('writeBitmap', {
+                  'width': frame.image.width,
+                  'height': frame.image.height,
+                  'rgba': Uint8List.sublistView(pixels),
+                }) ??
+                false;
+          } finally {
+            frame.image.dispose();
+          }
+        } finally {
+          codec.dispose();
+        }
+      }
       return await _channel.invokeMethod<bool>('writeImage', data) ?? false;
-    } on FileSystemException {
-      return false;
-    } on MissingPluginException {
-      return false;
-    } on PlatformException {
+    } on Exception {
       return false;
     }
   }

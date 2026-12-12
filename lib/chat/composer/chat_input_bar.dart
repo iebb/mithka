@@ -2383,6 +2383,7 @@ class _ChatInputBarState extends State<ChatInputBar>
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final attachment = _pendingClipboardAttachments[index];
+          final editable = attachment.kind == OutgoingAttachmentKind.photo;
           return SizedBox(
             key: ValueKey('clipboardAttachment-$index'),
             width: 58,
@@ -2391,25 +2392,55 @@ class _ChatInputBarState extends State<ChatInputBar>
               clipBehavior: Clip.none,
               children: [
                 Positioned.fill(
-                  child: ClipRRect(
+                  child: AppInteractiveSurface(
+                    semanticLabel: editable
+                        ? AppStringKeys.imageEditTitle.l10n(context)
+                        : null,
+                    onTap: editable
+                        ? () => _editClipboardAttachment(attachment)
+                        : null,
                     borderRadius: BorderRadius.circular(AppRadius.md),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(color: c.searchFill),
-                      child: Image.file(
-                        File(attachment.path),
-                        fit: BoxFit.cover,
-                        cacheWidth: tileCachePx,
-                        errorBuilder: (_, _, _) => Center(
-                          child: AppIcon(
-                            HeroAppIcons.image,
-                            size: 21,
-                            color: c.textSecondary,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      child: ColoredBox(
+                        color: c.searchFill,
+                        child: Image.file(
+                          File(attachment.path),
+                          fit: BoxFit.cover,
+                          cacheWidth: tileCachePx,
+                          errorBuilder: (_, _, _) => Center(
+                            child: AppIcon(
+                              HeroAppIcons.image,
+                              size: 21,
+                              color: c.textSecondary,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
+                if (editable)
+                  const Positioned(
+                    left: 3,
+                    bottom: 3,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Color(0x99000000),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Padding(
+                          padding: EdgeInsets.all(4),
+                          child: AppIcon(
+                            HeroAppIcons.pen,
+                            size: 11,
+                            color: Color(0xFFFFFFFF),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 Positioned(
                   top: -5,
                   right: -5,

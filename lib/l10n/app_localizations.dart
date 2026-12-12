@@ -180,6 +180,27 @@ extension AppLocalizationsContext on BuildContext {
 }
 
 abstract final class AppStringKeys {
+  static const savedTags = 'savedTags';
+  static const savedTagsHint = 'savedTagsHint';
+  static const imageShareFailed = 'imageShareFailed';
+  static const uploadTone = 'uploadTone';
+  static const imageWatermark = 'imageWatermark';
+  static const messageRemindMe = 'messageRemindMe';
+  static const messageReminderScheduled = 'messageReminderScheduled';
+  static const desktopPreviousChat = 'desktopPreviousChat';
+  static const desktopNextChat = 'desktopNextChat';
+  static const desktopReopenChat = 'desktopReopenChat';
+  static const desktopPinImage = 'desktopPinImage';
+  static const downloadsPrioritize = 'downloadsPrioritize';
+  static const imageExtractText = 'imageExtractText';
+  static const imageAutoMask = 'imageAutoMask';
+  static const imageNoText = 'imageNoText';
+  static const imageScanFailed = 'imageScanFailed';
+  static const imageMaskReview = 'imageMaskReview';
+  static const imageMaskNone = 'imageMaskNone';
+  static const searchDateRange = 'searchDateRange';
+  static const imageStitch = 'imageStitch';
+  static const imageStitchFailed = 'imageStitchFailed';
   static const archiveSettingsTitle = 'archiveSettingsTitle';
   static const archiveSettingsOpen = 'archiveSettingsOpen';
   static const archiveSettingsUnmutedChats = 'archiveSettingsUnmutedChats';
@@ -2338,6 +2359,7 @@ abstract final class AppStringKeys {
       'groupManagementUsernameUnavailableOrForbidden';
   static const imageEditAdd = 'imageEditAdd';
   static const imageEditAddText = 'imageEditAddText';
+  static const imageEditArrow = 'imageEditArrow';
   static const imageEditBrush = 'imageEditBrush';
   static const imageEditCaptionInputPlaceholder =
       'imageEditCaptionInputPlaceholder';
@@ -2345,13 +2367,24 @@ abstract final class AppStringKeys {
   static const imageEditCropAvatar = 'imageEditCropAvatar';
   static const imageEditDescriptionPlaceholder =
       'imageEditDescriptionPlaceholder';
+  static const imageEditEllipse = 'imageEditEllipse';
+  static const imageEditFit = 'imageEditFit';
+  static const imageEditHighlighter = 'imageEditHighlighter';
+  static const imageEditMosaic = 'imageEditMosaic';
+  static const imageEditMove = 'imageEditMove';
+  static const imageEditNumber = 'imageEditNumber';
   static const imageEditObscure = 'imageEditObscure';
   static const imageEditProcessing = 'imageEditProcessing';
+  static const imageEditRectangle = 'imageEditRectangle';
+  static const imageEditRedo = 'imageEditRedo';
+  static const imageEditRegion = 'imageEditRegion';
   static const imageEditResetCrop = 'imageEditResetCrop';
   static const imageEditRotate = 'imageEditRotate';
+  static const imageEditSolid = 'imageEditSolid';
   static const imagePreviewTitle = 'imagePreviewTitle';
   static const imageEditTextTool = 'imageEditTextTool';
   static const imageEditTitle = 'imageEditTitle';
+  static const imageEditUndo = 'imageEditUndo';
   static const instantViewTitle = 'instantViewTitle';
   static const instantViewTextSize = 'instantViewTextSize';
   static const instantViewExtracting = 'instantViewExtracting';

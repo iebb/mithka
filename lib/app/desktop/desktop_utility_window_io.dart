@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:multi_window_manager/multi_window_manager.dart';
 
@@ -463,6 +464,7 @@ class _DesktopUtilityMainBridge with WindowListener {
     if (!supportsDesktopUtilityWindows) return false;
     attach();
     if (!_identityIsCurrent(arguments)) return false;
+    final showOnFirstFrame = defaultTargetPlatform == TargetPlatform.windows;
     MultiWindowManager? createdWindow;
     try {
       final active = _startup.live(
@@ -471,6 +473,8 @@ class _DesktopUtilityMainBridge with WindowListener {
       final existing = _registry.activeWindowFor(arguments.key, active);
       if (existing != null) {
         final window = MultiWindowManager.fromWindowId(existing);
+        // A second click can arrive while the hidden child is still painting.
+        if (showOnFirstFrame && !await window.isVisible()) return true;
         await window.show();
         await window.focus();
         return true;
@@ -486,8 +490,13 @@ class _DesktopUtilityMainBridge with WindowListener {
       await createdWindow.waitUntilReadyToShow(
         desktopUtilityWindowOptions(arguments),
       );
-      await createdWindow.show();
-      await createdWindow.focus();
+      // On Windows FlutterWindow::OnCreate shows and activates the HWND on
+      // its first rendered frame. The plugin's waitUntilReadyToShow only
+      // applies window options and can finish while the child loads preferences.
+      if (!showOnFirstFrame) {
+        await createdWindow.show();
+        await createdWindow.focus();
+      }
       return true;
     } on Object catch (error) {
       final failedWindow = createdWindow;

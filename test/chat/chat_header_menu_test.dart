@@ -160,6 +160,12 @@ Map<String, dynamic> _chat() {
     'title': title,
     'unread_count': 0,
     'last_read_inbox_message_id': 1,
+    'notification_settings': {
+      '@type': 'chatNotificationSettings',
+      'use_default_sound': false,
+      'sound_id': '1234',
+      'mute_for': 0,
+    },
     'can_be_deleted_only_for_self': true,
     'can_be_deleted_for_all_users': false,
     'permissions': {
@@ -435,6 +441,43 @@ void main() {
         ),
       )
       .icon;
+
+  testWidgets('typing and cancelling keep the title and transcript still', (
+    tester,
+  ) async {
+    _kind = _Kind.group;
+    await openChat(tester);
+    final header = find.byKey(const ValueKey('chatHeaderToolbar'));
+    final title = find
+        .descendant(
+          of: find.byKey(const ValueKey('chatHeaderTitle')),
+          matching: find.byType(Text),
+        )
+        .first;
+    final original = (tester.getRect(header), tester.getRect(title));
+    Future<void> send(String action) async {
+      updates.add({
+        '@type': 'updateChatAction',
+        'chat_id': _groupChatId,
+        'sender_id': {'@type': 'messageSenderUser', 'user_id': _peerUserId},
+        'action': {'@type': action},
+      });
+      await tester.pump();
+      await tester.pumpAndSettle();
+    }
+
+    await send('chatActionTyping');
+    final indicator = find.descendant(
+      of: header,
+      matching: find.textContaining(RegExp('typing', caseSensitive: false)),
+    );
+    expect(indicator, findsOneWidget);
+    expect((tester.getRect(header), tester.getRect(title)), original);
+    await send('chatActionCancel');
+    expect(indicator, findsNothing);
+    expect((tester.getRect(header), tester.getRect(title)), original);
+    await closeChat(tester);
+  });
 
   testWidgets('every chat type carries the menu, search and a details title', (
     tester,
@@ -724,6 +767,12 @@ void main() {
     expect(
       (mute['notification_settings'] as Map<String, dynamic>)['mute_for'],
       28800,
+    );
+
+    expect(mute['notification_settings'], containsPair('sound_id', '1234'));
+    expect(
+      mute['notification_settings'],
+      containsPair('use_default_sound', false),
     );
 
     // The row names what the next tap does, the reference client's state-paired label.

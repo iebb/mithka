@@ -1,40 +1,45 @@
 import Cocoa
+import Darwin
 import FlutterMacOS
 import multi_window_manager
 
-/// Owns the cancelable AppKit termination handshake for the primary engine.
+/// Drains the primary engine before completing an AppKit Quit request.
 ///
 /// Method channels are scoped to a Flutter engine. Pinning this bridge to the
 /// first primary view controller prevents a later child-window engine from
 /// acknowledging readiness or replacing the shutdown handler.
 final class ApplicationTerminationBridge {
-  static let shared = ApplicationTerminationBridge()
+  static let shared = ApplicationTerminationBridge {
+    // A failed drain leaves the engine terminal. Normal process teardown can
+    // run libtdjson destructors while its workers are still alive. Skip those
+    // destructors only when the graceful shutdown failed or timed out.
+    NSLog("Mithka: TDLib shutdown did not finish, exiting without teardown")
+    Darwin._exit(EXIT_SUCCESS)
+  }
   static let channelName = "mithka/application_lifecycle"
   // Dart may spend up to 3s joining startup, 16s closing an existing client,
   // and 3s joining the receive isolate. Keep the native deadline outside that
-  // bounded window so AppKit never cancels an otherwise healthy shutdown.
+  // bounded window so a healthy shutdown can always finish normally.
   static let timeoutSeconds: TimeInterval = 25
 
   typealias ExitRequest = (@escaping FlutterResult) -> Void
 
   private let timeoutSeconds: TimeInterval
-  private let timeoutQueue: DispatchQueue
+  private let exitWithoutTeardown: () -> Void
   private var primaryOwnerIdentifier: ObjectIdentifier?
   private var channel: FlutterMethodChannel?
   private var requestExit: ExitRequest?
   private var isReady = false
-  private var nextAttemptID: UInt64 = 0
-  private var pendingAttemptID: UInt64?
-  private var pendingReply: ((Bool) -> Void)?
+  private var pendingReply: (() -> Void)?
   private var timeoutWorkItem: DispatchWorkItem?
-  private var terminationApproved = false
+  private(set) var isTerminating = false
 
   init(
     timeoutSeconds: TimeInterval = ApplicationTerminationBridge.timeoutSeconds,
-    timeoutQueue: DispatchQueue = .main
+    exitWithoutTeardown: @escaping () -> Void
   ) {
     self.timeoutSeconds = timeoutSeconds
-    self.timeoutQueue = timeoutQueue
+    self.exitWithoutTeardown = exitWithoutTeardown
   }
 
   @discardableResult
@@ -104,44 +109,30 @@ final class ApplicationTerminationBridge {
     acknowledgeReady(from: ObjectIdentifier(owner))
   }
 
-  /// Returns `.terminateLater` exactly once per active attempt. Duplicate Quit
-  /// requests share that attempt and cannot invoke Dart shutdown twice.
+  /// Quit is terminal once the primary client starts closing. Repeated
+  /// requests share one shutdown and one AppKit reply.
   func requestTermination(
-    reply: @escaping (Bool) -> Void
+    reply: @escaping () -> Void
   ) -> NSApplication.TerminateReply {
-    if terminationApproved { return .terminateNow }
-    if pendingAttemptID != nil { return .terminateLater }
-    // Dart awaits the ready acknowledgement before it starts TDLib. If startup
-    // has not reached that point, there is no native Telegram runtime to drain
-    // and an immediate Cmd-Q remains both safe and responsive.
+    if pendingReply != nil { return .terminateLater }
+    if isTerminating { return .terminateNow }
+    // Dart awaits the ready acknowledgement before it starts TDLib.
     guard isReady, let requestExit else { return .terminateNow }
 
-    nextAttemptID &+= 1
-    let attemptID = nextAttemptID
-    pendingAttemptID = attemptID
+    isTerminating = true
     pendingReply = reply
-
     let timeout = DispatchWorkItem { [weak self] in
-      self?.complete(attemptID: attemptID, allowTermination: false)
+      self?.complete(drained: false)
     }
     timeoutWorkItem = timeout
-    timeoutQueue.asyncAfter(
-      deadline: .now() + timeoutSeconds,
-      execute: timeout
-    )
+    DispatchQueue.main.asyncAfter(deadline: .now() + timeoutSeconds, execute: timeout)
 
     requestExit { [weak self] result in
-      let finish: () -> Void = { [weak self] in
-        guard let self else { return }
-        self.complete(
-          attemptID: attemptID,
-          allowTermination: (result as? Bool) == true
-        )
-      }
-      if Thread.isMainThread {
-        finish()
-      } else {
-        DispatchQueue.main.async(execute: finish)
+      let drained = (result as? Bool) == true
+      // Even a synchronous channel failure must finish after AppKit has
+      // received .terminateLater.
+      DispatchQueue.main.async {
+        self?.complete(drained: drained)
       }
     }
     return .terminateLater
@@ -158,15 +149,16 @@ final class ApplicationTerminationBridge {
     return true
   }
 
-  private func complete(attemptID: UInt64, allowTermination: Bool) {
-    guard pendingAttemptID == attemptID else { return }
+  private func complete(drained: Bool) {
+    guard let reply = pendingReply else { return }
+    pendingReply = nil
     timeoutWorkItem?.cancel()
     timeoutWorkItem = nil
-    pendingAttemptID = nil
-    let reply = pendingReply
-    pendingReply = nil
-    terminationApproved = allowTermination
-    reply?(allowTermination)
+    if drained {
+      reply()
+    } else {
+      exitWithoutTeardown()
+    }
   }
 }
 
@@ -301,7 +293,9 @@ class AppDelegate: FlutterAppDelegate {
   private func bringMainWindowToFront(
     using application: NSApplication = NSApp
   ) -> Bool {
-    guard let primaryWindow = resolveMainWindow() else { return false }
+    guard !ApplicationTerminationBridge.shared.isTerminating,
+      let primaryWindow = resolveMainWindow()
+    else { return false }
     application.unhide(nil)
     if primaryWindow.isMiniaturized {
       primaryWindow.deminiaturize(nil)
@@ -327,9 +321,12 @@ class AppDelegate: FlutterAppDelegate {
     if MainFlutterWindow.isNativeTestHost() {
       return .terminateNow
     }
-    return ApplicationTerminationBridge.shared.requestTermination { allowed in
-      sender.reply(toApplicationShouldTerminate: allowed)
+    let decision = ApplicationTerminationBridge.shared.requestTermination {
+      sender.reply(toApplicationShouldTerminate: true)
     }
+    // Hide every window immediately, keeping the engine alive to drain TDLib.
+    if decision == .terminateLater && !sender.isHidden { sender.hide(nil) }
+    return decision
   }
 
   override func application(

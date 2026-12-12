@@ -170,6 +170,14 @@ final class TdAccountLeaseBook {
 
   int countFor(int accountSlot) => _counts[accountSlot] ?? 0;
 
+  /// Slots something still owns: a live lease, or a close/delete waiting for
+  /// the last lease to go. A new account must not take one of these numbers.
+  Set<int> get heldSlots => {
+    ..._counts.keys,
+    ..._pendingCloses,
+    ..._pendingDeletes,
+  };
+
   void retain(int accountSlot) {
     _counts.update(accountSlot, (count) => count + 1, ifAbsent: () => 1);
   }
@@ -201,6 +209,25 @@ final class TdAccountLeaseBook {
       deleteData: _pendingDeletes.remove(accountSlot),
     );
   }
+}
+
+/// Picks the slot number for a new account.
+///
+/// The number comes after every slot still in use, and skips any slot whose
+/// directory still holds data. A removed account's data can outlive it: the
+/// delete waits for a detached window to release the slot, and the wait is
+/// lost if the app quits first. Opening that directory again would bring the
+/// old session back as a signed-in account that the switcher does not list.
+@visibleForTesting
+int nextFreeAccountSlot({
+  required Set<int> inUse,
+  required bool Function(int slot) hasLeftoverData,
+}) {
+  var slot = inUse.isEmpty ? 0 : inUse.reduce((a, b) => a > b ? a : b) + 1;
+  while (hasLeftoverData(slot)) {
+    slot += 1;
+  }
+  return slot;
 }
 
 /// Pins one concrete TDLib client for a long-lived video/file owner.
@@ -952,9 +979,9 @@ class TdClient {
   ///
   /// macOS unloads `libtdjson` during normal AppKit termination. Letting that
   /// happen while its receive isolate or native workers are still active can
-  /// abort inside the library's static destructors. This latch keeps normal
-  /// Quit cancelable until every native client confirms
-  /// authorizationStateClosed and the receive isolate itself has exited.
+  /// abort inside the library's static destructors. Only report a clean drain
+  /// after every native client confirms authorizationStateClosed and the
+  /// receive isolate itself has exited.
   /// Persisted accounts, tokens, sessions, and local databases are untouched.
   Future<bool> shutdown() {
     if (_proxyTransport != null) {
@@ -976,19 +1003,11 @@ class TdClient {
   }
 
   Future<bool> _runShutdown() async {
-    try {
-      final closed = await _shutdownOwnedClients();
-      if (closed) {
-        _shutdownComplete = true;
-      }
-      return closed;
-    } catch (_) {
-      // Shutdown is a process-terminal latch. If Quit is cancelled because a
-      // native client failed to close, do not resume ordinary traffic or let a
-      // still-running startup operation create replacement clients. A later
-      // Quit request can retry the remaining close operation safely.
-      rethrow;
-    }
+    // Keep the terminal latch set even on failure. The macOS host will
+    // exit without running destructors against any remaining native workers.
+    final closed = await _shutdownOwnedClients();
+    if (closed) _shutdownComplete = true;
+    return closed;
   }
 
   Future<bool> _shutdownOwnedClients() async {
@@ -1015,17 +1034,13 @@ class TdClient {
       for (final slot in slots) _closeSlotForApplicationShutdown(slot),
     ]);
     if (results.any((closed) => !closed)) {
-      debugPrint(
-        '🔑 [Mithka] Quit cancelled: a TDLib client did not close in time',
-      );
+      debugPrint('🔑 [Mithka] A TDLib client did not close in time');
       return false;
     }
 
     final receiverStopped = await _stopReceivePump();
     if (!receiverStopped) {
-      debugPrint(
-        '🔑 [Mithka] Quit cancelled: the TDLib receive isolate did not exit',
-      );
+      debugPrint('🔑 [Mithka] The TDLib receive isolate did not exit');
       return false;
     }
 
@@ -1034,9 +1049,9 @@ class TdClient {
       if (!waiter.isCompleted) waiter.complete();
     }
     _clientClosedWaiters.clear();
-    // Nothing is left to reclaim, so a later engine in this process must not
-    // try to close these ids again.
-    await _prefs.remove(_liveClientIdsKey);
+    // Quit can arrive before startup has initialized preferences. No client
+    // ids could have been persisted by this engine in that case.
+    if (slots.isNotEmpty) await _prefs.remove(_liveClientIdsKey);
     _clientForSlot.clear();
     _slotForClient.clear();
     _botApiBackendForClient.clear();
@@ -2286,9 +2301,30 @@ class TdClient {
   }
 
   int _nextSlot() {
-    final occupied = <int>{..._slots, ..._clientForSlot.keys};
-    return (occupied.isEmpty ? -1 : occupied.reduce((a, b) => a > b ? a : b)) +
-        1;
+    return nextFreeAccountSlot(
+      inUse: <int>{
+        ..._slots,
+        ..._clientForSlot.keys,
+        // A closing client has already left both maps above, but it still has
+        // its database open and its delete is still to come.
+        ..._closingSlots.keys,
+        ..._unconfirmedSlotForClient.values,
+        ..._accountLeases.heldSlots,
+      },
+      hasLeftoverData: _slotHasLeftoverData,
+    );
+  }
+
+  /// Whether [slot] still has a database or Bot API data on disk. Slot 0's
+  /// directory is the base that holds every other slot's, so only its binlog
+  /// counts there.
+  bool _slotHasLeftoverData(int slot) {
+    if (_supportDir.isEmpty) return false;
+    if (Directory(_botApiDataDirectory(slot)).existsSync()) return true;
+    final dbDir = _databaseDirectory(slot);
+    return slot == 0
+        ? File('$dbDir/td.binlog').existsSync()
+        : Directory(dbDir).existsSync();
   }
 
   /// The database directory for a slot. Slot 0 keeps the legacy path so an
@@ -2411,15 +2447,14 @@ class TdClient {
     // later, so its states must not reach the active account's subscribers
     // (AuthManager would leave every UI on the login surface).
     final retiredForReset = _retiredForReset.contains(clientId);
-    // A reset in progress leaves the account signed in: its auth states are
-    // bookkeeping, not a new login step.
-    final heldResetAuthState =
-        _verifyingResetClients.contains(clientId) &&
+    // Both Quit and database reset close a client while keeping its session.
+    // The waiter above still needs Closed, but forwarding it to AuthManager
+    // would replace the conversation with the phone login screen.
+    final holdAuthState =
+        (_isShuttingDown || _verifyingResetClients.contains(clientId)) &&
         object.type == 'updateAuthorizationState';
     // Most UI consumers only need the active account's updates.
-    if (clientId == _activeClientId &&
-        !retiredForReset &&
-        !heldResetAuthState) {
+    if (clientId == _activeClientId && !retiredForReset && !holdAuthState) {
       _dispatchToActiveSubscribers(object);
     }
     if (retiredForReset &&

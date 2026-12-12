@@ -73,6 +73,21 @@ class OutgoingAttachment {
     OutgoingAttachmentKind.voiceNote => AttachmentAlbumKind.standalone,
   };
 
+  /// The edit replaces every source, including the one used by Send as file.
+  OutgoingAttachment withEditedPhoto(
+    String editedPath, {
+    required int width,
+    required int height,
+  }) => copyWith(
+    path: editedPath,
+    fileName: Uri.file(editedPath).pathSegments.last,
+    width: width,
+    height: height,
+    clearOriginalPath: true,
+    clearFileId: true,
+    clearPreviewBytes: true,
+  );
+
   OutgoingAttachment copyWith({
     String? path,
     OutgoingAttachmentKind? kind,
