@@ -4370,4 +4370,5 @@
     <string name="chatFolderDisplayModeTitle">顯示方式</string>
     <string name="appearancePreviewReplySenderName">林一</string>
     <string name="appearancePreviewReplyQuote">看看這個！</string>
+    <string name="chatUnavailableMessage">無法存取該聊天。它可能已被刪除，或你已不在其中。</string>
 </resources>

@@ -8,7 +8,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     try {
       chat = await _client.query({'@type': 'getChat', 'chat_id': chatId});
     } catch (error) {
-      if (_markPeerRestricted(error)) {
+      if (_markPeerRestricted(error) || _markChatUnavailable(error)) {
         notifyListeners();
       }
       return;

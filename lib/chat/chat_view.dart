@@ -2622,6 +2622,22 @@ class _ChatViewState extends State<ChatView> {
         ),
       );
     }
+    // The chat cannot be opened at all (deleted, never joined, or the user was
+    // removed): an error card instead of a blank transcript.
+    if (_vm.isChatUnavailable && _vm.messages.isEmpty) {
+      return withKeyboardInsetProbe(
+        withInternalLinkRouting(
+          _withExitState(
+            _withBackSwipe(
+              Scaffold(
+                backgroundColor: c.groupedBackground,
+                body: _chatUnavailablePage(),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return withKeyboardInsetProbe(
       withInternalLinkRouting(
         _withExitState(
@@ -2879,6 +2895,43 @@ class _ChatViewState extends State<ChatView> {
 
   Widget _restrictedPeerBlockPage() {
     return Center(child: _restrictedPeerBlockCard());
+  }
+
+  Widget _chatUnavailablePage() {
+    final c = context.colors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? AppColors.dark.card : AppColors.light.card;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 36),
+        child: Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(maxWidth: 420),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.12),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Text(
+            AppStringKeys.chatUnavailableMessage.l10n(context),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: c.textPrimary,
+              fontSize: 15,
+              height: 1.25,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _restrictedPeerBlockCard() {

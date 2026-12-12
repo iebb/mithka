@@ -4388,4 +4388,5 @@
     <string name="chatFolderDisplayModeTitle">Display</string>
     <string name="appearancePreviewReplySenderName">Lin Yi</string>
     <string name="appearancePreviewReplyQuote">Look at this!</string>
+    <string name="chatUnavailableMessage">This chat is unavailable. It may have been deleted, or you no longer have access to it.</string>
 </resources>

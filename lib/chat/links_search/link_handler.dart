@@ -246,13 +246,28 @@ Future<void> _dispatchInternalLinkType(
           info.int64('message_id') ??
           message?.int64('id') ??
           type.int64('message_id');
-      await _openChat(
-        nav,
-        chatId,
-        initialMessageId: messageId,
-        sourceChat: sourceChat,
-        query: query,
-      );
+      // getMessageLinkInfo does not throw for an inaccessible chat: TDLib
+      // answers chat_id 0 / message null when the dialog cannot be resolved
+      // (never joined, kicked, or deleted). Opening ChatView for that paints a
+      // blank transcript, so fall back like the public-chat case instead of
+      // navigating to a dead chat.
+      if (chatId == null || chatId == 0) {
+        if (context.mounted) {
+          await _openUnhandledLink(
+            context,
+            fallbackLink,
+            keepTelegramInApp: keepTelegramInApp,
+          );
+        }
+      } else {
+        await _openChat(
+          nav,
+          chatId,
+          initialMessageId: messageId,
+          sourceChat: sourceChat,
+          query: query,
+        );
+      }
     case 'internalLinkTypeUserPhoneNumber':
       final user = await query({
         '@type': 'searchUserByPhoneNumber',

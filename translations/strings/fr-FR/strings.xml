@@ -4388,4 +4388,5 @@
     <string name="chatFolderDisplayModeTitle">Affichage</string>
     <string name="appearancePreviewReplySenderName">Lin Yi</string>
     <string name="appearancePreviewReplyQuote">Regarde ça !</string>
+    <string name="chatUnavailableMessage">Cette discussion est indisponible. Elle a peut-être été supprimée ou vous n'y avez plus accès.</string>
 </resources>

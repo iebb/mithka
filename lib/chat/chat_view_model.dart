@@ -807,6 +807,12 @@ class ChatViewModel extends ChangeNotifier {
 
   String peerRestrictionText = '';
 
+  // The chat itself cannot be opened (deleted, never joined, or the user was
+  // removed and TDLib refuses history). Distinct from isPeerRestricted, which
+  // is a content restriction on a chat that still loads. Drives an error page
+  // instead of a blank transcript.
+  bool isChatUnavailable = false;
+
   bool hasProtectedContent = false;
 
   /// The plan from the most recent protected-content copy forward, for the

@@ -4370,4 +4370,5 @@
     <string name="chatFolderDisplayModeTitle">表示</string>
     <string name="appearancePreviewReplySenderName">林一</string>
     <string name="appearancePreviewReplyQuote">これ見て！</string>
+    <string name="chatUnavailableMessage">このチャットは利用できません。削除されたか、アクセス権がなくなった可能性があります。</string>
 </resources>
