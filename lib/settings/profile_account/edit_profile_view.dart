@@ -821,9 +821,11 @@ class _EditProfileViewState extends State<EditProfileView> {
                   children: [
                     SettingsRow(
                       title: AppStrings.t(AppStringKeys.editProfileBio),
+                      // The bio is edited in its own field; the row itself
+                      // carries no inline preview of the text.
                       value: _bio.isEmpty
                           ? AppStrings.t(AppStringKeys.editProfileTapToFillBio)
-                          : _bio,
+                          : '',
                       onTap: _editBio,
                     ),
                     if (_isPremium || _profileAudio != null) ...[
@@ -895,6 +897,19 @@ class _EditProfileViewState extends State<EditProfileView> {
                         leadingInset: AppMetric.settingsLeadingInset,
                       ),
                       SettingsRow(
+                        title: AppStringKeys.editProfileProfileIcon.l10n(
+                          context,
+                        ),
+                        value: _profileBackgroundCustomEmojiId == 0
+                            ? AppStrings.t(AppStringKeys.editProfileDefault)
+                            : '',
+                        trailing: _profileIconSwatch(),
+                        onTap: _editProfileIcon,
+                      ),
+                      const InsetDivider(
+                        leadingInset: AppMetric.settingsLeadingInset,
+                      ),
+                      SettingsRow(
                         title: AppStrings.t(AppStringKeys.editProfileNameColor),
                         value: _accentColorLabel(_accentColorId),
                         trailing: _colorSwatch(_accentColorId),
@@ -916,19 +931,6 @@ class _EditProfileViewState extends State<EditProfileView> {
                           profile: true,
                         ),
                         onTap: _editProfileColor,
-                      ),
-                      const InsetDivider(
-                        leadingInset: AppMetric.settingsLeadingInset,
-                      ),
-                      SettingsRow(
-                        title: AppStringKeys.editProfileProfileIcon.l10n(
-                          context,
-                        ),
-                        value: _profileBackgroundCustomEmojiId == 0
-                            ? AppStrings.t(AppStringKeys.editProfileDefault)
-                            : '',
-                        trailing: _profileIconSwatch(),
-                        onTap: _editProfileIcon,
                       ),
                     ],
                   ),
@@ -1197,13 +1199,51 @@ class _EditProfileViewState extends State<EditProfileView> {
       ? AppStrings.t(AppStringKeys.editProfileDefault)
       : '';
 
+  /// A preview that reads as the actual setting: the name colour paints an
+  /// "Aa" sample in the hue, the profile colour paints its header gradient.
+  /// A bare dot was too small to tell similar hues apart.
   Widget? _colorSwatch(int colorId, {bool profile = false}) {
-    final color = _accentColor(colorId, profile: profile);
-    if (color == null) return null;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = accentColorListById(colorId, dark: dark, profile: profile);
+    if (colors == null || colors.isEmpty) return null;
+    final c = context.colors;
+    final border = Border.all(color: c.divider, width: 0.5);
+    if (profile) {
+      final gradient = colors.length >= 2
+          ? colors
+          : [colors.first, Color.lerp(colors.first, Colors.white, 0.28)!];
+      return Container(
+        width: 46,
+        height: 28,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: gradient,
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(8),
+          border: border,
+        ),
+      );
+    }
+    final color = colors.first;
     return Container(
-      width: AppIconSize.xl,
-      height: AppIconSize.xl,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      width: 46,
+      height: 28,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(8),
+        border: border,
+      ),
+      child: Text(
+        'Aa',
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: readableForeground(color),
+        ),
+      ),
     );
   }
 

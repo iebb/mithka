@@ -122,6 +122,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   String _note = '';
   int _personalChatId = 0;
   String _personalChatTitle = '';
+  TdFileRef? _personalChatPhoto;
+  int _personalChatMemberCount = 0;
   int _communityId = 0;
   String _communityTitle = '';
   bool _isVerified = false;
@@ -137,6 +139,10 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
 
   /// The profile's saved track (`userFullInfo.first_profile_audio`).
   MessageMusic? _music;
+
+  /// Every saved track on the profile, in order. The bar shows the first;
+  /// playing it walks the whole list, not just the top track.
+  List<MessageMusic> _profileAudios = const [];
   bool _musicPressed = false;
   bool _hideIdentity = false;
   bool _isMe = false;
@@ -278,6 +284,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           unawaited(_resolveChatTitle(_communityId, isPersonal: false));
         }
         if (giftCount > 0) unawaited(_loadGifts());
+        if (_music != null) unawaited(_loadProfileAudios());
       }
     } catch (_) {}
     try {
@@ -345,13 +352,53 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       });
       if (!mounted) return;
       final title = chat.str('title') ?? '';
+      final photo = TDParse.smallPhoto(chat.obj('photo'));
       setState(() {
         if (isPersonal) {
-          if (_personalChatId == chatId) _personalChatTitle = title;
+          if (_personalChatId == chatId) {
+            _personalChatTitle = title;
+            _personalChatPhoto = photo;
+          }
         } else {
           if (_communityId == chatId) _communityTitle = title;
         }
       });
+      // The personal-channel card shows the subscriber count, which lives on
+      // the full info rather than the chat summary.
+      if (isPersonal) {
+        try {
+          final full = await TdClient.shared.query({
+            '@type': 'getChatFullInfo',
+            'chat_id': chatId,
+          });
+          if (!mounted) return;
+          setState(() {
+            if (_personalChatId == chatId) {
+              _personalChatMemberCount = full.integer('member_count') ?? 0;
+            }
+          });
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  /// Loads every saved track so the music bar can play the whole list, not
+  /// just the first track shown on the profile.
+  Future<void> _loadProfileAudios() async {
+    try {
+      final res = await TdClient.shared.query({
+        '@type': 'getUserProfileAudios',
+        'user_id': widget.userId,
+        'offset': 0,
+        'limit': 100,
+      });
+      final audios = <MessageMusic>[];
+      for (final a in res.objects('audios') ?? const <Map<String, dynamic>>[]) {
+        final music = TDParse.musicFromAudio(a);
+        if (music != null) audios.add(music);
+      }
+      if (!mounted) return;
+      setState(() => _profileAudios = audios);
     } catch (_) {}
   }
 
@@ -898,9 +945,18 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                     padding: EdgeInsets.zero,
                     children: [
                       _header(),
+                      // The saved-track bar sits right under the bio, a full
+                      // width strip that plays the whole profile playlist.
+                      if (_music != null) _profileMusicBar(),
                       if (_photos.isNotEmpty) ...[
                         _profileGap(wallpaper != null),
                         _photosCard(),
+                      ],
+                      // The personal channel follows the featured photos,
+                      // Nagram-style: avatar, title and subscriber count.
+                      if (_personalChatId != 0) ...[
+                        _profileGap(wallpaper != null),
+                        _personalChannelCard(),
                       ],
                       if (_gifts.isNotEmpty) ...[
                         _profileGap(wallpaper != null),
@@ -973,14 +1029,6 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           label: AppStrings.t(AppStringKeys.profileCommonGroupsTitle),
           value: _commonGroupCount.toString(),
           onTap: _openCommonGroups,
-        ),
-      if (_personalChatId != 0)
-        (
-          label: AppStrings.t(AppStringKeys.profileDetailPersonalChannel),
-          value: _personalChatTitle.isEmpty
-              ? _personalChatId.toString()
-              : _personalChatTitle,
-          onTap: _openPersonalChat,
         ),
       if (_communityId != 0)
         (
@@ -1132,7 +1180,10 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   /// name/username/status.
   Widget _header() {
     final top = topChromeInsetOf(context);
-    final bannerH = top + 232;
+    // The cover is a decorative gradient band above the identity card. With
+    // no bio the card is short, so a full-height band would leave a large
+    // empty stretch above the avatar; shrink it when there is no bio.
+    final bannerH = top + (_bio.isEmpty ? 160 : 232);
     // Bots carry no presence: never paint them "online" (or last-seen) here,
     // matching the chat header subtitle which also drops a bot's status.
     final status = _isBot
@@ -1588,10 +1639,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       rows.add(row);
     }
 
-    // The reference client hides the saved-music block entirely when the
-    // account has no track; an empty "Music — not set" row with no
-    // action is not a control.
-    if (_music != null) addRow(_musicRow());
+    // The saved-track bar lives under the bio and the personal channel under
+    // the featured photos, so neither is repeated among the tool rows.
     addRow(
       _profileRow(
         HeroAppIcons.magnifyingGlass.data,
@@ -1736,21 +1785,29 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     );
   }
 
-  Widget _musicRow() {
+  /// The saved-track strip under the bio: a full-width bar that shows the
+  /// track name in full and plays the whole profile playlist, not just the
+  /// top track. Nagram presents the saved music the same way.
+  Widget _profileMusicBar() {
     final c = context.colors;
     final controller = MusicPlayerController.shared;
     final music = _music;
     final title = (music?.title ?? '').trim();
+    final performer = (music?.performer ?? '').trim();
     final musicFile = music?.file;
     final canPlay = musicFile != null;
     void toggle() {
       // Route through the shared player so the track joins the global queue,
-      // the mini bar and the system media controls. The saved track has no
-      // message around it, hence the synthetic one.
+      // the mini bar and the system media controls. The whole saved list is
+      // handed over as the queue so playback walks every track.
       if (controller.isActive(musicFile)) {
         controller.toggleCurrent();
       } else if (music != null) {
-        controller.play(_profileMusicMessage(music));
+        final tracks = _profileAudios.isNotEmpty ? _profileAudios : [music];
+        controller.play(
+          _profileMusicMessage(music),
+          visibleQueue: tracks.map(_profileMusicMessage).toList(),
+        );
       }
     }
 
@@ -1772,36 +1829,51 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           onTapDown: (_) => setState(() => _musicPressed = true),
           onTapCancel: () => setState(() => _musicPressed = false),
           onTapUp: (_) => setState(() => _musicPressed = false),
-          child: SizedBox(
-            height: active || loading ? 66 : 56,
+          child: Container(
+            color: c.card,
+            padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 90),
               curve: Curves.easeOut,
               color: _musicPressed
                   ? c.textPrimary.withValues(alpha: 0.06)
                   : Colors.transparent,
-              padding: const EdgeInsets.fromLTRB(20, 0, 16, 0),
               child: Row(
                 children: [
-                  AppIcon(HeroAppIcons.music, size: 22, color: c.textPrimary),
-                  const SizedBox(width: 16),
+                  Container(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppTheme.brand.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(AppRadius.control),
+                    ),
+                    child: AppIcon(
+                      HeroAppIcons.music,
+                      size: 20,
+                      color: AppTheme.brand,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          AppStrings.t(AppStringKeys.profileDetailMusic),
+                          title.isEmpty
+                              ? AppStrings.t(AppStringKeys.profileDetailMusic)
+                              : title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
                             color: c.textPrimary,
                           ),
                         ),
                         if (active || loading) ...[
-                          const SizedBox(height: 3),
+                          const SizedBox(height: 4),
                           _musicProgressLine(
                             value: value.toDouble(),
                             position: position,
@@ -1809,32 +1881,30 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                             onChanged: controller.seekFraction,
                             onChangeEnd: controller.seekFraction,
                           ),
+                        ] else if (performer.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            performer,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: c.textTertiary,
+                            ),
+                          ),
                         ],
                       ],
                     ),
                   ),
                   const SizedBox(width: 12),
                   SizedBox(
-                    width: MediaQuery.sizeOf(context).width * 0.34,
-                    child: Text(
-                      title.isEmpty
-                          ? AppStrings.t(AppStringKeys.groupManagementNotSet)
-                          : title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.right,
-                      style: TextStyle(fontSize: 13, color: c.textTertiary),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 24,
-                    height: 24,
+                    width: 28,
+                    height: 28,
                     child: Center(
                       child: loading
                           ? const SizedBox(
-                              width: 18,
-                              height: 18,
+                              width: 20,
+                              height: 20,
                               child: CircularProgressIndicator.adaptive(
                                 strokeWidth: 2,
                               ),
@@ -1847,7 +1917,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                                 playing
                                     ? HeroAppIcons.pause
                                     : HeroAppIcons.play,
-                                size: 18,
+                                size: 22,
                                 color: AppTheme.brand,
                               ),
                             )
@@ -1864,6 +1934,63 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           ),
         );
       },
+    );
+  }
+
+  /// The personal channel as a reference-client-style card under the featured photos:
+  /// the channel avatar, its title and subscriber count, opening the channel.
+  Widget _personalChannelCard() {
+    final c = context.colors;
+    final title = _personalChatTitle.isEmpty
+        ? _personalChatId.toString()
+        : _personalChatTitle;
+    final members = _personalChatMemberCount;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _openPersonalChat,
+      child: Container(
+        color: c.card,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        child: Row(
+          children: [
+            PhotoAvatar(title: title, photo: _personalChatPhoto, size: 46),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    members > 0
+                        ? AppStrings.t(
+                            AppStringKeys.profileDetailChannelSubscribers,
+                            {'value1': members.toString()},
+                          )
+                        : AppStrings.t(
+                            AppStringKeys.profileDetailPersonalChannel,
+                          ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, color: c.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            AppIcon(HeroAppIcons.chevronRight, size: 16, color: c.textTertiary),
+          ],
+        ),
+      ),
     );
   }
 

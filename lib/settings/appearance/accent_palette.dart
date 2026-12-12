@@ -106,10 +106,22 @@ Color? _entryColor(
 /// Resolves a single accent id to its colour for the current theme, reading
 /// the live TDLib palette. Null for "none" / an id that cannot be resolved.
 Color? accentColorById(int id, {required bool dark, required bool profile}) {
+  final list = accentColorListById(id, dark: dark, profile: profile);
+  return (list == null || list.isEmpty) ? null : list.first;
+}
+
+/// The raw colour(s) behind an accent id: a single hue for a name colour, the
+/// one or two background tones for a profile colour (its header is a
+/// gradient). Null when the id cannot be resolved.
+List<Color>? accentColorListById(
+  int id, {
+  required bool dark,
+  required bool profile,
+}) {
   if (id < 0) return null;
   // The built-in seven resolve the same for name and profile; the Premium
   // hues (ids past seven) need the live TDLib palette.
-  if (id < kAccentColors.length) return kAccentColors[id];
+  if (id < kAccentColors.length) return [kAccentColors[id]];
   final update = profile
       ? TdClient.shared.latestProfileAccentColorsUpdate
       : TdClient.shared.latestAccentColorsUpdate;
@@ -117,8 +129,16 @@ Color? accentColorById(int id, {required bool dark, required bool profile}) {
   for (final entry
       in update?.objects('colors') ?? const <Map<String, dynamic>>[]) {
     if (entry.integer('id') != id) continue;
-    final color = _entryColor(entry, theme: theme, profile: profile);
-    if (color != null) return color;
+    if (profile) {
+      final values =
+          entry.obj(theme)?.int64Array('background_colors') ?? const [];
+      if (values.isNotEmpty) {
+        return [for (final v in values.take(2)) _rgb(v)];
+      }
+    } else {
+      final color = _entryColor(entry, theme: theme, profile: false);
+      if (color != null) return [color];
+    }
   }
   return null;
 }
