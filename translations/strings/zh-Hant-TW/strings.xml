@@ -1222,7 +1222,7 @@
     <string name="chatSaveToPhotosPermissionDenied">請允許存取照片以儲存媒體。</string>
     <string name="chatSavedToFolder">已儲存到「{value1}」</string>
     <string name="chatSavedToPhotos">已儲存到相簿</string>
-    <string name="chatSavedToSavedMessages">已儲存到「已儲存的訊息」</string>
+    <string name="chatSavedToSavedMessages">已儲存到「收藏夾」</string>
     <string name="chatSavingToPhotos">正在下載原始檔案…</string>
     <string name="chatSearchAllResults">全部結果</string>
     <string name="chatSearchHistoryTitle">搜尋聊天記錄</string>
@@ -1733,7 +1733,7 @@
     <string name="generalSaveCapturedPhotos">拍攝的照片儲存到系統相簿</string>
     <string name="generalSaveCapturedPhotosHint">關閉後改用應用程式內建相機拍攝，照片不會進入系統相簿。</string>
     <string name="generalSendMessageWithEnter">按 Enter 傳送訊息</string>
-    <string name="generalShowSavedMessagesIdentity">收藏夾</string>
+    <string name="generalShowSavedMessagesIdentity">顯示為收藏夾</string>
     <string name="generalStorage">儲存空間</string>
     <string name="generalSystemPhotoPicker">使用系統圖片選擇器</string>
     <string name="generalSystemPhotoPickerHint">無需相簿權限即可選擇照片和影片。</string>
@@ -3183,7 +3183,7 @@
     <string name="richTextTableChange">修改表格</string>
     <string name="richTextTableHeader">標題儲存格</string>
     <string name="richTextTableStriped">交錯色彩表格</string>
-    <string name="savedMessages">已儲存的訊息</string>
+    <string name="savedMessages">收藏夾</string>
     <string name="savedMessagesClear">清空收藏夾</string>
     <string name="savedMessagesClearDescription">收藏夾中的所有訊息將從你的 Telegram 帳號中刪除，所有裝置都會同步。</string>
     <string name="savedMessagesClearFinalQuestion">永久清空收藏夾中的所有訊息？</string>
@@ -3191,8 +3191,8 @@
     <string name="savedMessagesCouldnTChangePinnedTopicValue1">無法變更固定主題：{value1}</string>
     <string name="savedMessagesCouldnTRenameTagValue1">無法重新命名標籤：{value1}</string>
     <string name="savedMessagesOpenOriginalIn">在 {value1} 中開啟原件</string>
-    <string name="savedMessagesRefreshSavedMessages">重新整理已儲存的訊息</string>
-    <string name="savedMessagesSearchSavedMessages">搜尋已儲存的訊息</string>
+    <string name="savedMessagesRefreshSavedMessages">重新整理收藏夾</string>
+    <string name="savedMessagesSearchSavedMessages">搜尋收藏夾</string>
     <string name="savedMessagesSourceChat">來源聊天</string>
     <string name="savedMessagesTagLabel">標籤標籤</string>
     <string name="savedMessagesTapToRetry">點一下重試</string>

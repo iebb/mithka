@@ -252,7 +252,8 @@ class _EditProfileViewState extends State<EditProfileView> {
       _bio,
       hint: AppStrings.t(AppStringKeys.editProfileBioPlaceholder),
       multiline: true,
-      maxLength: 70,
+      // Telegram raises the bio cap from 70 to 140 characters for Premium.
+      maxLength: _isPremium ? 140 : 70,
     );
     if (value == null) return;
     try {

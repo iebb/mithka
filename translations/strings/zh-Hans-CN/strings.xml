@@ -1222,7 +1222,7 @@
     <string name="chatSaveToPhotosPermissionDenied">请允许访问照片以保存媒体。</string>
     <string name="chatSavedToFolder">已保存到“{value1}”</string>
     <string name="chatSavedToPhotos">已保存到相册</string>
-    <string name="chatSavedToSavedMessages">已保存到「保存的消息」</string>
+    <string name="chatSavedToSavedMessages">已保存到「收藏夹」</string>
     <string name="chatSavingToPhotos">正在下载原始文件…</string>
     <string name="chatSearchAllResults">全部结果</string>
     <string name="chatSearchHistoryTitle">搜索聊天记录</string>
@@ -1733,7 +1733,7 @@
     <string name="generalSaveCapturedPhotos">拍摄的照片保存到系统相册</string>
     <string name="generalSaveCapturedPhotosHint">关闭后改用应用内相机拍摄，照片不会进入系统相册。</string>
     <string name="generalSendMessageWithEnter">回车键发送消息</string>
-    <string name="generalShowSavedMessagesIdentity">收藏夹</string>
+    <string name="generalShowSavedMessagesIdentity">显示为收藏夹</string>
     <string name="generalStorage">存储空间</string>
     <string name="generalSystemPhotoPicker">使用系统图片选择器</string>
     <string name="generalSystemPhotoPickerHint">无需相册权限即可选择照片和视频。</string>
@@ -3159,7 +3159,7 @@
     <string name="richTextTableChange">修改表格</string>
     <string name="richTextTableHeader">标题单元格</string>
     <string name="richTextTableStriped">斑马纹表格</string>
-    <string name="savedMessages">保存的消息</string>
+    <string name="savedMessages">收藏夹</string>
     <string name="savedMessagesClear">清空收藏夹</string>
     <string name="savedMessagesClearDescription">收藏夹中的所有消息将从你的 Telegram 账户中删除，所有设备都会同步。</string>
     <string name="savedMessagesClearFinalQuestion">永久清空收藏夹中的所有消息？</string>
@@ -3167,8 +3167,8 @@
     <string name="savedMessagesCouldnTChangePinnedTopicValue1">无法更改固定主题：{value1}</string>
     <string name="savedMessagesCouldnTRenameTagValue1">无法重命名标签：{value1}</string>
     <string name="savedMessagesOpenOriginalIn">在 {value1} 中打开原件</string>
-    <string name="savedMessagesRefreshSavedMessages">刷新已保存的消息</string>
-    <string name="savedMessagesSearchSavedMessages">搜索已保存的消息</string>
+    <string name="savedMessagesRefreshSavedMessages">刷新收藏夹</string>
+    <string name="savedMessagesSearchSavedMessages">搜索收藏夹</string>
     <string name="savedMessagesSourceChat">源聊天</string>
     <string name="savedMessagesTagLabel">标签标签</string>
     <string name="savedMessagesTapToRetry">点击重试</string>
