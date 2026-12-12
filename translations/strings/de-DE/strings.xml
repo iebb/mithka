@@ -4389,4 +4389,15 @@
     <string name="appearancePreviewReplySenderName">Lin Yi</string>
     <string name="appearancePreviewReplyQuote">Schau dir das an!</string>
     <string name="chatUnavailableMessage">Dieser Chat ist nicht verfügbar. Er wurde möglicherweise gelöscht oder du hast keinen Zugriff mehr.</string>
+    <string name="profileCommonGroupsTitle">Gemeinsame Gruppen</string>
+    <string name="profileCommonGroupsEmpty">Keine gemeinsamen Gruppen</string>
+    <string name="profileCommonGroupsLoadFailed">Gruppen konnten nicht geladen werden</string>
+    <string name="profileCommonGroupsRetry">Erneut versuchen</string>
+    <string name="profileDetailNote">Notiz</string>
+    <string name="profileDetailPersonalChannel">Persönlicher Kanal</string>
+    <string name="profileDetailOpenApp">App öffnen</string>
+    <string name="profileDetailAddToGroup">Zu Gruppe hinzufügen</string>
+    <string name="profileDetailAddedToGroup">Zur Gruppe hinzugefügt</string>
+    <string name="profileDetailAddToGroupFailed">Hinzufügen zur Gruppe fehlgeschlagen: {value1}</string>
+    <string name="profileDetailUnblockFailed">Entsperren fehlgeschlagen: {value1}</string>
 </resources>

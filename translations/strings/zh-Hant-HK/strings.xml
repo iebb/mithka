@@ -4371,4 +4371,15 @@
     <string name="appearancePreviewReplySenderName">林一</string>
     <string name="appearancePreviewReplyQuote">看看這個！</string>
     <string name="chatUnavailableMessage">無法存取該聊天。它可能已被刪除，或你已不在其中。</string>
+    <string name="profileCommonGroupsTitle">共同群組</string>
+    <string name="profileCommonGroupsEmpty">沒有共同群組</string>
+    <string name="profileCommonGroupsLoadFailed">無法載入群組</string>
+    <string name="profileCommonGroupsRetry">重試</string>
+    <string name="profileDetailNote">備註</string>
+    <string name="profileDetailPersonalChannel">個人頻道</string>
+    <string name="profileDetailOpenApp">打開應用</string>
+    <string name="profileDetailAddToGroup">加入群組</string>
+    <string name="profileDetailAddedToGroup">已加入群組</string>
+    <string name="profileDetailAddToGroupFailed">無法加入群組：{value1}</string>
+    <string name="profileDetailUnblockFailed">無法解除封鎖：{value1}</string>
 </resources>

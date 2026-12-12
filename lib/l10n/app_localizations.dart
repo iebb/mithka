@@ -2931,6 +2931,17 @@ abstract final class AppStringKeys {
   static const profileAddAccount = 'profileAddAccount';
   static const profileDayMode = 'profileDayMode';
   static const profileDetailAddFriend = 'profileDetailAddFriend';
+  static const profileCommonGroupsEmpty = 'profileCommonGroupsEmpty';
+  static const profileCommonGroupsLoadFailed = 'profileCommonGroupsLoadFailed';
+  static const profileCommonGroupsRetry = 'profileCommonGroupsRetry';
+  static const profileCommonGroupsTitle = 'profileCommonGroupsTitle';
+  static const profileDetailAddToGroup = 'profileDetailAddToGroup';
+  static const profileDetailAddToGroupFailed = 'profileDetailAddToGroupFailed';
+  static const profileDetailAddedToGroup = 'profileDetailAddedToGroup';
+  static const profileDetailNote = 'profileDetailNote';
+  static const profileDetailOpenApp = 'profileDetailOpenApp';
+  static const profileDetailPersonalChannel = 'profileDetailPersonalChannel';
+  static const profileDetailUnblockFailed = 'profileDetailUnblockFailed';
   static const profileDetailAddFriendDone = 'profileDetailAddFriendDone';
   static const profileDetailAddFriendFailed = 'profileDetailAddFriendFailed';
   static const profileDetailArchivedPosts = 'profileDetailArchivedPosts';

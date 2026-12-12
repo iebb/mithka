@@ -4371,4 +4371,15 @@
     <string name="appearancePreviewReplySenderName">林一</string>
     <string name="appearancePreviewReplyQuote">これ見て！</string>
     <string name="chatUnavailableMessage">このチャットは利用できません。削除されたか、アクセス権がなくなった可能性があります。</string>
+    <string name="profileCommonGroupsTitle">共通のグループ</string>
+    <string name="profileCommonGroupsEmpty">共通のグループはありません</string>
+    <string name="profileCommonGroupsLoadFailed">グループを読み込めませんでした</string>
+    <string name="profileCommonGroupsRetry">再試行</string>
+    <string name="profileDetailNote">メモ</string>
+    <string name="profileDetailPersonalChannel">個人チャンネル</string>
+    <string name="profileDetailOpenApp">アプリを開く</string>
+    <string name="profileDetailAddToGroup">グループに追加</string>
+    <string name="profileDetailAddedToGroup">グループに追加しました</string>
+    <string name="profileDetailAddToGroupFailed">グループに追加できませんでした: {value1}</string>
+    <string name="profileDetailUnblockFailed">ブロックを解除できませんでした: {value1}</string>
 </resources>

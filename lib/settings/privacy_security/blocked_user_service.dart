@@ -181,6 +181,24 @@ class BlockedUserService extends ChangeNotifier {
     }
   }
 
+  /// Removes a user from the main block list (`block_list: null` is TDLib's
+  /// unblock). The local pending-block marker goes too, or the next reload
+  /// would fold the id straight back into the snapshot.
+  Future<void> unblockUser(int userId) async {
+    if (userId <= 0) return;
+    _ensureStarted();
+    final slot = _activeSlot();
+    await _queryForSlot({
+      '@type': 'setMessageSenderBlockList',
+      'sender_id': {'@type': 'messageSenderUser', 'user_id': userId},
+      'block_list': null,
+    }, slot);
+    final next = <int>{...?_blockedUserIdsBySlot[slot]}..remove(userId);
+    _locallyBlockedBySlot[slot]?.remove(userId);
+    _blockedUserIdsBySlot[slot] = Set<int>.unmodifiable(next);
+    if (slot == _activeSlot()) notifyListeners();
+  }
+
   @override
   void dispose() {
     unawaited(_slotSub?.cancel());
