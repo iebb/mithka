@@ -4382,4 +4382,20 @@
     <string name="profileDetailAddedToGroup">已添加到群组</string>
     <string name="profileDetailAddToGroupFailed">无法添加到群组：{value1}</string>
     <string name="profileDetailUnblockFailed">无法解除屏蔽：{value1}</string>
+    <string name="editProfileName">姓名</string>
+    <string name="editProfileNameFootnote">名字为必填项，姓氏可选。</string>
+    <string name="editProfileEmojiStatus">表情状态</string>
+    <string name="editProfileMusic">个人资料音乐</string>
+    <string name="editProfilePersonalChannel">个人频道</string>
+    <string name="editProfileRemovePersonalChannel">移除个人频道</string>
+    <string name="profileMusicHint">第一首曲目会显示在您的个人资料上。</string>
+    <string name="profileMusicEmpty">还没有个人资料音乐。可从音乐消息中添加曲目。</string>
+    <string name="profileMusicOnProfile">显示中</string>
+    <string name="profileUsernameManagerTitle">用户名</string>
+    <string name="profileUsernameActiveSection">启用中</string>
+    <string name="profileUsernameDisabledSection">已停用</string>
+    <string name="profileUsernameCollectibleSection">收藏</string>
+    <string name="messageActionAddToProfileMusic">添加到个人资料音乐</string>
+    <string name="messageActionAddedToProfileMusic">已添加到个人资料音乐</string>
+    <string name="messageActionAddToProfileMusicFailed">无法添加到个人资料音乐：{value1}</string>
 </resources>

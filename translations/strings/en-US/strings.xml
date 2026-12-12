@@ -4400,4 +4400,20 @@
     <string name="profileDetailAddedToGroup">Added to the group</string>
     <string name="profileDetailAddToGroupFailed">Could not add to group: {value1}</string>
     <string name="profileDetailUnblockFailed">Could not unblock user: {value1}</string>
+    <string name="editProfileName">Name</string>
+    <string name="editProfileNameFootnote">First name is required; last name is optional.</string>
+    <string name="editProfileEmojiStatus">Emoji status</string>
+    <string name="editProfileMusic">Profile music</string>
+    <string name="editProfilePersonalChannel">Personal channel</string>
+    <string name="editProfileRemovePersonalChannel">Remove personal channel</string>
+    <string name="profileMusicHint">The first track is shown on your profile.</string>
+    <string name="profileMusicEmpty">No profile music yet. Add a track from a music message.</string>
+    <string name="profileMusicOnProfile">On profile</string>
+    <string name="profileUsernameManagerTitle">Usernames</string>
+    <string name="profileUsernameActiveSection">Active</string>
+    <string name="profileUsernameDisabledSection">Disabled</string>
+    <string name="profileUsernameCollectibleSection">Collectible</string>
+    <string name="messageActionAddToProfileMusic">Add to profile music</string>
+    <string name="messageActionAddedToProfileMusic">Added to profile music</string>
+    <string name="messageActionAddToProfileMusicFailed">Could not add to profile music: {value1}</string>
 </resources>

@@ -4382,4 +4382,20 @@
     <string name="profileDetailAddedToGroup">グループに追加しました</string>
     <string name="profileDetailAddToGroupFailed">グループに追加できませんでした: {value1}</string>
     <string name="profileDetailUnblockFailed">ブロックを解除できませんでした: {value1}</string>
+    <string name="editProfileName">名前</string>
+    <string name="editProfileNameFootnote">名前は必須です。姓は任意です。</string>
+    <string name="editProfileEmojiStatus">絵文字ステータス</string>
+    <string name="editProfileMusic">プロフィール音楽</string>
+    <string name="editProfilePersonalChannel">個人チャンネル</string>
+    <string name="editProfileRemovePersonalChannel">個人チャンネルを削除</string>
+    <string name="profileMusicHint">最初のトラックがプロフィールに表示されます。</string>
+    <string name="profileMusicEmpty">プロフィール音楽はまだありません。音楽メッセージからトラックを追加してください。</string>
+    <string name="profileMusicOnProfile">プロフィール表示中</string>
+    <string name="profileUsernameManagerTitle">ユーザー名</string>
+    <string name="profileUsernameActiveSection">有効</string>
+    <string name="profileUsernameDisabledSection">無効</string>
+    <string name="profileUsernameCollectibleSection">コレクティブル</string>
+    <string name="messageActionAddToProfileMusic">プロフィール音楽に追加</string>
+    <string name="messageActionAddedToProfileMusic">プロフィール音楽に追加しました</string>
+    <string name="messageActionAddToProfileMusicFailed">プロフィール音楽に追加できませんでした: {value1}</string>
 </resources>

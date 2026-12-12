@@ -4400,4 +4400,20 @@
     <string name="profileDetailAddedToGroup">Zur Gruppe hinzugefügt</string>
     <string name="profileDetailAddToGroupFailed">Hinzufügen zur Gruppe fehlgeschlagen: {value1}</string>
     <string name="profileDetailUnblockFailed">Entsperren fehlgeschlagen: {value1}</string>
+    <string name="editProfileName">Name</string>
+    <string name="editProfileNameFootnote">Vorname ist erforderlich; Nachname optional.</string>
+    <string name="editProfileEmojiStatus">Emoji-Status</string>
+    <string name="editProfileMusic">Profilmusik</string>
+    <string name="editProfilePersonalChannel">Persönlicher Kanal</string>
+    <string name="editProfileRemovePersonalChannel">Persönlichen Kanal entfernen</string>
+    <string name="profileMusicHint">Der erste Titel wird in deinem Profil angezeigt.</string>
+    <string name="profileMusicEmpty">Noch keine Profilmusik. Füge einen Titel aus einer Musiknachricht hinzu.</string>
+    <string name="profileMusicOnProfile">Im Profil</string>
+    <string name="profileUsernameManagerTitle">Benutzernamen</string>
+    <string name="profileUsernameActiveSection">Aktiv</string>
+    <string name="profileUsernameDisabledSection">Deaktiviert</string>
+    <string name="profileUsernameCollectibleSection">Sammlerstück</string>
+    <string name="messageActionAddToProfileMusic">Zur Profilmusik hinzufügen</string>
+    <string name="messageActionAddedToProfileMusic">Zur Profilmusik hinzugefügt</string>
+    <string name="messageActionAddToProfileMusicFailed">Hinzufügen zur Profilmusik fehlgeschlagen: {value1}</string>
 </resources>

@@ -4400,4 +4400,20 @@
     <string name="profileDetailAddedToGroup">Añadido al grupo</string>
     <string name="profileDetailAddToGroupFailed">No se pudo añadir al grupo: {value1}</string>
     <string name="profileDetailUnblockFailed">No se pudo desbloquear al usuario: {value1}</string>
+    <string name="editProfileName">Nombre</string>
+    <string name="editProfileNameFootnote">El nombre es obligatorio; el apellido, opcional.</string>
+    <string name="editProfileEmojiStatus">Estado de emoji</string>
+    <string name="editProfileMusic">Música del perfil</string>
+    <string name="editProfilePersonalChannel">Canal personal</string>
+    <string name="editProfileRemovePersonalChannel">Quitar canal personal</string>
+    <string name="profileMusicHint">La primera pista se muestra en tu perfil.</string>
+    <string name="profileMusicEmpty">Aún no hay música de perfil. Añade una pista desde un mensaje de música.</string>
+    <string name="profileMusicOnProfile">En el perfil</string>
+    <string name="profileUsernameManagerTitle">Nombres de usuario</string>
+    <string name="profileUsernameActiveSection">Activos</string>
+    <string name="profileUsernameDisabledSection">Desactivados</string>
+    <string name="profileUsernameCollectibleSection">Coleccionable</string>
+    <string name="messageActionAddToProfileMusic">Añadir a la música del perfil</string>
+    <string name="messageActionAddedToProfileMusic">Añadido a la música del perfil</string>
+    <string name="messageActionAddToProfileMusicFailed">No se pudo añadir a la música del perfil: {value1}</string>
 </resources>

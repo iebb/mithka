@@ -4382,4 +4382,20 @@
     <string name="profileDetailAddedToGroup">그룹에 추가했습니다</string>
     <string name="profileDetailAddToGroupFailed">그룹에 추가할 수 없습니다: {value1}</string>
     <string name="profileDetailUnblockFailed">차단을 해제할 수 없습니다: {value1}</string>
+    <string name="editProfileName">이름</string>
+    <string name="editProfileNameFootnote">이름은 필수이며 성은 선택 사항입니다.</string>
+    <string name="editProfileEmojiStatus">이모지 상태</string>
+    <string name="editProfileMusic">프로필 음악</string>
+    <string name="editProfilePersonalChannel">개인 채널</string>
+    <string name="editProfileRemovePersonalChannel">개인 채널 제거</string>
+    <string name="profileMusicHint">첫 번째 트랙이 프로필에 표시됩니다.</string>
+    <string name="profileMusicEmpty">아직 프로필 음악이 없습니다. 음악 메시지에서 트랙을 추가하세요.</string>
+    <string name="profileMusicOnProfile">프로필에 표시</string>
+    <string name="profileUsernameManagerTitle">사용자 이름</string>
+    <string name="profileUsernameActiveSection">활성</string>
+    <string name="profileUsernameDisabledSection">비활성</string>
+    <string name="profileUsernameCollectibleSection">수집품</string>
+    <string name="messageActionAddToProfileMusic">프로필 음악에 추가</string>
+    <string name="messageActionAddedToProfileMusic">프로필 음악에 추가했습니다</string>
+    <string name="messageActionAddToProfileMusicFailed">프로필 음악에 추가할 수 없습니다: {value1}</string>
 </resources>

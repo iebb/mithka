@@ -13,6 +13,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/ui_components.dart';
+import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
 
 /// The 7 built-in Telegram peer/name accent colors (ids 0–6, light theme).
@@ -132,4 +133,109 @@ class _AccentColorPickerViewState extends State<AccentColorPickerView> {
       ),
     );
   }
+}
+
+/// The same swatch grid as [AccentColorPickerView], presented as a bottom
+/// sheet. Tapping a swatch selects it and closes the sheet in one gesture —
+/// no separate page push and 保存 step. Returns the chosen id (or -1 for
+/// "none" when allowed), or null when dismissed without a choice.
+Future<int?> showAccentColorPickerSheet(
+  BuildContext context, {
+  required String title,
+  required int selectedId,
+  bool allowNone = false,
+  String? footnote,
+}) {
+  return showAppCupertinoModalPopup<int>(
+    context: context,
+    builder: (sheetContext) {
+      final c = sheetContext.colors;
+      Widget swatch(int id, Color? color) {
+        final selected = selectedId == id;
+        return GestureDetector(
+          key: ValueKey('accent-swatch-$id'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => Navigator.of(sheetContext).pop(id),
+          child: Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: selected
+                    ? (color ?? c.textSecondary)
+                    : Colors.transparent,
+                width: 2,
+              ),
+            ),
+            child: Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: color ?? c.groupedBackground,
+                shape: BoxShape.circle,
+                border: color == null
+                    ? Border.all(color: c.textTertiary, width: 1.5)
+                    : null,
+              ),
+              child: selected
+                  ? AppIcon(
+                      HeroAppIcons.check,
+                      size: 20,
+                      color: color == null
+                          ? c.textSecondary
+                          : readableForeground(color),
+                    )
+                  : (color == null
+                        ? AppIcon(
+                            HeroAppIcons.ban,
+                            size: 18,
+                            color: c.textTertiary,
+                          )
+                        : null),
+            ),
+          ),
+        );
+      }
+
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: SettingsPanel(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: AppTextStyle.title(
+                    c.textPrimary,
+                  ).copyWith(fontSize: 17),
+                ),
+                const SizedBox(height: AppSpacing.xl),
+                Wrap(
+                  spacing: AppSpacing.xxl,
+                  runSpacing: AppSpacing.xxl,
+                  children: [
+                    if (allowNone) swatch(-1, null),
+                    for (var i = 0; i < kAccentColors.length; i++)
+                      swatch(i, kAccentColors[i]),
+                  ],
+                ),
+                if (footnote case final footnote?) ...[
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    footnote,
+                    style: TextStyle(fontSize: 12, color: c.textTertiary),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }

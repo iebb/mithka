@@ -4382,4 +4382,20 @@
     <string name="profileDetailAddedToGroup">已添加到群組</string>
     <string name="profileDetailAddToGroupFailed">無法添加到群組：{value1}</string>
     <string name="profileDetailUnblockFailed">無法解除封鎖：{value1}</string>
+    <string name="editProfileName">姓名</string>
+    <string name="editProfileNameFootnote">名字為必填項，姓氏可選。</string>
+    <string name="editProfileEmojiStatus">表情狀態</string>
+    <string name="editProfileMusic">個人資料音樂</string>
+    <string name="editProfilePersonalChannel">個人頻道</string>
+    <string name="editProfileRemovePersonalChannel">移除個人頻道</string>
+    <string name="profileMusicHint">第一首曲目會顯示在您的個人資料上。</string>
+    <string name="profileMusicEmpty">還沒有個人資料音樂。可從音樂訊息中新增曲目。</string>
+    <string name="profileMusicOnProfile">顯示中</string>
+    <string name="profileUsernameManagerTitle">使用者名稱</string>
+    <string name="profileUsernameActiveSection">啟用中</string>
+    <string name="profileUsernameDisabledSection">已停用</string>
+    <string name="profileUsernameCollectibleSection">收藏</string>
+    <string name="messageActionAddToProfileMusic">加入個人資料音樂</string>
+    <string name="messageActionAddedToProfileMusic">已加入個人資料音樂</string>
+    <string name="messageActionAddToProfileMusicFailed">無法加入個人資料音樂：{value1}</string>
 </resources>

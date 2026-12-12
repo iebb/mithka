@@ -2942,6 +2942,28 @@ abstract final class AppStringKeys {
   static const profileDetailOpenApp = 'profileDetailOpenApp';
   static const profileDetailPersonalChannel = 'profileDetailPersonalChannel';
   static const profileDetailUnblockFailed = 'profileDetailUnblockFailed';
+  static const editProfileEmojiStatus = 'editProfileEmojiStatus';
+  static const editProfileMusic = 'editProfileMusic';
+  static const editProfileName = 'editProfileName';
+  static const editProfileNameFootnote = 'editProfileNameFootnote';
+  static const editProfilePersonalChannel = 'editProfilePersonalChannel';
+  static const editProfileRemovePersonalChannel =
+      'editProfileRemovePersonalChannel';
+  static const messageActionAddToProfileMusic =
+      'messageActionAddToProfileMusic';
+  static const messageActionAddToProfileMusicFailed =
+      'messageActionAddToProfileMusicFailed';
+  static const messageActionAddedToProfileMusic =
+      'messageActionAddedToProfileMusic';
+  static const profileMusicEmpty = 'profileMusicEmpty';
+  static const profileMusicHint = 'profileMusicHint';
+  static const profileMusicOnProfile = 'profileMusicOnProfile';
+  static const profileUsernameActiveSection = 'profileUsernameActiveSection';
+  static const profileUsernameCollectibleSection =
+      'profileUsernameCollectibleSection';
+  static const profileUsernameDisabledSection =
+      'profileUsernameDisabledSection';
+  static const profileUsernameManagerTitle = 'profileUsernameManagerTitle';
   static const profileDetailAddFriendDone = 'profileDetailAddFriendDone';
   static const profileDetailAddFriendFailed = 'profileDetailAddFriendFailed';
   static const profileDetailArchivedPosts = 'profileDetailArchivedPosts';
