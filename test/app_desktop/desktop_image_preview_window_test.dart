@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as image_lib;
 import 'package:mithka/app/desktop/desktop_image_preview_window.dart';
 import 'package:mithka/chat/media/image_preview.dart';
 import 'package:mithka/media/media_metadata.dart';
@@ -11,6 +12,90 @@ import 'package:mithka/media/media_metadata_dialog.dart';
 import 'package:mithka/theme/app_theme.dart';
 
 void main() {
+  testWidgets('a tall photo fits down to its last row above the tools', (
+    tester,
+  ) async {
+    final directory = Directory.systemTemp.createTempSync('mithka-tall-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final file = File('${directory.path}/portrait.png')
+      ..writeAsBytesSync(
+        image_lib.encodePng(image_lib.Image(width: 400, height: 1200)),
+      );
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(
+      () =>
+          precacheImage(FileImage(file), tester.element(find.byType(SizedBox))),
+    );
+    await tester.pumpWidget(
+      DesktopImagePreviewWindowApp(
+        arguments: DesktopImagePreviewWindowArguments(
+          title: 'Image preview',
+          localeTag: 'en',
+          dark: true,
+          items: [DesktopImagePreviewItemArguments(path: file.path)],
+        ),
+      ),
+    );
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final size in [const Size(840, 600), const Size(480, 380)]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pump();
+      final photo = tester.getRect(find.byType(RawImage));
+      final toolbar = tester.getRect(
+        find.byKey(const ValueKey('desktop-image-preview-toolbar')),
+      );
+      expect(photo.top, closeTo(0, 0.01));
+      expect(photo.bottom, closeTo(toolbar.top, 0.01));
+      expect(photo.height / photo.width, closeTo(3, 0.01));
+    }
+  });
+
+  testWidgets('gallery controls stay outside the image viewport', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const DesktopImagePreviewWindowApp(
+        arguments: DesktopImagePreviewWindowArguments(
+          title: 'Image preview',
+          localeTag: 'en',
+          dark: false,
+          items: [
+            DesktopImagePreviewItemArguments(),
+            DesktopImagePreviewItemArguments(),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    final toolbar = find.byKey(const ValueKey('desktop-image-preview-toolbar'));
+    final next = find.byKey(const ValueKey('desktop-image-next'));
+    final previous = find.byKey(const ValueKey('desktop-image-previous'));
+    void checkLayout() {
+      final viewport = tester.getRect(find.byType(InteractiveViewer));
+      final controls = tester.getRect(toolbar);
+      expect(viewport.top, 0);
+      expect(viewport.bottom, controls.top);
+      for (final control in [next, previous, find.text('1 / 2')]) {
+        expect(controls.contains(tester.getCenter(control)), isTrue);
+      }
+    }
+
+    checkLayout();
+    await tester.tap(next);
+    await tester.pump();
+    expect(find.text('2 / 2'), findsOneWidget);
+    await tester.tap(previous);
+    await tester.pump();
+    await tester.tap(
+      find.byKey(const ValueKey('desktop-image-preview-rotate')),
+    );
+    await tester.binding.setSurfaceSize(const Size(420, 320));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pump();
+    checkLayout();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'macOS preview Copy Image sends image bytes instead of the local path',
     (tester) async {

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as image_lib;
@@ -50,6 +51,32 @@ void main() {
       await file.writeAsBytes(image_lib.encodePng(image, level: 1));
       return file.path;
     }
+
+    test('sending an edited photo as a file uses only the edited image', () {
+      const path = '/tmp/edited.jpg';
+      final edited = OutgoingAttachment(
+        path: 'preview.jpg',
+        kind: OutgoingAttachmentKind.photo,
+        originalPath: 'original.jpg',
+        fileId: 123,
+        width: 600,
+        height: 800,
+        previewBytes: Uint8List(1),
+      ).withEditedPhoto(path, width: 320, height: 240);
+
+      expect((edited.width, edited.height), (320, 240));
+      expect(edited.previewBytes, isNull);
+      expect(edited.fileName, 'edited.jpg');
+      for (final kind in [
+        OutgoingAttachmentKind.photo,
+        OutgoingAttachmentKind.document,
+      ]) {
+        expect(attachmentInputFile(edited.copyWith(kind: kind)), {
+          '@type': 'inputFileLocal',
+          'path': path,
+        });
+      }
+    });
 
     test('an original past width + height 10000 is downscaled', () async {
       final path = await png(6400, 3700);

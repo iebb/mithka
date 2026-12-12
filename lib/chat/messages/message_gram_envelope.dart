@@ -90,25 +90,12 @@ class GramTransferCardColors {
     footerInk = contrastRatio(c.textSecondary, footer) >= 4.5
         ? c.textSecondary
         : c.textPrimary;
-    final read = Theme.of(context).brightness == Brightness.dark
-        ? AppTheme.readMark
-        : AppTheme.readMarkOnLightCard;
-    var adjustedRead = read;
-    for (
-      var step = 1;
-      contrastRatio(adjustedRead, footer) < 3 && step <= 10;
-      step++
-    ) {
-      adjustedRead = Color.lerp(read, c.textPrimary, step / 10)!;
-    }
-    readInk = adjustedRead;
   }
 
   late final Color body;
   late final Color mutedBody;
   late final Color footer;
   late final Color footerInk;
-  late final Color readInk;
 
   /// Preserve the chosen hue/saturation and the exact brand where white is
   /// already readable. Otherwise find the lightest accessible shade.

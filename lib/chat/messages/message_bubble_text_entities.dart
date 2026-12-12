@@ -169,11 +169,7 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
         color: faint,
       );
     } else if (outgoing) {
-      glyph = _deliveryTick(
-        sentColor: _showsMessageBubbleSurface
-            ? Colors.white
-            : _outgoingTextColor,
-      );
+      glyph = _deliveryTick();
     } else {
       glyph = const SizedBox.shrink();
     }

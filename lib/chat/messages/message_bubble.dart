@@ -1300,7 +1300,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     )..layout();
     final width = painter.width;
     painter.dispose();
-    return width + ((outgoing || message.isEdited) ? 3 + 10 : 0);
+    return width + (outgoing ? 3 + AppDeliveryChecks.width : 0);
   }
 
   /// Whether the clock's inline reservation still fits on the last line.
@@ -2791,50 +2791,31 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     );
   }
 
-  /// The in-flight spinner is the only delivery state that needs a ticker, so
-  /// the settled tick gets a plain painter instead of an AnimationController
-  /// per outgoing bubble.
-  Widget _deliveryTick({
-    Color? sentColor,
-    Color? pendingColor,
-    Color readColor = AppTheme.readMark,
-    Color? color,
-  }) {
-    if (color != null) {
-      if (message.isSending && !message.isSendAcknowledged) {
-        return _MessageDeliveryIndicator(pendingColor: color, size: 10);
-      }
-      return _MessageDeliverySettled(
-        isRead: widget.bubble.isRead,
-        color: widget.bubble.isRead ? readColor : color,
-        size: 10,
-      );
-    }
+  Widget _deliveryTick({Color? color, Color? background, Color? foreground}) {
     if (message.isSending && !message.isSendAcknowledged) {
       return _MessageDeliveryIndicator(
-        pendingColor: pendingColor ?? _outgoingTextColor,
+        pendingColor: color ?? _outgoingTextColor,
         size: 10,
       );
     }
-    return _MessageDeliverySettled(
-      isRead: widget.bubble.isRead,
-      // The tick is ink on the bubble like the text is, so it follows the same
-      // colour. Hardcoding white lost it entirely on a light outgoing fill.
-      color: widget.bubble.isRead
-          ? readColor
-          : (sentColor ?? _outgoingTextColor),
-      size: 10,
+    return _deliveryChecks(
+      background ?? (_drawsOnCanvas ? _colors.card : _outgoingBubbleColor),
+      foreground ?? _outgoingTextColor,
     );
   }
 
-  /// The delivery mark of the gift card: the
-  /// floating meta's glyphs, drawn inside the card's footer in secondary ink
-  /// in both directions. A read tick stays green, a darker green on a light
-  /// footer. Null when the message shows no meta.
+  Widget _deliveryChecks(Color background, Color foreground) {
+    final read = widget.bubble.isRead;
+    return AppDeliveryChecks(
+      key: ValueKey(read ? 'messageDeliveryRead' : 'messageDeliverySent'),
+      isRead: read,
+      color: Color.lerp(background, foreground, 0.5)!,
+    );
+  }
+
   Widget? _giftFooterMeta(bool outgoing) {
     if (!message.isEdited && !outgoing) return null;
     final ink = _colors.textSecondary;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return IgnorePointer(
       child: message.isEdited
           ? AppIcon(
@@ -2844,16 +2825,14 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               color: ink,
             )
           : _deliveryTick(
-              sentColor: ink,
-              pendingColor: ink,
-              readColor: dark
-                  ? AppTheme.readMark
-                  : AppTheme.readMarkOnLightCard,
+              color: ink,
+              background: _colors.card,
+              foreground: _colors.textPrimary,
             ),
     );
   }
 
-  /// Transfers show only their outgoing delivery ring, using the coordinated
+  /// Transfers show only their outgoing delivery checks, using the coordinated
   /// footer palette. A pending transfer keeps its spinner until it is sent.
   Widget? _gramFooterMeta(bool outgoing, GramTransferState state) {
     if (!outgoing || state == GramTransferState.failed) return null;
@@ -2861,11 +2840,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     return IgnorePointer(
       child: state == GramTransferState.sending
           ? _MessageDeliveryIndicator(pendingColor: palette.footerInk, size: 10)
-          : _MessageDeliverySettled(
-              isRead: widget.bubble.isRead,
-              color: widget.bubble.isRead ? palette.readInk : palette.footerInk,
-              size: 10,
-            ),
+          : _deliveryChecks(palette.footer, _colors.textPrimary),
     );
   }
 

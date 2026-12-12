@@ -109,16 +109,12 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
       ),
     );
     if (!mounted || result == null) return;
-    final updated = await resolveAttachmentDimensions(
-      attachment.copyWith(
-        path: result.path,
-        clearPreviewBytes: true,
-        clearDimensions: true,
-      ),
-    );
-    if (!mounted) return;
     setState(() {
-      _attachments[_selectedIndex] = updated;
+      _attachments[_selectedIndex] = attachment.withEditedPhoto(
+        result.path,
+        width: result.width,
+        height: result.height,
+      );
       if (result.caption.trim().isNotEmpty) {
         _captionController.text = result.caption;
       }

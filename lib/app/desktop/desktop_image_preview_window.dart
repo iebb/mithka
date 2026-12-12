@@ -453,7 +453,7 @@ class _DesktopImagePreviewState extends State<_DesktopImagePreview> {
       PageRouteBuilder<ImageEditResult>(
         pageBuilder: (context, _, _) => Theme(
           data: _theme(),
-          child: ImageEditView(sourcePath: path),
+          child: ImageEditView(sourcePath: path, showCaption: false),
         ),
       ),
     );
@@ -591,6 +591,7 @@ class _DesktopImagePreviewState extends State<_DesktopImagePreview> {
           child: Stack(
             children: [
               Positioned.fill(
+                bottom: _PreviewToolbar.height,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onDoubleTap: _toggleZoom,
@@ -608,70 +609,11 @@ class _DesktopImagePreviewState extends State<_DesktopImagePreview> {
                   ),
                 ),
               ),
-              if (_items.length > 1) ...[
-                Positioned(
-                  left: 12,
-                  top: 0,
-                  bottom: 0,
-                  child: Center(
-                    child: _GalleryArrow(
-                      key: const ValueKey('desktop-image-previous'),
-                      icon: HeroAppIcons.chevronLeft,
-                      label: AppStrings.t(
-                        AppStringKeys.videoPlayerPreviousVideo,
-                      ),
-                      enabled: _index > 0,
-                      onTap: () => _move(-1),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: 12,
-                  top: 0,
-                  bottom: 0,
-                  child: Center(
-                    child: _GalleryArrow(
-                      key: const ValueKey('desktop-image-next'),
-                      icon: HeroAppIcons.chevronRight,
-                      label: AppStrings.t(AppStringKeys.videoPlayerNextVideo),
-                      enabled: _index < _items.length - 1,
-                      onTap: () => _move(1),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 12,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: const Color(0xB816171A),
-                        borderRadius: BorderRadius.circular(AppRadius.card),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 4,
-                        ),
-                        child: Text(
-                          '${_index + 1} / ${_items.length}',
-                          style: const TextStyle(
-                            color: Color(0xFFFFFFFF),
-                            fontSize: 12,
-                            decoration: TextDecoration.none,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
               if (_status case final status?)
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: 66,
+                  bottom: _PreviewToolbar.height + 12,
                   child: Center(
                     child: _PreviewStatus(message: status, dark: _dark),
                   ),
@@ -679,7 +621,7 @@ class _DesktopImagePreviewState extends State<_DesktopImagePreview> {
               if (_showMore)
                 Positioned(
                   right: 12,
-                  bottom: 62,
+                  bottom: _PreviewToolbar.height + 8,
                   child: _PreviewMoreMenu(
                     dark: _dark,
                     onViewInChat: _currentHasMessage
@@ -706,6 +648,9 @@ class _DesktopImagePreviewState extends State<_DesktopImagePreview> {
                 child: _PreviewToolbar(
                   dark: _dark,
                   scale: _scale,
+                  index: _index,
+                  count: _items.length,
+                  onMove: _move,
                   canSave: _items[_index].path != null,
                   canEdit: _items[_index].path != null,
                   onZoomOut: () => _setScale(_scale - 0.25),
@@ -752,7 +697,12 @@ class _DesktopImagePreviewState extends State<_DesktopImagePreview> {
 }
 
 class _PreviewToolbar extends StatelessWidget {
+  static const height = 54.0;
+
   const _PreviewToolbar({
+    required this.index,
+    required this.count,
+    required this.onMove,
     required this.dark,
     required this.scale,
     required this.canSave,
@@ -767,6 +717,9 @@ class _PreviewToolbar extends StatelessWidget {
   });
 
   final bool dark;
+  final int index;
+  final int count;
+  final ValueChanged<int> onMove;
   final double scale;
   final bool canSave;
   final bool canEdit;
@@ -788,7 +741,7 @@ class _PreviewToolbar extends StatelessWidget {
     );
     return Container(
       key: const ValueKey('desktop-image-preview-toolbar'),
-      height: 54,
+      height: height,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
         color: dark ? const Color(0xF21A1B1E) : const Color(0xFAF7F8FA),
@@ -802,6 +755,35 @@ class _PreviewToolbar extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
+                if (count > 1) ...[
+                  _PreviewToolbarButton(
+                    key: const ValueKey('desktop-image-previous'),
+                    icon: HeroAppIcons.chevronLeft,
+                    label: AppStrings.t(AppStringKeys.linkBrowserBack),
+                    foreground: foreground,
+                    disabled: disabled,
+                    enabled: index > 0,
+                    onTap: () => onMove(-1),
+                  ),
+                  Text(
+                    '${index + 1} / $count',
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: 13,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                  _PreviewToolbarButton(
+                    key: const ValueKey('desktop-image-next'),
+                    icon: HeroAppIcons.chevronRight,
+                    label: AppStrings.t(AppStringKeys.linkBrowserForward),
+                    foreground: foreground,
+                    disabled: disabled,
+                    enabled: index < count - 1,
+                    onTap: () => onMove(1),
+                  ),
+                  _PreviewToolbarDivider(color: divider),
+                ],
                 _PreviewToolbarButton(
                   key: const ValueKey('desktop-image-preview-zoom-out'),
                   icon: HeroAppIcons.minus,
@@ -1167,54 +1149,6 @@ class _PreviewStatus extends StatelessWidget {
           color: dark ? const Color(0xFFFFFFFF) : const Color(0xFF24272D),
           fontSize: 12,
           decoration: TextDecoration.none,
-        ),
-      ),
-    ),
-  );
-}
-
-class _GalleryArrow extends StatelessWidget {
-  const _GalleryArrow({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.enabled,
-    required this.onTap,
-  });
-
-  final AppIconData icon;
-  final String label;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    enabled: enabled,
-    label: label,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: enabled ? onTap : null,
-      child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 120),
-        opacity: enabled ? 1 : 0.28,
-        child: SizedBox(
-          width: 36,
-          height: 36,
-          child: Center(
-            child: AppIcon(
-              icon,
-              size: 22,
-              color: const Color(0xFFFFFFFF),
-              shadows: const [
-                Shadow(
-                  color: Color(0xCC000000),
-                  blurRadius: 8,
-                  offset: Offset(0, 1),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     ),
