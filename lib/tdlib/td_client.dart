@@ -170,6 +170,14 @@ final class TdAccountLeaseBook {
 
   int countFor(int accountSlot) => _counts[accountSlot] ?? 0;
 
+  /// Slots something still owns: a live lease, or a close/delete waiting for
+  /// the last lease to go. A new account must not take one of these numbers.
+  Set<int> get heldSlots => {
+    ..._counts.keys,
+    ..._pendingCloses,
+    ..._pendingDeletes,
+  };
+
   void retain(int accountSlot) {
     _counts.update(accountSlot, (count) => count + 1, ifAbsent: () => 1);
   }
@@ -201,6 +209,25 @@ final class TdAccountLeaseBook {
       deleteData: _pendingDeletes.remove(accountSlot),
     );
   }
+}
+
+/// Picks the slot number for a new account.
+///
+/// The number comes after every slot still in use, and skips any slot whose
+/// directory still holds data. A removed account's data can outlive it: the
+/// delete waits for a detached window to release the slot, and the wait is
+/// lost if the app quits first. Opening that directory again would bring the
+/// old session back as a signed-in account that the switcher does not list.
+@visibleForTesting
+int nextFreeAccountSlot({
+  required Set<int> inUse,
+  required bool Function(int slot) hasLeftoverData,
+}) {
+  var slot = inUse.isEmpty ? 0 : inUse.reduce((a, b) => a > b ? a : b) + 1;
+  while (hasLeftoverData(slot)) {
+    slot += 1;
+  }
+  return slot;
 }
 
 /// Pins one concrete TDLib client for a long-lived video/file owner.
@@ -2286,9 +2313,30 @@ class TdClient {
   }
 
   int _nextSlot() {
-    final occupied = <int>{..._slots, ..._clientForSlot.keys};
-    return (occupied.isEmpty ? -1 : occupied.reduce((a, b) => a > b ? a : b)) +
-        1;
+    return nextFreeAccountSlot(
+      inUse: <int>{
+        ..._slots,
+        ..._clientForSlot.keys,
+        // A closing client has already left both maps above, but it still has
+        // its database open and its delete is still to come.
+        ..._closingSlots.keys,
+        ..._unconfirmedSlotForClient.values,
+        ..._accountLeases.heldSlots,
+      },
+      hasLeftoverData: _slotHasLeftoverData,
+    );
+  }
+
+  /// Whether [slot] still has a database or Bot API data on disk. Slot 0's
+  /// directory is the base that holds every other slot's, so only its binlog
+  /// counts there.
+  bool _slotHasLeftoverData(int slot) {
+    if (_supportDir.isEmpty) return false;
+    if (Directory(_botApiDataDirectory(slot)).existsSync()) return true;
+    final dbDir = _databaseDirectory(slot);
+    return slot == 0
+        ? File('$dbDir/td.binlog').existsSync()
+        : Directory(dbDir).existsSync();
   }
 
   /// The database directory for a slot. Slot 0 keeps the legacy path so an

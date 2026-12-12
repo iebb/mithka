@@ -605,6 +605,9 @@ class AccountStore extends ChangeNotifier {
       _activeAccountChanged();
       _activeSlot = target;
       TdClient.shared.removeSlot(pending);
+      // The aborted login never signed in; leaving its directory behind would
+      // make every later add skip this slot number.
+      unawaited(TdClient.shared.deleteSlotData(pending));
     }
     notifyListeners();
     auth.reloadAuthState();
