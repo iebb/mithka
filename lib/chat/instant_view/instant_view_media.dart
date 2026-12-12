@@ -1139,7 +1139,9 @@ class _IvMapGridPainter extends CustomPainter {
 /// empty instead of throwing inside a list row.
 String formatIvDate(BuildContext context, int unixTime) {
   if (unixTime <= 0) return '';
-  final locale = Localizations.localeOf(context).toString();
+  final locale = AppLocalizations.intlLocaleFor(
+    Localizations.localeOf(context),
+  );
   final date = DateTime.fromMillisecondsSinceEpoch(unixTime * 1000);
   try {
     return DateFormat.yMMMMd(locale).format(date);

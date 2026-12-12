@@ -208,7 +208,9 @@ class _TelegramInvoiceCheckoutViewState
                 padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
                 children: [
                   _ProductCard(
-                    title: product?.str('title') ?? 'Telegram invoice',
+                    title:
+                        product?.str('title') ??
+                        AppStrings.t(AppStringKeys.invoiceTelegramInvoice),
                     description: product?.obj('description')?.str('text') ?? '',
                     total: _displayTotal(),
                     isTest: invoice?.boolean('is_test') ?? false,
@@ -469,7 +471,9 @@ class _TelegramInvoiceCheckoutViewState
     final children = <Widget>[
       for (final item in saved)
         _ChoiceRow(
-          title: item.str('title') ?? 'Saved payment method',
+          title:
+              item.str('title') ??
+              AppStrings.t(AppStringKeys.invoiceSavedPaymentMethod),
           subtitle: AppStrings.t(
             AppStringKeys.telegramInvoiceCheckoutSavedByTelegram,
           ),
@@ -508,7 +512,9 @@ class _TelegramInvoiceCheckoutViewState
         ),
       for (final option in additional)
         _ChoiceRow(
-          title: option.str('title') ?? 'Additional payment method',
+          title:
+              option.str('title') ??
+              AppStrings.t(AppStringKeys.invoiceAdditionalPaymentMethod),
           subtitle: Uri.tryParse(option.str('url') ?? '')?.host ?? '',
           selected: _paymentMethod == 'web:${option.str('url') ?? ''}',
           onTap: () =>
@@ -1105,7 +1111,9 @@ class _StripeCardEntryViewState extends State<StripeCardEntryView> {
     ).firstMatch(_expiration.text);
     final number = _number.text.replaceAll(RegExp(r'\D'), '');
     if (number.length < 12 || expiration == null || _cvc.text.length < 3) {
-      setState(() => _error = 'Enter valid card details.');
+      setState(
+        () => _error = AppStrings.t(AppStringKeys.invoiceInvalidCardDetails),
+      );
       return;
     }
     var year = int.parse(expiration.group(2)!);

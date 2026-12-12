@@ -75,15 +75,10 @@ class GhostModeSettingsView extends StatelessWidget {
               SettingsSwitchRow(
                 key: const ValueKey('ghost-mode-sidebar-entry'),
                 title: AppStringKeys.ghostModeShowSidebarEntry.l10n(context),
-                subtitle: AppStringKeys.ghostModeShowSidebarEntryDescription
-                    .l10n(context),
                 value: controller.showSidebarEntry,
                 leading: const SettingsLeadingIcon(icon: HeroAppIcons.eyeSlash),
                 onChanged: (value) =>
                     unawaited(controller.setShowSidebarEntry(value)),
-              ),
-              const SettingsNote(
-                text: AppStringKeys.ghostModeShowSidebarEntryDescription,
               ),
               SettingsSection(
                 titleKey: AppStringKeys.ghostModeTitle,

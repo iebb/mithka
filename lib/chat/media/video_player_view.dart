@@ -240,6 +240,10 @@ class VideoPlayerView extends StatefulWidget {
     this.onToggleFullscreen,
     this.streamQuery,
     this.thumbnailProvider,
+    this.active = true,
+    this.hostOwnsRoute = false,
+    this.keepWarm = false,
+    this.canNavigate,
   });
 
   final TdFileRef video;
@@ -278,6 +282,39 @@ class VideoPlayerView extends StatefulWidget {
   /// Overrides native thumbnail generation for deterministic host tests.
   @visibleForTesting
   final FVideoThumbnailProvider? thumbnailProvider;
+
+  /// Whether the reader is actually looking at this player.
+  ///
+  /// A gallery keeps its neighbouring pages mounted, so a video page that the
+  /// reader has swiped away from must hand its decoder back — otherwise the
+  /// previous clip keeps decoding (and keeps its soundtrack going) underneath
+  /// the next picture. The position is remembered, so coming back reloads at
+  /// the frame the reader left.
+  final bool active;
+
+  /// The host owns the route this player is on.
+  ///
+  /// A gallery video page IS the full-screen player — same presentation, same
+  /// chrome, same layout, same gestures — but the viewer pushed the route, so a
+  /// clip that ends must not pop the host the reader is paging through. The
+  /// explicit close button still does: that is the reader asking to leave.
+  final bool hostOwnsRoute;
+
+  /// An inactive page that is still a neighbour keeps its paused player.
+  ///
+  /// Swiping back then resumes the SAME decoder instead of opening another
+  /// one: a pager that rebuilt its player on every page change stuttered, and
+  /// the reader who swipes to and fro paid for a fresh open each time. Only a
+  /// page outside the pager's window hands its decoder back.
+  final bool keepWarm;
+
+  /// Whether a horizontal navigation step has somewhere to go, answered by the
+  /// host instead of the video queue.
+  ///
+  /// The gallery's neighbouring object is the next picture or video in the
+  /// pager, not the next video in a queue, so it supplies this alongside
+  /// [onNavigate]. Null keeps the queue's own answer.
+  final bool Function(int delta)? canNavigate;
 
   @override
   State<VideoPlayerView> createState() => _VideoPlayerViewState();
@@ -486,8 +523,32 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     with WidgetsBindingObserver {
   void _updateState(VoidCallback fn) => setState(fn);
 
-  late final TdVideoStreamQuery _streamQuery =
-      widget.streamQuery ?? tdVideoStreamQueryForAccount(widget.accountSlot);
+  late final TdVideoStreamQuery _streamQuery = _trackDownloadOwnership(
+    widget.streamQuery ?? tdVideoStreamQueryForAccount(widget.accountSlot),
+  );
+
+  /// Whether this page may cancel the file's download when it closes. Only
+  /// a download the page itself started is its to cancel: a clip already
+  /// downloading elsewhere (a manual tap, auto-download) must survive the
+  /// gallery closing, and a page that never loaded never cancels anything.
+  bool _ownsDownload = false;
+  bool _fileStateObserved = false;
+  bool _fileWasAlreadyDownloading = false;
+
+  TdVideoStreamQuery _trackDownloadOwnership(TdVideoStreamQuery inner) {
+    return (request) async {
+      final response = await inner(request);
+      final type = request['@type'];
+      if (type == 'getFile' && !_fileStateObserved) {
+        _fileStateObserved = true;
+        _fileWasAlreadyDownloading =
+            response.obj('local')?.boolean('is_downloading_active') == true;
+      } else if (type == 'downloadFile' && !_fileWasAlreadyDownloading) {
+        _ownsDownload = true;
+      }
+      return response;
+    };
+  }
 
   VideoPlayerController? _controller;
   final FVideoThumbnailCache _scrubThumbnailCache = FVideoThumbnailCache();
@@ -536,6 +597,11 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
 
   Future<String?>? _completedFileDownloadOperation;
 
+  /// The load currently opening a player for this page. A swipe away and back
+  /// while the first load is still travelling joins it instead of opening a
+  /// second player beside it.
+  Future<void>? _loadOperation;
+
   int _automaticStreamRecoveryCount = 0;
 
   Object? _lastControllerInitializationError;
@@ -551,6 +617,11 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   bool _retryFromPlaybackSnapshot = false;
 
   bool _lastKnownPlaybackWasPlaying = false;
+
+  /// The reader paused this clip. The active gate resumes a clip the swipe
+  /// itself paused, but never one the reader paused: coming back to the page
+  /// or uncovering the route must not start talking over their pause.
+  bool _userPaused = false;
 
   Duration _lastKnownPlaybackPosition = Duration.zero;
 
@@ -788,15 +859,23 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
 
   static const _videoZoomResetThreshold = 1.02;
 
+  /// Whether this player wears the full-screen player's chrome and layout.
+  ///
+  /// There is one player: a gallery video page uses the same full-screen
+  /// presentation as the route the chat opens, and only hands its touch
+  /// gestures to the viewer ([hostOwnsRoute]).
+  bool get _usesPlayerChrome =>
+      widget.presentation == VideoPlayerPresentation.fullscreen;
+
   bool get _canUseAndroidPlatformViewFallback =>
       !kIsWeb &&
       defaultTargetPlatform == TargetPlatform.android &&
-      widget.presentation == VideoPlayerPresentation.fullscreen;
+      _usesPlayerChrome;
 
   bool get _usesAndroidSystemMediaVolume =>
       !kIsWeb &&
       defaultTargetPlatform == TargetPlatform.android &&
-      widget.presentation == VideoPlayerPresentation.fullscreen;
+      _usesPlayerChrome;
 
   double get _controllerGainForCurrentVolume =>
       _usesAndroidSystemMediaVolume && _volume > 0.01 ? 1.0 : _volume;
@@ -819,7 +898,130 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     }
     WidgetsBinding.instance.addObserver(this);
     unawaited(_loadPlaybackPreferences());
-    _load();
+    // A pager builds its neighbours before the reader reaches them. Opening a
+    // player here would put a second decoder alive beside the one being
+    // watched — the stutter the swipe caused. Only the page on screen loads;
+    // the active gate opens the others when their turn comes.
+    if (widget.active) _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant VideoPlayerView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active != oldWidget.active) {
+      _applyActiveGate(resume: widget.active);
+    }
+  }
+
+  /// Releases the player of a page the reader has swiped away from, and picks
+  /// the clip up again when its page comes back.
+  ///
+  /// The gallery keeps a neighbour page mounted, so without this the clip that
+  /// was left behind keeps its decoder (and its soundtrack) alive under the
+  /// next picture — the same regression the off-screen gallery release fixed
+  /// for the old looping preview. The position is kept, so a swipe back
+  /// reloads at the frame the reader left.
+  void _applyActiveGate({required bool resume}) {
+    final live = widget.active && _tickersEnabled;
+    if (!live) {
+      final controller = _controller;
+      if (controller == null) return;
+      if (widget.keepWarm) {
+        // Stop the sound and the decode loop at once, but keep the player: the
+        // swipe back resumes this one rather than opening a second.
+        if (controller.value.isPlaying) unawaited(controller.pause());
+        return;
+      }
+      _unloadInactivePage();
+      return;
+    }
+    if (_controller == null) {
+      if (resume) {
+        unawaited(
+          _load(
+            resumeOverride: _inactiveResume,
+            playOverride: _userPaused ? false : null,
+          ),
+        );
+      }
+      return;
+    }
+    final controller = _controller!;
+    if (resume &&
+        !_userPaused &&
+        !controller.value.isPlaying &&
+        !controller.value.isCompleted) {
+      unawaited(controller.play());
+    }
+  }
+
+  /// Drops the native player of an off-screen page but remembers where it was.
+  void _unloadInactivePage() {
+    final controller = _controller;
+    if (controller == null) return;
+    _controller = null;
+    controller.removeListener(_onTick);
+    _inactiveResume = controller.value.isInitialized
+        ? controller.value.position
+        : _lastKnownPlaybackPosition;
+    _lastKnownPlaybackWasPlaying = false;
+    _progressSub?.cancel();
+    _progressSub = null;
+    final server = _streamServer;
+    _streamServer = null;
+    unawaited(
+      _releasePlaybackResources(
+        controller: controller,
+        disposeController: true,
+        preparedPiPId: _systemPiPHandoff ? null : _systemPiPId,
+        pendingPiPPreparation: _systemPiPPrepareOperation,
+        pendingPiPStart: _systemPiPStartOperation,
+        streamServer: server,
+      ),
+    );
+    if (mounted) _updateState(() {});
+  }
+
+  /// Where an off-screen page left off, so coming back resumes there.
+  Duration? _inactiveResume;
+
+  /// Whether this player's route is still the one being looked at.
+  ///
+  /// Flutter turns the tickers off for every route below an opaque one, so a
+  /// gallery clip whose page handed over to the player route — or any player
+  /// another route covered — must stop with them instead of sounding on under
+  /// the new screen.
+  bool _tickersEnabled = true;
+
+  /// The hosting route's transition animation, watched so a pop silences the
+  /// player on the first frame of the exit transition.
+  Animation<double>? _routeAnimation;
+
+  void _onRouteAnimationStatus(AnimationStatus status) {
+    if (status != AnimationStatus.reverse) return;
+    // The route is being popped. Pause now rather than waiting for the exit
+    // animation to finish and the async dispose chain (PiP cancel + platform
+    // dispose) to run — otherwise the soundtrack lingers for a few hundred ms.
+    final controller = _controller;
+    if (controller != null && controller.value.isInitialized) {
+      unawaited(controller.pause());
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final routeAnimation = ModalRoute.of(context)?.animation;
+    if (!identical(routeAnimation, _routeAnimation)) {
+      _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
+      _routeAnimation = routeAnimation;
+      _routeAnimation?.addStatusListener(_onRouteAnimationStatus);
+    }
+    final enabled = TickerMode.valuesOf(context).enabled;
+    if (enabled != _tickersEnabled) {
+      _tickersEnabled = enabled;
+      _applyActiveGate(resume: widget.active);
+    }
   }
 
   @override
@@ -833,6 +1035,9 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
         state == AppLifecycleState.detached) {
       unawaited(_storePlaybackPosition(force: true));
     }
+    // The background pause itself is video_player's own: its controller
+    // observes the lifecycle, pauses on `paused` and resumes on `resumed` only
+    // if the clip was playing. Duplicating it here would fight that observer.
   }
 
   bool get _usesAndroidFVideoPictureInPicture =>
@@ -859,6 +1064,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
     _cancelHeldSpeed();
     // A write already on the wire is not recalled; the pump re-checks this
     // flag after every completion and must not touch the player again.
@@ -898,7 +1104,8 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
         streamServer: _streamServer,
       ),
     );
-    if (!_systemPiPHandoff &&
+    if (_ownsDownload &&
+        !_systemPiPHandoff &&
         !_openedCompletedLocalFile &&
         _progress?.isCompleted != true) {
       unawaited(_cancelIncompleteDownload());
@@ -911,9 +1118,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     final c = _controller;
     final ready = c != null && c.value.isInitialized;
     final player = FullscreenSystemUi(
-      enabled:
-          widget.presentation == VideoPlayerPresentation.fullscreen &&
-          !_systemPiPActive,
+      enabled: _usesPlayerChrome && !_systemPiPActive,
       child: ColoredBox(
         color: Colors.black,
         child: _playbackSurface(ready ? c : null),
@@ -946,9 +1151,19 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   /// — so a player that shows no controls on a phone can be diagnosed without a
   /// logcat session.
   Widget _withPlayerDiagnostics(Widget child) {
-    return Listener(onPointerDown: _handleDiagnosticPointer, child: child);
+    return Listener(
+      onPointerDown: _handleDiagnosticPointer,
+      onPointerUp: _handleDiagnosticPointerEnd,
+      onPointerCancel: _handleDiagnosticPointerEnd,
+      child: child,
+    );
   }
 
+  /// Three fingers held down at once copies the playback report.
+  ///
+  /// Only pointers still on the glass count. Counting every down inside a
+  /// 700 ms window made two ordinary double-taps — four downs, the zoom gesture
+  /// twice — reach three and pop "copied" over the picture.
   void _handleDiagnosticPointer(PointerDownEvent event) {
     _diagnosticPointers.add(event.pointer);
     _diagnosticPointerTimer?.cancel();
@@ -961,6 +1176,10 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     }
     _diagnosticPointers.clear();
     _copyPlayerDiagnostics();
+  }
+
+  void _handleDiagnosticPointerEnd(PointerEvent event) {
+    _diagnosticPointers.remove(event.pointer);
   }
 
   void _copyPlayerDiagnostics() {
@@ -1002,8 +1221,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     final player = controller == null
         ? _loadingSurface()
         : _reusablePlayer(controller);
-    if (widget.presentation != VideoPlayerPresentation.fullscreen ||
-        controller == null) {
+    if (!_usesPlayerChrome || controller == null) {
       return player;
     }
     return VideoStreamDebuggerOverlay(
@@ -1078,8 +1296,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
       lifecycleBehavior: FVideoLifecycleBehavior.delegateToController,
       controlsAutoHideDuration: const Duration(seconds: 5),
       positionUpdateInterval: const Duration(milliseconds: 200),
-      showScrubPreview:
-          widget.presentation != VideoPlayerPresentation.fullscreen,
+      showScrubPreview: !_usesPlayerChrome,
       enableKeyboardShortcuts:
           !_showCompletionPrompt && !_moreMenuVisible && !_modeMenuVisible,
       enableScrollVolume: _isDesktopPlatform,
@@ -1090,7 +1307,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
           ? _requestAndroidSystemVolume
           : null,
       labels: _playerLabels,
-      isFullscreen: widget.presentation == VideoPlayerPresentation.fullscreen,
+      isFullscreen: _usesPlayerChrome,
       isPictureInPicture:
           widget.presentation == VideoPlayerPresentation.pictureInPicture ||
           _systemPiPActive,
@@ -1098,9 +1315,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
       onError: _handleReusablePlayerError,
       loadingBuilder: (_) => _loadingState(),
       surfaceInteractionBuilder: _playerSurfaceInteraction,
-      chromeBuilder: widget.presentation == VideoPlayerPresentation.fullscreen
-          ? _playerChrome
-          : null,
+      chromeBuilder: _usesPlayerChrome ? _playerChrome : null,
       overlayBuilder: _playerOverlay,
       topTrailingBuilder: _playerTopTrailing,
       bottomTrailingBuilder: _playerBottomTrailing,
@@ -1239,8 +1454,15 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                   final wide =
                       MediaQuery.sizeOf(context).width >= 600 &&
                       constraints.maxWidth >= 600;
+                  // The compact row flanks play with the queue's prev/next.
+                  // With no queue (a gallery page) those slots must collapse,
+                  // or an empty box pushes play away from the bottom-left.
+                  // The flanks need a 340dp stage; below it the queue stays
+                  // reachable through the episode-list button and the swipe.
                   final compactQueueNavigation =
-                      !wide && MediaQuery.sizeOf(context).width >= 320;
+                      !wide &&
+                      MediaQuery.sizeOf(context).width >= 340 &&
+                      (scope.previous != null || scope.next != null);
                   final title = _videoChromeTitle();
                   final subtitle = _videoChromeSubtitle(
                     snapshot.value.duration,
@@ -1412,9 +1634,9 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                         ),
                       ),
                       Positioned(
-                        left: safePadding.left + (wide ? 28 : 14),
-                        right: safePadding.right + (wide ? 28 : 14),
-                        bottom: safePadding.bottom + (wide ? 14 : 10),
+                        left: safePadding.left + (wide ? 28 : 16),
+                        right: safePadding.right + (wide ? 28 : 16),
+                        bottom: safePadding.bottom + (wide ? 14 : 12),
                         child: standalone
                             ? _MithkaVideoStandaloneBottomChrome(
                                 scope: scope,
@@ -1477,7 +1699,9 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                                     : _playerChromeIconButton(
                                         icon: HeroAppIcons.expand,
                                         label: widget.onSwitchMode != null
-                                            ? 'Expand player'
+                                            ? AppStrings.t(
+                                                AppStringKeys.videoExpandPlayer,
+                                              )
                                             : scope.labels.fullscreen,
                                         onTap: widget.onToggleFullscreen!,
                                         size: 44,
@@ -2047,7 +2271,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
 
   Widget _playerTopTrailing(BuildContext context, FVideoChromeScope scope) {
     _reusablePlayerActions = scope.actions;
-    if (widget.presentation != VideoPlayerPresentation.fullscreen) {
+    if (!_usesPlayerChrome) {
       return const SizedBox.shrink();
     }
     return _roundIconButton(
@@ -2885,11 +3109,17 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     });
   }
 
-  bool _canNavigate(int delta) => delta > 0
-      ? widget.nextVideo != null
-      : delta < 0
-      ? widget.previousVideo != null
-      : false;
+  bool _canNavigate(int delta) {
+    // A host that navigates something other than the video queue answers for
+    // itself: the gallery's horizontal swipe steps across its own objects.
+    final host = widget.canNavigate;
+    if (host != null) return host(delta);
+    return delta > 0
+        ? widget.nextVideo != null
+        : delta < 0
+        ? widget.previousVideo != null
+        : false;
+  }
 
   Widget _videoZoomIndicator() {
     final percentage = (_videoZoomScale * 100).round();
@@ -3075,6 +3305,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
         widget.compactControls ||
         widget.presentation == VideoPlayerPresentation.pictureInPicture;
     return Positioned.fill(
+      key: const ValueKey('video-completion-prompt'),
       child: ColoredBox(
         color: Colors.black.withValues(alpha: 0.92),
         child: SafeArea(
@@ -3560,7 +3791,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   /// first frame decodes. Playback commands stay inert until the controller is
   /// initialized; close, the menus and the display mode already work.
   Widget _loadingSurface() {
-    if (widget.presentation != VideoPlayerPresentation.fullscreen || _failed) {
+    if (!_usesPlayerChrome || _failed) {
       return _loadingState();
     }
     final scope = _loadingChromeScope();
@@ -3648,9 +3879,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     );
   }
 
-  bool get _showsOrientationButton =>
-      widget.presentation == VideoPlayerPresentation.fullscreen &&
-      isMobilePlatform;
+  bool get _showsOrientationButton => _usesPlayerChrome && isMobilePlatform;
 
   bool get _canOfferPictureInPicture =>
       (widget.onSwitchMode != null ||
@@ -3661,7 +3890,10 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
       widget.onSwitchMode != null || _canOfferPictureInPicture;
 
   AppIconData get _displayModeIcon => switch (widget.currentMode) {
-    VideoDisplayMode.fullscreen => HeroAppIcons.expand,
+    // Not `expand`: the fullscreen toggle next to it already owns that glyph,
+    // and two identical arrows side by side read as the same control twice.
+    // The stacked rectangles say "window layout", which is what this menu is.
+    VideoDisplayMode.fullscreen => HeroAppIcons.pictureInPicture,
     VideoDisplayMode.pictureInPicture => HeroAppIcons.pictureInPicture,
     VideoDisplayMode.split => HeroAppIcons.tableColumns,
   };

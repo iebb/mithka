@@ -989,7 +989,9 @@ class _VideoNoteRecorderViewState extends State<VideoNoteRecorderView>
           ),
           _roundButton(
             icon: _paused ? HeroAppIcons.play : HeroAppIcons.pause,
-            label: _paused ? 'Resume recording' : 'Pause recording',
+            label: _paused
+                ? AppStrings.t(AppStringKeys.composerRecordingResume)
+                : AppStrings.t(AppStringKeys.videoNotePauseRecording),
             onTap: () => unawaited(_togglePause()),
           ),
           _recordButton(
@@ -1048,8 +1050,8 @@ class _VideoNoteRecorderViewState extends State<VideoNoteRecorderView>
     final button = Semantics(
       button: true,
       label: locked
-          ? 'Stop video message'
-          : 'Hold to record, slide up to lock, left to cancel',
+          ? AppStrings.t(AppStringKeys.videoNoteStop)
+          : AppStrings.t(AppStringKeys.videoNoteHint),
       child: Container(
         key: const ValueKey('videoNoteRecordButton'),
         width: 76,

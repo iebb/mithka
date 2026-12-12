@@ -9,9 +9,31 @@ class AppLocalizations {
   final Locale locale;
 
   static const fallbackLocale = Locale('en');
+
+  static const simplifiedChinese = Locale.fromSubtags(
+    languageCode: 'zh',
+    scriptCode: 'Hans',
+  );
+
+  /// Traditional Chinese with Taiwan wording and Taiwan glyph standards.
+  static const traditionalChineseTaiwan = Locale.fromSubtags(
+    languageCode: 'zh',
+    scriptCode: 'Hant',
+    countryCode: 'TW',
+  );
+
+  /// Traditional Chinese with Hong Kong wording and the Hong Kong glyph
+  /// standard (常用字字形表). Macau follows it too.
+  static const traditionalChineseHongKong = Locale.fromSubtags(
+    languageCode: 'zh',
+    scriptCode: 'Hant',
+    countryCode: 'HK',
+  );
+
   static const supportedLocales = [
-    Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
-    Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+    simplifiedChinese,
+    traditionalChineseTaiwan,
+    traditionalChineseHongKong,
     Locale('ja'),
     Locale('ko'),
     Locale('en'),
@@ -23,31 +45,76 @@ class AppLocalizations {
   static const LocalizationsDelegate<AppLocalizations> delegate =
       _AppLocalizationsDelegate();
 
-  static bool isSupportedLocale(Locale locale) =>
-      supportedLocales.any((supported) {
-        if (supported.languageCode != locale.languageCode) return false;
-        if (supported.scriptCode == null) return true;
-        return supported.scriptCode == locale.scriptCode ||
-            (supported.scriptCode == 'Hans' &&
-                locale.languageCode == 'zh' &&
-                locale.scriptCode == null);
-      });
+  static bool isSupportedLocale(Locale locale) => supportedLocales.any(
+    (supported) => supported.languageCode == locale.languageCode,
+  );
 
+  static bool _isHongKongRegion(String? countryCode) =>
+      countryCode == 'HK' || countryCode == 'MO';
+
+  /// Maps any locale onto one of [supportedLocales].
+  ///
+  /// Chinese: an explicit `Hans` script is Simplified; `Hant`, or a bare `zh`
+  /// with region TW/HK/MO, is Traditional. Traditional with region HK or MO is
+  /// Hong Kong, every other Traditional form (including a region-less
+  /// `zh-Hant`) is Taiwan. Anything else is Simplified.
   static Locale resolve(Locale locale) {
     if (locale.languageCode == 'zh') {
+      final script = locale.scriptCode;
+      final country = locale.countryCode;
       final isTraditional =
-          locale.scriptCode == 'Hant' ||
-          locale.countryCode == 'TW' ||
-          locale.countryCode == 'HK' ||
-          locale.countryCode == 'MO';
-      return isTraditional
-          ? const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant')
-          : const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans');
+          script == 'Hant' ||
+          (script == null && (country == 'TW' || _isHongKongRegion(country)));
+      if (!isTraditional) return simplifiedChinese;
+      return _isHongKongRegion(country)
+          ? traditionalChineseHongKong
+          : traditionalChineseTaiwan;
     }
     return supportedLocales.firstWhere(
       (supported) => supported.languageCode == locale.languageCode,
       orElse: () => fallbackLocale,
     );
+  }
+
+  /// The locale name to hand package:intl — [Intl.defaultLocale],
+  /// `DateFormat`, `NumberFormat`.
+  ///
+  /// intl ignores script subtags: it reads `zh-Hant-TW` as plain `zh` and
+  /// would format Traditional Chinese with Simplified symbols (周 for 週).
+  /// Chinese therefore maps onto intl's own data — `zh_TW`, `zh_HK`, and `zh`
+  /// for Simplified, which is what `zh-Hans` already fell back to. Other
+  /// languages pass through as their language tag.
+  static String intlLocaleFor(Locale locale) {
+    if (locale.languageCode != 'zh') return locale.toLanguageTag();
+    final resolved = resolve(locale);
+    if (resolved == traditionalChineseHongKong) return 'zh_HK';
+    if (resolved == traditionalChineseTaiwan) return 'zh_TW';
+    return 'zh';
+  }
+
+  /// The [WidgetsApp.localeResolutionCallback] every window installs, so the
+  /// Localizations locale — which [RichText] and [EditableText] pass to the
+  /// engine as their paragraph locale — is always one of [supportedLocales].
+  /// Flutter's default matcher would turn a region-only `zh-TW` or `zh-HK`
+  /// into the first `zh` entry, Simplified Chinese.
+  static Locale resolveForApp(Locale? locale, Iterable<Locale> _) =>
+      locale == null ? fallbackLocale : resolve(locale);
+
+  /// Resolves a stored language preference.
+  ///
+  /// Before Hong Kong Chinese existed the picker stored a region-less
+  /// `zh-Hant`. That choice becomes Hong Kong when the system region is HK or
+  /// MO and Taiwan otherwise, so the migration is decided by [systemLocale]
+  /// alone and never by the order of anything else.
+  static Locale resolveStored(Locale stored, {Locale? systemLocale}) {
+    if (stored.languageCode == 'zh' &&
+        stored.scriptCode == 'Hant' &&
+        stored.countryCode == null) {
+      return _isHongKongRegion(systemLocale?.countryCode)
+          ? traditionalChineseHongKong
+          : traditionalChineseTaiwan;
+    }
+    return resolve(stored);
   }
 
   static Locale? localeFromTag(String? tag) {
@@ -87,12 +154,10 @@ class AppLocalizations {
 
   static String localeKeyFor(Locale locale) {
     if (locale.languageCode == 'zh') {
-      return locale.scriptCode == 'Hant' ||
-              locale.countryCode == 'TW' ||
-              locale.countryCode == 'HK' ||
-              locale.countryCode == 'MO'
-          ? 'zhHant'
-          : 'zhHans';
+      final resolved = resolve(locale);
+      if (resolved == traditionalChineseHongKong) return 'zhHantHK';
+      if (resolved == traditionalChineseTaiwan) return 'zhHant';
+      return 'zhHans';
     }
     return locale.languageCode;
   }
@@ -372,7 +437,6 @@ abstract final class AppStringKeys {
   static const supporterBillingNoticeGoogle = 'supporterBillingNoticeGoogle';
   static const supporterCancellation = 'supporterCancellation';
   static const supporterFunctionalAccess = 'supporterFunctionalAccess';
-  static const supporterIconAccess = 'supporterIconAccess';
   static const supporterIconAccessibility = 'supporterIconAccessibility';
   static const supporterIconAvailable = 'supporterIconAvailable';
   static const supporterIconLockedHint = 'supporterIconLockedHint';
@@ -409,73 +473,17 @@ abstract final class AppStringKeys {
   static const mithkaProSupportDevelopment = 'mithkaProSupportDevelopment';
   static const mithkaProSupportDevelopmentDescription =
       'mithkaProSupportDevelopmentDescription';
-  static const vipBadgeLabel = 'vipBadgeLabel';
   static const mithkaProSupportOnly = 'mithkaProSupportOnly';
   static const mithkaProTerms = 'mithkaProTerms';
   static const mithkaProTitle = 'mithkaProTitle';
   static const mithkaProYearly = 'mithkaProYearly';
 
-  static const aiReplyButton = 'aiReplyButton';
-  static const aiReplyButtonHint = 'aiReplyButtonHint';
-  static const androidShareFailed = 'androidShareFailed';
-  static const hapticsSection = 'hapticsSection';
-  static const hapticsTitle = 'hapticsTitle';
-  static const hapticsHint = 'hapticsHint';
-  static const pushServiceTitle = 'pushServiceTitle';
-  static const pushServiceMode = 'pushServiceMode';
-  static const pushServiceInApp = 'pushServiceInApp';
-  static const pushServiceFcm = 'pushServiceFcm';
-  static const pushServiceUnified = 'pushServiceUnified';
-  static const pushServiceMicroG = 'pushServiceMicroG';
-  static const pushServiceInAppDescription = 'pushServiceInAppDescription';
-  static const pushServiceFcmDescription = 'pushServiceFcmDescription';
-  static const pushServiceUnifiedDescription = 'pushServiceUnifiedDescription';
-  static const pushServiceMicroGDescription = 'pushServiceMicroGDescription';
-  static const pushServiceResident = 'pushServiceResident';
-  static const pushServiceGateway = 'pushServiceGateway';
-  static const pushServiceDistributor = 'pushServiceDistributor';
-  static const pushServiceDistributorUnset = 'pushServiceDistributorUnset';
-  static const pushServiceStatus = 'pushServiceStatus';
-  static const pushServiceStatusRegistering = 'pushServiceStatusRegistering';
-  static const pushServiceStatusActive = 'pushServiceStatusActive';
-  static const pushServiceStatusFallback = 'pushServiceStatusFallback';
-  static const pushServiceStatusNoDistributor =
-      'pushServiceStatusNoDistributor';
-  static const pushServiceRetry = 'pushServiceRetry';
-  static const pushServiceStatusUnavailable = 'pushServiceStatusUnavailable';
-  static const pushServiceRestartNote = 'pushServiceRestartNote';
-  static const channelBottomBar = 'channelBottomBar';
-  static const channelBottomBarMute = 'channelBottomBarMute';
-  static const channelBottomBarActions = 'channelBottomBarActions';
-  static const channelBottomBarHidden = 'channelBottomBarHidden';
-  static const channelBottomBarNote = 'channelBottomBarNote';
-  static const channelPanelDiscussion = 'channelPanelDiscussion';
-  static const channelPanelDirect = 'channelPanelDirect';
-  static const channelPostStats = 'channelPostStats';
-  static const channelPostViews = 'channelPostViews';
-  static const channelPostForwards = 'channelPostForwards';
-  static const deleteTopic = 'deleteTopic';
-  static const readAllFailed = 'readAllFailed';
-  static const scheduledDeleteTitle = 'scheduledDeleteTitle';
-  static const scheduledDeleteEnable = 'scheduledDeleteEnable';
-  static const scheduledDeleteDescription = 'scheduledDeleteDescription';
-  static const scheduledDeleteDuration = 'scheduledDeleteDuration';
-  static const scheduledDeleteNote = 'scheduledDeleteNote';
-  static const scheduledDeleteOneHour = 'scheduledDeleteOneHour';
-  static const scheduledDeleteOneDay = 'scheduledDeleteOneDay';
-  static const scheduledDeleteThreeDays = 'scheduledDeleteThreeDays';
-  static const scheduledDeleteOneWeek = 'scheduledDeleteOneWeek';
-  static const scheduledDeleteOneMonth = 'scheduledDeleteOneMonth';
-  static const stickerSizeTitle = 'stickerSizeTitle';
-  static const stickerSizeNote = 'stickerSizeNote';
-  static const stickerSizeSmall = 'stickerSizeSmall';
-  static const stickerSizeLarge = 'stickerSizeLarge';
-  static const stickerSizeReset = 'stickerSizeReset';
-  static const topicTabsDone = 'topicTabsDone';
-  static const topicTabsReorder = 'topicTabsReorder';
-  static const topicTabsMoveToBottom = 'topicTabsMoveToBottom';
-  static const topicTabsMoveToSide = 'topicTabsMoveToSide';
-  static const topicTabsMoveToTop = 'topicTabsMoveToTop';
+  static const pushServiceStatusNotificationsOff =
+      'pushServiceStatusNotificationsOff';
+
+  static const pushServiceOpenNotificationSettings =
+      'pushServiceOpenNotificationSettings';
+
   static const addMembersDone = 'addMembersDone';
   static const addMembersDoneWithCount = 'addMembersDoneWithCount';
   static const addMembersInviteMembersTitle = 'addMembersInviteMembersTitle';
@@ -705,6 +713,14 @@ abstract final class AppStringKeys {
   static const appearanceChatListFolderSwipeSwitching =
       'appearanceChatListFolderSwipeSwitching';
   static const appearanceChatView = 'appearanceChatView';
+  static const appearanceChatViewBubbles = 'appearanceChatViewBubbles';
+  static const appearanceChatViewChannel = 'appearanceChatViewChannel';
+  static const appearanceChatViewGestures = 'appearanceChatViewGestures';
+  static const appearanceChatViewMembers = 'appearanceChatViewMembers';
+  static const chatBehaviorLinks = 'chatBehaviorLinks';
+  static const chatBehaviorMedia = 'chatBehaviorMedia';
+  static const chatBehaviorOpen = 'chatBehaviorOpen';
+  static const chatBehaviorSend = 'chatBehaviorSend';
   static const appearanceSimpleMode = 'appearanceSimpleMode';
   static const appearanceSimpleModeDescription =
       'appearanceSimpleModeDescription';
@@ -929,6 +945,8 @@ abstract final class AppStringKeys {
   static const appLocaleSpanish = 'appLocaleSpanish';
   static const appLocaleThai = 'appLocaleThai';
   static const appLocaleTraditionalChinese = 'appLocaleTraditionalChinese';
+  static const appLocaleTraditionalChineseHongKong =
+      'appLocaleTraditionalChineseHongKong';
   static const appLocaleTurkish = 'appLocaleTurkish';
   static const appLocaleUkrainian = 'appLocaleUkrainian';
   static const appLocaleVietnamese = 'appLocaleVietnamese';
@@ -2017,6 +2035,9 @@ abstract final class AppStringKeys {
   static const emojiStatusSetRequiresPremiumFailed =
       'emojiStatusSetRequiresPremiumFailed';
   static const emojiStatusSetTitle = 'emojiStatusSetTitle';
+  static const featureChatFolders = 'featureChatFolders';
+  static const featureHidePlaylistFolder = 'featureHidePlaylistFolder';
+  static const featureHidePlaylistFolderHint = 'featureHidePlaylistFolderHint';
   static const featureLiquidGlassBottomBar = 'featureLiquidGlassBottomBar';
   static const featureLiquidGlassBottomBarHint =
       'featureLiquidGlassBottomBarHint';
@@ -2069,6 +2090,8 @@ abstract final class AppStringKeys {
       'generalKeepChatContextPaneClosedHint';
   static const generalMediaMetadata = 'generalMediaMetadata';
   static const generalMediaMetadataHint = 'generalMediaMetadataHint';
+  static const generalWideChannelPosts = 'generalWideChannelPosts';
+  static const generalWideChannelPostsHint = 'generalWideChannelPostsHint';
   static const generalSaveCapturedPhotos = 'generalSaveCapturedPhotos';
   static const generalSaveCapturedPhotosHint = 'generalSaveCapturedPhotosHint';
   static const generalSystemPhotoPicker = 'generalSystemPhotoPicker';
@@ -2476,6 +2499,14 @@ abstract final class AppStringKeys {
   static const messageActionReport = 'messageActionReport';
   static const messageActionSaveAs = 'messageActionSaveAs';
   static const messageActionSaveToPhotos = 'messageActionSaveToPhotos';
+
+  static const imageViewerSaveAlbumTitle = 'imageViewerSaveAlbumTitle';
+
+  static const imageViewerSaveAlbumMessage = 'imageViewerSaveAlbumMessage';
+
+  static const imageViewerSaveAlbumOne = 'imageViewerSaveAlbumOne';
+
+  static const imageViewerSaveAlbumAll = 'imageViewerSaveAlbumAll';
   static const messageActionSelectText = 'messageActionSelectText';
   static const messageActionSetTodo = 'messageActionSetTodo';
   static const messageActionSticker = 'messageActionSticker';
@@ -2565,8 +2596,6 @@ abstract final class AppStringKeys {
   static const momentsLikeFailed = 'momentsLikeFailed';
   static const momentsLoadingPosts = 'momentsLoadingPosts';
   static const momentsMore = 'momentsMore';
-  static const momentsFeedLoadFailed = 'momentsFeedLoadFailed';
-  static const momentsForYou = 'momentsForYou';
   static const momentsMusic = 'momentsMusic';
   static const momentsNewPostsCount = 'momentsNewPostsCount';
   static const momentsNoChannelContent = 'momentsNoChannelContent';
@@ -2720,6 +2749,7 @@ abstract final class AppStringKeys {
       'notificationExceptionStorySoundOff';
   static const notificationExceptionUnmuted = 'notificationExceptionUnmuted';
   static const notificationExceptions = 'notificationExceptions';
+  static const notificationExceptionsTitle = 'notificationExceptionsTitle';
   static const notificationGroupMessages = 'notificationGroupMessages';
   static const notificationInAppBanners = 'notificationInAppBanners';
   static const notificationInAppPreview = 'notificationInAppPreview';
@@ -3665,6 +3695,8 @@ abstract final class AppStringKeys {
       'translationDisplayTranslatedOnly';
   static const translationAiProviderUnavailable =
       'translationAiProviderUnavailable';
+  static const translationLanguageTraditionalChinese =
+      'translationLanguageTraditionalChinese';
   static const translationLibreTranslateNoResult =
       'translationLibreTranslateNoResult';
   static const translationLibreTranslateUrlRequired =
@@ -4499,7 +4531,6 @@ abstract final class AppStringKeys {
   static const publicDiscoveryLoadMore = 'publicDiscoveryLoadMore';
   static const publicDiscoveryPaidPublicSearch =
       'publicDiscoveryPaidPublicSearch';
-  static const publicDiscoveryPublicChannel = 'publicDiscoveryPublicChannel';
   static const savedMessagesRefreshSavedMessages =
       'savedMessagesRefreshSavedMessages';
   static const savedMessagesSearchSavedMessages =
@@ -5589,8 +5620,17 @@ abstract final class AppStringKeys {
       'storyAuthoringAreaUpgradedGift';
   static const profilePhotoBadgeCurrent = 'profilePhotoBadgeCurrent';
   static const profilePhotoBadgePublic = 'profilePhotoBadgePublic';
+  static const channelBottomBar = 'channelBottomBar';
+  static const channelBottomBarHidden = 'channelBottomBarHidden';
+  static const channelBottomBarMute = 'channelBottomBarMute';
+  static const channelBottomBarNote = 'channelBottomBarNote';
   static const channelDeleteTopic = 'channelDeleteTopic';
   static const channelMarkAllReadFailed = 'channelMarkAllReadFailed';
+  static const channelPanelDirect = 'channelPanelDirect';
+  static const channelPanelDiscussion = 'channelPanelDiscussion';
+  static const channelPostForwards = 'channelPostForwards';
+  static const channelPostStats = 'channelPostStats';
+  static const channelPostViews = 'channelPostViews';
   static const chatInfoKeepRecording = 'chatInfoKeepRecording';
   static const chatInfoStopRecordingConfirmMessage =
       'chatInfoStopRecordingConfirmMessage';
@@ -5654,6 +5694,113 @@ abstract final class AppStringKeys {
   static const localPremiumNote = 'localPremiumNote';
   static const localPremiumTitle = 'localPremiumTitle';
   static const messageActionViewEdits = 'messageActionViewEdits';
+  static const channelBottomBarActions = 'channelBottomBarActions';
+  static const filteredChatsTitle = 'filteredChatsTitle';
+  static const profilePhotoUpdated = 'profilePhotoUpdated';
+  static const profilePhotoSetProfile = 'profilePhotoSetProfile';
+  static const profilePhotoSetProfileDescription =
+      'profilePhotoSetProfileDescription';
+  static const profilePhotoSetPublic = 'profilePhotoSetPublic';
+  static const profilePhotoSetPublicDescription =
+      'profilePhotoSetPublicDescription';
+  static const profilePhotoUseCurrent = 'profilePhotoUseCurrent';
+  static const profilePhotoUsePublic = 'profilePhotoUsePublic';
+  static const profilePhotoDeleteFromHistory = 'profilePhotoDeleteFromHistory';
+  static const storyAreaLink = 'storyAreaLink';
+  static const storyAreaMessage = 'storyAreaMessage';
+  static const loginSendEmailCode = 'loginSendEmailCode';
+  static const loginVerifyEmail = 'loginVerifyEmail';
+  static const loginResetEmail = 'loginResetEmail';
+  static const loginEmailResetWait = 'loginEmailResetWait';
+  static const loginCodeSentToEmail = 'loginCodeSentToEmail';
+  static const loginCodeSentToPattern = 'loginCodeSentToPattern';
+  static const loginPremiumPurchaseDays = 'loginPremiumPurchaseDays';
+  static const loginPremiumPurchaseRequired = 'loginPremiumPurchaseRequired';
+  static const loginContinueWithAppStore = 'loginContinueWithAppStore';
+  static const loginPurchaseUnavailable = 'loginPurchaseUnavailable';
+  static const messageTranscribing = 'messageTranscribing';
+  static const messageTranscribeVoice = 'messageTranscribeVoice';
+  static const messageTranscribeVideo = 'messageTranscribeVideo';
+  static const pollNoVisibleVoters = 'pollNoVisibleVoters';
+  static const pollNoMatches = 'pollNoMatches';
+  static const pollAnonymous = 'pollAnonymous';
+  static const pollVoterListUnavailable = 'pollVoterListUnavailable';
+  static const videoNotePauseRecording = 'videoNotePauseRecording';
+  static const videoNoteStop = 'videoNoteStop';
+  static const videoNoteHint = 'videoNoteHint';
+  static const mediaChooseVideoCover = 'mediaChooseVideoCover';
+  static const mediaChangeVideoCover = 'mediaChangeVideoCover';
+  static const chatHideBotKeyboard = 'chatHideBotKeyboard';
+  static const chatShowBotKeyboard = 'chatShowBotKeyboard';
+  static const videoExpandPlayer = 'videoExpandPlayer';
+  static const desktopUnpinWindow = 'desktopUnpinWindow';
+  static const publicDiscoveryPublicChannel = 'publicDiscoveryPublicChannel';
+  static const invoiceTelegramInvoice = 'invoiceTelegramInvoice';
+  static const invoiceSavedPaymentMethod = 'invoiceSavedPaymentMethod';
+  static const invoiceAdditionalPaymentMethod =
+      'invoiceAdditionalPaymentMethod';
+  static const invoiceInvalidCardDetails = 'invoiceInvalidCardDetails';
+  static const bubbleRepoInvalidSwatches = 'bubbleRepoInvalidSwatches';
+  static const bubbleRepoInvalidImage = 'bubbleRepoInvalidImage';
+  static const memberListOwnershipUnavailable =
+      'memberListOwnershipUnavailable';
+  static const videoNotePreparing = 'videoNotePreparing';
+
+  static const supporterIconAccess = 'supporterIconAccess';
+  static const vipBadgeLabel = 'vipBadgeLabel';
+  static const aiReplyButton = 'aiReplyButton';
+  static const aiReplyButtonHint = 'aiReplyButtonHint';
+  static const androidShareFailed = 'androidShareFailed';
+  static const hapticsSection = 'hapticsSection';
+  static const hapticsTitle = 'hapticsTitle';
+  static const hapticsHint = 'hapticsHint';
+  static const pushServiceTitle = 'pushServiceTitle';
+  static const pushServiceMode = 'pushServiceMode';
+  static const pushServiceInApp = 'pushServiceInApp';
+  static const pushServiceFcm = 'pushServiceFcm';
+  static const pushServiceUnified = 'pushServiceUnified';
+  static const pushServiceMicroG = 'pushServiceMicroG';
+  static const pushServiceInAppDescription = 'pushServiceInAppDescription';
+  static const pushServiceFcmDescription = 'pushServiceFcmDescription';
+  static const pushServiceUnifiedDescription = 'pushServiceUnifiedDescription';
+  static const pushServiceMicroGDescription = 'pushServiceMicroGDescription';
+  static const pushServiceResident = 'pushServiceResident';
+  static const pushServiceGateway = 'pushServiceGateway';
+  static const pushServiceDistributor = 'pushServiceDistributor';
+  static const pushServiceDistributorUnset = 'pushServiceDistributorUnset';
+  static const pushServiceStatus = 'pushServiceStatus';
+  static const pushServiceStatusRegistering = 'pushServiceStatusRegistering';
+  static const pushServiceStatusActive = 'pushServiceStatusActive';
+  static const pushServiceStatusFallback = 'pushServiceStatusFallback';
+  static const pushServiceStatusNoDistributor =
+      'pushServiceStatusNoDistributor';
+  static const pushServiceRetry = 'pushServiceRetry';
+  static const pushServiceStatusUnavailable = 'pushServiceStatusUnavailable';
+  static const pushServiceRestartNote = 'pushServiceRestartNote';
+  static const deleteTopic = 'deleteTopic';
+  static const readAllFailed = 'readAllFailed';
+  static const scheduledDeleteTitle = 'scheduledDeleteTitle';
+  static const scheduledDeleteEnable = 'scheduledDeleteEnable';
+  static const scheduledDeleteDescription = 'scheduledDeleteDescription';
+  static const scheduledDeleteDuration = 'scheduledDeleteDuration';
+  static const scheduledDeleteNote = 'scheduledDeleteNote';
+  static const scheduledDeleteOneHour = 'scheduledDeleteOneHour';
+  static const scheduledDeleteOneDay = 'scheduledDeleteOneDay';
+  static const scheduledDeleteThreeDays = 'scheduledDeleteThreeDays';
+  static const scheduledDeleteOneWeek = 'scheduledDeleteOneWeek';
+  static const scheduledDeleteOneMonth = 'scheduledDeleteOneMonth';
+  static const stickerSizeTitle = 'stickerSizeTitle';
+  static const stickerSizeNote = 'stickerSizeNote';
+  static const stickerSizeSmall = 'stickerSizeSmall';
+  static const stickerSizeLarge = 'stickerSizeLarge';
+  static const stickerSizeReset = 'stickerSizeReset';
+  static const topicTabsDone = 'topicTabsDone';
+  static const topicTabsReorder = 'topicTabsReorder';
+  static const topicTabsMoveToBottom = 'topicTabsMoveToBottom';
+  static const topicTabsMoveToSide = 'topicTabsMoveToSide';
+  static const topicTabsMoveToTop = 'topicTabsMoveToTop';
+  static const momentsFeedLoadFailed = 'momentsFeedLoadFailed';
+  static const momentsForYou = 'momentsForYou';
 }
 
 abstract final class AppStrings {
@@ -5682,11 +5829,17 @@ abstract final class AppStrings {
   /// briefly mix the previous language with the new catalogue.
   static void setLocale(Locale locale) {
     final resolved = AppLocalizations.resolve(locale);
-    final tag = resolved.toLanguageTag();
-    Intl.defaultLocale = tag;
-    _cachedTag = tag;
+    Intl.defaultLocale = AppLocalizations.intlLocaleFor(resolved);
+    _cachedTag = Intl.getCurrentLocale();
     _cachedLocaleKey = AppLocalizations.localeKeyFor(resolved);
   }
+
+  /// The app language [t] resolves against, as one of
+  /// [AppLocalizations.supportedLocales] — for handing to another window.
+  static Locale get currentLocale => AppLocalizations.resolve(
+    AppLocalizations.localeFromTag(Intl.getCurrentLocale()) ??
+        AppLocalizations.fallbackLocale,
+  );
 
   static String t(String key, [Map<String, Object?> placeholders = const {}]) {
     return tForLocale(_currentLocaleKey, key, placeholders);
@@ -5754,11 +5907,19 @@ abstract final class AppStrings {
   ) {
     // Country names live in their own map so the common message lookup does
     // not pay for them; the two key spaces are disjoint by construction.
+    // A regional locale (zh-Hant-HK) consults its parent (zh-Hant-TW) before
+    // English.
     final catalogue = LocaleCatalogues.forAppKey(localeKey);
+    final parentKey = LocaleCatalogues.parentAppKeyOf(localeKey);
+    final parent = parentKey == null
+        ? null
+        : LocaleCatalogues.forAppKey(parentKey);
     final fallback = LocaleCatalogues.fallback;
     final template =
         catalogue?.template(key, count: count) ??
         _countryName(catalogue, key) ??
+        parent?.template(key, count: count) ??
+        _countryName(parent, key) ??
         fallback?.template(key, count: count) ??
         _countryName(fallback, key) ??
         key;

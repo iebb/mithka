@@ -5,18 +5,19 @@ import 'package:flutter/widgets.dart';
 
 /// A bubble with its outside band laid out as one block.
 ///
-/// The band is exactly as wide as the bubble, so the clock and the counters it
-/// carries close on the message's own right edge instead of the chat's — a
-/// short message used to leave its marks floating a screen away. When the band
-/// needs more room than the bubble gives it (a one-word message with a pile of
-/// reactions) it grows, up to the width available, rather than squeezing its
-/// reactions one to a line.
+/// The band is exactly as wide as the bubble, so whatever it carries closes on
+/// the message's own edge instead of the chat's — a short message used to leave
+/// its marks floating a screen away. The band never widens the block: a marks
+/// block wider than a one-word bubble starts at the bubble's leading edge (see
+/// `MessageBandFlow`) rather than pushing the block into the transcript's
+/// gutter.
 class BubbleBandLayout extends MultiChildRenderObjectWidget {
   const BubbleBandLayout({
     super.key,
     required this.air,
     required this.alignEnd,
     required super.children,
+    this.bandWidth,
   });
 
   /// The gap between the bubble and the band.
@@ -25,10 +26,20 @@ class BubbleBandLayout extends MultiChildRenderObjectWidget {
   /// Whether the bubble hugs the block's trailing edge (outgoing messages).
   final bool alignEnd;
 
+  /// A band narrower than its bubble, pinned to the same edge.
+  ///
+  /// A sticker that answers another message stacks its reply marker over the
+  /// artwork; the marker keeps a readable floor width, so for a narrow sticker
+  /// the block is wider than the picture. The band must still close on the
+  /// PICTURE's edge, not on the marker's, so it is laid out at this width and
+  /// pinned to the edge the artwork hugs.
+  final double? bandWidth;
+
   @override
   RenderObject createRenderObject(BuildContext context) => RenderBubbleBand(
     air: air,
     alignEnd: alignEnd,
+    bandWidth: bandWidth,
     textDirection: Directionality.maybeOf(context),
   );
 
@@ -37,6 +48,7 @@ class BubbleBandLayout extends MultiChildRenderObjectWidget {
     renderObject
       ..air = air
       ..alignEnd = alignEnd
+      ..bandWidth = bandWidth
       ..textDirection = Directionality.maybeOf(context);
   }
 }
@@ -50,12 +62,18 @@ class RenderBubbleBand extends RenderBox
   RenderBubbleBand({
     required this.air,
     required this.alignEnd,
+    this.bandWidth,
     this.textDirection,
   });
 
   double air;
   bool alignEnd;
+  double? bandWidth;
   TextDirection? textDirection;
+
+  /// The band's own width: never wider than the bubble it hangs under.
+  double _bandWidthFor(double bubbleWidth) =>
+      math.min(bandWidth ?? bubbleWidth, bubbleWidth);
 
   @override
   void setupParentData(RenderBox child) {
@@ -64,40 +82,46 @@ class RenderBubbleBand extends RenderBox
     }
   }
 
+  Size _measure(
+    BoxConstraints constraints,
+    Size Function(RenderBox child, BoxConstraints constraints) layout,
+  ) {
+    final bubble = firstChild;
+    final band = bubble == null ? null : childAfter(bubble);
+    if (bubble == null || band == null) return constraints.smallest;
+    final bubbleSize = layout(bubble, constraints.loosen());
+    // The band is pinned to the bubble's own width: its marks close on the
+    // message's edge, and a wider marks block simply overflows the narrow
+    // bubble from its leading edge instead of stretching the row.
+    final bandSize = layout(
+      band,
+      BoxConstraints.tightFor(width: _bandWidthFor(bubbleSize.width)),
+    );
+    return constraints.constrain(
+      Size(bubbleSize.width, bubbleSize.height + air + bandSize.height),
+    );
+  }
+
   @override
   void performLayout() {
     final bubble = firstChild!;
     final band = childAfter(bubble)!;
     bubble.layout(constraints.loosen(), parentUsesSize: true);
-
-    var bandWidth = bubble.size.width;
-    final available = constraints.hasBoundedWidth
-        ? constraints.maxWidth
-        : double.infinity;
-    if (bandWidth < available) {
-      // A band that cannot fit beside the bubble's width takes the room it
-      // needs: its reaction chips stay at their natural size and simply run
-      // onto the next line.
-      final needed = band.getMaxIntrinsicWidth(double.infinity);
-      if (needed.isFinite && needed > bandWidth) {
-        bandWidth = math.min(needed, available);
-      }
-    }
+    final width = bubble.size.width;
+    final bandWidth = _bandWidthFor(width);
     band.layout(
-      BoxConstraints(minWidth: bandWidth, maxWidth: bandWidth),
+      BoxConstraints.tightFor(width: bandWidth),
       parentUsesSize: true,
     );
-
-    final width = math.max(bubble.size.width, band.size.width);
     size = constraints.constrain(
       Size(width, bubble.size.height + air + band.size.height),
     );
     (bubble.parentData! as _BandParentData).offset = Offset(
-      alignEnd ? width - bubble.size.width : 0,
+      alignEnd ? size.width - width : 0,
       0,
     );
     (band.parentData! as _BandParentData).offset = Offset(
-      0,
+      alignEnd ? width - bandWidth : 0,
       bubble.size.height + air,
     );
   }
@@ -137,21 +161,10 @@ class RenderBubbleBand extends RenderBox
   }
 
   @override
-  Size computeDryLayout(BoxConstraints constraints) {
-    final bubble = firstChild;
-    final band = bubble == null ? null : childAfter(bubble);
-    if (bubble == null || band == null) return constraints.smallest;
-    final bubbleSize = bubble.getDryLayout(constraints.loosen());
-    final bandSize = band.getDryLayout(
-      BoxConstraints(maxWidth: bubbleSize.width),
-    );
-    return constraints.constrain(
-      Size(
-        math.max(bubbleSize.width, bandSize.width),
-        bubbleSize.height + air + bandSize.height,
-      ),
-    );
-  }
+  Size computeDryLayout(BoxConstraints constraints) => _measure(
+    constraints,
+    (child, childConstraints) => child.getDryLayout(childConstraints),
+  );
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>

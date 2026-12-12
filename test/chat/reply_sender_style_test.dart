@@ -149,6 +149,14 @@ void main() {
       find.descendant(of: watermark, matching: find.byType(CustomEmojiView)),
       findsNWidgets(7),
     );
+    // The scatter's ink is the same name colour the rule and author use —
+    // The reference client tints the reply-header emoji with `nameColor`, and the glyph
+    // never shows a placeholder block while its sticker downloads.
+    final glyphs = tester.widgetList<CustomEmojiView>(
+      find.descendant(of: watermark, matching: find.byType(CustomEmojiView)),
+    );
+    expect(glyphs.every((glyph) => glyph.color == senderColor), isTrue);
+    expect(glyphs.every((glyph) => glyph.showPlaceholder == false), isTrue);
     // The quoted author's emoji status is not the reply-header emoji.
     expect(quoteDescendant(find.byType(StatusEmojiView)), findsNothing);
     expect(

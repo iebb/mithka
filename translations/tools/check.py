@@ -6,7 +6,9 @@
 Enforces the invariants the app depends on:
 
 * every locale carries exactly the source locale's keys, so a lookup can never
-  miss in one language and hit in another;
+  miss in one language and hit in another. A locale that declares a
+  ``fallback`` parent (zh-Hant-HK -> zh-Hant-TW) may omit keys: the app reads
+  those from the complete parent before English;
 * a key is a plain string in every locale or a plural set in every locale;
 * a plural set declares exactly the CLDR categories its locale uses, so plural
   selection can never fall through;
@@ -54,11 +56,19 @@ def _check_catalogue(
     catalogue: Catalogue,
     source: Catalogue,
     problems: list[str],
+    notes: list[str],
 ) -> None:
     label = f"{locale.tag}/{filename}"
 
-    for key in sorted(source.keys - catalogue.keys):
-        problems.append(f"{label}: missing key {key}")
+    missing = sorted(source.keys - catalogue.keys)
+    if locale.fallback is not None:
+        if missing:
+            notes.append(
+                f"{label}: {len(missing)} key(s) resolve from {locale.fallback}"
+            )
+    else:
+        for key in missing:
+            problems.append(f"{label}: missing key {key}")
     for key in sorted(catalogue.keys - source.keys):
         problems.append(f"{label}: unknown key {key}")
 
@@ -98,6 +108,7 @@ def _check_catalogue(
 def main() -> int:
     source, locales = load_locales()
     problems: list[str] = []
+    notes: list[str] = []
 
     source_messages = read_catalogue(source.directory / MESSAGES_FILE)
     source_countries = read_catalogue(source.directory / COUNTRIES_FILE)
@@ -123,8 +134,12 @@ def main() -> int:
             except (FileNotFoundError, ValueError) as error:
                 problems.append(str(error))
                 continue
-            _check_catalogue(locale, filename, catalogue, expected, problems)
+            _check_catalogue(
+                locale, filename, catalogue, expected, problems, notes
+            )
 
+    for note in notes:
+        print(note)
     if problems:
         for problem in problems:
             print(problem, file=sys.stderr)

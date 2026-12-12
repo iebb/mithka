@@ -164,12 +164,23 @@ class _FileDetailViewState extends State<FileDetailView> {
   Future<void> _open() async {
     final p = _path;
     if (p == null) return;
+    // An APK is always handed over as a package archive. The sender's
+    // declared MIME can be `application/octet-stream` (and TDLib's download
+    // path does not always keep the extension), which never reaches the
+    // package installer.
+    final byExtension = mimeForExtension(widget.doc.ext);
+    final type = byExtension == apkMime
+        ? apkMime
+        : (widget.doc.mimeType ?? byExtension);
     await openDownloadedFile(
       context,
       p,
       // What the sender declared beats our guess from the extension: only the
       // declared type reaches the app the file was meant for.
-      mimeType: widget.doc.mimeType ?? mimeForExtension(widget.doc.ext),
+      mimeType: type,
+      // The document's own name is the last resort when neither the declared
+      // type nor the download path identifies an APK.
+      fileName: widget.doc.fileName,
     );
   }
 

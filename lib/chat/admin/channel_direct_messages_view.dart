@@ -16,6 +16,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/date_text.dart';
 import '../composer/outgoing_attachment.dart';
 import '../messages/message_bubble.dart';
+import '../messages/message_preview_text.dart';
 import 'channel_direct_messages_service.dart';
 
 class ChannelDirectMessagesView extends StatefulWidget {
@@ -228,7 +229,9 @@ class _DirectMessagesTopicRow extends StatelessWidget {
         ? AppStrings.t(AppStringKeys.channelDirectMessagesDraft, {
             'value1': topic.draftText,
           })
-        : topic.lastMessage?.text ?? '';
+        : (topic.lastMessage == null
+              ? ''
+              : messagePreviewText(topic.lastMessage!));
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,

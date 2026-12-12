@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../app/performance_metrics.dart';
+import '../chat/media/music_playlist_service.dart';
 import '../communities/community_models.dart';
 import '../notifications/notification_settings_payload.dart';
 import '../notifications/scope_notification_settings.dart';
@@ -30,6 +31,7 @@ import 'chat_list_preview.dart';
 import 'chat_removal_actions.dart';
 import 'local_folder_order_store.dart';
 import 'local_pin_store.dart';
+import 'playlist_folder_visibility.dart';
 
 class ChatFilterOption {
   const ChatFilterOption({
@@ -114,6 +116,7 @@ class ChatListViewModel extends ChangeNotifier {
     // A locally simulated Premium moves the main list without a server
     // update; the tab strip follows the store directly.
     LocalFolderOrderStore.shared.addListener(_handleLocalFolderOrderChange);
+    PlaylistFolderVisibility.shared.addListener(_handleLocalFolderOrderChange);
   }
 
   List<ChatSummary> _chats = [];
@@ -569,6 +572,9 @@ class ChatListViewModel extends ChangeNotifier {
     _bulkReadGeneration++;
     LocalPinStore.shared.removeListener(_handleLocalPinStoreChange);
     LocalFolderOrderStore.shared.removeListener(_handleLocalFolderOrderChange);
+    PlaylistFolderVisibility.shared.removeListener(
+      _handleLocalFolderOrderChange,
+    );
     ScopeNotificationSettings.shared.removeListener(_handleScopeSettingsChange);
     _sub?.cancel();
     _sub = null;
@@ -626,13 +632,30 @@ class ChatListViewModel extends ChangeNotifier {
     pins[chatId] = value;
   }
 
+  /// The last folder snapshot this list applied, kept so a display switch can
+  /// rebuild the strip without waiting for the client cache or the server.
+  Map<String, dynamic>? _lastChatFolders;
+
+  /// Folder ids the latest snapshot identified as the music library's
+  /// playlist folder. A position update for a playlist chat arrives between
+  /// snapshots and must not re-add the hidden folder through
+  /// [_ensureFolderOption] — that side door is how the tab kept coming back.
+  final Set<int> _playlistFolderIds = {};
+
   void _loadFilters() {
     // The cached bootstrap update belongs to the foreground account. A pinned
     // list must read its own account's chat folders, never the foreground's.
     final slot = accountSlot;
-    final cached = slot == null
-        ? _client.latestChatFoldersUpdate
-        : _client.latestChatFoldersUpdateForClient(_client.clientId(slot) ?? 0);
+    final cached =
+        (slot == null
+            ? _client.latestChatFoldersUpdate
+            : _client.latestChatFoldersUpdateForClient(
+                _client.clientId(slot) ?? 0,
+              )) ??
+        // The last snapshot this list applied. A display switch can flip before
+        // the client's cache is warm (or after it was cleared), and the strip
+        // still has to rebuild from what it is already showing.
+        _lastChatFolders;
     if (cached != null) _applyChatFolders(cached);
   }
 
@@ -645,15 +668,23 @@ class ChatListViewModel extends ChangeNotifier {
   }
 
   void _applyChatFolders(Map<String, dynamic> object) {
+    _lastChatFolders = object;
     final raw =
         object.objects('chat_folders') ??
         object.objects('chat_folder_infos') ??
         const <Map<String, dynamic>>[];
     final folders = <ChatFilterOption>[];
+    _playlistFolderIds.clear();
     for (final folder in raw) {
       final id = folder.integer('id') ?? folder.integer('chat_folder_id');
       if (id == null) continue;
       final title = _folderTitle(folder, id);
+      // The music library's playlist folder is plumbing, not a tab the reader
+      // asked for. Hidden by default; Features brings it back.
+      if (title == MusicPlaylistService.folderTitle) {
+        _playlistFolderIds.add(id);
+        if (PlaylistFolderVisibility.shared.hidden) continue;
+      }
       ChatFilterOption? previous;
       for (final candidate in _filters) {
         if (candidate.folderId == id) {
@@ -745,6 +776,12 @@ class ChatListViewModel extends ChangeNotifier {
 
   void _ensureFolderOption(int id) {
     if (_filters.any((f) => f.folderId == id)) return;
+    // A position update must not resurrect the hidden playlist folder: the
+    // snapshot already classified this id, so there is nothing to resolve.
+    if (PlaylistFolderVisibility.shared.hidden &&
+        _playlistFolderIds.contains(id)) {
+      return;
+    }
     _filters = [
       ..._filters,
       ChatFilterOption(
@@ -761,8 +798,29 @@ class ChatListViewModel extends ChangeNotifier {
         .then((folder) {
           if (_disposed) return;
           _resolvingFolders.remove(id);
+          final title = _folderTitle(folder, id);
+          if (title == MusicPlaylistService.folderTitle) {
+            _playlistFolderIds.add(id);
+            if (PlaylistFolderVisibility.shared.hidden) {
+              // The placeholder went up before any snapshot classified the
+              // folder. Take it back down instead of naming it, and leave the
+              // selection on a tab that still exists.
+              _filters = [
+                for (final filter in _filters)
+                  if (filter.folderId != id) filter,
+              ];
+              if (_selectedFilter.folderId == id) {
+                _selectedFilter = _allFilter;
+                _loadChats(_pageSize);
+                _prefetchMainChats();
+                _resort();
+              }
+              _notifyIfAlive();
+              return;
+            }
+          }
           final option = ChatFilterOption(
-            title: _folderTitle(folder, id),
+            title: title,
             folderId: id,
             iconName: folder.obj('icon')?.str('name') ?? 'Custom',
           );
@@ -1344,30 +1402,29 @@ class ChatListViewModel extends ChangeNotifier {
     target.apply(target.chatList, id, newValue);
     _resort();
 
-    _client
-        .query({
-          '@type': 'toggleChatIsPinned',
-          // Pin in the list the user is looking at — pinning from a folder
-          // filter used to silently mutate the Main list instead.
-          'chat_list': target.chatList,
-          'chat_id': id,
-          'is_pinned': newValue,
-        })
-        .catchError((Object error) async {
-          // Failure: revert and restore the chat's true position from TDLib.
-          target.apply(target.chatList, id, !newValue);
-          try {
-            final raw = await _client.query({
-              '@type': 'getChat',
-              'chat_id': id,
-            });
-            final fresh = TDParse.chat(raw);
-            if (fresh != null) _map[id] = fresh;
-          } catch (_) {}
-          notice = _pinErrorNotice(error);
-          _resort();
-          return <String, dynamic>{};
-        });
+    // The request goes to THIS list's account, not to whichever account is in
+    // the foreground: a folder is account-scoped, and a secondary account's
+    // folder pin sent to the active client pinned nothing (or the wrong chat)
+    // in that account, so the second account's folders never kept a pin.
+    _chatListQuery({
+      '@type': 'toggleChatIsPinned',
+      // Pin in the list the user is looking at — pinning from a folder
+      // filter used to silently mutate the Main list instead.
+      'chat_list': target.chatList,
+      'chat_id': id,
+      'is_pinned': newValue,
+    }).catchError((Object error) async {
+      // Failure: revert and restore the chat's true position from TDLib.
+      target.apply(target.chatList, id, !newValue);
+      try {
+        final raw = await _chatListQuery({'@type': 'getChat', 'chat_id': id});
+        final fresh = TDParse.chat(raw);
+        if (fresh != null) _map[id] = fresh;
+      } catch (_) {}
+      notice = _pinErrorNotice(error);
+      _resort();
+      return <String, dynamic>{};
+    });
     // A server pin is pinned on every device; in a build with device-only
     // pins it also has to release a local entry for this chat, which the next
     // sync does from the position TDLib is about to send.

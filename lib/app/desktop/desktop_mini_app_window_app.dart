@@ -105,10 +105,7 @@ class _DesktopMiniAppWindowAppState extends State<DesktopMiniAppWindowApp>
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
     );
-    return base.copyWith(
-      textTheme: _theme.applyAppTextTheme(base.textTheme),
-      primaryTextTheme: _theme.applyAppTextTheme(base.primaryTextTheme),
-    );
+    return _theme.applyAppTypography(base);
   }
 
   @override
@@ -129,6 +126,7 @@ class _DesktopMiniAppWindowAppState extends State<DesktopMiniAppWindowApp>
           title: arguments.title,
           debugShowCheckedModeBanner: false,
           locale: appLocale,
+          localeResolutionCallback: AppLocalizations.resolveForApp,
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: const [
             AppLocalizations.delegate,
@@ -154,15 +152,9 @@ class _DesktopMiniAppWindowAppState extends State<DesktopMiniAppWindowApp>
             );
             return AppKeyboardDismissOnTap(
               child: Theme(
-                data: currentTheme.copyWith(
-                  textTheme: _theme.applyAppTextTheme(
-                    currentTheme.textTheme,
-                    boldText: media.boldText,
-                  ),
-                  primaryTextTheme: _theme.applyAppTextTheme(
-                    currentTheme.primaryTextTheme,
-                    boldText: media.boldText,
-                  ),
+                data: _theme.applyAppTypography(
+                  currentTheme,
+                  boldText: media.boldText,
                 ),
                 // Screens bring no text style of their own; without this default a
                 // Text that omits its weight draws at Flutter's unstyled weight 900.

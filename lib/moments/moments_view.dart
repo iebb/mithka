@@ -2145,7 +2145,9 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
   }
 
   String _commentText(ChatMessage message) {
-    return message.text.trim();
+    // A comment can be a photo or a file with no caption; the raw text is
+    // empty there, so the row names its kind like every other preview does.
+    return messagePreviewText(message).trim();
   }
 
   String _replyPreview(ChatMessage message) {

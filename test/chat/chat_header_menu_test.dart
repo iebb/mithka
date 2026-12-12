@@ -610,7 +610,7 @@ void main() {
     expect(clearY, greaterThan(muteY));
     expect(deleteY, greaterThan(clearY));
 
-    // the reference client splits the column with one gap per block: 9px (a hairline
+    // The reference client splits the column with one gap per block: 9px (a hairline
     // plus breathing room) where a block starts, nothing between its rows.
     double gapAfter(String above, String below) =>
         tester.getTopLeft(row(below)).dy - tester.getBottomLeft(row(above)).dy;
@@ -669,7 +669,7 @@ void main() {
 
     await tester.tap(row('mute'));
     await tester.pumpAndSettle();
-    // the reference client's durations, inside the menu card rather than a sheet.
+    // The reference client's durations, inside the menu card rather than a sheet.
     expect(find.text('For 1 hour'), findsOneWidget);
     expect(find.text('For 8 hours'), findsOneWidget);
     expect(find.text('For 2 days'), findsOneWidget);
@@ -678,7 +678,7 @@ void main() {
       find.byKey(const ValueKey('app-anchored-menu-back')),
       findsOneWidget,
     );
-    // the reference client's submenu items are text-only: the back chevron is the only
+    // The reference client's submenu items are text-only: the back chevron is the only
     // glyph left in the card.
     expect(
       find.descendant(

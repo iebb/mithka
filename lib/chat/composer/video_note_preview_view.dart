@@ -168,7 +168,9 @@ class _VideoNotePreviewViewState extends State<VideoNotePreviewView> {
               behavior: HitTestBehavior.opaque,
               onTap: _ready && !_exporting ? _send : null,
               child: Text(
-                _exporting ? 'Preparing…' : 'Send',
+                _exporting
+                    ? AppStrings.t(AppStringKeys.videoNotePreparing)
+                    : AppStrings.t(AppStringKeys.mediaTileSend),
                 style: TextStyle(
                   color: _ready
                       ? AppTheme.brand

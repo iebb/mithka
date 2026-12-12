@@ -23,6 +23,8 @@ void main() {
   Future<void> openPrompt(
     WidgetTester tester, {
     String? note,
+    String? releaseText,
+    VoidCallback? onReleasePage,
     required List<bool> answers,
   }) async {
     await tester.pumpWidget(
@@ -48,6 +50,8 @@ void main() {
                     latest: '1.14.0',
                     confirmText: AppStrings.t(AppStringKeys.updateAction),
                     note: note,
+                    releaseText: releaseText,
+                    onReleasePage: onReleasePage,
                   );
                   answers.add(answer);
                 },
@@ -108,5 +112,44 @@ void main() {
       note: 'This copy is managed by your system.',
     );
     expect(find.text('This copy is managed by your system.'), findsOneWidget);
+  });
+
+  testWidgets('the release page is a third, optional action', (tester) async {
+    final answers = <bool>[];
+    var opened = 0;
+    await openPrompt(
+      tester,
+      answers: answers,
+      releaseText: 'Releases',
+      onReleasePage: () => opened++,
+    );
+
+    expect(find.byKey(const ValueKey('update-prompt-confirm')), findsOneWidget);
+    expect(find.byKey(const ValueKey('update-prompt-release')), findsOneWidget);
+    expect(find.byKey(const ValueKey('update-prompt-cancel')), findsOneWidget);
+    final confirmY = tester
+        .getTopLeft(find.byKey(const ValueKey('update-prompt-confirm')))
+        .dy;
+    final releaseY = tester
+        .getTopLeft(find.byKey(const ValueKey('update-prompt-release')))
+        .dy;
+    final cancelY = tester
+        .getTopLeft(find.byKey(const ValueKey('update-prompt-cancel')))
+        .dy;
+    expect(confirmY, lessThan(releaseY));
+    expect(releaseY, lessThan(cancelY));
+
+    await tester.tap(find.byKey(const ValueKey('update-prompt-release')));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
+    expect(answers, [false]);
+    expect(find.text('New Version Available'), findsNothing);
+  });
+
+  testWidgets('without a release text the card keeps two actions', (
+    tester,
+  ) async {
+    await openPrompt(tester, answers: []);
+    expect(find.byKey(const ValueKey('update-prompt-release')), findsNothing);
   });
 }

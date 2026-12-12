@@ -8,7 +8,6 @@
 
 import 'dart:async';
 import 'dart:math' as math;
-
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -763,7 +762,9 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   /// — and the row left out entirely — unless the profile is a verified regular
   /// user with an ID inside the anchor table's fitted range.
   String get _registrationText {
-    final locale = Localizations.localeOf(context).toString();
+    final locale = AppLocalizations.intlLocaleFor(
+      Localizations.localeOf(context),
+    );
     final accountInfo = _accountInfo;
     if (accountInfo != null && accountInfo.hasRegistrationDate) {
       return _yearMonth(
@@ -834,7 +835,9 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       final endTime = _formatBusinessTime(end % minutesPerDay);
       perDay[day].add('$startTime-$endTime');
     }
-    final locale = Localizations.localeOf(context).toString();
+    final locale = AppLocalizations.intlLocaleFor(
+      Localizations.localeOf(context),
+    );
     final weekday = DateFormat.E(locale);
     final monday = DateTime.utc(2024);
     final lines = <String>[];
@@ -1335,7 +1338,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       addRow(
         _profileRow(
           HeroAppIcons.penToSquare.data,
-          'Manage stories',
+          AppStrings.t(AppStringKeys.businessToolsRightManageStories),
           onTap: _manageStories,
         ),
       );

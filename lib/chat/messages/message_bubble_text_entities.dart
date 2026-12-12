@@ -191,7 +191,16 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
   /// search all keep reading [ChatMessage.text]. Only what the bubble paints
   /// changes, together with the entity ranges that style it.
   PanguDisplay _displaySpacing(String text, List<MessageTextEntity> entities) {
-    if (!_theme.panguOnReceive) return PanguDisplay(text, entities, const []);
+    if (!_theme.panguOnReceive) {
+      return PanguDisplay(
+        PanguSpacing.normalizeApostrophes(
+          text,
+          PanguSpacing.protectedRangesFor(entities),
+        ),
+        entities,
+        const [],
+      );
+    }
     return _panguSpacing.resolve(text, entities);
   }
 
@@ -202,7 +211,6 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
     bool outgoing,
     bool appendMeta, [
     List<MessageTextEntity>? entities,
-    bool clockInline = false,
     double fontSize = 15,
     bool bodyLeading = true,
     int? maxLines,
@@ -233,7 +241,6 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
           fontSize: resolvedFontSize,
           bodyLeading: bodyLeading,
           maxLines: maxLines,
-          clockInline: clockInline,
         ),
       ];
     }
@@ -316,27 +323,13 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
           fontSize: resolvedFontSize,
           bodyLeading: bodyLeading,
           maxLines: maxLines,
-          clockInline: clockInline,
         ),
       );
-      metaAdded = appendMeta || clockInline;
+      metaAdded = appendMeta;
     }
     if (appendMeta && !metaAdded) {
       widgets.add(
-        clockInline
-            // A block ended the text: the clock follows it as its own line,
-            // flush with the block, where the words end.
-            ? Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(
-                    top: 2,
-                    left: _MessageBubbleState._insideClockGap,
-                  ),
-                  child: _insideClockRow(outgoing),
-                ),
-              )
-            : _showsClockInside
+        _showsClockInside
             // A block ended the text: no line to share. The strip under the
             // content is where the corner clock goes.
             ? const SizedBox(height: _MessageBubbleState._insideClockHeight)
@@ -371,6 +364,7 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
     double fontSize,
     bool outgoing, {
     bool textOnly = false,
+    bool batchEmojiRepaints = false,
   }) {
     final entities =
         sourceEntities
@@ -406,6 +400,7 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
           fontSize,
           outgoing,
           textOnly: textOnly,
+          batchEmojiRepaints: batchEmojiRepaints,
         ),
       );
       cursor = next;
@@ -428,6 +423,7 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
     double fontSize,
     bool outgoing, {
     bool textOnly = false,
+    bool batchEmojiRepaints = false,
   }) {
     final spoilerKey = active.spoilerKey;
     final spoilerHidden =
@@ -477,6 +473,10 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
             fallbackText: segment,
             size: math.max(20, (fontSize * 1.15).roundToDouble()),
             color: style.color ?? base,
+            // A wall of emoji paints into one paragraph layer; a lone glyph
+            // keeps its own small boundary so it cannot force a long text run
+            // to repaint with it.
+            isolateRepaints: !batchEmojiRepaints,
           ),
         ),
       ];

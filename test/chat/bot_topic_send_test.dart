@@ -304,23 +304,36 @@ void main() {
     expect(message.containsKey('reply_to'), isTrue);
   });
 
-  test('a failed topic creation still sends the message unscoped', () async {
-    handler = (request) async {
-      if (request['@type'] == 'createForumTopic') {
-        throw StateError('TOPIC_CREATE_FAILED');
-      }
-      return request['@type'] == 'sendMessage'
-          ? {'@type': 'message', 'id': 99}
-          : {'@type': 'ok'};
-    };
-    final vm = model();
+  test(
+    'a failed topic creation aborts the send instead of going unscoped',
+    () async {
+      handler = (request) async {
+        if (request['@type'] == 'createForumTopic') {
+          // Weak network: TDLib hangs the server-only createForumTopic and the
+          // Dart-side query timeout fires first.
+          throw TimeoutException('TDLib createForumTopic request timed out');
+        }
+        return request['@type'] == 'sendMessage'
+            ? {'@type': 'message', 'id': 99}
+            : {'@type': 'ok'};
+      };
+      final vm = model()..draft = 'No topic for me';
 
-    expect(await vm.sendFormatted('No topic for me', const []), isTrue);
-
-    final message = sends().single;
-    expect(message.containsKey('topic_id'), isFalse);
-    expect(vm.consumePendingBotTopicOpen(), isNull);
-  });
+      expect(await vm.sendFormatted('No topic for me', const []), isFalse);
+      expect(
+        sends(),
+        isEmpty,
+        reason:
+            'an unscoped send would queue offline and land in the bot private chat',
+      );
+      expect(vm.consumePendingBotTopicOpen(), isNull);
+      expect(
+        vm.draft,
+        'No topic for me',
+        reason: 'the draft survives for retry',
+      );
+    },
+  );
 
   test('the index gains a topic announced after its page loaded', () {
     const slot = 3;

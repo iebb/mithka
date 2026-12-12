@@ -404,10 +404,17 @@ class MainActivity : FlutterFragmentActivity() {
                         "$packageName.fileProvider.com.crazecoder.openfile",
                         file,
                     )
+                    // NEW_TASK is what keeps an APK handoff alive: the update
+                    // flow ends this process with finishAndRemoveTask(), which
+                    // destroys every activity in THIS task. Without a task of
+                    // its own the package installer is launched into the same
+                    // task and is torn down with it — the app quits and no
+                    // installer ever appears. SINGLE_TOP is meaningless for
+                    // another package's activity and only muddies the launch.
                     val view = Intent(Intent.ACTION_VIEW)
                         .setDataAndType(uri, type)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     try {
                         startActivity(view)
                         result.success("opened")
@@ -415,7 +422,8 @@ class MainActivity : FlutterFragmentActivity() {
                         val chooser = Intent.createChooser(
                             Intent(Intent.ACTION_VIEW)
                                 .setDataAndType(uri, "*/*")
-                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                             null,
                         )
                         startActivity(chooser)

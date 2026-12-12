@@ -73,6 +73,7 @@ class LocaleCatalogue {
     switch (appKey) {
       case 'zhHans':
       case 'zhHant':
+      case 'zhHantHK':
       case 'ja':
       case 'ko':
         return 'other';
@@ -94,6 +95,11 @@ abstract final class LocaleCatalogues {
   static final Map<String, Future<void>> _inFlight = {};
   static Map<String, String>? _tagForAppKey;
 
+  /// Regional locales and the parent consulted before English, from the
+  /// manifest's `fallbackAppKey`. Seeded with the one shipped pair so lookups
+  /// made before the manifest is read already honour it.
+  static Map<String, String> _parentForAppKey = _shippedParents;
+
   /// Catalogues already in memory, keyed by app locale key.
   @visibleForTesting
   static Map<String, LocaleCatalogue> get loaded => _loaded;
@@ -101,6 +107,10 @@ abstract final class LocaleCatalogues {
   static LocaleCatalogue? forAppKey(String appKey) => _loaded[appKey];
 
   static LocaleCatalogue? get fallback => _loaded[fallbackAppKey];
+
+  /// The locale [appKey] falls back to before English, if it declares one
+  /// (`zhHantHK` → `zhHant`).
+  static String? parentAppKeyOf(String appKey) => _parentForAppKey[appKey];
 
   /// True once at least one catalogue is available, which is the point at
   /// which a key resolves to real text rather than to itself.
@@ -121,14 +131,21 @@ abstract final class LocaleCatalogues {
   /// in the scheduler instead.
   ///
   /// Safe to call repeatedly and concurrently.
+  ///
+  /// A regional locale's parent (zh-Hant-HK → zh-Hant-TW) is a net of the same
+  /// kind — the shipped regional catalogue is complete — so it is queued for
+  /// the same idle moment rather than awaited.
   static Future<void> ensureLoaded(String appKey) {
     if (appKey == fallbackAppKey) return _load(appKey);
     final active = _load(appKey);
     unawaited(
-      SchedulerBinding.instance.scheduleTask(
-        () => _load(fallbackAppKey),
-        Priority.idle,
-      ),
+      SchedulerBinding.instance.scheduleTask(() async {
+        final parent = parentAppKeyOf(appKey);
+        await Future.wait([
+          _load(fallbackAppKey),
+          if (parent != null) _load(parent),
+        ]);
+      }, Priority.idle),
     );
     return active;
   }
@@ -136,10 +153,15 @@ abstract final class LocaleCatalogues {
   /// Awaits the English fallback as well. Tests and tooling that assert on
   /// fallback behaviour need it present rather than merely scheduled.
   @visibleForTesting
-  static Future<void> ensureLoadedWithFallback(String appKey) => Future.wait([
-    if (appKey != fallbackAppKey) _load(appKey),
-    _load(fallbackAppKey),
-  ]);
+  static Future<void> ensureLoadedWithFallback(String appKey) async {
+    await _manifest();
+    final parent = parentAppKeyOf(appKey);
+    await Future.wait([
+      if (appKey != fallbackAppKey) _load(appKey),
+      if (parent != null) _load(parent),
+      _load(fallbackAppKey),
+    ]);
+  }
 
   static Future<void> _load(String appKey) {
     if (_loaded.containsKey(appKey)) return SynchronousFuture(null);
@@ -165,6 +187,11 @@ abstract final class LocaleCatalogues {
     final source = await rootBundle.loadString('$_directory/manifest.json');
     final decoded = jsonDecode(source) as Map<String, dynamic>;
     final locales = (decoded['locales'] as List).cast<Map<String, dynamic>>();
+    _parentForAppKey = Map<String, String>.unmodifiable({
+      for (final locale in locales)
+        if (locale['fallbackAppKey'] case final String parent)
+          locale['appKey'] as String: parent,
+    });
     return _tagForAppKey = Map<String, String>.unmodifiable({
       for (final locale in locales)
         locale['appKey'] as String: locale['tag'] as String,
@@ -176,13 +203,21 @@ abstract final class LocaleCatalogues {
     _loaded.clear();
     _inFlight.clear();
     _tagForAppKey = null;
+    _parentForAppKey = _shippedParents;
   }
 
+  static const _shippedParents = {'zhHantHK': 'zhHant'};
+
   /// Installs catalogues directly, for tests that must not touch the bundle.
+  /// [parents] replaces the regional fallback map when given.
   @visibleForTesting
-  static void install(Iterable<LocaleCatalogue> catalogues) {
+  static void install(
+    Iterable<LocaleCatalogue> catalogues, {
+    Map<String, String>? parents,
+  }) {
     for (final catalogue in catalogues) {
       _loaded[catalogue.appKey] = catalogue;
     }
+    if (parents != null) _parentForAppKey = Map.unmodifiable(parents);
   }
 }

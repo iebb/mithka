@@ -34,6 +34,17 @@ final LoopingMediaPlayerPool stickerPlayerPool = LoopingMediaPlayerPool(
   maximumPlayers: 24,
 );
 
+/// Native players for inline custom emoji (`.webm`), which are text rather than
+/// stickers.
+///
+/// A line full of video emoji used to open one MediaCodec per glyph. Six moving
+/// glyphs already read as "the line is alive"; beyond that the glyph keeps its
+/// static thumbnail, so a pathological message cannot occupy every decoder in
+/// the process.
+final LoopingMediaPlayerPool inlineEmojiPlayerPool = LoopingMediaPlayerPool(
+  maximumPlayers: 6,
+);
+
 final Set<VoidCallback> _playbackContextListeners = <VoidCallback>{};
 StreamSubscription<int>? _activeSlotSubscription;
 

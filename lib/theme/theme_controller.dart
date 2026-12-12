@@ -10,11 +10,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui show PlatformDispatcher;
+import 'package:flutter/cupertino.dart'
+    show CupertinoTextThemeData, NoDefaultCupertinoThemeData;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/l10n/preview_texts.dart';
+import 'package:mithka/platform/app_haptics.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../chat/messages/message_double_tap_action.dart';
 import '../chat/messages/quick_reaction_choice.dart';
@@ -28,6 +31,7 @@ import 'message_bubble_background.dart';
 import 'platform_font_defaults.dart';
 import 'system_font_catalog.dart';
 import 'telegram_cloud_theme.dart';
+import 'text_theme_mapping.dart';
 
 enum AppearanceMode {
   system(AppStringKeys.appLocaleFollowSystem, HeroAppIcons.circleHalfStroke),
@@ -1179,7 +1183,6 @@ class ThemeController extends ChangeNotifier {
     );
     _showAvatarOnlineStatus =
         _prefs.getBool(_showAvatarOnlineStatusKey) ?? false;
-    _showChannelPostStats = _prefs.getBool(_showChannelPostStatsKey) ?? true;
     _enterToSend = _prefs.getBool(_enterToSendKey) ?? false;
     _openChatsAtLatest = _prefs.getBool(_openChatsAtLatestKey) ?? false;
     // Wide chats show the group context pane on arrival; this opts out.
@@ -1196,6 +1199,9 @@ class ThemeController extends ChangeNotifier {
     _forwardRichMarkdown = _prefs.getBool(_forwardRichMarkdownKey) ?? false;
     // Viewer media facts are on by default, like the Swift reference setting.
     _mediaMetadataEnabled = _prefs.getBool(_mediaMetadataEnabledKey) ?? true;
+    // Channel posts stretch to the full width only when the reader asks for it,
+    // the way the reference client ships it: off by default.
+    _wideChannelPosts = _prefs.getBool(_wideChannelPostsKey) ?? false;
     // 盘古之白 changes how text reads, never what a message says, so all three
     // directions stay opt-in.
     _panguOnReceive = _prefs.getBool(_panguOnReceiveKey) ?? false;
@@ -1266,7 +1272,6 @@ class ThemeController extends ChangeNotifier {
   static const _doubleTapIncomingKey = 'doubleTapAction.incoming.v1';
   static const _doubleTapOutgoingKey = 'doubleTapAction.outgoing.v1';
   static const _showAvatarOnlineStatusKey = 'avatarOnlineStatus.v1';
-  static const _showChannelPostStatsKey = 'showChannelPostStats.v1';
   static const _themingEnabledKey = 'appearanceThemingEnabled';
   static const _brandKey = 'brandColor';
   static const _cloudThemeKey = 'telegramCloudTheme';
@@ -1338,6 +1343,7 @@ class ThemeController extends ChangeNotifier {
   static const _preserveSenderWhenRepeatingKey = 'preserveSenderWhenRepeating';
   static const _forwardRichMarkdownKey = 'forwardRichMarkdown';
   static const _mediaMetadataEnabledKey = 'mediaMetadataEnabled';
+  static const _wideChannelPostsKey = 'wideChannelPosts';
   static const _panguOnReceiveKey = 'panguOnReceive';
   static const _panguOnSendKey = 'panguOnSend';
   static const _panguOnEditKey = 'panguOnEdit';
@@ -1385,7 +1391,6 @@ class ThemeController extends ChangeNotifier {
   late MessageDoubleTapAction _doubleTapIncoming;
   late MessageDoubleTapAction _doubleTapOutgoing;
   bool _showAvatarOnlineStatus = false;
-  bool _showChannelPostStats = true;
   late AppearanceMode _mode;
   late Color _brandColor;
   TelegramCloudTheme? _lightCloudTheme;
@@ -1417,6 +1422,10 @@ class ThemeController extends ChangeNotifier {
   List<String>? _normalFontFamilyChainCache;
   List<String>? _effectiveFontFamilyChainCache;
   final Map<(TextStyle, bool), TextStyle> _appTextStyleCache = {};
+  // One instance per accent and bold-text setting, so a window builder that
+  // re-derives its Theme every frame hands Flutter an identical override.
+  final Map<(Color, bool), NoDefaultCupertinoThemeData>
+  _cupertinoOverrideCache = {};
   late double _fontScale;
   late double _interfaceScale;
   Timer? _scalePersistTimer;
@@ -1452,6 +1461,7 @@ class ThemeController extends ChangeNotifier {
   bool _preserveSenderWhenRepeating = true;
   bool _forwardRichMarkdown = false;
   bool _mediaMetadataEnabled = true;
+  bool _wideChannelPosts = false;
   bool _panguOnReceive = false;
   bool _panguOnSend = false;
   bool _panguOnEdit = false;
@@ -1484,6 +1494,14 @@ class ThemeController extends ChangeNotifier {
   late bool _hideAllChatsFolder;
 
   AppearanceMode get mode => _mode;
+
+  Brightness get effectiveBrightness => switch (_mode) {
+    AppearanceMode.light => Brightness.light,
+    AppearanceMode.dark => Brightness.dark,
+    AppearanceMode.system =>
+      WidgetsBinding.instance.platformDispatcher.platformBrightness,
+  };
+
   bool get themingEnabled => _themingEnabled;
   ThemeMode get themeMode => _mode.themeMode;
   Color get brandColor => _brandColor;
@@ -1499,12 +1517,7 @@ class ThemeController extends ChangeNotifier {
       : brightness == Brightness.dark
       ? _darkCloudTheme
       : _lightCloudTheme;
-  TelegramCloudTheme? get cloudTheme => cloudThemeFor(switch (_mode) {
-    AppearanceMode.light => Brightness.light,
-    AppearanceMode.dark => Brightness.dark,
-    AppearanceMode.system =>
-      WidgetsBinding.instance.platformDispatcher.platformBrightness,
-  });
+  TelegramCloudTheme? get cloudTheme => cloudThemeFor(effectiveBrightness);
   bool usesCloudThemeForUi(Brightness brightness) =>
       cloudThemeFor(brightness) != null;
   bool get messageBubblesEnabled => _messageBubblesEnabled;
@@ -1974,9 +1987,10 @@ class ThemeController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether channel posts carry their view and forward counts in the band
-  /// under the bubble.
-  bool get showChannelPostStats => _showChannelPostStats;
+  /// Channel posts always carry their view and forward counts in the band
+  /// under the bubble. This is not a user setting — the counts are part of
+  /// reading a channel, so there is no switch to turn them off.
+  bool get showChannelPostStats => true;
   bool get enterToSend => _enterToSend;
   bool get openChatsAtLatest => _openChatsAtLatest;
 
@@ -1999,19 +2013,16 @@ class ThemeController extends ChangeNotifier {
     notifyListeners();
   }
 
-  set showChannelPostStats(bool value) {
-    if (_showChannelPostStats == value) return;
-    _showChannelPostStats = value;
-    _prefs.setBool(_showChannelPostStatsKey, value);
-    notifyListeners();
-  }
-
   bool get showSavedMessagesIdentity => _showSavedMessagesIdentity;
   bool get preserveSenderWhenRepeating => _preserveSenderWhenRepeating;
   bool get forwardRichMarkdown => _forwardRichMarkdown;
 
   /// Shows the metadata row in the photo and video viewers' menus.
   bool get mediaMetadataEnabled => _mediaMetadataEnabled;
+
+  /// Whether a channel's posts use the whole width instead of the usual 75%
+  /// bubble band. Off by default; groups and private chats are unaffected.
+  bool get wideChannelPosts => _wideChannelPosts;
 
   /// Whether received messages render with 盘古之白: a display-only space
   /// between CJK and half-width text. The stored message never changes.
@@ -2191,6 +2202,7 @@ class ThemeController extends ChangeNotifier {
     _normalFontFamilyChainCache = null;
     _effectiveFontFamilyChainCache = null;
     _appTextStyleCache.clear();
+    _cupertinoOverrideCache.clear();
   }
 
   /// The cached chains are shared with every caller; treat them as read-only.
@@ -2342,6 +2354,50 @@ class ThemeController extends ChangeNotifier {
     );
   }
 
+  /// Cupertino defaults that follow the app font chain and typography locale.
+  ///
+  /// Flutter's Cupertino text defaults are `inherit: false` styles on the
+  /// `CupertinoSystemText` sentinel family with no fallbacks, so a
+  /// CupertinoTextField (the desktop title-bar search, business settings),
+  /// CupertinoButton or picker ignored [effectiveFontFamilyChain] and
+  /// [effectiveTypographyLocale] entirely: on Windows its Han text went to
+  /// DirectWrite's own fallback, which is not ordered by the app language.
+  /// Install the result as [ThemeData.cupertinoOverrideTheme]; sizes, weights,
+  /// tracking and colours stay Flutter's.
+  NoDefaultCupertinoThemeData cupertinoOverrideTheme({
+    required Color primaryColor,
+    bool boldText = false,
+  }) => _cupertinoOverrideCache[(primaryColor, boldText)] ??=
+      _computeCupertinoOverrideTheme(primaryColor, boldText);
+
+  NoDefaultCupertinoThemeData _computeCupertinoOverrideTheme(
+    Color primaryColor,
+    bool boldText,
+  ) => NoDefaultCupertinoThemeData(
+    textTheme: mapCupertinoTextTheme(
+      CupertinoTextThemeData(primaryColor: primaryColor),
+      (style) => applyAppTextStyle(style, boldText: boldText),
+    ),
+  );
+
+  /// [base] with the app font chain and typography locale on everything that
+  /// draws text from the theme: both Material text themes and the Cupertino
+  /// defaults. Every window's theme goes through here — the [ThemeData] it
+  /// hands MaterialApp (which also styles overlays outside its builder) and
+  /// the bold-text-aware copy its builder installs.
+  ThemeData applyAppTypography(ThemeData base, {bool boldText = false}) =>
+      base.copyWith(
+        textTheme: applyAppTextTheme(base.textTheme, boldText: boldText),
+        primaryTextTheme: applyAppTextTheme(
+          base.primaryTextTheme,
+          boldText: boldText,
+        ),
+        cupertinoOverrideTheme: cupertinoOverrideTheme(
+          primaryColor: base.colorScheme.primary,
+          boldText: boldText,
+        ),
+      );
+
   TextStyle codeTextStyle(TextStyle base) {
     final code = _monospaceFontChoice.applyTextStyle(
       base,
@@ -2403,6 +2459,16 @@ class ThemeController extends ChangeNotifier {
             ? AppearanceMode.light
             : AppearanceMode.dark,
     };
+  }
+
+  /// The sidebar switch's long press: go back to 跟随系统.
+  ///
+  /// A long press is the way out of an explicit light/dark choice, so it is
+  /// stored like any other mode change. The same short tick as opening the
+  /// archive answers the press; the icon is the only visual response.
+  void followSystem() {
+    unawaited(AppHaptics.tap());
+    mode = AppearanceMode.system;
   }
 
   /// The active scope's accent / brand color.
@@ -3254,6 +3320,13 @@ class ThemeController extends ChangeNotifier {
     if (_mediaMetadataEnabled == value) return;
     _mediaMetadataEnabled = value;
     _prefs.setBool(_mediaMetadataEnabledKey, value);
+    notifyListeners();
+  }
+
+  set wideChannelPosts(bool value) {
+    if (_wideChannelPosts == value) return;
+    _wideChannelPosts = value;
+    _prefs.setBool(_wideChannelPostsKey, value);
     notifyListeners();
   }
 

@@ -394,10 +394,11 @@ extension ChatViewModelSending on ChatViewModel {
   }
 
   /// A bot topic chat has no General topic, so its "All" view has nowhere to
-  /// put a new message. Mirror the reference client: the send starts a topic named after
-  /// the message and is retargeted into it. Returns the new topic id, or null
-  /// when the request is not a bot-topic "All" send (or topic creation failed,
-  /// in which case the request is sent unscoped and the server's error stands).
+  /// put a new message. The send starts a topic named after the message and is
+  /// retargeted into it. Returns the new topic id, or null when the request is
+  /// not a bot-topic "All" send OR topic creation failed. Callers MUST treat a
+  /// still-unscoped bot-topic request as a failure and abort: see
+  /// [_publishBotTopicCreateFailure].
   Future<int?> _scopeSendToNewBotTopic(Map<String, dynamic> request) async {
     if (!_startsBotTopicFor(request)) return null;
     final topicId = await _ensureBotTopicForSend(_sendRequestText(request));
@@ -411,6 +412,31 @@ extension ChatViewModelSending on ChatViewModel {
 
   /// Whether this "All" view may start topics at all.
   bool get _canStartBotTopic => _inBotTopicAllView && canSendMessages;
+
+  /// Whether a new send from this view must land in a freshly started bot topic
+  /// (the "All" view of a bot topic chat). The composer relay uses this to tell
+  /// "no topic needed" apart from "topic needed but creation failed".
+  bool get requiresNewBotTopic => _canStartBotTopic;
+
+  /// Aborts a bot-topic "All" send whose topic could not be created.
+  ///
+  /// TDLib accepts `sendMessage` locally even while the connection is down, so an
+  /// unscoped send does NOT fail on the server — it queues and later lands in the
+  /// bot's private chat instead of a topic. A failed `createForumTopic` (e.g. a
+  /// weak-network timeout) must therefore stop the send and surface a failure the
+  /// reader can retry, never fall back to an unscoped send.
+  void _publishBotTopicCreateFailure() {
+    _publishSendFailure(
+      ChatSendFailure.fromError(
+        StateError('BOT_TOPIC_CREATE_FAILED'),
+        paidMessageStarCount: paidMessageStarCount,
+      ),
+    );
+  }
+
+  /// Public entry for the composer relay: a relayed rich-message copy whose
+  /// topic could not be created must abort, not land unscoped in the private chat.
+  void reportBotTopicCreateFailure() => _publishBotTopicCreateFailure();
 
   /// The topic this chat's "All" sends land in, started on first use.
   ///
@@ -1204,6 +1230,10 @@ extension ChatViewModelSending on ChatViewModel {
         },
       };
       startedTopicId = await _scopeSendToNewBotTopic(audioRequest);
+      if (_startsBotTopicFor(audioRequest)) {
+        _publishBotTopicCreateFailure();
+        return;
+      }
       topicRef = audioRequest.obj('topic_id');
       try {
         await _client.query(_withPaidMessageOptions(audioRequest));
@@ -1225,6 +1255,10 @@ extension ChatViewModelSending on ChatViewModel {
       'remove_caption': false,
     };
     final startedForwardTopicId = await _scopeSendToNewBotTopic(forwardRequest);
+    if (_startsBotTopicFor(forwardRequest)) {
+      _publishBotTopicCreateFailure();
+      return;
+    }
     try {
       await _client.query(_withPaidMessageOptions(forwardRequest));
     } finally {

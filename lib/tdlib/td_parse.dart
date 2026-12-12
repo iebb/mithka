@@ -2900,6 +2900,7 @@ abstract final class TDParse {
       case 'messageGiveaway':
       case 'messageGiveawayWinners':
       case 'messageGiveawayCompleted':
+      case 'messageGiveawayCreated':
         return AppStrings.t(AppStringKeys.tdMessageGiveaway);
       case 'messagePaidMedia':
         return AppStrings.t(AppStringKeys.tdMessagePaidContent);

@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart' show FrameRate;
 import 'package:provider/provider.dart';
 import '../../components/photo_avatar.dart';
+import '../../media/looping_media_playback.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -96,26 +97,38 @@ class CustomEmojiCenter {
 
   final Map<int, CustomEmojiSticker> _cache = {};
   final Set<int> _pending = {};
+  final Map<int, Set<VoidCallback>> _waiters = {};
   bool _scheduled = false;
   int _generation = 0;
-  final StreamController<int> _resolved = StreamController.broadcast();
 
-  Stream<int> get onResolved => _resolved.stream;
   CustomEmojiSticker? get(int id) => _cache[id];
 
   void reset() {
     _generation += 1;
     _cache.clear();
     _pending.clear();
+    _waiters.clear();
     _scheduled = false;
   }
 
-  void request(int id) {
-    if (id == 0 || _cache.containsKey(id) || _pending.contains(id)) return;
+  /// Requests [id] and, when [onResolved] is given, calls it once the sticker
+  /// metadata is available. Waiters are keyed by id instead of every glyph
+  /// listening to one broadcast stream: a line with fifty custom emoji would
+  /// otherwise fire fifty listeners for every one of the fifty resolutions.
+  void request(int id, {VoidCallback? onResolved}) {
+    if (id == 0) return;
+    if (_cache.containsKey(id)) {
+      onResolved?.call();
+      return;
+    }
+    if (onResolved != null) {
+      _waiters.putIfAbsent(id, () => <VoidCallback>{}).add(onResolved);
+    }
+    if (_pending.contains(id)) return;
     _pending.add(id);
     if (_scheduled) return;
     _scheduled = true;
-    Future.delayed(const Duration(milliseconds: 40), _flush);
+    Future<void>.delayed(const Duration(milliseconds: 40), _flush);
   }
 
   Future<void> _flush() async {
@@ -145,7 +158,12 @@ class CustomEmojiCenter {
             needsRepainting:
                 s.obj('full_type')?.boolean('needs_repainting') ?? false,
           );
-          _resolved.add(cid);
+          final waiters = _waiters.remove(cid);
+          if (waiters != null) {
+            for (final waiter in waiters.toList(growable: false)) {
+              waiter();
+            }
+          }
         }
       } catch (_) {}
     }
@@ -160,18 +178,29 @@ class CustomEmojiView extends StatefulWidget {
     this.size = 20,
     this.color,
     this.animate = true,
+    this.showPlaceholder = false,
+    this.isolateRepaints = true,
   });
   final int id;
   final double size;
   final Color? color; // tint for monochrome (needs_repainting) emoji
   final bool animate;
 
+  /// Whether the glyph's slot paints a neutral block while its sticker file
+  /// is still downloading. Off by default: a custom emoji is either fully
+  /// loaded or absent, never a grey square.
+  final bool showPlaceholder;
+
+  /// Whether each glyph keeps its own repaint boundary. Text paragraphs turn
+  /// this off and paint their emoji as one layer; standalone glyphs keep it.
+  final bool isolateRepaints;
+
   @override
   State<CustomEmojiView> createState() => _CustomEmojiViewState();
 }
 
 class _CustomEmojiViewState extends State<CustomEmojiView> {
-  StreamSubscription<int>? _sub;
+  bool _waiting = false;
 
   @override
   void initState() {
@@ -182,30 +211,21 @@ class _CustomEmojiViewState extends State<CustomEmojiView> {
   @override
   void didUpdateWidget(covariant CustomEmojiView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.id != widget.id) _syncRequest();
-  }
-
-  void _syncRequest() {
-    _sub?.cancel();
-    _sub = null;
-    final center = CustomEmojiCenter.shared;
-    if (center.get(widget.id) == null) {
-      center.request(widget.id);
-      _sub = center.onResolved.listen((rid) {
-        if (rid != widget.id) return;
-        // One-shot: once resolved the cache serves every later build, so stop
-        // paying for broadcast fan-out in long transcripts.
-        _sub?.cancel();
-        _sub = null;
-        if (mounted) setState(() {});
-      });
+    if (oldWidget.id != widget.id) {
+      _waiting = false;
+      _syncRequest();
     }
   }
 
-  @override
-  void dispose() {
-    _sub?.cancel();
-    super.dispose();
+  void _syncRequest() {
+    if (_waiting || CustomEmojiCenter.shared.get(widget.id) != null) return;
+    _waiting = true;
+    CustomEmojiCenter.shared.request(widget.id, onResolved: _handleResolved);
+  }
+
+  void _handleResolved() {
+    _waiting = false;
+    if (mounted) setState(() {});
   }
 
   @override
@@ -229,19 +249,31 @@ class _CustomEmojiViewState extends State<CustomEmojiView> {
           fit: BoxFit.contain,
           cacheWidth: cacheSize,
           cacheHeight: cacheSize,
+          showPlaceholder: widget.showPlaceholder,
         );
         break;
       case CustomEmojiPresentation.tgs:
         // Inline emoji render at text size; 30 fps is indistinguishable there
-        // and halves the repaint cost of emoji-heavy messages.
+        // and halves the repaint cost of emoji-heavy messages. Frames are
+        // cached at this small size; a full-size sticker would exhaust the
+        // budget with a single loop.
         child = AnimatedStickerView(
           file: s.file!,
           frameRate: const FrameRate(30),
           animate: widget.animate,
+          isolateRepaints: widget.isolateRepaints,
+          cacheFrames: true,
         );
         break;
       case CustomEmojiPresentation.webm:
-        child = VideoStickerView(file: s.file!, fallback: s.thumb);
+        child = VideoStickerView(
+          file: s.file!,
+          // The static glyph stays up while the shared budget has no decoder
+          // left; a tiny emoji reads the same either way, and a line of them
+          // must not take every native player in the process.
+          fallback: s.thumb,
+          pool: inlineEmojiPlayerPool,
+        );
         break;
       case CustomEmojiPresentation.image:
         final img = s.file ?? s.thumb;
@@ -254,6 +286,7 @@ class _CustomEmojiViewState extends State<CustomEmojiView> {
           fit: BoxFit.contain,
           cacheWidth: cacheSize,
           cacheHeight: cacheSize,
+          showPlaceholder: widget.showPlaceholder,
         );
         break;
     }
@@ -282,12 +315,14 @@ class SelectableCustomEmojiView extends StatelessWidget {
     required this.fallbackText,
     this.size = 20,
     this.color,
+    this.isolateRepaints = true,
   });
 
   final int id;
   final String fallbackText;
   final double size;
   final Color? color;
+  final bool isolateRepaints;
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
@@ -296,7 +331,12 @@ class SelectableCustomEmojiView extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         IgnorePointer(
-          child: CustomEmojiView(id: id, size: size, color: color),
+          child: CustomEmojiView(
+            id: id,
+            size: size,
+            color: color,
+            isolateRepaints: isolateRepaints,
+          ),
         ),
         Text(
           fallbackText,

@@ -127,7 +127,9 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   Future<Map<String, dynamic>> _query(Map<String, dynamic> request) {
     final lease = _accountLease;
     if (_disposed || lease == null || lease.isReleased) {
-      return Future.error(StateError('Member list ownership is unavailable'));
+      return Future.error(
+        StateError(AppStrings.t(AppStringKeys.memberListOwnershipUnavailable)),
+      );
     }
     return lease.query(request);
   }

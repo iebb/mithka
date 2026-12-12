@@ -1820,7 +1820,7 @@ class _LoginViewState extends State<LoginView> {
         const SizedBox(height: 20),
         _primaryButton(
           auth,
-          'Send email code',
+          AppStrings.t(AppStringKeys.loginSendEmailCode),
           _email.text.trim().contains('@'),
           () => auth.submitEmailAddress(_email.text),
         ),
@@ -1839,8 +1839,10 @@ class _LoginViewState extends State<LoginView> {
           _desktopHeading(
             AppStrings.t(AppStringKeys.loginEnterTheEmailCode),
             subtitle: step.emailPattern.isEmpty
-                ? 'Telegram sent a code to your email address.'
-                : 'Telegram sent a code to ${step.emailPattern}.',
+                ? AppStrings.t(AppStringKeys.loginCodeSentToEmail)
+                : AppStrings.t(AppStringKeys.loginCodeSentToPattern, {
+                    'pattern': step.emailPattern,
+                  }),
           )
         else ...[
           Text(
@@ -1855,8 +1857,10 @@ class _LoginViewState extends State<LoginView> {
           const SizedBox(height: 10),
           Text(
             step.emailPattern.isEmpty
-                ? 'Telegram sent a code to your email address.'
-                : 'Telegram sent a code to ${step.emailPattern}.',
+                ? AppStrings.t(AppStringKeys.loginCodeSentToEmail)
+                : AppStrings.t(AppStringKeys.loginCodeSentToPattern, {
+                    'pattern': step.emailPattern,
+                  }),
             textAlign: _align,
             style: TextStyle(fontSize: 14, color: c.textSecondary),
           ),
@@ -1900,7 +1904,7 @@ class _LoginViewState extends State<LoginView> {
         const SizedBox(height: 20),
         _primaryButton(
           auth,
-          'Verify email',
+          AppStrings.t(AppStringKeys.loginVerifyEmail),
           requiredLength == 0
               ? _code.text.trim().isNotEmpty
               : _code.text.trim().length == requiredLength,
@@ -1931,8 +1935,10 @@ class _LoginViewState extends State<LoginView> {
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Text(
                 step.resetPending && step.resetWaitSeconds > 0
-                    ? 'Email reset available in ${step.resetWaitSeconds} seconds'
-                    : 'Reset email address',
+                    ? AppStrings.t(AppStringKeys.loginEmailResetWait, {
+                        'seconds': step.resetWaitSeconds,
+                      })
+                    : AppStrings.t(AppStringKeys.loginResetEmail),
                 textAlign: _align,
                 style: TextStyle(fontSize: 14, color: c.textSecondary),
               ),
@@ -1953,8 +1959,10 @@ class _LoginViewState extends State<LoginView> {
           _desktopHeading(
             AppStrings.t(AppStringKeys.loginTelegramPremiumIsRequired),
             subtitle: days > 0
-                ? 'Purchase $days days of Telegram Premium to finish signing in.'
-                : 'Complete the required Telegram Premium purchase to finish signing in.',
+                ? AppStrings.t(AppStringKeys.loginPremiumPurchaseDays, {
+                    'days': days,
+                  })
+                : AppStrings.t(AppStringKeys.loginPremiumPurchaseRequired),
           )
         else ...[
           AppIcon(HeroAppIcons.star, size: 54, color: AppTheme.brand),
@@ -1971,8 +1979,10 @@ class _LoginViewState extends State<LoginView> {
           const SizedBox(height: 10),
           Text(
             days > 0
-                ? 'Purchase $days days of Telegram Premium to finish signing in.'
-                : 'Complete the required Telegram Premium purchase to finish signing in.',
+                ? AppStrings.t(AppStringKeys.loginPremiumPurchaseDays, {
+                    'days': days,
+                  })
+                : AppStrings.t(AppStringKeys.loginPremiumPurchaseRequired),
             textAlign: _align,
             style: TextStyle(
               fontSize: 14,
@@ -1984,7 +1994,9 @@ class _LoginViewState extends State<LoginView> {
         ],
         _primaryButton(
           auth,
-          Platform.isIOS ? 'Continue with App Store' : 'Purchase unavailable',
+          Platform.isIOS
+              ? AppStrings.t(AppStringKeys.loginContinueWithAppStore)
+              : AppStrings.t(AppStringKeys.loginPurchaseUnavailable),
           Platform.isIOS,
           () => unawaited(auth.purchaseRequiredPremium()),
         ),

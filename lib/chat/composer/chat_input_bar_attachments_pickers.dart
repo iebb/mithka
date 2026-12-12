@@ -630,6 +630,14 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
             html: titledSegment.html,
             blocks: titledSegment.blocks,
           );
+    if (topicRef == null && widget.vm.requiresNewBotTopic) {
+      // The "All" view needs a topic and creation failed: a relayed copy sent
+      // unscoped would land in the bot's private chat. Abort and let the reader
+      // retry instead.
+      widget.vm.reportBotTopicCreateFailure();
+      _hideRelayProgress();
+      return false;
+    }
     try {
       for (final segment in segments) {
         if (segment.isHtml) {

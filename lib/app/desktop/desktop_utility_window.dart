@@ -174,7 +174,12 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
   );
   late TranslationController _translation = TranslationController(widget.prefs);
   late final AiSettingsController _ai = AiSettingsController(widget.prefs);
-  late AppLocaleController _locale = AppLocaleController(widget.prefs);
+  // Child engine: resolve a legacy tag, but leave migrating it to the main
+  // window.
+  late AppLocaleController _locale = AppLocaleController(
+    widget.prefs,
+    persistMigration: false,
+  );
   late final GroupRemarkController _groupRemarks = GroupRemarkController(
     widget.prefs,
     initialAccountUserId: widget.arguments.accountUserId,
@@ -399,7 +404,10 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
               userId: widget.arguments.accountUserId,
             );
         final nextTranslation = TranslationController(widget.prefs);
-        final nextLocale = AppLocaleController(widget.prefs);
+        final nextLocale = AppLocaleController(
+          widget.prefs,
+          persistMigration: false,
+        );
 
         if (widget.arguments.kind == DesktopUtilityWindowKind.settings) {
           _settingsSyncDebounce?.cancel();
@@ -530,10 +538,7 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
     );
-    return base.copyWith(
-      textTheme: _theme.applyAppTextTheme(base.textTheme),
-      primaryTextTheme: _theme.applyAppTextTheme(base.primaryTextTheme),
-    );
+    return _theme.applyAppTypography(base);
   }
 
   Locale? _effectiveLocale() => _locale.locale;
@@ -881,6 +886,7 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
           title: widget.arguments.title,
           debugShowCheckedModeBanner: false,
           locale: locale,
+          localeResolutionCallback: AppLocalizations.resolveForApp,
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: const [
             AppLocalizations.delegate,
@@ -905,15 +911,9 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
               onAccent: usesCloudTheme ? context.colors.onAccent : null,
             );
             final themedChild = Theme(
-              data: currentTheme.copyWith(
-                textTheme: _theme.applyAppTextTheme(
-                  currentTheme.textTheme,
-                  boldText: media.boldText,
-                ),
-                primaryTextTheme: _theme.applyAppTextTheme(
-                  currentTheme.primaryTextTheme,
-                  boldText: media.boldText,
-                ),
+              data: _theme.applyAppTypography(
+                currentTheme,
+                boldText: media.boldText,
               ),
               // Screens bring no text style of their own; without this default a
               // Text that omits its weight draws at Flutter's unstyled weight 900.

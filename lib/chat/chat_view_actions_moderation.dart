@@ -602,8 +602,22 @@ extension _ChatViewActions on _ChatViewState {
     return false;
   }
 
-  void _playVideo(ChatMessage message, {bool muted = false}) {
+  void _playVideo(
+    ChatMessage message, {
+    bool muted = false,
+    bool forcePlayer = false,
+  }) {
     if (message.video == null) return;
+    // A video that is part of the chat's media stream opens in the gallery, on
+    // its own page, so the reader can keep swiping through the neighbouring
+    // pictures instead of being dropped into a video-only queue. That page IS
+    // the player — there is no second one to hand over to. Clips that are not
+    // gallery pages (GIFs, video notes, rich-message blocks) open the same
+    // player on its own route.
+    if (!forcePlayer && !muted && _videoOpensInGallery(message)) {
+      _openImage(message);
+      return;
+    }
     final session = _videoSession(message);
     if (supportsDesktopVideoWindows) {
       unawaited(_openDesktopVideoWindow(session, message, muted: muted));
@@ -646,6 +660,14 @@ extension _ChatViewActions on _ChatViewState {
       showToast(context, AppStringKeys.videoPlayerLoadFailed);
     }
   }
+
+  /// Whether [message] opens as a page of the chat's media gallery.
+  bool _videoOpensInGallery(ChatMessage message) => videoOpensInGallery(
+    message: message,
+    gallery: _viewerGalleryFor(message).messages,
+    desktopWindow: supportsDesktopVideoWindows,
+    splitOpen: VideoSplitController.instance.isOpen,
+  );
 
   VideoSplitSession _videoSession(ChatMessage message) {
     final videoMessages = _vm.messages
@@ -707,16 +729,47 @@ extension _ChatViewActions on _ChatViewState {
     }
   }
 
-  ImageViewerMessageActions? _imageMessageActions(List<ChatMessage> pairs) {
+  ImageViewerMessageActions? _imageMessageActions(
+    List<ChatMessage> pairs, {
+    Map<int, List<int>> albumMemberIds = const {},
+  }) {
     return ImageViewerMessageActions(
+      chatId: widget.chatId,
       messageIds: [for (final m in pairs) m.id],
+      albumMemberIds: albumMemberIds,
       onViewInChat: (messageId) async => _jumpToMessage(messageId),
       onReply: (messageId) async => _jumpToMessage(messageId, reply: true),
     );
   }
 
+  /// The album each gallery item belongs to, keyed by its gallery index.
+  ///
+  /// Only real media albums (a non-zero `media_album_id` with more than one
+  /// visual member in the transcript) are listed: a standalone photo is its
+  /// own save, and there is nothing to ask about.
+  Map<int, List<int>> _albumMembersByGalleryIndex(List<ChatMessage> pairs) {
+    final byAlbum = <int, List<int>>{};
+    for (final pair in pairs) {
+      if (pair.mediaAlbumId == 0) continue;
+      (byAlbum[pair.mediaAlbumId] ??= <int>[]).add(pair.id);
+    }
+    final result = <int, List<int>>{};
+    for (var i = 0; i < pairs.length; i++) {
+      final albumId = pairs[i].mediaAlbumId;
+      if (albumId == 0) continue;
+      final members = byAlbum[albumId];
+      if (members != null && members.length > 1) {
+        result[i] = List<int>.unmodifiable(members);
+      }
+    }
+    return result;
+  }
+
   Future<void> _jumpToMessage(int messageId, {bool reply = false}) async {
     if (!mounted) return;
+    // The media viewer names a destination, not a row the reader was reading,
+    // so there is no return target — the reference client passes `fromMessageId = 0`
+    // there, and 0 clears the arrow's target.
     _captureJumpOrigin();
     _updateState(() => _setScrollTarget(messageId, forceNavigation: true));
     if (!reply) return;
@@ -724,40 +777,79 @@ extension _ChatViewActions on _ChatViewState {
     if (target != null) _vm.setReply(target);
   }
 
-  void _openImage(ChatMessage message) {
-    final selected = message.image;
-    final pairs = _vm.messages
+  /// The chat's media, in transcript order, one page per message.
+  ///
+  /// Every visual message contributes exactly its own picture — a video's
+  /// still is its thumbnail page — so a swipe never repeats a message and
+  /// never skips one. An album is NOT a fence: Telegram/Nagram keep paging
+  /// past an album's first or last picture into the neighbouring messages,
+  /// and readers expect the same here.
+  _ViewerGallery _viewerGalleryFor(ChatMessage message) {
+    final stream = _vm.messages
         .where(
-          (m) =>
-              m.isPhoto &&
-              m.image != null &&
-              canPreviewMediaAlongside(m, message),
+          (candidate) =>
+              candidate.isAlbumVisualMedia &&
+              candidate.image != null &&
+              canPreviewMediaAlongside(candidate, message),
         )
         .toList();
-    var start = pairs.indexWhere((m) => m.id == message.id);
-    if (start < 0 && selected != null) {
-      // The tapped photo is not a transcript photo message — e.g. a lone
-      // photo block inside a rich message hands over a synthetic message
-      // whose id matches the rich message instead. Dropping it here used to
-      // fall back to index 0, opening the viewer on an unrelated chat photo
-      // while the tapped image was missing from the gallery entirely.
-      // Insert it at its id position so the gallery order still reads as
-      // chronology, and open on it.
-      final insertion = pairs.indexWhere((m) => m.id > message.id);
-      start = insertion < 0 ? pairs.length : insertion;
-      pairs.insert(start, message);
+    return _ViewerGallery(
+      messages: stream,
+      animations: <TdFileRef?>[
+        for (final member in stream) member.isPhoto ? null : member.video,
+      ],
+    );
+  }
+
+  void _openImage(ChatMessage message) {
+    final selected = message.image;
+    final gallery = _viewerGalleryFor(message);
+    final streamItems = [for (final m in gallery.messages) m.image!];
+    var streamStart = gallery.messages.indexWhere((m) => m.id == message.id);
+    if (streamStart < 0 && selected != null) {
+      // The tapped picture is not a transcript photo/video message — e.g. a
+      // lone photo block inside a rich message hands over a synthetic message
+      // whose id matches the rich message instead. Insert it at its id
+      // position so the gallery order still reads as chronology, and open on
+      // it.
+      final insertion = gallery.messages.indexWhere((m) => m.id > message.id);
+      streamStart = insertion < 0 ? gallery.messages.length : insertion;
+      gallery.messages.insert(streamStart, message);
+      streamItems.insert(streamStart, selected);
+      gallery.animations.insert(streamStart, null);
     }
-    final items = pairs.map((m) => m.image!).toList();
+    if (streamStart < 0) streamStart = 0;
     unawaited(
       openImagePreview(
         context,
-        items: items,
-        startIndex: start < 0 ? 0 : start,
-        messageActions: _imageMessageActions(pairs),
+        items: streamItems,
+        startIndex: streamStart,
+        animations: [
+          if (gallery.animations.any((a) => a != null))
+            for (var i = 0; i < streamItems.length; i++)
+              i < gallery.animations.length ? gallery.animations[i] : null,
+        ],
+        // A video message is a page the reader can play, pause, seek and
+        // listen to. A looping clip (animated avatar, GIF) is not.
+        videoPages: [
+          for (final m in gallery.messages) m.contentType == 'messageVideo',
+        ],
+        messageActions: _imageMessageActions(
+          gallery.messages,
+          albumMemberIds: _albumMembersByGalleryIndex(gallery.messages),
+        ),
         metadata: MediaMetadata.listFor(
-          pairs,
+          gallery.messages,
           enabled: context.read<ThemeController>().mediaMetadataEnabled,
         ),
+        // The video pages wear the player route's own title and account, so
+        // the gallery player is 1:1 with the route the expand key opens.
+        accountSlot: _sessionKey.accountSlot,
+        videoTitles: [for (final m in gallery.messages) _videoPlaybackTitle(m)],
+        onOpenPlayer: (index) async {
+          if (index < 0 || index >= gallery.messages.length) return;
+          _playVideo(gallery.messages[index], forcePlayer: true);
+        },
       ),
     );
   }
@@ -870,7 +962,7 @@ extension _ChatViewActions on _ChatViewState {
     MessageRepliesViewTarget target,
   ) async {
     if (target.chatId == widget.chatId) {
-      _captureJumpOrigin();
+      _captureJumpOrigin(sourceMessageId: target.sourceMessageId);
       await _scrollToMessage(target.messageId);
       return;
     }
@@ -2144,4 +2236,12 @@ extension _ChatViewDoubleTap on _ChatViewState {
     }
     await AppHaptics.tap();
   }
+}
+
+/// A gallery's media and, per item, its motion variant (a video's own file).
+class _ViewerGallery {
+  _ViewerGallery({required this.messages, required this.animations});
+
+  final List<ChatMessage> messages;
+  final List<TdFileRef?> animations;
 }

@@ -740,6 +740,7 @@ class TDImage extends StatefulWidget {
     this.cacheWidth,
     this.cacheHeight,
     this.showProgress = false,
+    this.showPlaceholder = true,
     this.accountSlot,
   });
   final TdFileRef? photo;
@@ -748,6 +749,11 @@ class TDImage extends StatefulWidget {
   final int? cacheWidth;
   final int? cacheHeight;
   final bool showProgress;
+
+  /// Whether an unresolved image paints the neutral block it will occupy.
+  /// Custom emoji pass false: a premium glyph must appear fully loaded, never
+  /// as a grey square at its position.
+  final bool showPlaceholder;
   final int? accountSlot;
 
   @override
@@ -1063,7 +1069,9 @@ class _TDImageState extends State<TDImage> {
     if (miniThumb != null) {
       return Image.memory(miniThumb, fit: widget.fit, gaplessPlayback: true);
     }
-    return ColoredBox(color: context.colors.groupedBackground);
+    return widget.showPlaceholder
+        ? ColoredBox(color: context.colors.groupedBackground)
+        : const SizedBox.shrink();
   }
 
   Future<void> _reresolveMissingFile(
@@ -1159,8 +1167,12 @@ class _TDImageState extends State<TDImage> {
         cacheHeight: cacheHeight,
         gaplessPlayback: true,
       );
-    } else {
+    } else if (widget.showPlaceholder) {
       child = Container(color: context.colors.groupedBackground);
+    } else {
+      // Nothing to paint yet: the frame stays transparent until the image
+      // decodes, which is what a custom emoji wants.
+      child = const SizedBox.expand();
     }
     final showRetry = widget.showProgress && _file == null && _downloadStalled;
     final showLoadingProgress =

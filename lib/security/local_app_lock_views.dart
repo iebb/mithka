@@ -801,7 +801,6 @@ class _AppLockSettingsViewState extends State<AppLockSettingsView> {
                 ),
               ],
             ),
-            const SettingsNote(text: AppStringKeys.appLockAutoLockDescription),
             const SizedBox(height: AppSpacing.xl),
             SettingsCard.rows(
               rows: [

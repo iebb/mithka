@@ -12,6 +12,7 @@ import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -145,6 +146,7 @@ import 'media/media_download_service.dart';
 import 'media/media_library_saver.dart';
 import 'media/media_prefetch.dart';
 import 'media/music_player_controller.dart';
+import 'media/video_gallery_routing.dart';
 import 'media/video_playback_queue.dart';
 import 'media/video_player_view.dart';
 import 'message_navigation_glow.dart';
@@ -193,6 +195,26 @@ part 'chat_view_header_menu.dart';
 part 'chat_view_scroll_session.dart';
 part 'chat_view_transcript_overlay.dart';
 part 'chat_view_translation_summary.dart';
+
+/// The duration the most recent jump's main scroll pass asked for.
+///
+/// A jump's motion scales with the distance it covers; this lets a test assert
+/// the sweep it actually drove instead of guessing from frame counts.
+@visibleForTesting
+Duration debugChatJumpScrollDuration = Duration.zero;
+
+/// The distance that sweep covered, so a test can check the duration against
+/// the ground it actually travelled.
+@visibleForTesting
+double debugChatJumpScrollDistance = 0;
+
+/// How far the landed row moved on screen during the sweep, in viewport
+/// pixels. Negative means the row rose, i.e. the viewport travelled down toward
+/// newer messages; positive means it sank, i.e. the viewport travelled up
+/// toward older ones. Raw scroll pixels are not comparable across a re-pivot,
+/// so the direction is read from the row's own motion.
+@visibleForTesting
+double debugChatJumpRowTravel = 0;
 
 @visibleForTesting
 bool chatTranscriptAllowsCommentAttachment({required bool isChannel}) =>
@@ -729,12 +751,14 @@ class _ChatJumpOrigin {
     required this.viewportOffset,
   });
 
-  /// Topmost fully visible row (or the closest partially visible one above it)
-  /// at the moment the jump was requested.
+  /// The message the reader jumped FROM — the row carrying the reply marker,
+  /// the replies pill or the link. The reference client calls it `returnToMessageId`.
   final int messageId;
 
-  /// That row's top in viewport-local pixels, restored as-is on return.
-  final double viewportOffset;
+  /// That row's top in viewport-local pixels, restored as-is on return. Null
+  /// when the row was not mounted (a page load may be about to replace it); the
+  /// return then lets the jump settle the row itself.
+  final double? viewportOffset;
 }
 
 class _ChatScrollSnapshot {
@@ -778,9 +802,9 @@ class _KeyboardInsetProbe extends StatelessWidget {
 class _ChatViewState extends State<ChatView> {
   void _updateState(VoidCallback fn) => setState(fn);
 
-  /// How long a reply jump keeps the destination row washed, then how long
-  /// the wash takes to fade out: the reference client holds the unselect highlight for
-  /// 1000 ms and `ChatMessageCell.setHighlighted` fades it over 300 ms.
+  /// How long a reply jump keeps the landing mark mounted after the beam has
+  /// crossed (the sweep runs 800 ms), then how long its fade-out takes. The
+  /// row itself carries no resting wash — the light is the whole mark.
   static const _linkedMessageHighlightHold = Duration(milliseconds: 1000);
   static const _linkedMessageHighlightFade = Duration(milliseconds: 300);
 
@@ -935,13 +959,6 @@ class _ChatViewState extends State<ChatView> {
 
   // post-layout corrections can still be cancelled by a newer user intent.
 
-  int _jumpOriginReturnGeneration = 0;
-
-  /// Scroll offset when the drag that may abandon [_jumpOrigin] began. Null
-
-  /// outside such a drag, so programmatic scrolls cannot measure against it.
-  double? _jumpOriginDragBaseline;
-
   int _transcriptGestureGeneration = 0;
   int? _lastNewestMessageId;
   int? _lastOldestMessageId;
@@ -1077,6 +1094,22 @@ class _ChatViewState extends State<ChatView> {
   double _lastScrollPixels = 0;
 
   ScrollDirection _lastTranscriptUserScrollDirection = ScrollDirection.idle;
+
+  /// Whether the transcript is being moved by an actual finger drag.
+  ///
+  /// `ScrollNotification.dragDetails` is the only honest signal: a
+  /// `jumpTo`/`animateTo` (a jump landing, the bottom-follow, a pivot rebase)
+  /// emits the same `UserScrollNotification` stream as a drag, and treating
+  /// one as a drag claims the viewport for the hand that never touched it.
+  bool _transcriptDragInProgress = false;
+
+  /// Whether a wheel/trackpad scroll is dispatching its notifications right
+  /// now. A pointer signal carries no drag details, so the drag flag above
+  /// stays false for it; the signal handler marks exactly this event's
+  /// notifications as the reader's input (the scrollable's own pointer-signal
+  /// callback runs after every listener on the path, and a microtask clears
+  /// the flag before any later programmatic scroll can borrow it).
+  bool _transcriptPointerScrollInProgress = false;
 
   bool _backSwipePopping = false;
 
@@ -1460,11 +1493,13 @@ class _ChatViewState extends State<ChatView> {
         widget.chatId,
       );
 
-  /// Where the topic tabs actually sit: only a bot topic chat offers the
-  /// position control (the reference client's bot forum), so every other topic chat
-  /// keeps the default top bar even if an older build stored another spot.
-  TopicTabsPlacement get _effectiveTopicTabsPlacement =>
-      _vm.isBotTopicChat ? _topicTabsPlacement : TopicTabsPlacement.top;
+  /// Where the topic tabs actually sit.
+  ///
+  /// Every chat with topic tabs owns its placement — a forum group moves its
+  /// bar just like a bot topic chat does. The stored value is returned as-is,
+  /// even before getChat answers: gating it on a flag that arrives async would
+  /// paint the top bar for a frame and then snap to the saved dock.
+  TopicTabsPlacement get _effectiveTopicTabsPlacement => _topicTabsPlacement;
 
   // The split shell's topic-list relay: while this transcript lives in a
 
@@ -2242,6 +2277,7 @@ class _ChatViewState extends State<ChatView> {
         : null;
     return MessageBubble(
       message: message,
+      accountSlot: _sessionKey.accountSlot,
       selected: _selectedMessageIds.contains(message.id),
       groupedMedia: groupedMedia,
       targetMediaMessageId: targetMediaMessageId,
@@ -2251,6 +2287,8 @@ class _ChatViewState extends State<ChatView> {
       peerTitle: _vm.peerTitle,
       peerPhoto: _vm.peerPhoto,
       isGroup: _vm.isGroup,
+      isChannel: _vm.isChannel,
+      channelShowsAuthors: _vm.channelSignsMessages,
       showSenderName: showSenderName,
       showAvatar: showAvatar,
       meName: _vm.meName,
@@ -2504,7 +2542,12 @@ class _ChatViewState extends State<ChatView> {
       InternalChatLinkTarget(
         chatId: widget.chatId,
         accountSlot: _sessionKey.accountSlot,
-        openMessage: _scrollToMessage,
+        // A message link that names THIS chat is a jump like any other: it
+        // has to land with the same sweep a tapped reply marker paints, or the
+        // reader cannot tell which row the link picked. Both go through the
+        // same scroll-and-select path; `_openReplyMessage` is this view's
+        // equivalent with no source row to return to.
+        openMessage: _openReplyMessage,
       );
 
   @override
@@ -2761,6 +2804,10 @@ class _ChatViewState extends State<ChatView> {
       onSelected: _openTopicTranscript,
       onCreateTopic: _vm.canCreateForumTopics ? _openCreateTopicDialog : null,
       onMarkAllRead: _hasUnreadTopics ? _markAllTopicsRead : null,
+      onMarkRead: (id) {
+        final topic = _topicById(id);
+        if (topic != null) unawaited(_markTopicRead(topic));
+      },
       onTopicMenu: _showTopicRowMenu,
       generalAvatarTitle: _vm.peerTitle.isEmpty ? widget.title : _vm.peerTitle,
       generalAvatarPhoto: _vm.peerPhoto,
@@ -3286,9 +3333,14 @@ class _ChatViewState extends State<ChatView> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: pointsDown
-          // The unread pill always means "go to the newest message", even
-          // while the arrow would return to a jump origin.
-          ? () => _requestReturnToLatest(userInitiated: true)
+          // This pill IS the page-down control while it is up: the reference
+          // client's pagedown button carries the unread counter and still
+          // returns to `returnToMessageId` before it considers the newest
+          // message. A tap that always went to the newest row dropped the
+          // return target a reply jump had just recorded — the reported "tap
+          // the reply marker, then the jump button, and it lands on the newest
+          // message".
+          ? _onReturnToLatestTapped
           : () => unawaited(_jumpToFirstUnread()),
       child: Container(
         padding: EdgeInsetsDirectional.fromSTEB(
@@ -4613,6 +4665,7 @@ class _ChatViewState extends State<ChatView> {
           onPointerDown: _onTranscriptPointerDown,
           onPointerUp: _onTranscriptPointerEnd,
           onPointerCancel: _onTranscriptPointerEnd,
+          onPointerSignal: _onTranscriptPointerSignal,
           child: CustomScrollView(
             key: _transcriptViewportKey,
             controller: _scroll,
@@ -4931,11 +4984,10 @@ class _ChatViewState extends State<ChatView> {
         _linkedMessageHighlightId != null &&
         entry.messages.any((m) => m.id == _linkedMessageHighlightId);
     if (!searchHighlighted && !linkedHighlighted) return content;
-    final targetAlpha = linkedHighlighted && _linkedMessageHighlightActive
-        ? 0.06
-        : searchHighlighted
-        ? 0.12
-        : 0.0;
+    // A reply jump's mark is the light sweep alone: the row must not keep a
+    // resting wash after the beam has crossed, or the destination stays
+    // faintly tinted for another half second. Search hits keep their wash.
+    final targetAlpha = searchHighlighted ? 0.12 : 0.0;
     final wash = AnimatedContainer(
       key: ValueKey('messageNavigationHighlight-${entry.last.id}'),
       duration: AppMotion.isReduced(context)
@@ -4946,8 +4998,8 @@ class _ChatViewState extends State<ChatView> {
       child: content,
     );
     if (!linkedHighlighted) return wash;
-    // The flat wash is only the resting tint; the landing mark is a brand
-    // light that sweeps right-to-left once, then fades with the row.
+    // The landing mark is a brand light that sweeps once; the wrapper keeps
+    // the glow mounted for the hold window and then drops it.
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -5183,6 +5235,8 @@ class _ChatViewState extends State<ChatView> {
         showChannelPostStats:
             _vm.isChannel &&
             context.read<ThemeController>().showChannelPostStats,
+        isChannelPost: _vm.isChannel,
+        channelShowsAuthors: _vm.channelSignsMessages,
         selecting: _isSelecting,
         selectedMessageIds: _selectedMessageIds,
         outgoingBubbleColor: _effectiveOutgoingColor(),

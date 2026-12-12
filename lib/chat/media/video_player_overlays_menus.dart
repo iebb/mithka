@@ -2,9 +2,7 @@ part of 'video_player_view.dart';
 
 extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
   bool _showsOnDemandLayout(BuildContext context) {
-    if (widget.presentation != VideoPlayerPresentation.fullscreen ||
-        !_hasOnDemandQueue ||
-        !_onDemandPanelVisible) {
+    if (!_usesPlayerChrome || !_hasOnDemandQueue || !_onDemandPanelVisible) {
       return false;
     }
     final size = MediaQuery.sizeOf(context);
@@ -15,7 +13,7 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
   }
 
   bool _usesStandaloneFullscreenLayout(BuildContext context) {
-    if (widget.presentation != VideoPlayerPresentation.fullscreen) {
+    if (!_usesPlayerChrome) {
       return false;
     }
     final size = MediaQuery.sizeOf(context);
@@ -164,7 +162,7 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
   void _syncTouchControlsAutoHide(FVideoChromeScope scope) {
     final shouldHide =
         !_isDesktopPlatform &&
-        widget.presentation == VideoPlayerPresentation.fullscreen &&
+        _usesPlayerChrome &&
         !_systemPiPActive &&
         scope.snapshot.controlsVisible &&
         !scope.snapshot.value.isPlaying &&

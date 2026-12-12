@@ -142,7 +142,12 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
     initialAccountSlot: widget.arguments.accountSlot,
   );
   late TranslationController _translation = TranslationController(widget.prefs);
-  late AppLocaleController _locale = AppLocaleController(widget.prefs);
+  // Child engine: resolve a legacy tag, but leave migrating it to the main
+  // window.
+  late AppLocaleController _locale = AppLocaleController(
+    widget.prefs,
+    persistMigration: false,
+  );
   late final AiSettingsController _ai = AiSettingsController(widget.prefs);
   late final GroupRemarkController _groupRemarks = GroupRemarkController(
     widget.prefs,
@@ -255,7 +260,10 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
               userId: widget.arguments.accountUserId,
             );
         final nextTranslation = TranslationController(widget.prefs);
-        final nextLocale = AppLocaleController(widget.prefs);
+        final nextLocale = AppLocaleController(
+          widget.prefs,
+          persistMigration: false,
+        );
 
         setState(() {
           _theme = nextTheme;
@@ -334,10 +342,7 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
     );
-    return base.copyWith(
-      textTheme: _theme.applyAppTextTheme(base.textTheme),
-      primaryTextTheme: _theme.applyAppTextTheme(base.primaryTextTheme),
-    );
+    return _theme.applyAppTypography(base);
   }
 
   @override
@@ -367,6 +372,7 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
           title: widget.arguments.title,
           debugShowCheckedModeBanner: false,
           locale: locale,
+          localeResolutionCallback: AppLocalizations.resolveForApp,
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: const [
             AppLocalizations.delegate,
@@ -391,15 +397,9 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
               onAccent: usesCloudTheme ? context.colors.onAccent : null,
             );
             final themedChild = Theme(
-              data: currentTheme.copyWith(
-                textTheme: _theme.applyAppTextTheme(
-                  currentTheme.textTheme,
-                  boldText: media.boldText,
-                ),
-                primaryTextTheme: _theme.applyAppTextTheme(
-                  currentTheme.primaryTextTheme,
-                  boldText: media.boldText,
-                ),
+              data: _theme.applyAppTypography(
+                currentTheme,
+                boldText: media.boldText,
               ),
               // Screens bring no text style of their own; without this default a
               // Text that omits its weight draws at Flutter's unstyled weight 900.

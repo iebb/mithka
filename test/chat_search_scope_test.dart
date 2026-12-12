@@ -1,7 +1,7 @@
 //
 //  chat_search_scope_test.dart
 //
-//  the reference client scopes a chat search to the folder it was opened from: the main
+//  The reference client scopes a chat search to the folder it was opened from: the main
 //  list's field cannot see an archived chat, and the archive's own field finds
 //  exactly those. Both halves matter — the split is the whole point.
 //

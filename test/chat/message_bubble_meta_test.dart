@@ -14,7 +14,6 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mithka/chat/messages/bubble_band_layout.dart';
 import 'package:mithka/chat/messages/image_media_album_bubble.dart';
 import 'package:mithka/chat/messages/message_bubble.dart';
 import 'package:mithka/chat/messages/message_reaction_chips.dart';
@@ -84,7 +83,9 @@ void main() {
                 showChannelPostStats: true,
                 showSenderName: showSenderName,
                 showAvatar: showAvatar,
-                onOpenReply: onOpenReply,
+                onOpenReply: onOpenReply == null
+                    ? null
+                    : (messageId, _) => onOpenReply(messageId),
                 onOpenReplyInChat: onOpenReplyInChat,
               ),
             ),
@@ -170,7 +171,9 @@ void main() {
     );
   });
 
-  testWidgets('a group album hangs the time under the card', (tester) async {
+  testWidgets('a captioned album keeps the time inside the card corner', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({'alwaysShowMessageTime': true});
     final preferences = await SharedPreferences.getInstance();
     final theme = ThemeController(preferences);
@@ -219,10 +222,17 @@ void main() {
     final card = tester.getRect(
       find.byKey(const ValueKey('messageImageAlbumCard-31')),
     );
-    // The time no longer shares the sender's line; it hangs under the card
-    // like an outgoing bubble's clock.
+    // The time no longer shares the sender's line: a captioned album keeps it
+    // INSIDE the card, in the same bottom-right corner a text bubble uses.
     expect(header.contains(time.center), isFalse);
-    expect(time.top, greaterThanOrEqualTo(card.bottom - 1));
+    expect(time.top, greaterThan(card.center.dy));
+    expect(time.bottom, lessThanOrEqualTo(card.bottom + 0.5));
+    expect(time.left, greaterThan(card.center.dx));
+    expect(
+      (card.right - time.right).abs(),
+      lessThan(9),
+      reason: 'the clock closes on the card\'s own right edge',
+    );
     expect(header.bottom, lessThanOrEqualTo(card.top + 1));
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -382,7 +392,7 @@ void main() {
                 isGroup: true,
                 meId: 1,
                 onOpenImage: (message) {},
-                onOpenReply: (id) {},
+                onOpenReply: (id, _) {},
               ),
             ),
           ),
@@ -458,6 +468,124 @@ void main() {
     },
   );
 
+  testWidgets('a replied sticker keeps the outside clock on its own edge', (
+    tester,
+  ) async {
+    // The reply marker keeps a readable 150dp floor, so a 120dp sticker sits
+    // inside a 150dp block. The clock must still close on the ARTWORK: the band
+    // under a background-less message is told the picture's own width.
+    for (final outgoing in [true, false]) {
+      final sticker = message(outgoing: outgoing)
+        ..contentType = 'messageSticker'
+        ..stickerFileId = 4242
+        ..image = TdFileRef(id: 42, localPath: 'assets/app_icon.png')
+        ..imageWidth = 200
+        ..imageHeight = 200
+        ..replyToPreview = 'the quoted line'
+        ..replyToSender = 'Alice'
+        ..replyToMessageId = 4;
+      await pumpBubble(tester, sticker, outgoing: outgoing);
+
+      final art = tester.getRect(
+        find.byKey(const ValueKey('messageStaticStickerPaint-9')),
+      );
+      final marker = tester.getRect(
+        find.byKey(const ValueKey('messageReplyQuote')),
+      );
+      final clock = tester.getRect(
+        find.byKey(const ValueKey('messageTappedTimestamp')),
+      );
+      expect(art.width, 120);
+      expect(
+        marker.width,
+        moreOrLessEquals(150, epsilon: 1),
+        reason: 'the reply marker keeps its readable floor (out=$outgoing)',
+      );
+      expect(
+        outgoing ? marker.right : marker.left,
+        moreOrLessEquals(outgoing ? art.right : art.left, epsilon: 1),
+        reason: 'the marker shares the artwork\'s own edge (out=$outgoing)',
+      );
+      expect(
+        clock.right,
+        moreOrLessEquals(art.right, epsilon: 1),
+        reason:
+            'the clock closes on the artwork, not the marker '
+            '(out=$outgoing)',
+      );
+      expect(
+        clock.top,
+        greaterThanOrEqualTo(art.bottom),
+        reason: 'the clock hangs under the artwork (out=$outgoing)',
+      );
+    }
+  });
+
+  testWidgets('an inline keyboard hangs outside the post card, above the band', (
+    tester,
+  ) async {
+    final preferences = await SharedPreferences.getInstance();
+    final theme = ThemeController(preferences);
+    addTearDown(theme.dispose);
+    final post = message(viewCount: 12)
+      ..commentCount = 3
+      ..reactions = const [
+        MessageReaction(emoji: '👍', count: 1, chosen: false),
+      ]
+      ..buttonRows = const [
+        [
+          MessageButton(
+            text: 'Open',
+            type: 'inlineKeyboardButtonTypeCallback',
+            data: 'open',
+          ),
+        ],
+      ];
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ThemeController>.value(
+        value: theme,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: MessageBubble(
+                message: post,
+                peerTitle: 'Channel',
+                isGroup: false,
+                meId: 1,
+                showChannelPostStats: true,
+                showCommentAttachment: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // The comment row turns the post into a combined card; the inline keyboard
+    // must hang UNDER that card, never inside it.
+    final card = tester.getRect(
+      find.byKey(const ValueKey('messageCombinedBubble-9')),
+    );
+    final button = tester.getRect(
+      find.byKey(const ValueKey('message-button-Open')),
+    );
+    final reactions = tester.getRect(
+      find.byKey(const ValueKey('reactionChip-9-emoji:👍')),
+    );
+    expect(
+      card.contains(button.center),
+      isFalse,
+      reason: 'the keyboard is outside the bubble and its comment card',
+    );
+    expect(button.top, greaterThanOrEqualTo(card.bottom - 0.5));
+    expect(
+      reactions.top,
+      greaterThanOrEqualTo(button.bottom - 0.5),
+      reason: 'reactions and the counter band hang under the keyboard',
+    );
+  });
+
   testWidgets('an incoming post keeps its reactions in the outside band', (
     tester,
   ) async {
@@ -505,26 +633,39 @@ void main() {
     );
   });
 
-  testWidgets('a band that runs out of width drops the marks below', (
+  testWidgets('a narrow band keeps the marks whole and starts them at the left', (
     tester,
   ) async {
-    // Six reactions plus a clock and two counters cannot share the bubble's
-    // width: the reactions keep the upper line and the marks close the band.
-    final post = message(outgoing: false, viewCount: 8300, text: 'News')
+    const reactions = [
+      MessageReaction(emoji: '👍', count: 3, chosen: false),
+      MessageReaction(emoji: '🔥', count: 2, chosen: false),
+      MessageReaction(emoji: '❤️', count: 2, chosen: false),
+      MessageReaction(emoji: '😁', count: 1, chosen: false),
+      MessageReaction(emoji: '🤔', count: 1, chosen: false),
+      MessageReaction(emoji: '👏', count: 1, chosen: false),
+    ];
+    // The clock's natural width, measured on a bubble wide enough for the
+    // whole band.
+    await pumpBubble(
+      tester,
+      message(
+          outgoing: false,
+          viewCount: 8300,
+          text: 'A channel post long enough to fill the whole bubble width',
+        )
+        ..isEdited = true
+        ..reactions = const [
+          MessageReaction(emoji: '👍', count: 3, chosen: false),
+        ],
+    );
+    final naturalClock = tester.getSize(
+      find.byKey(const ValueKey('messageTappedTimestamp')),
+    );
+
+    final post = message(outgoing: false, viewCount: 8300, text: 'x')
       ..isEdited = true
-      ..reactions = const [
-        MessageReaction(emoji: '👍', count: 3, chosen: false),
-        MessageReaction(emoji: '🔥', count: 2, chosen: false),
-        MessageReaction(emoji: '❤️', count: 2, chosen: false),
-        MessageReaction(emoji: '😁', count: 1, chosen: false),
-        MessageReaction(emoji: '🤔', count: 1, chosen: false),
-        MessageReaction(emoji: '👏', count: 1, chosen: false),
-        MessageReaction(emoji: '🎉', count: 1, chosen: false),
-        MessageReaction(emoji: '😮', count: 1, chosen: false),
-        MessageReaction(emoji: '🥰', count: 1, chosen: false),
-        MessageReaction(emoji: '💯', count: 1, chosen: false),
-      ];
-    // A narrow phone: the band's natural width is wider than the row.
+      ..reactions = reactions;
+    // A narrow phone: the one-character bubble is narrower than the marks.
     tester.view.physicalSize = const Size(260, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -533,43 +674,44 @@ void main() {
     final bubble = tester.getRect(
       find.byKey(const ValueKey('messageTextBubble-9')),
     );
-    final chip = tester.getRect(
-      find.byKey(const ValueKey('reactionChip-9-emoji:👍')),
-    );
-
-    expect(chip.top, greaterThanOrEqualTo(bubble.bottom - 1));
-    // Ten reactions cannot share the message's width at their natural size, so
-    // they take the next lines — never a shrunken chip.
-    final second = tester.getRect(
-      find.byKey(const ValueKey('reactionChip-9-emoji:🔥')),
-    );
-    expect(
-      second.top,
-      greaterThan(chip.top + 1),
-      reason: 'the reactions run onto a second line',
-    );
-    expect(
-      second.left,
-      lessThan(chip.right),
-      reason: 'the second line starts back at the left edge, it does not drift',
-    );
-    // The marks close the band on the message's right edge, up on its top.
     final clock = tester.getRect(
       find.byKey(const ValueKey('messageTappedTimestamp')),
     );
     final views = tester.getRect(find.byKey(const ValueKey('messageViews-9')));
-    // The band outgrew the one-word bubble, so it closes on the block's edge.
-    final block = tester.getRect(find.byType(BubbleBandLayout));
     final pen = tester.getRect(
       find.byKey(const ValueKey('messageDeliveryEdited')),
     );
-    expect((pen.right - block.right).abs(), lessThan(1.5));
-    expect(clock.right, lessThan(views.left + 1));
+
+    // Priority one: the marks keep their natural size — a reaction never
+    // shrinks the clock.
+    expect(clock.width, closeTo(naturalClock.width, 0.5));
+    // The bubble is narrower than the marks, so they cannot close on its right
+    // edge and start at its LEFT edge instead.
+    expect((clock.left - bubble.left).abs(), lessThan(1.5));
+    expect(views.left, greaterThan(clock.right));
+    expect(pen.right, greaterThan(views.right));
+
+    final chips = [
+      for (final key in ['👍', '🔥', '❤️', '😁', '🤔', '👏'])
+        tester.getRect(find.byKey(ValueKey('reactionChip-9-emoji:$key'))),
+    ];
+    // Priority two: the reactions flow from the message's left edge, and every
+    // line below starts there too — never drifting to the right.
+    expect(chips.first.top, greaterThan(clock.bottom));
+    final lineLeaders = <Rect>[];
+    for (final chip in chips) {
+      if (lineLeaders.isEmpty || chip.top > lineLeaders.last.top + 1) {
+        lineLeaders.add(chip);
+      }
+    }
     expect(
-      (views.top - chip.top).abs(),
-      lessThan(2),
-      reason: 'the marks stay on the band top edge, level with the first line',
+      lineLeaders.length,
+      greaterThan(1),
+      reason: 'six reactions cannot share the one-character bubble',
     );
+    for (final chip in lineLeaders) {
+      expect((chip.left - bubble.left).abs(), lessThan(1.5));
+    }
   });
 
   testWidgets('an incoming group name line never carries the clock', (

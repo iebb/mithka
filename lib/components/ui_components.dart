@@ -8,6 +8,7 @@
 
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -469,14 +470,31 @@ class UnreadBadge extends StatefulWidget {
     this.muted = false,
     this.onClear,
     this.chatAvatar = false,
+    this.hitSize = 44,
+    this.label,
   });
   final int count;
   final bool muted;
   final VoidCallback? onClear;
 
+  /// Pre-formatted count for callers outside the [ThemeController] scope
+  /// (topic tabs in tests and lightweight hosts); null uses the theme's
+  /// 99+ setting.
+  final String? label;
+
   /// Only the touch chat-row avatar badge uses the 17pt visual minimum.
-  /// Drag-clear hit geometry and all other badge users stay unchanged.
   final bool chatAvatar;
+
+  /// Side of the invisible touch box around the pill. The 18pt visual was
+  /// almost impossible to grab, and the drag only started inside it.
+  final double hitSize;
+
+  /// The painted pill while it is being dragged.
+  ///
+  /// The flying copy lives in the root [Overlay] so a drag that leaves its row
+  /// stays visible: an in-row copy is clipped by the list viewport and painted
+  /// under every row that follows it.
+  static const flyingBadgeKey = ValueKey('unreadBadgeDragOverlay');
 
   @override
   State<UnreadBadge> createState() => _UnreadBadgeState();
@@ -488,11 +506,105 @@ class _UnreadBadgeState extends State<UnreadBadge> {
   bool _dragging = false;
   bool _broken = false;
 
+  /// The pill's painted face while a drag is in flight.
+  ///
+  /// The flying copy lives in the root [Overlay]: the badge sits inside a list
+  /// row (chat list, topic rail), and an in-row copy is both clipped by the
+  /// list viewport and painted UNDER every row that comes later in the list.
+  /// A drag that leaves the row must stay visible, so it is lifted out of the
+  /// list entirely until the pointer is released.
+  OverlayEntry? _dragOverlay;
+  Offset? _dragAnchor;
+  ({Color color, String label, Size visual, double hitWidth, double hitHeight})?
+  _visual;
+
   Color _color(BuildContext context) =>
       widget.muted ? context.colors.textTertiary : AppTheme.unreadBadge;
 
+  void _startDrag() {
+    if (!mounted) return;
+    _openDragOverlay();
+    setState(() => _dragging = true);
+  }
+
+  void _openDragOverlay() {
+    if (_dragOverlay != null) return;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return;
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    _dragAnchor = box.localToGlobal(Offset.zero);
+    final entry = OverlayEntry(builder: _buildFlyingBadge);
+    _dragOverlay = entry;
+    overlay.insert(entry);
+  }
+
+  void _removeDragOverlay() {
+    _dragOverlay?.remove();
+    _dragOverlay = null;
+    _dragAnchor = null;
+  }
+
+  Widget _buildFlyingBadge(BuildContext overlayContext) {
+    final visual = _visual;
+    final anchor = _dragAnchor;
+    if (visual == null || anchor == null) return const SizedBox.shrink();
+    final broken = _dragOffset.distance >= _breakDistance;
+    return Positioned(
+      left: anchor.dx,
+      top: anchor.dy,
+      child: IgnorePointer(
+        child: SizedBox(
+          width: visual.hitWidth,
+          height: visual.hitHeight,
+          child: broken
+              ? const SizedBox.shrink()
+              : CustomPaint(
+                  key: UnreadBadge.flyingBadgeKey,
+                  painter: _UnreadBadgeMorphPainter(
+                    color: visual.color,
+                    offset: _dragOffset,
+                    origin: Offset(
+                      visual.hitWidth - visual.visual.width / 2,
+                      visual.visual.height / 2,
+                    ),
+                    broken: false,
+                  ),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned(
+                        right: 0,
+                        top: 0,
+                        child: Transform.translate(
+                          offset: _dragOffset,
+                          child: _UnreadBadgeBody(
+                            label: visual.label,
+                            color: visual.color,
+                            minimum: widget.chatAvatar
+                                ? 17
+                                : AppMetric.unreadBadgeMin,
+                            fullCount: widget.chatAvatar ? widget.count : null,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
+  void _updateDrag(Offset delta) {
+    if (!mounted) return;
+    setState(() => _dragOffset += delta);
+    _dragOverlay?.markNeedsBuild();
+  }
+
   void _reset() {
     if (!mounted) return;
+    _removeDragOverlay();
     setState(() {
       _dragging = false;
       _broken = false;
@@ -507,6 +619,7 @@ class _UnreadBadgeState extends State<UnreadBadge> {
         _dragging = false;
         _broken = true;
       });
+      _dragOverlay?.markNeedsBuild();
       onClear();
       Future<void>.delayed(const Duration(milliseconds: 180), _reset);
       return;
@@ -515,60 +628,104 @@ class _UnreadBadgeState extends State<UnreadBadge> {
   }
 
   @override
+  void deactivate() {
+    // A row can leave the tree mid-drag (a list rebuild, a topic switch); the
+    // overlay entry would otherwise outlive the badge and stay on screen.
+    _removeDragOverlay();
+    super.deactivate();
+  }
+
+  @override
+  void dispose() {
+    _removeDragOverlay();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     if (widget.count <= 0 || _broken) return const SizedBox.shrink();
     final color = _color(context);
-    final label = context.watch<ThemeController>().formatUnreadCount(
-      widget.count,
-    );
+    final label =
+        widget.label ??
+        context.watch<ThemeController>().formatUnreadCount(widget.count);
     final body = _UnreadBadgeBody(
       label: label,
       color: color,
       minimum: widget.chatAvatar ? 17 : AppMetric.unreadBadgeMin,
       fullCount: widget.chatAvatar ? widget.count : null,
     );
-    if (widget.onClear == null) return body;
     final visualSize = _visualSize(context, label);
-    final hitWidth = math.max(AppMetric.hitTarget, visualSize.width);
+    final hitWidth = math.max(widget.hitSize, visualSize.width);
+    final hitHeight = math.max(widget.hitSize, visualSize.height);
     final origin = Offset(
       hitWidth - visualSize.width / 2,
       visualSize.height / 2,
     );
-
-    return Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: (_) => setState(() => _dragging = true),
-      onPointerMove: (event) => setState(() => _dragOffset += event.delta),
-      onPointerCancel: (_) => _reset(),
-      onPointerUp: (_) => _finishDrag(),
+    _visual = (
+      color: color,
+      label: label,
+      visual: visualSize,
+      hitWidth: hitWidth,
+      hitHeight: hitHeight,
+    );
+    final flying = _dragging && _dragOverlay != null;
+    final draggable = widget.onClear != null;
+    // The badge accepts a drag in ANY direction, but it must claim the pointer
+    // before the list's scroll or the row's swipe recogniser can: those accept
+    // at kTouchSlop, and a pan recogniser only accepts at kPanSlop (larger),
+    // so a diagonal gesture used to scroll the list under the badge. This
+    // recogniser resolves itself a few pixels sooner and then owns the pointer,
+    // which is why nothing else runs while the badge is being dragged. A tap
+    // never crosses the threshold and still reaches the row below.
+    return RawGestureDetector(
+      behavior: HitTestBehavior.translucent,
+      gestures: draggable
+          ? <Type, GestureRecognizerFactory>{
+              _FreeDragGestureRecognizer:
+                  GestureRecognizerFactoryWithHandlers<
+                    _FreeDragGestureRecognizer
+                  >(_FreeDragGestureRecognizer.new, (recognizer) {
+                    recognizer
+                      ..onStart = _startDrag
+                      ..onUpdate = _updateDrag
+                      ..onEnd = _finishDrag
+                      ..onCancel = _reset;
+                  }),
+            }
+          : const <Type, GestureRecognizerFactory>{},
       child: SizedBox(
         width: hitWidth,
-        height: math.max(AppMetric.hitTarget, visualSize.height),
-        child: CustomPaint(
-          painter: _UnreadBadgeMorphPainter(
-            color: color,
-            offset: _dragOffset,
-            origin: origin,
-            broken: _dragOffset.distance >= _breakDistance,
-          ),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned(
-                right: 0,
-                top: 0,
-                child: Transform.translate(
+        height: hitHeight,
+        // While the drag is in flight the [Overlay] copy owns the painted
+        // pill; keeping the hit box here keeps the pointer alive without a
+        // second, clipped copy showing through.
+        child: flying
+            ? null
+            : CustomPaint(
+                painter: _UnreadBadgeMorphPainter(
+                  color: color,
                   offset: _dragOffset,
-                  child: AnimatedScale(
-                    duration: const Duration(milliseconds: 100),
-                    scale: _dragging ? 1.06 : 1,
-                    child: body,
-                  ),
+                  origin: origin,
+                  broken: _dragOffset.distance >= _breakDistance,
+                ),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      child: Transform.translate(
+                        offset: _dragOffset,
+                        child: AnimatedScale(
+                          duration: const Duration(milliseconds: 100),
+                          scale: _dragging ? 1.06 : 1,
+                          child: body,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -597,6 +754,82 @@ class _UnreadBadgeState extends State<UnreadBadge> {
     );
     painter.dispose();
     return size;
+  }
+}
+
+/// Claims a pointer after a small move in any direction, ahead of the scroll
+/// and swipe recognisers that accept at kTouchSlop, then reports screen deltas.
+class _FreeDragGestureRecognizer extends OneSequenceGestureRecognizer {
+  static const double _claimDistance = 8;
+
+  VoidCallback? onStart;
+  ValueChanged<Offset>? onUpdate;
+  VoidCallback? onEnd;
+  VoidCallback? onCancel;
+
+  final Map<int, Offset> _down = <int, Offset>{};
+  Offset? _last;
+  bool _accepted = false;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    // OneSequenceGestureRecognizer already starts tracking the pointer.
+    super.addAllowedPointer(event);
+    _down[event.pointer] = event.position;
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (event is PointerMoveEvent) {
+      final down = _down[event.pointer];
+      if (down == null) return;
+      if (!_accepted) {
+        if ((event.position - down).distance < _claimDistance) return;
+        _accepted = true;
+        _last = down;
+        resolve(GestureDisposition.accepted);
+        onStart?.call();
+      }
+      final last = _last ?? event.position;
+      onUpdate?.call(event.position - last);
+      _last = event.position;
+    } else if (event is PointerUpEvent || event is PointerCancelEvent) {
+      if (_accepted) {
+        if (event is PointerUpEvent) {
+          onEnd?.call();
+        } else {
+          onCancel?.call();
+        }
+      } else if (event is PointerUpEvent) {
+        // A tap is NOT the badge's gesture. This recogniser sits deeper in the
+        // tree than the row's own tap handler, so on the arena's sweep it
+        // would win the pointer and silently do nothing — a tap on the pill
+        // (whose 44pt touch box covers the avatar's corner) never opened the
+        // chat. Rejecting here, before the sweep, hands the tap to the row.
+        resolve(GestureDisposition.rejected);
+      }
+      _down.remove(event.pointer);
+      stopTrackingPointer(event.pointer);
+    }
+  }
+
+  @override
+  String get debugDescription => 'unread badge drag';
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    _down.clear();
+    _last = null;
+    _accepted = false;
+  }
+
+  @override
+  void dispose() {
+    onStart = null;
+    onUpdate = null;
+    onEnd = null;
+    onCancel = null;
+    super.dispose();
   }
 }
 

@@ -26,12 +26,22 @@ class LoopingVideoView extends StatefulWidget {
     this.fallback,
     this.fit = BoxFit.contain,
     this.showDownloadProgress = false,
+    this.active = true,
   });
 
   final TdFileRef file;
   final TdFileRef? fallback;
   final BoxFit fit;
   final bool showDownloadProgress;
+
+  /// Whether this surface is the one the reader is looking at.
+  ///
+  /// A pager keeps its neighbouring pages alive, and [TickerMode] stays enabled
+  /// for them, so an off-screen page would otherwise hold a native player and
+  /// keep decoding — two videos running at once while a gallery is swiped
+  /// between a video and a picture. The host knows which page is current; this
+  /// flag is how it says so.
+  final bool active;
 
   @override
   State<LoopingVideoView> createState() => _LoopingVideoViewState();
@@ -53,10 +63,12 @@ class _LoopingVideoViewState extends State<LoopingVideoView>
   VideoPlayerController? _initializingController;
   VideoPlaybackDiagnostics? _playbackDiagnostics;
 
-  bool get _isEligible => loopingMediaPlaybackIsEligible(
-    tickerEnabled: _tickerEnabled,
-    appIsActive: _appIsActive,
-  );
+  bool get _isEligible =>
+      widget.active &&
+      loopingMediaPlaybackIsEligible(
+        tickerEnabled: _tickerEnabled,
+        appIsActive: _appIsActive,
+      );
 
   @override
   void initState() {
@@ -78,7 +90,9 @@ class _LoopingVideoViewState extends State<LoopingVideoView>
   @override
   void didUpdateWidget(LoopingVideoView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _reconcilePlayback(rebuildOnRelease: false);
+    // Gaining or losing the reader's attention has to release the native
+    // player: this widget is still mounted either way.
+    _reconcilePlayback(rebuildOnRelease: oldWidget.active != widget.active);
   }
 
   @override
