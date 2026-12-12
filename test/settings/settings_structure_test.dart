@@ -298,6 +298,94 @@ void main() {
     });
   });
 
+  group('settings search', () {
+    Future<void> search(WidgetTester tester, String query) async {
+      await tester.enterText(
+        find.byKey(const ValueKey('settings-search-field')),
+        query,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('finds an individual setting, not just its page', (
+      tester,
+    ) async {
+      await _pump(tester, const SettingsView());
+      await search(tester, 'unlimited pins');
+      expect(
+        find.byKey(
+          const ValueKey(
+            'settings-search-entry-mithka-chat-behavior-chatListLocalPinEnabled',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a setting result opens its page on the matched row', (
+      tester,
+    ) async {
+      await _pump(tester, const SettingsView());
+      await search(tester, 'unlimited pins');
+      await tester.tap(
+        find.byKey(
+          const ValueKey(
+            'settings-search-entry-mithka-chat-behavior-chatListLocalPinEnabled',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('local-pins-unlimited')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a multi-word query matches every token', (tester) async {
+      await _pump(tester, const SettingsView());
+      await search(tester, 'sticker favorites');
+      expect(
+        find.byKey(
+          const ValueKey(
+            'settings-search-entry-mithka-chat-behavior-advancedUnlimitedFavorites',
+          ),
+        ),
+        findsOneWidget,
+      );
+      // A token that matches nothing yields no results.
+      await search(tester, 'sticker zzzznotaword');
+      expect(
+        find.byKey(const ValueKey('settings-search-empty')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'a second-level setting opens its sub-page and reveals the row',
+      (tester) async {
+        await _pump(tester, const SettingsView());
+        await search(tester, 'simple mode');
+        final result = find.byKey(
+          const ValueKey(
+            'settings-search-entry-mithka-appearance-appearanceSimpleMode',
+          ),
+        );
+        expect(result, findsOneWidget);
+        await tester.tap(result);
+        await tester.pumpAndSettle();
+        // The chat-view appearance sub-page opened on the simple-mode row.
+        expect(
+          find.byKey(const ValueKey('settings-simple-mode')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
   group('appearance hub', () {
     testWidgets('theme controls are inline — no theme submenu', (tester) async {
       final theme = await _pump(tester, const AppearanceView());
@@ -450,6 +538,15 @@ void main() {
       // Video playback choices are inline too.
       expect(
         find.byKey(const ValueKey('video-playback-completion')),
+        findsOneWidget,
+      );
+      // Unlimited pins and sticker favorites moved here from 高级.
+      expect(
+        find.byKey(const ValueKey('local-pins-unlimited')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('fave-stickers-unlimited')),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

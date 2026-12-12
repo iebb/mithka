@@ -742,6 +742,7 @@ abstract final class AppStringKeys {
   static const chatBehaviorLinks = 'chatBehaviorLinks';
   static const chatBehaviorMedia = 'chatBehaviorMedia';
   static const chatBehaviorOpen = 'chatBehaviorOpen';
+  static const chatBehaviorPinsAndFavorites = 'chatBehaviorPinsAndFavorites';
   static const chatBehaviorSend = 'chatBehaviorSend';
   static const appearanceSimpleMode = 'appearanceSimpleMode';
   static const appearanceSimpleModeDescription =

@@ -1126,7 +1126,7 @@
     <string name="chatListDeleteChatQuestion">채팅을 삭제할까요?</string>
     <string name="chatListLeaveAndDeleteGroupConfirmation">“{value1}”에서 나가고 Telegram 계정의 기록을 모든 기기에서 삭제할까요?</string>
     <string name="chatListLocalPinEnabled">고정 개수 제한 없음</string>
-    <string name="chatListLocalPinLimitReached">고정 한도에 도달했습니다. 고급 설정에서 로컬 고정을 무제한으로 켜면 {value1}개를 초과하는 채팅을 고정할 수 있습니다.</string>
+    <string name="chatListLocalPinLimitReached">이 기기에서만 적용되며, {value1}개보다 많은 채팅을 고정할 수 있습니다.</string>
     <string name="advancedUnlimitedFavorites">스티커 즐겨찾기 무제한</string>
     <string name="advancedUnlimitedFavoritesAbout">Telegram 한도를 초과해 스티커를 즐겨찾기에 저장. 초과분은 이 기기에만 저장되며 동기화되지 않습니다.</string>
     <string name="chatListMarkUnread">읽지 않음으로 표시</string>
@@ -4342,6 +4342,7 @@
     <string name="appearanceChatViewGestures">제스처 및 작업</string>
     <string name="chatBehaviorSend">보내기</string>
     <string name="chatBehaviorOpen">채팅 열기</string>
+    <string name="chatBehaviorPinsAndFavorites">고정 및 즐겨찾기</string>
     <string name="chatBehaviorLinks">링크 및 브라우저</string>
     <string name="chatBehaviorMedia">미디어 및 카메라</string>
     <string name="desktopPreviousChat">이전 대화</string>

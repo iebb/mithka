@@ -1127,7 +1127,7 @@
     <string name="chatListDeleteChatQuestion">Supprimer la discussion ?</string>
     <string name="chatListLeaveAndDeleteGroupConfirmation">Quitter « {value1} » et supprimer son historique de votre compte Telegram sur tous vos appareils ?</string>
     <string name="chatListLocalPinEnabled">Conversations épinglées sans limite</string>
-    <string name="chatListLocalPinLimitReached">Limite d’épinglage atteinte. Activez les épingles locales illimitées dans les paramètres avancés pour garder plus de {value1} conversations épinglées.</string>
+    <string name="chatListLocalPinLimitReached">Sur cet appareil uniquement ; épinglez plus de {value1} discussions.</string>
     <string name="advancedUnlimitedFavorites">Favoris de stickers illimités</string>
     <string name="advancedUnlimitedFavoritesAbout">Gardez plus de stickers favoris que la limite Telegram. Les extras restent uniquement sur cet appareil.</string>
     <string name="chatListMarkUnread">Marquer comme non lu</string>
@@ -4360,6 +4360,7 @@
     <string name="appearanceChatViewGestures">Gestes et actions</string>
     <string name="chatBehaviorSend">Envoi</string>
     <string name="chatBehaviorOpen">Ouverture des discussions</string>
+    <string name="chatBehaviorPinsAndFavorites">Épingles et favoris</string>
     <string name="chatBehaviorLinks">Liens et navigateur</string>
     <string name="chatBehaviorMedia">Médias et appareil photo</string>
     <string name="desktopPreviousChat">Discussion précédente</string>

@@ -12,10 +12,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../auth/account_store.dart';
+import '../chat/favorite_sticker_store.dart';
 import '../chat/links_search/link_browser.dart';
 import '../chat/links_search/link_preview_fixer.dart';
 import '../chat/media/video_playback_preferences.dart';
 import '../chat/messages/message_double_tap_action.dart';
+import '../chats/local_pin_store.dart';
 import '../components/app_icons.dart';
 import '../components/settings_selection_row.dart';
 import '../components/ui_components.dart';
@@ -24,6 +26,8 @@ import '../media/video_view_compatibility.dart';
 import '../platform/adaptive_platform.dart';
 import '../platform/external_links.dart';
 import '../platform/ohos_support.dart';
+import '../tdlib/json_helpers.dart';
+import '../tdlib/td_client.dart';
 import '../theme/app_motion.dart';
 import '../theme/theme_controller.dart';
 import 'quick_reaction_settings_view.dart';
@@ -43,18 +47,45 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
   OpenByDefaultState? _openByDefault;
   VideoPlaybackPreferences _video = const VideoPlaybackPreferences();
 
+  /// The server's pin cap, for the unlimited-pins switch's explanatory line.
+  int _serverPinLimit = 5;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    LocalPinStore.shared.addListener(_handleLocalStoresChanged);
+    FavoriteStickerStore.shared.addListener(_handleLocalStoresChanged);
     unawaited(_loadOpenByDefault());
     unawaited(_loadVideoPreferences());
+    unawaited(_refreshServerPinLimit());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    LocalPinStore.shared.removeListener(_handleLocalStoresChanged);
+    FavoriteStickerStore.shared.removeListener(_handleLocalStoresChanged);
     super.dispose();
+  }
+
+  void _handleLocalStoresChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _refreshServerPinLimit() async {
+    try {
+      final option = await TdClient.shared.query({
+        '@type': 'getOption',
+        'name': 'pinned_chat_count_max',
+      });
+      final value = option.integer('value');
+      if (mounted && value != null && value > 0) {
+        setState(() => _serverPinLimit = value);
+      }
+    } catch (_) {
+      // Keep the server default until the option answers.
+    }
   }
 
   @override
@@ -182,6 +213,33 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
                 value: theme.openChatsAtLatest,
                 leading: const SettingsLeadingIcon(icon: HeroAppIcons.download),
                 onChanged: (value) => theme.openChatsAtLatest = value,
+              ),
+            ],
+          ),
+          SettingsSection(
+            titleKey: AppStringKeys.chatBehaviorPinsAndFavorites,
+            rows: [
+              SettingsSwitchRow(
+                key: const ValueKey('local-pins-unlimited'),
+                title: AppStringKeys.chatListLocalPinEnabled,
+                subtitle: AppStrings.t(
+                  AppStringKeys.chatListLocalPinLimitReached,
+                  {'value1': '$_serverPinLimit'},
+                ),
+                value: LocalPinStore.shared.unlimitedEnabled,
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.pin),
+                onChanged: (value) =>
+                    unawaited(LocalPinStore.shared.setUnlimitedEnabled(value)),
+              ),
+              SettingsSwitchRow(
+                key: const ValueKey('fave-stickers-unlimited'),
+                title: AppStringKeys.advancedUnlimitedFavorites,
+                subtitle: AppStringKeys.advancedUnlimitedFavoritesAbout,
+                value: FavoriteStickerStore.shared.unlimitedEnabled,
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.star),
+                onChanged: (value) => unawaited(
+                  FavoriteStickerStore.shared.setUnlimitedEnabled(value),
+                ),
               ),
             ],
           ),

@@ -1126,7 +1126,7 @@
     <string name="chatListDeleteChatQuestion">删除聊天？</string>
     <string name="chatListLeaveAndDeleteGroupConfirmation">退出“{value1}”并在所有设备上删除你的 Telegram 账户中的聊天记录？</string>
     <string name="chatListLocalPinEnabled">无限置顶聊天</string>
-    <string name="chatListLocalPinLimitReached">已达到置顶数量上限。在高级设置中开启本地无限置顶，即可置顶超过 {value1} 个聊天。</string>
+    <string name="chatListLocalPinLimitReached">仅本机生效，可置顶超过 {value1} 个聊天。</string>
     <string name="advancedUnlimitedFavorites">无限收藏贴纸</string>
     <string name="advancedUnlimitedFavoritesAbout">收藏超过 Telegram 数量上限的贴纸，多出的部分只保存在本设备，不会同步。</string>
     <string name="chatListMarkUnread">标为未读</string>
@@ -4342,6 +4342,7 @@
     <string name="appearanceChatViewGestures">手势与操作</string>
     <string name="chatBehaviorSend">发送</string>
     <string name="chatBehaviorOpen">打开聊天</string>
+    <string name="chatBehaviorPinsAndFavorites">置顶与收藏</string>
     <string name="chatBehaviorLinks">链接与浏览器</string>
     <string name="chatBehaviorMedia">媒体与相机</string>
     <string name="desktopPreviousChat">上一个聊天</string>

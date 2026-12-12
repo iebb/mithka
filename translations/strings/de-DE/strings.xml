@@ -1127,7 +1127,7 @@
     <string name="chatListDeleteChatQuestion">Chat löschen?</string>
     <string name="chatListLeaveAndDeleteGroupConfirmation">„{value1}“ verlassen und den Verlauf aus deinem Telegram-Konto auf allen Geräten löschen?</string>
     <string name="chatListLocalPinEnabled">Unbegrenzt angeheftete Chats</string>
-    <string name="chatListLocalPinLimitReached">Pin-Limit erreicht. Aktiviere unbegrenztes lokales Anheften in den erweiterten Einstellungen, um mehr als {value1} angeheftete Chats zu behalten.</string>
+    <string name="chatListLocalPinLimitReached">Nur auf diesem Gerät; hefte mehr als {value1} Chats an.</string>
     <string name="advancedUnlimitedFavorites">Unbegrenzte Sticker-Favoriten</string>
     <string name="advancedUnlimitedFavoritesAbout">Mehr Sticker favorisieren, als das Telegram-Limit erlaubt. Zusätzliche bleiben nur auf diesem Gerät und werden nicht synchronisiert.</string>
     <string name="chatListMarkUnread">Als ungelesen markieren</string>
@@ -4360,6 +4360,7 @@
     <string name="appearanceChatViewGestures">Gesten &amp; Aktionen</string>
     <string name="chatBehaviorSend">Senden</string>
     <string name="chatBehaviorOpen">Chats öffnen</string>
+    <string name="chatBehaviorPinsAndFavorites">Pins &amp; Favoriten</string>
     <string name="chatBehaviorLinks">Links &amp; Browser</string>
     <string name="chatBehaviorMedia">Medien &amp; Kamera</string>
     <string name="desktopPreviousChat">Vorheriger Chat</string>
