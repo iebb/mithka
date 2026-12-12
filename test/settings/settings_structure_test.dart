@@ -418,6 +418,42 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('the app icon leads the appearance page', (tester) async {
+      await _pump(tester, const AppearanceView());
+      final icon = find.text(AppStrings.t(AppStringKeys.appIconTitle));
+      final theming = find.text(
+        AppStrings.t(AppStringKeys.appearanceEnableTheming),
+      );
+      expect(icon, findsOneWidget);
+      expect(theming, findsOneWidget);
+      expect(
+        tester.getTopLeft(icon).dy,
+        lessThan(tester.getTopLeft(theming).dy),
+        reason: 'the app icon sits above the theme block',
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('saved-messages identity lives in avatars & sidebar, not '
+        'chat behavior', (tester) async {
+      await _pump(tester, const AppearanceView());
+      expect(
+        find.byKey(const ValueKey('appearance-saved-messages-identity')),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pump(tester, const ChatBehaviorSettingsView());
+      expect(
+        find.byKey(const ValueKey('appearance-saved-messages-identity')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('chat-behavior-saved-messages-identity')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('chat view appearance', () {

@@ -183,13 +183,6 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
                 leading: const SettingsLeadingIcon(icon: HeroAppIcons.download),
                 onChanged: (value) => theme.openChatsAtLatest = value,
               ),
-              SettingsSwitchRow(
-                key: const ValueKey('chat-behavior-saved-messages-identity'),
-                title: AppStringKeys.generalShowSavedMessagesIdentity,
-                value: theme.showSavedMessagesIdentity,
-                leading: const SettingsLeadingIcon(icon: HeroAppIcons.bookmark),
-                onChanged: (value) => theme.showSavedMessagesIdentity = value,
-              ),
             ],
           ),
           SettingsSection(
