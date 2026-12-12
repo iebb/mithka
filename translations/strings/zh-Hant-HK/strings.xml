@@ -1728,7 +1728,7 @@
     <string name="generalSaveCapturedPhotos">拍攝的照片儲存到系統相簿</string>
     <string name="generalSaveCapturedPhotosHint">關閉後改用應用程式內建相機拍攝，照片不會進入系統相簿。</string>
     <string name="generalSendMessageWithEnter">按 Enter 傳送訊息</string>
-    <string name="generalShowSavedMessagesIdentity">顯示「已儲存的訊息」而不是我的個人資料</string>
+    <string name="generalShowSavedMessagesIdentity">收藏夾</string>
     <string name="generalStorage">儲存空間</string>
     <string name="generalSystemPhotoPicker">使用系統圖片選擇器</string>
     <string name="generalSystemPhotoPickerHint">無需授予相簿存取權限即可選擇照片和影片。不提供原圖和原況照片選項。</string>
@@ -4213,13 +4213,13 @@
     <string name="hapticsSection">震動</string>
     <string name="hapticsTitle">震動反饋</string>
     <string name="hapticsHint">點擊、長按與操作確認時震動；系統關閉觸感反饋時也會生效。</string>
-    <string name="scheduledDeleteTitle">定時刪除</string>
+    <string name="scheduledDeleteTitle">用戶端刪除</string>
     <string name="scheduledDeleteEnable">自動刪除我在群組中的訊息</string>
     <string name="aiReplyButton">AI 回覆按鈕</string>
     <string name="aiReplyButtonHint">在輸入框旁顯示 AI 回覆按鈕。</string>
     <string name="scheduledDeleteDescription">僅適用於未開啟自動刪除的群組。</string>
     <string name="scheduledDeleteDuration">刪除時間</string>
-    <string name="scheduledDeleteNote">到時為所有人刪除；關閉後取消尚未執行的刪除。</string>
+    <string name="scheduledDeleteNote">僅作用於未開啟自動刪除的群組，到時刪除本帳號傳送的訊息。</string>
     <string name="scheduledDeleteOneHour">1 小時</string>
     <string name="scheduledDeleteOneDay">1 天</string>
     <string name="scheduledDeleteThreeDays">3 天</string>
@@ -4365,7 +4365,7 @@
     <string name="imageShareFailed">無法分享圖片</string>
     <string name="savedTags">標籤</string>
     <string name="savedTagsHint">為已儲存的訊息加上表情回應即可建立標籤。</string>
-    <string name="autoDeleteNewChatsSection">新聊天預設</string>
+    <string name="autoDeleteNewChatsSection">伺服器端刪除</string>
     <string name="chatFolderDisplayModeTitle">顯示方式</string>
     <string name="appearancePreviewReplySenderName">林一</string>
     <string name="appearancePreviewReplyQuote">看看這個！</string>

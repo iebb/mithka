@@ -4332,13 +4332,13 @@
     <string name="hapticsSection">Vibration</string>
     <string name="hapticsTitle">Retour vibrant</string>
     <string name="hapticsHint">Vibre lors des appuis, des appuis longs et des confirmations d'action.</string>
-    <string name="scheduledDeleteTitle">Suppression programmée</string>
+    <string name="scheduledDeleteTitle">Suppression côté client</string>
     <string name="scheduledDeleteEnable">Supprimer automatiquement mes messages de groupe</string>
     <string name="aiReplyButton">Bouton de réponse IA</string>
     <string name="aiReplyButtonHint">Afficher le bouton de réponse IA à côté du champ de saisie.</string>
     <string name="scheduledDeleteDescription">S’applique uniquement aux groupes sans suppression automatique.</string>
     <string name="scheduledDeleteDuration">Supprimer après</string>
-    <string name="scheduledDeleteNote">Supprimés pour tous à l’échéance ; désactiver annule les suppressions en attente.</string>
+    <string name="scheduledDeleteNote">Uniquement les groupes sans suppression auto ; les messages de ce compte sont supprimés à l'échéance.</string>
     <string name="scheduledDeleteOneHour">1 heure</string>
     <string name="scheduledDeleteOneDay">1 jour</string>
     <string name="scheduledDeleteThreeDays">3 jours</string>
@@ -4383,7 +4383,7 @@
     <string name="imageShareFailed">Impossible de partager l’image</string>
     <string name="savedTags">Étiquettes</string>
     <string name="savedTagsHint">Réagissez à un message enregistré pour créer une étiquette.</string>
-    <string name="autoDeleteNewChatsSection">Par défaut pour les nouvelles discussions</string>
+    <string name="autoDeleteNewChatsSection">Suppression côté serveur</string>
     <string name="chatFolderDisplayModeTitle">Affichage</string>
     <string name="appearancePreviewReplySenderName">Lin Yi</string>
     <string name="appearancePreviewReplyQuote">Regarde ça !</string>

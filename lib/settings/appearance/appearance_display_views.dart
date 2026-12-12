@@ -689,6 +689,16 @@ extension _DisplayAppearanceHelpers on AppearanceView {
           theme.animateAvatars,
           (value) => theme.animateAvatars = value,
         ),
+        KeyedSubtree(
+          key: const ValueKey('appearance-saved-messages-identity'),
+          child: _toggleRow(
+            context,
+            HeroAppIcons.bookmark.data,
+            AppStrings.t(AppStringKeys.generalShowSavedMessagesIdentity),
+            theme.showSavedMessagesIdentity,
+            (value) => theme.showSavedMessagesIdentity = value,
+          ),
+        ),
       ]),
     );
   }
@@ -857,7 +867,13 @@ extension _DisplayAppearanceHelpers on AppearanceView {
   Widget _label(BuildContext _, String t) => SettingsSectionHeader.text(t);
 
   Widget _card(BuildContext _, List<Widget> rows) {
-    return SettingsCard.rows(rows: rows);
+    // A card that follows another card without a section header between them
+    // (app icon → theme toggles, theme/wallpaper → mode) still needs a gap;
+    // the header's own top padding only separates labelled sections.
+    return SettingsCard.rows(
+      rows: rows,
+      margin: const EdgeInsets.only(bottom: AppSpacing.lg),
+    );
   }
 
   Widget _choiceRow(

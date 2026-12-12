@@ -4332,13 +4332,13 @@
     <string name="hapticsSection">Vibration</string>
     <string name="hapticsTitle">Vibration feedback</string>
     <string name="hapticsHint">Vibrates on taps, long presses and action confirmations.</string>
-    <string name="scheduledDeleteTitle">Scheduled deletion</string>
+    <string name="scheduledDeleteTitle">Client-side deletion</string>
     <string name="scheduledDeleteEnable">Auto-delete my group messages</string>
     <string name="aiReplyButton">AI Reply Button</string>
     <string name="aiReplyButtonHint">Show the AI Reply button beside the composer.</string>
     <string name="scheduledDeleteDescription">Only applies to groups without auto-delete enabled.</string>
     <string name="scheduledDeleteDuration">Delete after</string>
-    <string name="scheduledDeleteNote">Deleted for everyone when due; turning it off cancels pending deletions.</string>
+    <string name="scheduledDeleteNote">Only groups without auto-delete; this account's messages are deleted when due.</string>
     <string name="scheduledDeleteOneHour">1 hour</string>
     <string name="scheduledDeleteOneDay">1 day</string>
     <string name="scheduledDeleteThreeDays">3 days</string>
@@ -4383,7 +4383,7 @@
     <string name="imageShareFailed">Couldn’t share the image</string>
     <string name="savedTags">Tags</string>
     <string name="savedTagsHint">React to a saved message to create a tag.</string>
-    <string name="autoDeleteNewChatsSection">Default for new chats</string>
+    <string name="autoDeleteNewChatsSection">Server-side deletion</string>
     <string name="chatFolderDisplayModeTitle">Display</string>
     <string name="appearancePreviewReplySenderName">Lin Yi</string>
     <string name="appearancePreviewReplyQuote">Look at this!</string>

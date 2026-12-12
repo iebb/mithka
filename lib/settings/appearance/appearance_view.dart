@@ -78,6 +78,45 @@ class AppearanceView extends StatelessWidget {
       onBack: () => Navigator.of(context).pop(),
       child: SettingsListView(
         children: [
+          // The app icon is the whole-app identity control — it leads the
+          // page, ahead of the theme block.
+          if (showAppIconPicker)
+            _card(context, [
+              _navigationRow(
+                context,
+                AppStrings.t(AppStringKeys.appIconTitle),
+                null,
+                () => Navigator.of(context).push(
+                  AppPageRoute<void>(
+                    pageBuilder: (_, _, _) => const AppIconSettingsView(),
+                  ),
+                ),
+                preview: currentIcon == null
+                    ? null
+                    // Plated icons (motifs and the fork's own marks) preview
+                    // their real background, as in the picker; sticker icons
+                    // keep their background-free art.
+                    : currentIcon.isStandard
+                    ? _PlatedAppIconImage(
+                        key: const ValueKey('appearance-app-icon-preview'),
+                        variant: currentIcon,
+                        size: AppIconSize.nav,
+                      )
+                    : Image.asset(
+                        currentIcon.pickerAsset,
+                        key: const ValueKey('appearance-app-icon-preview'),
+                        width: AppIconSize.nav,
+                        height: AppIconSize.nav,
+                        cacheWidth: appIconPreviewPx,
+                        fit: BoxFit.contain,
+                        filterQuality:
+                            currentIcon.freeMotif ==
+                                AppIconFreeMotif.pixelPenguin
+                            ? FilterQuality.none
+                            : FilterQuality.medium,
+                      ),
+              ),
+            ]),
           // Everything the old 主题 submenu held lives here inline: the
           // toggles, the live preview, the theme and wallpaper pickers and
           // the mode choice — one screen, no jump to change a theme.
@@ -180,44 +219,6 @@ class AppearanceView extends StatelessWidget {
                 () => theme.mode = mode,
               ),
           ]),
-          // The app icon is the other whole-app identity control.
-          if (showAppIconPicker)
-            _card(context, [
-              _navigationRow(
-                context,
-                AppStrings.t(AppStringKeys.appIconTitle),
-                null,
-                () => Navigator.of(context).push(
-                  AppPageRoute<void>(
-                    pageBuilder: (_, _, _) => const AppIconSettingsView(),
-                  ),
-                ),
-                preview: currentIcon == null
-                    ? null
-                    // Plated icons (motifs and the app's own marks) preview
-                    // their real background, as in the picker; sticker icons
-                    // keep their background-free art.
-                    : currentIcon.isStandard
-                    ? _PlatedAppIconImage(
-                        key: const ValueKey('appearance-app-icon-preview'),
-                        variant: currentIcon,
-                        size: AppIconSize.nav,
-                      )
-                    : Image.asset(
-                        currentIcon.pickerAsset,
-                        key: const ValueKey('appearance-app-icon-preview'),
-                        width: AppIconSize.nav,
-                        height: AppIconSize.nav,
-                        cacheWidth: appIconPreviewPx,
-                        fit: BoxFit.contain,
-                        filterQuality:
-                            currentIcon.freeMotif ==
-                                AppIconFreeMotif.pixelPenguin
-                            ? FilterQuality.none
-                            : FilterQuality.medium,
-                      ),
-              ),
-            ]),
           SettingsSection(
             titleKey: AppStringKeys.featureBottomTabs,
             rows: [

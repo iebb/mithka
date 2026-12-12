@@ -4332,13 +4332,13 @@
     <string name="hapticsSection">Vibration</string>
     <string name="hapticsTitle">Vibrationsfeedback</string>
     <string name="hapticsHint">Vibriert bei Tippen, langem Drücken und Aktionsbestätigungen.</string>
-    <string name="scheduledDeleteTitle">Geplantes Löschen</string>
+    <string name="scheduledDeleteTitle">Clientseitige Löschung</string>
     <string name="scheduledDeleteEnable">Meine Gruppennachrichten automatisch löschen</string>
     <string name="aiReplyButton">KI-Antwortschaltfläche</string>
     <string name="aiReplyButtonHint">Die KI-Antwortschaltfläche neben dem Eingabefeld anzeigen.</string>
     <string name="scheduledDeleteDescription">Gilt nur für Gruppen ohne aktiviertes Auto-Löschen.</string>
     <string name="scheduledDeleteDuration">Löschen nach</string>
-    <string name="scheduledDeleteNote">Nach Ablauf für alle gelöscht; Ausschalten bricht ausstehende Löschungen ab.</string>
+    <string name="scheduledDeleteNote">Gilt nur für Gruppen ohne Auto-Löschen; löscht die Nachrichten dieses Kontos nach Ablauf.</string>
     <string name="scheduledDeleteOneHour">1 Stunde</string>
     <string name="scheduledDeleteOneDay">1 Tag</string>
     <string name="scheduledDeleteThreeDays">3 Tage</string>
@@ -4383,7 +4383,7 @@
     <string name="imageShareFailed">Bild konnte nicht geteilt werden</string>
     <string name="savedTags">Tags</string>
     <string name="savedTagsHint">Reagiere auf eine gespeicherte Nachricht, um einen Tag zu erstellen.</string>
-    <string name="autoDeleteNewChatsSection">Standard für neue Chats</string>
+    <string name="autoDeleteNewChatsSection">Serverseitige Löschung</string>
     <string name="chatFolderDisplayModeTitle">Anzeige</string>
     <string name="appearancePreviewReplySenderName">Lin Yi</string>
     <string name="appearancePreviewReplyQuote">Schau dir das an!</string>

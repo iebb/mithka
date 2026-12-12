@@ -4332,13 +4332,13 @@
     <string name="hapticsSection">Vibración</string>
     <string name="hapticsTitle">Respuesta con vibración</string>
     <string name="hapticsHint">Vibra al tocar, mantener pulsado y confirmar acciones.</string>
-    <string name="scheduledDeleteTitle">Eliminación programada</string>
+    <string name="scheduledDeleteTitle">Eliminación en el cliente</string>
     <string name="scheduledDeleteEnable">Eliminar automáticamente mis mensajes de grupo</string>
     <string name="aiReplyButton">Botón de respuesta con IA</string>
     <string name="aiReplyButtonHint">Mostrar el botón de respuesta con IA junto al campo de mensaje.</string>
     <string name="scheduledDeleteDescription">Solo se aplica a grupos sin eliminación automática activada.</string>
     <string name="scheduledDeleteDuration">Eliminar después de</string>
-    <string name="scheduledDeleteNote">Se eliminan para todos al vencer; desactivarlo cancela las eliminaciones pendientes.</string>
+    <string name="scheduledDeleteNote">Solo grupos sin autoeliminación; los mensajes de esta cuenta se eliminan al vencer.</string>
     <string name="scheduledDeleteOneHour">1 hora</string>
     <string name="scheduledDeleteOneDay">1 día</string>
     <string name="scheduledDeleteThreeDays">3 días</string>
@@ -4383,7 +4383,7 @@
     <string name="imageShareFailed">No se pudo compartir la imagen</string>
     <string name="savedTags">Etiquetas</string>
     <string name="savedTagsHint">Reacciona a un mensaje guardado para crear una etiqueta.</string>
-    <string name="autoDeleteNewChatsSection">Predeterminado para chats nuevos</string>
+    <string name="autoDeleteNewChatsSection">Eliminación en el servidor</string>
     <string name="chatFolderDisplayModeTitle">Visualización</string>
     <string name="appearancePreviewReplySenderName">Lin Yi</string>
     <string name="appearancePreviewReplyQuote">¡Mira esto!</string>

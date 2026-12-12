@@ -4314,13 +4314,13 @@
     <string name="hapticsSection">バイブレーション</string>
     <string name="hapticsTitle">振動フィードバック</string>
     <string name="hapticsHint">タップ・長押し・操作確認時に振動します。</string>
-    <string name="scheduledDeleteTitle">定時削除</string>
+    <string name="scheduledDeleteTitle">クライアント側削除</string>
     <string name="scheduledDeleteEnable">グループのメッセージを自動削除</string>
     <string name="aiReplyButton">AI 返信ボタン</string>
     <string name="aiReplyButtonHint">入力欄の横に AI 返信ボタンを表示します。</string>
     <string name="scheduledDeleteDescription">自動削除が有効でないグループにのみ適用されます。</string>
     <string name="scheduledDeleteDuration">削除するタイミング</string>
-    <string name="scheduledDeleteNote">時間になると全員から削除されます。オフにすると未実行の削除はキャンセルされます。</string>
+    <string name="scheduledDeleteNote">自動削除のないグループのみ対象。このアカウントのメッセージを期限後に削除します。</string>
     <string name="scheduledDeleteOneHour">1時間</string>
     <string name="scheduledDeleteOneDay">1日</string>
     <string name="scheduledDeleteThreeDays">3日</string>
@@ -4365,7 +4365,7 @@
     <string name="imageShareFailed">画像を共有できませんでした</string>
     <string name="savedTags">タグ</string>
     <string name="savedTagsHint">保存したメッセージにリアクションしてタグを作成します。</string>
-    <string name="autoDeleteNewChatsSection">新しいチャットのデフォルト</string>
+    <string name="autoDeleteNewChatsSection">サーバー側削除</string>
     <string name="chatFolderDisplayModeTitle">表示</string>
     <string name="appearancePreviewReplySenderName">林一</string>
     <string name="appearancePreviewReplyQuote">これ見て！</string>
