@@ -14,7 +14,7 @@ void main() {
     expect(AppStrings.t(AppStringKeys.savedMessages), '收藏夹');
     expect(
       AppStrings.t(AppStringKeys.generalShowSavedMessagesIdentity),
-      '显示为收藏夹',
+      '将我的资料显示为收藏夹',
     );
     expect(AppStrings.t(AppStringKeys.chatSavedToSavedMessages), '已保存到「收藏夹」');
     expect(
@@ -34,7 +34,7 @@ void main() {
     expect(AppStrings.t(AppStringKeys.savedMessages), '收藏夾');
     expect(
       AppStrings.t(AppStringKeys.generalShowSavedMessagesIdentity),
-      '顯示為收藏夾',
+      '將我的資料顯示為收藏夾',
     );
   });
 }

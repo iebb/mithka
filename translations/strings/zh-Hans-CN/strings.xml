@@ -1733,7 +1733,7 @@
     <string name="generalSaveCapturedPhotos">拍摄的照片保存到系统相册</string>
     <string name="generalSaveCapturedPhotosHint">关闭后改用应用内相机拍摄，照片不会进入系统相册。</string>
     <string name="generalSendMessageWithEnter">回车键发送消息</string>
-    <string name="generalShowSavedMessagesIdentity">显示为收藏夹</string>
+    <string name="generalShowSavedMessagesIdentity">将我的资料显示为收藏夹</string>
     <string name="generalStorage">存储空间</string>
     <string name="generalSystemPhotoPicker">使用系统图片选择器</string>
     <string name="generalSystemPhotoPickerHint">无需相册权限即可选择照片和视频。</string>

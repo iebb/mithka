@@ -1733,7 +1733,7 @@
     <string name="generalSaveCapturedPhotos">拍攝的照片儲存到系統相簿</string>
     <string name="generalSaveCapturedPhotosHint">關閉後改用應用程式內建相機拍攝，照片不會進入系統相簿。</string>
     <string name="generalSendMessageWithEnter">按 Enter 傳送訊息</string>
-    <string name="generalShowSavedMessagesIdentity">顯示為收藏夾</string>
+    <string name="generalShowSavedMessagesIdentity">將我的資料顯示為收藏夾</string>
     <string name="generalStorage">儲存空間</string>
     <string name="generalSystemPhotoPicker">使用系統圖片選擇器</string>
     <string name="generalSystemPhotoPickerHint">無需相簿權限即可選擇照片和影片。</string>
