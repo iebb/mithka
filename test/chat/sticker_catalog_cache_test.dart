@@ -189,6 +189,29 @@ void main() {
     expect(reader.setForEmoji(601), 8);
   });
 
+  test(
+    'legacy misses and empty sets never hide a valid entry in either order',
+    () async {
+      final log = File('${logDir().path}/legacy.jsonl')
+        ..createSync(recursive: true);
+      final lines = <String>[];
+      for (final id in [1, 2]) {
+        final records = [
+          jsonEncode(_set(id).toJson()),
+          jsonEncode({'k': 'g', 'id': id, 't': clock + 1}),
+          jsonEncode(_set(id, fetchedAt: clock + 2).toJson()..['c'] = 0),
+        ];
+        lines.addAll(id == 1 ? records : records.reversed);
+      }
+      log.writeAsStringSync('${lines.join('\n')}\n');
+      final reader = cache();
+      await reader.load();
+      expect(reader.sets.map((s) => s.itemCount), [3, 3]);
+      expect(reader.isGone(1), isFalse);
+      expect(reader.isGone(2), isFalse);
+    },
+  );
+
   test('a newer answer about a set wins, whichever file it is in', () async {
     final a = cache()..putSet(_set(5, title: 'Old', fetchedAt: 100));
     await a.flush();

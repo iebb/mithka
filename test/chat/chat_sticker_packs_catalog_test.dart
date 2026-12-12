@@ -22,6 +22,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/stickers/chat_sticker_packs_service.dart';
 import 'package:mithka/chat/stickers/chat_sticker_packs_view.dart';
 import 'package:mithka/chat/stickers/sticker_catalog_cache.dart';
+import 'package:mithka/chat/stickers/sticker_preview.dart';
+import 'package:mithka/chat/stickers/sticker_set_detail_view.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/theme/theme_controller.dart';
@@ -61,6 +63,10 @@ class _FakeAccount {
   /// custom_emoji_id → set id; ids missing here have no sticker.
   Map<int, int> emojiSets = {};
   Set<int> goneSets = {};
+  Map<String, int> namedSets = {};
+  Set<int> emptySets = {};
+  bool requireNameForInstall = false;
+  String format = 'stickerFormatTgs';
   Map<int, String> titles = {};
 
   /// getStickerSet waits on this when set.
@@ -146,7 +152,7 @@ class _FakeAccount {
     'emoji': '😀',
     'width': 512,
     'height': 512,
-    'format': {'@type': 'stickerFormatTgs'},
+    'format': {'@type': format},
     'full_type': emojiId == 0
         ? {'@type': 'stickerFullTypeRegular'}
         : {'@type': 'stickerFullTypeCustomEmoji', 'custom_emoji_id': emojiId},
@@ -191,6 +197,8 @@ class _FakeAccount {
             for (final id in ids) {'@type': 'stickerSetInfo', 'id': id},
           ],
         };
+      case 'getChats':
+        return {'@type': 'chats', 'chat_ids': <int>[]};
       case 'getChatHistory':
         final from = request['from_message_id'] as int;
         final limit = request['limit'] as int;
@@ -214,9 +222,13 @@ class _FakeAccount {
           ],
         };
       case 'getStickerSet':
+      case 'searchStickerSet':
         await setGate?.future;
-        final id = request['set_id'] as int;
-        if (goneSets.contains(id)) {
+        final byName = request['@type'] == 'searchStickerSet';
+        final id = byName
+            ? namedSets[request['name']]
+            : request['set_id'] as int;
+        if (id == null || (!byName && goneSets.contains(id))) {
           throw TdError({'code': 400, 'message': 'STICKERSET_INVALID'});
         }
         if (failingSets.contains(id)) {
@@ -240,7 +252,10 @@ class _FakeAccount {
           'sticker_type': {
             '@type': isEmoji ? 'stickerTypeCustomEmoji' : 'stickerTypeRegular',
           },
-          'stickers': [for (var i = 0; i < 20; i++) _sticker(id, i)],
+          'stickers': [
+            if (byName || !emptySets.contains(id))
+              for (var i = 0; i < 20; i++) _sticker(id, i),
+          ],
         };
       case 'getRemoteFile':
         final remote = request['remote_file_id'] as String;
@@ -263,6 +278,9 @@ class _FakeAccount {
           },
         };
       case 'changeStickerSet':
+        if (requireNameForInstall && count('searchStickerSet') == 0) {
+          throw TdError({'code': 400, 'message': 'Sticker set not found'});
+        }
         return {'@type': 'ok'};
     }
     throw TdError({'code': 400, 'message': 'unexpected ${request['@type']}'});
@@ -427,6 +445,122 @@ void main() {
     expect(scannerB.tracksInstalled, isTrue);
     scannerB.close();
   });
+
+  test('a fresh account sees all discoveries before its first scan, '
+      'without inheriting history, file ids or installs', () async {
+    await finish(await scan(service(accountA())));
+    final b = _FakeAccount(fileBase: 5000000, userId: 2, installedEmoji: {30})
+      ..installedGate = Completer<void>();
+    final finder = service(b);
+    final scanner = await finder.openGlobalScanner();
+    expect(scanner.scannedMessages, 0);
+    expect(
+      scanner.stickers.map((p) => p.title),
+      unorderedEquals(['Cats', 'Dogs']),
+    );
+    expect(scanner.emoji.single.title, 'Faces');
+    for (final pack in [...scanner.stickers, ...scanner.emoji]) {
+      expect((pack.uses, pack.users, pack.lastUsed), (0, 0, 0));
+      expect(pack.previews.first.thumbFileId, isNull);
+      expect(pack.installedKnown, isFalse);
+    }
+    b.installedGate!.complete();
+    await scanner.loadMore();
+    expect(scanner.exhausted, isTrue);
+    expect(scanner.emoji.single.installed, isTrue);
+    expect(scanner.stickers.every((p) => p.addable), isTrue);
+    expect(scanner.toJson()['packs'], isEmpty);
+    expect(b.setLookups(), isEmpty);
+    await scanner.save(force: true);
+    await finish(scanner);
+
+    final reopened = await service(b).openGlobalScanner();
+    expect(reopened.emoji.single.title, 'Faces');
+    expect(reopened.stickers, hasLength(2));
+    reopened.close();
+
+    final chat = await scan(finder);
+    expect(chat.stickers, isEmpty);
+    expect(chat.emoji, isEmpty);
+    chat.close();
+  });
+
+  test(
+    'unknown ids and empty results recover by name on the finder account',
+    () async {
+      await finish(await scan(service(accountA())));
+      final b = accountB()
+        ..goneSets = {30}
+        ..emptySets = {10}
+        ..namedSets = {'set30': 30, 'set10': 10};
+      final cache = catalog();
+      final finder = service(b, cache: cache);
+      final scanner = await finder.openGlobalScanner();
+      final raw = await finder.loadDetail(30);
+      expect(raw['title'], 'Faces');
+      expect(raw['stickers'], hasLength(20));
+      expect(
+        ((raw['stickers'] as List).first['sticker'] as Map)['id'],
+        b.fileBase + 3000,
+      );
+      expect(b.requests.last['name'], 'set30');
+      expect(cache.set(30)!.previews.first.stickerFileId, isNull);
+      scanner.requestRefresh(10);
+      await scanner.settle();
+      expect(
+        scanner.stickers
+            .firstWhere((p) => p.id == 10)
+            .previews
+            .first
+            .thumbFileId,
+        b.fileBase + 1001,
+      );
+      expect(b.count('searchStickerSet'), 2);
+      await finish(scanner);
+    },
+  );
+
+  test(
+    'a failed refresh or reassigned name cannot erase or replace a pack',
+    () async {
+      await finish(await scan(service(accountA())));
+      clock += 8 * 86400;
+      final b = accountB()..goneSets = {30};
+      final finder = service(b);
+      final scanner = await finder.openGlobalScanner();
+      scanner.requestPack(30);
+      await scanner.settle();
+      expect(b.setLookups(), [30]);
+      expect(scanner.emoji.single.title, 'Faces');
+      b.namedSets = {'set30': 10};
+      await expectLater(finder.loadDetail(30), throwsStateError);
+      await finish(scanner);
+      final reopened = await service(accountA()).openGlobalScanner();
+      expect(reopened.emoji.single.title, 'Faces');
+      expect(reopened.emoji.single.previews, isNotEmpty);
+      reopened.close();
+    },
+  );
+
+  test(
+    'install retries an unknown id only after a matching name lookup',
+    () async {
+      await finish(await scan(service(accountA())));
+      for (final match in [false, true]) {
+        final b = _FakeAccount(fileBase: 5000000, userId: 2)
+          ..requireNameForInstall = true
+          ..namedSets = {'set30': match ? 30 : 10};
+        final finder = service(b);
+        final scanner = await finder.openGlobalScanner();
+        await scanner.resolveKnown();
+        final pack = scanner.emoji.single;
+        expect(await finder.install(pack), match);
+        expect(pack.installed, match);
+        expect(b.count('changeStickerSet'), match ? 2 : 1);
+        scanner.close();
+      }
+    },
+  );
 
   test('a preview from another account is fetched by remote id once, then '
       'served from the shared thumbnail cache', () async {
@@ -921,11 +1055,40 @@ void main() {
     final scannerB = await scan(service(b, filePath: download));
     final other = scannerB.stickers.firstWhere((p) => p.id == 10).previews[1];
     expect(other.thumbFileId, isNull);
-    expect(await scannerB.resolveThumb(other, 10), isNotNull);
+    // Neither paint nor share the wrong file. Ask for B's own references.
+    expect(await scannerB.resolveThumb(other, 10), isNull);
+    await scannerB.settle();
     expect(b.count('getRemoteFile'), 1);
+    expect(b.setLookups(), [10]);
     expect(await shared('uthumb_10_1'), isNull);
     scannerB.close();
   });
+
+  test(
+    'a legacy scan miss cannot mask a discovery from another account',
+    () async {
+      await finish(await scan(service(accountA())));
+      final store = ChatPackScanStore(supportDirectory: () async => support);
+      await store.write(2, {
+        'version': 2,
+        'top': clock,
+        'walks': [],
+        'scannedMessages': 4,
+        'refs': {
+          'customEmoji': {'501': 4},
+        },
+        'unresolvableSets': [30],
+        'unresolvableEmoji': [501],
+      });
+      final b = _FakeAccount(fileBase: 5000000, userId: 2);
+      final scanner = await service(b).openGlobalScanner();
+      expect(scanner.exhausted, isTrue);
+      expect(scanner.emoji.single.uses, 4);
+      expect(b.count('getCustomEmojiStickers'), 0);
+      expect(b.setLookups(), isEmpty);
+      scanner.close();
+    },
+  );
 
   test('an old v2 per-account save still restores, with catalogue '
       'previews and no getMe when the account is known', () async {
@@ -1026,6 +1189,70 @@ void main() {
     ]);
     scanner.close();
   });
+
+  testWidgets(
+    'opening a shared emoji pack offline keeps its cached grid and retry',
+    (tester) async {
+      await tester.runAsync(() async {
+        final cache = catalog();
+        final a = accountA()
+          ..stickerUses = []
+          ..format = 'stickerFormatWebp';
+        await finish(await scan(service(a)));
+        final source = File('${support.path}/a.png')..writeAsBytesSync(_png);
+        await cache.load();
+        for (final item in cache.set(30)!.previews) {
+          await cache.storeThumb(item.imageUniqueId!, source.path);
+        }
+      });
+      final b = _FakeAccount(fileBase: 5000000, userId: 2)
+        ..goneSets = {30}
+        ..emojiSets = {501: 30}
+        ..format = 'stickerFormatWebp';
+      await pumpFinder(tester, ChatStickerPacksView(service: service(b)));
+      expect(find.text('Faces'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('chat-sticker-pack-30')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(b.count('searchStickerSet'), 1);
+      expect(find.byKey(const ValueKey('sticker-set-retry')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(StickerSetDetailView),
+          matching: find.text('Faces'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(StickerSetDetailView),
+          matching: find.byType(Image),
+        ),
+        findsWidgets,
+      );
+      expect(b.count('getRemoteFile'), 0);
+      b.namedSets = {'set30': 30};
+      await tester.tap(find.byKey(const ValueKey('sticker-set-retry')));
+      await tester.pump();
+      await tester.pump();
+      expect(b.count('searchStickerSet'), 2);
+      expect(find.byKey(const ValueKey('sticker-set-retry')), findsNothing);
+      expect(find.text('Set 30'), findsOneWidget);
+      final preview = tester.widget<StickerPreview>(
+        find.byType(StickerPreview).first,
+      );
+      expect(preview.item.id, b.fileBase + 3000);
+      expect(
+        find.descendant(
+          of: find.byType(StickerPreview),
+          matching: find.byType(Image),
+        ),
+        findsWidgets,
+      );
+      expect(b.count('getRemoteFile'), 0);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('a row whose added state is unknown shows no add button', (
     tester,
