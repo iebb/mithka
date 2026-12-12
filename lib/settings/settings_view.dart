@@ -51,6 +51,7 @@ import 'privacy_security/blocking_settings_view.dart';
 import 'privacy_security/privacy_detail_views.dart';
 import 'privacy_security/privacy_security_view.dart';
 import 'profile_account/account_backup_view.dart';
+import 'settings_search_index.dart';
 
 class SettingsView extends StatefulWidget {
   const SettingsView({
@@ -145,9 +146,15 @@ class _SettingsViewState extends State<SettingsView> {
         return groupOrder != 0 ? groupOrder : a.order.compareTo(b.order);
       });
     final query = _searchController.text.trim().toLowerCase();
-    final matches = query.isEmpty
-        ? const <_SettingsDestination>[]
-        : destinations.where((item) => item.matches(context, query)).toList();
+    final hits = query.isEmpty
+        ? const <_SearchHit>[]
+        : _searchHits(context, destinations, query);
+    // The detail pane and selection logic still navigate by page; derive the
+    // unique destinations from the hits, keeping their relevance order.
+    final matches = <_SettingsDestination>[];
+    for (final hit in hits) {
+      if (!matches.contains(hit.destination)) matches.add(hit.destination);
+    }
 
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
@@ -169,6 +176,7 @@ class _SettingsViewState extends State<SettingsView> {
               destinations: destinations,
               query: query,
               matches: matches,
+              hits: hits,
             );
           }
           return _compactSettings(
@@ -176,6 +184,7 @@ class _SettingsViewState extends State<SettingsView> {
             destinations: destinations,
             query: query,
             matches: matches,
+            hits: hits,
           );
         },
       ),
@@ -192,6 +201,7 @@ class _SettingsViewState extends State<SettingsView> {
     required List<_SettingsDestination> destinations,
     required String query,
     required List<_SettingsDestination> matches,
+    required List<_SearchHit> hits,
   }) {
     return SettingsPageScaffold(
       key: const ValueKey('settings-compact-layout'),
@@ -204,7 +214,7 @@ class _SettingsViewState extends State<SettingsView> {
           Expanded(
             child: query.isEmpty
                 ? _settingsList(context, destinations)
-                : _searchResults(context, matches),
+                : _searchResults(context, hits),
           ),
         ],
       ),
@@ -216,6 +226,7 @@ class _SettingsViewState extends State<SettingsView> {
     required List<_SettingsDestination> destinations,
     required String query,
     required List<_SettingsDestination> matches,
+    required List<_SearchHit> hits,
   }) {
     final c = context.colors;
     final categories = _settingsCategories(destinations);
@@ -274,7 +285,7 @@ class _SettingsViewState extends State<SettingsView> {
                           ),
                           children: query.isEmpty
                               ? _sidebarTree(context, categories, selected)
-                              : _sidebarMatches(context, matches),
+                              : _sidebarMatches(context, hits),
                         ),
                       ),
                       // Signing out belongs to the account, not to any one
@@ -499,11 +510,8 @@ class _SettingsViewState extends State<SettingsView> {
 
   /// Search replaces the tree with its matches; the grouping is not what the
   /// user is navigating by at that point.
-  List<Widget> _sidebarMatches(
-    BuildContext context,
-    List<_SettingsDestination> matches,
-  ) {
-    if (matches.isEmpty) {
+  List<Widget> _sidebarMatches(BuildContext context, List<_SearchHit> hits) {
+    if (hits.isEmpty) {
       return [
         Padding(
           padding: const EdgeInsets.symmetric(
@@ -518,19 +526,31 @@ class _SettingsViewState extends State<SettingsView> {
       ];
     }
     return [
-      for (final destination in matches)
-        _sidebarRow(
-          context,
-          key: ValueKey('settings-match-${destination.id}'),
-          label: destination.titleKey.l10n(context),
-          icon: destination.icon,
-          selected: _selectedDestinationId == destination.id,
-          onTap: () => _selectDestination(
-            _categoryFor(destination) ??
-                _settingsCategories([destination]).first,
-            destination,
+      for (final hit in hits)
+        if (hit.entry == null)
+          _sidebarRow(
+            context,
+            key: ValueKey('settings-match-${hit.destination.id}'),
+            label: hit.destination.titleKey.l10n(context),
+            icon: hit.destination.icon,
+            selected: _selectedDestinationId == hit.destination.id,
+            onTap: () => _selectDestination(
+              _categoryFor(hit.destination) ??
+                  _settingsCategories([hit.destination]).first,
+              hit.destination,
+            ),
+          )
+        else
+          _sidebarRow(
+            context,
+            key: ValueKey(
+              'settings-match-entry-${hit.entry!.destinationId}-${hit.entry!.titleKey}',
+            ),
+            label: hit.entry!.titleKey.l10n(context),
+            icon: hit.destination.icon,
+            selected: false,
+            onTap: () => _openSearchEntry(context, hit),
           ),
-        ),
     ];
   }
 
@@ -1224,11 +1244,8 @@ class _SettingsViewState extends State<SettingsView> {
     return widgets;
   }
 
-  Widget _searchResults(
-    BuildContext context,
-    List<_SettingsDestination> matches,
-  ) {
-    if (matches.isEmpty) {
+  Widget _searchResults(BuildContext context, List<_SearchHit> hits) {
+    if (hits.isEmpty) {
       return Center(
         key: const ValueKey('settings-search-empty'),
         child: Padding(
@@ -1252,6 +1269,15 @@ class _SettingsViewState extends State<SettingsView> {
         ),
       );
     }
+    final children = <Widget>[];
+    for (var i = 0; i < hits.length; i++) {
+      if (i > 0) {
+        children.add(
+          const InsetDivider(leadingInset: AppMetric.settingsIconDividerInset),
+        );
+      }
+      children.add(_searchHitRow(context, hits[i]));
+    }
     return ListView(
       key: const PageStorageKey<String>('settings-search-results'),
       padding: const EdgeInsets.fromLTRB(
@@ -1260,8 +1286,98 @@ class _SettingsViewState extends State<SettingsView> {
         AppSpacing.lg,
         AppSpacing.section,
       ),
-      children: [_destinationCard(context, matches, showOwner: true)],
+      children: [SettingsCard(children: children)],
     );
+  }
+
+  /// One search result: a page opens as before; a specific setting opens its
+  /// page and scrolls the matched row into view, with the page name as the
+  /// trailing breadcrumb so the user knows where it lives.
+  Widget _searchHitRow(BuildContext context, _SearchHit hit) {
+    final entry = hit.entry;
+    if (entry == null) {
+      return _destinationRow(context, hit.destination, showOwner: true);
+    }
+    return SettingsRow(
+      key: ValueKey(
+        'settings-search-entry-${entry.destinationId}-${entry.titleKey}',
+      ),
+      title: entry.titleKey,
+      value: hit.destination.titleKey,
+      leading: SettingsLeadingIcon(icon: hit.destination.icon),
+      onTap: () => _openSearchEntry(context, hit),
+    );
+  }
+
+  void _openSearchEntry(BuildContext context, _SearchHit hit) {
+    final entry = hit.entry!;
+    final page = entry.open?.call() ?? hit.destination.destination();
+    Navigator.of(context).push(
+      AppPageRoute<void>(
+        pageBuilder: (_, _, _) => SettingsRevealTarget(
+          title: entry.titleKey.l10n(context),
+          child: page,
+        ),
+      ),
+    );
+  }
+
+  /// Builds the ranked search results: matching pages AND the individual
+  /// settings indexed in [kSettingsSearchEntries]. A setting outranks the page
+  /// that hosts it, so the most specific answer leads.
+  List<_SearchHit> _searchHits(
+    BuildContext context,
+    List<_SettingsDestination> destinations,
+    String query,
+  ) {
+    final byId = {for (final d in destinations) d.id: d};
+    final hits = <_SearchHit>[];
+    for (final destination in destinations) {
+      final title = destination.titleKey.l10n(context).toLowerCase();
+      final haystack = <String>[
+        title,
+        if (destination.owner != null)
+          destination.owner!.titleKey.l10n(context),
+        destination.id.replaceAll('-', ' '),
+        ...destination.searchTerms,
+      ].join(' ').toLowerCase();
+      final score = _searchScore(haystack, title, query);
+      if (score > 0) {
+        hits.add(_SearchHit(destination: destination, score: score));
+      }
+    }
+    for (final entry in kSettingsSearchEntries) {
+      final destination = byId[entry.destinationId];
+      if (destination == null) continue;
+      final title = entry.titleKey.l10n(context).toLowerCase();
+      final haystack = <String>[
+        title,
+        ...entry.searchTerms,
+      ].join(' ').toLowerCase();
+      final score = _searchScore(haystack, title, query);
+      // +2 keeps a matched setting above its host page in the list.
+      if (score > 0) {
+        hits.add(
+          _SearchHit(destination: destination, entry: entry, score: score + 2),
+        );
+      }
+    }
+    hits.sort((a, b) => b.score.compareTo(a.score));
+    return hits;
+  }
+
+  /// Relevance of a lowercased haystack for a lowercased query. Every query
+  /// token must appear (multi-word AND); a title hit outranks a synonym hit.
+  static int _searchScore(String haystack, String title, String query) {
+    final tokens = query
+        .split(RegExp(r'\s+'))
+        .where((t) => t.isNotEmpty)
+        .toList();
+    if (tokens.isEmpty) return 0;
+    if (!tokens.every(haystack.contains)) return 0;
+    if (title.contains(query)) return 3;
+    if (tokens.every(title.contains)) return 2;
+    return 1;
   }
 
   Widget _destinationCard(
@@ -1505,6 +1621,20 @@ class _SettingsCategory {
   final List<_SettingsDestination> destinations;
 }
 
+/// One search result: either a whole page ([entry] null) or a specific setting
+/// ([entry] set) that lives on [destination]. [score] orders the list.
+class _SearchHit {
+  const _SearchHit({
+    required this.destination,
+    this.entry,
+    required this.score,
+  });
+
+  final _SettingsDestination destination;
+  final SettingsSearchEntry? entry;
+  final int score;
+}
+
 class _SettingsDestination {
   const _SettingsDestination({
     required this.id,
@@ -1529,14 +1659,4 @@ class _SettingsDestination {
   final Widget Function()? splitDestination;
   final bool showsVersion;
   final List<String> searchTerms;
-
-  bool matches(BuildContext context, String query) {
-    final haystack = <String>[
-      titleKey.l10n(context),
-      if (owner != null) owner!.titleKey.l10n(context),
-      id.replaceAll('-', ' '),
-      ...searchTerms,
-    ].join(' ').toLowerCase();
-    return haystack.contains(query);
-  }
 }
