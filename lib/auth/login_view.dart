@@ -29,7 +29,6 @@ import '../components/app_interactive_surface.dart';
 import '../components/country_flag.dart';
 import '../components/ui_components.dart';
 import '../platform/adaptive_platform.dart';
-import '../platform/ohos_support.dart';
 import '../profile/profile_proxy_button.dart';
 import '../settings/language_settings_view.dart';
 import '../settings/network_proxy/api_credentials_view.dart';
@@ -203,7 +202,8 @@ class _LoginViewState extends State<LoginView> {
   /// once the channel answered, so a mobile host without the channel
   /// (HarmonyOS today) hides it instead of opening an empty restore sheet.
   bool get _canRestoreAccountBackup =>
-      isMobilePlatform && (_backupSupported || _restorableBackupCount > 0);
+      AccountBackupService.supportsAccountBackup &&
+      (_backupSupported || _restorableBackupCount > 0);
 
   @override
   void initState() {
@@ -220,7 +220,7 @@ class _LoginViewState extends State<LoginView> {
         : LoginView.debugStepIdentityForTesting(initialStep);
     ProxyStatusController.shared.ensureTracking();
     unawaited(_loadBotEndpoint());
-    if (isMobilePlatform) {
+    if (AccountBackupService.supportsAccountBackup) {
       unawaited(_initializeBackupConsent());
       unawaited(_loadRestorableBackupCount());
     }
@@ -877,7 +877,7 @@ class _LoginViewState extends State<LoginView> {
             wrap: duo,
           ),
         const Spacer(),
-        if (!_desktop && isMobilePlatform && !isOhos)
+        if (!_desktop && AccountBackupService.supportsAccountBackup)
           _sidebarRow(
             key: const ValueKey('login-restore'),
             icon: HeroAppIcons.key,
@@ -2014,6 +2014,7 @@ class _LoginViewState extends State<LoginView> {
       children: [
         if (showingPhone && _canRestoreAccountBackup)
           _loginIconButton(
+            key: const ValueKey('login-restore'),
             icon: HeroAppIcons.key,
             tooltip: AppStrings.t(AppStringKeys.accountBackupRestoreAccount),
             enabled: !auth.isWorking,
@@ -2145,6 +2146,7 @@ class _LoginViewState extends State<LoginView> {
   }
 
   Future<void> _openAccountRestore() async {
+    if (!AccountBackupService.supportsAccountBackup) return;
     final backToPhone = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,

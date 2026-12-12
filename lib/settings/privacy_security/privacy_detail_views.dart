@@ -1577,7 +1577,7 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
   }
 
   Future<void> _scanLoginQr() async {
-    if (Platform.isMacOS) return;
+    if (Platform.isMacOS || isOhosTarget) return;
     final accepted = await Navigator.of(
       context,
     ).push<bool>(MaterialPageRoute(builder: (_) => const QrLoginScannerView()));
@@ -1592,7 +1592,7 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
     return SettingsPageScaffold(
       title: AppStrings.t(AppStringKeys.privacyLoggedInDevices),
       onBack: () => Navigator.of(context).pop(),
-      trailing: Platform.isMacOS || isOhos
+      trailing: Platform.isMacOS || isOhosTarget
           ? null
           : GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -1610,7 +1610,7 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
           ? const Center(child: AppActivityIndicator(size: 24))
           : SettingsListView(
               children: [
-                if (!isOhos) ...[
+                if (!isOhosTarget) ...[
                   _card([
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,

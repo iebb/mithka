@@ -30,7 +30,7 @@ const defaultLocationPickerCenter = LatLng(35.681236, 139.767125);
 Future<LatLng> resolveLocationPickerStart() async {
   // The Mac App Store build intentionally has no location entitlement. macOS
   // pickers remain useful as manual maps, starting from a deterministic point.
-  if (Platform.isMacOS || isOhos) return defaultLocationPickerCenter;
+  if (!supportsLocationLookup) return defaultLocationPickerCenter;
   try {
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
@@ -152,7 +152,7 @@ class _LocationPickerViewState extends State<LocationPickerView> {
   }
 
   Future<void> _myLocation() async {
-    if (Platform.isMacOS || isOhos) return;
+    if (!supportsLocationLookup) return;
     try {
       final p = await resolveLocationPickerStart();
       if (Platform.isIOS) {
@@ -357,7 +357,7 @@ class _LocationPickerViewState extends State<LocationPickerView> {
                           ],
                         ),
                       ),
-                      if (!Platform.isMacOS && !isOhos) ...[
+                      if (supportsLocationLookup) ...[
                         const SizedBox(height: 10),
                         GestureDetector(
                           behavior: HitTestBehavior.opaque,

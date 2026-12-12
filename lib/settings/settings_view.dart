@@ -24,6 +24,7 @@ import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
+import '../platform/ohos_support.dart';
 import '../pro/mithka_pro_service.dart';
 import '../pro/mithka_pro_view.dart';
 import '../security/local_app_lock_views.dart';
@@ -127,18 +128,11 @@ class _SettingsViewState extends State<SettingsView> {
 
   @override
   Widget build(BuildContext context) {
-    final destinations =
-        _destinations(context)
-            .where(
-              (destination) =>
-                  widget.allowSessionLifecycleActions ||
-                  destination.id != 'mithka-account-backup',
-            )
-            .toList()
-          ..sort((a, b) {
-            final groupOrder = a.group.compareTo(b.group);
-            return groupOrder != 0 ? groupOrder : a.order.compareTo(b.order);
-          });
+    final destinations = _destinations(context)
+      ..sort((a, b) {
+        final groupOrder = a.group.compareTo(b.group);
+        return groupOrder != 0 ? groupOrder : a.order.compareTo(b.order);
+      });
     final query = _searchController.text.trim().toLowerCase();
     final matches = query.isEmpty
         ? const <_SettingsDestination>[]
@@ -1011,17 +1005,24 @@ class _SettingsViewState extends State<SettingsView> {
         destination: () => const AppLockSettingsView(),
         searchTerms: const ['app lock', 'pin', 'gesture', 'biometrics'],
       ),
-      _SettingsDestination(
-        id: 'mithka-account-backup',
-        owner: _SettingsOwner.mithka,
-        group: 2,
-        order: 60,
-        titleKey: AppStringKeys.accountBackupTitle,
-        icon: HeroAppIcons.cloudArrowDown,
-        color: const Color(0xFF7467F0),
-        destination: () => const AccountBackupView(),
-        searchTerms: const ['backup', 'restore', 'session', 'export', 'import'],
-      ),
+      if (widget.allowSessionLifecycleActions && !isOhosTarget)
+        _SettingsDestination(
+          id: 'mithka-account-backup',
+          owner: _SettingsOwner.mithka,
+          group: 2,
+          order: 60,
+          titleKey: AppStringKeys.accountBackupTitle,
+          icon: HeroAppIcons.cloudArrowDown,
+          color: const Color(0xFF7467F0),
+          destination: () => const AccountBackupView(),
+          searchTerms: const [
+            'backup',
+            'restore',
+            'session',
+            'export',
+            'import',
+          ],
+        ),
       _SettingsDestination(
         id: 'mithka-features',
         owner: _SettingsOwner.mithka,

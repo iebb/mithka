@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../platform/ohos_support.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_requests.dart';
@@ -380,7 +381,7 @@ class MiniAppPlatformService {
   }
 
   Future<Map<String, dynamic>> checkLocation() async {
-    if (Platform.isMacOS) return const {'available': false};
+    if (!supportsLocationLookup) return const {'available': false};
     final enabled = await Geolocator.isLocationServiceEnabled();
     final permission = await Geolocator.checkPermission();
     return {
@@ -394,7 +395,7 @@ class MiniAppPlatformService {
   }
 
   Future<Map<String, dynamic>> requestLocation() async {
-    if (Platform.isMacOS) return const {'available': false};
+    if (!supportsLocationLookup) return const {'available': false};
     if (!await Geolocator.isLocationServiceEnabled()) {
       return const {'available': false};
     }
@@ -421,8 +422,9 @@ class MiniAppPlatformService {
     };
   }
 
-  Future<void> openLocationSettings() =>
-      Platform.isMacOS ? Future<void>.value() : Geolocator.openAppSettings();
+  Future<void> openLocationSettings() => supportsLocationLookup
+      ? Geolocator.openAppSettings()
+      : Future<void>.value();
 
   Future<void> setInlineDraft({
     required int chatId,

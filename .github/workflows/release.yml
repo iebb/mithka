@@ -1169,6 +1169,7 @@ jobs:
           # is captured here and classified below instead: this is the only
           # way the signing-only tolerance can see a non-zero status at all.
           flutter build hap --target-platform ohos-arm64 --release \
+            --dart-define="MITHKA_OHOS=true" \
             --build-name="${{ needs.prepare.outputs.app_version }}" \
             --build-number="${{ needs.prepare.outputs.version_code }}" \
             --dart-define="I_DONT_FUCKING_CARE_ABOUT_TOS=false" \

@@ -297,7 +297,7 @@ extension _ChatInputBarBots on _ChatInputBarState {
   }
 
   Future<Map<String, dynamic>?> _inlineBotLocation() async {
-    if (Platform.isMacOS) return null;
+    if (!supportsLocationLookup) return null;
     if (!await Geolocator.isLocationServiceEnabled()) return null;
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {

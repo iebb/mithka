@@ -7,7 +7,7 @@
 #
 # Usage:
 #   ./scripts/build-hap.sh          # install tdjson (required once per checkout)
-#   flutter build hap --target-platform ohos-arm64 --release
+#   flutter build hap --target-platform ohos-arm64 --release --dart-define=MITHKA_OHOS=true
 #
 set -euo pipefail
 
@@ -32,4 +32,4 @@ mkdir -p "$LIBS_DIR"
   --member "arm64-v8a/libtdjson.so" \
   --mode 0755
 
-echo "Installed pinned HarmonyOS tdjson library. Run: flutter build hap --target-platform ohos-arm64 --release"
+echo "Installed pinned HarmonyOS tdjson library. Run: flutter build hap --target-platform ohos-arm64 --release --dart-define=MITHKA_OHOS=true"

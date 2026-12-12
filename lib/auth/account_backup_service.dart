@@ -39,7 +39,9 @@ class AccountSessionBackup {
 class AccountBackupService {
   AccountBackupService({MethodChannel? channel, bool? platformEligible})
     : _channel = channel ?? const MethodChannel('mithka/account_backup'),
-      _platformEligible = platformEligible ?? isMobilePlatform;
+      _platformEligible = platformEligible ?? supportsAccountBackup;
+
+  static bool get supportsAccountBackup => !isOhosTarget && isMobilePlatform;
 
   static final AccountBackupService shared = AccountBackupService();
 
