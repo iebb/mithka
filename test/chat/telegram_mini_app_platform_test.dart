@@ -9,6 +9,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  if (const bool.fromEnvironment('MITHKA_OHOS') || Platform.isMacOS) {
+    test(
+      'HarmonyOS and macOS report location unavailable to mini apps',
+      () async {
+        final service = MiniAppPlatformService(botUserId: 42, clientId: 7);
+        addTearDown(service.dispose);
+        expect(await service.checkLocation(), {'available': false});
+        expect(await service.requestLocation(), {'available': false});
+        await service.openLocationSettings();
+      },
+    );
+  }
+
   test('bridge decoder rejects events without the page nonce', () {
     expect(
       decodeMiniAppBridgePayload(

@@ -13,6 +13,7 @@ import '../../components/app_text_selection_toolbar.dart';
 import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
 import '../../media/app_asset_picker.dart';
+import '../../platform/ohos_support.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';

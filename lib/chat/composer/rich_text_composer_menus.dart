@@ -471,6 +471,7 @@ class _RichBlockInsertMenu extends StatelessWidget {
         .where(
           (kind) =>
               kind != _RichBlockKind.document &&
+              (!isOhosTarget || kind != _RichBlockKind.map) &&
               kind != _RichBlockKind.thinking,
         )
         .toList(growable: false);

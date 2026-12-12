@@ -38,6 +38,44 @@ void main() {
     temporary.deleteSync(recursive: true);
   });
 
+  const ohos = bool.fromEnvironment('MITHKA_OHOS');
+  testWidgets('HarmonyOS keeps voice recording without the video switch', (
+    tester,
+  ) async {
+    final vm = await _openComposer(
+      tester,
+      platform: TargetPlatform.android,
+      mobile: _MobileRecorder(),
+    );
+    expect(find.byKey(_mobileButton), findsOneWidget);
+    for (final key in ['voicePanelSegments', 'voicePanelVideoMessage']) {
+      expect(find.byKey(ValueKey(key)), ohos ? findsNothing : findsOneWidget);
+    }
+    await _dispose(tester, vm);
+  });
+
+  for (final simpleMode in [false, true]) {
+    testWidgets(
+      'HarmonyOS attachment menu excludes location, simple=$simpleMode',
+      (tester) async {
+        final vm = await _openComposer(
+          tester,
+          platform: TargetPlatform.android,
+          simpleMode: simpleMode,
+          openVoice: false,
+        );
+        await tester.tap(find.byIcon(HeroAppIcons.circlePlus.data));
+        await tester.pumpAndSettle();
+        expect(find.byIcon(HeroAppIcons.folder.data), findsOneWidget);
+        expect(
+          find.byIcon(HeroAppIcons.locationDot.data),
+          ohos || Platform.isMacOS ? findsNothing : findsOneWidget,
+        );
+        await _dispose(tester, vm);
+      },
+    );
+  }
+
   testWidgets('release during permission does not start later', (tester) async {
     final permission = Completer<bool>();
     final recorder = _DesktopRecorder(permission: permission.future);
@@ -525,6 +563,8 @@ void main() {
 Future<_VoiceViewModel> _openComposer(
   WidgetTester tester, {
   TargetPlatform platform = TargetPlatform.macOS,
+  bool simpleMode = false,
+  bool openVoice = true,
   _DesktopRecorder? desktop,
   _MobileRecorder? mobile,
   Future<PermissionStatus> Function()? permission,
@@ -551,6 +591,7 @@ Future<_VoiceViewModel> _openComposer(
             width: 760,
             child: ChatInputBar(
               vm: vm,
+              simpleMode: simpleMode,
               quickRepliesEnabled: false,
               onStartCall: (_) {},
               onMessageSent: () {},
@@ -570,6 +611,7 @@ Future<_VoiceViewModel> _openComposer(
     ),
   );
   await tester.pump();
+  if (!openVoice) return vm;
   final desktopPlatform = [
     TargetPlatform.macOS,
     TargetPlatform.windows,

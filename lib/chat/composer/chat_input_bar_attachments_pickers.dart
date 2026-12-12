@@ -166,6 +166,7 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
   }
 
   Future<void> _recordVideoNote() async {
+    if (isOhosTarget) return;
     unawaited(_voiceDraft?.pause());
     try {
       final capture = await Navigator.of(context).push<VideoNoteCaptureResult>(
@@ -827,6 +828,7 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
   }
 
   Future<void> _sendLocation() async {
+    if (!supportsLocationLookup) return;
     if (_usesNativeDesktopComposer(context)) {
       await _openDesktopComposerPicker(
         DesktopUtilityWindowKind.locationPicker,
