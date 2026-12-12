@@ -445,10 +445,6 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
 
   late final MessageSwipeReplyController _swipe;
 
-  bool _stickerReady = false;
-
-  bool _videoStickerReady = false;
-
   bool _musicPressed = false;
 
   bool _showTappedTimestamp = false;
@@ -2258,20 +2254,9 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       body = SizedBox(
         width: s.width,
         height: s.height,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (message.image != null && !_stickerReady)
-              TDImage(
-                photo: message.image,
-                cacheWidth: _cachePx(s.width),
-                cacheHeight: _cachePx(s.height),
-              ),
-            AnimatedStickerView(
-              file: message.animatedSticker!,
-              onReady: () => setState(() => _stickerReady = true),
-            ),
-          ],
+        child: AnimatedStickerView(
+          file: message.animatedSticker!,
+          fallback: message.image,
         ),
       );
       return _withFloatingMeta(
@@ -2284,22 +2269,9 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       body = SizedBox(
         width: s.width,
         height: s.height,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // Static thumbnail until the webm decodes its first frame.
-            if (message.image != null && !_videoStickerReady)
-              TDImage(
-                photo: message.image,
-                cacheWidth: _cachePx(s.width),
-                cacheHeight: _cachePx(s.height),
-              ),
-            VideoStickerView(
-              file: message.videoSticker!,
-              fallback: message.image,
-              onReady: () => setState(() => _videoStickerReady = true),
-            ),
-          ],
+        child: VideoStickerView(
+          file: message.videoSticker!,
+          fallback: message.image,
         ),
       );
       return _withFloatingMeta(

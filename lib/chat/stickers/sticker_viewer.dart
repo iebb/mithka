@@ -321,7 +321,10 @@ class _StickerViewerState extends State<StickerViewer> {
 
   Widget _sticker() {
     if (_message.animatedSticker != null) {
-      return AnimatedStickerView(file: _message.animatedSticker!);
+      return AnimatedStickerView(
+        file: _message.animatedSticker!,
+        fallback: _message.image,
+      );
     }
     if (_message.videoSticker != null) {
       return VideoStickerView(
@@ -340,21 +343,11 @@ class _StickerViewerState extends State<StickerViewer> {
   }
 
   Widget _thumb() {
-    final ref =
-        _message.image ?? _message.animatedSticker ?? _message.videoSticker;
-    if (ref == null) {
-      return AppIcon(HeroAppIcons.faceSmile, size: 34, color: AppTheme.brand);
+    final thumbnail = _message.image;
+    if (thumbnail != null) {
+      return TDImage(photo: thumbnail, fit: BoxFit.contain);
     }
-    if (_message.animatedSticker != null) {
-      return AnimatedStickerView(file: _message.animatedSticker!);
-    }
-    if (_message.videoSticker != null) {
-      return VideoStickerView(
-        file: _message.videoSticker!,
-        fallback: _message.image,
-      );
-    }
-    return TDImage(photo: ref, fit: BoxFit.contain);
+    return AppIcon(HeroAppIcons.faceSmile, size: 34, color: AppTheme.brand);
   }
 
   Widget _setBar() {

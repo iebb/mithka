@@ -22,8 +22,7 @@ import '../../tdlib/td_models.dart';
 import 'sticker_loop_pacing.dart';
 
 /// FVP's Android MDK decoder can crash while creating a native video surface
-/// on Android 14 and later. Video stickers always include a static thumbnail,
-/// so prefer that safe representation there rather than risking the process.
+/// on Android 14 and later. Use the thumbnail or placeholder on those devices.
 @visibleForTesting
 bool shouldUseStaticAndroidVideoStickerFallback(int? sdkInt) =>
     sdkInt == null || sdkInt >= 34;
@@ -93,6 +92,7 @@ class _VideoStickerViewState extends State<VideoStickerView>
   String? _loadedLocalPath;
   int? _loadedSlot;
   bool _fallbackOnly = false;
+  bool _playbackStarted = false;
   bool _tickerEnabled = false;
   bool _appIsActive = true;
   final LoopingSurfaceVisibility _visibility = LoopingSurfaceVisibility(
@@ -297,7 +297,7 @@ class _VideoStickerViewState extends State<VideoStickerView>
       _fallbackOnly = true;
       _clearLoadLease(lease);
       setState(() {});
-      widget.onReady?.call();
+      if (widget.fallback != null) widget.onReady?.call();
       return;
     }
 
@@ -368,7 +368,7 @@ class _VideoStickerViewState extends State<VideoStickerView>
       await _disposeInitializingLoad(c, lease);
       if (ownsCurrentSource && _ownsAttempt(generation, ref, slot)) {
         setState(() {});
-        widget.onReady?.call();
+        if (widget.fallback != null) widget.onReady?.call();
       }
       return;
     }
@@ -389,7 +389,14 @@ class _VideoStickerViewState extends State<VideoStickerView>
           stage: VideoFailureStage.playback,
         );
         diagnostics.reportTerminal();
+        _fallbackOnly = true;
+        _releasePlayback();
+        if (widget.fallback != null) widget.onReady?.call();
         return;
+      }
+      if (!_playbackStarted && value.position > Duration.zero) {
+        setState(() => _playbackStarted = true);
+        widget.onReady?.call();
       }
       // A backend that ignored setLooping completes the clip once and stops on
       // its last frame; a video sticker must loop forever. A backend that drops
@@ -414,9 +421,12 @@ class _VideoStickerViewState extends State<VideoStickerView>
         });
       }
     });
-    setState(() => _controller = c);
+    setState(() {
+      _controller = c;
+      _playbackStarted = c.value.position > Duration.zero;
+    });
     _startLoopPacing(c);
-    widget.onReady?.call();
+    if (_playbackStarted) widget.onReady?.call();
   }
 
   static const _loopReplayDelay = Duration(milliseconds: 50);
@@ -561,6 +571,7 @@ class _VideoStickerViewState extends State<VideoStickerView>
 
   void _releasePlayback({bool rebuild = true}) {
     ++_generation;
+    _playbackStarted = false;
     _leaseWaiter?.cancel();
     _leaseWaiter = null;
     _loadPending = false;
@@ -644,7 +655,10 @@ class _VideoStickerViewState extends State<VideoStickerView>
   @override
   Widget build(BuildContext context) {
     final c = _controller;
-    if (c == null || !c.value.isInitialized || _fallbackOnly) {
+    if (c == null ||
+        !c.value.isInitialized ||
+        !_playbackStarted ||
+        _fallbackOnly) {
       final fallback = widget.fallback;
       if (fallback == null) {
         return widget.placeholder ?? const SizedBox.expand();

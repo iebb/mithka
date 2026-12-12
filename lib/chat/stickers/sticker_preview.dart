@@ -42,7 +42,8 @@ class StickerPreview extends StatelessWidget {
         file: file,
         accountSlot: accountSlot,
         frameRate: const FrameRate(30),
-        placeholder: thumbnail,
+        fallback: thumbnail == null ? item.thumb : null,
+        placeholder: thumbnail ?? _emojiFallback(),
       );
     }
     if (item.isVideo) {

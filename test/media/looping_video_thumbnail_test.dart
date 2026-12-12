@@ -11,9 +11,11 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/media/looping_video_view.dart';
+import 'package:mithka/chat/stickers/video_sticker_view.dart';
 import 'package:mithka/components/photo_avatar.dart';
 import 'package:mithka/tdlib/td_models.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
@@ -119,6 +121,7 @@ Future<void> _settleFrames(WidgetTester tester) async {
 Future<_FramelessVideoPlatform> _pumpLoopingVideo(
   WidgetTester tester, {
   bool active = true,
+  bool sticker = false,
 }) async {
   final platform = _FramelessVideoPlatform();
   final previous = VideoPlayerPlatform.instance;
@@ -130,13 +133,24 @@ Future<_FramelessVideoPlatform> _pumpLoopingVideo(
         body: SizedBox(
           width: 240,
           height: 240,
-          child: LoopingVideoView(
-            // Both files exist in the worktree, so TdFileCenter resolves them
-            // through the local-source path without TDLib waiters.
-            file: TdFileRef(id: 4201, localPath: 'pubspec.yaml'),
-            fallback: TdFileRef(id: 9201, localPath: 'assets/app_icon.png'),
-            active: active,
-          ),
+          child: sticker
+              ? VideoStickerView(
+                  file: TdFileRef(id: 4201, localPath: 'pubspec.yaml'),
+                  fallback: TdFileRef(
+                    id: 9201,
+                    localPath: 'assets/app_icon.png',
+                  ),
+                )
+              : LoopingVideoView(
+                  // Both files exist in the worktree, so TdFileCenter resolves them
+                  // through the local-source path without TDLib waiters.
+                  file: TdFileRef(id: 4201, localPath: 'pubspec.yaml'),
+                  fallback: TdFileRef(
+                    id: 9201,
+                    localPath: 'assets/app_icon.png',
+                  ),
+                  active: active,
+                ),
         ),
       ),
     ),
@@ -195,6 +209,26 @@ void main() {
     expect(platform.playersCreated, 1);
     await tester.pumpWidget(const SizedBox.shrink());
     await _settleFrames(tester);
+  });
+
+  testWidgets('WebM sticker keeps its thumbnail until playback advances', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      final platform = await _pumpLoopingVideo(tester, sticker: true);
+      expect(find.byType(TDImage), findsOneWidget);
+      expect(find.byKey(_surface), findsNothing);
+      platform.deliverFirstFrame(1);
+      await _settleFrames(tester);
+      expect(find.byKey(_surface), findsOneWidget);
+      expect(find.byType(TDImage), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _settleFrames(tester);
+      expect(platform.disposeCalls, 1);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   test('messageVideo parse carries thumbnail and minithumbnail', () {
