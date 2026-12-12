@@ -1,8 +1,14 @@
 part of 'chat_input_bar.dart';
 
 extension _ChatInputBarBots on _ChatInputBarState {
-  void _updateMentionSuggestions() {
+  MentionQuery? _currentMentionQuery() {
     final query = activeMentionQuery(_controller.text, _controller.selection);
+    if (query == null || _controller.hasMentionAt(query.start)) return null;
+    return query;
+  }
+
+  void _updateMentionSuggestions() {
+    final query = _currentMentionQuery();
     final includeInlineBots =
         query != null && query.start == 0 && !vm.isSecretChat;
     if (!_focus.hasFocus ||
@@ -35,10 +41,7 @@ extension _ChatInputBarBots on _ChatInputBarState {
             )
           : await vm.searchMentionCandidates(query.query);
       if (!mounted || generation != _mentionSearchGeneration) return;
-      final active = activeMentionQuery(
-        _controller.text,
-        _controller.selection,
-      );
+      final active = _currentMentionQuery();
       if (!_focus.hasFocus ||
           active == null ||
           active.start != query.start ||
@@ -51,7 +54,7 @@ extension _ChatInputBarBots on _ChatInputBarState {
   }
 
   void _selectMention(MentionCandidate candidate) {
-    final query = activeMentionQuery(_controller.text, _controller.selection);
+    final query = _currentMentionQuery();
     final expected = _mentionQuery;
     if (query == null ||
         expected == null ||
@@ -62,8 +65,12 @@ extension _ChatInputBarBots on _ChatInputBarState {
     }
     _mentionSearchTimer?.cancel();
     _mentionSearchGeneration++;
-    _mentionQuery = null;
-    _mentionCandidates = const [];
+    // Replacing a nonempty query with a nonempty mention need not change
+    // any other composer state. Dismiss the list in its own update.
+    _updateState(() {
+      _mentionQuery = null;
+      _mentionCandidates = const [];
+    });
     if (candidate.isInlineBot &&
         query.start == 0 &&
         candidate.username.trim().isNotEmpty) {
@@ -1135,4 +1142,58 @@ extension _ChatInputBarBots on _ChatInputBarState {
     }
     unawaited(_loadQuickReplies(userInitiated: true));
   }
+}
+
+/// Keep the member list out of the composer's height. Its anchor has the
+/// width of the current chat pane and follows the keyboard on every layout.
+class _MentionPopup extends StatefulWidget {
+  const _MentionPopup({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_MentionPopup> createState() => _MentionPopupState();
+}
+
+class _MentionPopupState extends State<_MentionPopup> {
+  final _portal = OverlayPortalController()..show();
+
+  @override
+  Widget build(BuildContext context) => OverlayPortal.overlayChildLayoutBuilder(
+    controller: _portal,
+    overlayChildBuilder: (context, info) {
+      final anchor = MatrixUtils.transformRect(
+        info.childPaintTransform,
+        Offset.zero & info.childSize,
+      );
+      final viewport = info.overlaySize;
+      final top = MediaQuery.paddingOf(context).top + 48;
+      if (anchor.top <= top ||
+          anchor.left >= viewport.width ||
+          anchor.right <= 0) {
+        return const SizedBox.shrink();
+      }
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          math.max(0, anchor.left),
+          top,
+          math.max(0, viewport.width - anchor.right),
+          math.max(0, viewport.height - anchor.top),
+        ),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: context.colors.panelBackground,
+              border: Border(
+                top: BorderSide(color: context.colors.divider, width: 0.5),
+              ),
+            ),
+            child: widget.child,
+          ),
+        ),
+      );
+    },
+    child: const SizedBox(width: double.infinity, height: 0),
+  );
 }

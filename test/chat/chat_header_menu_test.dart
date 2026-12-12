@@ -28,6 +28,7 @@ import 'package:mithka/auth/auth_manager.dart';
 import 'package:mithka/chat/admin/chat_info_view.dart';
 import 'package:mithka/chat/chat_view.dart';
 import 'package:mithka/chat/pinned_messages_view.dart';
+import 'package:mithka/chat/stickers/emoji_text_controller.dart';
 import 'package:mithka/components/app_anchored_menu.dart';
 import 'package:mithka/components/app_dialog.dart';
 import 'package:mithka/components/app_icons.dart';
@@ -240,6 +241,19 @@ void main() {
         query: (request) async {
           _queries.add(request);
           switch (request['@type']) {
+            case 'searchChatMembers':
+              return {
+                '@type': 'chatMembers',
+                'members': [
+                  for (var i = 0; i < 25; i++)
+                    <String, dynamic>{
+                      'member_id': <String, dynamic>{
+                        '@type': 'messageSenderUser',
+                        'user_id': _peerUserId + i,
+                      },
+                    },
+                ],
+              };
             case 'getChat':
               return _chat();
             case 'getUser':
@@ -441,6 +455,65 @@ void main() {
         ),
       )
       .icon;
+
+  for (final inset in [240.0, 380.0]) {
+    testWidgets(
+      'Android @ selection keeps the field above a ${inset.toInt()}px keyboard',
+      (tester) async {
+        _kind = _Kind.group;
+        await openChat(tester, size: const Size(360, 720));
+        final field = find.byType(TextField);
+        final menu = find.byKey(const ValueKey('mentionSuggestions'));
+        final first = find.byKey(const ValueKey('mentionCandidate-7001'));
+        await tester.showKeyboard(field);
+        tester.view.viewInsets = FakeViewPadding(bottom: inset);
+        await tester.enterText(field, '@');
+        await tester.pump();
+        final initial = tester.getRect(field);
+        await tester.pump(const Duration(milliseconds: 150));
+        await tester.pumpAndSettle();
+        expect(menu, findsOneWidget);
+        expect(tester.getRect(field), initial);
+        expect(initial.bottom, lessThanOrEqualTo(720 - inset));
+        expect(tester.getRect(menu).bottom, lessThanOrEqualTo(initial.top));
+        await tester.tap(first);
+        await tester.pumpAndSettle();
+        expect(menu, findsNothing);
+        final input = tester.widget<TextField>(field);
+        expect(input.focusNode!.hasFocus, isTrue);
+        final controller = input.controller! as EmojiTextEditingController;
+        expect(controller.text, '@Ann ');
+        expect(controller.selection.extentOffset, 5);
+        final (text, entities) = controller.toFormatted();
+        expect(text, '@Ann ');
+        expect(entities.single['length'], 4);
+        expect(entities.single['type'], {
+          '@type': 'textEntityTypeMentionName',
+          'user_id': _peerUserId,
+        });
+
+        // Android can move the caret back before the inserted space.
+        controller.selection = const TextSelection.collapsed(offset: 4);
+        await tester.pump(const Duration(milliseconds: 180));
+        expect(menu, findsNothing);
+        // Replacing part of the label releases the old member and searches again.
+        await tester.enterText(field, '@A');
+        await tester.pump(const Duration(milliseconds: 180));
+        await tester.pumpAndSettle();
+        expect(controller.toFormatted().$2, isEmpty);
+        expect(menu, findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('mentionCandidate-7002')));
+        await tester.pumpAndSettle();
+        expect(menu, findsNothing);
+        expect(
+          controller.toFormatted().$2.single['type'],
+          containsPair('user_id', 7002),
+        );
+        await closeChat(tester);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+  }
 
   testWidgets('typing and cancelling keep the title and transcript still', (
     tester,

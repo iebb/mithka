@@ -152,9 +152,12 @@ class EmojiTextEditingController extends TextEditingController {
 
   bool get hasContent => text.trim().isNotEmpty;
 
-  bool get startsWithIdBackedMention => _validEntities().any(
+  bool get startsWithIdBackedMention => hasMentionAt(0);
+
+  bool hasMentionAt(int offset) => _entities.any(
     (entity) =>
-        entity.offset == 0 && entity.typeName == 'textEntityTypeMentionName',
+        entity.offset == offset &&
+        entity.typeName == 'textEntityTypeMentionName',
   );
 
   void setFormattedText(String source, List<Map<String, dynamic>> entities) {
@@ -436,7 +439,9 @@ class EmojiTextEditingController extends TextEditingController {
         next.add(entity);
       } else if (entity.offset >= oldSuffix) {
         next.add(entity.copyWith(offset: entity.offset + delta));
-      } else {
+      } else if (entity.typeName != 'textEntityTypeMentionName') {
+        // Editing a selected name turns it back into a plain search query.
+        // A partial label must never retain the previous recipient's ID.
         final nextOffset = entity.offset < prefix ? entity.offset : newSuffix;
         final nextEnd = entity.end > oldSuffix ? entity.end + delta : prefix;
         if (nextEnd > nextOffset) {
@@ -530,7 +535,7 @@ class EmojiTextEditingController extends TextEditingController {
         next.add(entity);
       } else if (entity.offset >= end) {
         next.add(entity.copyWith(offset: entity.offset + delta));
-      } else {
+      } else if (entity.typeName != 'textEntityTypeMentionName') {
         if (entity.offset < start) {
           next.add(entity.copyWith(length: start - entity.offset));
         }
@@ -589,6 +594,10 @@ class EmojiTextEditingController extends TextEditingController {
     var useCodeFont = false;
     for (final entity in active) {
       switch (entity.typeName) {
+        case 'textEntityTypeMentionName':
+          style = (style ?? const TextStyle()).copyWith(
+            color: context.colors.linkBlue,
+          );
         case 'textEntityTypeBold':
           style = (style ?? const TextStyle()).copyWith(
             fontWeight: FontWeight.w600,

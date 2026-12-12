@@ -1403,7 +1403,7 @@ class _ChatInputBarState extends State<ChatInputBar>
   bool get _mentionSuggestionsVisible {
     if (!_focus.hasFocus || _mentionCandidates.isEmpty) return false;
     final expected = _mentionQuery;
-    final active = activeMentionQuery(_controller.text, _controller.selection);
+    final active = _currentMentionQuery();
     return expected != null &&
         active != null &&
         active.start == expected.start &&
@@ -1831,7 +1831,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                       else if (_botCommandCandidates.isNotEmpty)
                         _botCommandMenu()
                       else if (_mentionSuggestionsVisible)
-                        _mentionMenu()
+                        _MentionPopup(child: _mentionMenu())
                       else if (_quickReplyContextVisible &&
                           _quickReplies.isNotEmpty)
                         _quickReplyContextMenu(),
@@ -2290,6 +2290,8 @@ class _ChatInputBarState extends State<ChatInputBar>
   }
 
   Widget _mentionMenu() {
+    // A lazy list may finish building rows after a tap clears the live list.
+    final candidates = _mentionCandidates;
     final c = context.colors;
     return TextFieldTapRegion(
       child: Padding(
@@ -2300,10 +2302,11 @@ class _ChatInputBarState extends State<ChatInputBar>
           child: ListView.separated(
             shrinkWrap: true,
             padding: EdgeInsets.zero,
-            itemCount: _mentionCandidates.length,
+            itemCount: candidates.length,
+            primary: false,
             separatorBuilder: (_, _) => const InsetDivider(leadingInset: 54),
             itemBuilder: (context, index) {
-              final candidate = _mentionCandidates[index];
+              final candidate = candidates[index];
               return GestureDetector(
                 key: ValueKey('mentionCandidate-${candidate.userId}'),
                 behavior: HitTestBehavior.opaque,
