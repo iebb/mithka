@@ -123,6 +123,7 @@ class _BotInfoEditViewState extends State<BotInfoEditView> {
       AppStrings.t(AppStringKeys.editProfileName),
       _name,
       hint: AppStrings.t(AppStringKeys.editProfileName),
+      maxLength: 64,
     );
     if (value == null || value.trim().isEmpty) return;
     try {
