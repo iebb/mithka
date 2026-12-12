@@ -97,6 +97,22 @@ bool FlutterWindow::OnCreate() {
       result->NotImplemented();
     }
   });
+  appearance_ = std::make_unique<flutter::MethodChannel<Value>>(
+      flutter_controller_->engine()->messenger(), "mithka/windows_appearance",
+      &flutter::StandardMethodCodec::GetInstance());
+  appearance_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() != "isDark") {
+      result->NotImplemented();
+      return;
+    }
+    appearance_requested_ = true;
+    last_dark_mode_ = SystemDarkMode();
+    if (last_dark_mode_) {
+      result->Success(Value(*last_dark_mode_));
+    } else {
+      result->Success();
+    }
+  });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -112,6 +128,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  appearance_.reset();
   clipboard_.reset();
   fonts_channel_.reset();
 
@@ -131,6 +148,19 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (auto tray_result =
           HandleBackgroundTrayMessage(hwnd, message, wparam, lparam)) {
     return *tray_result;
+  }
+
+  // Check before plugins consume the broadcast. Recheck when restored from
+  // the tray in case the system changed appearance while the app was hidden.
+  if (appearance_requested_ && appearance_ &&
+      (message == WM_SETTINGCHANGE || message == WM_THEMECHANGED ||
+       message == WM_DWMCOLORIZATIONCOLORCHANGED ||
+       (message == WM_ACTIVATE && LOWORD(wparam) != WA_INACTIVE))) {
+    auto dark = SystemDarkMode();
+    if (dark && dark != last_dark_mode_) {
+      last_dark_mode_ = dark;
+      appearance_->InvokeMethod("changed", std::make_unique<Value>(*dark));
+    }
   }
 
   // Give Flutter, including plugins, an opportunity to handle window messages.

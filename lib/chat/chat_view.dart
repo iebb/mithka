@@ -4140,6 +4140,15 @@ class _ChatViewState extends State<ChatView> {
             ],
           )
         : titleText;
+    // A group often has no idle subtitle. Keep one scaled status line so
+    // typing, cancellation and fallback glyphs cannot move the transcript.
+    final hasStatusLine =
+        subtitle.isNotEmpty || (!_vm.isChannel && !_vm.isSavedMessages);
+    final statusStyle = DefaultTextStyle.of(context).style.copyWith(
+      fontSize: 12,
+      height: 1.35,
+      color: actionActive ? AppTheme.brand : c.textSecondary,
+    );
     final text = Column(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -4159,20 +4168,21 @@ class _ChatViewState extends State<ChatView> {
           )
         else
           title,
-        if (subtitle.isNotEmpty)
+        if (hasStatusLine)
           Text(
             subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12,
-              color: actionActive ? AppTheme.brand : c.textSecondary,
+            style: statusStyle,
+            strutStyle: StrutStyle.fromTextStyle(
+              statusStyle,
+              forceStrutHeight: true,
             ),
           ),
       ],
     );
     final content = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: text,
     );
     // The title carries the drag the missing title bar used to provide, and a
