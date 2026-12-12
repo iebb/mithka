@@ -1,0 +1,311 @@
+// The profile detail page surfaces the full peer picture: common groups,
+// the contact note, a personal channel, a bot's community, the per-chat
+// notification switch, bot actions, the verified badge and unblock.
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mithka/auth/account_store.dart';
+import 'package:mithka/auth/auth_manager.dart';
+import 'package:mithka/components/ui_components.dart';
+import 'package:mithka/l10n/app_locale_controller.dart';
+import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka/profile/profile_common_groups_view.dart';
+import 'package:mithka/profile/profile_detail_view.dart';
+import 'package:mithka/tdlib/td_client.dart';
+import 'package:mithka/theme/app_theme.dart';
+import 'package:mithka/theme/theme_controller.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  var user = <String, dynamic>{};
+  var fullInfo = <String, dynamic>{};
+  var muteFor = 0;
+  var commonChatIds = <int>[];
+  final requests = <Map<String, dynamic>>[];
+
+  Map<String, dynamic> baseUser() => {
+    '@type': 'user',
+    'id': 901,
+    'first_name': 'Peer',
+    'type': {'@type': 'userTypeRegular'},
+    'status': {'@type': 'userStatusOffline'},
+  };
+
+  setUpAll(() {
+    SharedPreferences.setMockInitialValues({});
+    TdClient.shared.configureProxy(
+      TdClientProxyTransport(
+        accountSlot: 0,
+        accountUserId: 33,
+        query: (request) async {
+          requests.add(Map<String, dynamic>.from(request));
+          switch (request['@type']) {
+            case 'getMe':
+              return {'@type': 'user', 'id': 33};
+            case 'getUser':
+              return Map<String, dynamic>.from(user);
+            case 'getUserFullInfo':
+              return Map<String, dynamic>.from(fullInfo);
+            case 'createPrivateChat':
+              return {'@type': 'chat', 'id': 901};
+            case 'getChatNotificationSettings':
+              return {'@type': 'chatNotificationSettings', 'mute_for': muteFor};
+            case 'getChat':
+              return {
+                '@type': 'chat',
+                'id': request['chat_id'],
+                'title': 'Chat ${request['chat_id']}',
+                'type': {'@type': 'chatTypeSupergroup', 'supergroup_id': 77},
+              };
+            case 'getSupergroup':
+              return {'@type': 'supergroup', 'id': 77, 'member_count': 42};
+            case 'getGroupsInCommon':
+              return {'@type': 'chats', 'chat_ids': commonChatIds};
+            default:
+              return {'@type': 'ok'};
+          }
+        },
+        send: (_) async {},
+        updates: const Stream.empty(),
+      ),
+    );
+  });
+  tearDownAll(() async {
+    await TdClient.shared.closeProxy();
+  });
+
+  setUp(() {
+    user = baseUser();
+    fullInfo = {'@type': 'userFullInfo', 'user_id': 901};
+    muteFor = 0;
+    commonChatIds = [];
+    requests.clear();
+  });
+
+  Future<void> pumpProfile(WidgetTester tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(900, 2600);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final prefs = await SharedPreferences.getInstance();
+    final theme = ThemeController(prefs);
+    final accounts = AccountStore(prefs);
+    final auth = AuthManager();
+    addTearDown(theme.dispose);
+    addTearDown(accounts.dispose);
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ThemeController>.value(value: theme),
+          ChangeNotifierProvider<AppLocaleController>.value(
+            value: AppLocaleController(prefs),
+          ),
+          ChangeNotifierProvider<AccountStore>.value(value: accounts),
+          ChangeNotifierProvider<AuthManager>.value(value: auth),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(
+            brightness: Brightness.light,
+            extensions: [AppColors.light],
+            platform: TargetPlatform.android,
+          ),
+          locale: const Locale('en'),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ProfileDetailView(
+            userId: 901,
+            name: 'Peer',
+            showBackButton: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+  }
+
+  testWidgets('common groups row opens the shared-group list', (tester) async {
+    fullInfo['group_in_common_count'] = 2;
+    commonChatIds = [501, 502];
+    await pumpProfile(tester);
+    expect(find.text('Groups in common'), findsOneWidget);
+    await tester.tap(find.text('Groups in common'));
+    await tester.pump();
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.byType(ProfileCommonGroupsView), findsOneWidget);
+    expect(find.text('Chat 501'), findsOneWidget);
+    expect(find.text('Chat 502'), findsOneWidget);
+    expect(find.text('42 members'), findsNWidgets(2));
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('no common groups row when the count is zero', (tester) async {
+    await pumpProfile(tester);
+    expect(find.text('Groups in common'), findsNothing);
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('contact note row is shown and editable in place', (
+    tester,
+  ) async {
+    user['is_contact'] = true;
+    fullInfo['note'] = {'@type': 'formattedText', 'text': 'met at conf'};
+    await pumpProfile(tester);
+    expect(find.text('Note'), findsOneWidget);
+    expect(find.text('met at conf'), findsOneWidget);
+    await tester.tap(find.text('met at conf'));
+    await tester.pump();
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    // The field editor is on top; save a new note through it.
+    final field = find.byType(TextField);
+    expect(field, findsOneWidget);
+    await tester.enterText(field, 'new note');
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    final noteRequest = requests.lastWhere((r) => r['@type'] == 'setUserNote');
+    expect(noteRequest['user_id'], 901);
+    expect((noteRequest['note'] as Map)['text'], 'new note');
+    expect(find.text('new note'), findsOneWidget);
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('personal channel and community rows open their chats', (
+    tester,
+  ) async {
+    fullInfo['personal_chat_id'] = 601;
+    fullInfo['community_id'] = 602;
+    await pumpProfile(tester);
+    expect(find.text('Personal channel'), findsOneWidget);
+    expect(find.text('Chat 601'), findsOneWidget);
+    expect(find.text('Community'), findsOneWidget);
+    expect(find.text('Chat 602'), findsOneWidget);
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('notification switch mutes and unmutes the chat', (tester) async {
+    await pumpProfile(tester);
+    expect(find.text('Notifications'), findsOneWidget);
+    await tester.tap(find.text('Notifications'));
+    await tester.pump();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    var setRequest = requests.lastWhere(
+      (r) => r['@type'] == 'setChatNotificationSettings',
+    );
+    expect(setRequest['chat_id'], 901);
+    expect(
+      (setRequest['notification_settings'] as Map)['mute_for'],
+      2147483647,
+    );
+    // Tapping again unmutes.
+    await tester.tap(find.text('Notifications'));
+    await tester.pump();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    setRequest = requests.lastWhere(
+      (r) => r['@type'] == 'setChatNotificationSettings',
+    );
+    expect((setRequest['notification_settings'] as Map)['mute_for'], 0);
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('a muted chat paints the switch off', (tester) async {
+    muteFor = 3600;
+    await pumpProfile(tester);
+    final switches = tester.widgetList<AppSwitch>(find.byType(AppSwitch));
+    expect(switches.any((s) => s.value == false), isTrue);
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('bot with a main app and group access shows both actions', (
+    tester,
+  ) async {
+    user['type'] = {'@type': 'userTypeBot'};
+    user['bot_has_main_app'] = true;
+    user['bot_nochats'] = false;
+    await pumpProfile(tester);
+    expect(find.text('Open app'), findsOneWidget);
+    expect(find.text('Add to group'), findsOneWidget);
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('bot without chats access hides Add to group', (tester) async {
+    user['type'] = {'@type': 'userTypeBot'};
+    user['bot_nochats'] = true;
+    await pumpProfile(tester);
+    expect(find.text('Add to group'), findsNothing);
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('verified user carries the badge', (tester) async {
+    user['is_verified'] = true;
+    await pumpProfile(tester);
+    expect(find.byKey(const ValueKey('profileVerifiedBadge')), findsOneWidget);
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('unverified user has no badge', (tester) async {
+    await pumpProfile(tester);
+    expect(find.byKey(const ValueKey('profileVerifiedBadge')), findsNothing);
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('blocked user offers unblock, which clears the block list', (
+    tester,
+  ) async {
+    fullInfo['block_list'] = {'@type': 'blockListMain'};
+    await pumpProfile(tester);
+    expect(find.text('Unblock'), findsOneWidget);
+    await tester.tap(find.text('Unblock'));
+    await tester.pump();
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    final unblock = requests.lastWhere(
+      (r) => r['@type'] == 'setMessageSenderBlockList',
+    );
+    expect(unblock['block_list'], isNull);
+    expect((unblock['sender_id'] as Map)['user_id'], 901);
+    expect(find.text('Unblock'), findsNothing);
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('a contact who cannot be called gets no call button', (
+    tester,
+  ) async {
+    user['is_contact'] = true;
+    fullInfo['can_be_called'] = false;
+    await pumpProfile(tester);
+    expect(find.text('Audio/video call'), findsNothing);
+    expect(find.text('Send message'), findsOneWidget);
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('a callable contact keeps the call button', (tester) async {
+    user['is_contact'] = true;
+    fullInfo['can_be_called'] = true;
+    await pumpProfile(tester);
+    expect(find.text('Audio/video call'), findsOneWidget);
+    while (tester.takeException() != null) {}
+  });
+}
