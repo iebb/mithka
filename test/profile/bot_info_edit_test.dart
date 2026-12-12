@@ -141,6 +141,21 @@ void main() {
     while (tester.takeException() != null) {}
   });
 
+  testWidgets('a bot profile offers no Add friend button', (tester) async {
+    editable = true;
+    await pump(
+      tester,
+      const ProfileDetailView(
+        userId: 901,
+        name: 'BotName',
+        showBackButton: false,
+      ),
+    );
+    expect(find.text('Add friend'), findsNothing);
+    expect(find.text('Send message'), findsOneWidget);
+    while (tester.takeException() != null) {}
+  });
+
   testWidgets('editor loads the bot texts and saves each through its setter', (
     tester,
   ) async {

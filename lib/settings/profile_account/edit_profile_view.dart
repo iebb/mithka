@@ -15,7 +15,6 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
-import '../../chat/chat_picker_view.dart';
 import '../../chat/media/image_edit_view.dart';
 import '../../chat/stickers/custom_emoji.dart';
 import '../../components/app_icons.dart';
@@ -26,6 +25,7 @@ import '../../components/ui_components.dart';
 import '../../media/app_asset_picker.dart';
 import '../../platform/animated_avatar_preparer.dart';
 import '../../profile/emoji_status_picker.dart';
+import '../../profile/personal_chat_picker.dart';
 import '../../profile/profile_contact_management_view.dart';
 import '../../profile/profile_contact_service.dart';
 import '../../profile/profile_icon_picker_view.dart';
@@ -292,21 +292,15 @@ class _EditProfileViewState extends State<EditProfileView> {
   }
 
   Future<void> _editPersonalChat() async {
-    final chat = await Navigator.of(context).push<ChatSummary>(
-      MaterialPageRoute(
-        builder: (_) => const ChatPickerView(
-          title: AppStringKeys.profileToolsChooseProfileChat,
-          allowContacts: false,
-        ),
-      ),
-    );
-    if (chat == null || !mounted) return;
+    final chatId = await showPersonalChatPicker(context);
+    if (chatId == null || !mounted) return;
     try {
-      await _client.query({'@type': 'setPersonalChat', 'chat_id': chat.id});
+      await _client.query({'@type': 'setPersonalChat', 'chat_id': chatId});
+      final chat = await _client.query({'@type': 'getChat', 'chat_id': chatId});
       if (!mounted) return;
       setState(() {
-        _personalChatId = chat.id;
-        _personalChatTitle = chat.title;
+        _personalChatId = chatId;
+        _personalChatTitle = chat.str('title') ?? '';
       });
     } catch (_) {
       _toast(AppStrings.t(AppStringKeys.editProfileSaveFailed));

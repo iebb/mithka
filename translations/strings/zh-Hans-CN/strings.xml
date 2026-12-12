@@ -4404,4 +4404,5 @@
     <string name="botInfoDescription">描述</string>
     <string name="botInfoDescriptionHint">告诉用户你的机器人的用途</string>
     <string name="botInfoBotFatherNote">命令、菜单按钮等设置请通过 @BotFather 管理。</string>
+    <string name="personalChatPickerEmpty">还没有合适的频道。个人频道必须是您管理的频道。</string>
 </resources>

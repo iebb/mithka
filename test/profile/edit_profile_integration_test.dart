@@ -62,6 +62,11 @@ void main() {
                 'total_count': profileAudios.length,
                 'audios': profileAudios,
               };
+            case 'getSuitablePersonalChats':
+              return {
+                '@type': 'chats',
+                'chat_ids': [8001],
+              };
             default:
               return {'@type': 'ok'};
           }
@@ -265,6 +270,27 @@ void main() {
     await settle(tester);
     final set = requests.lastWhere((r) => r['@type'] == 'setAccentColor');
     expect(set['accent_color_id'], 3);
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('personal channel picks from suitable channels only', (
+    tester,
+  ) async {
+    await pumpEdit(tester);
+    await tester.ensureVisible(find.text('Personal channel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Personal channel'));
+    await settle(tester);
+    // The picker is fed by getSuitablePersonalChats, not the whole chat list.
+    expect(
+      requests.any((r) => r['@type'] == 'getSuitablePersonalChats'),
+      isTrue,
+    );
+    expect(find.text('My Channel'), findsOneWidget);
+    await tester.tap(find.text('My Channel'));
+    await settle(tester);
+    final set = requests.lastWhere((r) => r['@type'] == 'setPersonalChat');
+    expect(set['chat_id'], 8001);
     while (tester.takeException() != null) {}
   });
 }

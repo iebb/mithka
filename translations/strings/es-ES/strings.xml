@@ -4422,4 +4422,5 @@
     <string name="botInfoDescription">Descripción</string>
     <string name="botInfoDescriptionHint">Describe lo que hace tu bot</string>
     <string name="botInfoBotFatherNote">Los comandos, el botón de menú y otros ajustes se gestionan mediante @BotFather.</string>
+    <string name="personalChatPickerEmpty">Aún no hay canales adecuados. Un canal personal debe ser un canal que administres.</string>
 </resources>

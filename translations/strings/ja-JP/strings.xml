@@ -4404,4 +4404,5 @@
     <string name="botInfoDescription">説明</string>
     <string name="botInfoDescriptionHint">ボットの機能をユーザーに伝えましょう</string>
     <string name="botInfoBotFatherNote">コマンド、メニューボタンなどの設定は @BotFather で管理します。</string>
+    <string name="personalChatPickerEmpty">適切なチャンネルがまだありません。個人チャンネルには管理中のチャンネルが必要です。</string>
 </resources>

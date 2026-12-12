@@ -1978,13 +1978,17 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
 
   Widget _bottomBar() {
     final c = context.colors;
-    // A contact who cannot be called (privacy settings, no calls support)
-    // gets no call button — the reference client gates it on can_be_called.
+    // Bots can't be added as contacts and nobody calls themselves, so neither
+    // gets the leading action. A contact who cannot be called (privacy
+    // settings, no calls support) gets no call button either — the reference
+    // client gates it on can_be_called.
     final showLeadingAction =
-        !_isContact ||
-        (_canBeCalled &&
-            !isOhos &&
-            Theme.of(context).platform != TargetPlatform.macOS);
+        !_isMe &&
+        !_isBot &&
+        (!_isContact ||
+            (_canBeCalled &&
+                !isOhos &&
+                Theme.of(context).platform != TargetPlatform.macOS));
     return Container(
       decoration: BoxDecoration(
         color: c.navBar,

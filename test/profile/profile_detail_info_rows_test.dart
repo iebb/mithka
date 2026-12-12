@@ -24,6 +24,7 @@ void main() {
   var fullInfo = <String, dynamic>{};
   var muteFor = 0;
   var commonChatIds = <int>[];
+  var meId = 33;
   final requests = <Map<String, dynamic>>[];
 
   Map<String, dynamic> baseUser() => {
@@ -44,7 +45,7 @@ void main() {
           requests.add(Map<String, dynamic>.from(request));
           switch (request['@type']) {
             case 'getMe':
-              return {'@type': 'user', 'id': 33};
+              return {'@type': 'user', 'id': meId};
             case 'getUser':
               return Map<String, dynamic>.from(user);
             case 'getUserFullInfo':
@@ -82,6 +83,7 @@ void main() {
     fullInfo = {'@type': 'userFullInfo', 'user_id': 901};
     muteFor = 0;
     commonChatIds = [];
+    meId = 33;
     requests.clear();
   });
 
@@ -306,6 +308,18 @@ void main() {
     fullInfo['can_be_called'] = true;
     await pumpProfile(tester);
     expect(find.text('Audio/video call'), findsOneWidget);
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('your own profile has no call or add-friend button', (
+    tester,
+  ) async {
+    meId = 901; // viewing yourself
+    user['is_contact'] = true;
+    await pumpProfile(tester);
+    expect(find.text('Audio/video call'), findsNothing);
+    expect(find.text('Add friend'), findsNothing);
+    expect(find.text('Send message'), findsOneWidget);
     while (tester.takeException() != null) {}
   });
 }
