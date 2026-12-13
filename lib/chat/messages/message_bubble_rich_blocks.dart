@@ -244,7 +244,9 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
                   MaterialPageRoute(
                     builder: (_) => FileDetailView(
                       doc: document,
+                      accountSlot: widget.bubble.accountSlot,
                       chatId: message.chatId,
+                      ordinaryDocument: false,
                       messageId: message.id,
                     ),
                   ),

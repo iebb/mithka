@@ -16,6 +16,8 @@ import '../../components/app_interactive_surface.dart';
 import '../../components/document_file_icon.dart';
 import '../../components/toast.dart';
 import '../../settings/downloads_storage/data_storage_service.dart';
+import '../../settings/downloads_storage/desktop_document_download.dart';
+import '../../settings/downloads_storage/desktop_download_folder.dart';
 import '../../settings/downloads_storage/message_download_saver.dart';
 import '../../settings/downloads_storage/retain_download_button.dart';
 import '../../tdlib/json_helpers.dart';
@@ -33,11 +35,13 @@ class FileDetailView extends StatefulWidget {
     this.chatId,
     this.messageId,
     this.accountSlot,
+    this.ordinaryDocument = true,
   });
   final MessageDocument doc;
   final int? chatId;
   final int? messageId;
   final int? accountSlot;
+  final bool ordinaryDocument;
 
   @override
   State<FileDetailView> createState() => _FileDetailViewState();
@@ -50,8 +54,25 @@ class _FileDetailViewState extends State<FileDetailView> {
   bool _done = false;
   String? _path;
   late final int _accountSlot;
-  late final Future<void> _startFuture;
+  Completer<void> _registered = Completer<void>();
+  bool _exporting = false;
+  bool _external = false;
+  String? _error;
   bool _canceling = false;
+  OverlayState? _feedbackOverlay;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _feedbackOverlay = Overlay.maybeOf(context, rootOverlay: true);
+  }
+
+  void _reportBackgroundError(DesktopDocumentResult result) {
+    final overlay = _feedbackOverlay;
+    if (result.error != null && overlay != null && overlay.mounted) {
+      showToastOverlay(overlay, AppStrings.t(result.error!));
+    }
+  }
 
   int get _fileId => widget.doc.file?.id ?? 0;
 
@@ -60,12 +81,33 @@ class _FileDetailViewState extends State<FileDetailView> {
     super.initState();
     _accountSlot = widget.accountSlot ?? TdClient.shared.activeSlot;
     _total = widget.doc.size;
-    _startFuture = _start();
+    unawaited(_start());
+  }
+
+  void _ready() {
+    if (!_registered.isCompleted) _registered.complete();
+  }
+
+  void _retry() {
+    setState(() {
+      _registered = Completer<void>();
+      _error = null;
+      _path = null;
+      _done = _external = false;
+      _downloaded = 0;
+    });
+    unawaited(_start());
   }
 
   Future<void> _start() async {
     final id = _fileId;
-    if (id == 0) return;
+    if (id == 0) return _ready();
+    final chatId = widget.chatId;
+    final messageId = widget.messageId;
+    final managed =
+        chatId != null && chatId != 0 && messageId != null && messageId > 0;
+    _exporting =
+        managed && widget.ordinaryDocument && MediaDownloadService.isSupported;
     _sub = TdClient.shared
         .subscribeAll()
         .where(
@@ -79,6 +121,31 @@ class _FileDetailViewState extends State<FileDetailView> {
           if (f != null && f.integer('id') == id) _apply(f);
         });
     try {
+      if (managed && _exporting) {
+        final result = await DesktopDocumentDownload.download(
+          accountSlot: _accountSlot,
+          chatId: chatId,
+          messageId: messageId,
+          fileId: id,
+          name: widget.doc.fileName,
+          onStarted: _ready,
+        );
+        if (!result.useCache) {
+          await _sub?.cancel();
+          if (!mounted) return _reportBackgroundError(result);
+          setState(() {
+            _external = _done = result.path != null;
+            _path = result.path;
+            _error = result.error;
+            if (_done) _downloaded = _total;
+          });
+          if (result.cancelled && !_canceling) {
+            await Navigator.of(context).maybePop();
+          }
+          return;
+        }
+        _exporting = false;
+      }
       final existing = await TdClient.shared.queryForSlot({
         '@type': 'getFile',
         'file_id': id,
@@ -87,10 +154,6 @@ class _FileDetailViewState extends State<FileDetailView> {
       if (existing.obj('local')?.boolean('is_downloading_completed') == true) {
         return;
       }
-      final chatId = widget.chatId;
-      final messageId = widget.messageId;
-      final managed =
-          chatId != null && chatId != 0 && messageId != null && messageId > 0;
       final resp = managed
           ? await DataStorageService(
               TdClient.shared,
@@ -103,11 +166,13 @@ class _FileDetailViewState extends State<FileDetailView> {
       if (resp != null) _apply(resp);
     } catch (error) {
       if (mounted) showToast(context, error.toString());
+    } finally {
+      _ready();
     }
   }
 
   void _apply(Map<String, dynamic> file) {
-    if (!mounted) return;
+    if (!mounted || _external) return;
     final local = file.obj('local');
     final size = file.int64('size') ?? 0;
     final exp = size > 0 ? size : file.int64('expected_size') ?? 0;
@@ -117,7 +182,7 @@ class _FileDetailViewState extends State<FileDetailView> {
     setState(() {
       if (exp > 0) _total = exp;
       _downloaded = dl;
-      _done = done && path != null && path.isNotEmpty;
+      _done = !_exporting && done && path != null && path.isNotEmpty;
       _path = _done ? path : null;
       if (done && path != null && path.isNotEmpty) {
         _downloaded = _total;
@@ -132,8 +197,8 @@ class _FileDetailViewState extends State<FileDetailView> {
     try {
       // A fast cancel must not race the addFileToDownloads response and leave
       // a newly registered task running after this page closes.
-      await _startFuture;
-      if (id != 0) {
+      await _registered.future;
+      if (id != 0 && !_external && _error == null) {
         await DataStorageService(
           TdClient.shared,
           _accountSlot,
@@ -148,6 +213,27 @@ class _FileDetailViewState extends State<FileDetailView> {
   }
 
   Future<void> _save(int chatId, int messageId) async {
+    if (widget.ordinaryDocument) {
+      final result = await DesktopDocumentDownload.saveAs(
+        accountSlot: _accountSlot,
+        chatId: chatId,
+        messageId: messageId,
+        fileId: _fileId,
+        name: widget.doc.fileName,
+      );
+      final feedback = DesktopDocumentDownload.feedbackFor(result);
+      if (!mounted) return _reportBackgroundError(result);
+      if (feedback != null) showToast(context, feedback);
+      if (result.path != null && !_external) {
+        await _sub?.cancel();
+        if (!mounted) return;
+        setState(() {
+          _path = result.path;
+          _external = _done = true;
+        });
+      }
+      return;
+    }
     final outcome = await MessageDownloadSaver.save(
       desktop: true,
       accountSlot: _accountSlot,
@@ -164,6 +250,32 @@ class _FileDetailViewState extends State<FileDetailView> {
   Future<void> _open() async {
     final p = _path;
     if (p == null) return;
+    if (_external) {
+      try {
+        await DesktopDownloadFolder.withAccess((_) async {
+          final verified = await DesktopDocumentDownload.savedPath(
+            accountSlot: _accountSlot,
+            fileId: _fileId,
+          );
+          if (!mounted) return;
+          if (verified != p) {
+            _retry();
+            return;
+          }
+          await openDownloadedFile(
+            context,
+            p,
+            mimeType: widget.doc.mimeType,
+            fileName: widget.doc.fileName,
+          );
+        });
+      } catch (_) {
+        if (mounted) {
+          showToast(context, AppStringKeys.chatSaveFolderAccessFailed);
+        }
+      }
+      return;
+    }
     // An APK is always handed over as a package archive. The sender's
     // declared MIME can be `application/octet-stream` (and TDLib's download
     // path does not always keep the extension), which never reaches the
@@ -258,7 +370,29 @@ class _FileDetailViewState extends State<FileDetailView> {
             const Spacer(),
             Padding(
               padding: const EdgeInsets.fromLTRB(28, 0, 28, 52),
-              child: _done
+              child: _error != null
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          AppStrings.t(_error!),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: c.textSecondary),
+                        ),
+                        const SizedBox(height: 12),
+                        AppInteractiveSurface(
+                          onTap: _retry,
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Text(
+                              AppStrings.t(AppStringKeys.instantViewRetry),
+                              style: TextStyle(color: c.linkBlue),
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : _done
                   ? Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [

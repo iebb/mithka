@@ -11,6 +11,7 @@ import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../chat_deep_link_controller.dart';
 import 'desktop_child_window_startup.dart';
+import 'desktop_document_bridge.dart';
 import 'desktop_utility_window_models.dart';
 import 'desktop_window_controls.dart';
 
@@ -147,6 +148,7 @@ Future<void> configureDesktopUtilityChildProxy(
     ),
   );
   await proxy.subscribe();
+  if (Platform.isWindows) bindDocumentChild(arguments.toIpcJson());
 }
 
 Future<void> closeCurrentDesktopUtilityWindow() async {
@@ -544,6 +546,12 @@ class _DesktopUtilityMainBridge with WindowListener {
     if (registeredClientId == null) return null;
 
     switch (eventName) {
+      case desktopDocumentMethod:
+        return acceptDocumentRequest(
+          fromWindowId,
+          _accountLeasesByWindow[fromWindowId],
+          arguments,
+        );
       case _hotkeyRecordingMethod:
         if (registered.kind != DesktopUtilityWindowKind.settings) {
           return const {'ok': false};
@@ -956,6 +964,9 @@ class _DesktopUtilityChildProxy with WindowListener {
     dynamic eventArguments,
   ) async {
     if (fromWindowId != 0) return null;
+    if (eventName == desktopDocumentMethod) {
+      return receiveDocumentUpdate(eventArguments);
+    }
     if (eventName == _updateMethod) {
       // The primary coalesces a frame's updates into one hop. A lone map is
       // still accepted: silently dropping one would stop the window updating

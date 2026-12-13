@@ -10,6 +10,7 @@ import '../../tdlib/td_client.dart';
 import '../chat_deep_link_controller.dart';
 import 'desktop_chat_window_models.dart';
 import 'desktop_child_window_startup.dart';
+import 'desktop_document_bridge.dart';
 import 'desktop_utility_window.dart';
 import 'desktop_window_controls.dart';
 
@@ -176,6 +177,7 @@ Future<void> configureDesktopChatChildProxy(
     ),
   );
   await proxy.subscribe();
+  if (Platform.isWindows) bindDocumentChild(arguments.toIpcJson());
 }
 
 Future<void> closeCurrentDesktopChatWindow() async {
@@ -450,6 +452,8 @@ class _DesktopChatMainBridge with WindowListener {
     if (accountLease == null) return null;
 
     switch (eventName) {
+      case desktopDocumentMethod:
+        return acceptDocumentRequest(fromWindowId, accountLease, arguments);
       case _subscribeMethod:
         _subscribedWindows.add(fromWindowId);
         return {
@@ -822,6 +826,9 @@ class _DesktopChatChildProxy with WindowListener {
     dynamic eventArguments,
   ) async {
     if (fromWindowId != 0) return null;
+    if (eventName == desktopDocumentMethod) {
+      return receiveDocumentUpdate(eventArguments);
+    }
     if (eventName == _updateMethod) {
       // The primary coalesces a frame's updates into one hop. A lone map is
       // still accepted: silently dropping one would stop the window updating

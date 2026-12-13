@@ -1215,6 +1215,8 @@
     <string name="chatRestrictedTelegramTosMessageChannel">이 채널은 Telegram 서비스 약관을 위반하여 콘텐츠를 표시할 수 없습니다. 채팅 목록으로 돌아가거나 채널을 떠날 수 있습니다.</string>
     <string name="chatRestrictedTitle">안전 안내</string>
     <string name="chatSaveFailed">저장 실패: {value1}</string>
+    <string name="chatSaveFolderAccessFailed">파일을 저장하지 못했습니다. 폴더를 사용할 수 있는지, 쓰기 권한이 있는지 확인하세요.</string>
+    <string name="chatSaveNotEnoughDiskSpace">디스크 공간이 부족해 파일을 저장할 수 없습니다.</string>
     <string name="chatSaveToFolderFailed">파일을 저장하지 못했습니다.</string>
     <string name="chatSaveToPhotosFailed">사진에 저장하지 못했습니다.</string>
     <string name="chatSaveToPhotosPermissionDenied">미디어를 저장하려면 사진 접근을 허용하세요.</string>

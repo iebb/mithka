@@ -77,6 +77,40 @@ enum MessageActionSource { normal, video }
 
 enum MessageActionMenuLayout { adaptive, grid, vertical }
 
+/// Snapshot the clicked album member, not the album's reaction owner. No local
+/// path is required: Save As can also start the download.
+typedef DocumentSaveTarget = ({
+  int chatId,
+  int messageId,
+  int fileId,
+  String name,
+});
+
+DocumentSaveTarget? documentSaveTarget(ChatMessage message) {
+  final chatId = message.chatId;
+  final document = message.document;
+  final fileId = document?.file?.id;
+  if (message.contentType != 'messageDocument' ||
+      message.isService ||
+      message.isSending ||
+      message.isContentRestricted ||
+      message.mirrorEntry != null ||
+      message.id <= 0 ||
+      chatId == null ||
+      chatId == 0 ||
+      document == null ||
+      fileId == null ||
+      fileId <= 0) {
+    return null;
+  }
+  return (
+    chatId: chatId,
+    messageId: message.id,
+    fileId: fileId,
+    name: document.fileName,
+  );
+}
+
 /// Where the phone overlay puts its two pieces, in overlay coordinates.
 @immutable
 class MessageActionOverlayPlacement {
@@ -505,6 +539,7 @@ class MessageActionMenu extends StatelessWidget {
     this.allowCopyMessageLink = false,
     this.allowViewEdits = false,
     this.allowProtectedCopyForward = false,
+    this.savableDocument,
     this.source = MessageActionSource.normal,
     this.showingOriginalTranslation = false,
     this.layout = MessageActionMenuLayout.adaptive,
@@ -546,6 +581,10 @@ class MessageActionMenu extends StatelessWidget {
   /// in a protected chat it is a no-quote copy re-send into the CURRENT
   /// chat, which is exactly what the toggle enables.
   final bool allowProtectedCopyForward;
+
+  /// The exact document cleared by TDLib for this menu opening. A pending or
+  /// failed check must not expose a row, even when forwarding is allowed.
+  final DocumentSaveTarget? savableDocument;
   final MessageActionSource source;
   final bool showingOriginalTranslation;
   final MessageActionMenuLayout layout;
@@ -864,7 +903,14 @@ class MessageActionMenu extends StatelessWidget {
     if (allowForwarding && message.music?.file != null) {
       result.add(MessageAction.addToPlaylist);
     }
-    if (message.isPhoto || message.video != null) {
+    if (message.contentType == 'messageDocument') {
+      if (isDesktop &&
+          allowForwarding &&
+          savableDocument != null &&
+          savableDocument == documentSaveTarget(message)) {
+        result.add(MessageAction.saveAs);
+      }
+    } else if (message.isPhoto || message.video != null) {
       // A computer has no album to add to — it gets a save panel instead.
       result.add(isDesktop ? MessageAction.saveAs : MessageAction.saveToPhotos);
     }

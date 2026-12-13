@@ -7036,6 +7036,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         MaterialPageRoute(
           builder: (_) => FileDetailView(
             doc: doc,
+            accountSlot: widget.bubble.accountSlot,
             chatId: source.chatId ?? message.chatId,
             messageId: source.id,
           ),

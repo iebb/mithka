@@ -1387,6 +1387,8 @@ abstract final class AppStringKeys {
   static const chatSavedToPhotos = 'chatSavedToPhotos';
   static const chatSavedToSavedMessages = 'chatSavedToSavedMessages';
   static const chatSaveFailed = 'chatSaveFailed';
+  static const chatSaveFolderAccessFailed = 'chatSaveFolderAccessFailed';
+  static const chatSaveNotEnoughDiskSpace = 'chatSaveNotEnoughDiskSpace';
   static const chatSaveToFolderFailed = 'chatSaveToFolderFailed';
   static const chatSaveToPhotosFailed = 'chatSaveToPhotosFailed';
   static const chatSaveToPhotosPermissionDenied =

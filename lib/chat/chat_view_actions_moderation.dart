@@ -1272,7 +1272,11 @@ extension _ChatViewActions on _ChatViewState {
       case MessageAction.addToPlaylist:
         unawaited(showMusicPlaylists(context, addMessage: message));
       case MessageAction.saveAs:
-        await _saveMediaToFolder(message);
+        if (message.contentType == 'messageDocument') {
+          await _saveDocumentAs(message);
+        } else {
+          await _saveMediaToFolder(message);
+        }
       case MessageAction.saveToPhotos:
         DateTime? progressShownAt;
         final progressTimer = Timer(const Duration(milliseconds: 500), () {
@@ -1385,6 +1389,31 @@ extension _ChatViewActions on _ChatViewState {
         if (sid != null) _openStickerSet(sid);
       case MessageAction.delete:
         await _performDeleteAction(message);
+    }
+  }
+
+  Future<void> _saveDocumentAs(ChatMessage message) async {
+    final target = _actionSavableDocument;
+    if (!_canSaveDocuments ||
+        target == null ||
+        target != documentSaveTarget(message)) {
+      return;
+    }
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    final outcome = await DesktopDocumentDownload.saveAs(
+      accountSlot: _sessionKey.accountSlot,
+      chatId: target.chatId,
+      messageId: target.messageId,
+      fileId: target.fileId,
+      name: target.name,
+    );
+    final feedback = DesktopDocumentDownload.feedbackFor(outcome);
+    if (feedback != null && overlay != null && overlay.mounted) {
+      showToastOverlay(
+        overlay,
+        feedback,
+        visibleFor: const Duration(seconds: 2),
+      );
     }
   }
 

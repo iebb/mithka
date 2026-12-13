@@ -2,8 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
 
+import '../../chat/media/media_download_service.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
+import 'desktop_document_download.dart';
+import 'desktop_download_folder.dart';
 import 'download_storage.dart';
 
 /// An independent, complete copy. Neither its payload nor its metadata lives
@@ -72,14 +75,30 @@ class RetainedDownloadStore {
       }
       final store = await _forOwner(userId);
       final file = await lease.query({'@type': 'getFile', 'file_id': fileId});
+      if (!isVideo && MediaDownloadService.isSupported) {
+        final path = await DesktopDocumentDownload.savedPath(
+          accountSlot: accountSlot,
+          fileId: fileId,
+        );
+        if (path != null) {
+          // The saved document can outlive the TDLib cache. Keep the original
+          // size and remote identity checks, and scope access for the copy.
+          return await DesktopDownloadFolder.withAccess(
+            (_) => store._copy(
+              source: File(path),
+              file: file,
+              title: title,
+              isVideo: isVideo,
+            ),
+          );
+        }
+      }
       return await store.keep(file: file, title: title, isVideo: isVideo);
     } finally {
       await lease.release();
     }
   }
 
-  /// Copies into a hidden staging directory, then publishes the directory in
-  /// one rename. An interrupted/failed copy is never listed as retained.
   Future<RetainedDownload> keep({
     required Map<String, dynamic> file,
     required String title,
@@ -91,7 +110,22 @@ class RetainedDownloadStore {
         sourcePath.isEmpty) {
       throw StateError('Only complete downloads can be retained');
     }
-    final source = File(sourcePath);
+    return _copy(
+      source: File(sourcePath),
+      file: file,
+      title: title,
+      isVideo: isVideo,
+    );
+  }
+
+  /// Copies into a hidden staging directory, then publishes the directory in
+  /// one rename. An interrupted/failed copy is never listed as retained.
+  Future<RetainedDownload> _copy({
+    required File source,
+    required Map<String, dynamic> file,
+    required String title,
+    required bool isVideo,
+  }) async {
     final before = await source.stat();
     final declaredSize = file.int64('size') ?? 0;
     if (before.type != FileSystemEntityType.file ||

@@ -1217,6 +1217,8 @@
     <string name="chatRestrictedTelegramTosMessageChannel">Cette chaîne ne peut pas afficher de contenu car elle a enfreint les conditions d’utilisation de Telegram. Vous pouvez revenir à la liste des chats ou quitter la chaîne.</string>
     <string name="chatRestrictedTitle">Avertissement de sécurité</string>
     <string name="chatSaveFailed">Échec de l’enregistrement : {value1}</string>
+    <string name="chatSaveFolderAccessFailed">Impossible d’enregistrer le fichier. Vérifiez que le dossier est accessible et que vous avez les droits d’écriture.</string>
+    <string name="chatSaveNotEnoughDiskSpace">Espace disque insuffisant pour enregistrer le fichier.</string>
     <string name="chatSaveToFolderFailed">Impossible d’enregistrer le fichier.</string>
     <string name="chatSaveToPhotosFailed">Impossible d’enregistrer dans Photos.</string>
     <string name="chatSaveToPhotosPermissionDenied">Autorisez l’accès à Photos pour enregistrer ce média.</string>
