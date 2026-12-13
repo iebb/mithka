@@ -34,6 +34,7 @@ import '../app/video_split_controller.dart';
 import '../auth/account_store.dart';
 import '../auth/telegram_country_names.dart';
 import '../call/call_manager.dart';
+import '../channels/bot_topic_prompt.dart';
 import '../channels/topic_list_actions.dart';
 import '../channels/topic_list_host.dart';
 import '../channels/topic_list_row.dart';
@@ -3201,6 +3202,25 @@ class _ChatViewState extends State<ChatView> {
             child: AnimatedBuilder(
               animation: _search,
               builder: (_, _) => _searchOverlay ?? const SizedBox.shrink(),
+            ),
+          ),
+        // A bot forum's All view floats a "new topic" island over the feed,
+        // like the reference client: typing a message starts a thread, and
+        // this affordance opens the same create-topic dialog the header uses.
+        if (transcriptReady &&
+            !_isSelecting &&
+            !_search.isActive &&
+            _vm.isBotTopicChat &&
+            !_vm.isForumTopicTranscript &&
+            _vm.canCreateForumTopics)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 12,
+            child: Center(
+              child: BotTopicNewTopicButton(
+                onTap: () => unawaited(_openCreateTopicDialog()),
+              ),
             ),
           ),
       ],
