@@ -4406,4 +4406,9 @@
     <string name="botInfoBotFatherNote">コマンド、メニューボタンなどの設定は @BotFather で管理します。</string>
     <string name="personalChatPickerEmpty">適切なチャンネルがまだありません。個人チャンネルには管理中のチャンネルが必要です。</string>
     <string name="profileDetailChannelSubscribers">登録者数 {value1} 人</string>
+    <string name="profileDetailTelegramId">Telegram ID</string>
+    <string name="profileDetailCopyId">IDをコピー</string>
+    <string name="profileDetailCopyLinkAndroid">リンクをコピー (Android)</string>
+    <string name="profileDetailCopyLinkIos">リンクをコピー (iOS)</string>
+    <string name="profileDetailChannel">チャンネル</string>
 </resources>

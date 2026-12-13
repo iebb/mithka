@@ -4424,4 +4424,9 @@
     <string name="botInfoBotFatherNote">Befehle, Menü-Schaltfläche und weitere Einstellungen werden über @BotFather verwaltet.</string>
     <string name="personalChatPickerEmpty">Noch keine geeigneten Kanäle. Ein persönlicher Kanal muss ein Kanal sein, den du verwaltest.</string>
     <string name="profileDetailChannelSubscribers">{value1} Abonnenten</string>
+    <string name="profileDetailTelegramId">Telegram-ID</string>
+    <string name="profileDetailCopyId">ID kopieren</string>
+    <string name="profileDetailCopyLinkAndroid">Link kopieren (Android)</string>
+    <string name="profileDetailCopyLinkIos">Link kopieren (iOS)</string>
+    <string name="profileDetailChannel">Kanal</string>
 </resources>

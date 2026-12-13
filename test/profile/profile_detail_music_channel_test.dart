@@ -160,7 +160,8 @@ void main() {
     memberCount = 1234;
     await pumpProfile(tester);
     expect(find.text('Chat 601'), findsOneWidget);
-    expect(find.text('1234 subscribers'), findsOneWidget);
+    expect(find.text('Channel'), findsOneWidget);
+    expect(find.text('1.2K subscribers'), findsOneWidget);
     while (tester.takeException() != null) {}
   });
 }

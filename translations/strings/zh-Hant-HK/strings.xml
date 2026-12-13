@@ -4406,4 +4406,9 @@
     <string name="botInfoBotFatherNote">命令、選單按鈕等設定請透過 @BotFather 管理。</string>
     <string name="personalChatPickerEmpty">還沒有合適的頻道。個人頻道必須是您管理的頻道。</string>
     <string name="profileDetailChannelSubscribers">{value1} 位訂閱者</string>
+    <string name="profileDetailTelegramId">Telegram ID</string>
+    <string name="profileDetailCopyId">複製 ID</string>
+    <string name="profileDetailCopyLinkAndroid">複製連結 (Android)</string>
+    <string name="profileDetailCopyLinkIos">複製連結 (iOS)</string>
+    <string name="profileDetailChannel">頻道</string>
 </resources>

@@ -57,4 +57,13 @@ void main() {
       );
     },
   );
+
+  test('a pinned player sits above the action bar while the profile plays', () {
+    expect(source, contains('GlobalMusicPlayerBar'));
+    expect(source, contains('_profileMusicActive'));
+  });
+
+  test('the music row shows the track cover', () {
+    expect(source, contains('TDImage(photo: music!.cover)'));
+  });
 }
