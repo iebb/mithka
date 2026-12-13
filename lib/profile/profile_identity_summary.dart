@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 enum ProfileIdentityKind { phoneNumber, telegramId, username }
 
 typedef ProfileIdentityLine = ({
@@ -20,6 +22,7 @@ List<ProfileIdentityLine> fullProfileIdentityLines({
   String rawPhone = '',
   bool hidePhone = false,
   bool showPhone = true,
+  int dc = 0,
 }) => [
   if (showPhone && !hidePhone && formattedPhone.isNotEmpty)
     (
@@ -30,7 +33,9 @@ List<ProfileIdentityLine> fullProfileIdentityLines({
   if (userId > 0)
     (
       kind: ProfileIdentityKind.telegramId,
-      text: 'TG: $userId',
+      // The datacenter rides along for display only — the clipboard still gets
+      // the bare id, the way the reference client's "ID: …, DC: …" row copies.
+      text: dc > 0 ? 'TG: $userId DC: $dc' : 'TG: $userId',
       copyText: '$userId',
     ),
   for (final username in usernames)
@@ -40,6 +45,32 @@ List<ProfileIdentityLine> fullProfileIdentityLines({
       copyText: '@$username',
     ),
 ];
+
+/// The datacenter id encoded in a TDLib remote file id, or null when it cannot
+/// be read. TDLib does not expose a photo's `dc_id` field, but the remote id
+/// serializes the full remote location: a 4-byte type, then the datacenter as a
+/// little-endian int32, the whole run zero-encoded and base64url-wrapped. This
+/// mirrors the reference client reading `user.photo.dc_id` directly.
+int? dcIdFromRemoteFileId(String? remoteId) {
+  if (remoteId == null || remoteId.isEmpty) return null;
+  try {
+    final bytes = base64Url.decode(remoteId + '=' * (-remoteId.length % 4));
+    final out = <int>[];
+    for (var i = 0; i < bytes.length; i++) {
+      if (bytes[i] == 0) {
+        i++;
+        if (i < bytes.length) out.addAll(List<int>.filled(bytes[i], 0));
+      } else {
+        out.add(bytes[i]);
+      }
+    }
+    if (out.length < 8) return null;
+    final dc = out[4] | (out[5] << 8) | (out[6] << 16) | (out[7] << 24);
+    return dc > 0 && dc < 1000 ? dc : null;
+  } catch (_) {
+    return null;
+  }
+}
 
 /// `+<digits>` for a pastable phone number, or null when [raw] has no digits.
 String? e164PhoneNumber(String raw) {

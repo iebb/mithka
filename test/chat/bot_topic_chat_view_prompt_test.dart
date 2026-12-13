@@ -146,12 +146,20 @@ void main() {
     }
   }
 
-  testWidgets('a topics bot All view floats the new-topic island', (
+  testWidgets('a topics bot All view docks the new-topic row under the feed', (
     tester,
   ) async {
     await pumpChat(tester);
-    expect(find.byKey(_buttonKey), findsOneWidget);
-    await tester.tap(find.byKey(_buttonKey));
+    final button = find.byKey(_buttonKey);
+    expect(button, findsOneWidget);
+    // The row is the chat's own bottom: below the transcript viewport, never
+    // floating over the feed.
+    final transcript = find.byType(CustomScrollView).first;
+    expect(
+      tester.getTopLeft(button).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(transcript).dy),
+    );
+    await tester.tap(button);
     await tester.pump();
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 200));
