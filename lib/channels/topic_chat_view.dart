@@ -46,6 +46,7 @@ import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../theme/date_text.dart';
 import '../theme/theme_controller.dart';
+import 'bot_topic_prompt.dart';
 import 'forum_topic_fields.dart';
 import 'topic_list_actions.dart';
 import 'topic_list_host.dart';
@@ -53,6 +54,8 @@ import 'topic_list_row.dart';
 import 'topic_navigation.dart';
 import 'topic_post_content.dart';
 import 'topic_tabs_placement.dart';
+
+export 'bot_topic_prompt.dart';
 
 export 'topic_list_actions.dart'
     show
@@ -252,18 +255,6 @@ bool canComposeInTopicSurface({
   if (chat.isForum) return true;
   return chat.supportsBotTopics && forumTopicId != null;
 }
-
-/// Whether the bot-forum "start a new thread" guidance belongs on screen.
-///
-/// The reference client shows its new-thread service bubble only in a bot
-/// forum's aggregated All view, only while the account may create topics, and
-/// never inside a single topic's transcript. A forum supergroup keeps its own
-/// create affordances instead, so it never draws this prompt.
-bool showsBotTopicNewThreadPrompt({
-  required ChatSummary chat,
-  required bool canCreateTopics,
-  required int? selectedThreadId,
-}) => chat.isBotTopicChat && canCreateTopics && selectedThreadId == null;
 
 List<int> takeNewlyVisibleForumTopicMessageIds({
   required Rect viewport,
@@ -3539,168 +3530,6 @@ class _TopicChannelSettingsViewState extends State<_TopicChannelSettingsView> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Circular new-topic glyph: a topic bubble carrying a small "+" badge — the
-/// mark the reference client puts above its new-thread guidance and on its
-/// create island.
-class _BotTopicPlusGlyph extends StatelessWidget {
-  const _BotTopicPlusGlyph({required this.size});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final badge = size * 0.42;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: Container(
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppTheme.brand.withValues(alpha: 0.16),
-                shape: BoxShape.circle,
-              ),
-              child: AppIcon(
-                HeroAppIcons.hashtag,
-                size: size * 0.5,
-                color: AppTheme.brand,
-              ),
-            ),
-          ),
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: Container(
-              width: badge,
-              height: badge,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppTheme.brand,
-                shape: BoxShape.circle,
-              ),
-              child: AppIcon(
-                HeroAppIcons.plus,
-                size: badge * 0.62,
-                color: c.onAccent,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Informational "start a new thread" service bubble for a bot forum's All
-/// view, mirroring the reference client's new-thread cell: a circular
-/// new-topic glyph above a centered title and hint on the service plate, with
-/// a small down-arrow toward the feed. It is guidance, not a control — typing
-/// a message is what creates the thread.
-class BotTopicNewThreadPrompt extends StatelessWidget {
-  const BotTopicNewThreadPrompt({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final plate = servicePlateBackground(c);
-    final ink = servicePlateForeground(plate);
-    return Padding(
-      key: const ValueKey('bot-topic-new-thread-prompt'),
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.sm,
-      ),
-      child: Center(
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: AppMetric.maxBannerWidth),
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.xxl,
-            vertical: AppSpacing.lg,
-          ),
-          decoration: BoxDecoration(
-            color: plate,
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const _BotTopicPlusGlyph(size: 44),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                AppStringKeys.topicChatBotNewThreadTitle.l10n(context),
-                textAlign: TextAlign.center,
-                style: AppTextStyle.callout(ink, weight: FontWeight.bold),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                AppStringKeys.topicChatBotNewThreadBody.l10n(context),
-                textAlign: TextAlign.center,
-                style: AppTextStyle.footnote(ink),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              AppIcon(
-                HeroAppIcons.chevronDown,
-                size: AppIconSize.md,
-                color: ink,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Floating "new topic" island for a bot forum's All view. Opens the same
-/// create-topic dialog the forum header uses; the reference client floats the
-/// same affordance over the bottom of the topic panel.
-class BotTopicNewTopicButton extends StatelessWidget {
-  const BotTopicNewTopicButton({super.key, required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return Material(
-      key: const ValueKey('bot-topic-new-topic-button'),
-      color: c.card,
-      elevation: 6,
-      shadowColor: Colors.black.withValues(alpha: 0.28),
-      borderRadius: BorderRadius.circular(AppRadius.pill),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.xxl,
-            vertical: AppSpacing.md,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const _BotTopicPlusGlyph(size: 22),
-              const SizedBox(width: AppSpacing.md),
-              Text(
-                AppStringKeys.groupAdministrationNewTopic.l10n(context),
-                style: AppTextStyle.body(
-                  c.textPrimary,
-                  weight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
