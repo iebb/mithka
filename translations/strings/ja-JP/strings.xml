@@ -4411,4 +4411,6 @@
     <string name="profileDetailCopyLinkAndroid">リンクをコピー (Android)</string>
     <string name="profileDetailCopyLinkIos">リンクをコピー (iOS)</string>
     <string name="profileDetailChannel">チャンネル</string>
+    <string name="topicChatBotNewThreadTitle">新しいスレッド</string>
+    <string name="topicChatBotNewThreadBody">任意のメッセージを送信すると新しいスレッドが作成されます。</string>
 </resources>

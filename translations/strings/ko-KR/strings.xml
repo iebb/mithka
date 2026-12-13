@@ -4411,4 +4411,6 @@
     <string name="profileDetailCopyLinkAndroid">링크 복사 (Android)</string>
     <string name="profileDetailCopyLinkIos">링크 복사 (iOS)</string>
     <string name="profileDetailChannel">채널</string>
+    <string name="topicChatBotNewThreadTitle">새 스레드</string>
+    <string name="topicChatBotNewThreadBody">아무 메시지나 입력하면 새 스레드가 만들어집니다.</string>
 </resources>

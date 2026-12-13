@@ -4429,4 +4429,6 @@
     <string name="profileDetailCopyLinkAndroid">Copiar enlace (Android)</string>
     <string name="profileDetailCopyLinkIos">Copiar enlace (iOS)</string>
     <string name="profileDetailChannel">Canal</string>
+    <string name="topicChatBotNewThreadTitle">Nuevo hilo</string>
+    <string name="topicChatBotNewThreadBody">Escribe cualquier mensaje para crear un nuevo hilo.</string>
 </resources>

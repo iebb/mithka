@@ -4411,4 +4411,6 @@
     <string name="profileDetailCopyLinkAndroid">复制链接 (Android)</string>
     <string name="profileDetailCopyLinkIos">复制链接 (iOS)</string>
     <string name="profileDetailChannel">频道</string>
+    <string name="topicChatBotNewThreadTitle">新话题</string>
+    <string name="topicChatBotNewThreadBody">发送任意消息即可创建新话题。</string>
 </resources>
