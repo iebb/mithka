@@ -2694,6 +2694,32 @@ class _ChatViewState extends State<ChatView> {
                                       searchPane: searchPane,
                                     ),
                                   ),
+                                  // The bot forum's "new topic" affordance is
+                                  // the chat's own bottom row — under the last
+                                  // message, above the composer — so scrolling
+                                  // to the newest message never hides it behind
+                                  // the island.
+                                  if (_initialTranscriptReady &&
+                                      !searching &&
+                                      !_isSelecting &&
+                                      _vm.isBotTopicChat &&
+                                      !_vm.isForumTopicTranscript &&
+                                      _vm.canCreateForumTopics)
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        8,
+                                        16,
+                                        8,
+                                      ),
+                                      child: Center(
+                                        child: BotTopicNewTopicButton(
+                                          onTap: () => unawaited(
+                                            _openCreateTopicDialog(),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                 ],
                               );
                               final shell = ChatHeaderTrailingPaneLayout(
@@ -3150,25 +3176,6 @@ class _ChatViewState extends State<ChatView> {
             child: AnimatedBuilder(
               animation: _search,
               builder: (_, _) => _searchOverlay ?? const SizedBox.shrink(),
-            ),
-          ),
-        // A bot forum's All view floats a "new topic" island over the feed,
-        // like the reference client: typing a message starts a thread, and
-        // this affordance opens the same create-topic dialog the header uses.
-        if (transcriptReady &&
-            !_isSelecting &&
-            !_search.isActive &&
-            _vm.isBotTopicChat &&
-            !_vm.isForumTopicTranscript &&
-            _vm.canCreateForumTopics)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 12,
-            child: Center(
-              child: BotTopicNewTopicButton(
-                onTap: () => unawaited(_openCreateTopicDialog()),
-              ),
             ),
           ),
       ],
