@@ -19,8 +19,9 @@ List<ProfileIdentityLine> fullProfileIdentityLines({
   required int userId,
   String rawPhone = '',
   bool hidePhone = false,
+  bool showPhone = true,
 }) => [
-  if (!hidePhone && formattedPhone.isNotEmpty)
+  if (showPhone && !hidePhone && formattedPhone.isNotEmpty)
     (
       kind: ProfileIdentityKind.phoneNumber,
       text: formattedPhone,

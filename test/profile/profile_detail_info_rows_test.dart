@@ -195,7 +195,7 @@ void main() {
     fullInfo['personal_chat_id'] = 601;
     fullInfo['community_id'] = 602;
     await pumpProfile(tester);
-    expect(find.text('Personal channel'), findsOneWidget);
+    expect(find.text('Channel'), findsOneWidget);
     expect(find.text('Chat 601'), findsOneWidget);
     expect(find.text('Community'), findsOneWidget);
     expect(find.text('Chat 602'), findsOneWidget);
