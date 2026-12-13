@@ -942,22 +942,19 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                     padding: EdgeInsets.zero,
                     children: [
                       _header(),
-                      // The saved-track bar sits right under the bio, a full
-                      // width strip that plays the whole profile playlist.
-                      if (_music != null) _profileMusicBar(),
                       if (_photos.isNotEmpty) ...[
                         _profileGap(wallpaper != null),
                         _photosCard(),
                       ],
-                      // The personal channel follows the featured photos,
-                      // Nagram-style: avatar, title and subscriber count.
+                      // The saved-track strip plays the whole profile playlist.
+                      if (_music != null) ...[
+                        _profileGap(wallpaper != null),
+                        _profileMusicBar(),
+                      ],
+                      // The personal channel: avatar, title, subscriber count.
                       if (_personalChatId != 0) ...[
                         _profileGap(wallpaper != null),
                         _personalChannelCard(),
-                      ],
-                      if (_gifts.isNotEmpty) ...[
-                        _profileGap(wallpaper != null),
-                        _giftsCard(),
                       ],
                       if (_hasProfileCollections) ...[
                         _profileGap(wallpaper != null),
@@ -968,6 +965,10 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                       if (_infoRows.isNotEmpty) ...[
                         _profileGap(wallpaper != null),
                         _infoCard(),
+                      ],
+                      if (_gifts.isNotEmpty) ...[
+                        _profileGap(wallpaper != null),
+                        _giftsCard(),
                       ],
                       const SizedBox(height: 24),
                     ],
