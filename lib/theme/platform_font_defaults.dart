@@ -1,8 +1,8 @@
 //
 //  platform_font_defaults.dart
 //
-//  Platform- and locale-aware default font chains, monospace defaults, emoji
-//  fallbacks, BCP-47 typography locale normalization, and local font ranking.
+//  Platform- and locale-aware default font chains, monospace defaults,
+//  BCP-47 typography locale normalization, and local font ranking.
 //
 
 import 'dart:ui' show Locale;
@@ -162,7 +162,6 @@ class PlatformFontDefaults {
           appLocale: appLocale,
           systemLocale: systemLocale,
         ),
-        ...emojiFontFallback(platform: target),
       ])
         if (family.isNotEmpty && seen.add(family)) family,
     ];
@@ -208,25 +207,6 @@ class PlatformFontDefaults {
         'monospace',
       ],
       _ => const ['monospace', 'Courier New'],
-    };
-  }
-
-  static List<String> emojiFontFallback({TargetPlatform? platform}) {
-    final target = platform ?? _currentPlatform;
-    return switch (target) {
-      TargetPlatform.iOS || TargetPlatform.macOS => const ['Apple Color Emoji'],
-      TargetPlatform.android => const ['Noto Color Emoji'],
-      TargetPlatform.windows => const [
-        'Segoe UI Emoji',
-        'Segoe UI Symbol',
-        'Noto Color Emoji',
-      ],
-      TargetPlatform.linux => const [
-        'Noto Color Emoji',
-        'Twitter Color Emoji',
-        'EmojiOne Color',
-      ],
-      _ => const ['Noto Color Emoji', 'Apple Color Emoji'],
     };
   }
 

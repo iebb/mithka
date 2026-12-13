@@ -1705,7 +1705,6 @@ class _SystemEmojiPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final families = EmojiFontChoice.platformEmojiFontFallback();
     return SizedBox(
       width: 26,
       height: 26,
@@ -1714,10 +1713,10 @@ class _SystemEmojiPreview extends StatelessWidget {
           glyph,
           textAlign: TextAlign.center,
           style: TextStyle(
+            inherit: false,
+            color: DefaultTextStyle.of(context).style.color,
             fontSize: 22,
             height: 1,
-            fontFamily: families.firstOrNull,
-            fontFamilyFallback: families.skip(1).toList(),
           ),
         ),
       ),
@@ -1851,9 +1850,7 @@ class _FontAddViewState extends State<FontAddView> {
     final systemEntries = await SystemFontCatalog.loadFontEntries();
     final cachedGoogleFamilies = await _cachedGoogleFontFamilies();
     final candidates = <_FontCandidate>[
-      for (final entry in systemEntries.where(
-        (entry) => !EmojiFontChoice.isEmojiFamily(entry.family),
-      ))
+      for (final entry in systemEntries)
         _FontCandidate(
           label: entry.displayName != entry.family
               ? '${entry.displayName} (${entry.family})'
@@ -1867,9 +1864,7 @@ class _FontAddViewState extends State<FontAddView> {
             systemLocale: systemLocale,
           ),
         ),
-      for (final family in GoogleFonts.asMap().keys.where(
-        (family) => !EmojiFontChoice.isEmojiFamily(family),
-      ))
+      for (final family in GoogleFonts.asMap().keys)
         _FontCandidate(
           label: family,
           family: family,

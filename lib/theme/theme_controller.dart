@@ -2210,11 +2210,9 @@ class ThemeController extends ChangeNotifier {
   /// The cached chains are shared with every caller; treat them as read-only.
   List<String> _normalFontFamilyChain([TextStyle? base]) {
     return _normalFontFamilyChainCache ??= dedupeFontFamilies([
-      for (final family in _fontFallbackChain)
-        if (!EmojiFontChoice.isEmojiFamily(family))
-          AppFontChoice.resolvePlatformFontFamily(family),
-      if (_fontFallbackChain.every(EmojiFontChoice.isEmojiFamily))
-        AppFontChoice._platformFontFamily(),
+      ...(_fontFallbackChain.isNotEmpty
+          ? _fontFallbackChain.map(AppFontChoice.resolvePlatformFontFamily)
+          : [AppFontChoice._platformFontFamily()]),
       ...AppFontChoice._platformFontFallback(
         appLocale: _appLocale,
         systemLocale: _systemLocale,
@@ -2232,9 +2230,8 @@ class ThemeController extends ChangeNotifier {
     final cached = _effectiveFontFamilyChainCache;
     if (cached != null) return cached;
     final textFamilies = _normalFontFamilyChain(base);
-    // Text faces get first choice. Emoji packs can also contain digits and
-    // spaces, so the message renderer additionally excludes them from ASCII
-    // runs where falling through to the device's own text face is preferable.
+    // Only the downloaded pack's private alias can extend the text chain.
+    // Native emoji resolution belongs to the engine's own fallback.
     return _effectiveFontFamilyChainCache = dedupeFontFamilies([
       ...textFamilies,
       ...effectiveEmojiFontFamilies,
@@ -2759,8 +2756,7 @@ class ThemeController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The emoji families that actually paint: the selected pack, or the
-  /// platform emoji font when the system row is selected.
+  /// Explicit emoji fallback: the registered pack alias, if one is loaded.
   List<String> get effectiveEmojiFontFamilies => _emojiFontChoice.fontFamilies;
 
   Future<void> loadSelectedEmojiFontIfAvailable() async {

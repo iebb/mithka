@@ -401,10 +401,7 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
       );
       cursor = next;
     }
-    return messageSpansWithAsciiTextFonts(
-      spans,
-      DefaultTextStyle.of(context).style,
-    ).toList();
+    return spans;
   }
 
   /// [textOnly] builds plain text where a rendered run would be an inline

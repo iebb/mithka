@@ -181,7 +181,9 @@ void main() {
     final penguin = find.text('\u{1F427}');
     expect(penguin, findsAtLeast(1));
     final style = tester.widget<Text>(penguin.first).style;
-    expect(style?.fontFamily, isNotNull);
+    expect(style?.inherit, isFalse);
+    expect(style?.fontFamily, isNull);
+    expect(style?.fontFamilyFallback, isNull);
     // No row anywhere renders the fork logo as a preview face.
     expect(
       find.byWidgetPredicate((w) {

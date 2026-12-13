@@ -17,7 +17,6 @@ import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/tdlib/json_helpers.dart';
 import 'package:path_provider/path_provider.dart';
 import 'emoji_channel_source.dart';
-import 'platform_font_defaults.dart';
 
 class EmojiFontChoice {
   const EmojiFontChoice({
@@ -41,47 +40,17 @@ class EmojiFontChoice {
 
   List<String> get fontFamilies {
     final family = fontFamily;
-    if (family == null || family.isEmpty) return platformEmojiFontFallback();
-    return _dedupeFontFamilies([family, ...platformEmojiFontFallback()]);
-  }
-
-  static List<String> platformEmojiFontFallback() =>
-      PlatformFontDefaults.emojiFontFallback();
-
-  /// Emoji faces can contain ASCII glyphs for keycaps and spacing. Keep
-  /// these families out of ordinary text font selections, including old ones.
-  static bool isEmojiFamily(String family) {
-    final normalized = family.trim().toLowerCase();
-    final name = normalized.startsWith('google:')
-        ? normalized.substring('google:'.length)
-        : normalized;
-    return name.startsWith('mithkaemoji_') ||
-        name.startsWith('noto emoji') ||
-        name.startsWith('noto color emoji') ||
-        const {
-          'apple color emoji',
-          'segoe ui emoji',
-          'twitter color emoji',
-          'emojione color',
-          'twemoji',
-          'blobmoji',
-          'openmoji',
-          'tossface',
-        }.contains(name);
+    // Use only an explicitly loaded runtime alias. The engine handles the
+    // system default and any glyphs missing from the selected pack.
+    return !isSystem && family == runtimeFamilyForKey(key)
+        ? [family!]
+        : const [];
   }
 
   static String runtimeFamilyForKey(String key) {
     final sanitized = key.replaceAll(RegExp(r'[^A-Za-z0-9_]'), '_');
     return 'MithkaEmoji_$sanitized';
   }
-}
-
-List<String> _dedupeFontFamilies(Iterable<String> values) {
-  final seen = <String>{};
-  return [
-    for (final value in values)
-      if (value.trim().isNotEmpty && seen.add(value.trim())) value.trim(),
-  ];
 }
 
 /// One pack in the channel catalog: a font document (and optionally a
