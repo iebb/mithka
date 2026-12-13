@@ -83,7 +83,7 @@ void main() {
             case 'getUserProfilePhotos':
               return {
                 '@type': 'userProfilePhotos',
-                'total_count': 1,
+                'total_count': 2,
                 'photos': [
                   {
                     '@type': 'profilePhoto',
@@ -94,6 +94,18 @@ void main() {
                         'width': 100,
                         'height': 100,
                         'photo': {'@type': 'file', 'id': 7001},
+                      },
+                    ],
+                  },
+                  {
+                    '@type': 'profilePhoto',
+                    'id': 7002,
+                    'sizes': [
+                      {
+                        '@type': 'photoSize',
+                        'width': 100,
+                        'height': 100,
+                        'photo': {'@type': 'file', 'id': 7002},
                       },
                     ],
                   },
@@ -147,6 +159,7 @@ void main() {
 
   testWidgets('sections render in the agreed order', (tester) async {
     seedImage(7001); // featured photo
+    seedImage(7002); // a second photo so the featured strip earns its card
     seedImage(5001); // gift sticker
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(900, 1800);

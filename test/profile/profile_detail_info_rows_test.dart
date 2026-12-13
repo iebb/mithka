@@ -6,7 +6,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/auth/account_store.dart';
 import 'package:mithka/auth/auth_manager.dart';
-import 'package:mithka/components/ui_components.dart';
 import 'package:mithka/l10n/app_locale_controller.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/profile/profile_common_groups_view.dart';
@@ -202,40 +201,9 @@ void main() {
     while (tester.takeException() != null) {}
   });
 
-  testWidgets('notification switch mutes and unmutes the chat', (tester) async {
+  testWidgets('the tools card carries no notification switch', (tester) async {
     await pumpProfile(tester);
-    expect(find.text('Notifications'), findsOneWidget);
-    await tester.tap(find.text('Notifications'));
-    await tester.pump();
-    for (var i = 0; i < 4; i++) {
-      await tester.pump(const Duration(milliseconds: 200));
-    }
-    var setRequest = requests.lastWhere(
-      (r) => r['@type'] == 'setChatNotificationSettings',
-    );
-    expect(setRequest['chat_id'], 901);
-    expect(
-      (setRequest['notification_settings'] as Map)['mute_for'],
-      2147483647,
-    );
-    // Tapping again unmutes.
-    await tester.tap(find.text('Notifications'));
-    await tester.pump();
-    for (var i = 0; i < 4; i++) {
-      await tester.pump(const Duration(milliseconds: 200));
-    }
-    setRequest = requests.lastWhere(
-      (r) => r['@type'] == 'setChatNotificationSettings',
-    );
-    expect((setRequest['notification_settings'] as Map)['mute_for'], 0);
-    while (tester.takeException() != null) {}
-  });
-
-  testWidgets('a muted chat paints the switch off', (tester) async {
-    muteFor = 3600;
-    await pumpProfile(tester);
-    final switches = tester.widgetList<AppSwitch>(find.byType(AppSwitch));
-    expect(switches.any((s) => s.value == false), isTrue);
+    expect(find.text('Notifications'), findsNothing);
     while (tester.takeException() != null) {}
   });
 

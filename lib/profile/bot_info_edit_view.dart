@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../chat/media/image_edit_view.dart';
+import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
@@ -244,20 +245,58 @@ class _BotInfoEditViewState extends State<BotInfoEditView> {
                   child: Column(
                     children: [
                       const SizedBox(height: AppSpacing.section),
-                      AppInteractiveSurface(
-                        onTap: _changePhoto,
-                        semanticLabel: AppStrings.t(
-                          AppStringKeys.editProfileChangeAvatar,
-                        ),
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
-                        child: SizedBox(
-                          width: 92,
-                          height: 92,
-                          child: PhotoAvatar(
-                            title: _name.isEmpty ? '?' : _name,
-                            photo: _photo,
-                            size: 92,
-                          ),
+                      // The camera disc hangs over the avatar rim as a sibling
+                      // of the press surface (the circular clip would slice it
+                      // into a crescent), matching the personal edit page.
+                      SizedBox(
+                        width: 92,
+                        height: 92,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            AppInteractiveSurface(
+                              onTap: _changePhoto,
+                              semanticLabel: AppStrings.t(
+                                AppStringKeys.editProfileChangeAvatar,
+                              ),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.pill,
+                              ),
+                              child: SizedBox(
+                                width: 92,
+                                height: 92,
+                                child: PhotoAvatar(
+                                  title: _name.isEmpty ? '?' : _name,
+                                  photo: _photo,
+                                  size: 92,
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              right: -1,
+                              bottom: -1,
+                              child: ExcludeSemantics(
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: _changePhoto,
+                                  child: Container(
+                                    width: 28,
+                                    height: 28,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.brand,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const AppIcon(
+                                      HeroAppIcons.camera,
+                                      size: AppIconSize.xs,
+                                      color: Color(0xFFFFFFFF),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(height: AppSpacing.lg),
