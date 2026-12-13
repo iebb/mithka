@@ -162,29 +162,6 @@ class _LatexView extends StatelessWidget {
   }
 }
 
-/// The settled tick: no controller, no ticker. Only the in-flight spinner needs
-/// an animation, and every outgoing bubble used to mount one to draw a circle.
-class _MessageDeliverySettled extends StatelessWidget {
-  const _MessageDeliverySettled({
-    required this.isRead,
-    required this.color,
-    required this.size,
-  });
-
-  final bool isRead;
-  final Color color;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => SizedBox.square(
-    key: ValueKey(isRead ? 'messageDeliveryRead' : 'messageDeliverySent'),
-    dimension: size,
-    child: CustomPaint(
-      painter: _MessageDeliveryPainter(isSending: false, color: color),
-    ),
-  );
-}
-
 class _MessageDeliveryIndicator extends StatefulWidget {
   const _MessageDeliveryIndicator({
     required this.pendingColor,
@@ -230,7 +207,6 @@ class _MessageDeliveryIndicatorState extends State<_MessageDeliveryIndicator>
       child: CustomPaint(
         painter: _MessageDeliveryPainter(
           rotation: _controller,
-          isSending: true,
           color: widget.pendingColor.withValues(alpha: 0.72),
         ),
       ),
@@ -240,14 +216,12 @@ class _MessageDeliveryIndicatorState extends State<_MessageDeliveryIndicator>
 
 class _MessageDeliveryPainter extends CustomPainter {
   _MessageDeliveryPainter({
-    Animation<double>? rotation,
-    required this.isSending,
+    required Animation<double> rotation,
     required this.color,
   }) : _rotation = rotation,
        super(repaint: rotation);
 
-  final Animation<double>? _rotation;
-  final bool isSending;
+  final Animation<double> _rotation;
   final Color color;
 
   @override
@@ -263,22 +237,18 @@ class _MessageDeliveryPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
-    if (isSending) {
-      canvas.drawArc(
-        rect,
-        (_rotation?.value ?? 0.0) * math.pi * 2 - math.pi / 2,
-        math.pi * 1.35,
-        false,
-        paint,
-      );
-    } else {
-      canvas.drawCircle(size.center(Offset.zero), radius, paint);
-    }
+    canvas.drawArc(
+      rect,
+      _rotation.value * math.pi * 2 - math.pi / 2,
+      math.pi * 1.35,
+      false,
+      paint,
+    );
   }
 
   @override
   bool shouldRepaint(_MessageDeliveryPainter oldDelegate) =>
-      oldDelegate.isSending != isSending || oldDelegate.color != color;
+      oldDelegate.color != color;
 }
 
 /// Folds a rich quote body to [maxHeight]. The child is laid out with an

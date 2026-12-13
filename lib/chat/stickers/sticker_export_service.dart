@@ -151,6 +151,7 @@ class StickerExportService {
     List<StickerItem> stickers, {
     required String title,
     required StickerExportFormat format,
+    int? accountSlot,
     void Function(int completed, int total)? onProgress,
   }) async {
     if (!_isSupportedPlatform(StickerExportDestination.files) ||
@@ -180,7 +181,11 @@ class StickerExportService {
           videoSticker: item.isVideo ? file : null,
         );
         final itemFormat = _setItemFormat(item, format);
-        final output = await _prepare(message, itemFormat);
+        final output = await _prepare(
+          message,
+          itemFormat,
+          accountSlot: accountSlot,
+        );
         if (output == null || !await output.exists()) {
           return StickerExportResult.failed;
         }
@@ -272,12 +277,16 @@ class StickerExportService {
 
   static Future<File?> _prepare(
     ChatMessage message,
-    StickerExportFormat format,
-  ) async {
+    StickerExportFormat format, {
+    int? accountSlot,
+  }) async {
     final source =
         message.animatedSticker ?? message.videoSticker ?? message.image;
     if (source == null) return null;
-    final sourcePath = await TdFileCenter.shared.pathFor(source);
+    final sourcePath = await TdFileCenter.shared.pathFor(
+      source,
+      accountSlot: accountSlot,
+    );
     if (sourcePath == null || sourcePath.isEmpty) return null;
     final input = File(sourcePath);
     if (!await input.exists()) return null;

@@ -129,6 +129,8 @@ class AnimatedStickerView extends StatefulWidget {
   const AnimatedStickerView({
     super.key,
     required this.file,
+    this.accountSlot,
+    this.placeholder,
     this.onReady,
     this.frameRate,
     this.animate = true,
@@ -136,6 +138,8 @@ class AnimatedStickerView extends StatefulWidget {
     this.cacheFrames = false,
   });
   final TdFileRef file;
+  final int? accountSlot;
+  final Widget? placeholder;
   final VoidCallback? onReady;
   final bool animate;
 
@@ -245,22 +249,26 @@ class AnimatedStickerViewState extends State<AnimatedStickerView> {
 
   Future<void> _load() async {
     final ref = widget.file;
-    final slot = TdClient.shared.activeSlot;
+    final slot = widget.accountSlot ?? TdClient.shared.activeSlot;
     if (_loadedId == ref.id && _loadedSlot == slot) return;
+    if (_loadedSlot != slot) {
+      _playback?.dispose();
+      _playback = null;
+      _drawable = null;
+      _composition = null;
+    }
     _loadedId = ref.id;
     _loadedSlot = slot;
+    bool current() => mounted && _loadedId == ref.id && _loadedSlot == slot;
 
-    final path = await TdFileCenter.shared.pathFor(ref);
-    if (!mounted || path == null || _loadedId != ref.id) return;
+    final path = await TdFileCenter.shared.pathFor(ref, accountSlot: slot);
+    if (!current() || path == null) return;
     // .tgs = gzipped Lottie JSON. Inflate away from the UI isolate and reuse
     // decoded bytes across recycled chat rows / emoji-grid cells.
     final inflated = await _loadInflatedTgsSticker('$slot:${ref.id}', path);
-    if (!mounted || _loadedId != ref.id || inflated == null) return;
-    final composition = await _prewarmTgsComposition(
-      inflated,
-      () => mounted && _loadedId == ref.id,
-    );
-    if (!mounted || _loadedId != ref.id || composition == null) return;
+    if (!current() || inflated == null) return;
+    final composition = await _prewarmTgsComposition(inflated, current);
+    if (!current() || composition == null) return;
 
     final rate = _playbackRate(composition);
     final previous = _playback;
@@ -304,7 +312,7 @@ class AnimatedStickerViewState extends State<AnimatedStickerView> {
     final drawable = _drawable;
     final playback = _playback;
     if (composition == null || drawable == null || playback == null) {
-      return const SizedBox.expand();
+      return widget.placeholder ?? const SizedBox.expand();
     }
     return LayoutBuilder(
       builder: (context, constraints) {

@@ -23,6 +23,7 @@ import '../chat/messages/message_double_tap_action.dart';
 import '../chat/messages/quick_reaction_choice.dart';
 import '../components/app_icons.dart';
 import '../platform/adaptive_platform.dart';
+import '../platform/windows_appearance.dart';
 import 'app_theme.dart';
 import 'custom_message_bubble_background.dart';
 import 'emoji_font_catalog.dart';
@@ -1499,7 +1500,8 @@ class ThemeController extends ChangeNotifier {
     AppearanceMode.light => Brightness.light,
     AppearanceMode.dark => Brightness.dark,
     AppearanceMode.system =>
-      WidgetsBinding.instance.platformDispatcher.platformBrightness,
+      WindowsAppearance.shared.value ??
+          WidgetsBinding.instance.platformDispatcher.platformBrightness,
   };
 
   bool get themingEnabled => _themingEnabled;
@@ -2208,9 +2210,11 @@ class ThemeController extends ChangeNotifier {
   /// The cached chains are shared with every caller; treat them as read-only.
   List<String> _normalFontFamilyChain([TextStyle? base]) {
     return _normalFontFamilyChainCache ??= dedupeFontFamilies([
-      ...(_fontFallbackChain.isNotEmpty
-          ? _fontFallbackChain.map(AppFontChoice.resolvePlatformFontFamily)
-          : [AppFontChoice._platformFontFamily()]),
+      for (final family in _fontFallbackChain)
+        if (!EmojiFontChoice.isEmojiFamily(family))
+          AppFontChoice.resolvePlatformFontFamily(family),
+      if (_fontFallbackChain.every(EmojiFontChoice.isEmojiFamily))
+        AppFontChoice._platformFontFamily(),
       ...AppFontChoice._platformFontFallback(
         appLocale: _appLocale,
         systemLocale: _systemLocale,
@@ -2228,12 +2232,9 @@ class ThemeController extends ChangeNotifier {
     final cached = _effectiveFontFamilyChainCache;
     if (cached != null) return cached;
     final textFamilies = _normalFontFamilyChain(base);
-    // Emoji families go LAST: every emoji pack font carries its own ASCII
-    // digits, spaces and punctuation at emoji-scale metrics, and any position
-    // ahead of a text face lets those glyphs claim characters the text font
-    // did not cover — inflating number spacing and word gaps app-wide. At the
-    // tail only true emoji (codepoints no text face has) fall through, which
-    // is exactly "render emoji with the emoji font".
+    // Text faces get first choice. Emoji packs can also contain digits and
+    // spaces, so the message renderer additionally excludes them from ASCII
+    // runs where falling through to the device's own text face is preferable.
     return _effectiveFontFamilyChainCache = dedupeFontFamilies([
       ...textFamilies,
       ...effectiveEmojiFontFamilies,

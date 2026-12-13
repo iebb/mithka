@@ -1,5 +1,9 @@
 import Cocoa
 import FlutterMacOS
+import NaturalLanguage
+#if compiler(>=6.2)
+import Translation
+#endif
 import multi_window_manager
 
 class MainFlutterWindow: NSWindow {
@@ -139,6 +143,7 @@ class MainFlutterWindow: NSWindow {
 }
 
 final class DesktopClipboardImagesPlugin: NSObject, FlutterPlugin {
+  private weak var hostView: NSView?
   private static let gif = NSPasteboard.PasteboardType("com.compuserve.gif")
   private static let jpeg = NSPasteboard.PasteboardType("public.jpeg")
   private static let webp = NSPasteboard.PasteboardType("org.webmproject.webp")
@@ -151,11 +156,66 @@ final class DesktopClipboardImagesPlugin: NSObject, FlutterPlugin {
       binaryMessenger: registrar.messenger
     )
     let instance = DesktopClipboardImagesPlugin()
+    instance.hostView = registrar.view
     registrar.addMethodCallDelegate(instance, channel: channel)
+    #if compiler(>=6.2)
+    if #available(macOS 26, *) {
+      let translation = FlutterMethodChannel(
+        name: "mithka/native_translation", binaryMessenger: registrar.messenger)
+      translation.setMethodCallHandler { call, result in
+        if call.method == "capabilities" {
+          result(["ios_system"])
+          return
+        }
+        guard let args = call.arguments as? [String: Any], let text = args["text"] as? String else {
+          result(nil)
+          return
+        }
+        if call.method == "identifyLanguage" {
+          result(NLLanguageRecognizer.dominantLanguage(for: text)?.rawValue)
+          return
+        }
+        guard call.method == "translate", let source = args["sourceLanguageCode"] as? String,
+          let target = args["targetLanguageCode"] as? String else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        Task { @MainActor in
+          let session = TranslationSession(
+            installedSource: Locale.Language(identifier: source),
+            target: Locale.Language(identifier: target))
+          do {
+            let response = try await session.translate(text)
+            result(response.targetText)
+          } catch {
+            result(FlutterError(code: "translation_unavailable",
+                                message: error.localizedDescription, details: nil))
+          }
+        }
+      }
+    }
+    #endif
   }
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
+    case "shareImage":
+      guard let view = hostView ?? NSApp.keyWindow?.contentView,
+        let data = call.arguments as? FlutterStandardTypedData,
+        let image = NSImage(data: data.data) else {
+        result(false)
+        return
+      }
+      let picker = NSSharingServicePicker(items: [image])
+      picker.show(relativeTo: NSRect(x: view.bounds.midX, y: view.bounds.midY,
+                                     width: 1, height: 1), of: view, preferredEdge: .maxY)
+      result(true)
+    case "recognizeText":
+      guard let bytes = call.arguments as? FlutterStandardTypedData else {
+        result(nil)
+        return
+      }
+      ImageTextRecognition.recognize(bytes.data) { result($0) }
     case "readImages":
       result(Self.readImages())
     case "writeImage":

@@ -131,10 +131,9 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
       return;
     }
     _scanner = scanner..onChanged = _onScannerChanged;
-    if (scanner.scannedMessages > 0) {
-      // A restored scan: put back what it found before reading anything new.
-      await scanner.resolveKnown();
-      if (!mounted) return;
+    if (_global &&
+        (_stickers.isNotEmpty || _emoji.isNotEmpty || scanner.exhausted)) {
+      // Show shared discoveries before reading this account's first chat.
       setState(_showFirstResults);
     }
     await _scan();
@@ -252,7 +251,21 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
 
   Future<void> _openDetail(ChatUsedPack pack) async {
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => StickerSetDetailView(setId: pack.id)),
+      MaterialPageRoute(
+        builder: (_) => StickerSetDetailView(
+          setId: pack.id,
+          finder: (
+            service: _service,
+            pack: pack,
+            thumbnail: (item) => _PreviewThumb(
+              setId: pack.id,
+              item: item,
+              scanner: _scanner,
+              size: 150,
+            ),
+          ),
+        ),
+      ),
     );
     // The detail page can install or remove the set; mirror its state.
     // A scanner following the installed lists already has it. Otherwise
@@ -905,6 +918,16 @@ class _PreviewThumb extends StatefulWidget {
   final ChatPackScanner? scanner;
   final double size;
 
+  // A refreshed pack can replace a descriptor while its image is loading.
+  // Only discard an in-flight result when the image source actually changed.
+  Object get source => (
+    scanner,
+    setId,
+    item.imageUniqueId,
+    item.imageRemoteId,
+    item.imageFileId,
+  );
+
   @override
   State<_PreviewThumb> createState() => _PreviewThumbState();
 }
@@ -922,11 +945,7 @@ class _PreviewThumbState extends State<_PreviewThumb> {
   @override
   void didUpdateWidget(_PreviewThumb oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final before = oldWidget.item;
-    final after = widget.item;
-    if (before.imageUniqueId != after.imageUniqueId ||
-        before.imageFileId != after.imageFileId ||
-        oldWidget.scanner != widget.scanner) {
+    if (oldWidget.source != widget.source) {
       _path = null;
       _dropped = false;
       _load();
@@ -946,8 +965,9 @@ class _PreviewThumbState extends State<_PreviewThumb> {
     ChatPackScanner scanner,
     StickerCatalogPreview item,
   ) async {
+    final source = widget.source;
     final path = await scanner.resolveThumb(item, widget.setId);
-    if (!mounted || path == null || widget.item != item) return;
+    if (!mounted || path == null || widget.source != source) return;
     if (_path != path) setState(() => _path = path);
   }
 
@@ -960,8 +980,9 @@ class _PreviewThumbState extends State<_PreviewThumb> {
       final scanner = widget.scanner;
       final item = widget.item;
       final path = _path;
+      final source = widget.source;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || scanner == null || widget.item != item) return;
+        if (!mounted || scanner == null || widget.source != source) return;
         if (path != null && scanner.isSharedThumb(item, path)) {
           scanner.dropThumb(item);
         }

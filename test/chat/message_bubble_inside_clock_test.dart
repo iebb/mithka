@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/messages/message_bubble.dart';
 import 'package:mithka/chat/stickers/animated_sticker_view.dart';
+import 'package:mithka/components/app_icons.dart';
 import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/tdlib/td_models.dart';
 import 'package:mithka/theme/theme_controller.dart';
@@ -70,6 +71,9 @@ void main() {
     bool showSenderName = true,
     bool groupCaptions = false,
     bool alwaysShowTime = true,
+    bool isRead = false,
+    Color? fill,
+    Color? ink,
   }) async {
     SharedPreferences.setMockInitialValues({
       'alwaysShowMessageTime': alwaysShowTime,
@@ -90,6 +94,9 @@ void main() {
               children: [
                 MessageBubble(
                   message: message,
+                  isRead: isRead,
+                  outgoingBubbleColor: fill,
+                  outgoingBubbleTextColor: ink,
                   peerTitle: 'Mithka',
                   isGroup: isGroup,
                   meId: 1,
@@ -122,6 +129,32 @@ void main() {
   );
 
   Rect rectOf(WidgetTester tester, Finder finder) => tester.getRect(finder);
+
+  for (final clock in [false, true]) {
+    testWidgets(
+      'outgoing checks keep their width and blend the bubble colors (clock: $clock)',
+      (tester) async {
+        const fill = Color(0xFF204060);
+        const ink = Color(0xFFE0F0FC);
+        final text = textMessage(outgoing: true);
+        for (final read in [false, true]) {
+          await pumpBubble(
+            tester,
+            text,
+            alwaysShowTime: clock,
+            isRead: read,
+            fill: fill,
+            ink: ink,
+          );
+          final finder = find.byType(AppDeliveryChecks);
+          final checks = tester.widget<AppDeliveryChecks>(finder);
+          expect(checks.isRead, read);
+          expect(checks.color, Color.lerp(fill, ink, 0.5));
+          expect(tester.getSize(finder), const Size(15, 10));
+        }
+      },
+    );
+  }
 
   testWidgets('a one-character message keeps one flush-left line with the clock '
       'on it', (tester) async {

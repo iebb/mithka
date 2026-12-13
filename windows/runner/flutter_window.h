@@ -5,6 +5,7 @@
 #include <flutter/flutter_view_controller.h>
 
 #include <memory>
+#include <optional>
 
 #include "system_fonts_channel.h"
 #include "win32_window.h"
@@ -33,6 +34,10 @@ class FlutterWindow : public Win32Window {
   // Platform channel exposing installed system font families and DirectWrite
   // alias normalization.
   std::unique_ptr<SystemFontsChannel> fonts_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> clipboard_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> appearance_;
+  bool appearance_requested_ = false;
+  std::optional<bool> last_dark_mode_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

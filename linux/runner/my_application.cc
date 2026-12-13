@@ -108,7 +108,53 @@ static void register_system_fonts_channel(FlPluginRegistry* registry) {
                          g_object_unref);
 }
 
+static bool write_clipboard_bitmap(FlValue* args) {
+  if (!args || fl_value_get_type(args) != FL_VALUE_TYPE_MAP) return false;
+  FlValue* width = fl_value_lookup_string(args, "width");
+  FlValue* height = fl_value_lookup_string(args, "height");
+  FlValue* data = fl_value_lookup_string(args, "rgba");
+  if (!width || !height || !data || fl_value_get_type(width) != FL_VALUE_TYPE_INT ||
+      fl_value_get_type(height) != FL_VALUE_TYPE_INT ||
+      fl_value_get_type(data) != FL_VALUE_TYPE_UINT8_LIST) return false;
+  const auto w = fl_value_get_int(width);
+  const auto h = fl_value_get_int(height);
+  if (w <= 0 || h <= 0 || w > G_MAXINT / 4 || h > G_MAXINT ||
+      static_cast<gsize>(w * h * 4) != fl_value_get_length(data)) return false;
+  g_autoptr(GBytes) bytes = g_bytes_new(fl_value_get_uint8_list(data),
+                                         fl_value_get_length(data));
+  g_autoptr(GdkPixbuf) image = gdk_pixbuf_new_from_bytes(
+      bytes, GDK_COLORSPACE_RGB, TRUE, 8, w, h, w * 4);
+  if (!image) return false;
+  auto* clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+  gtk_clipboard_set_image(clipboard, image);
+  gtk_clipboard_set_can_store(clipboard, nullptr, 0);
+  return true;
+}
+
+static void clipboard_method_call_cb(FlMethodChannel*, FlMethodCall* call,
+                                     gpointer) {
+  g_autoptr(FlMethodResponse) response = nullptr;
+  if (g_strcmp0(fl_method_call_get_name(call), "writeBitmap") == 0) {
+    g_autoptr(FlValue) success = fl_value_new_bool(
+        write_clipboard_bitmap(fl_method_call_get_args(call)));
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(success));
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+  fl_method_call_respond(call, response, nullptr);
+}
+
 static void register_all_plugins(FlPluginRegistry* registry) {
+  g_autoptr(FlPluginRegistrar) registrar =
+      fl_plugin_registry_get_registrar_for_plugin(registry, "MithkaClipboard");
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  FlMethodChannel* channel = fl_method_channel_new(
+      fl_plugin_registrar_get_messenger(registrar), "mithka/clipboard",
+      FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(channel, clipboard_method_call_cb,
+                                            nullptr, nullptr);
+  g_object_set_data_full(G_OBJECT(registry), "mithka-clipboard-channel", channel,
+                         g_object_unref);
   fl_register_plugins(registry);
   register_system_fonts_channel(registry);
 }

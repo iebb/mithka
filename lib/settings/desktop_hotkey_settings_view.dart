@@ -355,6 +355,9 @@ class _DesktopHotkeySettingsViewState extends State<DesktopHotkeySettingsView> {
     DesktopHotkeyAction.openSettings => AppStringKeys.desktopHotkeyOpenSettings,
     DesktopHotkeyAction.newChat => AppStringKeys.desktopHotkeyNewChat,
     DesktopHotkeyAction.focusSearch => AppStringKeys.desktopHotkeyFocusSearch,
+    DesktopHotkeyAction.previousChat => AppStringKeys.desktopPreviousChat,
+    DesktopHotkeyAction.nextChat => AppStringKeys.desktopNextChat,
+    DesktopHotkeyAction.reopenChat => AppStringKeys.desktopReopenChat,
     DesktopHotkeyAction.screenshot => AppStringKeys.composerScreenshot,
   };
 
@@ -362,6 +365,9 @@ class _DesktopHotkeySettingsViewState extends State<DesktopHotkeySettingsView> {
     DesktopHotkeyAction.openSettings => HeroAppIcons.gear,
     DesktopHotkeyAction.newChat => HeroAppIcons.penToSquare,
     DesktopHotkeyAction.focusSearch => HeroAppIcons.magnifyingGlass,
+    DesktopHotkeyAction.previousChat => HeroAppIcons.chevronUp,
+    DesktopHotkeyAction.nextChat => HeroAppIcons.chevronDown,
+    DesktopHotkeyAction.reopenChat => HeroAppIcons.restore,
     DesktopHotkeyAction.screenshot => HeroAppIcons.crop,
   };
 }

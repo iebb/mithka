@@ -1,8 +1,10 @@
 //
 //  chat_sticker_packs_service.dart
 //
-//  Finds the sticker packs and custom-emoji packs used in one chat, or across
-//  all of the user's chats. A [ChatPackScanner] walks messages newest first a
+//  Finds sticker and custom-emoji packs in one chat, or across all accounts.
+//  The global finder lists every pack in the local catalogue. Scan progress,
+//  senders and usage counts stay private to each account.
+//  A [ChatPackScanner] walks messages newest first a
 //  batch at a time — for the global finder, every chat's history merged into
 //  one timeline by date — and the global scan is saved per account, so a
 //  reopened finder resumes it and first catches up on newer messages.
@@ -439,7 +441,7 @@ class ChatStickerPacksService {
   ChatPackScanner chatScanner(int chatId) =>
       _track(ChatPackScanner._(_env, walks: [_Walk.chat(chatId)]).._prepare());
 
-  /// Every chat in the main list and the archive, merged by message date.
+  /// All cached packs, plus discoveries from the main list and archive.
   ///
   /// Resumes this account's previous scan and puts a new walk in front of
   /// it covering only messages sent since that scan began, so a reopened
@@ -469,17 +471,54 @@ class ChatStickerPacksService {
       scanner._walks.insert(0, _Walk.global(floor: scanner._top, ceiling: now));
       scanner._top = now;
     }
+    await catalogLoad;
+    scanner._seedGlobalCatalog();
     return scanner;
+  }
+
+  /// Resolve the full set on the same client that owns the finder. Only
+  /// account-neutral preview descriptors go back to the shared catalogue.
+  Future<Map<String, dynamic>> loadDetail(int id) async {
+    final raw = await _env.getSet(id);
+    final set = StickerCatalogSet.fromStickerSet(
+      id,
+      raw,
+      fetchedAt: _env.catalog.now(),
+    );
+    if (set != null) {
+      _env.catalog.putSet(set);
+      unawaited(_env.catalog.flush());
+    }
+    return raw;
+  }
+
+  Future<void> changeInstalled(int id, {required bool installed}) async {
+    Future<void> change() async {
+      await _query({
+        '@type': 'changeStickerSet',
+        'set_id': id,
+        'is_installed': installed,
+        'is_archived': false,
+      });
+    }
+
+    try {
+      await change();
+    } on TdError catch (error) {
+      // A shared row may be the first time this client has seen this id.
+      if (error.code != 400 ||
+          !installed ||
+          rateLimitRetryAfter(error) != null) {
+        rethrow;
+      }
+      await _env.searchByName(id);
+      await change();
+    }
   }
 
   Future<bool> install(ChatUsedPack pack) async {
     try {
-      await _query({
-        '@type': 'changeStickerSet',
-        'set_id': pack.id,
-        'is_installed': true,
-        'is_archived': false,
-      });
+      await changeInstalled(pack.id, installed: true);
       pack
         ..installed = true
         ..installedKnown = true;
@@ -500,7 +539,7 @@ class ChatStickerPacksService {
   Future<bool> refreshInstalled(ChatUsedPack pack) async {
     final bool? installed;
     try {
-      final set = await _query({'@type': 'getStickerSet', 'set_id': pack.id});
+      final set = await _env.getSet(pack.id);
       installed = set.boolean('is_installed');
     } catch (_) {
       return false;
@@ -781,6 +820,45 @@ class _ScanEnv {
   final StickerCatalogCache catalog;
   final Stream<Map<String, dynamic>> Function() installedUpdates;
   final Future<String?> Function(int fileId) filePath;
+
+  bool _validSet(Map<String, dynamic> raw, int id) =>
+      raw.int64('id') == id &&
+      (raw.str('title')?.isNotEmpty ?? false) &&
+      (raw
+              .objects('stickers')
+              ?.any((item) => item.obj('sticker')?.integer('id') != null) ??
+          false);
+
+  /// A set id alone may be unknown to a fresh TDLib client. Resolve its
+  /// short name to obtain this account's file references and access to it.
+  Future<Map<String, dynamic>> getSet(int id) async {
+    try {
+      final raw = await query({'@type': 'getStickerSet', 'set_id': id});
+      if (_validSet(raw, id)) return raw;
+    } on TdError catch (error) {
+      if (error.code != 400 ||
+          catalog.set(id) == null ||
+          rateLimitRetryAfter(error) != null) {
+        rethrow;
+      }
+    }
+    return searchByName(id);
+  }
+
+  Future<Map<String, dynamic>> searchByName(int id) async {
+    final name = catalog.set(id)?.name.trim() ?? '';
+    if (name.isEmpty) throw StateError('No sticker set name for $id');
+    final raw = await query({
+      '@type': 'searchStickerSet',
+      'name': name,
+      'ignore_cache': true,
+    });
+    // Short names can be reassigned. Never display or install a different set.
+    if (!_validSet(raw, id)) {
+      throw StateError('Could not resolve sticker set $id');
+    }
+    return raw;
+  }
 }
 
 /// Walks messages newest first and keeps the packs found so far.
@@ -845,7 +923,6 @@ class ChatPackScanner {
   final Set<int> _fresh = {};
   final Set<int> _unresolvableSets = {};
   final Map<int, int> _emojiSets = {};
-  final Set<int> _unresolvableEmoji = {};
 
   /// Set ids waiting for getStickerSet, in discovery order.
   final LinkedHashSet<int> _queue = LinkedHashSet();
@@ -979,16 +1056,8 @@ class ChatPackScanner {
         }
       });
     }
-    // Version 1 marked rate-limited lookups as unresolvable too; those lists
-    // cannot be trusted, so a version 1 scan looks everything up again.
-    if (version == _stateVersion) {
-      scanner._unresolvableSets.addAll(
-        (json['unresolvableSets'] as List? ?? const []).whereType<int>(),
-      );
-      scanner._unresolvableEmoji.addAll(
-        (json['unresolvableEmoji'] as List? ?? const []).whereType<int>(),
-      );
-    }
+    // Old scans saved misses without timestamps. Let the catalogue's
+    // expiring negatives and newer discoveries decide what to retry.
     final packs = json['packs'];
     if (packs is Map) {
       packs.forEach((key, value) {
@@ -1020,14 +1089,12 @@ class ChatPackScanner {
     'emojiSets': {
       for (final entry in _emojiSets.entries) '${entry.key}': entry.value,
     },
-    'unresolvableSets': [..._unresolvableSets],
-    'unresolvableEmoji': [..._unresolvableEmoji],
     // Enough to list, sort and filter a reopened scan with no network; the
     // previews come back as rows are shown. A pack whose added state is not
     // known is left for the reopened scan to work out again.
     'packs': {
       for (final pack in _packs.values)
-        if (pack.installedKnown)
+        if (pack.uses > 0 && pack.installedKnown)
           '${pack.id}': {
             't': pack.title,
             'n': pack.itemCount,
@@ -1083,7 +1150,15 @@ class ChatPackScanner {
       catalogLoad ?? _catalog.load(),
       // Usually answered from TDLib's local copy. A slow answer does not
       // hold the scan: it is mirrored onto the rows when it lands.
-      _loadInstalled().timeout(_installedWait, onTimeout: () {}),
+      _loadInstalled().timeout(
+        _installedWait,
+        onTimeout: () {
+          if (_installedComplete) return;
+          _installedFailed = true;
+          _lastRequested = null;
+          onChanged?.call();
+        },
+      ),
     ]).then((_) {}, onError: (_) {});
   }
 
@@ -1225,21 +1300,27 @@ class ChatPackScanner {
     );
   }
 
-  /// Puts back what a restored scan found: counts, and pack details and
-  /// previews from the catalogue, with no network. Packs the catalogue does
-  /// not know yet are looked up as their rows are shown.
-  Future<void> resolveKnown() async {
-    await _ready;
-    for (final pack in [..._packs.values]) {
-      final cached = _catalog.set(pack.id);
-      if (cached == null) continue;
-      _packs[pack.id] = _packFromCatalog(cached, installed: pack.installed);
-      if (_catalog.isStale(cached)) _refreshQueue.add(pack.id);
+  /// The global finder starts with the whole catalogue, even on an account
+  /// with no history. Usage and installed state come only from this account.
+  void _seedGlobalCatalog() {
+    for (final id in _refs.customEmoji.keys) {
+      final setId = _catalog.setForEmoji(id);
+      if (setId != null) _emojiSets[id] = setId;
     }
-    _revision += 1;
+    for (final cached in _catalog.sets) {
+      final saved = _packs[cached.id];
+      _packs[cached.id] = _packFromCatalog(cached, installed: saved?.installed);
+      // Don't refresh thousands of another account's packs at startup.
+      if (saved != null && _catalog.isStale(cached)) {
+        _refreshQueue.add(cached.id);
+      }
+    }
     _recount();
     _enqueueUnknown();
   }
+
+  /// Wait for the installed lists when the caller needs settled add buttons.
+  Future<void> resolveKnown() => _ready;
 
   /// Scans the next [messages] messages and folds them into the packs.
   Future<void> loadMore({int messages = batchSize}) async {
@@ -1275,7 +1356,16 @@ class ChatPackScanner {
     debugQueueWork += 1;
     if (_lastRequested == id) return;
     _lastRequested = id;
-    if (!_needsLookup(id)) return;
+    if (!_canLookup(id)) return;
+    final cached = _catalog.set(id);
+    if (cached != null && !_installedFailed && !_queue.contains(id)) {
+      if (_catalog.isStale(cached)) {
+        _refreshQueue.add(id);
+        _startWorker();
+      }
+      return;
+    }
+    _refreshQueue.remove(id);
     // Most recent request first: that is the row the user just scrolled to.
     _queue.add(id);
     _urgent.add(id);
@@ -1286,12 +1376,7 @@ class ChatPackScanner {
   /// A preview of [id] could not be fetched from what the catalogue knows:
   /// look the set up again this session for current file references.
   void requestRefresh(int id) {
-    if (_fresh.contains(id) ||
-        _inFlight.contains(id) ||
-        _unresolvableSets.contains(id) ||
-        (_attempts[id] ?? 0) >= _maxAttempts) {
-      return;
-    }
+    if (!_canLookup(id)) return;
     _refreshQueue.remove(id);
     _refreshAsked.add(id);
     _queue.add(id);
@@ -1300,17 +1385,12 @@ class ChatPackScanner {
     _startWorker();
   }
 
-  bool _needsLookup(int id) {
-    if (_fresh.contains(id) ||
-        _inFlight.contains(id) ||
-        _unresolvableSets.contains(id)) {
-      return false;
-    }
-    if (_queue.contains(id)) return true;
-    return _catalog.set(id) == null ||
-        _installedFailed ||
-        !(_packs[id]?.installedKnown ?? true);
-  }
+  bool _canLookup(int id) =>
+      !_closed &&
+      !_fresh.contains(id) &&
+      !_inFlight.contains(id) &&
+      !_unresolvableSets.contains(id) &&
+      (_attempts[id] ?? 0) < _maxAttempts;
 
   /// Whether a queued lookup of [id] is still worth making: not once the
   /// catalogue has its details and the installed lists say whether it is
@@ -1376,10 +1456,14 @@ class ChatPackScanner {
   Future<String?> resolveThumb(StickerCatalogPreview preview, int setId) {
     final unique = preview.imageUniqueId;
     final fileId = preview.imageFileId;
-    if (unique == null && fileId == null) return Future.value();
+    if (unique == null && fileId == null && preview.imageRemoteId == null) {
+      if (preview.hasStaticImage) requestRefresh(setId);
+      return Future.value();
+    }
     // By source too: a refreshed preview with this session's file id must
     // not join a pending fetch by another account's remote id.
-    final key = '${unique ?? ''}|${fileId ?? 'remote'}';
+    final key =
+        '${unique ?? preview.imageRemoteId ?? ''}|${fileId ?? 'remote'}';
     return _thumbLoads[key] ??= _resolveThumb(preview, setId).whenComplete(() {
       _thumbLoads.remove(key);
     });
@@ -1407,6 +1491,10 @@ class ChatPackScanner {
         });
         fileId = file.integer('id');
         reported = file.obj('remote')?.str('unique_id');
+        if (unique != null && reported != null && reported != unique) {
+          requestRefresh(setId);
+          return null;
+        }
         byRemote = fileId != null;
       } catch (_) {}
     }
@@ -1501,7 +1589,6 @@ class ChatPackScanner {
     var added = false;
     for (final id in uses.keys) {
       if (_packs.containsKey(id) ||
-          _unresolvableSets.contains(id) ||
           _inFlight.contains(id) ||
           _queue.contains(id)) {
         continue;
@@ -1513,9 +1600,7 @@ class ChatPackScanner {
         // Skipped when taken if the installed lists land first.
         if (!pack.installedKnown) unknown.add(id);
         added = true;
-      } else if (_catalog.isGone(id)) {
-        _unresolvableSets.add(id);
-      } else {
+      } else if (_canLookup(id) && !_catalog.isGone(id)) {
         unknown.add(id);
       }
     }
@@ -1575,9 +1660,10 @@ class ChatPackScanner {
             _fresh.add(id);
             changed = true;
           case _SetGone():
-            _catalog.putGone(id);
+            if (!_packs.containsKey(id) && _catalog.set(id) == null) {
+              _catalog.putGone(id);
+            }
             _unresolvableSets.add(id);
-            changed = _packs.remove(id) != null || changed;
           case _SetRateLimited(:final retryAfter):
             _pausedUntil = DateTime.now().add(retryAfter);
             _requeue(id);
@@ -1830,15 +1916,11 @@ class ChatPackScanner {
   Future<void> _resolveEmoji() async {
     final ask = <int>[];
     for (final id in _refs.customEmoji.keys) {
-      if (_emojiSets.containsKey(id) || _unresolvableEmoji.contains(id)) {
-        continue;
-      }
+      if (_emojiSets.containsKey(id)) continue;
       final setId = _catalog.setForEmoji(id);
       if (setId != null) {
         _emojiSets[id] = setId;
-      } else if (_catalog.isUnresolvableEmoji(id)) {
-        _unresolvableEmoji.add(id);
-      } else {
+      } else if (!_catalog.isUnresolvableEmoji(id)) {
         ask.add(id);
       }
     }
@@ -1876,7 +1958,6 @@ class ChatPackScanner {
       // Asked and not answered: these ids have no sticker behind them.
       for (final id in batch) {
         if (!_emojiSets.containsKey(id)) {
-          _unresolvableEmoji.add(id);
           _catalog.putUnresolvableEmoji(id);
         }
       }
@@ -1898,16 +1979,13 @@ class ChatPackScanner {
 
   Future<_SetLookup> _loadSet(int id) async {
     try {
-      final raw = await _query({
-        '@type': 'getStickerSet',
-        'set_id': id,
-      }).timeout(_setTimeout);
+      final raw = await _env.getSet(id).timeout(_setTimeout);
       final set = StickerCatalogSet.fromStickerSet(
         id,
         raw,
         fetchedAt: _catalog.now(),
       );
-      if (set == null) return const _SetGone();
+      if (set == null) return const _SetFailed();
       return _SetLoaded(
         set,
         ChatUsedPack(
@@ -1924,8 +2002,10 @@ class ChatPackScanner {
     } on TdError catch (error) {
       final retryAfter = rateLimitRetryAfter(error);
       if (retryAfter != null) return _SetRateLimited(retryAfter);
-      // A 400 is Telegram saying the set is invalid or gone for good.
-      return error.code == 400 ? const _SetGone() : const _SetFailed();
+      // A generic 400 can just mean this account doesn't know the id.
+      return error.code == 400 && error.message == 'STICKERSET_INVALID'
+          ? const _SetGone()
+          : const _SetFailed();
     } catch (_) {
       return const _SetFailed();
     }

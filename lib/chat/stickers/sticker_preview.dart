@@ -18,9 +18,19 @@ import 'sticker_item.dart';
 import 'video_sticker_view.dart';
 
 class StickerPreview extends StatelessWidget {
-  const StickerPreview({super.key, required this.item, this.cornerRadius = 6});
+  const StickerPreview({
+    super.key,
+    required this.item,
+    this.cornerRadius = 6,
+    this.accountSlot,
+    this.thumbnail,
+  });
   final StickerItem item;
   final double cornerRadius;
+  final int? accountSlot;
+
+  /// An account-independent static image supplied by the finder.
+  final Widget? thumbnail;
 
   @override
   Widget build(BuildContext context) {
@@ -28,30 +38,36 @@ class StickerPreview extends StatelessWidget {
     if (item.isAnimated) {
       // Previews sit in grids of a dozen or more; at this size 30 fps looks
       // the same and halves the per-frame Lottie work for 60 fps stickers.
-      return AnimatedStickerView(file: file, frameRate: const FrameRate(30));
+      return AnimatedStickerView(
+        file: file,
+        accountSlot: accountSlot,
+        frameRate: const FrameRate(30),
+        placeholder: thumbnail,
+      );
     }
     if (item.isVideo) {
       final fallback = item.thumb?.id == item.id ? null : item.thumb;
-      if (fallback != null) {
-        // Shares the sticker budget with the conversation: both are gated by
-        // what is on screen, so a visible grid cell is never starved by a
-        // sticker that scrolled out of the chat behind it.
-        return VideoStickerView(file: file, fallback: fallback);
-      }
-      return Center(
-        child: Text(
-          item.emoji.isEmpty ? '🎴' : item.emoji,
-          style: const TextStyle(fontSize: 30),
-        ),
+      // A WebM without a thumbnail can still play its original file.
+      return VideoStickerView(
+        file: file,
+        accountSlot: accountSlot,
+        fallback: thumbnail == null ? fallback : null,
+        placeholder: thumbnail ?? _emojiFallback(),
       );
     }
+    if (thumbnail != null) return thumbnail!;
     if (item.thumb != null) {
       return TDImage(
         photo: item.thumb,
+        accountSlot: accountSlot,
         cornerRadius: cornerRadius,
         fit: BoxFit.contain,
       );
     }
+    return _emojiFallback();
+  }
+
+  Widget _emojiFallback() {
     return Center(
       child: Text(
         item.emoji.isEmpty ? '🎴' : item.emoji,

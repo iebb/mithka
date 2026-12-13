@@ -3387,11 +3387,11 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
       ),
     );
     if (!mounted || result == null || index >= _blocks.length) return;
-    final edited = await resolveAttachmentDimensions(
-      item.copyWith(
-        path: result.path,
-        clearPreviewBytes: true,
-        clearDimensions: true,
+    final edited = await fitPhotoToTelegramLimits(
+      item.withEditedPhoto(
+        result.path,
+        width: result.width,
+        height: result.height,
       ),
     );
     if (!mounted || index >= _blocks.length) return;

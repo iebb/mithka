@@ -3748,7 +3748,9 @@ class ChatViewModel extends ChangeNotifier {
   /// menu; a property error propagates and the caller keeps the entries
   /// hidden, which is exactly what the reference client's
   /// `MessageObject.canDeleteForAll` gate answers.
-  Future<({bool canGetLink, bool canBeReplied, bool canDelete})>
+  Future<
+    ({bool canGetLink, bool canBeReplied, bool canDelete, bool canForward})
+  >
   messageActionAvailability(int messageId) async {
     final properties = await _client.queryTo({
       '@type': 'getMessageProperties',
@@ -3758,6 +3760,7 @@ class ChatViewModel extends ChangeNotifier {
     return (
       canGetLink: properties.boolean('can_get_link') ?? false,
       canBeReplied: properties.boolean('can_be_replied') ?? false,
+      canForward: properties.boolean('can_be_forwarded') ?? false,
       canDelete:
           (properties.boolean('can_be_deleted_only_for_self') ?? false) ||
           (properties.boolean('can_be_deleted_for_all_users') ?? false),

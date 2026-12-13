@@ -424,6 +424,10 @@ enum VideoNoteExportError: Error, Sendable {
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
     clipboardChannel.setMethodCallHandler { call, result in
+      if call.method == "recognizeText", let bytes = call.arguments as? FlutterStandardTypedData {
+        ImageTextRecognition.recognize(bytes.data) { result($0) }
+        return
+      }
       if call.method == "readImageUri" {
         guard
           let arguments = call.arguments as? [String: Any],

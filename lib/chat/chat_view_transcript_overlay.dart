@@ -396,6 +396,7 @@ extension _ChatViewTranscript on _ChatViewState {
       _actionReactionAvailability = null;
       _actionMessageLinkAvailable = null;
       _actionCanReply = null;
+      _actionCanForward = null;
       _actionCanDelete = null;
     });
     oldSelectionState?.selectableRegion.clearSelection();
@@ -410,11 +411,13 @@ extension _ChatViewTranscript on _ChatViewState {
   Future<void> _loadActionAvailability(int messageId, int generation) async {
     bool? canGetLink;
     bool? canBeReplied;
+    var canForward = false;
     bool? canDelete;
     try {
       final availability = await _vm.messageActionAvailability(messageId);
       canGetLink = availability.canGetLink;
       canBeReplied = availability.canBeReplied;
+      canForward = availability.canForward;
       canDelete = availability.canDelete;
     } catch (_) {
       canGetLink = false; // Fail closed — no query answer, no action.
@@ -437,6 +440,7 @@ extension _ChatViewTranscript on _ChatViewState {
     _updateState(() {
       _actionMessageLinkAvailable = canGetLink;
       _actionCanReply = canBeReplied;
+      _actionCanForward = canForward;
       _actionCanDelete = canDelete;
     });
   }

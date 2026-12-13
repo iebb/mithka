@@ -6,7 +6,15 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../platform/adaptive_platform.dart';
 
-enum DesktopHotkeyAction { openSettings, newChat, focusSearch, screenshot }
+enum DesktopHotkeyAction {
+  openSettings,
+  newChat,
+  focusSearch,
+  screenshot,
+  previousChat,
+  nextChat,
+  reopenChat,
+}
 
 @immutable
 class DesktopHotkeyGesture {
@@ -291,6 +299,20 @@ class DesktopHotkeyController extends ChangeNotifier {
         key: LogicalKeyboardKey.keyF,
         meta: primaryIsMeta,
         control: !primaryIsMeta,
+      ),
+      DesktopHotkeyAction.previousChat => const DesktopHotkeyGesture(
+        key: LogicalKeyboardKey.arrowUp,
+        alt: true,
+      ),
+      DesktopHotkeyAction.nextChat => const DesktopHotkeyGesture(
+        key: LogicalKeyboardKey.arrowDown,
+        alt: true,
+      ),
+      DesktopHotkeyAction.reopenChat => DesktopHotkeyGesture(
+        key: LogicalKeyboardKey.keyT,
+        shift: true,
+        control: !primaryIsMeta,
+        meta: primaryIsMeta,
       ),
       DesktopHotkeyAction.screenshot => const DesktopHotkeyGesture(
         key: LogicalKeyboardKey.keyA,

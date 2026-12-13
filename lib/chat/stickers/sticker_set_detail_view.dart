@@ -10,22 +10,40 @@
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/toast.dart';
+import '../../components/ui_components.dart' show AppActivityIndicator;
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../theme/app_theme.dart';
+import 'chat_sticker_packs_service.dart';
 import 'custom_emoji.dart'; // parseStickers
 import 'emoji_store.dart';
+import 'sticker_catalog_cache.dart';
 import 'sticker_export_service.dart';
 import 'sticker_item.dart';
 import 'sticker_preview.dart';
 import 'sticker_set_studio_view.dart';
 import 'sticker_store.dart';
 
+typedef StickerFinderDetail = ({
+  ChatStickerPacksService service,
+  ChatUsedPack pack,
+  Widget Function(StickerCatalogPreview) thumbnail,
+});
+
 class StickerSetDetailView extends StatefulWidget {
-  const StickerSetDetailView({super.key, required this.setId, this.onClose});
+  const StickerSetDetailView({
+    super.key,
+    required this.setId,
+    this.onClose,
+    this.finder,
+  });
   final int setId;
   final VoidCallback? onClose;
+
+  /// The finder keeps the row visible while its client resolves the full set.
+  final StickerFinderDetail? finder;
 
   @override
   State<StickerSetDetailView> createState() => _StickerSetDetailViewState();
@@ -34,6 +52,7 @@ class StickerSetDetailView extends StatefulWidget {
 class _StickerSetDetailViewState extends State<StickerSetDetailView> {
   String _title = '';
   List<StickerItem> _stickers = const [];
+  Map<int, StickerCatalogPreview> _thumbnails = const {};
   bool _installed = false;
   bool _owned = false;
   bool _loading = true;
@@ -170,6 +189,7 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
       _stickers,
       title: _title,
       format: format,
+      accountSlot: widget.finder?.service.accountSlot,
       onProgress: (completed, total) {
         if (!mounted) return;
         setState(() {
@@ -209,14 +229,27 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
 
   Future<void> _load() async {
     try {
-      final set = await TdClient.shared.query({
-        '@type': 'getStickerSet',
-        'set_id': widget.setId,
-      });
+      final set =
+          await (widget.finder?.service.loadDetail(widget.setId) ??
+              TdClient.shared.query({
+                '@type': 'getStickerSet',
+                'set_id': widget.setId,
+              }));
       if (!mounted) return;
       setState(() {
         _title = set.str('title') ?? '';
-        _stickers = parseStickers(set.objects('stickers'));
+        final items = set.objects('stickers') ?? const <Map<String, dynamic>>[];
+        _stickers = parseStickers(items);
+        if (widget.finder != null) {
+          // Match the current set by file, never by position in the cached
+          // strip. The author may have reordered the pack since discovery.
+          _thumbnails = {
+            for (final item in items)
+              if (StickerCatalogPreview.fromSticker(item) case final preview?)
+                if (preview.hasStaticImage && preview.stickerFileId != null)
+                  preview.stickerFileId!: preview,
+          };
+        }
         _installed = set.boolean('is_installed') ?? false;
         _owned = set.boolean('is_owned') ?? false;
         _loading = false;
@@ -231,12 +264,17 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
     setState(() => _working = true);
     final target = !_installed;
     try {
-      await TdClient.shared.query({
-        '@type': 'changeStickerSet',
-        'set_id': widget.setId,
-        'is_installed': target,
-        'is_archived': false,
-      });
+      final finder = widget.finder;
+      if (finder != null) {
+        await finder.service.changeInstalled(widget.setId, installed: target);
+      } else {
+        await TdClient.shared.query({
+          '@type': 'changeStickerSet',
+          'set_id': widget.setId,
+          'is_installed': target,
+          'is_archived': false,
+        });
+      }
       if (!mounted) return;
       setState(() => _installed = target);
       // Belt-and-braces: the TDLib update subscription refreshes the
@@ -273,7 +311,7 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
             child: Column(
               children: [
                 _header(c),
-                if (_loading)
+                if (_loading && widget.finder == null)
                   const Expanded(
                     child: Center(
                       child: SizedBox(
@@ -382,6 +420,12 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
     );
   }
 
+  // The management page operates on the active account.
+  bool get _canManage {
+    final slot = widget.finder?.service.accountSlot;
+    return _owned && (slot == null || slot == TdClient.shared.activeSlot);
+  }
+
   Widget _header(dynamic c) {
     return SizedBox(
       height: 52,
@@ -412,10 +456,11 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (_owned)
+                if (_canManage)
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () async {
+                      if (!_canManage) return;
                       await Navigator.of(context).push<void>(
                         MaterialPageRoute(
                           builder: (_) =>
@@ -459,8 +504,24 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
     );
   }
 
+  ChatUsedPack? get _cached => _stickers.isEmpty ? widget.finder?.pack : null;
+
+  Widget _preview(int index, {bool cover = false}) {
+    final cached = _cached;
+    if (cached != null) {
+      return widget.finder!.thumbnail(cached.previews[index]);
+    }
+    final item = _stickers[index];
+    final thumb = _thumbnails[item.id];
+    return StickerPreview(
+      item: item,
+      cornerRadius: cover ? 8 : 6,
+      accountSlot: widget.finder?.service.accountSlot,
+      thumbnail: thumb == null ? null : widget.finder!.thumbnail(thumb),
+    );
+  }
+
   Widget _setCard(dynamic c) {
-    final cover = _stickers.isNotEmpty ? _stickers.first : null;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -472,8 +533,9 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
           SizedBox(
             width: 56,
             height: 56,
-            child: cover != null
-                ? StickerPreview(item: cover, cornerRadius: 8)
+            child:
+                _stickers.isNotEmpty || (_cached?.previews.isNotEmpty ?? false)
+                ? _preview(0, cover: true)
                 : const SizedBox.shrink(),
           ),
           const SizedBox(width: 14),
@@ -482,7 +544,7 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _title,
+                  _cached?.title ?? _title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -495,7 +557,7 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
                 Text(
                   AppStrings.plural(
                     AppStringKeys.stickerSetDetailStickerCount,
-                    _stickers.length,
+                    _cached?.itemCount ?? _stickers.length,
                   ),
                   style: TextStyle(fontSize: 13, color: c.textSecondary),
                 ),
@@ -503,7 +565,25 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
             ),
           ),
           const SizedBox(width: 12),
-          _toggleButton(c),
+          if (_cached == null)
+            _toggleButton(c)
+          else if (_loading)
+            AppActivityIndicator(size: 22, color: c.textSecondary)
+          else
+            AppInteractiveSurface(
+              key: const ValueKey('sticker-set-retry'),
+              onTap: () {
+                setState(() => _loading = true);
+                _load();
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Text(
+                  AppStrings.t(AppStringKeys.chatReactionUsersRetry),
+                  style: TextStyle(color: c.linkBlue, fontSize: 14),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -554,8 +634,8 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
           mainAxisSpacing: 10,
           crossAxisSpacing: 10,
         ),
-        itemCount: _stickers.length,
-        itemBuilder: (context, i) => StickerPreview(item: _stickers[i]),
+        itemCount: _cached?.previews.length ?? _stickers.length,
+        itemBuilder: (_, index) => _preview(index),
       ),
     );
   }

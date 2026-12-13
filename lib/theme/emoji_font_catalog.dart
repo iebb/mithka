@@ -48,6 +48,28 @@ class EmojiFontChoice {
   static List<String> platformEmojiFontFallback() =>
       PlatformFontDefaults.emojiFontFallback();
 
+  /// Emoji faces can contain ASCII glyphs for keycaps and spacing. Keep
+  /// these families out of ordinary text font selections, including old ones.
+  static bool isEmojiFamily(String family) {
+    final normalized = family.trim().toLowerCase();
+    final name = normalized.startsWith('google:')
+        ? normalized.substring('google:'.length)
+        : normalized;
+    return name.startsWith('mithkaemoji_') ||
+        name.startsWith('noto emoji') ||
+        name.startsWith('noto color emoji') ||
+        const {
+          'apple color emoji',
+          'segoe ui emoji',
+          'twitter color emoji',
+          'emojione color',
+          'twemoji',
+          'blobmoji',
+          'openmoji',
+          'tossface',
+        }.contains(name);
+  }
+
   static String runtimeFamilyForKey(String key) {
     final sanitized = key.replaceAll(RegExp(r'[^A-Za-z0-9_]'), '_');
     return 'MithkaEmoji_$sanitized';

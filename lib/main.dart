@@ -86,6 +86,7 @@ import 'platform/network_change_monitor.dart';
 import 'platform/ohos_support.dart';
 import 'platform/process_engine.dart';
 import 'platform/system_ui.dart';
+import 'platform/windows_appearance.dart';
 import 'pro/mithka_pro_service.dart';
 import 'security/local_app_lock_controller.dart';
 import 'security/local_app_lock_views.dart';
@@ -179,6 +180,7 @@ Future<void> main(List<String> arguments) async {
       runApp(DesktopImagePreviewWindowApp(arguments: imageArguments));
       return;
     }
+    await WindowsAppearance.shared.initialize();
     final utilityArguments =
         DesktopUtilityWindowArguments.tryParseLaunchArguments(arguments);
     if (utilityArguments != null) {
@@ -194,7 +196,9 @@ Future<void> main(List<String> arguments) async {
         ThemeController.preloadCachedEmojiFont(prefs),
       ]);
       runApp(
-        DesktopUtilityWindowApp(arguments: utilityArguments, prefs: prefs),
+        WindowsAppearance.shared.wrap(
+          DesktopUtilityWindowApp(arguments: utilityArguments, prefs: prefs),
+        ),
       );
       return;
     }
@@ -212,7 +216,11 @@ Future<void> main(List<String> arguments) async {
         _preloadLocaleCatalogue(_savedAppLocale(prefs)),
         ThemeController.preloadCachedEmojiFont(prefs),
       ]);
-      runApp(DesktopChatWindowApp(arguments: chatArguments, prefs: prefs));
+      runApp(
+        WindowsAppearance.shared.wrap(
+          DesktopChatWindowApp(arguments: chatArguments, prefs: prefs),
+        ),
+      );
       return;
     }
     await configurePrimaryDesktopWindowChrome();
@@ -508,7 +516,7 @@ void _runAppWithNonFatalGoogleFonts(Widget app) {
     return previousPlatformOnError?.call(error, stack) ?? false;
   };
 
-  runApp(app);
+  runApp(WindowsAppearance.shared.wrap(app));
 }
 
 bool _isGoogleFontLoadFailureText(String value) {
@@ -602,6 +610,7 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
     _performance.start();
     _accounts.addListener(_handleActiveAccountChange);
     _theme.addListener(_handleThemePreferencesChange);
+    WindowsAppearance.shared.addListener(_syncWindowBrightness);
     _lastShowComposerAiButton = _ai.showComposerAiButton;
     _ai.addListener(_handleAiPreferencesChange);
     HiddenSenderStore.shared.addListener(_handleHiddenSendersChange);
@@ -668,6 +677,7 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
     _performance.dispose();
     _accounts.removeListener(_handleActiveAccountChange);
     _theme.removeListener(_handleThemePreferencesChange);
+    WindowsAppearance.shared.removeListener(_syncWindowBrightness);
     _ai.removeListener(_handleAiPreferencesChange);
     HiddenSenderStore.shared.removeListener(_handleHiddenSendersChange);
     _groupRemarks.dispose();
@@ -857,6 +867,10 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
   @override
   void didChangePlatformBrightness() {
     super.didChangePlatformBrightness();
+    if (WindowsAppearance.shared.value == null) _syncWindowBrightness();
+  }
+
+  void _syncWindowBrightness() {
     if (_theme.mode != AppearanceMode.system) return;
     unawaited(
       DesktopImagePreviewWindowService.instance.broadcastBrightness(

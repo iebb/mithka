@@ -160,7 +160,9 @@ class RunnerTests: XCTestCase {
 
   @MainActor
   func testTerminationBridgePinsThePrimaryEngineAndIsIdempotent() {
-    let bridge = ApplicationTerminationBridge(timeoutSeconds: 1)
+    let bridge = ApplicationTerminationBridge(timeoutSeconds: 1) {
+      XCTFail("A successful drain must use normal AppKit termination")
+    }
     let primary = NSObject()
     let child = NSObject()
     var primaryInvocationCount = 0
@@ -181,13 +183,11 @@ class RunnerTests: XCTestCase {
     XCTAssertFalse(bridge.acknowledgeReady(from: child))
     XCTAssertTrue(bridge.acknowledgeReady(from: primary))
 
-    var replies: [Bool] = []
+    let reply = expectation(description: "normal AppKit termination")
+    XCTAssertEqual(bridge.requestTermination { reply.fulfill() }, .terminateLater)
+    XCTAssertTrue(bridge.isTerminating)
     XCTAssertEqual(
-      bridge.requestTermination { replies.append($0) },
-      .terminateLater
-    )
-    XCTAssertEqual(
-      bridge.requestTermination { _ in
+      bridge.requestTermination {
         XCTFail("A duplicate Quit request must share the pending reply")
       },
       .terminateLater
@@ -196,61 +196,48 @@ class RunnerTests: XCTestCase {
     XCTAssertFalse(childWasInvoked)
 
     primaryResult?(true)
-    XCTAssertEqual(replies, [true])
-    XCTAssertEqual(bridge.requestTermination { _ in }, .terminateNow)
+    wait(for: [reply], timeout: 1)
+    XCTAssertEqual(bridge.requestTermination {}, .terminateNow)
   }
 
   @MainActor
-  func testTerminationBridgeExitsBeforeReadyAndCancelsWhenTimedOut() {
-    let bridge = ApplicationTerminationBridge(timeoutSeconds: 0.02)
+  func testTerminationBridgeExitsBeforeReadyAndFallsBackOnTimeout() {
+    let timedOut = expectation(description: "exit without unsafe teardown")
+    var exits = 0
+    let bridge = ApplicationTerminationBridge(timeoutSeconds: 0.02) {
+      exits += 1
+      timedOut.fulfill()
+    }
     let primary = NSObject()
-    var invocationCount = 0
-    var results: [FlutterResult] = []
-
-    XCTAssertEqual(
-      bridge.requestTermination { _ in
-        XCTFail("An unbound bridge must not reply asynchronously")
-      },
-      .terminateNow
-    )
-    XCTAssertTrue(
-      bridge.bindPrimary(owner: primary) { result in
-        invocationCount += 1
-        results.append(result)
-      }
-    )
-    XCTAssertEqual(
-      bridge.requestTermination { _ in
-        XCTFail("A bridge without Dart's ready acknowledgement replies inline")
-      },
-      .terminateNow
-    )
+    var finish: FlutterResult?
+    XCTAssertEqual(bridge.requestTermination { XCTFail() }, .terminateNow)
+    XCTAssertTrue(bridge.bindPrimary(owner: primary) { finish = $0 })
+    XCTAssertEqual(bridge.requestTermination { XCTFail() }, .terminateNow)
     XCTAssertTrue(bridge.acknowledgeReady(from: primary))
-
-    let timedOut = expectation(description: "termination timeout replies false")
-    XCTAssertEqual(
-      bridge.requestTermination { allowed in
-        XCTAssertFalse(allowed)
-        timedOut.fulfill()
-      },
-      .terminateLater
-    )
+    XCTAssertEqual(bridge.requestTermination { XCTFail() }, .terminateLater)
     wait(for: [timedOut], timeout: 1)
-    XCTAssertEqual(invocationCount, 1)
+    XCTAssertEqual(bridge.requestTermination {}, .terminateNow)
 
-    var retryReplies: [Bool] = []
-    XCTAssertEqual(
-      bridge.requestTermination { retryReplies.append($0) },
-      .terminateLater
-    )
-    XCTAssertEqual(invocationCount, 2)
+    // A late reply cannot start normal teardown or exit a second time.
+    finish?(true)
+    let settled = expectation(description: "late reply processed")
+    DispatchQueue.main.async { settled.fulfill() }
+    wait(for: [settled], timeout: 1)
+    XCTAssertEqual(exits, 1)
+  }
 
-    // A callback from the timed-out attempt must never approve or complete a
-    // newer Quit request.
-    results[0](true)
-    XCTAssertTrue(retryReplies.isEmpty)
-    results[1](true)
-    XCTAssertEqual(retryReplies, [true])
+  @MainActor
+  func testFailedDrainExitsInsteadOfCancellingQuit() {
+    let fallback = expectation(description: "failed drain exits")
+    let bridge = ApplicationTerminationBridge(timeoutSeconds: 1) {
+      fallback.fulfill()
+    }
+    let primary = NSObject()
+    XCTAssertTrue(bridge.bindPrimary(owner: primary) { $0(false) })
+    XCTAssertTrue(bridge.acknowledgeReady(from: primary))
+    XCTAssertEqual(bridge.requestTermination { XCTFail() }, .terminateLater)
+    wait(for: [fallback], timeout: 1)
+    XCTAssertEqual(bridge.requestTermination {}, .terminateNow)
   }
 
   @MainActor

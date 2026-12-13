@@ -65,6 +65,7 @@ Future<void> forwardMessagesWithOptions({
   Map<String, dynamic>? topicId,
   ForwardOptions options = const ForwardOptions(),
   ForwardQuery? query,
+  Map<String, dynamic>? schedulingState,
 }) async {
   if (messageIds.isEmpty) return;
   final requestQuery = query ?? client.query;
@@ -80,7 +81,10 @@ Future<void> forwardMessagesWithOptions({
     'topic_id': ?topicId,
     'from_chat_id': fromChatId,
     'message_ids': messageIds,
-    'options': {'@type': 'messageSendOptions'},
+    'options': {
+      '@type': 'messageSendOptions',
+      'scheduling_state': ?schedulingState,
+    },
     'send_copy': options.sendCopy,
     'remove_caption': options.removeCaption,
   });

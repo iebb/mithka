@@ -290,8 +290,8 @@ class _CatalogData {
   /// custom_emoji_id → when Telegram had no sticker for it.
   final Map<int, int> unresolvableEmoji = {};
 
-  /// Folds one record in; the newest answer about a set wins, and an emoji
-  /// that resolved once stays resolved.
+  /// Prefer the latest successful lookup. Older writers recorded account-local
+  /// lookup failures as global deletions, even for sets another client knows.
   void apply(Object? record) {
     if (record is! Map<String, dynamic>) return;
     switch (record['k']) {
@@ -316,16 +316,13 @@ class _CatalogData {
   void applySet(StickerCatalogSet set) {
     final known = sets[set.id];
     if (known != null && known.fetchedAt > set.fetchedAt) return;
-    final gone = goneSets[set.id];
-    if (gone != null && gone > set.fetchedAt) return;
+    if (set.itemCount <= 0) return;
     sets[set.id] = set;
     goneSets.remove(set.id);
   }
 
   void applyGone(int id, int at) {
-    final known = sets[id];
-    if (known != null && known.fetchedAt >= at) return;
-    sets.remove(id);
+    if (sets.containsKey(id)) return;
     goneSets[id] = math.max(goneSets[id] ?? 0, at);
   }
 
@@ -516,6 +513,9 @@ class StickerCatalogCache {
   int now() => _now();
 
   // ---------------------------------------------------------------- reads
+
+  /// Discoveries from every account, without local file ids or usage data.
+  Iterable<StickerCatalogSet> get sets => _data.sets.values;
 
   StickerCatalogSet? set(int id) => _data.sets[id];
 

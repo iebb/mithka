@@ -169,11 +169,7 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
         color: faint,
       );
     } else if (outgoing) {
-      glyph = _deliveryTick(
-        sentColor: _showsMessageBubbleSurface
-            ? Colors.white
-            : _outgoingTextColor,
-      );
+      glyph = _deliveryTick();
     } else {
       glyph = const SizedBox.shrink();
     }
@@ -405,7 +401,10 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
       );
       cursor = next;
     }
-    return spans;
+    return messageSpansWithAsciiTextFonts(
+      spans,
+      DefaultTextStyle.of(context).style,
+    ).toList();
   }
 
   /// [textOnly] builds plain text where a rendered run would be an inline

@@ -1403,7 +1403,7 @@ class _ChatInputBarState extends State<ChatInputBar>
   bool get _mentionSuggestionsVisible {
     if (!_focus.hasFocus || _mentionCandidates.isEmpty) return false;
     final expected = _mentionQuery;
-    final active = activeMentionQuery(_controller.text, _controller.selection);
+    final active = _currentMentionQuery();
     return expected != null &&
         active != null &&
         active.start == expected.start &&
@@ -1831,7 +1831,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                       else if (_botCommandCandidates.isNotEmpty)
                         _botCommandMenu()
                       else if (_mentionSuggestionsVisible)
-                        _mentionMenu()
+                        _MentionPopup(child: _mentionMenu())
                       else if (_quickReplyContextVisible &&
                           _quickReplies.isNotEmpty)
                         _quickReplyContextMenu(),
@@ -2290,6 +2290,8 @@ class _ChatInputBarState extends State<ChatInputBar>
   }
 
   Widget _mentionMenu() {
+    // A lazy list may finish building rows after a tap clears the live list.
+    final candidates = _mentionCandidates;
     final c = context.colors;
     return TextFieldTapRegion(
       child: Padding(
@@ -2300,10 +2302,11 @@ class _ChatInputBarState extends State<ChatInputBar>
           child: ListView.separated(
             shrinkWrap: true,
             padding: EdgeInsets.zero,
-            itemCount: _mentionCandidates.length,
+            itemCount: candidates.length,
+            primary: false,
             separatorBuilder: (_, _) => const InsetDivider(leadingInset: 54),
             itemBuilder: (context, index) {
-              final candidate = _mentionCandidates[index];
+              final candidate = candidates[index];
               return GestureDetector(
                 key: ValueKey('mentionCandidate-${candidate.userId}'),
                 behavior: HitTestBehavior.opaque,
@@ -2383,6 +2386,7 @@ class _ChatInputBarState extends State<ChatInputBar>
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final attachment = _pendingClipboardAttachments[index];
+          final editable = attachment.kind == OutgoingAttachmentKind.photo;
           return SizedBox(
             key: ValueKey('clipboardAttachment-$index'),
             width: 58,
@@ -2391,25 +2395,55 @@ class _ChatInputBarState extends State<ChatInputBar>
               clipBehavior: Clip.none,
               children: [
                 Positioned.fill(
-                  child: ClipRRect(
+                  child: AppInteractiveSurface(
+                    semanticLabel: editable
+                        ? AppStringKeys.imageEditTitle.l10n(context)
+                        : null,
+                    onTap: editable
+                        ? () => _editClipboardAttachment(attachment)
+                        : null,
                     borderRadius: BorderRadius.circular(AppRadius.md),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(color: c.searchFill),
-                      child: Image.file(
-                        File(attachment.path),
-                        fit: BoxFit.cover,
-                        cacheWidth: tileCachePx,
-                        errorBuilder: (_, _, _) => Center(
-                          child: AppIcon(
-                            HeroAppIcons.image,
-                            size: 21,
-                            color: c.textSecondary,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      child: ColoredBox(
+                        color: c.searchFill,
+                        child: Image.file(
+                          File(attachment.path),
+                          fit: BoxFit.cover,
+                          cacheWidth: tileCachePx,
+                          errorBuilder: (_, _, _) => Center(
+                            child: AppIcon(
+                              HeroAppIcons.image,
+                              size: 21,
+                              color: c.textSecondary,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
+                if (editable)
+                  const Positioned(
+                    left: 3,
+                    bottom: 3,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Color(0x99000000),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Padding(
+                          padding: EdgeInsets.all(4),
+                          child: AppIcon(
+                            HeroAppIcons.pen,
+                            size: 11,
+                            color: Color(0xFFFFFFFF),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 Positioned(
                   top: -5,
                   right: -5,

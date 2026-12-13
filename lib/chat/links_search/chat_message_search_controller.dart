@@ -116,6 +116,8 @@ enum _DateHistoryStep {
 enum ChatSearchFilter {
   all,
   media,
+  photos,
+  videos,
   links,
   files,
   music,
@@ -123,6 +125,8 @@ enum ChatSearchFilter {
 
   String get labelKey => switch (this) {
     ChatSearchFilter.all => AppStringKeys.sharedMediaFilterAll,
+    ChatSearchFilter.photos => AppStringKeys.sharedMediaPhotos,
+    ChatSearchFilter.videos => AppStringKeys.sharedMediaVideos,
     ChatSearchFilter.media => AppStringKeys.searchTabMedia,
     ChatSearchFilter.links => AppStringKeys.searchTabLinks,
     ChatSearchFilter.files => AppStringKeys.searchTabFiles,
@@ -133,6 +137,8 @@ enum ChatSearchFilter {
   String get tdlibFilter => switch (this) {
     ChatSearchFilter.all => 'searchMessagesFilterEmpty',
     ChatSearchFilter.media => 'searchMessagesFilterPhotoAndVideo',
+    ChatSearchFilter.photos => 'searchMessagesFilterPhoto',
+    ChatSearchFilter.videos => 'searchMessagesFilterVideo',
     ChatSearchFilter.links => 'searchMessagesFilterUrl',
     ChatSearchFilter.files => 'searchMessagesFilterDocument',
     ChatSearchFilter.music => 'searchMessagesFilterAudio',
@@ -816,22 +822,36 @@ class ChatMessageSearchController extends ChangeNotifier {
 
   Future<_SearchPage?> _fetchPage(String query, {required int from}) async {
     final userId = senderUserId;
+    final dates = MessageDateQuery.parse(query);
+    final tdFilter = filter.tdlibFilter;
+    final run = _runId;
     try {
+      if (dates.emptyRange) return null;
+      if (from == 0 && dates.maxDate != 0) {
+        final anchor = await _client.query({
+          '@type': 'getChatMessageByDate',
+          'chat_id': chatId,
+          'date': dates.maxDate,
+        });
+        from = anchor.int64('id') ?? 0;
+        if (_disposed || run != _runId || from == 0) return null;
+      }
       final response = await _client.query({
         '@type': 'searchChatMessages',
         'chat_id': chatId,
-        'query': query,
+        'query': dates.text,
         'sender_id': userId == null
             ? null
             : {'@type': 'messageSenderUser', 'user_id': userId},
         'from_message_id': from,
         'offset': 0,
         'limit': _pageSize,
-        'filter': {'@type': filter.tdlibFilter},
+        'filter': {'@type': tdFilter},
       });
       final raw =
           response.objects('messages') ?? const <Map<String, dynamic>>[];
       final messages = raw
+          .where((row) => dates.contains(row.integer('date')))
           .map(TDParse.message)
           .whereType<ChatMessage>()
           .where((message) => !message.isService)
@@ -844,8 +864,14 @@ class ChatMessageSearchController extends ChangeNotifier {
           (raw.length < _pageSize ? 0 : (messages.lastOrNull?.id ?? 0));
       return _SearchPage(
         messages: messages,
-        totalCount: response.integer('total_count') ?? messages.length,
-        nextFromMessageId: nextFromMessageId,
+        totalCount: dates.bounded
+            ? messages.length
+            : response.integer('total_count') ?? messages.length,
+        nextFromMessageId:
+            dates.minDate > 0 &&
+                raw.any((row) => (row.integer('date') ?? 0) < dates.minDate)
+            ? 0
+            : nextFromMessageId,
       );
     } catch (_) {
       return null;

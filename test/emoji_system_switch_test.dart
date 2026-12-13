@@ -143,4 +143,18 @@ void main() {
       reason: 'CJK text faces also precede the emoji family',
     );
   });
+
+  test('a saved emoji face cannot be the primary app text font', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    const saved = ['Noto Color Emoji', 'google:Noto Emoji'];
+    SharedPreferences.setMockInitialValues({'fontFallbackChain': saved});
+    final prefs = await SharedPreferences.getInstance();
+    final theme = ThemeController(prefs);
+    addTearDown(theme.dispose);
+
+    expect(theme.effectiveFontFamilyChain().first, 'Roboto');
+    expect(theme.effectiveFontFamilyChain().last, 'Noto Color Emoji');
+    expect(prefs.getStringList('fontFallbackChain'), saved);
+  });
 }

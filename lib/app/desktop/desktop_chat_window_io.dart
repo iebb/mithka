@@ -35,6 +35,21 @@ const _blockedRequestTypes = <String>{
 bool get supportsDesktopChatWindows =>
     Platform.isLinux || Platform.isMacOS || Platform.isWindows;
 
+// Recent chat identities stay in memory and are always resolved against
+// the current account's visible list. Never cache titles or message text.
+final _recentlyClosed = <({int accountSlot, int accountUserId, int chatId})>[];
+int? takeClosedChat(int slot, int userId, Set<int> visible) {
+  for (var i = _recentlyClosed.length - 1; i >= 0; i--) {
+    final key = _recentlyClosed[i];
+    if (key.accountSlot == slot &&
+        key.accountUserId == userId &&
+        visible.contains(key.chatId)) {
+      return _recentlyClosed.removeAt(i).chatId;
+    }
+  }
+  return null;
+}
+
 final _mainBridge = _DesktopChatMainBridge();
 Future<void> Function()? _childPresentationReload;
 DesktopChatWindowArguments? _childArguments;
@@ -326,6 +341,7 @@ class _DesktopChatMainBridge with WindowListener {
       unawaited(lease.release());
     }
     _accountLeasesByWindow.clear();
+    _recentlyClosed.clear();
     _argumentsByWindow.clear();
     _subscribedWindows.clear();
     _registry.clear();
@@ -527,6 +543,9 @@ class _DesktopChatMainBridge with WindowListener {
 
   void closeStaleAccountWindows() {
     if (_accountUserIdForSlot == null) return;
+    _recentlyClosed.removeWhere(
+      (key) => _accountUserIdForSlot!(key.accountSlot) != key.accountUserId,
+    );
     for (final entry in _argumentsByWindow.entries.toList(growable: false)) {
       if (!_identityIsCurrent(entry.value)) _rejectStaleWindow(entry.key);
     }
@@ -691,7 +710,19 @@ class _DesktopChatMainBridge with WindowListener {
       MultiWindowManager.current.activeWindows.value,
     );
     for (final windowId in _argumentsByWindow.keys.toList(growable: false)) {
-      if (!active.contains(windowId)) _removeWindow(windowId);
+      if (active.contains(windowId)) continue;
+      final args = _argumentsByWindow[windowId]!;
+      if (args.accountUserId != null && _identityIsCurrent(args)) {
+        final key = (
+          accountSlot: args.accountSlot,
+          accountUserId: args.accountUserId!,
+          chatId: args.chatId,
+        );
+        _recentlyClosed.remove(key);
+        _recentlyClosed.add(key);
+        if (_recentlyClosed.length > 20) _recentlyClosed.removeAt(0);
+      }
+      _removeWindow(windowId);
     }
     _registry.retainActive(active);
   }

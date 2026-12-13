@@ -84,6 +84,8 @@ class Win32Window {
       WPARAM const wparam,
       LPARAM const lparam) noexcept;
 
+  static std::optional<bool> SystemDarkMode();
+
   // Called when CreateAndShow is called, allowing subclass window-related
   // setup. Subclasses should return false if setup fails.
   virtual bool OnCreate();

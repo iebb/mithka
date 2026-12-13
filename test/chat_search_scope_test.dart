@@ -70,6 +70,7 @@ void main() {
               return request['chat_id'] == _archivedChatId
                   ? _chat(_archivedChatId, 'Archived Chat', archived: true)
                   : _chat(_mainChatId, 'Main Chat', archived: false);
+            case 'searchChatMessages':
             case 'searchMessages':
               messageSearches.add(Map<String, dynamic>.from(request));
               return {
@@ -131,6 +132,52 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('date tokens and photo filter keep archive scope', (
+    tester,
+  ) async {
+    await pumpSearch(tester, scope: ChatSearchScope.archive);
+    await tester.enterText(
+      find.byType(EditableText),
+      'cat after:2026-05-01 before:2026-05-03 has:photo',
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    final req = messageSearches.last;
+    expect(req['chat_list'], {'@type': 'chatListArchive'});
+    expect(req['query'], 'cat');
+    expect(req['filter'], {'@type': 'searchMessagesFilterPhoto'});
+    expect(req['min_date'], DateTime(2026, 5).millisecondsSinceEpoch ~/ 1000);
+    expect(
+      req['max_date'],
+      DateTime(2026, 5, 3).millisecondsSinceEpoch ~/ 1000 - 1,
+    );
+  });
+
+  testWidgets('full search preserves a quoted in: chat and video type', (
+    tester,
+  ) async {
+    await pumpSearch(tester, scope: ChatSearchScope.archive);
+    await tester.enterText(
+      find.byType(EditableText),
+      'in:"Archived Chat" cat has:video',
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    final request = messageSearches.single;
+    expect(request['@type'], 'searchChatMessages');
+    expect(request['chat_id'], _archivedChatId);
+    expect(request['query'], 'cat');
+    expect(request['filter'], {'@type': 'searchMessagesFilterVideo'});
+    messageSearches.clear();
+    await tester.enterText(
+      find.byType(EditableText),
+      'in:"Main Chat" cat has:video',
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(messageSearches, isEmpty);
+  });
 
   testWidgets('the main list search never shows an archived chat', (
     tester,

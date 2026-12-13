@@ -1851,7 +1851,9 @@ class _FontAddViewState extends State<FontAddView> {
     final systemEntries = await SystemFontCatalog.loadFontEntries();
     final cachedGoogleFamilies = await _cachedGoogleFontFamilies();
     final candidates = <_FontCandidate>[
-      for (final entry in systemEntries)
+      for (final entry in systemEntries.where(
+        (entry) => !EmojiFontChoice.isEmojiFamily(entry.family),
+      ))
         _FontCandidate(
           label: entry.displayName != entry.family
               ? '${entry.displayName} (${entry.family})'
@@ -1865,7 +1867,9 @@ class _FontAddViewState extends State<FontAddView> {
             systemLocale: systemLocale,
           ),
         ),
-      for (final family in GoogleFonts.asMap().keys)
+      for (final family in GoogleFonts.asMap().keys.where(
+        (family) => !EmojiFontChoice.isEmojiFamily(family),
+      ))
         _FontCandidate(
           label: family,
           family: family,

@@ -1339,6 +1339,29 @@ extension _ChatViewActions on _ChatViewState {
             AppStrings.t(AppStringKeys.chatTodoUnsetFailed, {'value1': e}),
           );
         }
+      case MessageAction.remind:
+        final owner = _vm;
+        final now = DateTime.now();
+        final when = await showOwnedSchedulePicker(
+          context: context,
+          initial: now.add(const Duration(hours: 1)),
+          firstDate: now,
+          lastDate: now.add(const Duration(days: 366)),
+        );
+        if (when == null || !mounted || !identical(owner, _vm)) return;
+        try {
+          await owner.scheduleReminder(message.id, when);
+          if (mounted) {
+            showToast(context, AppStringKeys.messageReminderScheduled);
+          }
+        } catch (error) {
+          if (mounted) {
+            showToast(
+              context,
+              AppStrings.t(AppStringKeys.chatSaveFailed, {'value1': error}),
+            );
+          }
+        }
       case MessageAction.save:
         try {
           await _vm.saveToFavorites(message.id);

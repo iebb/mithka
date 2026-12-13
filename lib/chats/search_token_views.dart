@@ -44,6 +44,12 @@ const searchTokenInHint = SearchTokenHint(
   icon: HeroAppIcons.comment,
 );
 
+const searchTokenDateHint = SearchTokenHint(
+  token: 'after:',
+  titleKey: AppStringKeys.searchDateRange,
+  icon: HeroAppIcons.calendarDays,
+);
+
 const searchTokenHasHint = SearchTokenHint(
   token: 'has:',
   titleKey: AppStringKeys.searchTokenHasTitle,
@@ -132,6 +138,11 @@ class SearchTokenHints extends StatelessWidget {
                                   weight: AppTextWeight.semibold,
                                 ),
                               ),
+                              if (hint == searchTokenDateHint)
+                                TextSpan(
+                                  text: 'YYYY-MM-DD before:YYYY-MM-DD',
+                                  style: AppTextStyle.caption(c.textTertiary),
+                                ),
                               if (hint.exampleKey case final example?)
                                 TextSpan(
                                   text: ' ${example.l10n(context)}',

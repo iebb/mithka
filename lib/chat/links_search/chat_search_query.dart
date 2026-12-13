@@ -7,9 +7,8 @@
 //  a shorthand for a filter the search can genuinely apply, never a client-side
 //  pass over results.
 //
-//  Deliberately absent: `mentions:<user>` and date ranges. TDLib can filter
-//  mentions of the current user only, and searchChatMessages takes no date
-//  bounds, so neither could be honoured.
+//  Date bounds are parsed separately. In a single chat we start at the
+//  last message in range and stop paging when we reach the lower bound.
 //
 
 import 'chat_message_search_controller.dart';
@@ -71,9 +70,9 @@ const _filterAliases = <String, ChatSearchFilter>{
   'files': ChatSearchFilter.files,
   'doc': ChatSearchFilter.files,
   'document': ChatSearchFilter.files,
-  'photo': ChatSearchFilter.media,
-  'image': ChatSearchFilter.media,
-  'video': ChatSearchFilter.media,
+  'photo': ChatSearchFilter.photos,
+  'image': ChatSearchFilter.photos,
+  'video': ChatSearchFilter.videos,
   'media': ChatSearchFilter.media,
   'voice': ChatSearchFilter.voice,
   'music': ChatSearchFilter.music,
@@ -88,8 +87,7 @@ Iterable<String> get chatSearchHasAliases => _filterAliases.keys;
 typedef ChatSearchHasAlias = ({String alias, ChatSearchFilter filter});
 
 /// The accepted `has:` aliases in display order: the first alias of each kind
-/// leads, so the suggestion list reads link, file, photo, voice, music — the
-/// order the hint's example line already promises.
+/// leads. Keep combined media available alongside photos and videos.
 List<ChatSearchHasAlias> get chatSearchHasSuggestions {
   final seen = <ChatSearchFilter>{};
   final out = <ChatSearchHasAlias>[];
@@ -211,4 +209,56 @@ ChatSearchTokens parseChatSearchQuery(String raw) {
     inQuery: inQuery,
     filter: filter,
   );
+}
+
+/// Local calendar boundaries converted to TDLib's inclusive Unix seconds.
+/// Only consume valid, complete tokens. A malformed date remains searchable.
+class MessageDateQuery {
+  const MessageDateQuery(this.text, this.minDate, this.maxDate);
+
+  final String text;
+  final int minDate;
+  final int maxDate;
+  bool get bounded => minDate != 0 || maxDate != 0;
+  bool get emptyRange => maxDate != 0 && minDate > maxDate;
+
+  static final _pattern = RegExp(
+    r'(?<!\S)(before|after):(\d{4})-(\d\d)-(\d\d)(?=\s|$)',
+    caseSensitive: false,
+  );
+
+  factory MessageDateQuery.parse(String input) {
+    int min = 0, max = 0;
+    final text = input.replaceAllMapped(_pattern, (m) {
+      final year = int.parse(m[2]!);
+      final month = int.parse(m[3]!);
+      final day = int.parse(m[4]!);
+      final date = DateTime(year, month, day);
+      final seconds = date.millisecondsSinceEpoch ~/ 1000;
+      if (date.year != year ||
+          date.month != month ||
+          date.day != day ||
+          seconds <= 1 ||
+          seconds > 0x7fffffff) {
+        return m[0]!;
+      }
+      if (m[1]!.toLowerCase() == 'before') {
+        max = seconds - 1;
+      } else {
+        min = seconds;
+      }
+      return '';
+    });
+    return MessageDateQuery(
+      min == 0 && max == 0
+          ? input
+          : text.replaceAll(RegExp(r'\s+'), ' ').trim(),
+      min,
+      max,
+    );
+  }
+
+  bool contains(int? date) =>
+      !bounded ||
+      (date != null && date >= minDate && (maxDate == 0 || date <= maxDate));
 }

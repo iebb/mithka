@@ -35,6 +35,58 @@ class AppIcon extends StatelessWidget {
   }
 }
 
+/// Fixed width keeps a receipt from reflowing the last line of a message.
+class AppDeliveryChecks extends StatelessWidget {
+  const AppDeliveryChecks({
+    super.key,
+    required this.isRead,
+    required this.color,
+  });
+
+  static const width = 15.0;
+  final bool isRead;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    height: 10,
+    child: CustomPaint(painter: _DeliveryChecksPainter(isRead, color)),
+  );
+}
+
+class _DeliveryChecksPainter extends CustomPainter {
+  const _DeliveryChecksPainter(this.isRead, this.color);
+  final bool isRead;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pen = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final checks = Path();
+    if (isRead) {
+      checks.moveTo(1, 5.4);
+      checks.lineTo(4, 8.5);
+      checks.lineTo(10, 1.5);
+      checks.moveTo(7, 7.5);
+    } else {
+      checks.moveTo(5, 5.4);
+    }
+    checks.lineTo(8, 8.5);
+    checks.lineTo(14, 1.5);
+    canvas.drawPath(checks, pen);
+  }
+
+  @override
+  bool shouldRepaint(_DeliveryChecksPainter oldDelegate) =>
+      oldDelegate.isRead != isRead || oldDelegate.color != color;
+}
+
 /// Owned ten-second seek glyph used by video transport controls.
 ///
 /// The bundled Heroicons set has generic U-turn and fast-forward symbols but
@@ -418,6 +470,7 @@ class HeroAppIcons {
   static const arrowLeft = AppIconData(HeroiconsOutline.arrowLeft);
   static const arrowRight = AppIconData(HeroiconsOutline.arrowRight);
   static const arrowUp = AppIconData(HeroiconsOutline.arrowUp);
+  static const arrowUpRight = AppIconData(HeroiconsOutline.arrowUpRight);
   static const arrowTopRight = AppIconData(
     HeroiconsOutline.arrowTopRightOnSquare,
   );
@@ -466,6 +519,8 @@ class HeroAppIcons {
   static const comments = AppIconData(HeroiconsOutline.chatBubbleLeftRight);
   static const compactDisc = AppIconData(HeroiconsOutline.circleStack);
   static const database = AppIconData(HeroiconsOutline.circleStack);
+  static const cursor = AppIconData(HeroiconsOutline.cursorArrowRays);
+  static const highlighter = AppIconData(HeroiconsOutline.paintBrush);
   static const crop = AppIconData(HeroiconsOutline.viewfinderCircle);
   static const cpuChip = AppIconData(HeroiconsOutline.cpuChip);
 

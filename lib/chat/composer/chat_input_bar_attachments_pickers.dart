@@ -208,17 +208,35 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
     }
   }
 
-  Future<ImageEditResult?> _editImage(
-    String path, {
-    String initialCaption = '',
-  }) {
+  Future<ImageEditResult?> _editImage(String path, {bool showCaption = true}) {
     return Navigator.of(context).push<ImageEditResult>(
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (_) =>
-            ImageEditView(sourcePath: path, initialCaption: initialCaption),
+            ImageEditView(sourcePath: path, showCaption: showCaption),
       ),
     );
+  }
+
+  Future<void> _editClipboardAttachment(OutgoingAttachment attachment) async {
+    // The composer owns the formatted caption for the whole batch.
+    final result = await _editImage(attachment.path, showCaption: false);
+    if (result == null) return;
+    // The chat or the pending batch can change while the editor is open.
+    final index = _pendingClipboardAttachments.indexOf(attachment);
+    if (!mounted || index < 0) {
+      unawaited(_deleteTempFile(result.path));
+      return;
+    }
+    _updateState(() {
+      _pendingClipboardAttachments[index] = attachment.withEditedPhoto(
+        result.path,
+        width: result.width,
+        height: result.height,
+      );
+    });
+    unawaited(_deleteTempFile(attachment.path));
+    _restoreKeyboardFocus();
   }
 
   void _handleInsertedContent(KeyboardInsertedContent content) {
