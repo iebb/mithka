@@ -180,8 +180,17 @@ void main() {
         .whereType<BoxDecoration>()
         .toList();
     expect(decorations, isNotEmpty);
-    final filled = decorations.any((d) => d.color != null && d.border == null);
-    expect(filled, isTrue);
+    final tiles = decorations
+        .where((d) => d.color != null && d.border == null)
+        .toList();
+    expect(tiles, isNotEmpty);
+    // The accent box wraps the compose glyph alone: square and small, with
+    // the label riding beside it, like the reference tile.
+    final tileBox = tester.getRect(
+      find.descendant(of: allTab, matching: find.byType(Container)).first,
+    );
+    expect(tileBox.width, closeTo(tileBox.height, 0.5));
+    expect(tileBox.width, lessThan(34));
     // The topic tabs keep the underline indicator — a thin bar, never a
     // filled tile wrapping the label.
     final supportTab = find.byKey(const ValueKey('topic-tab-10'));

@@ -1025,9 +1025,32 @@ class _SideTopicTab extends StatelessWidget {
                       children: [
                         if (iconId != 0)
                           CustomEmojiView(id: iconId, size: 26)
+                        else if (isAll)
+                          // The All row wears the same accent square as the
+                          // strip's All tab: the compose glyph on a brand
+                          // tile, never a bare inbox outline.
+                          Container(
+                            width: 26,
+                            height: 26,
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? AppTheme.brand
+                                  : AppTheme.brand.withValues(alpha: 0.22),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Center(
+                              child: AppIcon(
+                                HeroAppIcons.penToSquare,
+                                size: 15,
+                                color: selected
+                                    ? AppTheme.onBrand
+                                    : AppTheme.brand,
+                              ),
+                            ),
+                          )
                         else
                           AppIcon(
-                            isAll ? HeroAppIcons.inbox : HeroAppIcons.hashtag,
+                            HeroAppIcons.hashtag,
                             size: 26,
                             color: iconColor,
                           ),
@@ -1310,44 +1333,46 @@ class _TopicTab extends StatelessWidget {
     );
   }
 
-  /// The All pseudo-tab as its own accent-filled rounded rectangle: a solid
-  /// brand tile with the inbox glyph and label in on-brand white, like the
-  /// reference client's wrapped All filter. Topic tabs keep the underline
-  /// form.
+  /// The All pseudo-tab: the compose glyph alone inside a solid accent
+  /// rounded square, the label riding beside it — the reference client's
+  /// wrapped All filter. Topic tabs keep the underline form.
   Widget _allTabSurface(BuildContext context, bool selected) {
+    final c = context.colors;
     return Center(
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.xs + 1,
-        ),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          color: selected
-              ? AppTheme.brand
-              : AppTheme.brand.withValues(alpha: 0.14),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppIcon(
-              HeroAppIcons.inbox,
-              size: 17,
-              color: selected ? AppTheme.onBrand : AppTheme.brand,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 26,
+            height: 26,
+            // A squircle: the corner reads as ~30% of the tile, like the
+            // reference tile, not the flatter control radius.
+            decoration: BoxDecoration(
+              color: selected
+                  ? AppTheme.brand
+                  : AppTheme.brand.withValues(alpha: 0.22),
+              borderRadius: BorderRadius.circular(8),
             ),
-            const SizedBox(width: AppSpacing.xs + 1),
-            Text(
-              AppStringKeys.topicChatAllFilter.l10n(context),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: AppTextSize.callout,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            child: Center(
+              child: AppIcon(
+                HeroAppIcons.penToSquare,
+                size: 15,
                 color: selected ? AppTheme.onBrand : AppTheme.brand,
               ),
             ),
-          ],
-        ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Text(
+            AppStringKeys.topicChatAllFilter.l10n(context),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: AppTextSize.callout,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected ? c.textPrimary : c.textSecondary,
+            ),
+          ),
+        ],
       ),
     );
   }
