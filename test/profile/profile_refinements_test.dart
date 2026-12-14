@@ -120,9 +120,10 @@ void main() {
               '@type': 'chat',
               'id': request['chat_id'],
               'title': 'Chat ${request['chat_id']}',
+              'type': {'@type': 'chatTypeSupergroup', 'supergroup_id': 601},
             },
-            'getChatFullInfo' => {
-              '@type': 'chatFullInfo',
+            'getSupergroupFullInfo' => {
+              '@type': 'supergroupFullInfo',
               'member_count': memberCount,
             },
             _ => {'@type': 'ok'},
@@ -217,6 +218,34 @@ void main() {
       );
       // The menu's title is the bare Telegram id, nothing else rides along.
       expect(find.text('901'), findsOneWidget);
+      while (tester.takeException() != null) {}
+    });
+
+    testWidgets('tapping the username pill opens the @username copy menu', (
+      tester,
+    ) async {
+      user['usernames'] = {
+        '@type': 'usernames',
+        'active_usernames': ['peer_handle'],
+        'editable_username': '',
+      };
+      await pumpProfile(tester);
+      await tester.tap(find.byKey(const ValueKey('profileUsernamePill')));
+      await tester.pump();
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(find.byKey(const ValueKey('app-anchored-menu')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('app-anchored-menu-copy-username')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('app-anchored-menu-copy-link')),
+        findsOneWidget,
+      );
+      // The menu's title is the @username itself.
+      expect(find.text('@peer_handle'), findsOneWidget);
       while (tester.takeException() != null) {}
     });
 

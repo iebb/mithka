@@ -63,9 +63,13 @@ void main() {
                 '@type': 'chat',
                 'id': request['chat_id'],
                 'title': 'Chat ${request['chat_id']}',
+                'type': {'@type': 'chatTypeSupergroup', 'supergroup_id': 77},
               };
-            case 'getChatFullInfo':
-              return {'@type': 'chatFullInfo', 'member_count': memberCount};
+            case 'getSupergroupFullInfo':
+              return {
+                '@type': 'supergroupFullInfo',
+                'member_count': memberCount,
+              };
             case 'createPrivateChat':
               return {'@type': 'chat', 'id': 901};
             default:

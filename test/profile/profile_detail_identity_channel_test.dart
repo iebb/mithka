@@ -58,9 +58,9 @@ void main() {
                 'title': 'Chat ${request['chat_id']}',
                 'type': {'@type': 'chatTypeSupergroup', 'supergroup_id': 77},
               };
-            case 'getChatFullInfo':
+            case 'getSupergroupFullInfo':
               return {
-                '@type': 'chatFullInfo',
+                '@type': 'supergroupFullInfo',
                 'member_count': channelMemberCount,
               };
             case 'getChatHistory':
