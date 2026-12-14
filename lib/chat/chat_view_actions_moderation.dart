@@ -1204,6 +1204,9 @@ extension _ChatViewActions on _ChatViewState {
       case MessageAction.removeMirror:
         _removeMirrorEntry(message);
       case MessageAction.copy:
+        MessageTextClipboard.remember(message.text, [
+          for (final entity in message.textEntities) entity.toTdJson(),
+        ]);
         unawaited(Clipboard.setData(ClipboardData(text: message.text)));
       case MessageAction.copyImage:
         await _copyMessageImage(message);
