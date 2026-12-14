@@ -150,14 +150,112 @@ void main() {
     expect(tester.widget<TextField>(field).controller?.text, 'second\n');
   });
 
+  final macOS = TargetPlatformVariant.only(TargetPlatform.macOS);
+  for (final enterToSend in [false, true]) {
+    testWidgets('macOS send and newline keys with enterToSend=$enterToSend', (
+      tester,
+    ) async {
+      final vm = await _pumpComposer(tester, enterToSend: enterToSend);
+      final field = find.byType(TextField);
+      final input = tester.widget<TextField>(field);
+
+      await tester.enterText(field, 'right');
+      await _pressEnter(tester, [LogicalKeyboardKey.metaRight]);
+      expect(vm.sentTexts, ['right']);
+      expect(input.controller!.text, isEmpty);
+      expect(input.focusNode!.hasFocus, isTrue);
+
+      await tester.enterText(field, 'left');
+      await _pressEnter(tester, [LogicalKeyboardKey.metaLeft]);
+      expect(vm.sentTexts, ['right', 'left']);
+
+      await tester.enterText(field, 'keypad');
+      await _pressEnter(tester, [
+        LogicalKeyboardKey.metaRight,
+      ], key: LogicalKeyboardKey.numpadEnter);
+      expect(vm.sentTexts, ['right', 'left', 'keypad']);
+
+      await tester.enterText(field, 'line');
+      await _pressEnter(tester, [
+        if (enterToSend) LogicalKeyboardKey.controlLeft,
+      ]);
+      expect(input.controller!.text, 'line\n');
+      expect(vm.sentTexts, ['right', 'left', 'keypad']);
+      await tester.enterText(field, 'send');
+      await _pressEnter(tester, [
+        if (!enterToSend) LogicalKeyboardKey.controlLeft,
+      ]);
+      expect(vm.sentTexts, ['right', 'left', 'keypad', 'send']);
+    }, variant: macOS);
+  }
+
+  testWidgets('macOS Command-Enter ignores repeats and empty drafts', (
+    tester,
+  ) async {
+    final vm = await _pumpComposer(tester, enterToSend: false);
+    final field = find.byType(TextField);
+    await tester.enterText(field, '  ');
+    await _pressEnter(tester, [LogicalKeyboardKey.metaRight]);
+    expect(vm.sentTexts, isEmpty);
+
+    await tester.enterText(field, 'first');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaRight);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.enterText(field, 'next');
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaRight);
+    await tester.pump();
+    expect(vm.sentTexts, ['first']);
+    expect(tester.widget<TextField>(field).controller!.text, 'next');
+  }, variant: macOS);
+
+  testWidgets('macOS Command-Enter requires focus and no extra modifiers', (
+    tester,
+  ) async {
+    final vm = await _pumpComposer(tester, enterToSend: true);
+    final field = find.byType(TextField);
+    await tester.enterText(field, 'draft');
+    for (final extra in [
+      LogicalKeyboardKey.shiftLeft,
+      LogicalKeyboardKey.altLeft,
+      LogicalKeyboardKey.controlLeft,
+    ]) {
+      await _pressEnter(tester, [LogicalKeyboardKey.metaRight, extra]);
+      expect(vm.sentTexts, isEmpty);
+    }
+    final input = tester.widget<TextField>(field);
+    input.focusNode!.unfocus();
+    await tester.pump();
+    await _pressEnter(tester, [LogicalKeyboardKey.metaRight]);
+    expect(input.focusNode!.hasFocus, isFalse);
+    expect(input.controller!.text, 'draft');
+    expect(vm.sentTexts, isEmpty);
+  }, variant: macOS);
+
+  testWidgets(
+    'Meta-Enter does not send outside macOS',
+    (tester) async {
+      final vm = await _pumpComposer(tester, enterToSend: true);
+      final field = find.byType(TextField);
+      await tester.enterText(field, 'draft');
+      await _pressEnter(tester, [LogicalKeyboardKey.metaRight]);
+      expect(vm.sentTexts, isEmpty);
+      expect(tester.widget<TextField>(field).controller!.text, 'draft');
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
   testWidgets('desktop Enter never sends an active IME composition', (
     tester,
   ) async {
-    final vm = await _pumpComposer(
-      tester,
-      enterToSend: true,
-      platform: TargetPlatform.macOS,
-    );
+    final vm = await _pumpComposer(tester, enterToSend: true);
     final field = find.byType(TextField);
     final controller = tester.widget<TextField>(field).controller!;
 
@@ -170,6 +268,7 @@ void main() {
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
+    await _pressEnter(tester, [LogicalKeyboardKey.metaRight]);
     expect(vm.sentTexts, isEmpty);
     expect(controller.text, '候補');
 
@@ -181,13 +280,27 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(vm.sentTexts, ['候補']);
-  });
+  }, variant: macOS);
+}
+
+Future<void> _pressEnter(
+  WidgetTester tester,
+  List<LogicalKeyboardKey> modifiers, {
+  LogicalKeyboardKey key = LogicalKeyboardKey.enter,
+}) async {
+  for (final modifier in modifiers) {
+    await tester.sendKeyDownEvent(modifier);
+  }
+  await tester.sendKeyEvent(key);
+  for (final modifier in modifiers.reversed) {
+    await tester.sendKeyUpEvent(modifier);
+  }
+  await tester.pump();
 }
 
 Future<_EnterToSendViewModel> _pumpComposer(
   WidgetTester tester, {
   required bool enterToSend,
-  TargetPlatform platform = TargetPlatform.android,
 }) async {
   final vm = _EnterToSendViewModel();
   addTearDown(vm.dispose);
@@ -201,7 +314,7 @@ Future<_EnterToSendViewModel> _pumpComposer(
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
-      theme: ThemeData(platform: platform, extensions: [AppColors.light]),
+      theme: ThemeData(extensions: [AppColors.light]),
       home: Scaffold(
         body: Align(
           alignment: Alignment.bottomCenter,
