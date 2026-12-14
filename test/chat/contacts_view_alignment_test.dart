@@ -62,6 +62,13 @@ void main() {
     );
     // The chat list's own pill height metric for this platform.
     expect(fieldRect.height, AppMetric.chatSearchHeight());
+    // The slot matches the chat list pill's slot: 16pt side insets and the
+    // 7pt breathing room above and below the 33pt field.
+    expect(fieldRect.left, AppSpacing.xxl);
+    final pillSlot = tester
+        .getRect(find.byKey(const ValueKey('contacts-search-field')))
+        .shift(Offset.zero);
+    expect(pillSlot.left, 16);
     // And its corner language: the control radius, like the chat list.
     final field = tester.widget<Container>(
       find.byKey(const ValueKey('contacts-search-field')),

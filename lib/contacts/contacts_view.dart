@@ -430,11 +430,17 @@ class _ContactsViewState extends State<ContactsView> {
   }
 
   Widget _searchPill() {
-    // The chat list's pill metrics (md/8 above, sm/6 below, the touch field
-    // height): both screens' search boxes sit at the same height off the
-    // list's top edge.
+    // Exactly the chat list's pill slot: 16pt side insets and the 33pt field
+    // centered in the 47pt slot (7 above and below), so the contacts search
+    // box lands at the same place the home screen's does when no folder tab
+    // strip is showing.
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, AppSpacing.md, 12, AppSpacing.sm),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xxl,
+        AppSpacing.sm + 1,
+        AppSpacing.xxl,
+        AppSpacing.sm + 1,
+      ),
       child: _searchField(),
     );
   }
@@ -490,23 +496,31 @@ class _ContactsViewState extends State<ContactsView> {
       ),
       child: Row(
         children: [
+          // The chat list's pill language: the same 18pt glyph and 16pt
+          // placeholder, so the two search rows read as one control.
           AppIcon(
             HeroAppIcons.magnifyingGlass,
-            size: 16,
+            size: isTouchTargetPlatform() ? 18 : 16,
             color: c.textTertiary,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: TextField(
               controller: _searchController,
               textInputAction: TextInputAction.search,
               onChanged: _onSearchChanged,
-              style: TextStyle(fontSize: 14, color: c.textPrimary),
+              style: TextStyle(
+                fontSize: isTouchTargetPlatform() ? 16 : 14,
+                color: c.textPrimary,
+              ),
               decoration: InputDecoration(
                 isCollapsed: true,
                 border: InputBorder.none,
                 hintText: AppStringKeys.topicChatSearch.l10n(context),
-                hintStyle: TextStyle(fontSize: 14, color: c.textTertiary),
+                hintStyle: TextStyle(
+                  fontSize: isTouchTargetPlatform() ? 16 : 14,
+                  color: c.textTertiary,
+                ),
               ),
             ),
           ),
