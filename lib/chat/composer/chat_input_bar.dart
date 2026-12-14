@@ -533,6 +533,24 @@ class _InsertComposerLineBreakIntent extends Intent {
   const _InsertComposerLineBreakIntent();
 }
 
+Map<ShortcutActivator, Intent> _composerEnterShortcuts({
+  required bool enterToSend,
+  required bool macOS,
+}) {
+  const send = _SendComposerIntent();
+  const lineBreak = _InsertComposerLineBreakIntent();
+  return {
+    for (final key in const [
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.numpadEnter,
+    ]) ...{
+      SingleActivator(key): enterToSend ? send : lineBreak,
+      SingleActivator(key, control: true): enterToSend ? lineBreak : send,
+      if (macOS) SingleActivator(key, meta: true, includeRepeats: false): send,
+    },
+  };
+}
+
 class _SendComposerAction extends Action<_SendComposerIntent> {
   _SendComposerAction({required this.canInvoke, required this.onInvoke});
 
@@ -3543,39 +3561,13 @@ class _ChatInputBarState extends State<ChatInputBar>
                             ],
                             Expanded(
                               child: Shortcuts(
-                                shortcuts: widget.enterToSend
-                                    ? const {
-                                        SingleActivator(
-                                          LogicalKeyboardKey.enter,
-                                        ): _SendComposerIntent(),
-                                        SingleActivator(
-                                          LogicalKeyboardKey.numpadEnter,
-                                        ): _SendComposerIntent(),
-                                        SingleActivator(
-                                          LogicalKeyboardKey.enter,
-                                          control: true,
-                                        ): _InsertComposerLineBreakIntent(),
-                                        SingleActivator(
-                                          LogicalKeyboardKey.numpadEnter,
-                                          control: true,
-                                        ): _InsertComposerLineBreakIntent(),
-                                      }
-                                    : const {
-                                        SingleActivator(
-                                          LogicalKeyboardKey.enter,
-                                        ): _InsertComposerLineBreakIntent(),
-                                        SingleActivator(
-                                          LogicalKeyboardKey.numpadEnter,
-                                        ): _InsertComposerLineBreakIntent(),
-                                        SingleActivator(
-                                          LogicalKeyboardKey.enter,
-                                          control: true,
-                                        ): _SendComposerIntent(),
-                                        SingleActivator(
-                                          LogicalKeyboardKey.numpadEnter,
-                                          control: true,
-                                        ): _SendComposerIntent(),
-                                      },
+                                shortcuts: _composerEnterShortcuts(
+                                  enterToSend: widget.enterToSend,
+                                  macOS:
+                                      desktop &&
+                                      Theme.of(context).platform ==
+                                          TargetPlatform.macOS,
+                                ),
                                 child: Actions(
                                   actions: {
                                     PasteTextIntent:
