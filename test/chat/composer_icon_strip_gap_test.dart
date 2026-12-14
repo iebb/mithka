@@ -87,12 +87,22 @@ void main() {
 
     // The toolbar sits below the field with only the designed inset —
     // never a wide moat. The field's own bottom padding (6) plus the
-    // strip's top hair (2) is the whole story.
+    // strip's top hair (2) is field's whole story.
     expect(iconRect.top, greaterThanOrEqualTo(editorRect.bottom));
     expect(
       iconRect.top - editorRect.bottom,
       lessThan(14),
       reason: 'the toolbar must hug the input field, not float below it',
+    );
+
+    // And the strip's last row must hug the screen's bottom edge: on a
+    // phone without a home indicator inset, only the strip's own bottom
+    // padding (8) may remain between the icon cells and the edge.
+    final scaffoldRect = tester.getRect(find.byType(Scaffold));
+    expect(
+      scaffoldRect.bottom - iconRect.bottom,
+      lessThan(12),
+      reason: 'the toolbar must sit close to the bottom edge, not moat',
     );
     while (tester.takeException() != null) {}
   });

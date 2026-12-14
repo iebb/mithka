@@ -803,7 +803,7 @@ class _KeyboardInsetProbe extends StatelessWidget {
   }
 }
 
-class _ChatViewState extends State<ChatView> {
+class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   void _updateState(VoidCallback fn) => setState(fn);
 
   /// How long a reply jump keeps the landing mark mounted after the beam has
@@ -827,6 +827,11 @@ class _ChatViewState extends State<ChatView> {
   late final ScrollController _scroll;
 
   final _pinnedKey = GlobalKey(); // the pinned message's row, for scroll-to
+
+  /// The transcript overlay Stack: the coordinate space the flying plus
+  /// badge's Positioned left/top live in. Both flight endpoints are measured
+  /// against THIS box so the hand-off lands exactly.
+  final _botTopicOverlayKey = GlobalKey();
 
   final _targetKey = GlobalKey(); // arbitrary linked/anchored message row
 
@@ -1950,6 +1955,7 @@ class _ChatViewState extends State<ChatView> {
 
   @override
   void dispose() {
+    _botTopicFlightController?.dispose();
     if (ChatDeepLinkController.shared.messageRevealHandler ==
         _revealMessageInPlace) {
       ChatDeepLinkController.shared.messageRevealHandler = null;
@@ -2989,6 +2995,7 @@ class _ChatViewState extends State<ChatView> {
         _vm.pinnedMessage != null &&
         !_vm.pinnedDismissed;
     return Stack(
+      key: _botTopicOverlayKey,
       children: [
         Positioned.fill(
           child: Opacity(
@@ -3109,28 +3116,32 @@ class _ChatViewState extends State<ChatView> {
               // The hidden card still occupies its slot while fading; it
               // must not eat taps meant for the transcript beneath it.
               ignoring: !_botTopicIslandVisible,
-              child: AnimatedScale(
-                scale: _botTopicIslandVisible ? 1 : 0.96,
-                duration: AppMotion.duration(context, AppMotion.quick),
-                curve: _botTopicIslandVisible
-                    ? AppMotion.standard
-                    : AppMotion.accelerate,
-                child: AnimatedOpacity(
-                  opacity: _botTopicIslandVisible ? 1 : 0,
-                  duration: AppMotion.duration(context, AppMotion.quick),
-                  curve: _botTopicIslandVisible
-                      ? AppMotion.standard
-                      : AppMotion.accelerate,
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: AppMetric.maxBannerWidth,
-                      ),
-                      child: BotTopicNewTopicButton(
-                        onTap: () => unawaited(_openCreateTopicDialog()),
-                        // The badge is drawn by the flying overlay below.
-                        flyBadge: false,
-                      ),
+              child: AnimatedBuilder(
+                animation: _botTopicFlight,
+                builder: (context, child) {
+                  // The card leaves over the first 40% of the flight —
+                  // gone before the plus crosses half the distance, so the
+                  // card never chases the flying badge.
+                  final exit = Curves.easeIn.transform(
+                    clampDouble(_botTopicFlight.value / 0.4, 0, 1),
+                  );
+                  return Opacity(
+                    opacity: 1 - exit,
+                    child: Transform.scale(
+                      scale: 1 - 0.04 * exit,
+                      child: child,
+                    ),
+                  );
+                },
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AppMetric.maxBannerWidth,
+                    ),
+                    child: BotTopicNewTopicButton(
+                      onTap: () => unawaited(_openCreateTopicDialog()),
+                      // The badge is drawn by the flying overlay below.
+                      flyBadge: false,
                     ),
                   ),
                 ),
@@ -3363,6 +3374,44 @@ class _ChatViewState extends State<ChatView> {
   /// scrolling away hands the corner to the compact circle + jump controls.
   bool get _botTopicIslandVisible => !_showJumpDown;
 
+  /// One clock for the whole new-topic hand-off. The card's exit, the plus's
+  /// flight and the corner circle's arrival all read THIS value, so nothing
+  /// drifts out of sync: what the reader sees is one continuous hand-off
+  /// instead of three separate fades racing each other.
+  ///
+  /// 0.0 = at rest (the card owns the plus); 1.0 = scrolled away (the corner
+  /// circle owns it). Everything below derives from [value].
+  AnimationController? _botTopicFlightController;
+
+  /// Created on demand: only a topics-bot All view ever renders the island,
+  /// so every other chat never allocates the ticker (and dispose stays a
+  /// no-op for them). The duration is a constant; reduced motion is honored
+  /// in [_syncBotTopicFlight] by jumping the value instead of animating.
+  AnimationController get _botTopicFlight =>
+      _botTopicFlightController ??= AnimationController(
+        vsync: this,
+        duration: AppMotion.deliberate,
+        value: _showJumpDown ? 1 : 0,
+      );
+
+  /// Puts the flight clock in step with the island visibility. Called from
+  /// every site that writes `_showJumpDown`.
+  void _syncBotTopicFlight() {
+    if (!mounted) return;
+    final target = _botTopicIslandVisible ? 0.0 : 1.0;
+    final controller = _botTopicFlight;
+    if (controller.value == target) return;
+    if (AppMotion.isReduced(context)) {
+      controller.value = target;
+      return;
+    }
+    if (target == 1.0) {
+      controller.forward();
+    } else {
+      controller.reverse();
+    }
+  }
+
   /// Estimated width of the unread/new-messages pill, so the new-topic
   /// circle can clear it without measuring a widget that may not exist yet.
   static const double _unreadPillEstimatedWidth = 120;
@@ -3383,58 +3432,33 @@ class _ChatViewState extends State<ChatView> {
     return inset;
   }
 
-  /// The compact new-topic affordance for a scrolled-up transcript: an
-  /// accent-filled circle with a white plus, the same language as the
-  /// reference client's corner cluster.
+  /// The compact new-topic affordance for a scrolled-up transcript. This is
+  /// only the hit target: the visible circle IS the flying plus badge, which
+  /// lands exactly on this slot. Nothing is painted here, so the plus can
+  /// never be seen twice — once flying, once already waiting in the corner.
   Widget _botTopicNewTopicCornerButton() {
-    // Exactly the jump button's 40pt circle. The plus is not drawn here: it
-    // is the flying shared element, so the icon visibly hops from here into
-    // the card instead of fading in two places at once.
     return GestureDetector(
       key: const ValueKey('chat-new-topic-corner-button'),
       behavior: HitTestBehavior.opaque,
       onTap: () => unawaited(_openCreateTopicDialog()),
-      child: AnimatedScale(
-        scale: _botTopicIslandVisible ? 0.6 : 1,
-        duration: AppMotion.duration(context, AppMotion.quick),
-        curve: _botTopicIslandVisible
-            ? AppMotion.accelerate
-            : AppMotion.emphasized,
-        child: AnimatedOpacity(
-          opacity: _botTopicIslandVisible ? 0 : 1,
-          duration: AppMotion.duration(context, AppMotion.quick),
-          curve: _botTopicIslandVisible
-              ? AppMotion.accelerate
-              : AppMotion.emphasized,
-          child: Container(
-            width: botTopicCornerBadgeSize,
-            height: botTopicCornerBadgeSize,
-            decoration: BoxDecoration(
-              color: AppTheme.brand,
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.12),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-          ),
-        ),
+      child: const SizedBox(
+        width: botTopicCornerBadgeSize,
+        height: botTopicCornerBadgeSize,
       ),
     );
   }
 
   /// The shared plus badge: one widget that IS the plus in both states. At
   /// rest it sits as the card glyph's badge; scrolled away it inflates to
-  /// the corner circle itself. The corner circle fades beneath it while the
-  /// badge flies between the two spots, so the plus is never seen twice.
+  /// the corner circle itself. The whole hand-off — card exit, flight, size
+  /// morph — reads one clock ([_botTopicFlightController]), so the badge
+  /// hops along a gentle arc and lands exactly on the corner slot.
   Widget _botTopicFlyingPlus(
     ChatNewMessagesControlPlacement placement,
     ChatBottomIndicator indicator,
   ) {
-    final overlay = context.findRenderObject() as RenderBox?;
+    final overlay =
+        _botTopicOverlayKey.currentContext?.findRenderObject() as RenderBox?;
     final slot =
         botTopicCardBadgeSlotKey.currentContext?.findRenderObject()
             as RenderBox?;
@@ -3445,55 +3469,83 @@ class _ChatViewState extends State<ChatView> {
     final circleRight = _botTopicCornerRightInset(placement, indicator);
     const circleBottom = 12.0;
     const circleSize = botTopicCornerBadgeSize;
-    const circleTop = -circleBottom - circleSize;
-    final circleLeft = -circleRight - circleSize;
-    final target = _botTopicIslandVisible
-        ? (cardRect ??
-              const Rect.fromLTWH(
-                -140,
-                -190,
-                botTopicCardBadgeSize,
-                botTopicCardBadgeSize,
-              ))
-        : Rect.fromLTWH(
-            circleLeft + (circleSize - botTopicCardBadgeSize) / 2,
-            circleTop + (circleSize - botTopicCardBadgeSize) / 2,
-            botTopicCardBadgeSize,
-            botTopicCardBadgeSize,
-          );
-    // At rest (card) the badge is the glyph's small 18.5pt badge; scrolled
-    // away it inflates to the full 40pt corner circle.
-    final t = _botTopicIslandVisible ? 0.0 : 1.0;
-    // Grow from the card badge to the full circle: the size change and the
-    // position flight run on the same curve so the badge stretches along
-    // its own path. The plus icon rides the same interpolation, so it grows
-    // with the badge instead of snapping between two sizes.
-    final size =
-        botTopicCardBadgeSize +
-        (botTopicCornerBadgeSize - botTopicCardBadgeSize) * t;
-    final center = target.center;
-    return AnimatedPositioned(
+    final cardTarget =
+        cardRect ??
+        const Rect.fromLTWH(
+          -140,
+          -190,
+          botTopicCardBadgeSize,
+          botTopicCardBadgeSize,
+        );
+    // The corner slot in the SAME coordinate space as the measured card
+    // rect (the overlay's top-left origin). The old code built this target
+    // from negative right/bottom offsets, which sent the flying badge off
+    // to negative coordinates instead of the corner — the hand-off never
+    // actually landed.
+    final overlaySize = overlay?.size ?? Size.zero;
+    final circleCenter = Offset(
+      overlaySize.width - circleRight - circleSize / 2,
+      overlaySize.height - circleBottom - circleSize / 2,
+    );
+    final circleTarget = Rect.fromCenter(
+      center: circleCenter,
+      width: botTopicCardBadgeSize,
+      height: botTopicCardBadgeSize,
+    );
+    return AnimatedBuilder(
       key: const ValueKey('chat-new-topic-flying-plus'),
-      left: center.dx - size / 2,
-      top: center.dy - size / 2,
-      width: size,
-      height: size,
-      duration: AppMotion.duration(context, AppMotion.quick),
-      curve: AppMotion.emphasized,
-      child: IgnorePointer(
-        child: Container(
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: AppTheme.brand,
-            shape: BoxShape.circle,
+      animation: _botTopicFlight,
+      builder: (context, child) {
+        final t = _botTopicFlight.value;
+        // The flight itself eases in and out; the size morph runs slightly
+        // ahead of the position so the badge is already growing as it
+        // leaves the card, and settles into the circle before it lands.
+        final flight = Curves.easeInOutCubic.transform(t);
+        final morph = Curves.easeOutCubic.transform(t);
+        final size =
+            botTopicCardBadgeSize +
+            (botTopicCornerBadgeSize - botTopicCardBadgeSize) * morph;
+        // A gentle hop: the badge lifts off the card, arcs over the
+        // transcript and drops into the corner. The arc peaks mid-flight
+        // and vanishes at both ends, so the landing is exact.
+        final arc = math.sin(math.pi * flight) * 26;
+        final center = Offset.lerp(
+          cardTarget.center,
+          circleTarget.center,
+          flight,
+        )!;
+        final pos = center - Offset(0, arc);
+        return Positioned(
+          left: pos.dx - size / 2,
+          top: pos.dy - size / 2,
+          width: size,
+          height: size,
+          child: IgnorePointer(
+            child: Container(
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppTheme.brand,
+                shape: BoxShape.circle,
+                // The card's badge casts no shadow; the corner circle does.
+                // Fade the shadow in with the morph so the badge reads as
+                // the card glyph at rest and the floating circle once landed.
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.12 * morph),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: AppIcon(
+                HeroAppIcons.plus,
+                size: botTopicBadgePlusSize(size),
+                color: AppTheme.onBrand,
+              ),
+            ),
           ),
-          child: AppIcon(
-            HeroAppIcons.plus,
-            size: botTopicBadgePlusSize(size),
-            color: AppTheme.onBrand,
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 

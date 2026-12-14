@@ -9,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/auth/account_store.dart';
 import 'package:mithka/auth/auth_manager.dart';
+import 'package:mithka/channels/bot_topic_prompt.dart';
 import 'package:mithka/channels/topic_list_actions.dart';
 import 'package:mithka/chat/chat_view.dart';
 import 'package:mithka/l10n/app_locale_controller.dart';
@@ -221,31 +222,21 @@ void main() {
     (tester) async {
       await pumpChat(tester);
       const circleKey = ValueKey('chat-new-topic-corner-button');
-      // The card and the circle live in fixed, separate slots: the card's
-      // opacity is the island's state, and both widgets stay mounted.
+      // The card's exit is driven by the flight clock: an Opacity wrapper
+      // around the card reads the controller's value.
       double cardOpacity() => tester
-          .widget<AnimatedOpacity>(
+          .widget<Opacity>(
             find
                 .ancestor(
                   of: find.byKey(_buttonKey),
-                  matching: find.byType(AnimatedOpacity),
-                )
-                .first,
-          )
-          .opacity;
-      double circleOpacity() => tester
-          .widget<AnimatedOpacity>(
-            find
-                .descendant(
-                  of: find.byKey(circleKey),
-                  matching: find.byType(AnimatedOpacity),
+                  matching: find.byType(Opacity),
                 )
                 .first,
           )
           .opacity;
       await tester.pumpAndSettle();
-      // Scroll away: the card fades out of its slot, the circle fades into
-      // its own corner slot.
+      // Scroll away: the card leaves over the first 40% of the flight, the
+      // plus hops along an arc and inflates into the corner circle.
       final scroll = find.byType(CustomScrollView).first;
       await tester.fling(scroll, const Offset(0, 600), 600);
       await tester.pumpAndSettle();
@@ -253,16 +244,19 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(cardOpacity(), 0);
-      expect(circleOpacity(), 1);
-      // The circle matches the jump button's 40pt circle.
+      // The corner slot is a pure hit target: the visible circle IS the
+      // flying badge, landed exactly on it.
       final circleRect = tester.getRect(find.byKey(circleKey));
       expect(circleRect.width, 40);
       expect(circleRect.height, 40);
-      // The flying badge inflated with the circle: same 40pt footprint.
+      // The flying badge inflated to the full circle: same 40pt footprint,
+      // centered on the corner slot.
       final flownRect = tester.getRect(
         find.byKey(const ValueKey('chat-new-topic-flying-plus')),
       );
       expect(flownRect.width, closeTo(40, 0.5));
+      expect(flownRect.center.dx, closeTo(circleRect.center.dx, 0.5));
+      expect(flownRect.center.dy, closeTo(circleRect.center.dy, 0.5));
       // Dragging back to the newest edge retires the corner controls and the
       // card fades back into its slot.
       await tester.fling(
@@ -285,6 +279,73 @@ void main() {
       while (tester.takeException() != null) {}
     },
   );
+
+  testWidgets('the plus hops along an arc and morphs continuously mid-flight', (
+    tester,
+  ) async {
+    await pumpChat(tester);
+    await tester.pumpAndSettle();
+    const circleKey = ValueKey('chat-new-topic-corner-button');
+    const plusKey = ValueKey('chat-new-topic-flying-plus');
+    // Both endpoints, measured at rest in the overlay's coordinate space.
+    final slotBox =
+        botTopicCardBadgeSlotKey.currentContext!.findRenderObject()
+            as RenderBox;
+    // Both in global coordinates so they are directly comparable.
+    final cardCenter = slotBox.localToGlobal(slotBox.size.center(Offset.zero));
+    final cornerCenter = tester.getRect(find.byKey(circleKey)).center;
+
+    // A multi-step drag away from the newest edge accumulates scroll the
+    // way a fling does (so the island flips), but pumps at frame rate to
+    // keep the gesture itself short — the 280ms flight then plays out in
+    // the observation loop below instead of inside the trigger.
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(CustomScrollView).first),
+    );
+    for (var i = 0; i < 6; i++) {
+      await gesture.moveBy(const Offset(0, 100));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    // Walk the flight frame by frame: the badge must pass through
+    // intermediate sizes (a continuous morph, not a snap) and lift above
+    // the straight line between the two slots (the hop arc).
+    var sawIntermediateSize = false;
+    var sawArcLift = false;
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final plusFinder = find.byKey(plusKey);
+      if (plusFinder.evaluate().isEmpty) continue;
+      final r = tester.getRect(plusFinder);
+      if (r.width > 20 && r.width < 39.5) {
+        sawIntermediateSize = true;
+        // The hop arc lifts the badge ABOVE the straight line between the
+        // two slots at the same horizontal progress. Estimate that progress
+        // from x, then compare the badge's y to the straight-line y there.
+        final span = cornerCenter.dx - cardCenter.dx;
+        if (span.abs() > 1) {
+          final p = ((r.center.dx - cardCenter.dx) / span).clamp(0.0, 1.0);
+          if (p > 0.2 && p < 0.8) {
+            final straightDy =
+                cardCenter.dy + (cornerCenter.dy - cardCenter.dy) * p;
+            if (r.center.dy < straightDy - 8) sawArcLift = true;
+          }
+        }
+      }
+      if (r.width >= 39.5) break;
+    }
+    expect(
+      sawIntermediateSize,
+      isTrue,
+      reason: 'the badge must morph through intermediate sizes, not snap',
+    );
+    expect(
+      sawArcLift,
+      isTrue,
+      reason: 'the badge must hop along an arc above the straight path',
+    );
+    while (tester.takeException() != null) {}
+  });
 
   testWidgets('resting at the bottom leaves a gap above the island card', (
     tester,

@@ -430,11 +430,14 @@ class _ContactsViewState extends State<ContactsView> {
   }
 
   Widget _searchPill() {
+    final c = context.colors;
     // Exactly the chat list's pill slot: 16pt side insets and the 33pt field
     // centered in the 47pt slot (7 above and below), so the contacts search
     // box lands at the same place the home screen's does when no folder tab
-    // strip is showing.
-    return Padding(
+    // strip is showing. The slot paints the header's wash so the search row
+    // reads as one block with the avatar row above it, like the chat list.
+    return Container(
+      color: c.listHeaderTint,
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.xxl,
         AppSpacing.sm + 1,
@@ -482,16 +485,19 @@ class _ContactsViewState extends State<ContactsView> {
 
   Widget _searchField() {
     final c = context.colors;
+    // The chat list pill's exact visual recipe: its field radius, its fill,
+    // and its 12pt inner side insets (the 16pt inset lives on the slot).
+    final touch = isTouchTargetPlatform();
     return Container(
       key: const ValueKey('contacts-search-field'),
       height: AppMetric.chatSearchHeight(),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
       decoration: BoxDecoration(
         color: c.searchFill,
         // The chat list's pill language: the card radius on touch, the
         // control radius on pointer/desktop.
         borderRadius: BorderRadius.circular(
-          isTouchTargetPlatform() ? AppRadius.card : AppRadius.control,
+          touch ? AppRadius.card : AppRadius.control,
         ),
       ),
       child: Row(
@@ -500,7 +506,7 @@ class _ContactsViewState extends State<ContactsView> {
           // placeholder, so the two search rows read as one control.
           AppIcon(
             HeroAppIcons.magnifyingGlass,
-            size: isTouchTargetPlatform() ? 18 : 16,
+            size: AppMetric.chatSearchIcon(),
             color: c.textTertiary,
           ),
           const SizedBox(width: AppSpacing.sm),
@@ -510,7 +516,7 @@ class _ContactsViewState extends State<ContactsView> {
               textInputAction: TextInputAction.search,
               onChanged: _onSearchChanged,
               style: TextStyle(
-                fontSize: isTouchTargetPlatform() ? 16 : 14,
+                fontSize: touch ? 16 : AppTextSize.callout,
                 color: c.textPrimary,
               ),
               decoration: InputDecoration(
@@ -518,7 +524,7 @@ class _ContactsViewState extends State<ContactsView> {
                 border: InputBorder.none,
                 hintText: AppStringKeys.topicChatSearch.l10n(context),
                 hintStyle: TextStyle(
-                  fontSize: isTouchTargetPlatform() ? 16 : 14,
+                  fontSize: touch ? 16 : AppTextSize.callout,
                   color: c.textTertiary,
                 ),
               ),
