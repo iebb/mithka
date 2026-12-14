@@ -90,6 +90,7 @@ import '../media/image_edit_view.dart';
 import '../media/media_download_service.dart';
 import '../media/media_library_saver.dart';
 import '../media_tile_action_sheet.dart';
+import '../message_text_clipboard.dart';
 import '../messages/bot_button_presentation.dart';
 import '../messages/forward_options.dart' show isForwardProtectedError;
 import '../messages/message_preview_text.dart';

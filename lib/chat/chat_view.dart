@@ -152,6 +152,7 @@ import 'media/video_gallery_routing.dart';
 import 'media/video_playback_queue.dart';
 import 'media/video_player_view.dart';
 import 'message_navigation_glow.dart';
+import 'message_text_clipboard.dart';
 import 'messages/blocked_message_runs.dart';
 import 'messages/chat_community_service_card.dart';
 import 'messages/forward_markdown.dart';
