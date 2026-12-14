@@ -146,27 +146,70 @@ void main() {
     }
   }
 
-  testWidgets('a topics bot All view docks the new-topic row under the feed', (
-    tester,
-  ) async {
-    await pumpChat(tester);
-    final button = find.byKey(_buttonKey);
-    expect(button, findsOneWidget);
-    // The row is the chat's own bottom: below the transcript viewport, never
-    // floating over the feed.
-    final transcript = find.byType(CustomScrollView).first;
-    expect(
-      tester.getTopLeft(button).dy,
-      greaterThanOrEqualTo(tester.getBottomLeft(transcript).dy),
-    );
-    await tester.tap(button);
-    await tester.pump();
-    for (var i = 0; i < 8; i++) {
-      await tester.pump(const Duration(milliseconds: 200));
-    }
-    expect(find.byType(TopicDraftDialog), findsOneWidget);
-    while (tester.takeException() != null) {}
-  });
+  testWidgets(
+    'a topics bot All view floats the new-topic island at the bottom',
+    (tester) async {
+      await pumpChat(tester);
+      final button = find.byKey(_buttonKey);
+      expect(button, findsOneWidget);
+      // The island floats over the transcript's bottom edge: its top sits above
+      // the transcript's bottom (i.e. it overlaps the feed, it is not a docked
+      // row) and it stays inside the viewport.
+      final transcript = find.byType(CustomScrollView).first;
+      final buttonRect = tester.getRect(button);
+      final transcriptRect = tester.getRect(transcript);
+      expect(buttonRect.bottom, lessThan(transcriptRect.bottom + 1));
+      expect(buttonRect.top, lessThan(transcriptRect.bottom - 20));
+      await tester.tap(button);
+      await tester.pump();
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(find.byType(TopicDraftDialog), findsOneWidget);
+      while (tester.takeException() != null) {}
+    },
+  );
+
+  testWidgets(
+    'resting at the bottom keeps the newest message above the island',
+    (tester) async {
+      await pumpChat(tester);
+      final scroll = find.byType(CustomScrollView).first;
+      final scrollable = tester.widget<CustomScrollView>(scroll);
+      final controller = scrollable.controller;
+      expect(controller, isNotNull);
+      // Jump to the resting bottom the chat settles at.
+      await tester.pump();
+      if (controller!.hasClients) {
+        controller.jumpTo(controller.position.maxScrollExtent);
+        await tester.pump();
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+      final buttonRect = tester.getRect(find.byKey(_buttonKey));
+      // The lowest message bubble the viewport shows at rest: bubbles carry
+      // ValueKey('message-<id>') and their text as rich spans a plain Text
+      // finder cannot see.
+      final visible = find
+          .byWidgetPredicate(
+            (w) =>
+                w.key is ValueKey<String> &&
+                ((w.key as ValueKey<String>).value).startsWith('message-'),
+          )
+          .evaluate()
+          .map(
+            (e) => (e.renderObject as RenderBox).localToGlobal(Offset.zero).dy,
+          )
+          .toList();
+      expect(visible, isNotEmpty);
+      final lowest = visible.reduce((a, b) => a > b ? a : b);
+      // The island floats, but the scroll tail grew so the resting bottom-most
+      // message clears the island's top.
+      expect(lowest, lessThan(buttonRect.top + 4));
+      while (tester.takeException() != null) {}
+    },
+  );
 
   testWidgets('a plain bot without topics shows no island', (tester) async {
     botType = {'@type': 'userTypeBot'};
