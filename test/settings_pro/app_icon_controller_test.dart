@@ -42,5 +42,8 @@ void main() {
     expect(calls.where((call) => call.method == 'setIcon').single.arguments, {
       'name': 'signal',
     });
+    // A switch replaces the launcher entry in place; the controller must
+    // never ask the host to quit the process after a selection.
+    expect(calls.map((call) => call.method), isNot(contains('quitApp')));
   });
 }
