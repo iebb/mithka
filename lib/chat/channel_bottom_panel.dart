@@ -20,14 +20,16 @@ enum ChannelBottomPanelAction { discussion, directMessages }
 
 /// Which actions the panel can open for this channel, in display order.
 ///
-/// A channel with neither a discussion group nor a direct-messages group
-/// yields an empty list: its panel then shows nothing at all.
+/// Direct messages lead (the left button) and the discussion group follows
+/// (the right button), matching the reference client's channel bar. A channel
+/// with neither a discussion group nor a direct-messages group yields an empty
+/// list: its panel then shows nothing at all.
 List<ChannelBottomPanelAction> channelBottomPanelActions({
   required bool hasDiscussion,
   required bool hasDirectMessages,
 }) => [
-  if (hasDiscussion) ChannelBottomPanelAction.discussion,
   if (hasDirectMessages) ChannelBottomPanelAction.directMessages,
+  if (hasDiscussion) ChannelBottomPanelAction.discussion,
 ];
 
 /// Renders the channel bottom panel for [mode].
