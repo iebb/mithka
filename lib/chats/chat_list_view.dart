@@ -2515,10 +2515,10 @@ class _ChatListViewState extends State<ChatListView>
     final formatBadge = theme.formatUnreadCount;
     final selectedFolderId = _model.selectedFilter.folderId;
     // The strip scrolls horizontally, so its height is fixed; grow it with the
-    // label that sits above the selection indicator.
-    // Hug the label: 38 holds the callout row (about 20), the 7pt gap and
-    // the 4pt indicator plus a 7pt top inset — the old 44 left a blank band
-    // between the avatar row and the tabs.
+    // label inside the selection capsule.
+    // Hug the label: 38 holds the callout row (about 20) inside a 28dp capsule
+    // with a little breathing room above and below — the old 44 left a blank
+    // band between the avatar row and the tabs.
     final tabHeight = AppMetric.rowExtentFor(
       context,
       base: 38,
@@ -2537,7 +2537,10 @@ class _ChatListViewState extends State<ChatListView>
       child: Row(
         children: [
           for (var index = 0; index < _model.filters.length; index++) ...[
-            if (index > 0) const SizedBox(width: 28),
+            // The capsule carries 12dp of internal padding on each side, so
+            // a 4dp gap keeps the label-to-label spacing the strip had before
+            // the underline became a pill.
+            if (index > 0) const SizedBox(width: 4),
             _chatFolderTabItem(
               _model.filters[index],
               tabHeight: tabHeight,
@@ -2664,10 +2667,23 @@ class _ChatListViewState extends State<ChatListView>
               AppTheme.brand,
               highlight,
             );
-            return Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Row(
+            // The selected folder wears a capsule behind its icon and label
+            // (the reference client's tab selector: a 28dp pill, 14dp corner
+            // radius, the accent at ~12% alpha) instead of an underline bar.
+            // The fill follows the same highlight the swipe animates, so the
+            // pill fades between the folder being left and the one approached.
+            return Center(
+              child: Container(
+                key: ValueKey(
+                  'chat-folder-tab-capsule-${filter.folderId ?? 'all'}',
+                ),
+                height: 28,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: AppTheme.brand.withValues(alpha: 0.12 * highlight),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     ChatFolderIcon(
@@ -2702,16 +2718,7 @@ class _ChatListViewState extends State<ChatListView>
                     ],
                   ],
                 ),
-                const SizedBox(height: 7),
-                Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppTheme.brand.withValues(alpha: highlight),
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                  ),
-                ),
-              ],
+              ),
             );
           },
         ),
