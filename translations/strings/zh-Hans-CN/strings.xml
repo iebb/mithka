@@ -2909,6 +2909,7 @@
     <string name="profileDetailCopied">已复制</string>
     <string name="profileDetailCopyFailed">复制失败</string>
     <string name="profileDetailCopyLink">复制链接</string>
+    <string name="profileDetailCopyUsername">复制用户名</string>
     <string name="profileDetailFeaturedPhotos">精选照片</string>
     <string name="profileDetailGifts">礼物</string>
     <string name="profileDetailLocation">所在地</string>

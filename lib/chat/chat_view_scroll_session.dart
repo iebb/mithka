@@ -676,9 +676,19 @@ extension _ChatViewScrollSession on _ChatViewState {
       // A center sliver clamps maxScrollExtent to zero even when its short
       // final arm ends above the viewport bottom. Its real latest edge can
       // be negative, with older messages filling the space above it.
+      //
+      // The floating new-topic island rides over the bottom edge in a bot
+      // forum's All view; the resting dock parks the newest message above
+      // the island's footprint, not merely above the viewport's own edge.
+      final islandInset =
+          (_vm.isBotTopicChat &&
+              !_vm.isForumTopicTranscript &&
+              _vm.canCreateForumTopics)
+          ? 150.0
+          : 0.0;
       return clampScrollOffset(
         position,
-        position.pixels + bottom + 8 - viewport.size.height,
+        position.pixels + bottom + 8 + islandInset - viewport.size.height,
       );
     }
     return position.maxScrollExtent;

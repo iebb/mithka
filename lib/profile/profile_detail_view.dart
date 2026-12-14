@@ -375,21 +375,26 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           if (_communityId == chatId) _communityTitle = title;
         }
       });
-      // The personal-channel card shows the subscriber count, which lives on
-      // the full info rather than the chat summary.
+      // The personal-channel card shows the subscriber count. There is no
+      // `getChatFullInfo` in TDLib's scheme — `member_count` lives on
+      // supergroupFullInfo, so the chat's supergroup id feeds
+      // getSupergroupFullInfo.
       if (isPersonal) {
-        try {
-          final full = await TdClient.shared.query({
-            '@type': 'getChatFullInfo',
-            'chat_id': chatId,
-          });
-          if (!mounted) return;
-          setState(() {
-            if (_personalChatId == chatId) {
-              _personalChatMemberCount = full.integer('member_count') ?? 0;
-            }
-          });
-        } catch (_) {}
+        final supergroupId = chat.obj('type')?.int64('supergroup_id');
+        if (supergroupId != null && supergroupId > 0) {
+          try {
+            final full = await TdClient.shared.query({
+              '@type': 'getSupergroupFullInfo',
+              'supergroup_id': supergroupId,
+            });
+            if (!mounted) return;
+            setState(() {
+              if (_personalChatId == chatId) {
+                _personalChatMemberCount = full.integer('member_count') ?? 0;
+              }
+            });
+          } catch (_) {}
+        }
         unawaited(_loadPersonalChannelLastMessage(chatId));
       }
     } catch (_) {}
@@ -563,7 +568,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   /// The Telegram ID menu, modelled on the reference client: copy the bare ID
   /// or one of three link forms — the universal `tg://user` link, the Android
   /// `openmessage` deep link and the iOS `t.me/@id` link. The title carries the
-  /// ID and the estimated registration month.
+  /// bare ID.
   void _showIdMenu() {
     final id = widget.userId;
     if (id <= 0) return;
@@ -597,6 +602,33 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           label: AppStrings.t(AppStringKeys.profileDetailCopyLinkIos),
           icon: HeroAppIcons.link,
           onSelected: () => unawaited(_copyValue('https://t.me/@id$id')),
+        ),
+      ],
+    );
+  }
+
+  /// The username menu, mirroring the ID menu: the title is the @username and
+  /// the actions copy the bare name or the public link.
+  void _showUsernameMenu(String username) {
+    final name = username.trim().replaceFirst(RegExp(r'^@+'), '');
+    if (name.isEmpty) return;
+    final pos = _idMenuTapPos;
+    showAppAnchoredMenu(
+      context: context,
+      anchor: pos == null ? Rect.zero : Rect.fromLTWH(pos.dx, pos.dy, 1, 1),
+      header: '@$name',
+      actions: [
+        AppMenuAction(
+          key: 'copy-username',
+          label: AppStrings.t(AppStringKeys.profileDetailCopyUsername),
+          icon: HeroAppIcons.clipboard,
+          onSelected: () => unawaited(_copyValue('@$name')),
+        ),
+        AppMenuAction(
+          key: 'copy-link',
+          label: AppStrings.t(AppStringKeys.profileDetailCopyLink),
+          icon: HeroAppIcons.link,
+          onSelected: () => unawaited(_copyValue('https://t.me/$name')),
         ),
       ],
     );
@@ -1673,12 +1705,16 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         behavior: HitTestBehavior.opaque,
         onTapDown: (d) => _idMenuTapPos = d.globalPosition,
         onLongPress: () => _copyValue(line.copyText),
-        onTap: line.kind == ProfileIdentityKind.telegramId ? _showIdMenu : null,
+        onTap: line.kind == ProfileIdentityKind.telegramId
+            ? _showIdMenu
+            : line.kind == ProfileIdentityKind.username
+            ? () => _showUsernameMenu(line.text)
+            : null,
         child: isUsername
             ? ProfileUsernamePill(
                 username: line.text,
-                onTap: (username) =>
-                    unawaited(openLink(context, 'https://t.me/$username')),
+                // The pill carries no tap of its own: the enclosing row's
+                // tap opens the @username copy menu.
               )
             : Text(
                 line.text,
@@ -2088,15 +2124,16 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           children: [
             // The reference client's profile channel cell: a "Channel" header with the
             // subscriber count in a pill beside it, then the channel as a
-            // chat-list row previewing its latest message.
+            // chat-list row previewing its latest message. The header reads
+            // like every other section title (primary ink, no brand accent).
             Row(
               children: [
                 Text(
                   AppStrings.t(AppStringKeys.profileDetailChannel),
                   style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.brand,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: c.textPrimary,
                   ),
                 ),
                 if (members > 0) ...[
@@ -2107,7 +2144,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: AppTheme.brand.withValues(alpha: 0.1),
+                      color: c.groupedBackground,
                       borderRadius: BorderRadius.circular(9),
                     ),
                     child: Text(
@@ -2118,7 +2155,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
-                        color: AppTheme.brand,
+                        color: c.textSecondary,
                       ),
                     ),
                   ),
@@ -2744,12 +2781,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                       child: Text(
                         rows[i].value,
                         textAlign: TextAlign.right,
-                        style: TextStyle(
-                          fontSize: 15,
-                          color: rows[i].onTap != null
-                              ? AppTheme.brand
-                              : c.textSecondary,
-                        ),
+                        style: TextStyle(fontSize: 15, color: c.textSecondary),
                       ),
                     ),
                     if (rows[i].onTap != null) ...[
@@ -2776,8 +2808,9 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
 }
 
 /// One detail row: a label and its value. [onTap] non-null makes the row a
-/// door (common groups, a linked chat, the editable note); the value then
-/// reads in the brand colour and a chevron closes the row.
+/// door (common groups, a linked chat, the editable note); a chevron closes
+/// the row. The value stays secondary ink either way — the tools area carries
+/// no brand accent.
 typedef _ProfileInfoRow = ({
   String label,
   String value,

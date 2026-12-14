@@ -90,26 +90,39 @@ class BotTopicNewTopicButton extends StatelessWidget {
       color: c.card,
       elevation: 6,
       shadowColor: Colors.black.withValues(alpha: 0.28),
-      borderRadius: BorderRadius.circular(AppRadius.pill),
+      borderRadius: BorderRadius.circular(AppRadius.lg),
       child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.pill),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.xxl,
-            vertical: AppSpacing.md,
+            vertical: AppSpacing.lg,
           ),
-          child: Row(
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const _BotTopicPlusGlyph(size: 22),
-              const SizedBox(width: AppSpacing.md),
+              const _BotTopicPlusGlyph(size: 44),
+              const SizedBox(height: AppSpacing.md),
               Text(
-                AppStringKeys.groupAdministrationNewTopic.l10n(context),
+                AppStringKeys.topicChatBotNewThreadTitle.l10n(context),
+                textAlign: TextAlign.center,
                 style: AppTextStyle.body(
                   c.textPrimary,
                   weight: FontWeight.w600,
                 ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                AppStringKeys.topicChatBotNewThreadBody.l10n(context),
+                textAlign: TextAlign.center,
+                style: AppTextStyle.footnote(c.textSecondary),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              AppIcon(
+                HeroAppIcons.chevronDown,
+                size: AppIconSize.md,
+                color: c.textTertiary,
               ),
             ],
           ),

@@ -3032,14 +3032,6 @@ class _ChatViewState extends State<ChatView> {
       hasNewMessages:
           newMessagesPlacement == ChatNewMessagesControlPlacement.bottom,
     );
-    // The bot-forum "new topic" island shares the bottom edge with the unread
-    // pill / jump-to-bottom button: when either is up, the island lifts above
-    // it so neither covers the other; otherwise it rests at the same edge the
-    // corner button would occupy.
-    final cornerButtonUp =
-        bottomIndicator == ChatBottomIndicator.jumpToBottom ||
-        newMessagesPlacement == ChatNewMessagesControlPlacement.bottom;
-    final chatBotTopicIslandBottom = cornerButtonUp ? 60.0 : 12.0;
     final showPinnedTodo =
         transcriptReady &&
         !_isSelecting &&
@@ -3154,6 +3146,27 @@ class _ChatViewState extends State<ChatView> {
               showsUnreadCount: true,
             ),
           ),
+        // A bot forum's All view floats a "new topic" island over the feed,
+        // like the reference client: a tall centered card (icon, title,
+        // subtitle, chevron) that opens the create-topic dialog the header
+        // uses. It rests at one bottom inset; the jump/unread corner button
+        // paints on top of it instead of the island moving aside.
+        if (transcriptReady &&
+            !_isSelecting &&
+            !_search.isActive &&
+            _vm.isBotTopicChat &&
+            !_vm.isForumTopicTranscript &&
+            _vm.canCreateForumTopics)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 12,
+            child: Center(
+              child: BotTopicNewTopicButton(
+                onTap: () => unawaited(_openCreateTopicDialog()),
+              ),
+            ),
+          ),
         if (transcriptReady &&
             newMessagesPlacement == ChatNewMessagesControlPlacement.bottom)
           Positioned(
@@ -3210,29 +3223,6 @@ class _ChatViewState extends State<ChatView> {
             child: AnimatedBuilder(
               animation: _search,
               builder: (_, _) => _searchOverlay ?? const SizedBox.shrink(),
-            ),
-          ),
-        // A bot forum's All view floats a "new topic" island over the feed,
-        // like the reference client: typing a message starts a thread, and
-        // this affordance opens the same create-topic dialog the header uses.
-        // The scroll content gains a bottom inset while the island is up, so
-        // resting at the bottom leaves the newest message fully visible above
-        // it; and when the jump/unread corner button shows, the island lifts
-        // above it instead of covering it.
-        if (transcriptReady &&
-            !_isSelecting &&
-            !_search.isActive &&
-            _vm.isBotTopicChat &&
-            !_vm.isForumTopicTranscript &&
-            _vm.canCreateForumTopics)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: chatBotTopicIslandBottom,
-            child: Center(
-              child: BotTopicNewTopicButton(
-                onTap: () => unawaited(_openCreateTopicDialog()),
-              ),
             ),
           ),
       ],
@@ -4847,7 +4837,9 @@ class _ChatViewState extends State<ChatView> {
                 ),
               // The floating new-topic island rides over the bottom edge in a
               // bot forum's All view; the tail grows by its footprint so the
-              // resting bottom keeps the newest message fully above it.
+              // resting bottom keeps the newest message fully above it. The
+              // card is icon+title+subtitle+chevron (~130 logical px) plus its
+              // 12px bottom inset.
               SliverToBoxAdapter(
                 child: SizedBox(
                   height:
@@ -4855,7 +4847,7 @@ class _ChatViewState extends State<ChatView> {
                       (_vm.isBotTopicChat &&
                               !_vm.isForumTopicTranscript &&
                               _vm.canCreateForumTopics
-                          ? 56
+                          ? 142
                           : 0),
                 ),
               ),

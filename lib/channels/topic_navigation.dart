@@ -1242,62 +1242,110 @@ class _TopicTab extends StatelessWidget {
           base: 44,
           lines: const [AppTextSize.callout],
         ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (iconId != 0)
-                  CustomEmojiView(id: iconId, size: 17)
-                else
-                  AppIcon(
-                    isAll ? HeroAppIcons.inbox : HeroAppIcons.hashtag,
-                    size: 17,
-                    color: iconColor,
-                  ),
-                const SizedBox(width: AppSpacing.xs + 1),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 168),
-                  child: Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppTextSize.callout,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      color: c.textPrimary,
-                    ),
-                  ),
-                ),
-                if (showUnreadBadge && !isAll && unread > 0) ...[
-                  const SizedBox(width: 5),
-                  // Pinned to the label-line height: the pill's touch box is
-                  // 32dp, and left unbounded it raised the tab's Row above the
-                  // bar's own height whenever a topic was unread.
-                  SizedBox(
-                    height: iconLineHeight,
-                    child: Center(
-                      child: UnreadBadge(
-                        key: ValueKey('topic-tab-unread-${topic!.id}'),
-                        count: unread,
-                        muted: topic!.isMuted,
-                        label: _badgeLabel(unread),
-                        hitSize: 32,
-                        onClear: onClearUnread,
+        child: isAll
+            ? _allTabSurface(context, selected)
+            : Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (iconId != 0)
+                        CustomEmojiView(id: iconId, size: 17)
+                      else
+                        AppIcon(
+                          HeroAppIcons.hashtag,
+                          size: 17,
+                          color: iconColor,
+                        ),
+                      const SizedBox(width: AppSpacing.xs + 1),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 168),
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: AppTextSize.callout,
+                            fontWeight: selected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: c.textPrimary,
+                          ),
+                        ),
                       ),
+                      if (showUnreadBadge && unread > 0) ...[
+                        const SizedBox(width: 5),
+                        // Pinned to the label-line height: the pill's touch box is
+                        // 32dp, and left unbounded it raised the tab's Row above the
+                        // bar's own height whenever a topic was unread.
+                        SizedBox(
+                          height: iconLineHeight,
+                          child: Center(
+                            child: UnreadBadge(
+                              key: ValueKey('topic-tab-unread-${topic!.id}'),
+                              count: unread,
+                              muted: topic!.isMuted,
+                              label: _badgeLabel(unread),
+                              hitSize: 32,
+                              onClear: onClearUnread,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                  Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppTheme.brand.withValues(alpha: selected ? 1 : 0),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
                     ),
                   ),
                 ],
-              ],
+              ),
+      ),
+    );
+  }
+
+  /// The All pseudo-tab as its own rounded-rectangle outline: a stroked
+  /// capsule around the inbox glyph and label, matching the reference
+  /// client's wrapped All filter. Topic tabs keep the underline form.
+  Widget _allTabSurface(BuildContext context, bool selected) {
+    final c = context.colors;
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.xs + 1,
+        ),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          border: Border.all(
+            color: selected ? AppTheme.brand : c.divider,
+            width: selected ? 1.25 : 1,
+          ),
+          color: selected ? AppTheme.brand.withValues(alpha: 0.08) : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIcon(
+              HeroAppIcons.inbox,
+              size: 17,
+              color: selected ? AppTheme.brand : c.textSecondary,
             ),
-            const SizedBox(height: 7),
-            Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppTheme.brand.withValues(alpha: selected ? 1 : 0),
-                borderRadius: BorderRadius.circular(AppRadius.sm),
+            const SizedBox(width: AppSpacing.xs + 1),
+            Text(
+              AppStringKeys.topicChatAllFilter.l10n(context),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: AppTextSize.callout,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? AppTheme.brand : c.textPrimary,
               ),
             ),
           ],

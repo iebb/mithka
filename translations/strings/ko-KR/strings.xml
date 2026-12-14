@@ -2909,6 +2909,7 @@
     <string name="profileDetailCopied">복사됨</string>
     <string name="profileDetailCopyFailed">복사하지 못했습니다</string>
     <string name="profileDetailCopyLink">링크 복사</string>
+    <string name="profileDetailCopyUsername">사용자 이름 복사</string>
     <string name="profileDetailFeaturedPhotos">대표 사진</string>
     <string name="profileDetailGifts">선물</string>
     <string name="profileDetailLocation">위치</string>

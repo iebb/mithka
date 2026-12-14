@@ -2920,6 +2920,7 @@
     <string name="profileDetailCopied">Kopiert</string>
     <string name="profileDetailCopyFailed">Kopieren fehlgeschlagen</string>
     <string name="profileDetailCopyLink">Link kopieren</string>
+    <string name="profileDetailCopyUsername">Benutzernamen kopieren</string>
     <string name="profileDetailFeaturedPhotos">Ausgewählte Fotos</string>
     <string name="profileDetailGifts">Geschenke</string>
     <string name="profileDetailLocation">Standort</string>

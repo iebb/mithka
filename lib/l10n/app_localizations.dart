@@ -2986,6 +2986,7 @@ abstract final class AppStringKeys {
   static const profileDetailCopyLink = 'profileDetailCopyLink';
   static const profileDetailTelegramId = 'profileDetailTelegramId';
   static const profileDetailCopyId = 'profileDetailCopyId';
+  static const profileDetailCopyUsername = 'profileDetailCopyUsername';
   static const profileDetailCopyLinkAndroid = 'profileDetailCopyLinkAndroid';
   static const profileDetailCopyLinkIos = 'profileDetailCopyLinkIos';
   static const profileDetailChannel = 'profileDetailChannel';

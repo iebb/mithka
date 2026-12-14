@@ -2923,6 +2923,7 @@
     <string name="profileDetailCopied">已複製</string>
     <string name="profileDetailCopyFailed">複製失敗</string>
     <string name="profileDetailCopyLink">複製連結</string>
+    <string name="profileDetailCopyUsername">複製用戶名</string>
     <string name="profileDetailFeaturedPhotos">精選照片</string>
     <string name="profileDetailGifts">禮物</string>
     <string name="profileDetailLocation">所在地</string>

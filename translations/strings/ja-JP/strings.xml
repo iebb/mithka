@@ -2909,6 +2909,7 @@
     <string name="profileDetailCopied">コピーしました</string>
     <string name="profileDetailCopyFailed">コピーできませんでした</string>
     <string name="profileDetailCopyLink">リンクをコピー</string>
+    <string name="profileDetailCopyUsername">ユーザー名をコピー</string>
     <string name="profileDetailFeaturedPhotos">おすすめ写真</string>
     <string name="profileDetailGifts">ギフト</string>
     <string name="profileDetailLocation">所在地</string>

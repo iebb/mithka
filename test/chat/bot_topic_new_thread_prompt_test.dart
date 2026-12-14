@@ -252,12 +252,13 @@ void main() {
 
     expect(find.byKey(_promptKey), findsOneWidget);
     expect(find.byKey(_buttonKey), findsOneWidget);
-    expect(find.text('New Thread'), findsOneWidget);
+    // The guidance bubble and the island card share the same title/body copy
+    // now that the island carries the full card layout.
+    expect(find.text('New Thread'), findsNWidgets(2));
     expect(
       find.text('Type any message to create a new thread.'),
-      findsOneWidget,
+      findsNWidgets(2),
     );
-    expect(find.text('New topic'), findsOneWidget);
 
     // The guidance sits at the top of the message list, the island at the
     // bottom — never the other way around, never overlapping. The post feed is
@@ -285,7 +286,7 @@ void main() {
 
       expect(find.byKey(_promptKey), findsOneWidget);
       expect(find.byKey(_buttonKey), findsOneWidget);
-      expect(find.text('New Thread'), findsOneWidget);
+      expect(find.text('New Thread'), findsNWidgets(2));
     },
   );
 
