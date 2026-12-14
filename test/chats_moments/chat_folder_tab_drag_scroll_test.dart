@@ -173,9 +173,19 @@ void main() {
     'the strip travels with the drag and lands every off-screen tab',
     (tester) async {
       await _pumpChatList(tester, updates);
+
+      // The avatar row and the folder strip share one tinted block: the
+      // strip is no taller than its content (no blank band between the
+      // avatar row and the tabs), and the strip's top edge sits flush under
+      // the avatar row's own tinted container.
       final stripRect = tester.getRect(
         find.byKey(const ValueKey('chat-folder-tabs')),
       );
+      expect(stripRect.height, lessThan(40));
+      final headerRect = tester.getRect(
+        find.byKey(const ValueKey('chat-list-header-avatar-hit')),
+      );
+      expect(stripRect.top, lessThanOrEqualTo(headerRect.bottom + 6));
       final scrollable = _tabStripScrollable(tester);
       expect(scrollable.position.pixels, 0);
 

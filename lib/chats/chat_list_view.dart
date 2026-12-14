@@ -2058,6 +2058,14 @@ class _ChatListViewState extends State<ChatListView>
     final useFilterMenu =
         theme.chatFolderDisplayMode == ChatFolderDisplayMode.menu;
     final activeFilter = _model.selectedFilter;
+    // The folder tab strip renders directly under this row in the same tint;
+    // its own top inset is the only breathing room the tabs need, so the
+    // header drops its bottom padding instead of stacking a second blank
+    // segment over the strip.
+    final tabsFollow =
+        !_foldersInSideRail &&
+        theme.chatFolderDisplayMode == ChatFolderDisplayMode.tabs &&
+        _model.filters.length > 1;
     final showFilterTitle = useFilterMenu && !activeFilter.isAll;
     final filterTitle = showFilterTitle
         ? ConstrainedBox(
@@ -2074,9 +2082,11 @@ class _ChatListViewState extends State<ChatListView>
             ),
           )
         : null;
-    const rowPadding = EdgeInsets.symmetric(
-      horizontal: AppSpacing.xxl,
-      vertical: AppSpacing.md + AppSpacing.xxs,
+    final rowPadding = EdgeInsets.only(
+      left: AppSpacing.xxl,
+      right: AppSpacing.xxl,
+      top: AppSpacing.md + AppSpacing.xxs,
+      bottom: tabsFollow ? 0 : AppSpacing.md + AppSpacing.xxs,
     );
     final row = Row(
       children: [
@@ -2502,9 +2512,12 @@ class _ChatListViewState extends State<ChatListView>
     final selectedFolderId = _model.selectedFilter.folderId;
     // The strip scrolls horizontally, so its height is fixed; grow it with the
     // label that sits above the selection indicator.
+    // Hug the label: 38 holds the callout row (about 20), the 7pt gap and
+    // the 4pt indicator plus a 7pt top inset — the old 44 left a blank band
+    // between the avatar row and the tabs.
     final tabHeight = AppMetric.rowExtentFor(
       context,
-      base: 44,
+      base: 38,
       lines: const [AppTextSize.callout],
     );
     // Every tab is laid out, not lazily built: a folder swipe can target a
