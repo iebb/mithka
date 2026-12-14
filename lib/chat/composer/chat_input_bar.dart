@@ -1882,7 +1882,13 @@ class _ChatInputBarState extends State<ChatInputBar>
                       if (replyKeyboardPanelVisible)
                         _replyKeyboardPanel(replyKeyboard),
                     ] else ...[
-                      _inputRow(replyKeyboard, aiSettings: aiSettings),
+                      _inputRow(
+                        replyKeyboard,
+                        aiSettings: aiSettings,
+                        stripFollows:
+                            !replyKeyboardPanelVisible &&
+                            editingMessage == null,
+                      ),
                       if (replyKeyboardPanelVisible)
                         _replyKeyboardPanel(replyKeyboard)
                       else if (editingMessage == null)
@@ -3396,6 +3402,10 @@ class _ChatInputBarState extends State<ChatInputBar>
     required AiSettingsController? aiSettings,
     bool desktop = false,
     bool simple = false,
+    // True when the icon strip renders directly under this row: the row
+    // then drops its own bottom inset so the strip's cells (whose glyphs
+    // carry a 10pt internal inset) sit a tight 10pt under the field.
+    bool stripFollows = false,
   }) {
     final c = context.colors;
     final editing = vm.editingMessage != null;
@@ -3438,7 +3448,12 @@ class _ChatInputBarState extends State<ChatInputBar>
               horizontal: AppSpacing.xs,
               vertical: AppMetric.simpleComposerBarInset,
             )
-          : const EdgeInsets.only(left: 12, right: 12, top: 8, bottom: 6),
+          : EdgeInsets.only(
+              left: 12,
+              right: 12,
+              top: 8,
+              bottom: stripFollows ? 0 : 6,
+            ),
       child: Stack(
         key: desktop ? const ValueKey('desktopComposerInputStack') : null,
         clipBehavior: Clip.none,
@@ -4857,7 +4872,11 @@ class _ChatInputBarState extends State<ChatInputBar>
 
   Widget _iconStrip() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      // The input row already carries its own bottom inset (6), so the
+      // strip only needs a hair of its own: 8 above made the field feel
+      // detached from its toolbar. The full breathing room stays below the
+      // strip, facing the bottom edge and the docked panels.
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
       child: Row(
         children: [
           if (_canSendVoiceNotes)

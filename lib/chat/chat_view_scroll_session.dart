@@ -687,9 +687,16 @@ extension _ChatViewScrollSession on _ChatViewState {
               _vm.canCreateForumTopics)
           ? botTopicIslandFootprint + botTopicIslandGap
           : 0.0;
+      // With the island live its own gap carries the breathing room; the
+      // generic 8pt viewport margin would double it into a wide moat.
+      final viewportBottomMargin = islandInset > 0 ? 0.0 : 8.0;
       return clampScrollOffset(
         position,
-        position.pixels + bottom + 8 + islandInset - viewport.size.height,
+        position.pixels +
+            bottom +
+            viewportBottomMargin +
+            islandInset -
+            viewport.size.height,
       );
     }
     return position.maxScrollExtent;

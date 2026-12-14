@@ -21,6 +21,7 @@ import '../components/app_interactive_surface.dart';
 import '../components/drawer_avatar.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
+import '../platform/adaptive_platform.dart';
 import '../profile/adaptive_profile_launcher.dart';
 import '../profile/profile_detail_view.dart';
 import '../tdlib/chat_membership.dart';
@@ -371,7 +372,12 @@ class _ContactsViewState extends State<ContactsView> {
       color: c.listHeaderTint,
       padding: headerChromePaddingOf(context),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        // The chat list header's metrics (16/10), so the contacts screen's
+        // avatar and buttons sit at the same heights as the home screen's.
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xxl,
+          vertical: AppSpacing.md + AppSpacing.xxs,
+        ),
         child: Row(
           children: [
             if (canPop)
@@ -405,12 +411,15 @@ class _ContactsViewState extends State<ContactsView> {
               semanticLabel: AppStringKeys.addPeopleFindPeople.l10n(context),
               onTap: _showAddMenu,
               borderRadius: BorderRadius.circular(AppRadius.control),
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: AppIcon(
-                  HeroAppIcons.userPlus,
-                  size: 22,
-                  color: c.textPrimary,
+              child: SizedBox(
+                width: AppMetric.chatHeaderHitTarget(),
+                height: AppMetric.chatHeaderHitTarget(),
+                child: Center(
+                  child: AppIcon(
+                    HeroAppIcons.userPlus,
+                    size: AppMetric.chatHeaderAddSize(),
+                    color: c.textPrimary,
+                  ),
                 ),
               ),
             ),
@@ -421,8 +430,11 @@ class _ContactsViewState extends State<ContactsView> {
   }
 
   Widget _searchPill() {
+    // The chat list's pill metrics (md/8 above, sm/6 below, the touch field
+    // height): both screens' search boxes sit at the same height off the
+    // list's top edge.
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+      padding: const EdgeInsets.fromLTRB(12, AppSpacing.md, 12, AppSpacing.sm),
       child: _searchField(),
     );
   }
@@ -431,7 +443,7 @@ class _ContactsViewState extends State<ContactsView> {
     final c = context.colors;
     return Padding(
       key: const ValueKey('contacts-desktop-toolbar'),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+      padding: const EdgeInsets.fromLTRB(12, AppSpacing.md, 12, AppSpacing.sm),
       child: Row(
         children: [
           Expanded(child: _searchField()),
@@ -466,11 +478,15 @@ class _ContactsViewState extends State<ContactsView> {
     final c = context.colors;
     return Container(
       key: const ValueKey('contacts-search-field'),
-      height: 36,
+      height: AppMetric.chatSearchHeight(),
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
         color: c.searchFill,
-        borderRadius: BorderRadius.circular(AppRadius.control),
+        // The chat list's pill language: the card radius on touch, the
+        // control radius on pointer/desktop.
+        borderRadius: BorderRadius.circular(
+          isTouchTargetPlatform() ? AppRadius.card : AppRadius.control,
+        ),
       ),
       child: Row(
         children: [

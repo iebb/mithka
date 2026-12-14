@@ -14,6 +14,19 @@ import '../l10n/app_localizations.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 
+/// The card glyph's badge slot, measured by the chat overlay to land the
+/// shared plus badge's flight from the corner circle.
+final GlobalKey botTopicCardBadgeSlotKey = GlobalKey();
+
+/// The badge drawn inside the card glyph at its default 44pt size.
+const double botTopicCardBadgeSize = 44 * 0.42;
+
+/// The corner circle's diameter — the jump button's 40pt slot.
+const double botTopicCornerBadgeSize = 40;
+
+/// The plus icon inside a badge of [size], matching the glyph's 0.62 share.
+double botTopicBadgePlusSize(double size) => size * 0.62;
+
 bool showsBotTopicNewThreadPrompt({
   required ChatSummary chat,
   required bool canCreateTopics,
@@ -84,12 +97,19 @@ class BotTopicNewThreadPrompt extends StatelessWidget {
 const double botTopicIslandFootprint = 161 + 12;
 
 /// Breathing room between the resting newest message and the island's top.
-const double botTopicIslandGap = 12;
+const double botTopicIslandGap = 4;
 
 class BotTopicNewTopicButton extends StatelessWidget {
-  const BotTopicNewTopicButton({super.key, required this.onTap});
+  const BotTopicNewTopicButton({
+    super.key,
+    required this.onTap,
+    this.flyBadge = true,
+  });
 
   final VoidCallback onTap;
+
+  /// Extracts the glyph's plus badge for the shared-element flight.
+  final bool flyBadge;
 
   @override
   Widget build(BuildContext context) {
@@ -111,7 +131,7 @@ class BotTopicNewTopicButton extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const _BotTopicPlusGlyph(size: 44),
+              _BotTopicPlusGlyph(size: 44, flyBadge: flyBadge),
               const SizedBox(height: AppSpacing.md),
               Text(
                 AppStringKeys.topicChatBotNewThreadTitle.l10n(context),
@@ -142,9 +162,13 @@ class BotTopicNewTopicButton extends StatelessWidget {
 }
 
 class _BotTopicPlusGlyph extends StatelessWidget {
-  const _BotTopicPlusGlyph({required this.size});
+  const _BotTopicPlusGlyph({required this.size, this.flyBadge = true});
 
   final double size;
+
+  /// The plus badge can be extracted from the glyph and flown between the
+  /// card and the corner circle as one continuous shared element.
+  final bool flyBadge;
 
   @override
   Widget build(BuildContext context) {
@@ -169,24 +193,35 @@ class _BotTopicPlusGlyph extends StatelessWidget {
               ),
             ),
           ),
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: Container(
-              width: badge,
-              height: badge,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppTheme.brand,
-                shape: BoxShape.circle,
+          if (flyBadge)
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: Container(
+                width: badge,
+                height: badge,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppTheme.brand,
+                  shape: BoxShape.circle,
+                ),
+                child: AppIcon(
+                  HeroAppIcons.plus,
+                  size: badge * 0.62,
+                  color: c.onAccent,
+                ),
               ),
-              child: AppIcon(
-                HeroAppIcons.plus,
-                size: badge * 0.62,
-                color: c.onAccent,
-              ),
+            )
+          else
+            // When the badge flies, an invisible slot keeps its footprint
+            // measurable so the overlay can land the flight on this exact
+            // spot.
+            Positioned(
+              key: botTopicCardBadgeSlotKey,
+              right: 0,
+              bottom: 0,
+              child: SizedBox(width: badge, height: badge),
             ),
-          ),
         ],
       ),
     );
