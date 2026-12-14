@@ -1134,7 +1134,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       if (widget.userId > 0)
         (
           label: AppStrings.t(AppStringKeys.profileDetailTelegramId),
-          value: _dc > 0 ? '${widget.userId} DC: $_dc' : '${widget.userId}',
+          value: '${widget.userId}',
           copyValue: '${widget.userId}',
           onTap: _showIdMenu,
           copyable: true,

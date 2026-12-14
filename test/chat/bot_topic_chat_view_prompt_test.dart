@@ -211,6 +211,108 @@ void main() {
     },
   );
 
+  testWidgets(
+    'scrolling away swaps the island card for the corner plus button',
+    (tester) async {
+      await pumpChat(tester);
+      const circleKey = ValueKey('chat-new-topic-corner-button');
+      // Scroll away first: a real upward fling drives the page-down logic
+      // the corner controls hang off, so the circle arrives and the card
+      // fades out.
+      final scroll = find.byType(CustomScrollView).first;
+      await tester.fling(scroll, const Offset(0, 600), 600);
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final circleOpacity = tester
+          .widget<AnimatedOpacity>(
+            find
+                .ancestor(
+                  of: find.byKey(circleKey),
+                  matching: find.byType(AnimatedOpacity),
+                )
+                .first,
+          )
+          .opacity;
+      expect(circleOpacity, 1);
+      final cardOpacity = tester
+          .widget<AnimatedOpacity>(
+            find
+                .ancestor(
+                  of: find.byKey(_buttonKey),
+                  matching: find.byType(AnimatedOpacity),
+                )
+                .first,
+          )
+          .opacity;
+      expect(cardOpacity, 0);
+      // Dragging back to the newest edge retires the corner controls and the
+      // card takes the corner again.
+      await tester.fling(
+        find.byType(CustomScrollView).first,
+        const Offset(0, -600),
+        300,
+      );
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final restoredCard = tester
+          .widget<AnimatedOpacity>(
+            find
+                .ancestor(
+                  of: find.byKey(_buttonKey),
+                  matching: find.byType(AnimatedOpacity),
+                )
+                .first,
+          )
+          .opacity;
+      expect(restoredCard, 1);
+      while (tester.takeException() != null) {}
+    },
+  );
+
+  testWidgets('resting at the bottom leaves a gap above the island card', (
+    tester,
+  ) async {
+    await pumpChat(tester);
+    final scroll = find.byType(CustomScrollView).first;
+    final scrollable = tester.widget<CustomScrollView>(scroll);
+    final controller = scrollable.controller;
+    expect(controller, isNotNull);
+    await tester.pump();
+    if (controller!.hasClients) {
+      controller.jumpTo(controller.position.maxScrollExtent);
+      await tester.pump();
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+    final buttonRect = tester.getRect(find.byKey(_buttonKey));
+    final visible = find
+        .byWidgetPredicate(
+          (w) =>
+              w.key is ValueKey<String> &&
+              ((w.key as ValueKey<String>).value).startsWith('message-'),
+        )
+        .evaluate()
+        .map(
+          (e) => (e.renderObject as RenderBox)
+              .localToGlobal(
+                Offset(0, (e.renderObject as RenderBox).size.height),
+              )
+              .dy,
+        )
+        .toList();
+    expect(visible, isNotEmpty);
+    final lowestBottom = visible.reduce((a, b) => a > b ? a : b);
+    // The resting newest message clears the island's top with the designed
+    // breathing gap, not merely touching it.
+    expect(lowestBottom, lessThan(buttonRect.top - 4));
+    while (tester.takeException() != null) {}
+  });
+
   testWidgets('a plain bot without topics shows no island', (tester) async {
     botType = {'@type': 'userTypeBot'};
     await pumpChat(tester);

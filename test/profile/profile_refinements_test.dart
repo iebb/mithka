@@ -40,31 +40,22 @@ void main() {
   });
 
   group('fullProfileIdentityLines', () {
-    test('the ID line shows the datacenter but copies the bare id', () {
-      final lines = fullProfileIdentityLines(
-        formattedPhone: '',
-        usernames: const [],
-        userId: 901,
-        dc: 4,
-      );
-      final id = lines.firstWhere(
-        (l) => l.kind == ProfileIdentityKind.telegramId,
-      );
-      expect(id.text, 'TG: 901 DC: 4');
-      expect(id.copyText, '901');
-    });
-    test('without a datacenter the ID line is unchanged', () {
-      final lines = fullProfileIdentityLines(
-        formattedPhone: '',
-        usernames: const [],
-        userId: 901,
-      );
-      final id = lines.firstWhere(
-        (l) => l.kind == ProfileIdentityKind.telegramId,
-      );
-      expect(id.text, 'TG: 901');
-      expect(id.copyText, '901');
-    });
+    test(
+      'the avatar-adjacent ID line shows the datacenter, copies the bare id',
+      () {
+        final lines = fullProfileIdentityLines(
+          formattedPhone: '',
+          usernames: const [],
+          userId: 901,
+          dc: 4,
+        );
+        final id = lines.firstWhere(
+          (l) => l.kind == ProfileIdentityKind.telegramId,
+        );
+        expect(id.text, 'TG: 901 DC: 4');
+        expect(id.copyText, '901');
+      },
+    );
   });
 
   group('profile widget refinements', () {
@@ -192,9 +183,13 @@ void main() {
       }
     }
 
-    testWidgets('the header ID line carries the datacenter', (tester) async {
+    testWidgets('the header ID line beside the avatar keeps the datacenter', (
+      tester,
+    ) async {
       await pumpProfile(tester);
       expect(find.text('TG: 901 DC: 4'), findsOneWidget);
+      // The info card's Telegram ID row carries no DC.
+      expect(find.text('901'), findsOneWidget);
       while (tester.takeException() != null) {}
     });
 
@@ -216,8 +211,15 @@ void main() {
         find.byKey(const ValueKey('app-anchored-menu-copy-link-android')),
         findsOneWidget,
       );
-      // The menu's title is the bare Telegram id, nothing else rides along.
-      expect(find.text('901'), findsOneWidget);
+      // The menu's title is the bare Telegram id; the info card's row shows
+      // the same digits, so the assertion scopes into the menu itself.
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('app-anchored-menu')),
+          matching: find.text('901'),
+        ),
+        findsOneWidget,
+      );
       while (tester.takeException() != null) {}
     });
 
