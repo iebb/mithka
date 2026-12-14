@@ -42,6 +42,14 @@ void main() {
       expect(await controller.setVariant(AppIconVariant.blue), isTrue);
       expect(calls, contains('setIcon'));
       expect(calls, isNot(contains('moveToBack')));
+      expect(
+        calls,
+        isNot(contains('quitApp')),
+        reason:
+            'the switch replaces the launcher entry in place; asking the '
+            'host to quit removed the task and made launchers re-add the '
+            'entry as a fresh install',
+      );
     });
 
     test('a failed switch never exits', () async {
@@ -172,31 +180,47 @@ void main() {
       );
     });
 
-    test('a landed switch ends the process so the launcher re-reads it', () {
-      // A launcher entry keeps the old alias while the process that changed
-      // it is alive; the switch therefore asks native to leave once the alias
-      // is written, and native applies a deferred switch before it dies.
+    test('a landed switch replaces the entry in place and never exits', () {
+      // Android replaces the launcher entry from the component-state change
+      // itself while the app lives. Exiting the process and removing the task
+      // only taught launchers to treat the switch as remove-then-add, which
+      // re-added the entry out of place. The switch must not ask the host to
+      // quit, and the one remaining process exit belongs to the database
+      // reset.
       final dart = File(
         'lib/settings/appearance/app_icon_controller.dart',
       ).readAsStringSync();
-      expect(kt.contains('"quitApp" -> {'), isTrue);
-      final quit = kt.substring(
-        kt.indexOf('private fun quitAfterIconChange()'),
-      );
-      final apply = quit.indexOf('applyPendingLauncherIcon(closeTask = false)');
-      final kill = quit.indexOf('Process.killProcess(Process.myPid())');
-      expect(apply, isNonNegative);
-      expect(
-        kill,
-        greaterThan(apply),
-        reason:
-            'the pending alias must land before the process dies, or the '
-            'next open still starts on the old icon',
-      );
+      expect(kt.contains('"quitApp" -> {'), isFalse);
+      expect(kt.contains('private fun quitAfterIconChange()'), isFalse);
       expect(
         dart.contains("invokeMethod<void>('quitApp')"),
+        isFalse,
+        reason: 'Dart must not ask the app to die after a switch',
+      );
+      expect(
+        RegExp('killProcess').allMatches(kt).length,
+        1,
+        reason: 'the database reset is the only remaining process exit',
+      );
+      final endProcess = kt.substring(kt.indexOf('private fun endProcess()'));
+      expect(
+        endProcess.indexOf('Process.killProcess(Process.myPid())'),
+        isNonNegative,
+      );
+      // The deferred switch still lands without the exit: onStop applies it
+      // once the user leaves, and a finishing activity applies it on destroy.
+      expect(
+        kt.contains(
+          'if (leftByUser && !isInPictureInPictureMode && '
+          '!isChangingConfigurations)',
+        ),
         isTrue,
-        reason: 'Dart has to ask for the exit once the choice is persisted',
+      );
+      expect(
+        kt.contains(
+          'if (isFinishing) applyPendingLauncherIcon(closeTask = false)',
+        ),
+        isTrue,
       );
     });
 

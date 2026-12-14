@@ -504,14 +504,6 @@ class MainActivity : FlutterFragmentActivity() {
                             }
                         }.start()
                     }
-                    // Dart asks for this right after an icon switch lands: the
-                    // launcher keeps the old entry until the process that
-                    // changed the alias is gone, so the switch ends here.
-                    "quitApp" -> {
-                        result.success(null)
-                        quitAfterIconChange()
-                        return@setMethodCallHandler
-                    }
                     // A database reset leaves every in-memory page describing
                     // the database that was just deleted; the caller ends the
                     // process instead of repainting half-stale state, and the
@@ -1304,24 +1296,10 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     /**
-     * Applies a deferred icon switch and leaves the process entirely.
-     *
-     * A launcher re-reads an alias only once the app that changed it is gone;
-     * a live window kept drawing the old icon until it died on its own. The
-     * pending switch has to land BEFORE the process dies, or the next open
-     * would still start on the old alias.
-     */
-    private fun quitAfterIconChange() {
-        applyPendingLauncherIcon(closeTask = false)
-        endProcess()
-    }
-
-    /**
      * Ends the app's task and this process.
      *
-     * Used by the two actions that must not keep painting the state they just
-     * replaced: a launcher-icon switch (the alias only lands once this process
-     * is gone) and a database reset (every in-memory page held the database
+     * Used by the action that must not keep painting the state it just
+     * replaced: a database reset (every in-memory page held the database
      * that was just deleted, so the next launch has to rebuild them).
      */
     private fun endProcess() {
@@ -1358,8 +1336,14 @@ class MainActivity : FlutterFragmentActivity() {
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         }
 
-        // On older Android enable the new entry before retiring the previous
-        // ones. Android 13+ can publish the entire change atomically.
+        // Enable the selected entry BEFORE retiring the previous ones, on
+        // every Android version: a launcher treats a package whose only
+        // enabled entry disappeared as an update that removed the entry —
+        // it drops the home-screen cell and re-adds the new entry as a fresh
+        // install. One write that swaps the two never leaves that window
+        // (the atomic setComponentEnabledSettings call below is one
+        // transaction on Android 13+, and the ordered map puts the
+        // selected entry first on older versions too).
         for (key in activeLauncherIcons()) {
             if (key == target) continue
             val component = ComponentName(packageName, aliases.getValue(key))
@@ -1378,7 +1362,8 @@ class MainActivity : FlutterFragmentActivity() {
                 packageManager.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
             }
         }
-        // quitAfterIconChange can kill the process immediately after this call.
+        // The pending write must be committed before a quit path can kill
+        // this process mid-switch.
         launcherIconPrefs().edit().remove(PENDING_LAUNCHER_ICON).commit()
     }
 
