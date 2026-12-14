@@ -209,7 +209,7 @@ dependency_overrides:
   fvp:
     git:
       url: https://github.com/iebb/cineplay.git
-      ref: v0.7.0
+      ref: 83539704b3c8676d7ed032d80454194c9f3bc2a8
       path: third_party/fvp
   # Upstream's Linux plugin links the build host's FFmpeg 6, which bloats the
   # bundle and breaks startup without it; this copy drops its Linux platform and

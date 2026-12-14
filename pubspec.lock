@@ -631,8 +631,8 @@ packages:
     dependency: "direct main"
     description:
       path: "third_party/fvp"
-      ref: "v0.7.0"
-      resolved-ref: db9f3c85ecb4b085d5c7fa87151798e82862a369
+      ref: "83539704b3c8676d7ed032d80454194c9f3bc2a8"
+      resolved-ref: "83539704b3c8676d7ed032d80454194c9f3bc2a8"
       url: "https://github.com/iebb/cineplay.git"
     source: git
     version: "0.37.3+fvideo.10"
