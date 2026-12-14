@@ -1087,6 +1087,27 @@ extension _ChatViewScrollSession on _ChatViewState {
       _requestReturnToLatest(userInitiated: true);
       return;
     }
+    // Returning to the newest message is returning to the latest edge. The
+    // restore re-pivots the window onto the origin row; when that row is the
+    // newest one, the newer arm is empty and its maxScrollExtent sits ABOVE the
+    // resting bottom, leaving a gap the reader can still drag down into. Hand
+    // the window back to the live tail so the bottom is flush and the arrow
+    // retires, exactly like a plain return to the newest message.
+    final originIsNewest =
+        _vm.historyReachesLatest &&
+        !_vm.messages.any((message) => message.id > origin.messageId);
+    if (originIsNewest) {
+      // Re-anchor the tail. The restore centred the window on the newest row,
+      // which leaves the newer arm empty: its maxScrollExtent then sits ABOVE
+      // the resting bottom, so the reader could still drag down into a gap
+      // below the newest message. Dropping the pivot rebuilds the tail cutoff
+      // and the return-to-latest path lands flush at the newest edge.
+      _resetTranscriptPivot();
+      _transcriptCache = null;
+      _transcriptCacheMessages = null;
+      _requestReturnToLatest(userInitiated: true);
+      return;
+    }
     // The reference client returns with `select = true`: the row the reader came from is
     // marked on arrival, so a return never leaves them guessing which message
     // the arrow picked.
