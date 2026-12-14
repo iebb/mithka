@@ -47,6 +47,7 @@ void main() {
     'has_topics': true,
     'allows_users_to_create_topics': true,
   };
+  var unreadCount = 0;
 
   setUpAll(() {
     TdClient.shared.configureProxy(
@@ -59,7 +60,7 @@ void main() {
             'id': _chatId,
             'type': {'@type': 'chatTypePrivate', 'user_id': _peerId},
             'title': 'Topics Bot',
-            'unread_count': 0,
+            'unread_count': unreadCount,
           },
           'getUser' => {
             '@type': 'user',
@@ -94,6 +95,7 @@ void main() {
       'has_topics': true,
       'allows_users_to_create_topics': true,
     };
+    unreadCount = 0;
   });
 
   Future<void> pumpChat(WidgetTester tester) async {

@@ -500,50 +500,73 @@ class _ContactsViewState extends State<ContactsView> {
           touch ? AppRadius.card : AppRadius.control,
         ),
       ),
-      child: Row(
+      child: Stack(
+        alignment: Alignment.center,
         children: [
-          // The chat list's pill language: the same 18pt glyph and 16pt
-          // placeholder, so the two search rows read as one control.
-          AppIcon(
-            HeroAppIcons.magnifyingGlass,
-            size: AppMetric.chatSearchIcon(),
-            color: c.textTertiary,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
+          // The editable field fills the pill and centers its text, the same
+          // resting look as the chat list's search pill.
+          Positioned.fill(
             child: TextField(
               controller: _searchController,
+              textAlign: TextAlign.center,
+              textAlignVertical: TextAlignVertical.center,
               textInputAction: TextInputAction.search,
               onChanged: _onSearchChanged,
               style: TextStyle(
                 fontSize: touch ? 16 : AppTextSize.callout,
                 color: c.textPrimary,
               ),
-              decoration: InputDecoration(
+              decoration: const InputDecoration(
                 isCollapsed: true,
                 border: InputBorder.none,
-                hintText: AppStringKeys.topicChatSearch.l10n(context),
-                hintStyle: TextStyle(
-                  fontSize: touch ? 16 : AppTextSize.callout,
-                  color: c.textTertiary,
-                ),
               ),
             ),
           ),
+          // Resting placeholder: the glyph and hint centered together as one
+          // group, exactly the chat list pill's look. It hides once the reader
+          // types and never eats taps meant for the field beneath it.
+          if (_searchController.text.isEmpty)
+            IgnorePointer(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  AppIcon(
+                    HeroAppIcons.magnifyingGlass,
+                    size: AppMetric.chatSearchIcon(),
+                    color: c.textTertiary,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Flexible(
+                    child: Text(
+                      AppStringKeys.topicChatSearch.l10n(context),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: touch ? 16 : AppTextSize.callout,
+                        color: c.textTertiary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (_searchController.text.isNotEmpty)
-            AppInteractiveSurface(
-              semanticLabel: AppStringKeys.countryPickerCancel.l10n(context),
-              onTap: () {
-                _searchController.clear();
-                _onSearchChanged('');
-              },
-              borderRadius: BorderRadius.circular(AppRadius.control),
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: AppIcon(
-                  HeroAppIcons.xmark,
-                  size: 14,
-                  color: c.textTertiary,
+            Align(
+              alignment: Alignment.centerRight,
+              child: AppInteractiveSurface(
+                semanticLabel: AppStringKeys.countryPickerCancel.l10n(context),
+                onTap: () {
+                  _searchController.clear();
+                  _onSearchChanged('');
+                },
+                borderRadius: BorderRadius.circular(AppRadius.control),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: AppIcon(
+                    HeroAppIcons.xmark,
+                    size: 14,
+                    color: c.textTertiary,
+                  ),
                 ),
               ),
             ),
@@ -568,7 +591,6 @@ class _ContactsViewState extends State<ContactsView> {
     ];
     return Container(
       key: const ValueKey('contacts-tabs'),
-      margin: const EdgeInsets.only(top: 4),
       decoration: BoxDecoration(
         color: c.card,
         border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),

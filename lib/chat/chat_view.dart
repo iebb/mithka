@@ -1913,11 +1913,23 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
         _vm.historyReachesLatest &&
         newestLoaded != null &&
         newestLoaded <= widget.initialMessageId!;
+    // The bot forum's All view is anchored by its new-topic card: with unread
+    // present, open at the newest message so the card rests at the bottom.
+    // Parking on the first unread instead scrolls the feed up and hands the
+    // corner to the compact circle + jump button — the card "flashes then
+    // jumps away" on open. Only overrides the unread parking; the no-unread
+    // opening (and an explicit jump target or saved session) is untouched.
+    final botTopicAll =
+        _vm.isBotTopicChat &&
+        !_vm.isForumTopicTranscript &&
+        _vm.canCreateForumTopics &&
+        widget.initialMessageId == null &&
+        _entryUnreadCount > 0;
     return resolveChatInitialViewportTarget(
       explicitMessageId: widget.initialMessageId,
       explicitTargetIsNewest: explicitIsNewest,
       pendingMessageId: _scrollTargetId,
-      openAtBottom: _shouldOpenAtBottom,
+      openAtBottom: _shouldOpenAtBottom || botTopicAll,
       anchoredHistory: _vm.anchoredHistory,
       unreadCount: _entryUnreadCount,
       firstUnreadMessageId: i < 0 ? null : _vm.messages[i].id,
@@ -3121,27 +3133,29 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
                 builder: (context, child) {
                   // The card leaves over the first 40% of the flight —
                   // gone before the plus crosses half the distance, so the
-                  // card never chases the flying badge.
+                  // card never chases the flying badge. Fade only: scaling
+                  // the card would drag the badge slot (it sits off-center)
+                  // and the flying plus measures that slot live, so a scale
+                  // makes the landing target drift under the badge and it
+                  // visibly re-settles after touching down. A pure fade keeps
+                  // the slot fixed, so the plus lands in one clean motion.
                   final exit = Curves.easeIn.transform(
                     clampDouble(_botTopicFlight.value / 0.4, 0, 1),
                   );
-                  return Opacity(
-                    opacity: 1 - exit,
-                    child: Transform.scale(
-                      scale: 1 - 0.04 * exit,
-                      child: child,
-                    ),
-                  );
+                  return Opacity(opacity: 1 - exit, child: child);
                 },
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: AppMetric.maxBannerWidth,
-                    ),
-                    child: BotTopicNewTopicButton(
-                      onTap: () => unawaited(_openCreateTopicDialog()),
-                      // The badge is drawn by the flying overlay below.
-                      flyBadge: false,
+                child: KeyedSubtree(
+                  key: botTopicCardKey,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppMetric.maxBannerWidth,
+                      ),
+                      child: BotTopicNewTopicButton(
+                        onTap: () => unawaited(_openCreateTopicDialog()),
+                        // The badge is drawn by the flying overlay below.
+                        flyBadge: false,
+                      ),
                     ),
                   ),
                 ),
@@ -3373,6 +3387,20 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   /// The tall card owns the corner while the reader rests at the bottom;
   /// scrolling away hands the corner to the compact circle + jump controls.
   bool get _botTopicIslandVisible => !_showJumpDown;
+
+  /// The transcript's resting bottom inset when the island card is live: the
+  /// card's REAL height (measured, so any text scale or locale tracks) plus
+  /// its bottom inset plus the breathing gap. The scroll dock and the tail
+  /// spacer both read this, so the newest message always parks exactly one
+  /// gap above the card's top edge — the card's top IS the feed's bottom.
+  double get _botTopicIslandInset {
+    final box =
+        botTopicCardKey.currentContext?.findRenderObject() as RenderBox?;
+    final height = (box != null && box.attached && box.hasSize)
+        ? box.size.height
+        : botTopicIslandCardHeightFallback;
+    return height + botTopicIslandBottomInset + botTopicIslandGap;
+  }
 
   /// One clock for the whole new-topic hand-off. The card's exit, the plus's
   /// flight and the corner circle's arrival all read THIS value, so nothing
@@ -5028,18 +5056,19 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
                   child: _historyLoadingGap('chat-latest-history-gap'),
                 ),
               // The floating new-topic island rides over the bottom edge in a
-              // bot forum's All view; the tail grows by its footprint so the
-              // resting bottom keeps the newest message fully above it with
-              // exactly the island's gap between them.
+              // bot forum's All view; the tail grows by the island's measured
+              // inset so the resting bottom keeps the newest message exactly
+              // one gap above the card's top. No extra generic margin here:
+              // the dock measures against the same inset, and doubling it
+              // would open a wide moat above the card.
               SliverToBoxAdapter(
                 child: SizedBox(
                   height:
                       (_vm.isBotTopicChat &&
-                              !_vm.isForumTopicTranscript &&
-                              _vm.canCreateForumTopics
-                          ? botTopicIslandFootprint + botTopicIslandGap
-                          : 0) +
-                      8,
+                          !_vm.isForumTopicTranscript &&
+                          _vm.canCreateForumTopics)
+                      ? _botTopicIslandInset
+                      : 8,
                 ),
               ),
             ],
