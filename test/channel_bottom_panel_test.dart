@@ -72,12 +72,12 @@ void main() {
       );
     });
 
-    test('the discussion group leads, then direct messages', () {
+    test('direct messages lead, then the discussion group', () {
       expect(
         channelBottomPanelActions(hasDiscussion: true, hasDirectMessages: true),
         [
-          ChannelBottomPanelAction.discussion,
           ChannelBottomPanelAction.directMessages,
+          ChannelBottomPanelAction.discussion,
         ],
       );
       expect(
@@ -147,6 +147,13 @@ void main() {
     expect(find.byKey(ChannelBottomPanel.discussionKey), findsOneWidget);
     expect(find.byKey(ChannelBottomPanel.directMessagesKey), findsOneWidget);
     expect(find.byKey(ChannelBottomPanel.muteKey), findsNothing);
+    // Direct messages sit on the left, the discussion group on the right.
+    expect(
+      tester.getCenter(find.byKey(ChannelBottomPanel.directMessagesKey)).dx,
+      lessThan(
+        tester.getCenter(find.byKey(ChannelBottomPanel.discussionKey)).dx,
+      ),
+    );
 
     await tester.tap(find.byKey(ChannelBottomPanel.discussionKey));
     await tester.tap(find.byKey(ChannelBottomPanel.directMessagesKey));
