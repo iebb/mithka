@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/channels/topic_chat_view.dart';
+import 'package:mithka/components/photo_avatar.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/tdlib/forum_topic_index.dart';
 import 'package:mithka/tdlib/td_client.dart';
@@ -272,6 +273,28 @@ void main() {
     expect(bubble.bottom, lessThanOrEqualTo(list.top + 1));
     expect(bubble.top, lessThan(island.top));
     expect(bubble.bottom, lessThanOrEqualTo(island.top));
+  });
+
+  testWidgets('the header title centers on the avatar line', (tester) async {
+    final theme = await _theme();
+    await _pump(
+      tester,
+      theme,
+      TopicChatView(chat: _chat(), query: _query([_topic(77, 'General')])),
+    );
+    final avatarRect = tester.getRect(find.byType(PhotoAvatar).first);
+    final titleRect = tester.getRect(find.text('Topic Bot'));
+    // The title's line box and the avatar share one centerline: neither
+    // floats high nor low next to the other, and the stack stays inside the
+    // toolbar.
+    expect(
+      (titleRect.top + titleRect.bottom) / 2,
+      closeTo((avatarRect.top + avatarRect.bottom) / 2, 0.5),
+    );
+    final toolbarTop = avatarRect.top - 8; // 48 toolbar, avatar inset 8.
+    final toolbarBottom = avatarRect.bottom + 8;
+    expect(titleRect.top, greaterThanOrEqualTo(toolbarTop));
+    expect(titleRect.bottom, lessThanOrEqualTo(toolbarBottom));
   });
 
   testWidgets(

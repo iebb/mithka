@@ -77,6 +77,15 @@ class BotTopicNewThreadPrompt extends StatelessWidget {
   }
 }
 
+/// The floating island card's footprint over the transcript bottom: the card
+/// height at default text scale plus its 12px bottom inset. The scroll dock
+/// and tail measure against this so the resting newest message clears the
+/// card with a small gap instead of hiding under it.
+const double botTopicIslandFootprint = 161 + 12;
+
+/// Breathing room between the resting newest message and the island's top.
+const double botTopicIslandGap = 12;
+
 class BotTopicNewTopicButton extends StatelessWidget {
   const BotTopicNewTopicButton({super.key, required this.onTap});
 

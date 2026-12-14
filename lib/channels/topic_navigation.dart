@@ -1310,11 +1310,11 @@ class _TopicTab extends StatelessWidget {
     );
   }
 
-  /// The All pseudo-tab as its own rounded-rectangle outline: a stroked
-  /// capsule around the inbox glyph and label, matching the reference
-  /// client's wrapped All filter. Topic tabs keep the underline form.
+  /// The All pseudo-tab as its own accent-filled rounded rectangle: a solid
+  /// brand tile with the inbox glyph and label in on-brand white, like the
+  /// reference client's wrapped All filter. Topic tabs keep the underline
+  /// form.
   Widget _allTabSurface(BuildContext context, bool selected) {
-    final c = context.colors;
     return Center(
       child: Container(
         padding: const EdgeInsets.symmetric(
@@ -1322,12 +1322,10 @@ class _TopicTab extends StatelessWidget {
           vertical: AppSpacing.xs + 1,
         ),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-          border: Border.all(
-            color: selected ? AppTheme.brand : c.divider,
-            width: selected ? 1.25 : 1,
-          ),
-          color: selected ? AppTheme.brand.withValues(alpha: 0.08) : null,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          color: selected
+              ? AppTheme.brand
+              : AppTheme.brand.withValues(alpha: 0.14),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1335,7 +1333,7 @@ class _TopicTab extends StatelessWidget {
             AppIcon(
               HeroAppIcons.inbox,
               size: 17,
-              color: selected ? AppTheme.brand : c.textSecondary,
+              color: selected ? AppTheme.onBrand : AppTheme.brand,
             ),
             const SizedBox(width: AppSpacing.xs + 1),
             Text(
@@ -1345,7 +1343,7 @@ class _TopicTab extends StatelessWidget {
               style: TextStyle(
                 fontSize: AppTextSize.callout,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: selected ? AppTheme.brand : c.textPrimary,
+                color: selected ? AppTheme.onBrand : AppTheme.brand,
               ),
             ),
           ],

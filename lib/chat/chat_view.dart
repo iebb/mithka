@@ -3097,21 +3097,43 @@ class _ChatViewState extends State<ChatView> {
         // A bot forum's All view floats a "new topic" island over the feed,
         // like the reference client: a tall centered card (icon, title,
         // subtitle, chevron) that opens the create-topic dialog the header
-        // uses. It rests at one bottom inset; the jump/unread corner button
-        // paints on top of it instead of the island moving aside.
-        if (transcriptReady &&
-            !_isSelecting &&
-            !_search.isActive &&
-            _vm.isBotTopicChat &&
-            !_vm.isForumTopicTranscript &&
-            _vm.canCreateForumTopics)
+        // uses. While the reader is at the bottom the card owns the corner;
+        // scrolling away swaps it for a compact accent circle that stacks
+        // left of the jump/unread control — one animated transition, never
+        // both affordances on screen.
+        if (_showsBotTopicIsland)
           Positioned(
             left: 0,
             right: 0,
             bottom: 12,
-            child: Center(
-              child: BotTopicNewTopicButton(
-                onTap: () => unawaited(_openCreateTopicDialog()),
+            child: IgnorePointer(
+              // The switcher keeps the outgoing card in the tree while it
+              // fades; it must not eat taps meant for the incoming circle.
+              ignoring: !_botTopicIslandVisible,
+              child: _botTopicIslandTransition(
+                visible: _botTopicIslandVisible,
+                child: BotTopicNewTopicButton(
+                  onTap: () => unawaited(_openCreateTopicDialog()),
+                ),
+              ),
+            ),
+          ),
+        if (_showsBotTopicIsland && _vm.canCreateForumTopics)
+          Positioned(
+            right:
+                16 +
+                (newMessagesPlacement == ChatNewMessagesControlPlacement.bottom
+                    ? _unreadPillEstimatedWidth + 8
+                    : 0) +
+                (bottomIndicator == ChatBottomIndicator.jumpToBottom ? 48 : 0),
+            bottom: 12,
+            child: IgnorePointer(
+              // The faded-out circle must not steal taps the card beneath it
+              // is there to take.
+              ignoring: _botTopicIslandVisible,
+              child: _botTopicIslandTransition(
+                visible: !_botTopicIslandVisible,
+                child: _botTopicNewTopicCornerButton(),
               ),
             ),
           ),
@@ -3308,6 +3330,81 @@ class _ChatViewState extends State<ChatView> {
   /// Small button (bottom-right of the transcript) to return to the newest
 
   /// message; shown only when the user has scrolled up.
+
+  /// Whether the bot-forum All view shows its "new topic" affordances at all:
+  /// the transcript is live and nothing else (selection, search, a single
+  /// topic view, missing rights) has claimed the corner.
+  bool get _showsBotTopicIsland =>
+      _initialTranscriptReady &&
+      !_isSelecting &&
+      !_search.isActive &&
+      _vm.isBotTopicChat &&
+      !_vm.isForumTopicTranscript &&
+      _vm.canCreateForumTopics;
+
+  /// The tall card owns the corner while the reader rests at the bottom;
+  /// scrolling away hands the corner to the compact circle + jump controls.
+  bool get _botTopicIslandVisible => !_showJumpDown;
+
+  /// One motion language for both new-topic affordances: the tall card and
+  /// the compact circle cross-fade with the same scale+fade the jump/unread
+  /// corner buttons use, so the corner never snaps between two worlds.
+  Widget _botTopicIslandTransition({
+    required bool visible,
+    required Widget child,
+  }) {
+    return AnimatedScale(
+      scale: visible ? 1 : 0.8,
+      duration: AppMotion.duration(context, AppMotion.quick),
+      curve: visible ? AppMotion.standard : AppMotion.accelerate,
+      child: AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: AppMotion.duration(context, AppMotion.quick),
+        curve: visible ? AppMotion.standard : AppMotion.accelerate,
+        child: child,
+      ),
+    );
+  }
+
+  /// Estimated width of the unread/new-messages pill, so the new-topic
+  /// circle can clear it without measuring a widget that may not exist yet.
+  static const double _unreadPillEstimatedWidth = 120;
+
+  /// The compact new-topic affordance for a scrolled-up transcript: an
+  /// accent-filled circle with a white plus, the same language as the
+  /// reference client's corner cluster.
+  Widget _botTopicNewTopicCornerButton() {
+    return GestureDetector(
+      key: const ValueKey('chat-new-topic-corner-button'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => unawaited(_openCreateTopicDialog()),
+      child: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: AppTheme.brand,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.12),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: AppPressRipple(
+          borderRadius: BorderRadius.circular(18),
+          child: Center(
+            child: AppIcon(
+              HeroAppIcons.plus,
+              size: 20,
+              color: AppTheme.onBrand,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _jumpToBottomButton() {
     final c = context.colors;
@@ -4788,9 +4885,7 @@ class _ChatViewState extends State<ChatView> {
                 ),
               // The floating new-topic island rides over the bottom edge in a
               // bot forum's All view; the tail grows by its footprint so the
-              // resting bottom keeps the newest message fully above it. The
-              // card is icon+title+subtitle+chevron (~130 logical px) plus its
-              // 12px bottom inset.
+              // resting bottom keeps the newest message fully above it.
               SliverToBoxAdapter(
                 child: SizedBox(
                   height:
@@ -4798,7 +4893,7 @@ class _ChatViewState extends State<ChatView> {
                       (_vm.isBotTopicChat &&
                               !_vm.isForumTopicTranscript &&
                               _vm.canCreateForumTopics
-                          ? 142
+                          ? botTopicIslandFootprint + botTopicIslandGap
                           : 0),
                 ),
               ),
