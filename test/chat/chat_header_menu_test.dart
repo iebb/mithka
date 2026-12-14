@@ -529,6 +529,9 @@ void main() {
           .first;
       final headerRect = tester.getRect(header);
       final idleTitle = tester.getRect(title);
+      // A group with no status text draws NO empty line: the bare title
+      // sits on the toolbar's own centerline instead of riding high.
+      expect(idleTitle.center.dy, closeTo(headerRect.center.dy, 1.0));
       Future<void> send(String action) async {
         updates.add({
           '@type': 'updateChatAction',
