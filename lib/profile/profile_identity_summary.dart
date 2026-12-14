@@ -33,8 +33,9 @@ List<ProfileIdentityLine> fullProfileIdentityLines({
   if (userId > 0)
     (
       kind: ProfileIdentityKind.telegramId,
-      // The datacenter rides along for display only — the clipboard still gets
-      // the bare id, the way the reference client's "ID: …, DC: …" row copies.
+      // The datacenter rides along for display only beside the avatar — the
+      // clipboard still gets the bare id. The info card's Telegram ID row
+      // carries no DC.
       text: dc > 0 ? 'TG: $userId DC: $dc' : 'TG: $userId',
       copyText: '$userId',
     ),
