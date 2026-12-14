@@ -158,6 +158,48 @@ void main() {
     );
   });
 
+  testWidgets('the All tab wears the rounded-rectangle outline', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(600, 300);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      stripHost(chatId: 1, topics: topics, selectedTopicId: 10),
+    );
+
+    // The All pseudo-tab is wrapped in its own stroked rounded rectangle,
+    // separate from the underline form the topic tabs keep.
+    final allTab = find.byKey(_botChatAllTabKey);
+    expect(allTab, findsOneWidget);
+    final container = find
+        .descendant(of: allTab, matching: find.byType(Container))
+        .evaluate()
+        .map((e) => e.widget as Container)
+        .where((w) => w.decoration is BoxDecoration)
+        .toList();
+    expect(container, isNotEmpty);
+    final outlined = container.any((w) {
+      final d = w.decoration as BoxDecoration;
+      final radius = d.borderRadius;
+      return d.border != null &&
+          radius is BorderRadius &&
+          radius.bottomRight != Radius.zero;
+    });
+    expect(outlined, isTrue);
+    // The topic tabs keep the underline indicator, not the outline.
+    final supportTab = find.byKey(const ValueKey('topic-tab-10'));
+    expect(supportTab, findsOneWidget);
+    final supportOutlined = find
+        .descendant(of: supportTab, matching: find.byType(Container))
+        .evaluate()
+        .map((e) => (e.widget as Container).decoration)
+        .whereType<BoxDecoration>()
+        .any((d) => d.border != null);
+    expect(supportOutlined, isFalse);
+  });
+
   testWidgets('the side rail paints its unread badge whole', (tester) async {
     tester.view.physicalSize = const Size(600, 300);
     tester.view.devicePixelRatio = 1;
