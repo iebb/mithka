@@ -1802,11 +1802,11 @@ class _ChatInputBarState extends State<ChatInputBar>
         _voiceDraft == null;
     // In an opened iPhone Duo's detail pane the icon row ends level with the
     // tab labels in the list column instead of above a phone's home-bar gap;
-    // the strip keeps its own 8pt under the row.
+    // the strip keeps its own 6pt under the row.
     final splitEdge = splitPaneBottomEdgeOf(context);
     final bottomSafeArea = splitEdge == null
         ? MediaQuery.paddingOf(context).bottom
-        : math.max(0.0, splitEdge - 8);
+        : math.max(0.0, splitEdge - 6);
     final mediaPanelVisible =
         _panel == _Panel.emoji || _panel == _Panel.sticker;
     final simpleComposer = !desktopComposer && widget.simpleMode;
@@ -4874,9 +4874,10 @@ class _ChatInputBarState extends State<ChatInputBar>
     return Padding(
       // The input row already carries its own bottom inset (6), so the
       // strip only needs a hair of its own: 8 above made the field feel
-      // detached from its toolbar. The full breathing room stays below the
-      // strip, facing the bottom edge and the docked panels.
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+      // detached from its toolbar. Below, only a 6pt hair separates the icon
+      // cells from the home indicator — the bottom edge is the docked
+      // panels' breathing room, not the strip's.
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
       child: Row(
         children: [
           if (_canSendVoiceNotes)

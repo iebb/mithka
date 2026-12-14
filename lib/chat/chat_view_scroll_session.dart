@@ -771,6 +771,7 @@ extension _ChatViewScrollSession on _ChatViewState {
     if (_showJumpDown && _scrollTargetId == null && _isAtNewestEdge()) {
       _showJumpDown = false;
       changed = true;
+      _syncBotTopicFlight();
       // The arrow is gone, so the return target it offered goes with it —
       // The reference client clears `returnToMessageId` in the same place.
       _forgetJumpOrigin();
@@ -1011,6 +1012,7 @@ extension _ChatViewScrollSession on _ChatViewState {
             (_vm.anchoredHistory || distanceToLatest(_scroll.position) > 120));
     if (show == _showJumpDown) return;
     _updateState(() => _showJumpDown = show);
+    _syncBotTopicFlight();
   }
 
   /// The return target lives as long as the arrow is up: only
