@@ -2036,6 +2036,12 @@ class _TopicChatViewState extends State<TopicChatView> {
   /// avatar. Here the title's line box is centered on the toolbar's own
   /// midline — the avatar's centerline — and the subtitle fills the space
   /// under it, which is the balance the reference client shows.
+  /// The subtitle line is meaningful when a topic count exists; a plain
+  /// group chat or a bot chat without topics keeps the header to its title
+  /// line only.
+  bool get _showsHeaderSubtitle =>
+      widget.chat.isBotTopicChat ? _topics.isNotEmpty : true;
+
   Widget _headerTitleBlock(String title) {
     final c = context.colors;
     const titleLine = 20.0; // 16pt text on a tight 1.25 strut.
@@ -2052,10 +2058,14 @@ class _TopicChatViewState extends State<TopicChatView> {
     // Center the title line on the toolbar's midline — the avatar's center.
     // The subtitle rides under it; a toolbar too short to hold both lines
     // after that anchoring falls back to plain centering so nothing can
-    // overflow.
+    // overflow. Without a subtitle the block is one line tall, and plain
+    // centering already puts that line on the midline.
+    final hasSubtitle = _showsHeaderSubtitle;
     final centered = (widget.headerHeight - titleLine - subtitleLine) / 2;
     final anchored = (widget.headerHeight - titleLine) / 2;
-    final top = anchored + subtitleLine > widget.headerHeight
+    final top = !hasSubtitle
+        ? math.max(0.0, anchored)
+        : anchored + subtitleLine > widget.headerHeight
         ? math.max(0.0, centered)
         : anchored;
     return Padding(
@@ -2081,20 +2091,21 @@ class _TopicChatViewState extends State<TopicChatView> {
               ),
             ),
           ),
-          SizedBox(
-            height: subtitleLine,
-            child: Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              strutStyle: const StrutStyle(
-                fontSize: 12,
-                height: 14 / 12,
-                forceStrutHeight: true,
+          if (hasSubtitle)
+            SizedBox(
+              height: subtitleLine,
+              child: Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                strutStyle: const StrutStyle(
+                  fontSize: 12,
+                  height: 14 / 12,
+                  forceStrutHeight: true,
+                ),
+                style: TextStyle(fontSize: 12, color: c.textSecondary),
               ),
-              style: TextStyle(fontSize: 12, color: c.textSecondary),
             ),
-          ),
         ],
       ),
     );

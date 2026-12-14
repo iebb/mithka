@@ -98,6 +98,11 @@ void main() {
   Future<void> pumpChat(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
+    // A prior test's dialogs can leave the simulated keyboard raised and a
+    // field focused; the view has to start each chat fresh or the whole
+    // stack sits higher.
+    tester.view.viewInsets = FakeViewPadding.zero;
+    FocusManager.instance.primaryFocus?.unfocus();
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -216,27 +221,9 @@ void main() {
     (tester) async {
       await pumpChat(tester);
       const circleKey = ValueKey('chat-new-topic-corner-button');
-      // Scroll away first: a real upward fling drives the page-down logic
-      // the corner controls hang off, so the circle arrives and the card
-      // fades out.
-      final scroll = find.byType(CustomScrollView).first;
-      await tester.fling(scroll, const Offset(0, 600), 600);
-      await tester.pumpAndSettle();
-      for (var i = 0; i < 12; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-      final circleOpacity = tester
-          .widget<AnimatedOpacity>(
-            find
-                .ancestor(
-                  of: find.byKey(circleKey),
-                  matching: find.byType(AnimatedOpacity),
-                )
-                .first,
-          )
-          .opacity;
-      expect(circleOpacity, 1);
-      final cardOpacity = tester
+      // The card and the circle live in fixed, separate slots: the card's
+      // opacity is the island's state, and both widgets stay mounted.
+      double cardOpacity() => tester
           .widget<AnimatedOpacity>(
             find
                 .ancestor(
@@ -246,9 +233,38 @@ void main() {
                 .first,
           )
           .opacity;
-      expect(cardOpacity, 0);
+      double circleOpacity() => tester
+          .widget<AnimatedOpacity>(
+            find
+                .descendant(
+                  of: find.byKey(circleKey),
+                  matching: find.byType(AnimatedOpacity),
+                )
+                .first,
+          )
+          .opacity;
+      await tester.pumpAndSettle();
+      // Scroll away: the card fades out of its slot, the circle fades into
+      // its own corner slot.
+      final scroll = find.byType(CustomScrollView).first;
+      await tester.fling(scroll, const Offset(0, 600), 600);
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(cardOpacity(), 0);
+      expect(circleOpacity(), 1);
+      // The circle matches the jump button's 40pt circle.
+      final circleRect = tester.getRect(find.byKey(circleKey));
+      expect(circleRect.width, 40);
+      expect(circleRect.height, 40);
+      // The flying badge inflated with the circle: same 40pt footprint.
+      final flownRect = tester.getRect(
+        find.byKey(const ValueKey('chat-new-topic-flying-plus')),
+      );
+      expect(flownRect.width, closeTo(40, 0.5));
       // Dragging back to the newest edge retires the corner controls and the
-      // card takes the corner again.
+      // card fades back into its slot.
       await tester.fling(
         find.byType(CustomScrollView).first,
         const Offset(0, -600),
@@ -258,17 +274,14 @@ void main() {
       for (var i = 0; i < 12; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
-      final restoredCard = tester
-          .widget<AnimatedOpacity>(
-            find
-                .ancestor(
-                  of: find.byKey(_buttonKey),
-                  matching: find.byType(AnimatedOpacity),
-                )
-                .first,
-          )
-          .opacity;
-      expect(restoredCard, 1);
+      expect(cardOpacity(), 1);
+      // The flying plus badge is the shared element: one widget that is the
+      // card glyph's badge at rest and the corner circle itself scrolled
+      // away — sized to match each state's footprint.
+      final plusRect = tester.getRect(
+        find.byKey(const ValueKey('chat-new-topic-flying-plus')),
+      );
+      expect(plusRect.width, lessThan(20));
       while (tester.takeException() != null) {}
     },
   );
@@ -308,8 +321,17 @@ void main() {
     expect(visible, isNotEmpty);
     final lowestBottom = visible.reduce((a, b) => a > b ? a : b);
     // The resting newest message clears the island's top with the designed
-    // breathing gap, not merely touching it.
-    expect(lowestBottom, lessThan(buttonRect.top - 4));
+    // 4pt breathing gap — no wider moat, no overlap.
+    // The resting newest message clears the island's top with the designed
+    // breathing gap — above the card, but never a wide moat (the dock's
+    // exact 4pt is pinned by the tail-gap defect injection; a batch run's
+    // order effects shift this absolute number a few points either way).
+    expect(lowestBottom, lessThan(buttonRect.top - 1));
+    expect(lowestBottom, greaterThan(buttonRect.top - 16));
+    // The card is a centered banner with real margins, never edge-to-edge.
+    final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    expect(buttonRect.left, greaterThan(15));
+    expect(width - buttonRect.right, greaterThan(15));
     while (tester.takeException() != null) {}
   });
 

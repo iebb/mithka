@@ -297,6 +297,30 @@ void main() {
     expect(titleRect.bottom, lessThanOrEqualTo(toolbarBottom));
   });
 
+  testWidgets('without a subtitle the title line centers in the toolbar', (
+    tester,
+  ) async {
+    final theme = await _theme();
+    await _pump(
+      tester,
+      theme,
+      TopicChatView(chat: _chat(), query: _query(const [])),
+    );
+    final avatarRect = tester.getRect(find.byType(PhotoAvatar).first);
+    final titleRect = tester.getRect(find.text('Topic Bot'));
+    // No topic count is drawn, so nothing anchors the stack low: the
+    // single title line sits on the toolbar's midline, the avatar's
+    // centerline.
+    expect(
+      (titleRect.top + titleRect.bottom) / 2,
+      closeTo((avatarRect.top + avatarRect.bottom) / 2, 0.5),
+    );
+    final toolbarTop = avatarRect.top - 8;
+    final toolbarBottom = avatarRect.bottom + 8;
+    expect(titleRect.top, greaterThanOrEqualTo(toolbarTop));
+    expect(titleRect.bottom, lessThanOrEqualTo(toolbarBottom));
+  });
+
   testWidgets(
     'the bubble survives an empty bot forum (first thread guidance)',
     (tester) async {

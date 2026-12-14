@@ -515,42 +515,51 @@ void main() {
     );
   }
 
-  testWidgets('typing and cancelling keep the title and transcript still', (
-    tester,
-  ) async {
-    _kind = _Kind.group;
-    await openChat(tester);
-    final header = find.byKey(const ValueKey('chatHeaderToolbar'));
-    final title = find
-        .descendant(
-          of: find.byKey(const ValueKey('chatHeaderTitle')),
-          matching: find.byType(Text),
-        )
-        .first;
-    final original = (tester.getRect(header), tester.getRect(title));
-    Future<void> send(String action) async {
-      updates.add({
-        '@type': 'updateChatAction',
-        'chat_id': _groupChatId,
-        'sender_id': {'@type': 'messageSenderUser', 'user_id': _peerUserId},
-        'action': {'@type': action},
-      });
-      await tester.pump();
-      await tester.pumpAndSettle();
-    }
+  testWidgets(
+    'typing and cancelling keep the toolbar still while the title moves',
+    (tester) async {
+      _kind = _Kind.group;
+      await openChat(tester);
+      final header = find.byKey(const ValueKey('chatHeaderToolbar'));
+      final title = find
+          .descendant(
+            of: find.byKey(const ValueKey('chatHeaderTitle')),
+            matching: find.byType(Text),
+          )
+          .first;
+      final headerRect = tester.getRect(header);
+      final idleTitle = tester.getRect(title);
+      Future<void> send(String action) async {
+        updates.add({
+          '@type': 'updateChatAction',
+          'chat_id': _groupChatId,
+          'sender_id': {'@type': 'messageSenderUser', 'user_id': _peerUserId},
+          'action': {'@type': action},
+        });
+        await tester.pump();
+        await tester.pumpAndSettle();
+      }
 
-    await send('chatActionTyping');
-    final indicator = find.descendant(
-      of: header,
-      matching: find.textContaining(RegExp('typing', caseSensitive: false)),
-    );
-    expect(indicator, findsOneWidget);
-    expect((tester.getRect(header), tester.getRect(title)), original);
-    await send('chatActionCancel');
-    expect(indicator, findsNothing);
-    expect((tester.getRect(header), tester.getRect(title)), original);
-    await closeChat(tester);
-  });
+      await send('chatActionTyping');
+      final indicator = find.descendant(
+        of: header,
+        matching: find.textContaining(RegExp('typing', caseSensitive: false)),
+      );
+      expect(indicator, findsOneWidget);
+      // The toolbar itself never changes size; the status line appearing
+      // under the title is the only motion, and the title rides the
+      // two-line block's geometry.
+      expect(tester.getRect(header), headerRect);
+      final typingTitle = tester.getRect(title);
+      expect(typingTitle.center.dy, isNot(idleTitle.center.dy));
+      await send('chatActionCancel');
+      expect(indicator, findsNothing);
+      // The indicator gone, the title settles back on the midline.
+      expect(tester.getRect(header), headerRect);
+      expect(tester.getRect(title), idleTitle);
+      await closeChat(tester);
+    },
+  );
 
   testWidgets('every chat type carries the menu, search and a details title', (
     tester,
