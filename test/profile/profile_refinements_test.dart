@@ -215,6 +215,8 @@ void main() {
         find.byKey(const ValueKey('app-anchored-menu-copy-link-android')),
         findsOneWidget,
       );
+      // The menu's title is the bare Telegram id, nothing else rides along.
+      expect(find.text('901'), findsOneWidget);
       while (tester.takeException() != null) {}
     });
 
@@ -263,6 +265,48 @@ void main() {
       ];
       await pumpProfile(tester);
       expect(find.text('Album'), findsOneWidget);
+      // The subscriber count sits in the header pill beside the title.
+      expect(find.text('1.2K subscribers'), findsOneWidget);
+      while (tester.takeException() != null) {}
+    });
+
+    testWidgets('the channel preview flattens a rich-message post', (
+      tester,
+    ) async {
+      fullInfo['personal_chat_id'] = 601;
+      memberCount = 0;
+      history = [
+        {
+          '@type': 'message',
+          'id': 7,
+          'chat_id': 601,
+          'date': 1700000000,
+          'content': {
+            '@type': 'messageRichMessage',
+            'message': {
+              '@type': 'richMessage',
+              'blocks': [
+                {
+                  '@type': 'pageBlockParagraph',
+                  'text': {
+                    '@type': 'richTextPlain',
+                    'text': 'Hello from the rich world',
+                  },
+                },
+              ],
+            },
+          },
+        },
+      ];
+      await pumpProfile(tester);
+      // The flattened text shows, not the generic "[message]" label.
+      expect(find.textContaining('Hello from the rich world'), findsOneWidget);
+      expect(
+        find.text(AppStrings.t(AppStringKeys.chatSearchMessageResultLabel)),
+        findsNothing,
+      );
+      // member_count 0 leaves the pill hidden.
+      expect(find.textContaining('subscribers'), findsNothing);
       while (tester.takeException() != null) {}
     });
   });

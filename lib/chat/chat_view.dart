@@ -2709,32 +2709,6 @@ class _ChatViewState extends State<ChatView> {
                                       searchPane: searchPane,
                                     ),
                                   ),
-                                  // The bot forum's "new topic" affordance is
-                                  // the chat's own bottom row — under the last
-                                  // message, above the composer — so scrolling
-                                  // to the newest message never hides it behind
-                                  // the island.
-                                  if (_initialTranscriptReady &&
-                                      !searching &&
-                                      !_isSelecting &&
-                                      _vm.isBotTopicChat &&
-                                      !_vm.isForumTopicTranscript &&
-                                      _vm.canCreateForumTopics)
-                                    Padding(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        16,
-                                        8,
-                                        16,
-                                        8,
-                                      ),
-                                      child: Center(
-                                        child: BotTopicNewTopicButton(
-                                          onTap: () => unawaited(
-                                            _openCreateTopicDialog(),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
                                 ],
                               );
                               final shell = ChatHeaderTrailingPaneLayout(
@@ -3058,6 +3032,14 @@ class _ChatViewState extends State<ChatView> {
       hasNewMessages:
           newMessagesPlacement == ChatNewMessagesControlPlacement.bottom,
     );
+    // The bot-forum "new topic" island shares the bottom edge with the unread
+    // pill / jump-to-bottom button: when either is up, the island lifts above
+    // it so neither covers the other; otherwise it rests at the same edge the
+    // corner button would occupy.
+    final cornerButtonUp =
+        bottomIndicator == ChatBottomIndicator.jumpToBottom ||
+        newMessagesPlacement == ChatNewMessagesControlPlacement.bottom;
+    final chatBotTopicIslandBottom = cornerButtonUp ? 60.0 : 12.0;
     final showPinnedTodo =
         transcriptReady &&
         !_isSelecting &&
@@ -3230,12 +3212,34 @@ class _ChatViewState extends State<ChatView> {
               builder: (_, _) => _searchOverlay ?? const SizedBox.shrink(),
             ),
           ),
+        // A bot forum's All view floats a "new topic" island over the feed,
+        // like the reference client: typing a message starts a thread, and
+        // this affordance opens the same create-topic dialog the header uses.
+        // The scroll content gains a bottom inset while the island is up, so
+        // resting at the bottom leaves the newest message fully visible above
+        // it; and when the jump/unread corner button shows, the island lifts
+        // above it instead of covering it.
+        if (transcriptReady &&
+            !_isSelecting &&
+            !_search.isActive &&
+            _vm.isBotTopicChat &&
+            !_vm.isForumTopicTranscript &&
+            _vm.canCreateForumTopics)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: chatBotTopicIslandBottom,
+            child: Center(
+              child: BotTopicNewTopicButton(
+                onTap: () => unawaited(_openCreateTopicDialog()),
+              ),
+            ),
+          ),
       ],
     );
   }
 
   /// The floating suggestion or hint card, or null when neither applies.
-
   Widget? get _searchOverlay {
     if (!_search.isActive) return null;
     final showsSuggestions = _search.activeToken != null;
@@ -4841,7 +4845,20 @@ class _ChatViewState extends State<ChatView> {
                 SliverToBoxAdapter(
                   child: _historyLoadingGap('chat-latest-history-gap'),
                 ),
-              const SliverToBoxAdapter(child: SizedBox(height: 8)),
+              // The floating new-topic island rides over the bottom edge in a
+              // bot forum's All view; the tail grows by its footprint so the
+              // resting bottom keeps the newest message fully above it.
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height:
+                      8 +
+                      (_vm.isBotTopicChat &&
+                              !_vm.isForumTopicTranscript &&
+                              _vm.canCreateForumTopics
+                          ? 56
+                          : 0),
+                ),
+              ),
             ],
           ),
         ),
