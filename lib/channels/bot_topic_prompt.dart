@@ -90,14 +90,20 @@ class BotTopicNewThreadPrompt extends StatelessWidget {
   }
 }
 
-/// The floating island card's footprint over the transcript bottom: the card
-/// height at default text scale plus its 12px bottom inset. The scroll dock
-/// and tail measure against this so the resting newest message clears the
-/// card with a small gap instead of hiding under it.
-const double botTopicIslandFootprint = 161 + 12;
+/// The floating island card's footprint over the transcript bottom is measured
+/// live from the card itself ([botTopicCardKey]) so it tracks the real height
+/// at any text scale or locale; this is only the fallback before first layout.
+const double botTopicIslandCardHeightFallback = 161;
+
+/// The card's fixed bottom inset inside the overlay.
+const double botTopicIslandBottomInset = 12;
 
 /// Breathing room between the resting newest message and the island's top.
-const double botTopicIslandGap = 4;
+/// Matches the transcript's 8pt top gap so the feed reads as evenly padded.
+const double botTopicIslandGap = 8;
+
+/// Measures the island card's live height for the scroll dock and tail.
+final GlobalKey botTopicCardKey = GlobalKey();
 
 class BotTopicNewTopicButton extends StatelessWidget {
   const BotTopicNewTopicButton({

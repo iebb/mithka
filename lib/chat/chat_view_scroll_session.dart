@@ -685,7 +685,7 @@ extension _ChatViewScrollSession on _ChatViewState {
           (_vm.isBotTopicChat &&
               !_vm.isForumTopicTranscript &&
               _vm.canCreateForumTopics)
-          ? botTopicIslandFootprint + botTopicIslandGap
+          ? _botTopicIslandInset
           : 0.0;
       // With the island live its own gap carries the breathing room; the
       // generic 8pt viewport margin would double it into a wide moat.
