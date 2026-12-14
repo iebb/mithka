@@ -29,7 +29,6 @@ import '../chat/links_search/chat_search_view.dart';
 import '../chat/links_search/link_handler.dart';
 import '../chat/media/full_image_viewer.dart';
 import '../chat/media/music_player_controller.dart';
-import '../chat/messages/message_preview_text.dart';
 import '../chat/messages/telegram_rich_text.dart';
 import '../chat/mini_apps/telegram_mini_app_view.dart';
 import '../chat/secret_chat_service.dart';
@@ -128,7 +127,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   TdFileRef? _personalChatPhoto;
   int _personalChatMemberCount = 0;
   String _personalChatLastMessage = '';
-  ChatMessage? _personalChatLast;
+  List<MessageTextEntity> _personalChatLastEntities = const [];
   int _personalChatLastDate = 0;
   int _communityId = 0;
   String _communityTitle = '';
@@ -414,18 +413,32 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           res.objects('messages') ?? const <Map<String, dynamic>>[];
       if (messages.isEmpty) return;
       final msg = messages.first;
+      final content = msg.obj('content') ?? const <String, dynamic>{};
       final parsed = TDParse.message(msg, isChannel: true);
       final date = msg.integer('date') ?? 0;
+      // Read the content directly: a messageRichMessage keeps its text in
+      // blocks (message.text is empty), so messagePreviewText would lose it to
+      // the generic "[消息]" label. TDParse.messageText / messageTextEntities
+      // flatten rich messages and keep their formatting.
+      final isAlbum = parsed != null && parsed.mediaAlbumId != 0;
+      final String preview;
+      if (parsed == null) {
+        preview = '';
+      } else if (isAlbum) {
+        final caption =
+            TDParse.formattedTextForContent(content)?.str('text')?.trim() ?? '';
+        preview = caption.isEmpty
+            ? AppStrings.t(AppStringKeys.chatInfoAlbum)
+            : '${AppStrings.t(AppStringKeys.chatInfoAlbum)} · $caption';
+      } else {
+        preview = TDParse.messageText(content, isChannel: true).trim();
+      }
       setState(() {
         if (_personalChatId == chatId) {
-          _personalChatLast = parsed;
-          _personalChatLastMessage = parsed == null
-              ? ''
-              : (parsed.mediaAlbumId != 0
-                    ? (parsed.text.trim().isEmpty
-                          ? AppStrings.t(AppStringKeys.chatInfoAlbum)
-                          : '${AppStrings.t(AppStringKeys.chatInfoAlbum)} · ${parsed.text.trim()}')
-                    : messagePreviewText(parsed).trim());
+          _personalChatLastEntities = isAlbum
+              ? const []
+              : TDParse.messageTextEntities(content);
+          _personalChatLastMessage = preview;
           _personalChatLastDate = date;
         }
       });
@@ -557,12 +570,11 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   void _showIdMenu() {
     final id = widget.userId;
     if (id <= 0) return;
-    final registration = _registrationText;
     final pos = _idMenuTapPos;
     showAppAnchoredMenu(
       context: context,
       anchor: pos == null ? Rect.zero : Rect.fromLTWH(pos.dx, pos.dy, 1, 1),
-      header: registration.isNotEmpty ? '$id · $registration' : '$id',
+      header: '$id',
       actions: [
         AppMenuAction(
           key: 'copy-id',
@@ -1300,6 +1312,11 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       bioBand = painter.height + 20;
       painter.dispose();
     }
+    // The identity panel used to overlap the cover by 34px via a transform,
+    // which still reserved those 34px of layout height below the cover — a
+    // blank stripe on every profile, bio or not. Paint the overlap with the
+    // Stack instead: the cover sits behind at its full height, the panel is
+    // laid out where the overlap ends, and nothing reserves dead space.
     final bannerH = top + 100 + bioBand;
     // Bots carry no presence: never paint them "online" (or last-seen) here,
     // matching the chat header subtitle which also drops a bot's status.
@@ -1315,7 +1332,17 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Column(children: [_cover(bannerH.toDouble()), _identityPanel(status)]),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: bannerH.toDouble(),
+          child: _cover(bannerH.toDouble()),
+        ),
+        Padding(
+          padding: EdgeInsets.only(top: (bannerH - 34).toDouble()),
+          child: _identityPanel(status),
+        ),
         if (widget.showBackButton)
           Positioned(
             top: top + 4,
@@ -1479,7 +1506,6 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       dc: _dc,
     );
     return Container(
-      transform: Matrix4.translationValues(0, -34, 0),
       decoration: BoxDecoration(
         color: c.card,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
@@ -2063,17 +2089,44 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // A "Channel" header, then the channel as a chat-list row whose
-            // subtitle carries the subscriber count — the reference client's
-            // profile cell, with the count under the title where a chat list
-            // naturally reads it.
-            Text(
-              AppStrings.t(AppStringKeys.profileDetailChannel),
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.brand,
-              ),
+            // The reference client's profile channel cell: a "Channel" header with the
+            // subscriber count in a pill beside it, then the channel as a
+            // chat-list row previewing its latest message.
+            Row(
+              children: [
+                Text(
+                  AppStrings.t(AppStringKeys.profileDetailChannel),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.brand,
+                  ),
+                ),
+                if (members > 0) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.brand.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Text(
+                      AppStrings.t(
+                        AppStringKeys.profileDetailChannelSubscribers,
+                        {'value1': _compactCount(members)},
+                      ),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.brand,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
             const SizedBox(height: 10),
             Row(
@@ -2094,31 +2147,14 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                           color: c.textPrimary,
                         ),
                       ),
-                      if (members > 0) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          AppStrings.t(
-                            AppStringKeys.profileDetailChannelSubscribers,
-                            {'value1': _compactCount(members)},
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: c.textSecondary,
-                          ),
-                        ),
-                      ],
                       if (preview.isNotEmpty) ...[
                         const SizedBox(height: 2),
                         // Rich-text messages keep their formatting; media and
                         // album messages fall back to the one-line summary.
-                        (_personalChatLast != null &&
-                                _personalChatLast!.textEntities.isNotEmpty &&
-                                preview == _personalChatLast!.text.trim())
+                        _personalChatLastEntities.isNotEmpty
                             ? TelegramRichText(
-                                text: _personalChatLast!.text,
-                                entities: _personalChatLast!.textEntities,
+                                text: preview,
+                                entities: _personalChatLastEntities,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
