@@ -3,7 +3,8 @@
 // The pill is 28dp tall with a 14dp corner radius, the accent at ~20% alpha
 // (50/255) and a 1dp accent stroke; fill and stroke follow the same highlight
 // a folder swipe animates. The unread badge is coloured by selection (accent
-// on the selected folder, grey elsewhere), not by mute state.
+// on the selected folder, grey elsewhere), not by mute state, and its fill
+// lerps with that same highlight so it fades in step with the swipe.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -217,32 +218,99 @@ void main() {
     await _dispose(tester);
   });
 
-  FolderUnreadBadge badgeIn(WidgetTester tester, String id) {
-    final finder = find.descendant(
+  Color badgeColor(WidgetTester tester, String id) {
+    final badge = find.descendant(
       of: find.byKey(ValueKey('chat-folder-tab-capsule-$id')),
       matching: find.byType(FolderUnreadBadge),
     );
-    expect(finder, findsOneWidget, reason: 'folder $id shows an unread badge');
-    return tester.widget<FolderUnreadBadge>(finder);
+    expect(badge, findsOneWidget, reason: 'folder $id shows an unread badge');
+    final container = find
+        .descendant(of: badge, matching: find.byType(Container))
+        .first;
+    return (tester.widget<Container>(container).decoration! as BoxDecoration)
+        .color!;
   }
 
   testWidgets('the unread badge is coloured by selection, not mute', (
     tester,
   ) async {
     await _pumpChatList(tester, updates);
+    final grey = AppColors.light.textTertiary;
 
     // Every folder holds a MUTED unread chat. The old mute-based colour left
     // all of them grey forever; the badge must follow the selected folder.
     await tester.tap(find.text('Folder 1'));
     await tester.pumpAndSettle();
-    expect(badgeIn(tester, '1').accent, isTrue);
-    expect(badgeIn(tester, '2').accent, isFalse);
+    expect(badgeColor(tester, '1'), AppTheme.brand);
+    expect(badgeColor(tester, '2'), grey);
 
     await tester.tap(find.text('Folder 2'));
     await tester.pumpAndSettle();
-    expect(badgeIn(tester, '2').accent, isTrue);
-    expect(badgeIn(tester, '1').accent, isFalse);
+    expect(badgeColor(tester, '2'), AppTheme.brand);
+    expect(badgeColor(tester, '1'), grey);
 
     await _dispose(tester);
+  });
+
+  testWidgets('the unread badge fades with the swipe, not snaps at landing', (
+    tester,
+  ) async {
+    await _pumpChatList(tester, updates);
+    final grey = AppColors.light.textTertiary;
+
+    // "All" is selected on open, so Folder 1's badge starts grey.
+    expect(badgeColor(tester, '1'), grey);
+
+    await tester.tap(find.text('Folder 1'));
+    await tester.pump(); // start the settle slide
+    await tester.pump(const Duration(milliseconds: 80)); // mid-flight
+
+    // Mid-swipe the badge sits between grey and the accent: it lerps with the
+    // capsule highlight while the list is still travelling. A boolean
+    // `accent: selected` would keep it grey until the switch commits.
+    final mid = badgeColor(tester, '1');
+    expect(mid, isNot(grey));
+    expect(mid, isNot(AppTheme.brand));
+
+    await tester.pumpAndSettle();
+    expect(badgeColor(tester, '1'), AppTheme.brand);
+
+    await _dispose(tester);
+  });
+
+  testWidgets('FolderUnreadBadge lerps its fill with the highlight', (
+    tester,
+  ) async {
+    Future<Color> pumpBadge(double? highlight, {bool accent = false}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(extensions: [AppColors.light]),
+          home: Scaffold(
+            body: Center(
+              child: FolderUnreadBadge(
+                label: '3',
+                accent: accent,
+                highlight: highlight,
+              ),
+            ),
+          ),
+        ),
+      );
+      final container = find
+          .descendant(
+            of: find.byType(FolderUnreadBadge),
+            matching: find.byType(Container),
+          )
+          .first;
+      return (tester.widget<Container>(container).decoration! as BoxDecoration)
+          .color!;
+    }
+
+    final grey = AppColors.light.textTertiary;
+    expect(await pumpBadge(0), grey);
+    expect(await pumpBadge(1), AppTheme.brand);
+    expect(await pumpBadge(0.5), Color.lerp(grey, AppTheme.brand, 0.5));
+    // The continuous highlight wins over the static accent bool.
+    expect(await pumpBadge(0, accent: true), grey);
   });
 }
