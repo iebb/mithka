@@ -289,6 +289,51 @@ void main() {
       }),
     );
 
+    testWidgets('$feed refresh repairs retained posts from the same channel', (
+      tester,
+    ) async {
+      var refreshed = false;
+      var page = 0;
+      var lookups = 0;
+      lookup = (id) async {
+        if (id == missingId) {
+          lookups++;
+          if (!refreshed) throw TimeoutException('offline');
+        }
+        return chat(id);
+      };
+      news = (request, _) async {
+        final head = _text(4, 400, 'Overlap');
+        if (refreshed) {
+          return {
+            'messages': page++ == 0 ? [missing(5), head] : [],
+            'next_offset': forYou ? '' : 'older',
+          };
+        }
+        if (page++ == 0) {
+          return {
+            'messages': [head],
+            'next_offset': forYou ? '' : 'older',
+          };
+        }
+        return {
+          'messages': page == 2 ? [missing(2)] : [],
+        };
+      };
+      await openFeed(tester, forYou: forYou);
+      expect(shown(tester), [4]);
+      expect(find.textContaining('Retry'), findsOneWidget);
+      refreshed = true;
+      page = 0;
+      await tester.tap(find.byKey(const ValueKey('moments-refresh-latest')));
+      await tester.pumpAndSettle();
+      expect(shown(tester), [5, 4, 2]);
+      expect(find.textContaining('Retry'), findsNothing);
+      expect(lookups, 2);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 5));
+    });
+
     testWidgets('$feed distinguishes offline, empty and pull-to-refresh', (
       tester,
     ) async {

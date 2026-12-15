@@ -1872,6 +1872,17 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
     final slot = widget.accountSlot;
     final chats = _knownChannels;
     final fresh = <(int, int), _FeedEntry>{};
+
+    // A refreshed head can resolve the channel of an older, retained post.
+    // Reuse those details without replacing live rows or fetching another page.
+    void retain(MapEntry<(int, int), _FeedEntry> entry) {
+      fresh.putIfAbsent(entry.key, () {
+        final channel = chats[entry.key.$1];
+        if (entry.value.post != null || channel == null) return entry.value;
+        return _feedEntry(entry.value.message, channel);
+      });
+    }
+
     // Automatic pagination must not repeatedly query a missing channel.
     final attempted = <int>{if (loadOlder) ..._missingChats};
     final seenCursors = <String>{};
@@ -1952,7 +1963,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
             .skip(1);
         if (tail.isNotEmpty) {
           for (final entry in tail) {
-            fresh.putIfAbsent(entry.key, () => entry.value);
+            retain(entry);
           }
           _entries
             ..clear()
@@ -1972,7 +1983,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
         if (refresh && !restoring) {
           for (final entry in _entries.entries) {
             if (!_recommendationHead.contains(entry.key)) {
-              fresh.putIfAbsent(entry.key, () => entry.value);
+              retain(entry);
             }
           }
         }
