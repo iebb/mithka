@@ -5973,6 +5973,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                     pack.emoji.isNotEmpty && pack.emoji.first.customEmojiId != 0
                     ? CustomEmojiView(
                         id: pack.emoji.first.customEmojiId,
+                        fallbackText: pack.emoji.first.emoji,
                         size: 28,
                         color: c.textPrimary,
                       )
@@ -6342,6 +6343,7 @@ class _ChatInputBarState extends State<ChatInputBar>
               child: item.customEmojiId != 0
                   ? CustomEmojiView(
                       id: item.customEmojiId,
+                      fallbackText: item.emoji,
                       size: 34,
                       color: context.colors.textPrimary,
                     )

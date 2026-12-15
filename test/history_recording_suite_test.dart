@@ -599,8 +599,21 @@ void main() {
 
         // A wiped database drops the snapshots; only the rewritten (empty)
         // mirror file remains.
+        // Hold a pre-clear write just before its rename, as can happen when
+        // the debounce timer fires while the filesystem is busy.
+        final writing = Completer<void>();
+        final release = Completer<void>();
+        store.beforePersistRenameForTesting = () {
+          store.beforePersistRenameForTesting = null;
+          writing.complete();
+          return release.future;
+        };
+        final previousWrite = store.persistNowForTesting();
+        await writing.future;
         store.clearAll();
-        await store.persistNowForTesting();
+        final clearedWrite = store.persistNowForTesting();
+        release.complete();
+        await Future.wait([previousWrite, clearedWrite]);
         expect(snapshotter.usedBytes, 0);
         expect(await store.databaseBytes(), await file.length());
         expect(await file.length(), lessThan(fileBytes));

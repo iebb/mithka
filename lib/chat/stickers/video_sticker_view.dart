@@ -273,7 +273,9 @@ class _VideoStickerViewState extends State<VideoStickerView>
   void _failPlayback() {
     _fallbackOnly = true;
     _releasePlayback();
-    widget.onReady?.call();
+    // Without a thumbnail this view stays blank, so let the caller keep its
+    // own placeholder rather than reporting a ready frame.
+    if (widget.fallback != null) widget.onReady?.call();
   }
 
   bool _ownsAttempt(int generation, TdFileRef ref, int slot) =>
