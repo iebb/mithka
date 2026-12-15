@@ -68,7 +68,8 @@ void main() {
       tester.element(_imageButton).read<ThemeController>().hideBottomBar = true;
       await tester.pumpAndSettle();
       final row = tester.getRect(_imageButton);
-      expect(669 - row.bottom, moreOrLessEquals(42));
+      // 6pt strip padding plus the reported 34pt inset.
+      expect(669 - row.bottom, moreOrLessEquals(40));
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
