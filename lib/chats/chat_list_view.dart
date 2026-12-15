@@ -1373,7 +1373,9 @@ class _ChatListViewState extends State<ChatListView>
     _folderTabScrollAnchorProgress = 0;
   }
 
-  /// The minimal strip offset that brings [folderId]'s tab fully into view.
+  /// The minimal strip offset that brings [folderId]'s tab fully into view,
+  /// keeping the strip's own edge padding between the tab and the viewport
+  /// edge: a tab that lands flush against the screen edge reads as clipped.
   /// Requires the tab to be built, which the strip guarantees by laying every
   /// tab out in a row (the reference can scroll to an unbuilt adapter
   /// position; a lazy Flutter list cannot).
@@ -1392,8 +1394,11 @@ class _ChatListViewState extends State<ChatListView>
     final tabRight = tabLeft + renderBox.size.width;
     final viewportWidth = viewportBox.size.width;
     final current = _folderTabScrollController.offset;
-    if (tabRight > viewportWidth) return current + (tabRight - viewportWidth);
-    if (tabLeft < 0) return current + tabLeft;
+    const gap = AppSpacing.lg;
+    if (tabRight > viewportWidth) {
+      return current + (tabRight - (viewportWidth - gap));
+    }
+    if (tabLeft < 0) return current + (tabLeft - gap);
     return current;
   }
 
@@ -1427,23 +1432,35 @@ class _ChatListViewState extends State<ChatListView>
           viewLeft +
           (vertical ? viewportBox.size.height : viewportBox.size.width);
 
-      double? alignment;
-      if (direction > 0 && tabRight > viewRight) {
-        alignment = 1.0;
-      } else if (direction < 0 && tabLeft < viewLeft) {
-        alignment = 0.0;
+      // Leave the strip's own edge padding between the tab and the viewport
+      // edge: a tab that lands flush against the screen edge reads as clipped.
+      // The vertical side rail keeps its own layout, so the gap is horizontal
+      // only.
+      final gap = vertical ? 0.0 : AppSpacing.lg;
+      final position = scrollableState.position;
+      final current = position.pixels;
+      double? target;
+      if (direction > 0 && tabRight > viewRight - gap) {
+        target = current + (tabRight - (viewRight - gap));
+      } else if (direction < 0 && tabLeft < viewLeft + gap) {
+        target = current + (tabLeft - (viewLeft + gap));
       } else {
         return;
       }
-
-      Scrollable.ensureVisible(
-        ctx,
-        alignment: alignment,
-        duration: AppMotion.duration(
-          context,
-          const Duration(milliseconds: 250),
+      final clamped = target.clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+      if ((clamped - current).abs() < 0.5) return;
+      unawaited(
+        position.animateTo(
+          clamped,
+          duration: AppMotion.duration(
+            context,
+            const Duration(milliseconds: 250),
+          ),
+          curve: Curves.easeOutCubic,
         ),
-        curve: Curves.easeOutCubic,
       );
     });
   }

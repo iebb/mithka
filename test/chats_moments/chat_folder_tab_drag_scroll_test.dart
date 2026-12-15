@@ -274,4 +274,41 @@ void main() {
       await _dispose(tester);
     },
   );
+
+  testWidgets('an incoming tab keeps a gap from the strip edge', (
+    tester,
+  ) async {
+    await _pumpChatList(tester, updates);
+    final scrollable = _tabStripScrollable(tester);
+    final stripRect = tester.getRect(
+      find.byKey(const ValueKey('chat-folder-tabs')),
+    );
+    expect(scrollable.position.pixels, 0);
+
+    // Swipe to the next folder until the strip has to travel to an off-screen
+    // tab; the incoming tab must not land flush against the screen edge.
+    var sawTravel = false;
+    for (var step = 1; step <= 7; step++) {
+      final before = scrollable.position.pixels;
+      await _swipeToNextFolder(tester);
+      if (scrollable.position.pixels > before + 0.5) {
+        sawTravel = true;
+        final capsule = tester.getRect(
+          find.byKey(ValueKey('chat-folder-tab-capsule-$step')),
+        );
+        expect(
+          stripRect.right - capsule.right,
+          greaterThanOrEqualTo(11.5),
+          reason:
+              'the incoming tab keeps a gap from the strip edge, step $step',
+        );
+      }
+    }
+    expect(
+      sawTravel,
+      isTrue,
+      reason: 'the fixture must scroll the strip at least once',
+    );
+    await _dispose(tester);
+  });
 }
