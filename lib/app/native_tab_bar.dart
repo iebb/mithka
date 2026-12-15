@@ -15,6 +15,8 @@ class NativeTabBarItem {
     required this.selectedIcon,
     this.unread = 0,
     this.onMarkAllRead,
+    this.folders = const [],
+    this.onSelectFolder,
   });
 
   final int id;
@@ -23,6 +25,27 @@ class NativeTabBarItem {
   final AppIconData selectedIcon;
   final int unread;
   final VoidCallback? onMarkAllRead;
+
+  /// Chat folders the item's long-press menu offers, in tab order.
+  final List<NativeTabFolder> folders;
+
+  /// Receives the picked folder's id (`null` for "All chats").
+  final ValueChanged<int?>? onSelectFolder;
+}
+
+/// One chat folder entry in a native tab's long-press menu.
+@immutable
+class NativeTabFolder {
+  const NativeTabFolder({
+    required this.id,
+    required this.title,
+    required this.selected,
+  });
+
+  /// TDLib chat folder id; `null` is "All chats".
+  final int? id;
+  final String title;
+  final bool selected;
 }
 
 /// Actual contained UITabBarController / UITabBar. UIKit owns touch, selection, captions, badges and material.
@@ -43,6 +66,7 @@ class NativeTabBar extends StatefulWidget {
     required this.fallback,
     required this.markAllReadLabel,
     required this.actionScope,
+    this.foldersLabel = '',
   });
 
   final List<NativeTabBarItem> items;
@@ -54,6 +78,9 @@ class NativeTabBar extends StatefulWidget {
   final Widget fallback;
   final String markAllReadLabel;
   final String actionScope;
+
+  /// Section title above the folder entries in the long-press menu.
+  final String foldersLabel;
 
   @override
   State<NativeTabBar> createState() => _NativeTabBarState();
@@ -120,6 +147,7 @@ class _NativeTabBarState extends State<NativeTabBar> {
     final configuration = <String, Object>{
       'selectedId': widget.selectedId,
       'markAllReadLabel': widget.markAllReadLabel,
+      'foldersLabel': widget.foldersLabel,
       'actionEpoch': _actionEpoch,
       'dark': widget.dark,
       'tint': widget.tint.toARGB32(),
@@ -140,6 +168,15 @@ class _NativeTabBarState extends State<NativeTabBar> {
             'label': item.label,
             'unread': item.unread,
             'canMarkAllRead': item.onMarkAllRead != null,
+            if (item.onSelectFolder != null)
+              'folders': [
+                for (final folder in item.folders)
+                  <String, Object?>{
+                    'folderId': folder.id,
+                    'title': folder.title,
+                    'selected': folder.selected,
+                  },
+              ],
             'image': images[0],
             'selectedImage': images[1],
             'imageScale': dpr,
@@ -182,6 +219,20 @@ class _NativeTabBarState extends State<NativeTabBar> {
           item.onMarkAllRead?.call();
           break;
         }
+      }
+    } else if (call.method == 'selectFolder') {
+      final arguments = call.arguments as Map;
+      if (arguments['actionEpoch'] != _actionEpoch) return null;
+      final id = arguments['id'];
+      final folderId = arguments['folderId'];
+      if (folderId != null && folderId is! int) return null;
+      for (final item in widget.items) {
+        if (item.id != id) continue;
+        // Only a folder this item still offers; a stale menu entry is dropped.
+        if (item.folders.any((folder) => folder.id == folderId)) {
+          item.onSelectFolder?.call(folderId as int?);
+        }
+        break;
       }
     } else if (call.method == 'metrics') {
       final value = (call.arguments as Map)['height'];

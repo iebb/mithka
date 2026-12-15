@@ -67,6 +67,50 @@ class ChatFilterOption {
       );
 }
 
+/// The chat list's offered folders and its selection, as one comparable value.
+///
+/// Equality ignores unread counts: a menu listing the folders only changes
+/// when a folder is added, renamed, re-iconed, reordered, or selected.
+@immutable
+class ChatFolderChoices {
+  const ChatFolderChoices({this.filters = const [], this.selectedFolderId});
+
+  final List<ChatFilterOption> filters;
+
+  /// `null` when "All chats" is selected.
+  final int? selectedFolderId;
+
+  bool isSelected(ChatFilterOption filter) =>
+      filter.folderId == selectedFolderId;
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! ChatFolderChoices ||
+        other.selectedFolderId != selectedFolderId ||
+        other.filters.length != filters.length) {
+      return false;
+    }
+    for (var i = 0; i < filters.length; i++) {
+      final a = filters[i];
+      final b = other.filters[i];
+      if (a.folderId != b.folderId ||
+          a.title != b.title ||
+          a.iconName != b.iconName) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    selectedFolderId,
+    Object.hashAll([
+      for (final filter in filters) (filter.folderId, filter.title),
+    ]),
+  );
+}
+
 class _CommunityLookup {
   const _CommunityLookup({
     required this.chatId,

@@ -162,6 +162,11 @@ class _ChatListViewState extends State<ChatListView>
   int _lastHandledMarkAllReadRequest = 0;
   int _lastHandledNewChatRequest = 0;
   int _lastHandledFocusSearchRequest = 0;
+
+  /// Starts at the controller's current count, not zero: a list rebuilt for
+  /// another account must not replay a folder the previous one was asked for.
+  /// Set in [initState].
+  int _lastHandledSelectFolderRequest = 0;
   int _pendingScrollAttempts = 0;
   bool _toggleUnreadTargetNext = true;
   bool _archiveRevealed = false;
@@ -326,6 +331,8 @@ class _ChatListViewState extends State<ChatListView>
     _folderDrag.addListener(_onFolderDragTabScroll);
     _model.onAppear();
     _model.addListener(_onModel);
+    _lastHandledSelectFolderRequest =
+        widget.controller?.selectFolderRequests ?? 0;
     widget.controller?.addListener(_onControllerRequest);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _onControllerRequest();
@@ -350,6 +357,8 @@ class _ChatListViewState extends State<ChatListView>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller == widget.controller) return;
     oldWidget.controller?.removeListener(_onControllerRequest);
+    _lastHandledSelectFolderRequest =
+        widget.controller?.selectFolderRequests ?? 0;
     widget.controller?.addListener(_onControllerRequest);
   }
 
@@ -1446,6 +1455,12 @@ class _ChatListViewState extends State<ChatListView>
       _model.markAllRead();
     }
 
+    final selectFolderRequest = widget.controller?.selectFolderRequests ?? 0;
+    if (selectFolderRequest > _lastHandledSelectFolderRequest) {
+      _lastHandledSelectFolderRequest = selectFolderRequest;
+      _selectRequestedFolder(widget.controller?.requestedFolderId);
+    }
+
     final newChatRequest = widget.controller?.newChatRequests ?? 0;
     if (newChatRequest > _lastHandledNewChatRequest) {
       _lastHandledNewChatRequest = newChatRequest;
@@ -1473,6 +1488,46 @@ class _ChatListViewState extends State<ChatListView>
         mayHaveUnread: widget.controller?.toggleRequestMayHaveUnread ?? false,
       );
     }
+  }
+
+  /// A folder picked outside the list (the Messages tab's long-press menu)
+  /// switches the same way a folder tab tap does. A list that is not on screen
+  /// has nothing to slide, so it commits at once and is already there when the
+  /// tab comes back.
+  void _selectRequestedFolder(int? folderId) {
+    final filter = _model.filters
+        .where((filter) => filter.folderId == folderId)
+        .firstOrNull;
+    if (filter == null || !mounted) return;
+    setState(() => _showFilterMenu = false);
+    if (_viewTickerEnabled) {
+      _switchToFilter(filter);
+      return;
+    }
+    if (_folderSettleController.isAnimating) {
+      _folderSettleController.stop();
+      _finishFolderSettle();
+    }
+    final currentFolderId = _model.selectedFilter.folderId;
+    if (filter.folderId == currentFolderId) return;
+    _folderDrag.value = 0;
+    _commitFolderSwitch(
+      filter,
+      direction: _folderDirection(currentFolderId, filter.folderId),
+    );
+  }
+
+  /// The choices the Messages tab menu mirrors: none while folders are not
+  /// displayed or there is nothing to switch between.
+  ChatFolderChoices _folderChoices(ChatFolderDisplayMode folderMode) {
+    final filters = _model.filters;
+    if (folderMode == ChatFolderDisplayMode.hidden || filters.length < 2) {
+      return const ChatFolderChoices();
+    }
+    return ChatFolderChoices(
+      filters: filters,
+      selectedFolderId: _model.selectedFilter.folderId,
+    );
   }
 
   void _beginScrollRequest(
@@ -1696,6 +1751,7 @@ class _ChatListViewState extends State<ChatListView>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && identical(widget.controller, controller)) {
         controller?.publishSideFolders(this, folderRail);
+        controller?.publishFolderChoices(_folderChoices(folderMode));
       }
     });
     if (folderMode == ChatFolderDisplayMode.hidden && !_model.isAllFilter) {

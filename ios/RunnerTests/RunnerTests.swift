@@ -1186,6 +1186,39 @@ class NativeTabBarTests: XCTestCase {
     XCTAssertNil(host.tabBar.items?.last?.accessibilityCustomActions)
   }
 
+  @MainActor
+  func testFolderEntriesParseAndOnlyOfferedFoldersOfTheCurrentEpochDispatch() throws {
+    let host = NativeTabBarHost(frame: .zero)
+    var config = try configuration()
+    config["foldersLabel"] = "Folders"
+    var definitions = try XCTUnwrap(config["items"] as? [[String: Any]])
+    definitions[0]["folders"] = [
+      ["folderId": NSNull(), "title": "All chats", "selected": false],
+      ["folderId": 7, "title": "Work", "selected": true],
+      ["folderId": 9, "title": "", "selected": false], // untitled rows are dropped
+    ]
+    config["items"] = definitions
+    host.apply(config)
+    XCTAssertEqual(host.folderEntries[0], [
+      .init(folderID: nil, title: "All chats", selected: false),
+      .init(folderID: 7, title: "Work", selected: true),
+    ])
+    XCTAssertNil(host.folderEntries[2])
+    var picks: [String] = []
+    host.onSelectFolder = { id, folder, _ in picks.append("\(id):\(folder.map(String.init) ?? "all")") }
+    host.performSelectFolder(id: 0, folderID: nil, epoch: 1)
+    host.performSelectFolder(id: 0, folderID: 9, epoch: 1) // not offered
+    host.performSelectFolder(id: 2, folderID: 7, epoch: 1) // Contacts offers none
+    host.performSelectFolder(id: 0, folderID: 7, epoch: 2) // stale scope
+    host.performSelectFolder(id: 0, folderID: 7, epoch: 1)
+    XCTAssertEqual(picks, ["0:all", "0:7"])
+    let once = NativeTabFolderRequest { folder in picks.append("once:\(folder ?? -1)") }
+    once.perform(7)
+    once.perform(nil)
+    XCTAssertEqual(picks.last, "once:7")
+    XCTAssertEqual(picks.count, 3)
+  }
+
   /// Diagnostic only: inspect the public view/accessibility graph of synthetic
   /// Messages/Contacts test tabs. Type names are observations, never selectors.
   @MainActor

@@ -31,10 +31,13 @@ import '../chat/media/music_player_controller.dart';
 import '../chat/messages/pangu_spacing.dart';
 import '../chats/archived_chats_view.dart';
 import '../chats/chat_list_view.dart';
+import '../chats/chat_list_view_model.dart'
+    show ChatFilterOption, ChatFolderChoices;
 import '../communities/community_view.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/brand_mark.dart';
+import '../components/chat_folder_icons.dart';
 import '../components/drawer_controller.dart' as dc;
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -877,7 +880,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
   }) {
     final mode = context.read<ThemeController>().unreadBadgeMode;
     return AnimatedBuilder(
-      animation: _unread,
+      animation: Listenable.merge([_unread, _chatListController.folderChoices]),
       builder: (context, _) => _MainTabNavigation(
         inDrawer: inDrawer,
         chatListController: _chatListController,
@@ -2461,10 +2464,12 @@ Widget mainBottomBarForTesting({
   required VoidCallback onClearUnread,
   int unread = 0,
   bool reserveBottomInset = true,
+  ChatListController? chatListController,
 }) => _MainTabNavigation(
   selection: selection,
   onSelect: onSelect,
   onClearUnread: onClearUnread,
+  chatListController: chatListController,
   items: _MainRootViewState._allTabs,
   unread: unread,
   reserveBottomInset: reserveBottomInset,
@@ -3048,6 +3053,10 @@ class _MainTabNavigation extends StatelessWidget {
             ),
           ),
         );
+        final folderChoices = _folderChoices;
+        final selectFolder = folderChoices.filters.isEmpty
+            ? null
+            : _guardedFolderSelect(context, once: false);
         return SafeArea(
           top: false,
           bottom: false,
@@ -3063,6 +3072,17 @@ class _MainTabNavigation extends StatelessWidget {
                   onMarkAllRead: item.index == 0
                       ? _guardedTabRead(context)
                       : null,
+                  folders: item.index == 0 && selectFolder != null
+                      ? [
+                          for (final filter in folderChoices.filters)
+                            NativeTabFolder(
+                              id: filter.folderId,
+                              title: filter.title.l10n(context),
+                              selected: folderChoices.isSelected(filter),
+                            ),
+                        ]
+                      : const [],
+                  onSelectFolder: item.index == 0 ? selectFolder : null,
                 ),
             ],
             selectedId: items[selection].index,
@@ -3075,6 +3095,9 @@ class _MainTabNavigation extends StatelessWidget {
             tint: c.linkBlue,
             markAllReadLabel: AppStringKeys.chatFolderManagementMarkAllRead
                 .l10n(context),
+            foldersLabel: AppStringKeys.chatFolderManagementFolders.l10n(
+              context,
+            ),
             actionScope:
                 '${context.watch<AccountStore>().activeSlot}:'
                 '${TdClient.shared.activeClientId}:'
@@ -3092,22 +3115,28 @@ class _MainTabNavigation extends StatelessWidget {
     }
   }
 
-  VoidCallback _guardedTabRead(BuildContext context) {
+  /// Whether the account, client and route a tab action started on are all
+  /// still the ones on screen. A menu that outlives an account switch must
+  /// not act on the replacement account.
+  bool Function() _tabActionScope(BuildContext context) {
     final slot = TdClient.shared.activeSlot;
     final client = TdClient.shared.activeClientId;
     final accounts = context.read<AccountStore>();
     final accountSlot = accounts.activeSlot;
     final route = ModalRoute.of(context);
+    return () =>
+        context.mounted &&
+        TdClient.shared.activeSlot == slot &&
+        TdClient.shared.activeClientId == client &&
+        accounts.activeSlot == accountSlot &&
+        route?.isCurrent != false;
+  }
+
+  VoidCallback _guardedTabRead(BuildContext context) {
+    final inScope = _tabActionScope(context);
     var used = false;
     return () {
-      if (used ||
-          !context.mounted ||
-          TdClient.shared.activeSlot != slot ||
-          TdClient.shared.activeClientId != client ||
-          accounts.activeSlot != accountSlot ||
-          route?.isCurrent == false) {
-        return;
-      }
+      if (used || !inScope()) return;
       used = true;
       // Existing callback: existing chat+archive scope and optimistic/error
       // handling. Visual (unmuted/filtered) badge zero is NOT eligibility proof.
@@ -3115,14 +3144,50 @@ class _MainTabNavigation extends StatelessWidget {
     };
   }
 
+  /// The folders the Messages tab menu offers; empty without a chat list or
+  /// while the list has nothing to switch between.
+  ChatFolderChoices get _folderChoices =>
+      chatListController?.folderChoices.value ?? const ChatFolderChoices();
+
+  /// Switches the chat list to a folder from the Messages tab menu, opening
+  /// the Messages tab first when another tab is showing. An already open
+  /// Messages tab is not reselected: that would also jump the list.
+  ///
+  /// [once] limits a Flutter menu to a single switch. The native bar keeps
+  /// one callback across menus (UIKit already dispatches one row per menu),
+  /// and re-picking the open folder does not rebuild it to hand out another.
+  ValueChanged<int?>? _guardedFolderSelect(
+    BuildContext context, {
+    bool once = true,
+  }) {
+    final controller = chatListController;
+    final chats = items.indexWhere((item) => item.index == 0);
+    if (controller == null || chats < 0) return null;
+    final inScope = _tabActionScope(context);
+    var used = false;
+    return (folderId) {
+      if (used || !inScope()) return;
+      used = once;
+      if (items[selection].index != 0) {
+        onSelect(chats);
+      } else if (inDrawer) {
+        context.read<dc.DrawerController>().close();
+      }
+      controller.selectFolder(folderId);
+    };
+  }
+
   void _showTabReadMenu(BuildContext context, _MainTabItem item) {
     final performRead = _guardedTabRead(context);
+    final selectFolder = _guardedFolderSelect(context);
+    final folderChoices = chatListController?.folderChoices;
     final accounts = context.read<AccountStore>();
     final slot = accounts.activeSlot;
     final client = TdClient.shared.activeClientId;
     final navigator = Navigator.of(context);
     ModalRoute<void>? menuRoute;
     var requested = false;
+    ChatFilterOption? pickedFolder;
     void dismissIfAccountChanged() {
       if (accounts.activeSlot == slot &&
           TdClient.shared.activeClientId == client) {
@@ -3130,6 +3195,48 @@ class _MainTabNavigation extends StatelessWidget {
       }
       final route = menuRoute;
       if (route?.isActive == true) navigator.removeRoute(route!);
+    }
+
+    Widget folderRow(
+      BuildContext sheetContext,
+      ChatFilterOption filter,
+      bool selected,
+    ) {
+      final c = sheetContext.colors;
+      final title = filter.title.l10n(context);
+      return AppInteractiveSurface(
+        key: ValueKey('tab-folder-${filter.folderId ?? 'all'}'),
+        semanticLabel: title,
+        selected: selected,
+        onTap: () {
+          pickedFolder = filter;
+          Navigator.of(sheetContext).pop();
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              ChatFolderIcon(
+                filter.isAll ? 'All' : filter.iconName,
+                size: 24,
+                color: c.textPrimary,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (selected) ...[
+                const SizedBox(width: 12),
+                AppIcon(HeroAppIcons.check, size: 20, color: c.linkBlue),
+              ],
+            ],
+          ),
+        ),
+      );
     }
 
     accounts.addListener(dismissIfAccountChanged);
@@ -3141,6 +3248,7 @@ class _MainTabNavigation extends StatelessWidget {
           menuRoute = ModalRoute.of<void>(sheetContext);
           if (ModalRoute.isCurrentOf(sheetContext) == false &&
               !requested &&
+              pickedFolder == null &&
               menuRoute?.animation?.status != AnimationStatus.reverse) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               final route = menuRoute;
@@ -3155,6 +3263,7 @@ class _MainTabNavigation extends StatelessWidget {
                 color: sheetContext.colors.card,
                 borderRadius: BorderRadius.circular(AppRadius.lg),
               ),
+              clipBehavior: Clip.antiAlias,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -3186,6 +3295,59 @@ class _MainTabNavigation extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (folderChoices != null && selectFolder != null)
+                    ValueListenableBuilder<ChatFolderChoices>(
+                      valueListenable: folderChoices,
+                      builder: (_, choices, _) {
+                        if (choices.filters.isEmpty) {
+                          return const SizedBox.shrink();
+                        }
+                        final c = sheetContext.colors;
+                        return Flexible(
+                          child: Column(
+                            key: const ValueKey('tab-folder-section'),
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Container(height: 0.5, color: c.divider),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  12,
+                                  16,
+                                  4,
+                                ),
+                                child: Text(
+                                  AppStringKeys.chatFolderManagementFolders
+                                      .l10n(context),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: c.textSecondary,
+                                  ),
+                                ),
+                              ),
+                              Flexible(
+                                child: SingleChildScrollView(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (final filter in choices.filters)
+                                        folderRow(
+                                          sheetContext,
+                                          filter,
+                                          choices.isSelected(filter),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                 ],
               ),
             ),
@@ -3193,7 +3355,11 @@ class _MainTabNavigation extends StatelessWidget {
         },
       ).whenComplete(() {
         accounts.removeListener(dismissIfAccountChanged);
-        if (requested) performRead();
+        if (requested) {
+          performRead();
+        } else if (pickedFolder case final folder?) {
+          selectFolder?.call(folder.folderId);
+        }
       }),
     );
   }

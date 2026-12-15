@@ -19,11 +19,39 @@ class ChatListController extends ChangeNotifier {
     });
   }
 
+  /// The folder choices the chat list currently offers and the one it shows,
+  /// mirrored for surfaces outside the list (the Messages tab's long-press
+  /// menu). The list stays the owner: these are a read-only copy of its model.
+  final folderChoices = ValueNotifier<ChatFolderChoices>(
+    const ChatFolderChoices(),
+  );
+
+  void publishFolderChoices(ChatFolderChoices choices) {
+    if (_disposed || folderChoices.value == choices) return;
+    folderChoices.value = choices;
+  }
+
   @override
   void dispose() {
     _disposed = true;
     sideFolders.dispose();
+    folderChoices.dispose();
     super.dispose();
+  }
+
+  int _selectFolderRequests = 0;
+  int? _requestedFolderId;
+  int get selectFolderRequests => _selectFolderRequests;
+
+  /// The folder the latest [selectFolder] asked for; `null` is "All chats".
+  int? get requestedFolderId => _requestedFolderId;
+
+  /// Asks the chat list to switch to [folderId] exactly as its own folder tabs
+  /// would. An id the list no longer offers is ignored there.
+  void selectFolder(int? folderId) {
+    _requestedFolderId = folderId;
+    _selectFolderRequests++;
+    notifyListeners();
   }
 
   int _scrollToFirstUnreadRequests = 0;
