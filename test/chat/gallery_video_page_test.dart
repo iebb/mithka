@@ -321,7 +321,7 @@ void main() {
     expect(
       find.byKey(const ValueKey('mithka-video-player-chrome')),
       findsOneWidget,
-      reason: 'the gallery page paints the app player chrome',
+      reason: 'the gallery page paints the app player chrome, not cineplay\'s',
     );
     expect(
       find.byIcon(HeroAppIcons.xmark.data),

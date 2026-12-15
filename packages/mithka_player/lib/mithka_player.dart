@@ -1,9 +1,0 @@
-export 'src/controls.dart';
-export 'src/desktop_video_window_arguments.dart';
-export 'src/desktop_video_window_host.dart';
-export 'src/desktop_video_windows.dart';
-export 'src/picture_in_picture.dart';
-export 'src/player.dart';
-export 'src/video_slider.dart';
-export 'src/video_source.dart';
-export 'src/video_thumbnail.dart';

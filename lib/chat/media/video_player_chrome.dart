@@ -29,7 +29,7 @@ class MithkaDesktopVideoChrome extends StatelessWidget {
     this.topInset = 0,
   });
 
-  final MithkaVideoChromeScope scope;
+  final FVideoChromeScope scope;
   final String title;
   final VoidCallback? onClose;
   final bool showCloseButton;
@@ -244,14 +244,14 @@ class MithkaDesktopVideoChrome extends StatelessWidget {
 /// Commands that need a decoded frame are inert until the package player takes
 /// over, while control visibility keeps working so the chrome behaves the same
 /// before and after the first frame.
-/// [MithkaVideoActions] whose speed step goes through the player's serializer.
+/// [FVideoActions] whose speed step goes through the player's serializer.
 ///
 /// Everything else is the package's own action object, passed straight
 /// through; only [setPlaybackSpeed] needs the newest-desired-rate rule.
-class _SerializedVideoActions implements MithkaVideoActions {
+class _SerializedVideoActions implements FVideoActions {
   const _SerializedVideoActions(this._inner, this._applySpeed);
 
-  final MithkaVideoActions _inner;
+  final FVideoActions _inner;
   final Future<void> Function(double rate) _applySpeed;
 
   @override
@@ -328,7 +328,7 @@ class _SerializedVideoActions implements MithkaVideoActions {
       _inner.captureFrame(width: width, height: height);
 
   @override
-  Future<void> seekToChapter(MithkaVideoChapter chapter) =>
+  Future<void> seekToChapter(FVideoChapter chapter) =>
       _inner.seekToChapter(chapter);
 
   @override
@@ -338,7 +338,7 @@ class _SerializedVideoActions implements MithkaVideoActions {
   Future<void> previousChapter() => _inner.previousChapter();
 }
 
-class _LoadingVideoActions implements MithkaVideoActions {
+class _LoadingVideoActions implements FVideoActions {
   _LoadingVideoActions({
     required this.readControlsVisible,
     required this.onControlsVisibilityChanged,
@@ -414,7 +414,7 @@ class _LoadingVideoActions implements MithkaVideoActions {
   Future<Uint8List?> captureFrame({int? width, int? height}) async => null;
 
   @override
-  Future<void> seekToChapter(MithkaVideoChapter chapter) async {}
+  Future<void> seekToChapter(FVideoChapter chapter) async {}
 
   @override
   Future<void> nextChapter() async {}
@@ -784,7 +784,7 @@ class _MithkaVideoOnDemandBottomChrome extends StatelessWidget {
     required this.fullscreenButton,
   });
 
-  final MithkaVideoChromeScope scope;
+  final FVideoChromeScope scope;
   final double buffered;
   final double aspectRatio;
   final Future<Uint8List?> Function(Duration position) thumbnailProvider;
@@ -862,7 +862,7 @@ class _MithkaVideoOnDemandBottomChrome extends StatelessWidget {
                         SizedBox(
                           width: 60,
                           height: 44,
-                          child: MithkaVideoSlider(
+                          child: FVideoSlider(
                             value: scope.snapshot.volume
                                 .clamp(0.0, 1.0)
                                 .toDouble(),
@@ -1200,13 +1200,13 @@ class _MithkaVideoCenterTransport extends StatelessWidget {
   const _MithkaVideoCenterTransport({required this.value, required this.scope});
 
   final VideoPlayerValue value;
-  final MithkaVideoChromeScope scope;
+  final FVideoChromeScope scope;
 
   @override
   Widget build(BuildContext context) {
     // While loading, the placeholder spinner owns the middle of the screen and
     // transport buttons could not do anything yet.
-    if (scope.snapshot.playbackState == MithkaVideoPlaybackState.initializing) {
+    if (scope.snapshot.playbackState == FVideoPlaybackState.initializing) {
       return const SizedBox.shrink();
     }
     return Row(
@@ -1249,12 +1249,12 @@ class _MithkaVideoCompactTransport extends StatelessWidget {
   });
 
   final VideoPlayerValue value;
-  final MithkaVideoChromeScope scope;
+  final FVideoChromeScope scope;
   final bool showQueueNavigation;
 
   @override
   Widget build(BuildContext context) {
-    if (scope.snapshot.playbackState == MithkaVideoPlaybackState.initializing) {
+    if (scope.snapshot.playbackState == FVideoPlaybackState.initializing) {
       return const SizedBox.shrink();
     }
     return Row(
@@ -1426,7 +1426,7 @@ class _MithkaVideoStandaloneBottomChrome extends StatelessWidget {
     required this.fullscreenButton,
   });
 
-  final MithkaVideoChromeScope scope;
+  final FVideoChromeScope scope;
   final double buffered;
   final double aspectRatio;
   final Future<Uint8List?> Function(Duration position) thumbnailProvider;
@@ -1485,7 +1485,7 @@ class _MithkaVideoStandaloneBottomChrome extends StatelessWidget {
                     SizedBox(
                       width: 86,
                       height: 44,
-                      child: MithkaVideoSlider(
+                      child: FVideoSlider(
                         value: scope.snapshot.volume.clamp(0.0, 1.0).toDouble(),
                         trackHeight: 3,
                         thumbRadius: 5,
@@ -1593,7 +1593,7 @@ class _MithkaVideoBottomChrome extends StatelessWidget {
     required this.fullscreenButton,
   });
 
-  final MithkaVideoChromeScope scope;
+  final FVideoChromeScope scope;
   final bool wide;
   final double buffered;
   final double aspectRatio;
@@ -1674,7 +1674,7 @@ class _MithkaVideoBottomChrome extends StatelessWidget {
                   SizedBox(
                     width: layout.sliderWidth,
                     height: 44,
-                    child: MithkaVideoSlider(
+                    child: FVideoSlider(
                       value: scope.snapshot.volume.clamp(0.0, 1.0).toDouble(),
                       trackHeight: 3,
                       thumbRadius: 5,
@@ -1766,7 +1766,7 @@ class _MithkaVideoTimeline extends StatefulWidget {
     required this.thumbnailProvider,
   });
 
-  final MithkaVideoChromeScope scope;
+  final FVideoChromeScope scope;
   final bool wide;
   final double buffered;
   final double aspectRatio;
@@ -1952,7 +1952,7 @@ class _MithkaVideoTimelineState extends State<_MithkaVideoTimeline> {
                 clipBehavior: Clip.none,
                 children: [
                   Positioned.fill(
-                    child: MithkaVideoSlider(
+                    child: FVideoSlider(
                       value: actualFraction,
                       bufferedValue: widget.buffered,
                       trackHeight: widget.wide ? 4 : 3,

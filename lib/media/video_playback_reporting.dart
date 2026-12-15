@@ -1,11 +1,10 @@
 import 'dart:async';
 
+import 'package:cineplay/cineplay.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:mithka_player/mithka_player.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:video_player/video_player.dart';
-
 import '../app/telemetry_config.dart';
 
 enum VideoPlaybackLocation { player, desktopWindow, inline, sticker, story }
@@ -78,9 +77,9 @@ class VideoPlaybackDiagnostics {
     VideoPlaybackSource? source,
   }) {
     if (_reported) return;
-    // MithkaVideoPlayerError's own text can be a translated UI label. Its cause
+    // FVideoPlayerError's own text can be a translated UI label. Its cause
     // carries the native error; neither string is ever included in the event.
-    while (error is MithkaVideoPlayerError && error.cause != null) {
+    while (error is FVideoPlayerError && error.cause != null) {
       error = error.cause;
     }
     // Platform details often contain the whole data source. Do not inspect

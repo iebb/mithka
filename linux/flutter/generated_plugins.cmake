@@ -3,11 +3,11 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  cineplay_linux
   file_selector_linux
   flutter_secure_storage_linux
   gtk
   hotkey_manager_linux
-  mithka_video
   multi_window_manager
   record_linux
   screen_capturer_linux

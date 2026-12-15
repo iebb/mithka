@@ -7,12 +7,12 @@ import zipfile
 
 packages = json.loads(Path(".dart_tool/package_config.json").read_text())["packages"]
 names = {package["name"] for package in packages}
-retired = {"cineplay", "cineplay_pip", "cineplay_fvp", "fvp", "f_videoplayer"}
-required = {"mithka_player", "mithka_video", "mithka_sticker"}
+retired = {"cineplay_fvp", "fvp", "mdk", "f_videoplayer", "mithka_player"}
+required = {"cineplay", "cineplay_pip", "cineplay_linux", "mithka_sticker"}
 if names & retired or not required <= names:
     sys.exit("Unexpected video player dependencies")
 
-legacy = re.compile(r"^(?:lib)?(?:mdk|fvp|cineplay|f_videoplayer)(?:[-_.]|$)", re.I)
+legacy = re.compile(r"^(?:lib)?(?:mdk|fvp|cineplay_fvp|f_videoplayer)(?:[-_.]|$)", re.I)
 for arg in sys.argv[1:]:
     bundle = Path(arg)
     if bundle.is_dir():

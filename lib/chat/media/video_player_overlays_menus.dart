@@ -28,14 +28,29 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
     return _metadataAspectRatio() ?? 16 / 9;
   }
 
-  MithkaVideoSource _reusablePlayerSource() {
+  Future<Uint8List?> _provideScrubThumbnail(FVideoThumbnailRequest request) {
+    final source = _scrubThumbnailSource();
+    if (source == null) {
+      return Future<Uint8List?>.value();
+    }
+    return _generateScrubThumbnail(
+      FVideoThumbnailRequest(
+        source: source,
+        position: request.position,
+        maxWidth: request.maxWidth,
+        quality: request.quality,
+      ),
+    );
+  }
+
+  FVideoSource _reusablePlayerSource() {
     final path = _localPath;
     if (path != null &&
         (path.startsWith('http://') || path.startsWith('https://'))) {
-      return MithkaVideoSource.network(path);
+      return FVideoSource.network(path);
     }
     if (path != null && path.isNotEmpty) {
-      return MithkaVideoSource.file(path);
+      return FVideoSource.file(path);
     }
     throw StateError('An initialized video must have a source');
   }
@@ -88,7 +103,7 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
         ? 16 / 9
         : _displayVideoSize(controller).aspectRatio;
     return _generateScrubThumbnail(
-      MithkaVideoThumbnailRequest(
+      FVideoThumbnailRequest(
         source: source,
         position: position,
         maxWidth: aspect >= 1 ? 320 : 240,
@@ -97,9 +112,9 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
     );
   }
 
-  List<MithkaVideoChapter> _resolvedChapters(VideoPlayerController controller) {
+  List<FVideoChapter> _resolvedChapters(VideoPlayerController controller) {
     final duration = controller.value.duration;
-    return MithkaVideoChapter.parseFromText(
+    return FVideoChapter.parseFromText(
       widget.title,
       maxDuration: duration > Duration.zero ? duration : null,
     );
@@ -128,23 +143,21 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
     }
   }
 
-  Future<Uint8List?> _generateScrubThumbnail(
-    MithkaVideoThumbnailRequest request,
-  ) {
+  Future<Uint8List?> _generateScrubThumbnail(FVideoThumbnailRequest request) {
     final provider = widget.thumbnailProvider;
     return _scrubThumbnailCache.resolve(request, provider: provider);
   }
 
-  MithkaVideoSource? _scrubThumbnailSource() {
+  FVideoSource? _scrubThumbnailSource() {
     final path = _localPath;
     if (path == null || path.isEmpty) return null;
     if (path.startsWith('http://') || path.startsWith('https://')) {
-      return MithkaVideoSource.network(path);
+      return FVideoSource.network(path);
     }
-    return _openedCompletedLocalFile ? MithkaVideoSource.file(path) : null;
+    return _openedCompletedLocalFile ? FVideoSource.file(path) : null;
   }
 
-  void _syncTouchControlsAutoHide(MithkaVideoChromeScope scope) {
+  void _syncTouchControlsAutoHide(FVideoChromeScope scope) {
     final shouldHide =
         !_isDesktopPlatform &&
         _usesPlayerChrome &&
@@ -310,7 +323,7 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
     action();
   }
 
-  void _dismissMenusAndControls({MithkaVideoChromeScope? scope}) {
+  void _dismissMenusAndControls({FVideoChromeScope? scope}) {
     FocusManager.instance.primaryFocus?.unfocus();
     final hideReusableControls = scope?.snapshot.controlsVisible == true;
     _updateState(() {
@@ -361,10 +374,10 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
     _reusablePlayerActions?.showControls();
   }
 
-  MithkaVideoChromeScope _loadingChromeScope() => MithkaVideoChromeScope(
-    snapshot: MithkaVideoChromeSnapshot(
+  FVideoChromeScope _loadingChromeScope() => FVideoChromeScope(
+    snapshot: FVideoChromeSnapshot(
       value: _loadingChromeValue(),
-      playbackState: MithkaVideoPlaybackState.initializing,
+      playbackState: FVideoPlaybackState.initializing,
       displayPosition: _controller?.value.position ?? Duration.zero,
       controlsVisible: _loadingControlsVisible,
       isScrubbing: false,
@@ -402,7 +415,7 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
     );
   }
 
-  void _handleLoadingSurfaceTap(MithkaVideoChromeScope scope) {
+  void _handleLoadingSurfaceTap(FVideoChromeScope scope) {
     if (_moreMenuVisible || _modeMenuVisible) {
       _dismissMenusAndControls(scope: scope);
       return;
@@ -460,9 +473,9 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
     // fallback (including while support probing is still in flight).
     if (_systemPiPSupported ||
         (widget.onSwitchMode == null &&
-            MithkaVideoPictureInPicture.isSupportedPlatform)) {
+            FVideoPictureInPicture.isSupportedPlatform)) {
       try {
-        await _startMithkaVideoPictureInPicture();
+        await _startFVideoPictureInPicture();
       } catch (_) {}
       if (!mounted) return;
       _updateState(() => _systemPiPBusy = false);

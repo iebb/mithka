@@ -229,7 +229,7 @@ void main() {
       );
       expect(
         text.toLowerCase().contains(
-          path.startsWith('linux') ? 'mithka_video' : 'video_player',
+          path.startsWith('linux') ? 'cineplay_linux' : 'video_player',
         ),
         isTrue,
         reason: '$path must keep the media engine the fallback plays through',

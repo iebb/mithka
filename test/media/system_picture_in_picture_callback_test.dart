@@ -1,19 +1,19 @@
 import 'dart:async';
 
+import 'package:cineplay_pip/cineplay_pip.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mithka_player/mithka_player.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(MithkaVideoPictureInPicture.debugClearSessions);
-  tearDown(MithkaVideoPictureInPicture.debugClearSessions);
+  setUp(FVideoPictureInPicture.debugClearSessions);
+  tearDown(FVideoPictureInPicture.debugClearSessions);
 
   test('restore snapshot is routed once to its registered backend', () async {
     var restoreCalls = 0;
-    MithkaVideoPictureInPictureSnapshot? restoredSnapshot;
-    MithkaVideoPictureInPicture.debugRegisterSession(
+    FVideoPictureInPictureSnapshot? restoredSnapshot;
+    FVideoPictureInPicture.debugRegisterSession(
       id: 'video-1',
       usesActivePlayer: true,
       onRestoreRequested: (snapshot) {
@@ -32,7 +32,7 @@ void main() {
     });
 
     expect(
-      await MithkaVideoPictureInPicture.debugHandleNativeCallback(
+      await FVideoPictureInPicture.debugHandleNativeCallback(
         call,
         fromActivePlayer: false,
       ),
@@ -40,7 +40,7 @@ void main() {
     );
     expect(restoreCalls, 0);
     expect(
-      await MithkaVideoPictureInPicture.debugHandleNativeCallback(
+      await FVideoPictureInPicture.debugHandleNativeCallback(
         call,
         fromActivePlayer: true,
       ),
@@ -54,7 +54,7 @@ void main() {
     expect(restoredSnapshot?.muted, isTrue);
 
     expect(
-      await MithkaVideoPictureInPicture.debugHandleNativeCallback(
+      await FVideoPictureInPicture.debugHandleNativeCallback(
         call,
         fromActivePlayer: true,
       ),
@@ -68,7 +68,7 @@ void main() {
     final cleanupGate = Completer<void>();
     final events = <String>[];
     Duration? stoppedPosition;
-    MithkaVideoPictureInPicture.debugRegisterSession(
+    FVideoPictureInPicture.debugRegisterSession(
       id: 'video-2',
       usesActivePlayer: false,
       onStop: (position) async {
@@ -80,13 +80,13 @@ void main() {
     );
     const call = MethodCall('didStop', {'id': 'video-2', 'positionMs': 45678});
 
-    await MithkaVideoPictureInPicture.debugHandleNativeCallback(
+    await FVideoPictureInPicture.debugHandleNativeCallback(
       call,
       fromActivePlayer: true,
     );
     expect(events, isEmpty, reason: 'a callback from another backend is stale');
 
-    final stopping = MithkaVideoPictureInPicture.debugHandleNativeCallback(
+    final stopping = FVideoPictureInPicture.debugHandleNativeCallback(
       call,
       fromActivePlayer: false,
     );
@@ -97,7 +97,7 @@ void main() {
     await stopping;
     expect(events, ['cleanup-start', 'cleanup-end']);
 
-    await MithkaVideoPictureInPicture.debugHandleNativeCallback(
+    await FVideoPictureInPicture.debugHandleNativeCallback(
       call,
       fromActivePlayer: false,
     );
@@ -105,8 +105,8 @@ void main() {
   });
 
   test('invalid snapshots are safe and callback failures are denied', () async {
-    MithkaVideoPictureInPictureSnapshot? snapshot;
-    MithkaVideoPictureInPicture.debugRegisterSession(
+    FVideoPictureInPictureSnapshot? snapshot;
+    FVideoPictureInPicture.debugRegisterSession(
       id: 'video-3',
       onRestoreRequested: (value) {
         snapshot = value;
@@ -115,7 +115,7 @@ void main() {
     );
 
     expect(
-      await MithkaVideoPictureInPicture.debugHandleNativeCallback(
+      await FVideoPictureInPicture.debugHandleNativeCallback(
         const MethodCall('restoreRequested', {
           'id': 'video-3',
           'positionMs': -10,
@@ -136,18 +136,18 @@ void main() {
 
   test('missing and stopped sessions reject restore', () async {
     expect(
-      await MithkaVideoPictureInPicture.debugHandleNativeCallback(
+      await FVideoPictureInPicture.debugHandleNativeCallback(
         const MethodCall('restoreRequested', {'id': 'missing'}),
       ),
       isFalse,
     );
 
-    MithkaVideoPictureInPicture.debugRegisterSession(id: 'video-4');
-    await MithkaVideoPictureInPicture.debugHandleNativeCallback(
+    FVideoPictureInPicture.debugRegisterSession(id: 'video-4');
+    await FVideoPictureInPicture.debugHandleNativeCallback(
       const MethodCall('didStop', {'id': 'video-4'}),
     );
     expect(
-      await MithkaVideoPictureInPicture.debugHandleNativeCallback(
+      await FVideoPictureInPicture.debugHandleNativeCallback(
         const MethodCall('restoreRequested', {'id': 'video-4'}),
       ),
       isFalse,

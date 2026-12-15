@@ -10,9 +10,7 @@ on:
     paths:
       - '.github/workflows/platform-builds.yml'
       - 'packages/mithka_sticker/**'
-      - 'packages/mithka_video/**'
-      - 'packages/mithka_player/**'
-      - 'third_party/fc_native_video_thumbnail/**'
+      - 'pubspec.lock'
       - 'third_party/video_player_avfoundation/**'
       - 'scripts/check-player.py'
       - 'firebase.json'

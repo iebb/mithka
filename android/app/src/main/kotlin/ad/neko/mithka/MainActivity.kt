@@ -30,7 +30,7 @@ import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import ad.neko.mithka.player.MithkaVideoPictureInPicturePlugin
+import com.iebb.cineplay_pip.FVideoPictureInPicturePlugin
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.languageid.LanguageIdentifier
@@ -200,7 +200,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        MithkaVideoPictureInPicturePlugin.onActivityStarted(this)
+        FVideoPictureInPicturePlugin.onActivityStarted(this)
     }
 
     override fun onResume() {
@@ -208,7 +208,7 @@ class MainActivity : FlutterFragmentActivity() {
         leftByUser = false
         PushServiceStore.setForeground(this, true)
         mithkaPro?.onActivityResumed()
-        MithkaVideoPictureInPicturePlugin.onActivityResumed(this)
+        FVideoPictureInPicturePlugin.onActivityResumed(this)
         if (fullscreenSystemUi) applyFullscreenSystemUi()
         // Flutter sets the task description via SystemChrome.setApplicationSwitcherDescription
         // with icon=0 (PlatformPlugin), which wipes the manifest icon from the recents view.
@@ -235,12 +235,12 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onPause() {
         PushServiceStore.setForeground(this, false)
         mithkaPro?.onActivityPaused()
-        MithkaVideoPictureInPicturePlugin.onActivityPaused(this)
+        FVideoPictureInPicturePlugin.onActivityPaused(this)
         super.onPause()
     }
 
     override fun onStop() {
-        MithkaVideoPictureInPicturePlugin.onActivityStopped(this)
+        FVideoPictureInPicturePlugin.onActivityStopped(this)
         super.onStop()
         // The user went Home or to Recents (a floating video only stops here
         // once it is dismissed): nothing of this window is on screen, so a
@@ -253,12 +253,12 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         leftByUser = true
-        MithkaVideoPictureInPicturePlugin.onUserLeaveHint(this)
+        FVideoPictureInPicturePlugin.onUserLeaveHint(this)
     }
 
     @android.annotation.TargetApi(Build.VERSION_CODES.R)
     override fun onPictureInPictureRequested(): Boolean =
-        MithkaVideoPictureInPicturePlugin.onPictureInPictureRequested(this) ||
+        FVideoPictureInPicturePlugin.onPictureInPictureRequested(this) ||
             super.onPictureInPictureRequested()
 
     override fun onPictureInPictureModeChanged(
@@ -266,7 +266,7 @@ class MainActivity : FlutterFragmentActivity() {
         newConfig: Configuration,
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        MithkaVideoPictureInPicturePlugin.onPictureInPictureModeChanged(
+        FVideoPictureInPicturePlugin.onPictureInPictureModeChanged(
             this,
             isInPictureInPictureMode,
             newConfig,
@@ -1477,7 +1477,7 @@ class MainActivity : FlutterFragmentActivity() {
             add("dev.fluttercommunity.plus.sensors.SensorsPlugin")
             add("io.sentry.flutter.SentryFlutterPlugin")
             add("io.flutter.plugins.sharedpreferences.SharedPreferencesPlugin")
-            add("ad.neko.mithka.player.MithkaVideoPictureInPicturePlugin")
+            add("com.iebb.cineplay_pip.FVideoPictureInPicturePlugin")
             add("io.flutter.plugins.urllauncher.UrlLauncherPlugin")
             add("io.flutter.plugins.videoplayer.VideoPlayerPlugin")
             add("io.flutter.plugins.webviewflutter.WebViewFlutterPlugin")
@@ -1726,7 +1726,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
-        MithkaVideoPictureInPicturePlugin.onActivityDestroyed(this)
+        FVideoPictureInPicturePlugin.onActivityDestroyed(this)
         // Back out of the app finishes this window anyway.
         if (isFinishing) applyPendingLauncherIcon(closeTask = false)
         super.onDestroy()
