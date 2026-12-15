@@ -5838,6 +5838,21 @@ abstract final class AppStringKeys {
   static const memberListOwnershipUnavailable =
       'memberListOwnershipUnavailable';
   static const videoNotePreparing = 'videoNotePreparing';
+  static const datacenterStatus = 'datacenterStatus';
+  static const datacenterRowTitle = 'datacenterRowTitle';
+  static const datacenterStatusDetail = 'datacenterStatusDetail';
+  static const datacenterStatusIntro = 'datacenterStatusIntro';
+  static const datacenterChecking = 'datacenterChecking';
+  static const datacenterAvailable = 'datacenterAvailable';
+  static const datacenterSlow = 'datacenterSlow';
+  static const datacenterUnavailable = 'datacenterUnavailable';
+  static const datacenterPing = 'datacenterPing';
+  static const datacenterMiami = 'datacenterMiami';
+  static const datacenterAmsterdam = 'datacenterAmsterdam';
+  static const datacenterSingapore = 'datacenterSingapore';
+  static const datacenterDocs = 'datacenterDocs';
+  static const datacenterDirectNote = 'datacenterDirectNote';
+  static const datacenterProxyPaused = 'datacenterProxyPaused';
 
   static const supporterIconAccess = 'supporterIconAccess';
   static const vipBadgeLabel = 'vipBadgeLabel';

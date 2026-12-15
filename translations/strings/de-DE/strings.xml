@@ -4432,4 +4432,19 @@
     <string name="profileDetailChannel">Kanal</string>
     <string name="topicChatBotNewThreadTitle">Neuer Thread</string>
     <string name="topicChatBotNewThreadBody">Sende eine beliebige Nachricht, um einen neuen Thread zu erstellen.</string>
+    <string name="datacenterStatus">Rechenzentrum-Status</string>
+    <string name="datacenterStatusDetail">Netzwerklatenz zu jedem Rechenzentrum testen</string>
+    <string name="datacenterStatusIntro">Die Latenz wird über eine TCP-Verbindung zu jedem Telegram-Rechenzentrum auf Port 443 gemessen. Tippe auf eine Zeile, um sie erneut zu prüfen.</string>
+    <string name="datacenterChecking">Wird geprüft</string>
+    <string name="datacenterAvailable">Verfügbar</string>
+    <string name="datacenterSlow">Langsam</string>
+    <string name="datacenterUnavailable">Nicht verfügbar</string>
+    <string name="datacenterPing">{value1} ms</string>
+    <string name="datacenterMiami">Miami</string>
+    <string name="datacenterAmsterdam">Amsterdam</string>
+    <string name="datacenterSingapore">Singapur</string>
+    <string name="datacenterDocs">Über Rechenzentren</string>
+    <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
+    <string name="datacenterDirectNote">Die Messung verbindet sich direkt mit den Rechenzentren und läuft nicht über deinen Proxy.</string>
+    <string name="datacenterProxyPaused">Ein Proxy ist aktiv, die direkte Messung pausiert. Schalte den Proxy aus, um die Latenz zu messen.</string>
 </resources>

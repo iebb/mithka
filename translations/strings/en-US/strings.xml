@@ -4432,4 +4432,19 @@
     <string name="profileDetailChannel">Channel</string>
     <string name="topicChatBotNewThreadTitle">New Thread</string>
     <string name="topicChatBotNewThreadBody">Type any message to create a new thread.</string>
+    <string name="datacenterStatus">Datacenter Status</string>
+    <string name="datacenterStatusDetail">Test network latency to each datacenter</string>
+    <string name="datacenterStatusIntro">Latency is measured with a TCP connection to each Telegram datacenter on port 443. Tap a row to check it again.</string>
+    <string name="datacenterChecking">Checking</string>
+    <string name="datacenterAvailable">Available</string>
+    <string name="datacenterSlow">Slow</string>
+    <string name="datacenterUnavailable">Unavailable</string>
+    <string name="datacenterPing">{value1} ms</string>
+    <string name="datacenterMiami">Miami</string>
+    <string name="datacenterAmsterdam">Amsterdam</string>
+    <string name="datacenterSingapore">Singapore</string>
+    <string name="datacenterDocs">About datacenters</string>
+    <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
+    <string name="datacenterDirectNote">The probe connects directly to the datacenters and does not go through your proxy.</string>
+    <string name="datacenterProxyPaused">A proxy is enabled, so the direct probe is paused. Turn the proxy off to measure latency.</string>
 </resources>
