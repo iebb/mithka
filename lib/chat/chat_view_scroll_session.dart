@@ -700,14 +700,43 @@ extension _ChatViewScrollSession on _ChatViewState {
           _showingFullyVisibleFirstContactHistory) {
         return;
       }
+      final position = _scroll.position;
       final target = _loadedBottomOffset;
-      if (_scroll.position.pixels <= target + 1) return;
-      // Clamp only the empty trailing area after a resize or finished drag.
-      // Keep the pivot and the current history window; fetching latest here
-      // would discard an unread/search destination.
-      _cancelBottomFollow();
-      _scroll.jumpTo(target);
-      _saveSessionScrollSnapshot();
+      if (position.pixels > target + 1) {
+        // Clamp only the empty trailing area after a resize or finished drag.
+        // Keep the pivot and the current history window; fetching latest here
+        // would discard an unread/search destination.
+        _cancelBottomFollow();
+        _scroll.jumpTo(target);
+        _saveSessionScrollSnapshot();
+        return;
+      }
+      // The reader rests on the newest message, but a center sliver whose
+      // after-center arm is shorter than the viewport clamps maxScrollExtent
+      // ABOVE the resting bottom. The reader could still drag toward newer
+      // into the empty band below the newest row. A reply-jump return parks
+      // the pivot on a near-newest origin and keeps the viewport claimed, so
+      // the ordinary short-arm repair never runs; heal the geometry here so
+      // the scroll range itself stops at the newest message. Only fire when
+      // actually resting on the newest edge, so an older scroll position is
+      // never stolen.
+      if (_vm.historyReachesLatest &&
+          (position.pixels - target).abs() <= 2 &&
+          position.maxScrollExtent > target + 1 &&
+          _transcriptPivot != null &&
+          _isTranscriptShort() &&
+          _vm.messages.any(
+            (message) =>
+                _transcriptOrderId(message) < _transcriptPivot!.cutoffMessageId,
+          )) {
+        _resetTranscriptPivot();
+        _transcriptCache = null;
+        _transcriptCacheMessages = null;
+        _updateState(() {});
+        scheduleChatPostFrame(() {
+          if (mounted && _scroll.hasClients) _scrollToBottom();
+        });
+      }
     });
   }
 
