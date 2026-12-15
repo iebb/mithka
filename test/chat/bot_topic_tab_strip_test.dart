@@ -40,6 +40,7 @@ void main() {
     bool reordering = false,
     ValueChanged<List<int>>? onReorder,
     VoidCallback? onReorderDone,
+    bool canCreateTopics = true,
   }) => MaterialApp(
     theme: ThemeData(extensions: [AppColors.light]),
     locale: const Locale('en'),
@@ -59,6 +60,7 @@ void main() {
         reordering: reordering,
         onReorder: onReorder,
         onReorderDone: onReorderDone,
+        canCreateTopics: canCreateTopics,
       ),
     ),
   );
@@ -76,6 +78,7 @@ void main() {
     ValueChanged<int>? onMarkRead,
     Widget? trailing,
     Key? boundaryKey,
+    bool canCreateTopics = true,
   }) => RepaintBoundary(
     key: boundaryKey,
     child: MaterialApp(
@@ -99,6 +102,7 @@ void main() {
                 onLongPress: onLongPress,
                 onTogglePlacement: onTogglePlacement,
                 onMarkRead: onMarkRead,
+                canCreateTopics: canCreateTopics,
               ),
               Expanded(child: trailing ?? const SizedBox()),
             ],
@@ -874,6 +878,52 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('topic-tabs-reorder-done')));
     expect(done, 1);
+  });
+
+  testWidgets('the All tab drops the compose glyph without topic rights', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(600, 300);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    Finder allTabIcon(AppIconData icon) => find.descendant(
+      of: find.byKey(_botChatAllTabKey),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is AppIcon && identical(widget.icon, icon),
+      ),
+    );
+
+    // With the right to start a topic the All tab keeps the compose tile.
+    await tester.pumpWidget(
+      stripHost(chatId: 1, topics: topics, selectedTopicId: 10),
+    );
+    expect(allTabIcon(HeroAppIcons.penToSquare), findsOneWidget);
+    expect(allTabIcon(HeroAppIcons.inbox), findsNothing);
+
+    // Without it the tile must not promise a create action: the neutral
+    // inbox glyph replaces the compose glyph, in the strip and the rail.
+    await tester.pumpWidget(
+      stripHost(
+        chatId: 1,
+        topics: topics,
+        selectedTopicId: 10,
+        canCreateTopics: false,
+      ),
+    );
+    expect(allTabIcon(HeroAppIcons.penToSquare), findsNothing);
+    expect(allTabIcon(HeroAppIcons.inbox), findsOneWidget);
+
+    await tester.pumpWidget(
+      sideBarHost(
+        chatId: 1,
+        topics: topics,
+        selectedTopicId: 10,
+        canCreateTopics: false,
+      ),
+    );
+    expect(allTabIcon(HeroAppIcons.penToSquare), findsNothing);
+    expect(allTabIcon(HeroAppIcons.inbox), findsOneWidget);
   });
 
   test('the placement store round-trips the side home', () async {

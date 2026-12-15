@@ -537,6 +537,7 @@ class TopicTabStrip extends StatefulWidget {
     this.onReorder,
     this.onReorderDone,
     this.onMarkRead,
+    this.canCreateTopics = true,
   });
 
   /// The chat whose topics these are; keys the scroll-offset memory.
@@ -557,6 +558,12 @@ class TopicTabStrip extends StatefulWidget {
 
   /// Clears one topic when its badge is dragged away.
   final ValueChanged<int>? onMarkRead;
+
+  /// Whether this account may start a topic here. The All tab wears the
+  /// compose glyph only when it can; without the right the glyph would
+  /// promise an action the chat refuses, so the tab falls back to the
+  /// neutral inbox glyph.
+  final bool canCreateTopics;
 
   /// Shows the trailing shimmer tab while a topic page is still in flight.
   final bool isLoading;
@@ -685,6 +692,7 @@ class _TopicTabStripState extends State<TopicTabStrip> {
                           key: ValueKey('topic-tab-${topic?.id ?? "all"}'),
                           topic: topic,
                           selected: selected,
+                          canCreateTopics: widget.canCreateTopics,
                           showUnreadBadge: widget.showUnreadBadges,
                           badgeOverflowLabel: widget.badgeOverflowLabel,
                           onTap: () => widget.onSelected(topic?.id),
@@ -771,6 +779,7 @@ class TopicTabsSideBar extends StatefulWidget {
     this.reordering = false,
     this.onReorder,
     this.onReorderDone,
+    this.canCreateTopics = true,
   });
 
   /// The reference client's `SIDE_TABS_WIDTH`.
@@ -802,6 +811,9 @@ class TopicTabsSideBar extends StatefulWidget {
   final bool reordering;
   final ValueChanged<List<int>>? onReorder;
   final VoidCallback? onReorderDone;
+
+  /// Whether this account may start a topic here; see [TopicTabStrip].
+  final bool canCreateTopics;
 
   @override
   State<TopicTabsSideBar> createState() => _TopicTabsSideBarState();
@@ -865,6 +877,7 @@ class _TopicTabsSideBarState extends State<TopicTabsSideBar> {
                         selected: all
                             ? widget.selectedTopicId == null
                             : topic!.id == widget.selectedTopicId,
+                        canCreateTopics: widget.canCreateTopics,
                         showUnreadBadge: widget.showUnreadBadges,
                         badgeOverflowLabel: widget.badgeOverflowLabel,
                         onTap: () => widget.onSelected(topic?.id),
@@ -933,6 +946,7 @@ class _SideTopicTab extends StatelessWidget {
     this.showUnreadBadge = true,
     this.badgeOverflowLabel,
     this.onClearUnread,
+    this.canCreateTopics = true,
   });
 
   final TopicNavigationItem? topic;
@@ -942,6 +956,7 @@ class _SideTopicTab extends StatelessWidget {
   final ValueChanged<Rect>? onLongPress;
   final bool showUnreadBadge;
   final String? Function(int count)? badgeOverflowLabel;
+  final bool canCreateTopics;
 
   String _badgeLabel(int count) {
     final custom = badgeOverflowLabel?.call(count);
@@ -1028,7 +1043,8 @@ class _SideTopicTab extends StatelessWidget {
                         else if (isAll)
                           // The All row wears the same accent square as the
                           // strip's All tab: the compose glyph on a brand
-                          // tile, never a bare inbox outline.
+                          // tile when this account may start a topic, the
+                          // neutral inbox glyph otherwise.
                           Container(
                             width: 26,
                             height: 26,
@@ -1040,7 +1056,9 @@ class _SideTopicTab extends StatelessWidget {
                             ),
                             child: Center(
                               child: AppIcon(
-                                HeroAppIcons.penToSquare,
+                                canCreateTopics
+                                    ? HeroAppIcons.penToSquare
+                                    : HeroAppIcons.inbox,
                                 size: 15,
                                 color: selected
                                     ? AppTheme.onBrand
@@ -1209,6 +1227,7 @@ class _TopicTab extends StatelessWidget {
     this.showUnreadBadge = true,
     this.badgeOverflowLabel,
     this.onClearUnread,
+    this.canCreateTopics = true,
   });
 
   final TopicNavigationItem? topic;
@@ -1220,6 +1239,7 @@ class _TopicTab extends StatelessWidget {
   final ValueChanged<Rect>? onLongPress;
   final bool showUnreadBadge;
   final String? Function(int count)? badgeOverflowLabel;
+  final bool canCreateTopics;
 
   String _badgeLabel(int count) {
     final custom = badgeOverflowLabel?.call(count);
@@ -1355,7 +1375,7 @@ class _TopicTab extends StatelessWidget {
             ),
             child: Center(
               child: AppIcon(
-                HeroAppIcons.penToSquare,
+                canCreateTopics ? HeroAppIcons.penToSquare : HeroAppIcons.inbox,
                 size: 15,
                 color: selected ? AppTheme.onBrand : AppTheme.brand,
               ),
