@@ -6,15 +6,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/app/app_navigator.dart';
+import 'package:mithka/app/bottom_bar_layout.dart';
 import 'package:mithka/app/chat_deep_link_controller.dart';
 import 'package:mithka/app/main_tab_view.dart';
 import 'package:mithka/auth/account_store.dart';
 import 'package:mithka/auth/auth_manager.dart';
+import 'package:mithka/channels/topic_channels_view.dart';
 import 'package:mithka/chat/chat_view.dart';
 import 'package:mithka/chats/chat_list_view.dart';
+import 'package:mithka/components/drawer_avatar.dart';
 import 'package:mithka/components/drawer_controller.dart' as dc;
+import 'package:mithka/contacts/contacts_view.dart';
 import 'package:mithka/l10n/app_locale_controller.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka/moments/moments_view.dart';
 import 'package:mithka/settings/ai_translation/translation_controller.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
@@ -31,6 +36,136 @@ void main() {
     expect(toggleMessagesListOnTabSelect(2, 2), isFalse);
     expect(toggleMessagesListOnTabSelect(1, 1), isFalse);
   });
+
+  for (final split in [false, true]) {
+    testWidgets(
+      'avatar replaces the bar and reaches every tab (split=$split)',
+      (tester) async {
+        await _setSurfaceSize(
+          tester,
+          split ? const Size(951, 669) : const Size(390, 844),
+        );
+        tester.view.padding = const FakeViewPadding(bottom: 34);
+        addTearDown(tester.view.resetPadding);
+        await _pumpMainShell(tester, reducedMotion: true);
+        final chatList = find.byType(ChatListView);
+        final initialState = tester.state(chatList);
+        final context = tester.element(chatList);
+        final theme = context.read<ThemeController>();
+        final drawer = context.read<dc.DrawerController>();
+        final bottom = find.byKey(const ValueKey('bottom-tab-0'));
+        final avatar = find.byKey(
+          const ValueKey('chat-list-header-avatar-hit'),
+        );
+        Finder tab(int index) => find.byKey(ValueKey('drawer-tab-$index'));
+        expect(bottom, findsOneWidget);
+        expect(tab(0), findsNothing);
+        expect(
+          find.byKey(const ValueKey('tablet-list-pane')),
+          split ? findsOneWidget : findsNothing,
+        );
+        theme.hideBottomBar = true;
+        await tester.pump();
+        await tester.pump();
+        expect(bottom, findsNothing);
+        expect(BottomBarInset.of(context), 34);
+        expect(
+          tester.getBottomLeft(chatList).dy,
+          tester.view.physicalSize.height,
+        );
+        await tester.tap(avatar);
+        await tester.pump();
+        expect(drawer.isOpen, isTrue);
+        expect(tab(0).hitTestable(), findsOneWidget);
+        expect(tab(1), findsNothing);
+        expect(tab(2).hitTestable(), findsOneWidget);
+        expect(tab(3), findsNothing);
+        await tester.tap(tab(2));
+        await tester.pump();
+        expect(drawer.isOpen, isFalse);
+        expect(find.byType(ContactsView), findsOneWidget);
+        // Settings opens on the outer navigator, even in a split shell.
+        final root = Navigator.of(context, rootNavigator: true);
+        unawaited(
+          root.push(
+            PageRouteBuilder<void>(
+              pageBuilder: (_, _, _) => const SizedBox(),
+              transitionDuration: Duration.zero,
+              reverseTransitionDuration: Duration.zero,
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        theme.showChannelsTab = true;
+        theme.showMomentsTab = true;
+        theme.liquidGlassBottomBar = true;
+        await tester.pump();
+        root.pop();
+        await tester.pump();
+        await tester.pump();
+        expect(find.byType(DrawerAvatar), findsOneWidget);
+        for (final (index, type) in [
+          (1, TopicChannelsView),
+          (3, MomentsView),
+          (0, ChatListView),
+        ]) {
+          expect(
+            tester.getSize(find.byType(DrawerAvatar)),
+            const Size.square(44),
+          );
+          await tester.tap(find.byType(DrawerAvatar));
+          await tester.pump();
+          expect(drawer.isOpen, isTrue);
+          await tester.ensureVisible(tab(index));
+          await tester.pump();
+          await tester.tap(tab(index));
+          await tester.pump();
+          expect(drawer.isOpen, isFalse);
+          expect(find.byType(type), findsOneWidget);
+          expect(bottom, findsNothing);
+        }
+        expect(tester.state(chatList), same(initialState));
+        theme.hideBottomBar = false;
+        theme.liquidGlassBottomBar = false;
+        await tester.pump();
+        expect(bottom, findsOneWidget);
+        expect(tab(0), findsNothing);
+        expect(tester.state(chatList), same(initialState));
+        expect(tester.takeException(), isNull);
+        await _disposeShell(tester);
+      },
+      variant: TargetPlatformVariant.only(
+        split ? TargetPlatform.iOS : TargetPlatform.android,
+      ),
+    );
+  }
+
+  testWidgets(
+    'Android back closes the drawer, then returns to messages',
+    (tester) async {
+      await _setSurfaceSize(tester, const Size(390, 844));
+      await _pumpMainShell(tester, reducedMotion: true);
+      final context = tester.element(find.byType(ChatListView));
+      final drawer = context.read<dc.DrawerController>();
+      context.read<ThemeController>().hideBottomBar = true;
+      drawer.open();
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('drawer-tab-2')));
+      await tester.pump();
+      drawer.open();
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(drawer.isOpen, isFalse);
+      expect(find.byType(ContactsView), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.byType(ChatListView), findsOneWidget);
+      await _disposeShell(tester);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 
   testWidgets('simultaneous shells own independent navigator keys', (
     tester,

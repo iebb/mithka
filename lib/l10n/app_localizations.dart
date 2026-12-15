@@ -2064,6 +2064,8 @@ abstract final class AppStringKeys {
   static const featureLiquidGlassBottomBar = 'featureLiquidGlassBottomBar';
   static const featureLiquidGlassBottomBarHint =
       'featureLiquidGlassBottomBarHint';
+  static const featureHideBottomBar = 'featureHideBottomBar';
+  static const featureHideBottomBarHint = 'featureHideBottomBarHint';
   static const featureBottomTabs = 'featureBottomTabs';
   static const featureCommunitiesEnabled = 'featureCommunitiesEnabled';
   static const featureDisableSafetyNotice = 'featureDisableSafetyNotice';

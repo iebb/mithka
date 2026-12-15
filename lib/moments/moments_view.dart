@@ -47,6 +47,7 @@ import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/app_text_selection_toolbar.dart';
 import '../components/desktop_content_constraint.dart';
+import '../components/drawer_avatar.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -644,7 +645,10 @@ class _MomentsViewState extends State<MomentsView> {
       child: Column(
         children: [
           if (!widget.desktopSidebar)
-            const NavHeader(title: AppStringKeys.tabMoments),
+            NavHeader(
+              title: AppStringKeys.tabMoments,
+              leading: theme.hideBottomBar ? const DrawerAvatar() : null,
+            ),
           Expanded(
             child: ListView(
               padding: EdgeInsets.only(

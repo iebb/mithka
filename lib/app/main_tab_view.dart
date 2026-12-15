@@ -2,8 +2,8 @@
 //  main_tab_view.dart
 //
 //  Tab shell: 消息 / optional 频道、联系人、动态, plus the left-sliding "我" profile drawer
-//  overlaid above the tab bar. The bottom tab bar is either a custom flat bar
-//  ("classic", default) or an optional liquid glass bar. Port of
+//  overlaid above the tab bar. Tabs can use a flat or glass bar, or move
+//  into the drawer on phones and tablets. Port of
 //  the Swift `MainTabView`.
 //
 
@@ -485,6 +485,11 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
   };
 
   Future<bool> _onWillPop() async {
+    final drawer = context.read<dc.DrawerController>();
+    if (drawer.isOpen) {
+      drawer.close();
+      return false;
+    }
     if (_usesSplitSelection(context)) {
       if (_chatPaneController.pop()) return false;
       switch (_selection) {
@@ -522,6 +527,12 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
     final nav = _navKeys[_selection].currentState;
     if (nav != null && nav.canPop()) {
       nav.pop();
+      return false;
+    }
+    if (_selection != 0 &&
+        !_usesDesktopShell() &&
+        context.read<ThemeController>().hideBottomBar) {
+      _select(0);
       return false;
     }
     return true;
@@ -833,7 +844,54 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
   }
 
   Widget _rootStack() {
-    return Stack(children: [_classicTabs(), _drawerOverlay()]);
+    final theme = context.watch<ThemeController>();
+    final tabs = _visibleTabs(
+      theme,
+      isBotApi: context.watch<AccountStore>().activeIsBotApi,
+    );
+    final selection = _visibleSelection(tabs);
+    return Stack(
+      children: [
+        _classicTabs(theme, tabs, selection),
+        _ProfileDrawerOverlay(
+          controller: context.read<dc.DrawerController>(),
+          profile: theme.hideBottomBar && !_usesDesktopShell()
+              ? ProfileView(
+                  tabNavigation: _tabNavigation(
+                    tabs,
+                    selection,
+                    inDrawer: true,
+                  ),
+                )
+              : const ProfileView(),
+        ),
+      ],
+    );
+  }
+
+  Widget _tabNavigation(
+    List<_MainTabItem> tabs,
+    int selection, {
+    bool inDrawer = false,
+    bool reserveBottomInset = false,
+  }) {
+    final mode = context.read<ThemeController>().unreadBadgeMode;
+    return AnimatedBuilder(
+      animation: _unread,
+      builder: (context, _) => _MainTabNavigation(
+        inDrawer: inDrawer,
+        chatListController: _chatListController,
+        selection: selection,
+        onSelect: (index) {
+          if (inDrawer) context.read<dc.DrawerController>().close();
+          _select(index);
+        },
+        items: tabs,
+        reserveBottomInset: reserveBottomInset,
+        onClearUnread: _chatListController.markAllRead,
+        unread: _unread.countFor(mode),
+      ),
+    );
   }
 
   // MARK: - Per-tab navigators
@@ -860,9 +918,11 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
 
   // MARK: - Classic (flat) tab bar
 
-  Widget _classicTabs() {
-    final theme = context.watch<ThemeController>();
-    final isBotApi = context.watch<AccountStore>().activeIsBotApi;
+  Widget _classicTabs(
+    ThemeController theme,
+    List<_MainTabItem> tabs,
+    int selection,
+  ) {
     if (!theme.communitiesEnabled && _selectedMessageCommunity != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted ||
@@ -873,13 +933,11 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
         setState(() => _selectedMessageCommunity = null);
       });
     }
-    final tabs = _visibleTabs(theme, isBotApi: isBotApi);
     if (!tabs.any((tab) => tab.index == _selection)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) setState(() => _selection = tabs.last.index);
       });
     }
-    final selection = _visibleSelection(tabs);
     final activeTabIndex = tabs[selection].index;
     if (_usesDesktopShell()) {
       return _desktopSplitTabs(tabs, selection, activeTabIndex);
@@ -902,23 +960,14 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
         if (_usesTabletSplit(context) && !_hasCompactNavigationStack) {
           return _tabletSplitTabs(tabs, selection, activeTabIndex);
         }
-        final showTabBar = _tabBar.depth(activeTabIndex) == 0;
+        final atRoot = _tabBar.depth(activeTabIndex) == 0;
+        final showTabBar = !theme.hideBottomBar && atRoot;
         final bottomBar = showTabBar
-            ? AnimatedBuilder(
-                animation: _unread,
-                builder: (context, _) => _MainBottomBar(
-                  chatListController: _chatListController,
-                  selection: selection,
-                  onSelect: _select,
-                  items: tabs,
-                  reserveBottomInset: true,
-                  onClearUnread: _chatListController.markAllRead,
-                  unread: _unread.countFor(theme.unreadBadgeMode),
-                ),
-              )
+            ? _tabNavigation(tabs, selection, reserveBottomInset: true)
             : const SizedBox.shrink();
         return BottomBarLayout(
           overlay: theme.liquidGlassBottomBar && showTabBar,
+          respectBottomSafeArea: theme.hideBottomBar && atRoot,
           body: _musicAwareContent(_stack(tabs)),
           footer: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1460,7 +1509,11 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
                                   child: _sidebarWithTopicList(
                                     context,
                                     BottomBarLayout(
-                                      overlay: theme.liquidGlassBottomBar,
+                                      overlay:
+                                          theme.liquidGlassBottomBar &&
+                                          !theme.hideBottomBar,
+                                      respectBottomSafeArea:
+                                          theme.hideBottomBar,
                                       body: _LazyTabStack(
                                         selection: selection,
                                         items: tabs,
@@ -1472,24 +1525,8 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
                                         children: [
                                           if (!compact)
                                             const MusicMiniPlayerDock(),
-                                          AnimatedBuilder(
-                                            animation: _unread,
-                                            builder: (context, _) =>
-                                                _MainBottomBar(
-                                                  chatListController:
-                                                      _chatListController,
-                                                  selection: selection,
-                                                  onSelect: _select,
-                                                  items: tabs,
-                                                  reserveBottomInset: false,
-                                                  onClearUnread:
-                                                      _chatListController
-                                                          .markAllRead,
-                                                  unread: _unread.countFor(
-                                                    theme.unreadBadgeMode,
-                                                  ),
-                                                ),
-                                          ),
+                                          if (!theme.hideBottomBar)
+                                            _tabNavigation(tabs, selection),
                                         ],
                                       ),
                                     ),
@@ -1931,11 +1968,6 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
   bool get _hasCompactNavigationStack =>
       _navKeys[_selection].currentState != null &&
       _tabBar.depth(_selection) > 0;
-
-  // MARK: - Drawer overlay (the "我" profile drawer)
-
-  Widget _drawerOverlay() =>
-      _ProfileDrawerOverlay(controller: context.read<dc.DrawerController>());
 }
 
 /// The draggable split divider.
@@ -2000,7 +2032,12 @@ class _SplitResizeHandleState extends State<_SplitResizeHandle> {
 }
 
 class _ProfileDrawerOverlay extends StatefulWidget {
-  const _ProfileDrawerOverlay({required this.controller});
+  const _ProfileDrawerOverlay({
+    required this.controller,
+    required this.profile,
+  });
+
+  final Widget profile;
 
   final dc.DrawerController controller;
 
@@ -2091,7 +2128,7 @@ class _ProfileDrawerOverlayState extends State<_ProfileDrawerOverlay>
               width: width,
               child: Material(
                 color: context.colors.groupedBackground,
-                child: const ProfileView(),
+                child: widget.profile,
               ),
             ),
           ],
@@ -2424,7 +2461,7 @@ Widget mainBottomBarForTesting({
   required VoidCallback onClearUnread,
   int unread = 0,
   bool reserveBottomInset = true,
-}) => _MainBottomBar(
+}) => _MainTabNavigation(
   selection: selection,
   onSelect: onSelect,
   onClearUnread: onClearUnread,
@@ -2433,15 +2470,16 @@ Widget mainBottomBarForTesting({
   reserveBottomInset: reserveBottomInset,
 );
 
-/// Shared tab controls with an optional glass surface.
-class _MainBottomBar extends StatelessWidget {
-  const _MainBottomBar({
+/// One set of tab actions for the bar and avatar drawer.
+class _MainTabNavigation extends StatelessWidget {
+  const _MainTabNavigation({
     required this.selection,
     required this.onSelect,
     required this.onClearUnread,
     required this.items,
     required this.unread,
     required this.reserveBottomInset,
+    this.inDrawer = false,
     this.chatListController,
   });
   final int selection;
@@ -2450,6 +2488,7 @@ class _MainBottomBar extends StatelessWidget {
   final List<_MainTabItem> items;
   final int unread;
   final ChatListController? chatListController;
+  final bool inDrawer;
 
   /// Whether the bar keeps clearance for the system home indicator.
   ///
@@ -2597,6 +2636,95 @@ class _MainBottomBar extends StatelessWidget {
     // by what the labels underneath them gain from the text scale.
     final theme = context.watch<ThemeController>();
     final glass = theme.liquidGlassBottomBar;
+    Widget tabButton(
+      int i, {
+      required Widget child,
+      BorderRadius borderRadius = BorderRadius.zero,
+    }) => Semantics(
+      customSemanticsActions: items[i].index == 0
+          ? {
+              CustomSemanticsAction(
+                label: AppStringKeys.chatFolderManagementMarkAllRead.l10n(
+                  context,
+                ),
+              ): _guardedTabRead(
+                context,
+              ),
+            }
+          : null,
+      child: AppInteractiveSurface(
+        key: ValueKey(
+          inDrawer
+              ? 'drawer-tab-${items[i].index}'
+              : 'bottom-tab-${items[i].index}',
+        ),
+        borderRadius: borderRadius,
+        semanticLabel: items[i].label.l10n(context),
+        selected: selection == i,
+        onTap: () => onSelect(i),
+        onLongPress: items[i].index == 0
+            ? () => _showTabReadMenu(context, items[i])
+            : null,
+        onSecondaryTap: items[i].index == 0
+            ? () => _showTabReadMenu(context, items[i])
+            : null,
+        child: child,
+      ),
+    );
+
+    if (inDrawer) {
+      return ColoredBox(
+        color: c.card,
+        child: Column(
+          children: [
+            for (var i = 0; i < items.length; i++)
+              tabButton(
+                i,
+                child: Container(
+                  height: 54,
+                  padding: const EdgeInsets.only(left: 8, right: 18),
+                  color: selection == i
+                      ? c.linkBlue.withValues(alpha: 0.10)
+                      : null,
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 42,
+                        child: Center(
+                          child: AppIcon(
+                            selection == i
+                                ? items[i].selectedIcon
+                                : items[i].icon,
+                            size: 20,
+                            color: c.linkBlue,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          items[i].label.l10n(context),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 15, color: c.textPrimary),
+                        ),
+                      ),
+                      if (items[i].index == 0 && unread > 0)
+                        UnreadBadge(count: unread, onClear: onClearUnread),
+                      if (selection == i)
+                        AppIcon(
+                          HeroAppIcons.check,
+                          size: 16,
+                          color: c.linkBlue,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     final sideGeometry = SideNavigationGeometry.of(context);
     const sideItemHeight = SideNavigationGeometry.itemExtent;
     if (!kIsWeb &&
@@ -2715,161 +2843,128 @@ class _MainBottomBar extends StatelessWidget {
       int i,
       double inset,
       ({bool label, double height}) layout,
-    ) => Semantics(
-      customSemanticsActions: items[i].index == 0
-          ? {
-              CustomSemanticsAction(
-                label: AppStringKeys.chatFolderManagementMarkAllRead.l10n(
-                  context,
-                ),
-              ): _guardedTabRead(
-                context,
-              ),
-            }
-          : null,
-      child: AppInteractiveSurface(
-        key: ValueKey('bottom-tab-${items[i].index}'),
-        // Each glass cell is a horizontal capsule, concentric with the outer
-        // surface across its 5pt inset. Classic tabs keep their square press
-        // surface.
-        borderRadius: glass
-            ? BorderRadius.circular((layout.height + inset) / 2)
-            : BorderRadius.zero,
-        semanticLabel: items[i].label.l10n(context),
-        selected: selection == i,
-        onTap: () => onSelect(i),
-        onLongPress: items[i].index == 0
-            ? () => _showTabReadMenu(context, items[i])
-            : null,
-        onSecondaryTap: items[i].index == 0
-            ? () => _showTabReadMenu(context, items[i])
-            : null,
-        child: Padding(
-          // iOS centres content above its compact indicator clearance.
-          // Android system buttons occupy the whole reported inset;
-          // retain the prior content padding while tabs still fill it.
-          padding: EdgeInsets.only(
-            bottom: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
-                ? 0
-                : inset,
-          ),
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SizedBox(
-                    width: 36,
-                    height: 28,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      alignment: Alignment.center,
-                      children: [
-                        TweenAnimationBuilder<double>(
-                          duration: glass
-                              ? glassSelectionDuration(context)
-                              : AppMotion.duration(
-                                  context,
-                                  AppMotion.responsive,
-                                ),
-                          curve: glass
-                              ? glassSelectionCurve
-                              : AppMotion.standard,
-                          tween: Tween<double>(end: selection == i ? 1 : 0),
-                          builder: (context, value, child) =>
-                              Transform.translate(
-                                offset: Offset(0, -value),
-                                child: Transform.scale(
-                                  scale: 1 + value * 0.08,
-                                  // The glyph swap is a crossfade,
-                                  // not a one-frame silhouette
-                                  // pop: the solid icon used to
-                                  // appear while the capsule was
-                                  // still travelling, so the bar
-                                  // showed a filled tab with no
-                                  // selection under it.
-                                  child: glass
-                                      ? AnimatedSwitcher(
-                                          duration: glassSelectionDuration(
-                                            context,
-                                          ),
-                                          switchInCurve: glassSelectionCurve,
-                                          switchOutCurve: glassSelectionCurve,
-                                          child: AppIcon(
-                                            key: ValueKey(selection == i),
-                                            selection == i
-                                                ? items[i].selectedIcon
-                                                : items[i].icon,
-                                            size: 24,
-                                            color: Color.lerp(
-                                              c.textPrimary,
-                                              AppTheme.brand,
-                                              value,
-                                            ),
-                                          ),
-                                        )
-                                      : AppIcon(
-                                          // The picked tab fills in
-                                          // on every host, glass or
-                                          // not: the outline glyph is
-                                          // the quiet state, the
-                                          // solid one the selected
-                                          // state.
-                                          selection == i
-                                              ? items[i].selectedIcon
-                                              : items[i].icon,
-                                          size: 24,
-                                          color: Color.lerp(
-                                            c.textTertiary,
-                                            AppTheme.brand,
-                                            value,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                        ),
-                        if (i == 0 && unread > 0)
-                          Positioned(
-                            right: -6,
-                            top: -5,
-                            child: UnreadBadge(
-                              count: unread,
-                              onClear: onClearUnread,
-                            ),
+    ) => tabButton(
+      i,
+      borderRadius: glass
+          ? BorderRadius.circular((layout.height + inset) / 2)
+          : BorderRadius.zero,
+      child: Padding(
+        // iOS centres content above its compact indicator clearance.
+        // Android system buttons occupy the whole reported inset;
+        // retain the prior content padding while tabs still fill it.
+        padding: EdgeInsets.only(
+          bottom: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+              ? 0
+              : inset,
+        ),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 36,
+                  height: 28,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      TweenAnimationBuilder<double>(
+                        duration: glass
+                            ? glassSelectionDuration(context)
+                            : AppMotion.duration(context, AppMotion.responsive),
+                        curve: glass ? glassSelectionCurve : AppMotion.standard,
+                        tween: Tween<double>(end: selection == i ? 1 : 0),
+                        builder: (context, value, child) => Transform.translate(
+                          offset: Offset(0, -value),
+                          child: Transform.scale(
+                            scale: 1 + value * 0.08,
+                            // The glyph swap is a crossfade,
+                            // not a one-frame silhouette
+                            // pop: the solid icon used to
+                            // appear while the capsule was
+                            // still travelling, so the bar
+                            // showed a filled tab with no
+                            // selection under it.
+                            child: glass
+                                ? AnimatedSwitcher(
+                                    duration: glassSelectionDuration(context),
+                                    switchInCurve: glassSelectionCurve,
+                                    switchOutCurve: glassSelectionCurve,
+                                    child: AppIcon(
+                                      key: ValueKey(selection == i),
+                                      selection == i
+                                          ? items[i].selectedIcon
+                                          : items[i].icon,
+                                      size: 24,
+                                      color: Color.lerp(
+                                        c.textPrimary,
+                                        AppTheme.brand,
+                                        value,
+                                      ),
+                                    ),
+                                  )
+                                : AppIcon(
+                                    // The picked tab fills in
+                                    // on every host, glass or
+                                    // not: the outline glyph is
+                                    // the quiet state, the
+                                    // solid one the selected
+                                    // state.
+                                    selection == i
+                                        ? items[i].selectedIcon
+                                        : items[i].icon,
+                                    size: 24,
+                                    color: Color.lerp(
+                                      c.textTertiary,
+                                      AppTheme.brand,
+                                      value,
+                                    ),
+                                  ),
                           ),
-                      ],
+                        ),
+                      ),
+                      if (i == 0 && unread > 0)
+                        Positioned(
+                          right: -6,
+                          top: -5,
+                          child: UnreadBadge(
+                            count: unread,
+                            onClear: onClearUnread,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                // The name sits under the glyph whenever the cell has
+                // room for it; a column too narrow for a square labelled
+                // cell centres the glyph instead.
+                if (layout.label) ...[
+                  const SizedBox(height: 2),
+                  AnimatedDefaultTextStyle(
+                    duration: glass
+                        ? glassSelectionDuration(context)
+                        : AppMotion.duration(context, AppMotion.responsive),
+                    curve: glass ? glassSelectionCurve : AppMotion.standard,
+                    style: TextStyle(
+                      fontSize: _labelSize,
+                      fontWeight: selection == i
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: selection == i ? AppTheme.brand : c.textTertiary,
+                    ),
+                    // A wrapped label would outgrow the bar; the tab
+                    // is identified by its icon either way.
+                    child: Text(
+                      items[i].label.l10n(context),
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  // The name sits under the glyph whenever the cell has
-                  // room for it; a column too narrow for a square labelled
-                  // cell centres the glyph instead.
-                  if (layout.label) ...[
-                    const SizedBox(height: 2),
-                    AnimatedDefaultTextStyle(
-                      duration: glass
-                          ? glassSelectionDuration(context)
-                          : AppMotion.duration(context, AppMotion.responsive),
-                      curve: glass ? glassSelectionCurve : AppMotion.standard,
-                      style: TextStyle(
-                        fontSize: _labelSize,
-                        fontWeight: selection == i
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                        color: selection == i ? AppTheme.brand : c.textTertiary,
-                      ),
-                      // A wrapped label would outgrow the bar; the tab
-                      // is identified by its icon either way.
-                      child: Text(
-                        items[i].label.l10n(context),
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
                 ],
-              ),
+              ],
             ),
           ),
         ),

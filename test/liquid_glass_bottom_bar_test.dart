@@ -137,6 +137,45 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('hiding the bar persists without losing the glass preference', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'liquidGlassBottomBar': true});
+    final prefs = await SharedPreferences.getInstance();
+    final theme = ThemeController(prefs);
+    final appIcons = AppIconController(prefs);
+    addTearDown(theme.dispose);
+    addTearDown(appIcons.dispose);
+    expect(theme.hideBottomBar, isFalse);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: theme),
+          ChangeNotifierProvider.value(value: appIcons),
+        ],
+        child: const MaterialApp(
+          locale: Locale('en'),
+          localizationsDelegates: [AppLocalizations.delegate],
+          home: AppearanceView(),
+        ),
+      ),
+    );
+    final row = find.byKey(const ValueKey('settings-hide-bottom-bar'));
+    final glass = find.byKey(
+      const ValueKey('settings-liquid-glass-bottom-bar'),
+    );
+    for (final value in [true, false]) {
+      await tester.tap(row);
+      await tester.pump();
+      expect(theme.hideBottomBar, value);
+      expect(tester.widget<SettingsSwitchRow>(glass).enabled, !value);
+      final restored = ThemeController(prefs);
+      expect(restored.hideBottomBar, value);
+      expect(restored.liquidGlassBottomBar, isTrue);
+      restored.dispose();
+    }
+  });
+
   testWidgets('glass respects safe area, RTL, contrast, and reduced motion', (
     tester,
   ) async {

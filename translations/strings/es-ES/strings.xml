@@ -1678,6 +1678,8 @@
     <string name="emojiStatusSetRequiresPremiumFailed">No se pudo definir el estado (requiere Premium)</string>
     <string name="emojiStatusSetTitle">Definir estado</string>
     <string name="featureBottomTabs">Pestañas inferiores</string>
+    <string name="featureHideBottomBar">Ocultar barra inferior</string>
+    <string name="featureHideBottomBarHint">Toca tu foto de perfil para cambiar de pestaña en la barra lateral.</string>
     <string name="featureChatFolders">Carpetas de chats</string>
     <string name="featureCommunitiesEnabled">Activar comunidades</string>
     <string name="featureDisableSafetyNotice">Desactivar aviso de seguridad</string>

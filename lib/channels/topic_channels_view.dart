@@ -16,6 +16,7 @@ import '../app/bottom_bar_layout.dart';
 import '../chat/chat_view.dart';
 import '../chats/chat_list_view_model.dart';
 import '../components/app_icons.dart';
+import '../components/drawer_avatar.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
@@ -401,6 +402,9 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
           else
             NavHeader(
               title: AppStrings.t(AppStringKeys.tabChannels),
+              leading: context.watch<ThemeController>().hideBottomBar
+                  ? const DrawerAvatar()
+                  : null,
               trailing: _channelFilterAction(c),
             ),
           Expanded(

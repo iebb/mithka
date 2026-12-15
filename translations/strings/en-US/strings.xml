@@ -1678,6 +1678,8 @@
     <string name="emojiStatusSetRequiresPremiumFailed">Failed to set status (Premium required)</string>
     <string name="emojiStatusSetTitle">Set status</string>
     <string name="featureBottomTabs">Bottom tabs</string>
+    <string name="featureHideBottomBar">Hide bottom bar</string>
+    <string name="featureHideBottomBarHint">Tap your avatar to switch tabs in the sidebar.</string>
     <string name="featureChatFolders">Chat folders</string>
     <string name="featureCommunitiesEnabled">Enable Communities</string>
     <string name="featureDisableSafetyNotice">Disable safety notice popup</string>

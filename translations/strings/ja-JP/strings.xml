@@ -1671,6 +1671,8 @@
     <string name="emojiStatusSetRequiresPremiumFailed">ステータスを設定できませんでした（Premium が必要）</string>
     <string name="emojiStatusSetTitle">ステータスを設定</string>
     <string name="featureBottomTabs">下部タブ</string>
+    <string name="featureHideBottomBar">下部バーを非表示</string>
+    <string name="featureHideBottomBarHint">アバターをタップすると、サイドバーでタブを切り替えられます。</string>
     <string name="featureChatFolders">チャットフォルダ</string>
     <string name="featureCommunitiesEnabled">コミュニティを有効にする</string>
     <string name="featureDisableSafetyNotice">安全通知のポップアップを無効にする</string>

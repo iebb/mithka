@@ -62,6 +62,18 @@ void main() {
   }
 
   testWidgets(
+    'opened Duo keeps the home indicator inset when tabs move to the drawer',
+    (tester) async {
+      await _pump(tester, scale: 1, split: true);
+      tester.element(_imageButton).read<ThemeController>().hideBottomBar = true;
+      await tester.pumpAndSettle();
+      final row = tester.getRect(_imageButton);
+      expect(669 - row.bottom, moreOrLessEquals(42));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
     'without the band the composer keeps the full bottom safe area',
     (tester) async {
       await _pump(tester, scale: 1, split: false);
