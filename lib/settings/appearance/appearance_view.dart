@@ -47,6 +47,7 @@ import '../../theme/message_name_colors.dart';
 import '../../theme/platform_font_defaults.dart';
 import '../../theme/system_font_catalog.dart';
 import '../../theme/theme_controller.dart';
+import '../hide_bottom_bar_switch.dart';
 import './app_icon_controller.dart';
 import './content_size_settings_view.dart';
 import './interface_scale_control.dart';
