@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/stickers/custom_emoji.dart';
 import 'package:mithka/components/app_icons.dart';
+import 'package:mithka/components/vip_badge.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/moments/moments_view.dart';
 import 'package:mithka/profile/profile_header_background.dart';
@@ -798,6 +799,7 @@ void main() {
     );
     expect(header.colors, [const Color(0xFFA34F74), const Color(0xFF874060)]);
     expect(header.patternEmojiId, 812);
+    expect(find.byType(VipBadge), findsOneWidget);
     expect(
       tester.widget<StatusEmojiView>(find.byType(StatusEmojiView)).id,
       813,
@@ -814,6 +816,7 @@ void main() {
       'user': {
         ...me,
         'profile_background_custom_emoji_id': '814',
+        'is_premium': false,
         'emoji_status': null,
       },
     });
@@ -825,6 +828,7 @@ void main() {
       814,
     );
     expect(find.byType(StatusEmojiView), findsNothing);
+    expect(find.byType(VipBadge), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 30));
