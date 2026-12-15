@@ -2916,16 +2916,26 @@ Future<void> _joinInvite(
   );
   if (!ok) return;
   try {
-    final chat = await queryAccount({
+    final result = await queryAccount({
       '@type': 'joinChatByInviteLink',
       'invite_link': url,
     });
-    await _openChat(
-      nav,
-      chat.int64('id'),
-      sourceChat: sourceChat,
-      query: queryAccount,
-    );
+    // TDLib answers with a ChatJoinResult: chatJoinResultSuccess carries the
+    // joined chat's id, while a request-only link answers
+    // chatJoinResultRequestSent and has no chat to open yet.
+    final joinedChatId = result.int64('chat_id');
+    if (joinedChatId != null && joinedChatId != 0) {
+      await _openChat(
+        nav,
+        joinedChatId,
+        sourceChat: sourceChat,
+        query: queryAccount,
+      );
+      return;
+    }
+    if (result.type == 'chatJoinResultRequestSent' && context.mounted) {
+      showToast(context, AppStrings.t(AppStringKeys.chatJoinRequestSent));
+    }
   } catch (_) {}
 }
 
