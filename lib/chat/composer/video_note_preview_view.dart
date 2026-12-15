@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:cineplay/cineplay.dart';
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka_player/mithka_player.dart';
 import 'package:video_player/video_player.dart';
+
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/ui_components.dart';
@@ -370,7 +371,7 @@ class _VideoNotePreviewViewState extends State<VideoNotePreviewView> {
           Expanded(
             child: SizedBox(
               height: 44,
-              child: FVideoSlider(
+              child: MithkaVideoSlider(
                 key: const ValueKey('videoNoteVolumeSlider'),
                 value: _volume,
                 trackHeight: 3,

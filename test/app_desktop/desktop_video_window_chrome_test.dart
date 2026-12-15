@@ -1,14 +1,14 @@
 import 'dart:typed_data';
 
-import 'package:cineplay/cineplay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/media/video_player_view.dart';
 import 'package:mithka/components/app_icons.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka_player/mithka_player.dart';
 import 'package:video_player/video_player.dart';
 
-class _NoopVideoActions implements FVideoActions {
+class _NoopVideoActions implements MithkaVideoActions {
   @override
   void beginScrub(double fraction) {}
 
@@ -43,7 +43,7 @@ class _NoopVideoActions implements FVideoActions {
   Future<void> seekTo(Duration position) async {}
 
   @override
-  Future<void> seekToChapter(FVideoChapter chapter) async {}
+  Future<void> seekToChapter(MithkaVideoChapter chapter) async {}
 
   @override
   Future<void> setLooping(bool looping) async {}
@@ -89,14 +89,14 @@ void main() {
   testWidgets(
     'desktop video chrome omits top-left close button and uses shadowed icons without circles',
     (tester) async {
-      final scope = FVideoChromeScope(
-        snapshot: const FVideoChromeSnapshot(
+      final scope = MithkaVideoChromeScope(
+        snapshot: const MithkaVideoChromeSnapshot(
           value: VideoPlayerValue(
             duration: Duration(minutes: 2),
             size: Size(1920, 1080),
             isInitialized: true,
           ),
-          playbackState: FVideoPlaybackState.paused,
+          playbackState: MithkaVideoPlaybackState.paused,
           displayPosition: Duration.zero,
           controlsVisible: true,
           isScrubbing: false,
@@ -104,7 +104,7 @@ void main() {
           isFullscreen: false,
         ),
         actions: _NoopVideoActions(),
-        labels: const FVideoPlayerLabels(),
+        labels: const MithkaVideoPlayerLabels(),
         previous: null,
         next: null,
       );
@@ -173,14 +173,14 @@ void main() {
       tester.view.physicalSize = const Size(560, 760);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final scope = FVideoChromeScope(
-        snapshot: const FVideoChromeSnapshot(
+      final scope = MithkaVideoChromeScope(
+        snapshot: const MithkaVideoChromeSnapshot(
           value: VideoPlayerValue(
             duration: Duration(minutes: 2),
             size: Size(1080, 1920),
             isInitialized: true,
           ),
-          playbackState: FVideoPlaybackState.paused,
+          playbackState: MithkaVideoPlaybackState.paused,
           displayPosition: Duration.zero,
           controlsVisible: true,
           isScrubbing: false,
@@ -188,7 +188,7 @@ void main() {
           isFullscreen: false,
         ),
         actions: _NoopVideoActions(),
-        labels: const FVideoPlayerLabels(),
+        labels: const MithkaVideoPlayerLabels(),
         previous: null,
         next: null,
       );
@@ -233,14 +233,14 @@ void main() {
     var saves = 0;
     var shares = 0;
     var opened = 0;
-    final scope = FVideoChromeScope(
-      snapshot: const FVideoChromeSnapshot(
+    final scope = MithkaVideoChromeScope(
+      snapshot: const MithkaVideoChromeSnapshot(
         value: VideoPlayerValue(
           duration: Duration(minutes: 2),
           size: Size(1920, 1080),
           isInitialized: true,
         ),
-        playbackState: FVideoPlaybackState.paused,
+        playbackState: MithkaVideoPlaybackState.paused,
         displayPosition: Duration.zero,
         controlsVisible: true,
         isScrubbing: false,
@@ -248,7 +248,7 @@ void main() {
         isFullscreen: false,
       ),
       actions: _NoopVideoActions(),
-      labels: const FVideoPlayerLabels(),
+      labels: const MithkaVideoPlayerLabels(),
       previous: null,
       next: null,
     );

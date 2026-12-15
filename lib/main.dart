@@ -10,7 +10,6 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:cineplay/cineplay.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
@@ -20,6 +19,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:mithka_player/mithka_player.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -141,7 +141,9 @@ Future<SharedPreferences?> _optionalPreferences() async {
 
 Future<void> main(List<String> arguments) async {
   if (supportsDesktopVideoWindows) {
-    final videoArguments = await FVideoDesktopWindows.initialize(arguments);
+    final videoArguments = await MithkaVideoDesktopWindows.initialize(
+      arguments,
+    );
     if (videoArguments != null) {
       // The player's chrome follows the app language like every other window.
       final appLocale = _savedAppLocale(await _optionalPreferences());

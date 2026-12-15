@@ -3,7 +3,12 @@ part of 'video_player_view.dart';
 extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
   bool _isDecoderOrSurfaceFailure(Object? error) {
     if (!_canUseAndroidPlatformViewFallback || error == null) return false;
-    final message = error.toString().toLowerCase();
+    // Keep native details out of the user-visible error, but classify the
+    // underlying decoder failure before choosing a replacement surface.
+    final cause = error is MithkaVideoPlayerError
+        ? error.cause ?? error
+        : error;
+    final message = cause.toString().toLowerCase();
     return message.contains('mediacodecvideorenderer') ||
         message.contains('mediacodecvideodecoderexception') ||
         message.contains('decoderinitializationexception') ||
@@ -438,7 +443,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       unawaited(_syncAndroidSystemVolume(c));
     }
     _updateWakelock();
-    unawaited(_refreshFVideoPictureInPictureSupport());
+    unawaited(_refreshMithkaVideoPictureInPictureSupport());
     // A load that lands while its page is off screen (the reader swiped away
     // mid-load) must not start sounding under the page being watched.
     if (!widget.active || !_tickersEnabled) {
@@ -447,7 +452,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     return true;
   }
 
-  void _handleReusablePlayerError(FVideoPlayerError error) {
+  void _handleReusablePlayerError(MithkaVideoPlayerError error) {
     _recoverAfterStreamFailure(error, requireControllerError: true);
   }
 
@@ -457,14 +462,14 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     unawaited(_handlePlaybackCompleted());
   }
 
-  void _handleReusablePlaybackStateChanged(FVideoPlaybackState state) {
-    if (state != FVideoPlaybackState.completed && _completionHandled) {
+  void _handleReusablePlaybackStateChanged(MithkaVideoPlaybackState state) {
+    if (state != MithkaVideoPlaybackState.completed && _completionHandled) {
       _completionHandled = false;
     }
-    if (state == FVideoPlaybackState.playing) {
+    if (state == MithkaVideoPlaybackState.playing) {
       _lastKnownPlaybackWasPlaying = true;
-    } else if (state == FVideoPlaybackState.paused ||
-        state == FVideoPlaybackState.completed) {
+    } else if (state == MithkaVideoPlaybackState.paused ||
+        state == MithkaVideoPlaybackState.completed) {
       _lastKnownPlaybackWasPlaying = false;
     }
   }
@@ -517,7 +522,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       return;
     }
     if (_systemPiPActive) {
-      await FVideoPictureInPicture.stop();
+      await MithkaVideoPictureInPicture.stop();
     }
     if (mounted && widget.currentMode == VideoDisplayMode.pictureInPicture) {
       widget.onSwitchMode?.call(VideoDisplayMode.fullscreen);
@@ -900,7 +905,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     // A load that lands after the reader swiped away must not start talking.
     _applyActiveGate(resume: false);
     _storePlaybackPositionIfNeeded();
-    _syncFVideoPictureInPictureIfNeeded();
+    _syncMithkaVideoPictureInPictureIfNeeded();
     _updateWakelock();
   }
 
@@ -985,17 +990,17 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     );
   }
 
-  void _syncFVideoPictureInPictureIfNeeded() {
+  void _syncMithkaVideoPictureInPictureIfNeeded() {
     final c = _controller;
     if (c == null || !c.value.isInitialized) {
       return;
     }
-    if (_usesAndroidFVideoPictureInPicture &&
+    if (_usesAndroidMithkaVideoPictureInPicture &&
         _systemPiPSupported &&
         c.value.isPlaying &&
         _systemPiPId == null &&
         _systemPiPPrepareOperation == null) {
-      unawaited(_prepareFVideoPictureInPicture());
+      unawaited(_prepareMithkaVideoPictureInPicture());
       return;
     }
     final id = _systemPiPId;
@@ -1024,7 +1029,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     _lastSystemPiPMuted = muted;
     if (sourceRect != null) _lastSystemPiPSourceRect = sourceRect;
     unawaited(
-      FVideoPictureInPicture.updatePrepared(
+      MithkaVideoPictureInPicture.updatePrepared(
         id: id,
         position: c.value.position,
         speed: _speed,
@@ -1073,7 +1078,9 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     return clipped.isEmpty ? null : clipped;
   }
 
-  void _handleFVideoPictureInPictureEntered(FVideoPictureInPictureSnapshot _) {
+  void _handleMithkaVideoPictureInPictureEntered(
+    MithkaVideoPictureInPictureSnapshot _,
+  ) {
     if (!mounted || _systemPiPActive) return;
     _updateState(() {
       _systemPiPActive = true;
@@ -1082,7 +1089,9 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     });
   }
 
-  void _handleFVideoPictureInPictureRestored(FVideoPictureInPictureSnapshot _) {
+  void _handleMithkaVideoPictureInPictureRestored(
+    MithkaVideoPictureInPictureSnapshot _,
+  ) {
     if (!mounted || !_systemPiPActive) return;
     _lastSystemPiPSourceRect = null;
     _updateState(() => _systemPiPActive = false);
@@ -1091,16 +1100,16 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     });
   }
 
-  Future<void> _handleFVideoPictureInPictureAction(
-    FVideoPictureInPictureAction action,
+  Future<void> _handleMithkaVideoPictureInPictureAction(
+    MithkaVideoPictureInPictureAction action,
   ) async {
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
     switch (action) {
-      case FVideoPictureInPictureAction.play:
+      case MithkaVideoPictureInPictureAction.play:
         await controller.play();
         return;
-      case FVideoPictureInPictureAction.pause:
+      case MithkaVideoPictureInPictureAction.pause:
         await controller.pause();
         return;
     }
@@ -1284,13 +1293,13 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     );
   }
 
-  Future<bool> _restoreFVideoPictureInPicture(
-    FVideoPictureInPictureSnapshot snapshot,
+  Future<bool> _restoreMithkaVideoPictureInPicture(
+    MithkaVideoPictureInPictureSnapshot snapshot,
   ) {
     final c = _controller;
     final duration = c?.value.duration ?? Duration.zero;
     final normalized = _clampPlaybackPosition(snapshot.position, duration);
-    final normalizedSnapshot = FVideoPictureInPictureSnapshot(
+    final normalizedSnapshot = MithkaVideoPictureInPictureSnapshot(
       position: normalized,
       playing: snapshot.playing,
       speed: snapshot.speed,
@@ -1298,7 +1307,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       muted: snapshot.muted,
     );
     unawaited(_storeResumePosition(normalized, duration));
-    final callback = widget.onFVideoPictureInPictureRestore;
+    final callback = widget.onMithkaVideoPictureInPictureRestore;
     if (callback != null) {
       return Future<bool>.value(callback(normalizedSnapshot));
     }
@@ -1309,14 +1318,14 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     );
   }
 
-  Future<bool> _startFVideoPictureInPicture() {
+  Future<bool> _startMithkaVideoPictureInPicture() {
     final pending = _systemPiPStartOperation;
     if (pending != null) return pending;
     late final Future<bool> tracked;
     tracked =
         (() async {
-          await _prepareFVideoPictureInPicture();
-          return _performFVideoPictureInPictureStart();
+          await _prepareMithkaVideoPictureInPicture();
+          return _performMithkaVideoPictureInPictureStart();
         })().whenComplete(() {
           if (identical(_systemPiPStartOperation, tracked)) {
             _systemPiPStartOperation = null;
@@ -1326,13 +1335,13 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     return tracked;
   }
 
-  Future<bool> _performFVideoPictureInPictureStart() async {
+  Future<bool> _performMithkaVideoPictureInPictureStart() async {
     final c = _controller;
     final uri = _systemPiPSourceUri();
     if (c == null || !c.value.isInitialized || uri == null) {
       return false;
     }
-    if (!await _isFVideoPictureInPictureSupported()) {
+    if (!await _isMithkaVideoPictureInPictureSupported()) {
       return false;
     }
     final pendingPrepare = _systemPiPPrepareOperation;
@@ -1346,7 +1355,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     final playLabel = AppStringKeys.musicPlayerPlay.l10n(context);
     final pauseLabel = AppStringKeys.musicPlayerPause.l10n(context);
     if (id != null && _systemPiPPrepared) {
-      started = await FVideoPictureInPicture.startPrepared(
+      started = await MithkaVideoPictureInPicture.startPrepared(
         id: id,
         position: c.value.position,
         speed: _speed,
@@ -1359,13 +1368,13 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
         pauseLabel: pauseLabel,
       );
       if (!mounted) {
-        await FVideoPictureInPicture.cancelPrepared(id);
+        await MithkaVideoPictureInPicture.cancelPrepared(id);
         return false;
       }
     }
     if (!started) {
       if (id != null) {
-        await FVideoPictureInPicture.cancelPrepared(id);
+        await MithkaVideoPictureInPicture.cancelPrepared(id);
         _systemPiPPrepared = false;
         _systemPiPId = null;
       }
@@ -1375,13 +1384,13 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       final server = _streamServer;
       final shouldCancelOnStop =
           !_openedCompletedLocalFile && _progress?.isCompleted != true;
-      final handlers = _fVideoPictureInPictureSessionHandlers(
+      final handlers = _mithkaVideoPictureInPictureSessionHandlers(
         c,
         id: handoffId,
         server: server,
         shouldCancelOnStop: shouldCancelOnStop,
       );
-      started = await FVideoPictureInPicture.start(
+      started = await MithkaVideoPictureInPicture.start(
         id: handoffId,
         uri: uri,
         position: c.value.position,
@@ -1393,14 +1402,14 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
         sourceRect: sourceRect,
         playLabel: playLabel,
         pauseLabel: pauseLabel,
-        onEntered: _handleFVideoPictureInPictureEntered,
-        onRestored: _handleFVideoPictureInPictureRestored,
-        onActionRequested: _handleFVideoPictureInPictureAction,
+        onEntered: _handleMithkaVideoPictureInPictureEntered,
+        onRestored: _handleMithkaVideoPictureInPictureRestored,
+        onActionRequested: _handleMithkaVideoPictureInPictureAction,
         onRestoreRequested: handlers.onRestoreRequested,
         onStop: handlers.onStop,
       );
       if (!mounted) {
-        await FVideoPictureInPicture.cancelPrepared(id);
+        await MithkaVideoPictureInPicture.cancelPrepared(id);
         return false;
       }
     }
@@ -1410,11 +1419,11 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       }
       return false;
     }
-    if (FVideoPictureInPicture.keepsFlutterPlayerInActivity) {
+    if (MithkaVideoPictureInPicture.keepsFlutterPlayerInActivity) {
       // Android PiP hosts this Activity. Keep the Flutter route and its video
       // texture mounted so the system captures the active player, not chat.
-      _handleFVideoPictureInPictureEntered(
-        FVideoPictureInPictureSnapshot(
+      _handleMithkaVideoPictureInPictureEntered(
+        MithkaVideoPictureInPictureSnapshot(
           position: c.value.position,
           playing: c.value.isPlaying,
           speed: _speed,
@@ -1425,7 +1434,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       return true;
     }
     _systemPiPUsesActivePlayer =
-        id != null && FVideoPictureInPicture.usesActivePlayer(id);
+        id != null && MithkaVideoPictureInPicture.usesActivePlayer(id);
     _systemPiPHandoff = true;
     _systemPiPPrepared = false;
     _streamServer = null;
@@ -1438,10 +1447,10 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
   /// prepared and the on-demand start. A stop after an accepted restore keeps
   /// the download, which the restored in-app player goes on using.
   ({
-    FVideoPictureInPictureRestoreRequested onRestoreRequested,
-    FVideoPictureInPictureStopped onStop,
+    MithkaVideoPictureInPictureRestoreRequested onRestoreRequested,
+    MithkaVideoPictureInPictureStopped onStop,
   })
-  _fVideoPictureInPictureSessionHandlers(
+  _mithkaVideoPictureInPictureSessionHandlers(
     VideoPlayerController c, {
     required String id,
     required TdVideoStreamServer? server,
@@ -1450,12 +1459,12 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     var restoreAccepted = false;
     return (
       onRestoreRequested: (position) async {
-        final accepted = await _restoreFVideoPictureInPicture(position);
+        final accepted = await _restoreMithkaVideoPictureInPicture(position);
         restoreAccepted = accepted;
         return accepted;
       },
       onStop: (finalPosition) async {
-        if (_usesAndroidFVideoPictureInPicture && mounted) {
+        if (_usesAndroidMithkaVideoPictureInPicture && mounted) {
           _systemPiPPrepared = false;
           _systemPiPId = null;
           _systemPiPActive = false;
@@ -1468,7 +1477,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
         if (finalPosition != null) {
           await _storeResumePosition(finalPosition, c.value.duration);
         }
-        if (FVideoPictureInPicture.usesActivePlayer(id)) {
+        if (MithkaVideoPictureInPicture.usesActivePlayer(id)) {
           await c.dispose();
         }
         await server?.close();
@@ -1487,11 +1496,11 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
         : Uri.file(source);
   }
 
-  Future<void> _prepareFVideoPictureInPicture() {
+  Future<void> _prepareMithkaVideoPictureInPicture() {
     final pending = _systemPiPPrepareOperation;
     if (pending != null) return pending;
     late final Future<void> tracked;
-    tracked = _performFVideoPictureInPicturePreparation().whenComplete(() {
+    tracked = _performMithkaVideoPictureInPicturePreparation().whenComplete(() {
       if (identical(_systemPiPPrepareOperation, tracked)) {
         _systemPiPPrepareOperation = null;
       }
@@ -1500,14 +1509,14 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     return tracked;
   }
 
-  Future<void> _performFVideoPictureInPicturePreparation() async {
+  Future<void> _performMithkaVideoPictureInPicturePreparation() async {
     if (_systemPiPPrepared || _systemPiPId != null) {
       return;
     }
     final c = _controller;
     final uri = _systemPiPSourceUri();
     if (c == null || !c.value.isInitialized || uri == null) return;
-    if (!await _isFVideoPictureInPictureSupported()) return;
+    if (!await _isMithkaVideoPictureInPictureSupported()) return;
     if (!mounted) return;
 
     final server = _streamServer;
@@ -1519,13 +1528,13 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     _systemPiPId = id;
     final sourceRect = _systemPictureInPictureSourceRect(c);
     if (sourceRect != null) _lastSystemPiPSourceRect = sourceRect;
-    final handlers = _fVideoPictureInPictureSessionHandlers(
+    final handlers = _mithkaVideoPictureInPictureSessionHandlers(
       c,
       id: id,
       server: server,
       shouldCancelOnStop: shouldCancelOnStop,
     );
-    final prepared = await FVideoPictureInPicture.prepare(
+    final prepared = await MithkaVideoPictureInPicture.prepare(
       id: id,
       uri: uri,
       position: c.value.position,
@@ -1537,37 +1546,37 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       sourceRect: sourceRect,
       playLabel: AppStringKeys.musicPlayerPlay.l10n(context),
       pauseLabel: AppStringKeys.musicPlayerPause.l10n(context),
-      onEntered: _handleFVideoPictureInPictureEntered,
-      onRestored: _handleFVideoPictureInPictureRestored,
-      onActionRequested: _handleFVideoPictureInPictureAction,
+      onEntered: _handleMithkaVideoPictureInPictureEntered,
+      onRestored: _handleMithkaVideoPictureInPictureRestored,
+      onActionRequested: _handleMithkaVideoPictureInPictureAction,
       onRestoreRequested: handlers.onRestoreRequested,
       onStop: handlers.onStop,
     );
     if (!mounted || _systemPiPId != id) {
-      if (prepared) unawaited(FVideoPictureInPicture.cancelPrepared(id));
+      if (prepared) unawaited(MithkaVideoPictureInPicture.cancelPrepared(id));
       return;
     }
     if (prepared) {
       _systemPiPPrepared = true;
-      _syncFVideoPictureInPictureIfNeeded();
+      _syncMithkaVideoPictureInPictureIfNeeded();
     } else {
       _systemPiPId = null;
     }
   }
 
-  Future<void> _refreshFVideoPictureInPictureSupport() async {
-    final supported = await _isFVideoPictureInPictureSupported();
+  Future<void> _refreshMithkaVideoPictureInPictureSupport() async {
+    final supported = await _isMithkaVideoPictureInPictureSupported();
     if (supported &&
         mounted &&
-        _usesAndroidFVideoPictureInPicture &&
+        _usesAndroidMithkaVideoPictureInPicture &&
         (_controller?.value.isPlaying ?? false)) {
-      await _prepareFVideoPictureInPicture();
+      await _prepareMithkaVideoPictureInPicture();
     }
   }
 
-  Future<bool> _isFVideoPictureInPictureSupported() async {
+  Future<bool> _isMithkaVideoPictureInPictureSupported() async {
     if (_systemPiPSupported) return true;
-    final supported = await FVideoPictureInPicture.isSupported();
+    final supported = await MithkaVideoPictureInPicture.isSupported();
     if (mounted && _systemPiPSupported != supported) {
       _updateState(() => _systemPiPSupported = supported);
     }
@@ -1635,7 +1644,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       } catch (_) {}
     }
     if (preparedPiPId != null) {
-      await FVideoPictureInPicture.cancelPrepared(preparedPiPId);
+      await MithkaVideoPictureInPicture.cancelPrepared(preparedPiPId);
     }
     if (disposeController) {
       try {

@@ -9,13 +9,13 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:cineplay/cineplay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/media/video_player_view.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/tdlib/td_models.dart';
+import 'package:mithka_player/mithka_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
@@ -93,7 +93,7 @@ Future<void> _pumpUntilPlayerReady(WidgetTester tester) async {
   );
   for (
     var attempt = 0;
-    attempt < 40 && find.byType(FVideoPlayer).evaluate().isEmpty;
+    attempt < 40 && find.byType(MithkaVideoPlayer).evaluate().isEmpty;
     attempt++
   ) {
     await tester.runAsync(
@@ -171,7 +171,7 @@ void main() {
       );
       await _pumpUntilPlayerReady(tester);
 
-      final center = tester.getCenter(find.byType(FVideoPlayer));
+      final center = tester.getCenter(find.byType(MithkaVideoPlayer));
       final fingers = <TestGesture>[];
       for (var pointer = 1; pointer <= 3; pointer++) {
         fingers.add(
@@ -265,7 +265,7 @@ void main() {
       );
       await _pumpUntilPlayerReady(tester);
 
-      final center = tester.getCenter(find.byType(FVideoPlayer));
+      final center = tester.getCenter(find.byType(MithkaVideoPlayer));
       // Two double-taps, well inside the old window, each finger lifting
       // before the next lands.
       for (var tap = 0; tap < 4; tap++) {

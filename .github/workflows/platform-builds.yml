@@ -11,6 +11,8 @@ on:
       - '.github/workflows/platform-builds.yml'
       - 'packages/mithka_sticker/**'
       - 'packages/mithka_video/**'
+      - 'packages/mithka_player/**'
+      - 'third_party/fc_native_video_thumbnail/**'
       - 'third_party/video_player_avfoundation/**'
       - 'scripts/check-player.py'
       - 'firebase.json'

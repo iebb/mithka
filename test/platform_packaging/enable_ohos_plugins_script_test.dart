@@ -69,13 +69,13 @@ void main() {
 
     final merged = File('${scratch.path}/pubspec.yaml').readAsStringSync();
     expect(merged, isNot(pristinePubspec));
-    // The fc_native_video_thumbnail git pin (existing dependency_overrides body) survives verbatim.
-    final pin = RegExp(
-      r'fc_native_video_thumbnail:\n\s+git:\n\s+url:',
-    ).firstMatch(pristinePubspec);
-    if (pin != null) {
-      expect(merged, contains('fc_native_video_thumbnail:'));
-    }
+    // Keep the Apple range-loader override alongside HarmonyOS dependencies.
+    expect(
+      merged,
+      contains(
+        'video_player_avfoundation:\n    path: third_party/video_player_avfoundation',
+      ),
+    );
     // The overlay's scalar overrides are appended under the block.
     expect(merged, contains('package_info_plus_ohos: 0.0.7'));
     expect(merged, contains('file_picker_ohos: 1.0.1'));

@@ -4,8 +4,6 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:cineplay/cineplay.dart';
-import 'package:cineplay_pip/cineplay_pip.dart';
 import 'package:flutter/cupertino.dart'
     show CupertinoTextThemeData, NoDefaultCupertinoThemeData;
 import 'package:flutter/material.dart';
@@ -17,6 +15,7 @@ import 'package:flutter/rendering.dart'
         debugPaintSizeEnabled,
         debugRepaintRainbowEnabled;
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:mithka_player/mithka_player.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../chat/media/media_download_service.dart';
@@ -36,9 +35,9 @@ import '../video_split_controller.dart';
 import 'desktop_media_window_registry.dart';
 import 'desktop_video_window_actions.dart';
 
-bool get supportsDesktopVideoWindows => fVideoSupportsDesktopVideoWindows;
+bool get supportsDesktopVideoWindows => mithkaVideoSupportsDesktopVideoWindows;
 
-typedef DesktopVideoWindowArguments = FVideoDesktopWindowArguments;
+typedef DesktopVideoWindowArguments = MithkaVideoDesktopWindowArguments;
 
 @visibleForTesting
 Future<bool> prepareDesktopVideoPlayback(
@@ -149,7 +148,7 @@ class DesktopVideoWindowService {
     if (_windows.isOpening(mediaKey)) return true;
     final existing = _windows.windowFor(mediaKey);
     if (existing != null) {
-      if (await FVideoDesktopWindows.instance.focus(existing)) return true;
+      if (await MithkaVideoDesktopWindows.instance.focus(existing)) return true;
       _windows.forget(mediaKey);
     }
     _windows.beginOpening(mediaKey);
@@ -181,7 +180,7 @@ class DesktopVideoWindowService {
       stream.holdRequestsUntilPrepared(
         prepareDesktopVideoPlayback(stream.prepareForPlayback),
       );
-      final windowId = await FVideoDesktopWindows.instance.open(
+      final windowId = await MithkaVideoDesktopWindows.instance.open(
         DesktopVideoWindowArguments(
           uri: uri,
           title: session.title,
@@ -371,7 +370,7 @@ class _DesktopVideoWindowAppState extends State<DesktopVideoWindowApp>
         GlobalCupertinoLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
       ],
-      home: FVideoDesktopWindowHost(
+      home: MithkaVideoDesktopWindowHost(
         initialArguments: arguments,
         builder: (context, arguments) =>
             _DesktopVideoWindowPlayer(arguments: arguments),
@@ -401,9 +400,9 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
         source: VideoPlaybackSource.loopback,
         viewType: VideoViewType.textureView,
       );
-  FVideoPlaybackState? _playbackState;
+  MithkaVideoPlaybackState? _playbackState;
   final HttpClient _progressClient = HttpClient();
-  final FVideoThumbnailCache _thumbnailCache = FVideoThumbnailCache();
+  final MithkaVideoThumbnailCache _thumbnailCache = MithkaVideoThumbnailCache();
   final List<String> _debugEvents = <String>[];
 
   Timer? _progressTimer;
@@ -426,7 +425,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
   @override
   void initState() {
     super.initState();
-    FVideoDesktopWindows.currentWindowCloseRevision.addListener(
+    MithkaVideoDesktopWindows.currentWindowCloseRevision.addListener(
       _handleWindowClosing,
     );
     _recordDebugEvent('stream inspector connected');
@@ -545,10 +544,10 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
     controller.addListener(_handleControllerChanged);
   }
 
-  void _handlePlaybackError(FVideoPlayerError error) {
-    // FVideoPlayer also calls onError for harmless command failures (volume,
+  void _handlePlaybackError(MithkaVideoPlayerError error) {
+    // MithkaVideoPlayer also calls onError for harmless command failures (volume,
     // PiP, etc.). A fatal error changes its state BEFORE invoking onError.
-    if (!mounted || _playbackState != FVideoPlaybackState.failed) return;
+    if (!mounted || _playbackState != MithkaVideoPlaybackState.failed) return;
     _playbackDiagnostics.recordFailure(
       error,
       stage: _controller == null
@@ -564,7 +563,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
 
   Future<void> _loadPictureInPictureSupport() async {
     if (!Platform.isMacOS) return;
-    final supported = await FVideoPictureInPicture.isSupported();
+    final supported = await MithkaVideoPictureInPicture.isSupported();
     if (mounted && supported != _pictureInPictureSupported) {
       setState(() => _pictureInPictureSupported = supported);
     }
@@ -572,7 +571,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
 
   void _handleWindowClosing() {
     unawaited(_controller?.pause());
-    if (_pictureInPicture) unawaited(FVideoPictureInPicture.stop());
+    if (_pictureInPicture) unawaited(MithkaVideoPictureInPicture.stop());
   }
 
   Future<void> _setPictureInPicture(bool enabled) async {
@@ -581,7 +580,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
     if (controller == null || !controller.value.isInitialized) return;
     setState(() => _pictureInPictureBusy = true);
     if (!enabled) {
-      await FVideoPictureInPicture.stop();
+      await MithkaVideoPictureInPicture.stop();
       if (mounted) setState(() => _pictureInPictureBusy = false);
       return;
     }
@@ -597,7 +596,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
             (arguments.height ?? 9).toDouble(),
           );
     final id = 'desktop-video:${arguments.uri}';
-    final started = await FVideoPictureInPicture.start(
+    final started = await MithkaVideoPictureInPicture.start(
       id: id,
       uri: arguments.uri,
       position: value.position,
@@ -608,7 +607,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
       videoSize: videoSize,
       onRestoreRequested: (_) async {
         _pictureInPictureRestoreRequested = true;
-        await FVideoDesktopWindows.focusCurrentWindow();
+        await MithkaVideoDesktopWindows.focusCurrentWindow();
         return true;
       },
       onStop: (finalPosition) async {
@@ -629,12 +628,12 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
             await activeController?.play();
           }
         } else {
-          await FVideoDesktopWindows.closeCurrentWindow();
+          await MithkaVideoDesktopWindows.closeCurrentWindow();
         }
       },
     );
     if (!mounted) {
-      if (started) await FVideoPictureInPicture.stop();
+      if (started) await MithkaVideoPictureInPicture.stop();
       return;
     }
     if (started) {
@@ -644,26 +643,26 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
       _pictureInPicture = started;
       _pictureInPictureBusy = false;
     });
-    if (started) await FVideoDesktopWindows.hideCurrentWindow();
+    if (started) await MithkaVideoDesktopWindows.hideCurrentWindow();
   }
 
   @override
   void dispose() {
-    FVideoDesktopWindows.currentWindowCloseRevision.removeListener(
+    MithkaVideoDesktopWindows.currentWindowCloseRevision.removeListener(
       _handleWindowClosing,
     );
     _progressTimer?.cancel();
     _progressClient.close(force: true);
     _controller?.removeListener(_handleControllerChanged);
     unawaited(_controller?.pause());
-    if (_pictureInPicture) unawaited(FVideoPictureInPicture.stop());
+    if (_pictureInPicture) unawaited(MithkaVideoPictureInPicture.stop());
     _controller = null;
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: FVideoDesktopWindows.currentWindowFullscreen,
+    valueListenable: MithkaVideoDesktopWindows.currentWindowFullscreen,
     builder: (context, fullscreen, _) =>
         ColoredBox(color: Colors.black, child: _playerAndInspector(fullscreen)),
   );
@@ -706,20 +705,14 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
 
   Widget _player(bool fullscreen) {
     final aspectRatio = _videoAspectRatio();
-    return FVideoPlayer(
-      source: FVideoSource.uri(arguments.uri),
+    return MithkaVideoPlayer(
+      source: MithkaVideoSource.uri(arguments.uri),
       width: arguments.width,
       height: arguments.height,
       initialMuted: arguments.muted,
+      onClose: () => unawaited(MithkaVideoDesktopWindows.closeCurrentWindow()),
       autofocus: true,
-      controlsAutoHideDuration: const Duration(seconds: 5),
-      positionUpdateInterval: const Duration(milliseconds: 200),
-      bufferedFractionOverride:
-          _progress?.prefixFraction ?? _progress?.fraction,
-      showScrubPreview: false,
-      showPictureInPictureButton: false,
-      showFullscreenButton: false,
-      chapters: FVideoChapter.parseFromText(arguments.title),
+      chapters: MithkaVideoChapter.parseFromText(arguments.title),
       onReady: _handleControllerReady,
       onPlaybackStateChanged: (state) => _playbackState = state,
       onError: _handlePlaybackError,
@@ -728,12 +721,14 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
       onPictureInPictureChanged: _pictureInPictureSupported
           ? _setPictureInPicture
           : null,
-      onFullscreenChanged: (value) =>
-          unawaited(FVideoDesktopWindows.setCurrentWindowFullscreen(value)),
+      onFullscreenChanged: (value) => unawaited(
+        MithkaVideoDesktopWindows.setCurrentWindowFullscreen(value),
+      ),
       chromeBuilder: (context, scope) => MithkaDesktopVideoChrome(
         scope: scope,
         title: arguments.title,
-        onClose: () => unawaited(FVideoDesktopWindows.closeCurrentWindow()),
+        onClose: () =>
+            unawaited(MithkaVideoDesktopWindows.closeCurrentWindow()),
         inspectorVisible: _debuggerVisible,
         onToggleInspector: () =>
             setState(() => _debuggerVisible = !_debuggerVisible),
@@ -753,14 +748,16 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
               )
             : null,
         pinButton: ValueListenableBuilder<bool>(
-          valueListenable: FVideoDesktopWindows.currentWindowAlwaysOnTop,
+          valueListenable: MithkaVideoDesktopWindows.currentWindowAlwaysOnTop,
           builder: (context, pinned, _) => MithkaVideoChromeAction(
             icon: HeroAppIcons.pin,
             label: pinned
                 ? AppStrings.t(AppStringKeys.desktopUnpinWindow)
                 : 'Pin window on top',
             onTap: () {
-              unawaited(FVideoDesktopWindows.toggleCurrentWindowAlwaysOnTop());
+              unawaited(
+                MithkaVideoDesktopWindows.toggleCurrentWindowAlwaysOnTop(),
+              );
               scope.actions.showControls();
             },
             iconColor: pinned ? const Color(0xFF24DDD9) : Colors.white,
@@ -782,7 +779,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
                 : AppStringKeys.videoPlayerFullscreen,
           ),
           onTap: () => unawaited(
-            FVideoDesktopWindows.setCurrentWindowFullscreen(!fullscreen),
+            MithkaVideoDesktopWindows.setCurrentWindowFullscreen(!fullscreen),
           ),
         ),
         topInset: Platform.isMacOS ? 28 : 0,
@@ -806,8 +803,8 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
   Future<Uint8List?> _provideScrubThumbnail(Duration position) {
     final maxWidth = _videoAspectRatio() >= 1 ? 320 : 240;
     return _thumbnailCache.resolve(
-      FVideoThumbnailRequest(
-        source: FVideoSource.uri(arguments.uri),
+      MithkaVideoThumbnailRequest(
+        source: MithkaVideoSource.uri(arguments.uri),
         position: position,
         maxWidth: maxWidth,
         quality: 70,

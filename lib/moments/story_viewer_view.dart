@@ -11,13 +11,14 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:cineplay/cineplay.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka_player/mithka_player.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
+
 import '../app/ipad_window_chrome.dart';
 import '../app/primary_chat_launcher.dart';
 import '../chat/chat_picker_view.dart';
@@ -998,7 +999,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
                   Expanded(
                     child: SizedBox(
                       height: 44,
-                      child: FVideoSlider(
+                      child: MithkaVideoSlider(
                         key: const ValueKey('storyVolumeSlider'),
                         value: _videoVolume,
                         trackHeight: 3,

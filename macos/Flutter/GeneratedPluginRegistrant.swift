@@ -7,7 +7,6 @@ import Foundation
 
 import app_links
 import audio_session
-import cineplay_pip
 import fc_native_video_thumbnail
 import file_picker
 import file_selector_macos
@@ -20,6 +19,7 @@ import geolocator_apple
 import hotkey_manager_macos
 import light_compressor_v2
 import local_auth_darwin
+import mithka_player
 import mobile_scanner
 import multi_window_manager
 import package_info_plus
@@ -35,7 +35,6 @@ import webview_flutter_wkwebview
 func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
   AppLinksMacosPlugin.register(with: registry.registrar(forPlugin: "AppLinksMacosPlugin"))
   AudioSessionPlugin.register(with: registry.registrar(forPlugin: "AudioSessionPlugin"))
-  FVideoPictureInPicturePlugin.register(with: registry.registrar(forPlugin: "FVideoPictureInPicturePlugin"))
   FcNativeVideoThumbnailPlugin.register(with: registry.registrar(forPlugin: "FcNativeVideoThumbnailPlugin"))
   FilePickerPlugin.register(with: registry.registrar(forPlugin: "FilePickerPlugin"))
   FileSelectorPlugin.register(with: registry.registrar(forPlugin: "FileSelectorPlugin"))
@@ -48,6 +47,7 @@ func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
   HotkeyManagerMacosPlugin.register(with: registry.registrar(forPlugin: "HotkeyManagerMacosPlugin"))
   LightCompressorPlugin.register(with: registry.registrar(forPlugin: "LightCompressorPlugin"))
   LocalAuthPlugin.register(with: registry.registrar(forPlugin: "LocalAuthPlugin"))
+  MithkaVideoPictureInPicturePlugin.register(with: registry.registrar(forPlugin: "MithkaVideoPictureInPicturePlugin"))
   MobileScannerPlugin.register(with: registry.registrar(forPlugin: "MobileScannerPlugin"))
   MultiWindowManagerPlugin.register(with: registry.registrar(forPlugin: "MultiWindowManagerPlugin"))
   FPPPackageInfoPlusPlugin.register(with: registry.registrar(forPlugin: "FPPPackageInfoPlusPlugin"))

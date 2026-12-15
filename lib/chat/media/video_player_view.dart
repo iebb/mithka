@@ -11,13 +11,12 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:cineplay/cineplay.dart';
-import 'package:cineplay_pip/cineplay_pip.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka_player/mithka_player.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
@@ -65,7 +64,7 @@ part 'video_player_controller_recovery.dart';
 part 'video_player_overlays_menus.dart';
 
 typedef VideoPictureInPictureRestoreCallback =
-    FutureOr<bool> Function(FVideoPictureInPictureSnapshot snapshot);
+    FutureOr<bool> Function(MithkaVideoPictureInPictureSnapshot snapshot);
 
 enum VideoPlayerPresentation { fullscreen, embedded, pictureInPicture }
 
@@ -78,7 +77,7 @@ enum VideoDisplayMode { fullscreen, pictureInPicture, split }
 @visibleForTesting
 Future<bool> restoreVideoPlaybackFromPictureInPicture({
   required VideoPlaybackQueue queue,
-  required FVideoPictureInPictureSnapshot snapshot,
+  required MithkaVideoPictureInPictureSnapshot snapshot,
   @visibleForTesting TdVideoStreamQuery? streamQuery,
 }) async {
   final navigator = appNavigatorKey.currentState;
@@ -124,7 +123,7 @@ Future<bool> restoreVideoPlaybackFromPictureInPicture({
 /// Whether the host should add its configurable touch-style pan gestures.
 ///
 /// Desktop interaction stays package-owned: keyboard shortcuts, pointer-wheel
-/// volume, taps, and fullscreen requests are all handled by [FVideoPlayer].
+/// volume, taps, and fullscreen requests are all handled by [MithkaVideoPlayer].
 @visibleForTesting
 bool videoPlaybackSurfaceUsesPanGestures({
   required VideoPlayerPresentation presentation,
@@ -234,7 +233,7 @@ class VideoPlayerView extends StatefulWidget {
     this.onNavigate,
     this.onDemandQueue,
     this.onDemandSelect,
-    this.onFVideoPictureInPictureRestore,
+    this.onMithkaVideoPictureInPictureRestore,
     this.onToggleFullscreen,
     this.streamQuery,
     this.thumbnailProvider,
@@ -269,7 +268,8 @@ class VideoPlayerView extends StatefulWidget {
   final ValueChanged<int>? onNavigate;
   final VideoPlaybackQueue? onDemandQueue;
   final ValueChanged<int>? onDemandSelect;
-  final VideoPictureInPictureRestoreCallback? onFVideoPictureInPictureRestore;
+  final VideoPictureInPictureRestoreCallback?
+  onMithkaVideoPictureInPictureRestore;
 
   final VoidCallback? onToggleFullscreen;
 
@@ -279,7 +279,7 @@ class VideoPlayerView extends StatefulWidget {
 
   /// Overrides native thumbnail generation for deterministic host tests.
   @visibleForTesting
-  final FVideoThumbnailProvider? thumbnailProvider;
+  final MithkaVideoThumbnailProvider? thumbnailProvider;
 
   /// Whether the reader is actually looking at this player.
   ///
@@ -489,7 +489,7 @@ class _VideoOnDemandPlayerViewState extends State<VideoOnDemandPlayerView>
       onDemandQueue: _queue,
       onDemandSelect: _selectOnDemandItem,
       streamQuery: widget.streamQuery,
-      onFVideoPictureInPictureRestore: (snapshot) =>
+      onMithkaVideoPictureInPictureRestore: (snapshot) =>
           restoreVideoPlaybackFromPictureInPicture(
             queue: _queue,
             snapshot: snapshot,
@@ -549,7 +549,8 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   }
 
   VideoPlayerController? _controller;
-  final FVideoThumbnailCache _scrubThumbnailCache = FVideoThumbnailCache();
+  final MithkaVideoThumbnailCache _scrubThumbnailCache =
+      MithkaVideoThumbnailCache();
   bool _nextVideoPrewarmed = false;
 
   late final _playbackDiagnostics = VideoPlaybackDiagnostics(
@@ -651,7 +652,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
 
   Rect? _lastSystemPiPSourceRect;
 
-  FVideoActions? _reusablePlayerActions;
+  MithkaVideoActions? _reusablePlayerActions;
 
   // A device-side breadcrumb: the surface keeps a three-finger tap for itself so
   // a player whose chrome never shows can still hand back what it saw.
@@ -1038,7 +1039,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     // if the clip was playing. Duplicating it here would fight that observer.
   }
 
-  bool get _usesAndroidFVideoPictureInPicture =>
+  bool get _usesAndroidMithkaVideoPictureInPicture =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   double get _pictureInPictureVolume =>
@@ -1244,23 +1245,18 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   }
 
   Widget _reusablePlayer(VideoPlayerController controller) {
-    final player = FVideoPlayer(
+    final player = MithkaVideoPlayer(
       key: ValueKey('video-${widget.video.id}-${widget.presentation.name}'),
       source: _reusablePlayerSource(),
       controller: controller,
       width: widget.width,
       height: widget.height,
-      autoplay: false,
       autofocus: _isDesktopPlatform,
-      initialVolume: _controllerGainForCurrentVolume,
-      initialPlaybackSpeed: _speed,
       onClose: _close,
       onToggleFullscreen: widget.onToggleFullscreen,
       onPictureInPictureChanged: _canOfferPictureInPicture
           ? _handleReusablePictureInPictureChanged
           : null,
-      showPictureInPictureButton: false,
-      showFullscreenButton: false,
       onPrevious: widget.previousVideo == null
           ? null
           : () => widget.onNavigate?.call(-1),
@@ -1271,16 +1267,11 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
       onPositionChanged: _handleReusablePositionChanged,
       onPlaybackStateChanged: _handleReusablePlaybackStateChanged,
       onVolumeChanged: _handleReusableVolumeChanged,
+      speedDelegate: _applyPlaybackSpeedRate,
       chapters: _resolvedChapters(controller),
-      lifecycleBehavior: FVideoLifecycleBehavior.delegateToController,
-      controlsAutoHideDuration: const Duration(seconds: 5),
-      positionUpdateInterval: const Duration(milliseconds: 200),
-      showScrubPreview: !_usesPlayerChrome,
       enableKeyboardShortcuts:
           !_showCompletionPrompt && !_moreMenuVisible && !_modeMenuVisible,
       enableScrollVolume: _isDesktopPlatform,
-      thumbnailProvider: _provideScrubThumbnail,
-      bufferedFractionOverride: _downloadedFraction,
       externalVolume: _usesAndroidSystemMediaVolume ? _volume : null,
       volumeDelegate: _usesAndroidSystemMediaVolume
           ? _requestAndroidSystemVolume
@@ -1294,10 +1285,8 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
       onError: _handleReusablePlayerError,
       loadingBuilder: (_) => _loadingState(),
       surfaceInteractionBuilder: _playerSurfaceInteraction,
-      chromeBuilder: _usesPlayerChrome ? _playerChrome : null,
+      chromeBuilder: _usesPlayerChrome ? _playerChrome : _compactChrome,
       overlayBuilder: _playerOverlay,
-      topTrailingBuilder: _playerTopTrailing,
-      bottomTrailingBuilder: _playerBottomTrailing,
     );
     if (!_supportsPlaybackGestures) return player;
     return Listener(
@@ -1360,7 +1349,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     return value?.clamp(0.0, 1.0).toDouble();
   }
 
-  FVideoPlayerLabels get _playerLabels => FVideoPlayerLabels(
+  MithkaVideoPlayerLabels get _playerLabels => MithkaVideoPlayerLabels(
     play: AppStringKeys.musicPlayerPlay.l10n(context),
     pause: AppStringKeys.musicPlayerPause.l10n(context),
     previous: AppStringKeys.videoPlayerPreviousVideo.l10n(context),
@@ -1381,14 +1370,14 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     volume: AppStringKeys.videoPlaybackSwipeAdjustVolume.l10n(context),
   );
 
-  Widget _playerChrome(BuildContext context, FVideoChromeScope scope) {
+  Widget _playerChrome(BuildContext context, MithkaVideoChromeScope scope) {
     _reusablePlayerActions = scope.actions;
     _chromeBuilds++;
     _lastChromeVisible = scope.snapshot.controlsVisible;
     // The chrome's speed controls ask the package to apply the next step.
     // Routing that through the hold's serializer keeps one newest desired
     // rate, so a speed step and a hold cannot land out of order.
-    final chromeScope = FVideoChromeScope(
+    final chromeScope = MithkaVideoChromeScope(
       snapshot: _chromeSnapshotForKeptRate(scope.snapshot),
       actions: _SerializedVideoActions(scope.actions, _applyPlaybackSpeedRate),
       labels: scope.labels,
@@ -1405,7 +1394,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
 
   Widget _playerFullscreenChrome(
     BuildContext context,
-    FVideoChromeScope scope,
+    MithkaVideoChromeScope scope,
   ) {
     final snapshot = scope.snapshot;
     final safePadding = MediaQuery.paddingOf(context);
@@ -1493,7 +1482,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                         end: safePadding.right + 14,
                         child: Row(
                           children: [
-                            if (!FVideoDesktopWindows.isCurrentWindow) ...[
+                            if (!MithkaVideoDesktopWindows.isCurrentWindow) ...[
                               _playerChromeIconButton(
                                 icon: HeroAppIcons.xmark,
                                 label: scope.labels.close,
@@ -1701,7 +1690,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
 
   Widget _playerOnDemandChrome(
     BuildContext context,
-    FVideoChromeScope scope,
+    MithkaVideoChromeScope scope,
     EdgeInsets safePadding,
   ) {
     final snapshot = scope.snapshot;
@@ -1778,7 +1767,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                 rect: geometry.headerRect,
                 child: Row(
                   children: [
-                    if (!FVideoDesktopWindows.isCurrentWindow) ...[
+                    if (!MithkaVideoDesktopWindows.isCurrentWindow) ...[
                       _playerChromeIconButton(
                         icon: HeroAppIcons.xmark,
                         label: scope.labels.close,
@@ -1985,7 +1974,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
 
   Widget _playerSurfaceInteraction(
     BuildContext context,
-    FVideoChromeScope scope,
+    MithkaVideoChromeScope scope,
     Widget child,
   ) {
     _reusablePlayerActions = scope.actions;
@@ -2191,7 +2180,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     );
   }
 
-  Widget _playerOverlay(BuildContext context, FVideoChromeScope scope) {
+  Widget _playerOverlay(BuildContext context, MithkaVideoChromeScope scope) {
     _reusablePlayerActions = scope.actions;
     _syncTouchControlsAutoHide(scope);
     if (_systemPiPActive) {
@@ -2248,25 +2237,52 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     return const [];
   }
 
-  Widget _playerTopTrailing(BuildContext context, FVideoChromeScope scope) {
-    _reusablePlayerActions = scope.actions;
-    if (!_usesPlayerChrome) {
-      return const SizedBox.shrink();
-    }
-    return _roundIconButton(
-      HeroAppIcons.ellipsisVertical,
-      _toggleMoreMenu,
-      label: AppStringKeys.momentsMore.l10n(context),
-      size: 44,
-      focusNode: _moreButtonFocusNode,
+  Widget _compactChrome(BuildContext context, MithkaVideoChromeScope scope) {
+    final value = scope.snapshot.value;
+    if (!scope.snapshot.controlsVisible) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final hasRoom =
+            constraints.maxWidth >= 250 && constraints.maxHeight >= 150;
+        return Stack(
+          children: [
+            Positioned(
+              top: 4,
+              left: 4,
+              child: _roundIconButton(
+                HeroAppIcons.xmark,
+                _close,
+                label: scope.labels.close,
+                size: 36,
+              ),
+            ),
+            if (_showsDisplayModeButton)
+              Positioned(top: 4, right: 4, child: _displayModeButton(size: 36)),
+            Center(
+              child: _roundIconButton(
+                value.isPlaying ? HeroAppIcons.pause : HeroAppIcons.play,
+                () => unawaited(scope.actions.togglePlayback()),
+                label: value.isPlaying ? scope.labels.pause : scope.labels.play,
+                size: 44,
+              ),
+            ),
+            if (hasRoom)
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 6,
+                child: _MithkaVideoTimeline(
+                  scope: scope,
+                  wide: false,
+                  buffered: _downloadedFraction ?? 0,
+                  aspectRatio: _resolvedVideoAspectRatio(value),
+                  thumbnailProvider: _provideScrubThumbnailAt,
+                ),
+              ),
+          ],
+        );
+      },
     );
-  }
-
-  Widget _playerBottomTrailing(BuildContext context, FVideoChromeScope scope) {
-    _reusablePlayerActions = scope.actions;
-    return _showsDisplayModeButton
-        ? _displayModeButton(size: 44)
-        : const SizedBox.shrink();
   }
 
   bool get _supportsPlaybackGestures => videoPlaybackSurfaceUsesPanGestures(
@@ -2375,7 +2391,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   void _startSurfacePanGesture(
     DragStartDetails details,
     VideoPlayerController controller,
-    FVideoActions actions,
+    MithkaVideoActions actions,
   ) {
     if (_videoZoomSuppressPlaybackGestures) return;
     // An edge swipe that is leaving the player never also starts a pan; the
@@ -2396,7 +2412,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   void _updateSurfacePanGesture(
     DragUpdateDetails details,
     VideoPlayerController controller,
-    FVideoActions actions,
+    MithkaVideoActions actions,
   ) {
     if (_videoZoomSuppressPlaybackGestures) return;
     if (_edgeDismissActive) {
@@ -2530,13 +2546,13 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   /// The chrome's speed control steps from this value, so a step taken during
   /// that window moves from the base rate rather than from a held rate the
   /// player is about to replace.
-  FVideoChromeSnapshot _chromeSnapshotForKeptRate(
-    FVideoChromeSnapshot snapshot,
+  MithkaVideoChromeSnapshot _chromeSnapshotForKeptRate(
+    MithkaVideoChromeSnapshot snapshot,
   ) {
     final reported = snapshot.value.playbackSpeed;
     final kept = _keptPlaybackRate(reported);
     if (kept == reported) return snapshot;
-    return FVideoChromeSnapshot(
+    return MithkaVideoChromeSnapshot(
       value: snapshot.value.copyWith(playbackSpeed: kept),
       playbackState: snapshot.playbackState,
       displayPosition: snapshot.displayPosition,
@@ -3863,7 +3879,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   bool get _canOfferPictureInPicture =>
       (widget.onSwitchMode != null ||
       _systemPiPSupported ||
-      FVideoPictureInPicture.isSupportedPlatform);
+      MithkaVideoPictureInPicture.isSupportedPlatform);
 
   bool get _showsDisplayModeButton =>
       widget.onSwitchMode != null || _canOfferPictureInPicture;

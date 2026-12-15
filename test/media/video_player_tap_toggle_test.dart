@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:cineplay/cineplay.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +9,7 @@ import 'package:mithka/chat/media/video_playback_queue.dart';
 import 'package:mithka/chat/media/video_player_view.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/tdlib/td_models.dart';
+import 'package:mithka_player/mithka_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // Used only to install a deterministic fake for the public video_player API.
 // ignore: depend_on_referenced_packages
@@ -161,7 +161,7 @@ void main() {
           // The tap lands: exactly one toggle takes the chrome down. The old
           // path engaged at 12px, showed the chrome and committed a seek.
           expect(_chromeOpacity(tester), 0);
-          expect(find.byType(FVideoPlayer), findsOneWidget);
+          expect(find.byType(MithkaVideoPlayer), findsOneWidget);
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pump(const Duration(seconds: 6));
         } finally {
@@ -199,7 +199,7 @@ void main() {
               ),
             );
             await _pumpUntilPlayerReady(tester);
-            final surface = tester.getRect(find.byType(FVideoPlayer));
+            final surface = tester.getRect(find.byType(MithkaVideoPlayer));
 
             // A tap that rolls is reported as a pan by the platform. Every
             // roll past the drag slop used to let the pan win the arena, so
@@ -272,7 +272,7 @@ void main() {
             ),
           );
           await _pumpUntilPlayerReady(tester);
-          final surface = tester.getRect(find.byType(FVideoPlayer));
+          final surface = tester.getRect(find.byType(MithkaVideoPlayer));
 
           // 160px is a deliberate drag, not a tap that rolled. The pan owns it
           // and must not also finish it as a tap, which would leave the chrome
@@ -453,7 +453,7 @@ void main() {
               ),
             );
             await _pumpUntilPlayerReady(tester);
-            expect(find.byType(FVideoPlayer), findsOneWidget);
+            expect(find.byType(MithkaVideoPlayer), findsOneWidget);
 
             final hold = await tester.startGesture(const Offset(360, 420));
             await tester.pump(
@@ -517,7 +517,7 @@ Future<void> _pumpUntilPlayerReady(WidgetTester tester) async {
   );
   for (
     var attempt = 0;
-    attempt < 40 && find.byType(FVideoPlayer).evaluate().isEmpty;
+    attempt < 40 && find.byType(MithkaVideoPlayer).evaluate().isEmpty;
     attempt++
   ) {
     await tester.runAsync(

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:cineplay/cineplay.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,14 +11,74 @@ import 'package:mithka/components/app_icons.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/media/video_playback_reporting.dart';
 import 'package:mithka/tdlib/td_models.dart';
+import 'package:mithka_player/mithka_player.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:video_player/video_player.dart' show VideoPlayerController;
 // Used only to install a deterministic fake for the public video_player API.
 // ignore: depend_on_referenced_packages
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'replacing a borrowed controller ignores late volume updates and only disposes window playback',
+    (tester) async {
+      final previous = VideoPlayerPlatform.instance;
+      final platform = _FakeMobileVideoPlatform();
+      VideoPlayerPlatform.instance = platform;
+      const source = MithkaVideoSource.file('clip.mp4');
+      final first = source.createController();
+      final second = source.createController();
+      final volume = Completer<double>();
+      final applied = <double>[];
+      late MithkaVideoActions actions;
+      Widget player(VideoPlayerController? controller) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: MithkaVideoPlayer(
+          source: source,
+          controller: controller,
+          volumeDelegate: (_) => volume.future,
+          onVolumeChanged: applied.add,
+          chromeBuilder: (_, scope) {
+            actions = scope.actions;
+            return const SizedBox.shrink();
+          },
+        ),
+      );
+      try {
+        await first.initialize();
+        await second.initialize();
+        await tester.pumpWidget(player(first));
+        final pending = actions.setVolume(.4);
+        await tester.pumpWidget(player(second));
+        volume.complete(.4);
+        await pending;
+        expect(applied, isEmpty);
+        expect(platform.disposedPlayerIds, isEmpty);
+        expect(platform.playCalls, 0);
+        await tester.pumpWidget(player(null));
+        await tester.pump();
+        expect(platform.playCalls, 1);
+        expect(
+          tester.getSize(
+            find.byKey(const ValueKey('fake-mobile-video-surface')),
+          ),
+          const Size(800, 450),
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _pumpUntilDisposed(tester, platform);
+        expect(platform.disposedPlayerIds, [3]);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        final cleanup = Future.wait([first.dispose(), second.dispose()]);
+        await _pumpUntilDisposed(tester, platform, expectedCalls: 3);
+        await cleanup;
+        VideoPlayerPlatform.instance = previous;
+      }
+    },
+  );
 
   testWidgets('holding a video edge raises the rate and stops on release', (
     tester,
@@ -220,8 +279,8 @@ void main() {
         expect(platform.createdPlayerIds, [1]);
         expect(platform.playCalls, 1);
 
-        final firstPlayer = tester.widget<FVideoPlayer>(
-          find.byType(FVideoPlayer),
+        final firstPlayer = tester.widget<MithkaVideoPlayer>(
+          find.byType(MithkaVideoPlayer),
         );
         final firstController = firstPlayer.controller!;
         const resumePosition = Duration(seconds: 37);
@@ -231,7 +290,7 @@ void main() {
         expect(firstController.value.isPlaying, isTrue);
 
         firstPlayer.onError?.call(
-          const FVideoPlayerError('A non-fatal command failed.'),
+          const MithkaVideoPlayerError('A non-fatal command failed.'),
         );
         await tester.pump(const Duration(milliseconds: 50));
         expect(
@@ -267,8 +326,8 @@ void main() {
           platform.creationOptions[0].dataSource.uri,
         );
 
-        final replacementPlayer = tester.widget<FVideoPlayer>(
-          find.byType(FVideoPlayer),
+        final replacementPlayer = tester.widget<MithkaVideoPlayer>(
+          find.byType(MithkaVideoPlayer),
         );
         final replacementController = replacementPlayer.controller!;
         expect(replacementController, isNot(same(firstController)));
@@ -312,8 +371,8 @@ void main() {
           hasLength(1),
         );
 
-        final completedFilePlayer = tester.widget<FVideoPlayer>(
-          find.byType(FVideoPlayer),
+        final completedFilePlayer = tester.widget<MithkaVideoPlayer>(
+          find.byType(MithkaVideoPlayer),
         );
         expect(completedFilePlayer.controller?.value.position, resumePosition);
         expect(completedFilePlayer.controller?.value.isPlaying, isTrue);
@@ -371,8 +430,8 @@ void main() {
 
       expect(platform.seekPositions, [const Duration(seconds: 37)]);
       expect(platform.playCalls, 0);
-      final restoredPlayer = tester.widget<FVideoPlayer>(
-        find.byType(FVideoPlayer),
+      final restoredPlayer = tester.widget<MithkaVideoPlayer>(
+        find.byType(MithkaVideoPlayer),
       );
       expect(restoredPlayer.controller?.value.playbackSpeed, 1.5);
       expect(restoredPlayer.controller?.value.volume, 0.0);
@@ -551,7 +610,7 @@ Future<void> _pumpUntilPlayerReady(WidgetTester tester) async {
   );
   for (
     var attempt = 0;
-    attempt < 40 && find.byType(FVideoPlayer).evaluate().isEmpty;
+    attempt < 40 && find.byType(MithkaVideoPlayer).evaluate().isEmpty;
     attempt++
   ) {
     await tester.runAsync(
@@ -589,12 +648,12 @@ Future<void> _pumpUntilReplacementPlayerReady(
       () => Future<void>.delayed(const Duration(milliseconds: 5)),
     );
     await tester.pump(const Duration(milliseconds: 10));
-    final players = find.byType(FVideoPlayer).evaluate();
+    final players = find.byType(MithkaVideoPlayer).evaluate();
     if (platform.createCalls == expectedCalls &&
         platform.initializedEvents == expectedCalls &&
         players.length == 1 &&
         !identical(
-          (players.single.widget as FVideoPlayer).controller,
+          (players.single.widget as MithkaVideoPlayer).controller,
           previousController,
         )) {
       return;
