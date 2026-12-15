@@ -156,6 +156,13 @@ final class CommunicationNotificationBridge {
       // counters move, including the zero that clears the badge once every
       // chat has been read.
       let count = CommunicationNotificationBadge.count(from: call.arguments)
+      guard #available(iOS 16.0, *) else {
+        DispatchQueue.main.async {
+          UIApplication.shared.applicationIconBadgeNumber = count
+          result(nil)
+        }
+        return
+      }
       notificationCenter.setBadgeCount(count) { error in
         DispatchQueue.main.async {
           if let error {
