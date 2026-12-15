@@ -23,7 +23,7 @@
   {
     "path": "test/chat/composer_split_bottom_edge_test.dart",
     "before": "9ee9ab5a147cd54fc2ae4d2cd946fe0a568f8d61",
-    "after": "80fa69909bb2ae7423e24098259e35f685e1b106",
+    "after": "af718b89f24f18e56e929f99bac3e1b9c8fe72a2",
     "replacement": "test/chat/composer_split_bottom_edge_test.dart",
     "reason": "The composer icon strip hugs the input field (6pt padding instead of 8pt), so the bottom edge expectation is 40 instead of 42."
   },
@@ -65,7 +65,7 @@
   {
     "path": "test/liquid_glass_bottom_bar_test.dart",
     "before": "5fb6bf85a5104cef1b56d4014ae63cb06da6489f",
-    "after": "2b036de102855d0eb405fe96a5d6c60daa727f01",
+    "after": "42496122c31ed5d9ffbf2ae772670a2d5b78b044",
     "replacement": "test/liquid_glass_bottom_bar_test.dart",
     "reason": "The appearance page is longer after the settings flattening; the test mounts the switch on a tall surface."
   },
