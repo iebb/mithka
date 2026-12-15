@@ -754,6 +754,7 @@ class _ChatJumpOrigin {
   const _ChatJumpOrigin({
     required this.messageId,
     required this.viewportOffset,
+    this.atBottom = false,
   });
 
   /// The message the reader jumped FROM — the row carrying the reply marker,
@@ -764,6 +765,13 @@ class _ChatJumpOrigin {
   /// when the row was not mounted (a page load may be about to replace it); the
   /// return then lets the jump settle the row itself.
   final double? viewportOffset;
+
+  /// Whether the reader stood on the newest edge when the jump started. The
+  /// return then goes back to the bottom edge instead of restoring the row's
+  /// old offset: the two are the same place, but restoring the row first and
+  /// then re-anchoring the tail was two motions (a visible flicker), and the
+  /// re-anchor dropped the landing mark.
+  final bool atBottom;
 }
 
 class _ChatScrollSnapshot {
@@ -966,6 +974,11 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
 
   /// from the jump target, or the session ends.
   _ChatJumpOrigin? _jumpOrigin;
+
+  /// The message a return-to-origin asked to mark once the latest page has
+  /// loaded and the tail is back on screen. Flashing it at the tap instead
+  /// would spend the hold window while the page is still loading.
+  int? _pendingReturnHighlightId;
 
   // Unlike the target generation, this survives a successful target clear so
 
