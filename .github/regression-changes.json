@@ -1,0 +1,86 @@
+[
+  {
+    "path": "test/appearance_emoji_entry_test.dart",
+    "before": "22915f10efd123de8b896f2abee0c6e878a3caf1",
+    "after": "917b136c35caf861a61e8f34a8c8ea12f5514c0e",
+    "replacement": "test/appearance_emoji_entry_test.dart",
+    "reason": "The appearance page is longer after the settings flattening, so the test mounts the whole page on a tall surface and uses ensureVisible instead of scrollUntilVisible. The emoji-font row stays absent and the font entry stays reachable."
+  },
+  {
+    "path": "test/channel_bottom_panel_test.dart",
+    "before": "d6e0603ea3dc1715fec16f63438a7a70d8145cb1",
+    "after": "5bfee53b3f45dfff2d4c669430376f95dfec9a8b",
+    "replacement": "test/channel_bottom_panel_test.dart",
+    "reason": "The channel bottom bar settings page was folded into the chat-view appearance page (ChannelBottomBarSettingsView removed); the test drives the channel-bottom-bar-row selection row there. The actions order is now direct messages then the discussion group."
+  },
+  {
+    "path": "test/chat/chat_header_menu_test.dart",
+    "before": "447475fd25f26dc2306385dad6ccb53962c6520f",
+    "after": "cd7e3e9e63b616d184b57c0bd4bb3456947650ef",
+    "replacement": "test/chat/chat_header_menu_test.dart",
+    "reason": "A bare chat title now centers on the toolbar midline (no empty status line), so the test asserts the title moves while the toolbar stays still."
+  },
+  {
+    "path": "test/chat/composer_split_bottom_edge_test.dart",
+    "before": "9ee9ab5a147cd54fc2ae4d2cd946fe0a568f8d61",
+    "after": "80fa69909bb2ae7423e24098259e35f685e1b106",
+    "replacement": "test/chat/composer_split_bottom_edge_test.dart",
+    "reason": "The composer icon strip hugs the input field (6pt padding instead of 8pt), so the bottom edge expectation is 40 instead of 42."
+  },
+  {
+    "path": "test/chat/double_tap_settings_test.dart",
+    "before": "aa2fd58e42013b071f5e572cbf27322f1e505a7c",
+    "after": "87fda307106861223cca37941d7822f4a8d789b6",
+    "replacement": "test/chat/double_tap_settings_test.dart",
+    "reason": "The double-tap choices moved to chat behavior as selection rows (DoubleTapActionSettingsView removed); the test drives the rows there."
+  },
+  {
+    "path": "test/chats_moments/appearance_launch_toggles_test.dart",
+    "before": "de84385ec9f416b2fe1cf8149ea0a4187dc52d34",
+    "after": "01ad97550802456f616ecbb3feff02ed615e2941",
+    "replacement": "test/chats_moments/appearance_launch_toggles_test.dart",
+    "reason": "The folder settings page was folded into the chat-list appearance page (ChatFolderSettingsView removed); the test drives the switches there."
+  },
+  {
+    "path": "test/chats_moments/channel_bottom_panel_test.dart",
+    "before": "d6e0603ea3dc1715fec16f63438a7a70d8145cb1",
+    "after": "aeec2c99823eae614cde957fdd14a5e33e2aa20d",
+    "replacement": "test/chats_moments/channel_bottom_panel_test.dart",
+    "reason": "The channel bottom bar settings page was folded into the chat-view appearance page (ChannelBottomBarSettingsView removed); the test drives the channel-bottom-bar-row selection row there. The actions order is now direct messages then the discussion group."
+  },
+  {
+    "path": "test/chats_moments/chat_list_header_band_test.dart",
+    "before": "0c4ef2415d091c5ef5bd6ffa809a88a227311fc9",
+    "after": "824c86befcdb109fc80249a51a55d5dc362f24bc",
+    "replacement": "test/chats_moments/chat_list_header_band_test.dart",
+    "reason": "The folder tab strip sits flush under the avatar row (the header drops its bottom padding when tabs follow) and hugs its label at 38pt, so the Duo header band expectations follow."
+  },
+  {
+    "path": "test/chats_moments/playlist_folder_visibility_test.dart",
+    "before": "53dab3bb38a9924b06423dd808333802352e096a",
+    "after": "9ee89a6a1c58ba6738458deb15cbfddcf13c4428",
+    "replacement": "test/chats_moments/playlist_folder_visibility_test.dart",
+    "reason": "The folder settings page was folded into the chat-list appearance page (ChatFolderSettingsView removed); the test drives the row there."
+  },
+  {
+    "path": "test/liquid_glass_bottom_bar_test.dart",
+    "before": "5fb6bf85a5104cef1b56d4014ae63cb06da6489f",
+    "after": "2b036de102855d0eb405fe96a5d6c60daa727f01",
+    "replacement": "test/liquid_glass_bottom_bar_test.dart",
+    "reason": "The appearance page is longer after the settings flattening; the test mounts the switch on a tall surface."
+  },
+  {
+    "path": "test/scheduled_deletion_test.dart",
+    "before": "ebe84fc7771b82566efae52673d2041fd536f3d3",
+    "after": "f271fa110dabb3abe5178316bb65d9768110b440",
+    "replacement": "test/scheduled_deletion_test.dart",
+    "reason": "The scheduled deletion page moved to auto_delete_view.dart (ScheduledDeletionSettingsView removed); the test drives the merged auto-delete page."
+  },
+  {
+    "path": "test/settings/settings_structure_test.dart",
+    "before": "cc789daad4aaa1337b4b3ff7bb6070068257be93",
+    "after": "23ce55af0807f441bd52e85c004a1dd359207542",
+    "replacement": "test/settings/settings_structure_test.dart",
+    "reason": "The settings menu was flattened: ChatFolderSettingsView and the other sub-pages are gone, the channel post stats switch is back, and the structure test pins the new layout."
+  }
+]
