@@ -17,6 +17,8 @@ import '../../tdlib/td_models.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
 import 'data_storage_service.dart';
+import 'desktop_document_download.dart';
+import 'desktop_download_folder.dart';
 import 'message_download_saver.dart';
 import 'retain_download_button.dart';
 import 'retained_downloads_panel.dart';
@@ -35,8 +37,9 @@ class _DownloadItem {
     required this.title,
     required this.isPaused,
     required this.completeDate,
-    required this.completed,
+    required this.cached,
     required this.active,
+    required this.desktopDocument,
     this.size = 0,
     this.downloaded = 0,
     this.path = '',
@@ -50,14 +53,17 @@ class _DownloadItem {
   final String title;
   bool isPaused;
   int completeDate;
-  bool completed;
+  bool cached;
   bool active;
+  final bool desktopDocument;
+  bool? saved;
   int size;
   int downloaded;
   String path;
   final bool canRetain;
   final bool isVideo;
 
+  bool get completed => cached || saved == true;
   bool get needsResume => isPaused || !active;
 
   /// Bumped per updateFile chunk. TDLib emits those tens of times a second per
@@ -86,6 +92,7 @@ class _DownloadsViewState extends State<DownloadsView> {
   _DownloadFilter _filter = _DownloadFilter.all;
   _DownloadsSection _section = _DownloadsSection.tasks;
   final Set<int> _toggling = {};
+  final _documentActions = <int, Future<DesktopDocumentResult>>{};
   String _nextOffset = '';
   bool _loading = true;
   bool _loadingMore = false;
@@ -210,8 +217,12 @@ class _DownloadsViewState extends State<DownloadsView> {
       isVideo: messageRaw.obj('content')?.type == 'messageVideo',
       isPaused: raw.boolean('is_paused') ?? false,
       completeDate: raw.integer('complete_date') ?? 0,
-      completed: local?.boolean('is_downloading_completed') == true,
+      cached: local?.boolean('is_downloading_completed') == true,
       active: local?.boolean('is_downloading_active') == true,
+      desktopDocument:
+          MediaDownloadService.isSupported &&
+          message?.contentType == 'messageDocument' &&
+          message?.document?.file?.id == fileId,
       size: (file?.int64('size') ?? 0) > 0
           ? file!.int64('size')!
           : file?.int64('expected_size') ?? 0,
@@ -283,9 +294,9 @@ class _DownloadsViewState extends State<DownloadsView> {
       item.size = size > 0 ? size : file?.int64('expected_size') ?? item.size;
       item.downloaded = local?.int64('downloaded_size') ?? item.downloaded;
       item.path = local?.str('path') ?? item.path;
-      item.completed =
-          local?.boolean('is_downloading_completed') ?? item.completed;
+      item.cached = local?.boolean('is_downloading_completed') ?? item.cached;
       item.active = local?.boolean('is_downloading_active') ?? item.active;
+      if (item.cached || item.active || item.saved != true) item.saved = null;
       item.revision.value++;
       if (completedBefore != item.completed && _filter != _DownloadFilter.all) {
         _refresh();
@@ -298,6 +309,7 @@ class _DownloadsViewState extends State<DownloadsView> {
         item.isPaused = update.boolean('is_paused') ?? item.isPaused;
         item.completeDate =
             update.integer('complete_date') ?? item.completeDate;
+        if (item.completeDate > 0 && !item.completed) item.saved = null;
         item.revision.value++;
       }
       if (_filter != _DownloadFilter.all) _refresh();
@@ -321,11 +333,86 @@ class _DownloadsViewState extends State<DownloadsView> {
     });
   }
 
+  // Check only visible, inactive document rows, never the whole search page
+  // or every updateFile chunk. A historical complete_date isn't proof of bytes.
+  Future<void> _restoreSaved(_DownloadItem item) async {
+    item.saved = false;
+    final path = await DesktopDocumentDownload.savedPath(
+      accountSlot: _accountSlot,
+      fileId: item.fileId,
+    );
+    if (path == null ||
+        !mounted ||
+        !_items.contains(item) ||
+        item.active ||
+        item.completed) {
+      return;
+    }
+    item.saved = true;
+    item.revision.value++;
+  }
+
+  void _documentResult(_DownloadItem item, DesktopDocumentResult result) {
+    if (!mounted) return;
+    final feedback = DesktopDocumentDownload.feedbackFor(result);
+    if (feedback != null) showToast(context, feedback);
+    if (result.path == null) return;
+    // Registration can refresh the whole list while this save is running.
+    final current = _items
+        .where((row) => row.fileId == item.fileId)
+        .firstOrNull;
+    if (current == null || !current.desktopDocument) return;
+    current.saved = true;
+    current.active = false;
+    current.isPaused = false;
+    current.revision.value++;
+  }
+
   Future<void> _toggle(_DownloadItem item, {bool prioritize = false}) async {
     if (!_toggling.add(item.fileId)) return;
     item.revision.value++;
     final paused = !prioritize && !item.needsResume;
+    // Release only this action's lock when registration finishes. The save
+    // may still be running when the user pauses or resumes the same file.
+    var released = false;
+    void release({bool registered = false}) {
+      if (released) return;
+      released = true;
+      _toggling.remove(item.fileId);
+      if (!mounted) return;
+      final current = _items
+          .where((row) => row.fileId == item.fileId)
+          .firstOrNull;
+      if (current == null) return;
+      if (registered) {
+        current.isPaused = false;
+        current.active = !current.completed;
+      }
+      current.revision.value++;
+    }
+
     try {
+      if (!paused && !prioritize && item.desktopDocument) {
+        final action = DesktopDocumentDownload.download(
+          accountSlot: _accountSlot,
+          chatId: item.chatId,
+          messageId: item.messageId,
+          fileId: item.fileId,
+          name: item.title,
+          onStarted: () => release(registered: true),
+        );
+        // A resume joins the pending save. Only the latest action should
+        // report completion, not one toast for each prior pause/resume.
+        _documentActions[item.fileId] = action;
+        final result = await action;
+        if (_documentActions[item.fileId] != action) return;
+        unawaited(_documentActions.remove(item.fileId));
+        if (!result.useCache) {
+          _documentResult(item, result);
+          if (mounted && result.path == null && released) _refresh();
+          return;
+        }
+      }
       if (paused) {
         await _service.pauseDownload(item.fileId);
       } else if (prioritize || (item.completeDate > 0 && !item.completed)) {
@@ -349,10 +436,16 @@ class _DownloadsViewState extends State<DownloadsView> {
         item.revision.value++;
       }
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) {
+        showToast(
+          context,
+          item.desktopDocument
+              ? AppStringKeys.chatSaveToFolderFailed
+              : error.toString(),
+        );
+      }
     } finally {
-      _toggling.remove(item.fileId);
-      if (mounted && _items.contains(item)) item.revision.value++;
+      release();
     }
   }
 
@@ -514,7 +607,37 @@ class _DownloadsViewState extends State<DownloadsView> {
   }
 
   Future<void> _open(_DownloadItem item) async {
-    if (!item.completed || item.path.isEmpty) return;
+    if (item.desktopDocument) {
+      // The user can move or replace the published file while this list is
+      // open. Revalidate the record, not just the path, before the OS handoff.
+      final path = await DesktopDocumentDownload.savedPath(
+        accountSlot: _accountSlot,
+        fileId: item.fileId,
+      );
+      if (!mounted || !_items.contains(item)) return;
+      if (path != null) {
+        try {
+          await DesktopDownloadFolder.withAccess((_) async {
+            if (!mounted) return;
+            await openDownloadedFile(
+              context,
+              path,
+              mimeType: mimeForFileName(item.title),
+            );
+          });
+        } catch (_) {
+          if (mounted) {
+            showToast(context, AppStringKeys.fileDetailNoAppCanOpenFile);
+          }
+        }
+        return;
+      }
+      if (item.saved == true) {
+        item.saved = false;
+        item.revision.value++;
+      }
+    }
+    if (!mounted || !item.cached || item.path.isEmpty) return;
     await openDownloadedFile(
       context,
       item.path,
@@ -523,6 +646,17 @@ class _DownloadsViewState extends State<DownloadsView> {
   }
 
   Future<void> _saveToFolder(_DownloadItem item) async {
+    if (item.desktopDocument) {
+      final result = await DesktopDocumentDownload.saveAs(
+        accountSlot: _accountSlot,
+        chatId: item.chatId,
+        messageId: item.messageId,
+        fileId: item.fileId,
+        name: item.title,
+      );
+      _documentResult(item, result);
+      return;
+    }
     final outcome = await MessageDownloadSaver.save(
       desktop: MediaDownloadService.isSupported,
       accountSlot: _accountSlot,
@@ -698,11 +832,27 @@ class _DownloadsViewState extends State<DownloadsView> {
   Widget _row(_DownloadItem item) => ValueListenableBuilder<int>(
     key: ValueKey('download-row-${item.fileId}'),
     valueListenable: item.revision,
-    builder: (_, _, _) => _rowContent(item),
+    builder: (_, _, _) => item.desktopDocument && item.cached
+        ? ListenableBuilder(
+            listenable: DesktopDocumentDownload.changes,
+            builder: (_, _) => _rowContent(item),
+          )
+        : _rowContent(item),
   );
 
   Widget _rowContent(_DownloadItem item) {
+    if (item.desktopDocument &&
+        !item.cached &&
+        !item.active &&
+        item.saved == null) {
+      unawaited(_restoreSaved(item));
+    }
     final c = context.colors;
+    // TDLib reports complete before the external save has been committed.
+    final publishing = item.desktopDocument && item.cached
+        ? DesktopDocumentDownload.state(_accountSlot, item.fileId)
+        : (saving: false, retry: false);
+    final ready = item.completed && !publishing.saving && !publishing.retry;
     final progress = item.size <= 0
         ? null
         : (item.downloaded / item.size).clamp(0.0, 1.0);
@@ -711,7 +861,11 @@ class _DownloadsViewState extends State<DownloadsView> {
       margin: const EdgeInsets.only(bottom: 8),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: item.completed ? () => _open(item) : null,
+        onTap: ready
+            ? () => _open(item)
+            : publishing.retry
+            ? () => _saveToFolder(item)
+            : null,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
           child: Row(
@@ -725,7 +879,7 @@ class _DownloadsViewState extends State<DownloadsView> {
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: AppIcon(
-                  item.completed ? HeroAppIcons.folder : HeroAppIcons.download,
+                  ready ? HeroAppIcons.folder : HeroAppIcons.download,
                   size: 21,
                   color: AppTheme.brand,
                 ),
@@ -748,7 +902,13 @@ class _DownloadsViewState extends State<DownloadsView> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      item.completed
+                      publishing.retry
+                          ? AppStrings.t(AppStringKeys.chatSaveToFolderFailed)
+                          : publishing.saving
+                          ? AppStrings.t(
+                              AppStringKeys.sharedMediaFilterDownloading,
+                            )
+                          : item.completed
                           ? '${AppStrings.t(AppStringKeys.downloadsFilterCompleted)} · ${_bytes(item.size)}'
                           : item.isPaused
                           ? AppStrings.t(
@@ -775,9 +935,10 @@ class _DownloadsViewState extends State<DownloadsView> {
                 ),
               ),
               const SizedBox(width: 6),
-              if ((Platform.isAndroid || MediaDownloadService.isSupported) &&
-                  item.completed &&
-                  item.canRetain)
+              if (item.desktopDocument ||
+                  ((Platform.isAndroid || MediaDownloadService.isSupported) &&
+                      item.completed &&
+                      item.canRetain))
                 AppInteractiveSurface(
                   key: ValueKey('download-save-${item.fileId}'),
                   semanticLabel: AppStrings.t(
@@ -789,7 +950,7 @@ class _DownloadsViewState extends State<DownloadsView> {
                     child: AppIcon(HeroAppIcons.download, size: 19),
                   ),
                 ),
-              if (item.completed && item.canRetain)
+              if (ready && item.canRetain)
                 RetainDownloadButton(
                   key: ValueKey('download-retain-${item.fileId}'),
                   accountSlot: _accountSlot,

@@ -11,6 +11,24 @@ class DesktopDownloadFolder {
       defaultTargetPlatform == TargetPlatform.macOS;
   static const _channel = MethodChannel('mithka/desktop_download_folder');
 
+  /// A macOS Save panel grants the selected file, not arbitrary siblings.
+  static Future<Directory> stagingDirectory(
+    Directory destination,
+    File? selected,
+  ) async {
+    if (!_usesBookmarks || selected == null) {
+      return destination.createTemp('.mithka-');
+    }
+    final path = await _channel.invokeMethod<String>(
+      'replacementDirectory',
+      selected.path,
+    );
+    if (path == null || path.isEmpty) {
+      throw const FileSystemException('Replacement directory unavailable');
+    }
+    return Directory(path);
+  }
+
   static Future<File> _setting() async {
     final support = await getApplicationSupportDirectory();
     return File('${support.path}/desktop-download-folder.v1');
@@ -51,17 +69,23 @@ class DesktopDownloadFolder {
     }
   }
 
-  static Future<T> withFolder<T>(Future<T> Function(Directory?) use) async {
+  static Future<T> withFolder<T>(Future<T> Function(Directory?) use) =>
+      withAccess((folder) async {
+        if (folder != null && !await folder.exists()) {
+          throw FileSystemException('Download folder unavailable', folder.path);
+        }
+        return use(folder);
+      });
+
+  /// A previously saved document may still be available even if the current
+  /// folder was moved. Only require the current folder for a new default save.
+  static Future<T> withAccess<T>(Future<T> Function(Directory?) use) async {
     final path = _usesBookmarks
         ? await _channel.invokeMethod<String>('startAccess')
         : await selected();
     if (path == null) return use(null);
     try {
-      final folder = Directory(path);
-      if (!await folder.exists()) {
-        throw FileSystemException('Download folder unavailable', path);
-      }
-      return await use(folder);
+      return await use(Directory(path));
     } finally {
       if (_usesBookmarks) {
         await _channel.invokeMethod<void>('stopAccess', path);

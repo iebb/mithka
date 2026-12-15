@@ -88,10 +88,35 @@ void main() {
           (call) async => switch (call.method) {
             'isSupported' => true,
             'isLocalStorageSupported' => false,
+            'getAllSessions' => <Object?>[],
             _ => null,
           },
         );
   });
+
+  testWidgets(
+    'HarmonyOS omits account restore on compact and split login screens',
+    (tester) async {
+      for (final compact in [true, false]) {
+        await _pump(
+          tester,
+          size: compact ? const Size(390, 844) : _openedSize,
+          top: compact ? 48 : 82,
+          data: compact ? null : _openedDuo,
+          scale: 1,
+        );
+        expect(find.byKey(const ValueKey('login-language')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('login-restore')),
+          const bool.fromEnvironment('MITHKA_OHOS')
+              ? findsNothing
+              : findsOneWidget,
+          reason: 'compact=$compact',
+        );
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 
   for (final s in const [1.0, 0.9, 2.2]) {
     testWidgets(

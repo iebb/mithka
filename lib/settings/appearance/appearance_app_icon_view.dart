@@ -163,7 +163,8 @@ class _AppIconSettingsViewState extends State<AppIconSettingsView> {
                       columns,
                     ),
                     // Android applies a deferred icon switch when the user
-                    // leaves the app, so no restart notice is needed any more.
+                    // leaves the app, and replaces the entry in place — no
+                    // restart notice and no exit are needed.
                     if (controller.supported &&
                         controller.supporterAvailable &&
                         icons.any((icon) => icon.requiresSupporter)) ...[

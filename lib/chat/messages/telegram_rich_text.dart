@@ -12,7 +12,6 @@ import '../../theme/platform_font_defaults.dart';
 import '../../theme/theme_controller.dart';
 import '../links_search/link_handler.dart';
 import '../stickers/custom_emoji.dart';
-import 'message_ascii_typography.dart';
 import 'message_text_entity_runs.dart';
 import 'pangu_spacing.dart';
 
@@ -209,10 +208,7 @@ class _TelegramRichTextState extends State<TelegramRichText> {
       return _spanCache!;
     }
     _disposeRecognizers();
-    final spans = messageSpansWithAsciiTextFonts(
-      _spans(context, baseStyle, linkColor),
-      baseStyle,
-    ).toList();
+    final spans = _spans(context, baseStyle, linkColor);
     if (!cacheable) return spans;
     _spanCache = spans;
     _spanCacheText = _display.text;

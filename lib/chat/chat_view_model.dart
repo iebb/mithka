@@ -3742,25 +3742,32 @@ class ChatViewModel extends ChangeNotifier {
 
   /// Per-message action availability from `messageProperties`: whether a
   /// shareable link exists (`can_get_link`), whether Telegram accepts a reply
-  /// in this chat (`can_be_replied`) and whether THIS account may delete the
-  /// message (`can_be_deleted_only_for_self` / `can_be_deleted_for_all_users`).
+  /// in this chat (`can_be_replied`), whether saving is allowed (`can_be_saved`)
+  /// and whether THIS account may delete the message.
   /// All of them live only on the server object, so one query answers the
   /// menu; a property error propagates and the caller keeps the entries
   /// hidden, which is exactly what the reference client's
   /// `MessageObject.canDeleteForAll` gate answers.
   Future<
-    ({bool canGetLink, bool canBeReplied, bool canDelete, bool canForward})
+    ({
+      bool canGetLink,
+      bool canBeReplied,
+      bool canDelete,
+      bool canForward,
+      bool canSave,
+    })
   >
-  messageActionAvailability(int messageId) async {
+  messageActionAvailability(int messageId, {int? sourceChatId}) async {
     final properties = await _client.queryTo({
       '@type': 'getMessageProperties',
-      'chat_id': chatId,
+      'chat_id': sourceChatId ?? chatId,
       'message_id': messageId,
     }, _accountClientId);
     return (
       canGetLink: properties.boolean('can_get_link') ?? false,
       canBeReplied: properties.boolean('can_be_replied') ?? false,
       canForward: properties.boolean('can_be_forwarded') ?? false,
+      canSave: properties.boolean('can_be_saved') == true,
       canDelete:
           (properties.boolean('can_be_deleted_only_for_self') ?? false) ||
           (properties.boolean('can_be_deleted_for_all_users') ?? false),

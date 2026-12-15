@@ -1215,6 +1215,8 @@
     <string name="chatRestrictedTelegramTosMessageChannel">このチャンネルはTelegramの利用規約に違反しているため、コンテンツを表示できません。チャット一覧に戻るか、チャンネルを退出できます。</string>
     <string name="chatRestrictedTitle">安全に関するお知らせ</string>
     <string name="chatSaveFailed">保存に失敗しました：{value1}</string>
+    <string name="chatSaveFolderAccessFailed">ファイルを保存できませんでした。保存先のフォルダが利用できるか、書き込み権限があるかを確認してください。</string>
+    <string name="chatSaveNotEnoughDiskSpace">ディスクの空き容量が不足しているため、ファイルを保存できません。</string>
     <string name="chatSaveToFolderFailed">ファイルを保存できませんでした。</string>
     <string name="chatSaveToPhotosFailed">写真への保存に失敗しました。</string>
     <string name="chatSaveToPhotosPermissionDenied">メディアを保存するには写真へのアクセスを許可してください。</string>

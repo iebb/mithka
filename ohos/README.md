@@ -22,7 +22,7 @@ flutter pub get
 ./scripts/build-hap.sh
 
 # 3. 构建 HAP
-flutter build hap --target-platform ohos-arm64 --release
+flutter build hap --target-platform ohos-arm64 --release --dart-define=MITHKA_OHOS=true
 ```
 
 构建结束后用 `bash scripts/enable-ohos-plugins.sh revert` 恢复 pubspec 文件。

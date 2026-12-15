@@ -1,15 +1,24 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/media/file_detail_view.dart';
+import 'package:mithka/chat/media/file_opener.dart';
+import 'package:mithka/chat/media/shared_media_view.dart';
+import 'package:mithka/components/app_interactive_surface.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/settings/downloads_storage/data_storage_service.dart';
+import 'package:mithka/settings/downloads_storage/desktop_download_folder.dart';
 import 'package:mithka/settings/downloads_storage/downloads_view.dart';
+import 'package:mithka/settings/downloads_storage/retained_download_store.dart';
 import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/tdlib/td_models.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -138,6 +147,176 @@ void main() {
     expect(find.byKey(const ValueKey('download-row-501')), findsNothing);
   });
 
+  for (final shared in [false, true]) {
+    testWidgets(
+      'desktop ${shared ? 'shared file' : 'download task'} remains pausable and reopens after eviction',
+      (tester) async {
+        final root = Directory.systemTemp.createTempSync('mithka-doc-task-');
+        addTearDown(() => root.delete(recursive: true));
+        final saved = Directory('${root.path}/Saved')..createSync();
+        final cache = File('${root.path}/cache');
+        const paths = MethodChannel('plugins.flutter.io/path_provider');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(
+          paths,
+          (_) async => '${root.path}/app',
+        );
+        addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+        final picker = _Picker(saved.path);
+        FilePicker.platform = picker;
+        await tester.runAsync(DesktopDownloadFolder.pick);
+        backend.files[501] = _file(501);
+        backend.downloadSearch = (_) async => _downloads([
+          _task(
+            501,
+            backend.files[501]!,
+            video: false,
+            completeDate: 1700000000,
+          ),
+        ]);
+        backend.mediaPages[''] = {
+          '@type': 'foundMessages',
+          'messages': [_message(501, backend.files[501]!, video: false)],
+          'next_offset': '',
+        };
+        await tester.pumpWidget(
+          _app(
+            shared
+                ? const SharedMediaView(
+                    chatId: 0,
+                    title: '',
+                    initialTab: 1,
+                    lockedTab: true,
+                  )
+                : const DownloadsView(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (!shared) {
+          await tester.tap(find.byKey(const ValueKey('download-save-501')));
+          await _drain(tester, () => picker.dialogs.isNotEmpty);
+          expect(picker.dialogs, [(saved.path, 'document-501.pdf')]);
+        }
+        expect(backend.calls('addFileToDownloads'), isEmpty);
+        expect(backend.calls('downloadFile'), isEmpty);
+        final toggle = find.byKey(
+          ValueKey(
+            shared ? 'shared-media-download-501' : 'download-toggle-501',
+          ),
+        );
+        await tester.tap(toggle);
+        await _drain(
+          tester,
+          () => backend.calls('addFileToDownloads').isNotEmpty,
+        );
+        expect(tester.widget<AppInteractiveSurface>(toggle).enabled, isTrue);
+        backend.files[501] = _file(501, bytes: 37, active: true);
+        updates.add({'@type': 'updateFile', 'file': backend.files[501]});
+        await tester.pump();
+        expect(find.textContaining('37 B / 100 B'), findsOneWidget);
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        expect(
+          backend.calls('toggleDownloadIsPaused').single['is_paused'],
+          isTrue,
+        );
+        await tester.tap(toggle);
+        await _drain(
+          tester,
+          () => backend.calls('toggleDownloadIsPaused').length == 2,
+        );
+        expect(
+          backend.calls('toggleDownloadIsPaused').last['is_paused'],
+          isFalse,
+        );
+
+        cache.writeAsBytesSync(List.filled(100, 42));
+        backend.files[501] = _file(
+          501,
+          bytes: 100,
+          done: true,
+          path: cache.path,
+        );
+        updates.add({'@type': 'updateFile', 'file': backend.files[501]});
+        await _drain(
+          tester,
+          () => find.text('Saved to Saved').evaluate().isNotEmpty,
+        );
+        expect(backend.calls('addFileToDownloads'), hasLength(1));
+        final document = File('${saved.path}/document-501.pdf');
+        expect(document.readAsBytesSync(), cache.readAsBytesSync());
+        cache.deleteSync();
+        backend.files[501] = _file(501);
+        updates.add({'@type': 'updateFile', 'file': backend.files[501]});
+        await tester.pump();
+        final retain = find.byKey(
+          ValueKey(shared ? 'shared-media-retain-501' : 'download-retain-501'),
+        );
+        await _drain(tester, () => retain.evaluate().isNotEmpty);
+        await tester.pumpAndSettle();
+        expect(find.text('Saved to Saved'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+        if (shared) return;
+
+        await tester.pumpWidget(_app(DownloadsView(key: UniqueKey())));
+        await _drain(tester, () => retain.evaluate().isNotEmpty);
+        final opened = <String>[];
+        downloadedFileOpen = (path, {type}) async {
+          opened.add(path);
+          return OpenResult();
+        };
+        addTearDown(() => downloadedFileOpen = OpenFilex.open);
+        await tester.tap(find.text('document-501.pdf'));
+        await _drain(tester, () => opened.isNotEmpty);
+        expect(opened.single, document.resolveSymbolicLinksSync());
+        await tester.runAsync(() async {
+          final kept = await RetainedDownloadStore.keepFile(
+            accountSlot: _slot,
+            fileId: 501,
+            title: 'document-501.pdf',
+            isVideo: false,
+          );
+          expect(
+            await File(kept.path).readAsBytes(),
+            await document.readAsBytes(),
+          );
+          final store = await RetainedDownloadStore.forAccount(_slot);
+          await store.remove(kept.id);
+          expect(await document.exists(), isTrue);
+        });
+        final doc = TDParse.message(
+          _message(501, backend.files[501]!, video: false),
+        )!.document!;
+        await tester.pumpWidget(
+          _app(
+            FileDetailView(
+              doc: doc,
+              chatId: 101,
+              messageId: 501,
+              accountSlot: _slot,
+            ),
+          ),
+        );
+        final open = find.text(AppStrings.t(AppStringKeys.fileDetailOpen));
+        await _drain(tester, () => open.evaluate().isNotEmpty);
+        await tester.tap(open);
+        await _drain(tester, () => opened.length == 2);
+        expect(opened.last, document.resolveSymbolicLinksSync());
+        expect(saved.listSync(), hasLength(1));
+        await tester.pumpWidget(_app(DownloadsView(key: UniqueKey())));
+        await _drain(tester, () => retain.evaluate().isNotEmpty);
+        document.renameSync('${root.path}/moved.pdf');
+        await tester.tap(find.text('document-501.pdf'));
+        await _drain(tester, () => toggle.evaluate().isNotEmpty);
+        expect(opened, hasLength(2));
+        expect(backend.calls('addFileToDownloads'), hasLength(1));
+        expect(backend.calls('downloadFile'), isEmpty);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+  }
+
   testWidgets(
     'file detail cancellation waits for registration then pauses it',
     (tester) async {
@@ -200,6 +379,45 @@ void main() {
   });
 }
 
+// Allow real document-store I/O to complete between fake widget frames.
+Future<void> _drain(WidgetTester tester, bool Function() done) async {
+  for (var i = 0; i < 150 && !done(); i++) {
+    await tester.pump(const Duration(milliseconds: 10));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
+  }
+  await tester.pump();
+  expect(done(), isTrue);
+}
+
+class _Picker extends FilePicker {
+  _Picker(this.folder);
+  final String folder;
+  final dialogs = <(String?, String?)>[];
+
+  @override
+  Future<String?> getDirectoryPath({
+    String? dialogTitle,
+    bool lockParentWindow = false,
+    String? initialDirectory,
+  }) async => folder;
+
+  @override
+  Future<String?> saveFile({
+    String? dialogTitle,
+    String? fileName,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Uint8List? bytes,
+    bool lockParentWindow = false,
+  }) async {
+    dialogs.add((initialDirectory, fileName));
+    return null;
+  }
+}
+
 Widget _app(Widget home) => ChangeNotifierProvider.value(
   value: _theme,
   child: MaterialApp(
@@ -218,14 +436,16 @@ Map<String, dynamic> _file(
   int expected = 100,
   bool active = false,
   bool done = false,
+  String? path,
 }) => {
   '@type': 'file',
+  'remote': {'unique_id': 'file-$id'},
   'id': id,
   'size': size,
   'expected_size': expected,
   'local': {
     '@type': 'localFile',
-    'path': done ? '/synthetic/test.mp4' : '',
+    'path': path ?? (done ? '/synthetic/test.mp4' : ''),
     'downloaded_size': bytes,
     'downloaded_prefix_size': bytes,
     'is_downloading_active': active,
@@ -277,11 +497,12 @@ Map<String, dynamic> _task(
   int id,
   Map<String, dynamic> file, {
   bool paused = false,
+  bool video = true,
   int completeDate = 0,
 }) => {
   '@type': 'fileDownload',
   'file_id': id,
-  'message': _message(id, file, video: true),
+  'message': _message(id, file, video: video),
   'is_paused': paused,
   'complete_date': completeDate,
 };
@@ -311,6 +532,12 @@ class _Backend {
       case 'searchMessages':
         return mediaPages[request['offset']] ??
             {'@type': 'foundMessages', 'messages': [], 'next_offset': ''};
+      case 'getMe':
+        return {'@type': 'user', 'id': 42};
+      case 'getMessageProperties':
+        return {'@type': 'messageProperties', 'can_be_saved': true};
+      case 'getMessage':
+        return _message(id, files[id]!, video: false);
       case 'getFile':
         return files[id] ?? _file(id);
       case 'getChat':
@@ -328,10 +555,12 @@ class _Backend {
           active: true,
         );
       case 'toggleDownloadIsPaused':
-        if (pauseError != null) throw pauseError!;
       case 'cancelDownloadFile':
+        if (pauseError != null) throw pauseError!;
         final local = files[id]?['local'] as Map<String, dynamic>?;
-        if (local != null) local['is_downloading_active'] = false;
+        if (local != null) {
+          local['is_downloading_active'] = request['is_paused'] == false;
+        }
     }
     return {'@type': 'ok'};
   }

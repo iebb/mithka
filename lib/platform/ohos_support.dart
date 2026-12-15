@@ -27,6 +27,10 @@ bool isOhosFor(String operatingSystem) => operatingSystem == 'ohos';
 /// runtime, which stock-compiled code can still observe.
 bool get isOhos => !kIsWeb && isOhosFor(Platform.operatingSystem);
 
+bool get isOhosTarget => const bool.fromEnvironment('MITHKA_OHOS') || isOhos;
+
+bool get supportsLocationLookup => !isOhosTarget && !Platform.isMacOS;
+
 /// Selects Dart plugin implementations the OHOS fork cannot register itself.
 ///
 /// file_picker declares a `dartPluginClass` only for its stock platforms, so

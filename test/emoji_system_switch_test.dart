@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/theme/emoji_font_catalog.dart';
 import 'package:mithka/theme/theme_controller.dart';
@@ -23,11 +24,11 @@ void main() {
 
     expect(theme.emojiFontChoice.key, 'apple');
     expect(theme.emojiFontChoice.label, 'Apple Color Emoji');
-    // Until the idle loader registers the family, the chain falls back to the
-    // platform emoji font — the default selection is still apple.
+    // Until the pack loads, the engine handles the platform's emoji itself.
+    expect(theme.effectiveEmojiFontFamilies, isEmpty);
     expect(
-      theme.effectiveEmojiFontFamilies,
-      EmojiFontChoice.platformEmojiFontFallback(),
+      theme.effectiveFontFamilyChain(),
+      isNot(contains('Noto Color Emoji')),
     );
     expect(prefs.getString('emojiFontChoice'), 'apple');
   });
@@ -90,22 +91,20 @@ void main() {
     final theme = ThemeController(prefs);
     addTearDown(theme.dispose);
 
+    theme.debugSetEmojiFontFamilyForTesting('MithkaEmoji_twemoji');
+    expect(theme.effectiveEmojiFontFamilies, ['MithkaEmoji_twemoji']);
     theme.useSystemEmojiFont();
     expect(theme.emojiFontChoice.isSystem, isTrue);
     expect(prefs.getString('emojiFontChoice'), 'system');
     expect(prefs.getString('emojiFontLabel'), isNull);
+    expect(theme.effectiveEmojiFontFamilies, isEmpty);
     expect(
-      theme.effectiveEmojiFontFamilies,
-      EmojiFontChoice.platformEmojiFontFallback(),
+      theme.effectiveFontFamilyChain(),
+      isNot(contains('Noto Color Emoji')),
     );
   });
 
-  test('emoji families render last in the effective chain', () async {
-    // Failing-first: the pack family used to sit at chain position 2, right
-    // after the primary text face, so the pack's own ASCII digits/spaces
-    // claimed any character the primary font missed and number spacing
-    // exploded app-wide. Emoji must be the tail: text first, emoji only for
-    // glyphs no text face carries.
+  test('only the loaded private alias follows the text fonts', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     SharedPreferences.setMockInitialValues({
@@ -117,16 +116,11 @@ void main() {
     addTearDown(theme.dispose);
 
     // Simulate the pack family being registered.
-    theme.debugSetEmojiFontFamilyForTesting('MithkaEmoji_twemoji');
+    final alias = EmojiFontChoice.runtimeFamilyForKey('twemoji');
+    theme.debugSetEmojiFontFamilyForTesting(alias);
     final chain = theme.effectiveFontFamilyChain();
-    expect(chain, isNotEmpty);
-    expect(
-      chain[chain.length - 2],
-      'MithkaEmoji_twemoji',
-      reason:
-          'the pack family must be the last emoji family; only the platform '
-          'emoji tail follows it',
-    );
+    expect(chain.last, alias);
+    expect(chain, isNot(contains('Noto Color Emoji')));
     expect(
       chain.where((f) => f.startsWith('MithkaEmoji_')).length,
       1,
@@ -142,19 +136,15 @@ void main() {
       greaterThan(chain.indexOf('Noto Sans CJK SC')),
       reason: 'CJK text faces also precede the emoji family',
     );
-  });
+    final code = theme.codeTextStyle(const TextStyle());
+    expect(code.fontFamilyFallback!.last, alias);
+    expect(code.fontFamilyFallback, isNot(contains('Noto Color Emoji')));
 
-  test('a saved emoji face cannot be the primary app text font', () async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    const saved = ['Noto Color Emoji', 'google:Noto Emoji'];
-    SharedPreferences.setMockInitialValues({'fontFallbackChain': saved});
-    final prefs = await SharedPreferences.getInstance();
-    final theme = ThemeController(prefs);
-    addTearDown(theme.dispose);
-
-    expect(theme.effectiveFontFamilyChain().first, 'Roboto');
-    expect(theme.effectiveFontFamilyChain().last, 'Noto Color Emoji');
-    expect(prefs.getStringList('fontFallbackChain'), saved);
+    theme.debugSetEmojiFontFamilyForTesting('Noto Color Emoji');
+    expect(theme.effectiveEmojiFontFamilies, isEmpty);
+    expect(
+      theme.effectiveFontFamilyChain(),
+      isNot(contains('Noto Color Emoji')),
+    );
   });
 }

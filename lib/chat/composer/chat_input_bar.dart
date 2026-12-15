@@ -533,6 +533,24 @@ class _InsertComposerLineBreakIntent extends Intent {
   const _InsertComposerLineBreakIntent();
 }
 
+Map<ShortcutActivator, Intent> _composerEnterShortcuts({
+  required bool enterToSend,
+  required bool macOS,
+}) {
+  const send = _SendComposerIntent();
+  const lineBreak = _InsertComposerLineBreakIntent();
+  return {
+    for (final key in const [
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.numpadEnter,
+    ]) ...{
+      SingleActivator(key): enterToSend ? send : lineBreak,
+      SingleActivator(key, control: true): enterToSend ? lineBreak : send,
+      if (macOS) SingleActivator(key, meta: true, includeRepeats: false): send,
+    },
+  };
+}
+
 class _SendComposerAction extends Action<_SendComposerIntent> {
   _SendComposerAction({required this.canInvoke, required this.onInvoke});
 
@@ -3543,39 +3561,13 @@ class _ChatInputBarState extends State<ChatInputBar>
                             ],
                             Expanded(
                               child: Shortcuts(
-                                shortcuts: widget.enterToSend
-                                    ? const {
-                                        SingleActivator(
-                                          LogicalKeyboardKey.enter,
-                                        ): _SendComposerIntent(),
-                                        SingleActivator(
-                                          LogicalKeyboardKey.numpadEnter,
-                                        ): _SendComposerIntent(),
-                                        SingleActivator(
-                                          LogicalKeyboardKey.enter,
-                                          control: true,
-                                        ): _InsertComposerLineBreakIntent(),
-                                        SingleActivator(
-                                          LogicalKeyboardKey.numpadEnter,
-                                          control: true,
-                                        ): _InsertComposerLineBreakIntent(),
-                                      }
-                                    : const {
-                                        SingleActivator(
-                                          LogicalKeyboardKey.enter,
-                                        ): _InsertComposerLineBreakIntent(),
-                                        SingleActivator(
-                                          LogicalKeyboardKey.numpadEnter,
-                                        ): _InsertComposerLineBreakIntent(),
-                                        SingleActivator(
-                                          LogicalKeyboardKey.enter,
-                                          control: true,
-                                        ): _SendComposerIntent(),
-                                        SingleActivator(
-                                          LogicalKeyboardKey.numpadEnter,
-                                          control: true,
-                                        ): _SendComposerIntent(),
-                                      },
+                                shortcuts: _composerEnterShortcuts(
+                                  enterToSend: widget.enterToSend,
+                                  macOS:
+                                      desktop &&
+                                      Theme.of(context).platform ==
+                                          TargetPlatform.macOS,
+                                ),
                                 child: Actions(
                                   actions: {
                                     PasteTextIntent:
@@ -4625,7 +4617,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                     active: false,
                     onTap: _pickAudio,
                   ),
-                  if (!Platform.isMacOS)
+                  if (supportsLocationLookup)
                     _desktopIcon(
                       key: const ValueKey('desktopComposerLocationAction'),
                       icon: HeroAppIcons.locationDot,
@@ -5278,7 +5270,7 @@ class _ChatInputBarState extends State<ChatInputBar>
           ),
           () => widget.onStartCall(false),
         ),
-      if (!Platform.isMacOS)
+      if (supportsLocationLookup)
         (
           HeroAppIcons.locationDot.data,
           AppStrings.t(AppStringKeys.composerLocation),
@@ -5399,7 +5391,7 @@ class _ChatInputBarState extends State<ChatInputBar>
               : AppStringKeys.composerVoiceCall,
           () => widget.onStartCall(false),
         ),
-      if (!Platform.isMacOS)
+      if (supportsLocationLookup)
         (
           HeroAppIcons.locationDot,
           AppStringKeys.composerLocation,
@@ -6571,57 +6563,54 @@ class _ChatInputBarState extends State<ChatInputBar>
     ),
   );
 
-  /// Fixed slots inside the 318pt panel, so nothing moves between states:
-
-  /// switcher 8–42, status line 82–126, record button 142–226 (centre 184,
-
-  /// halo 128–240), helper line centred on 260.
-
   Widget _mobileVoicePanel() {
+    final showVideo = !isOhosTarget;
+    final switcherHeight = showVideo ? 42.0 : 0.0;
     final recordingBusy =
         _recording || _startingRecording || _stoppingRecording;
     return Container(
       key: const ValueKey('composerMobileVoicePanel'),
-      height: 318,
+      height: 276 + switcherHeight,
       width: double.infinity,
       color: _composerDockedSurfaceColor,
       child: Stack(
         children: [
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: _composerSegmentSwitcher(
-              key: const ValueKey('voicePanelSegments'),
-              segments: [
-                (
-                  key: const ValueKey('voicePanelVoiceMessage'),
-                  icon: HeroAppIcons.microphone,
-                  label: AppStrings.t(
-                    AppStringKeys.voiceNotePreviewVoiceMessage,
+          if (showVideo)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: _composerSegmentSwitcher(
+                key: const ValueKey('voicePanelSegments'),
+                segments: [
+                  (
+                    key: const ValueKey('voicePanelVoiceMessage'),
+                    icon: HeroAppIcons.microphone,
+                    label: AppStrings.t(
+                      AppStringKeys.voiceNotePreviewVoiceMessage,
+                    ),
+                    selected: true,
+                    onTap: () {},
                   ),
-                  selected: true,
-                  onTap: () {},
-                ),
-                (
-                  key: const ValueKey('voicePanelVideoMessage'),
-                  icon: HeroAppIcons.video,
-                  label: AppStrings.t(
-                    AppStringKeys.videoNotePreviewVideoMessage,
+                  (
+                    key: const ValueKey('voicePanelVideoMessage'),
+                    icon: HeroAppIcons.video,
+                    label: AppStrings.t(
+                      AppStringKeys.videoNotePreviewVideoMessage,
+                    ),
+                    selected: false,
+                    onTap: recordingBusy
+                        ? null
+                        : () {
+                            _setPanel(_Panel.none);
+                            unawaited(_recordVideoNote());
+                          },
                   ),
-                  selected: false,
-                  onTap: recordingBusy
-                      ? null
-                      : () {
-                          _setPanel(_Panel.none);
-                          unawaited(_recordVideoNote());
-                        },
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
           Positioned(
-            top: 82,
+            top: 40 + switcherHeight,
             height: 44,
             left: 24,
             right: 24,
@@ -6629,16 +6618,14 @@ class _ChatInputBarState extends State<ChatInputBar>
           ),
           Positioned(
             // The 112pt halo's box, centred on the record button.
-            top: 128,
+            top: 86 + switcherHeight,
             height: 112,
             left: 0,
             right: 0,
             child: _mobileVoiceRecordControls(),
           ),
           Positioned(
-            // The 242–278 helper slot, grown by 4pt each way so the Settings
-            // button keeps a 44pt hit area; its text stays centred on 260.
-            top: 238,
+            top: 196 + switcherHeight,
             height: 44,
             left: 24,
             right: 24,

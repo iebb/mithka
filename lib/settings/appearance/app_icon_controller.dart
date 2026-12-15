@@ -970,13 +970,10 @@ class AppIconController extends ChangeNotifier {
       await _channel.invokeMethod<void>('setIcon', {'name': next.key});
       _variant = next;
       _retainedUnknownState = null;
-      final saved = await _prefs.setString(_selectedKey, next.key);
-      // A launcher entry only re-reads a changed alias once the process that
-      // changed it is gone; leaving the window alive kept a stale icon on the
-      // home screen until the app died on its own. Native applies any deferred
-      // switch, retires the task, then kills this process.
-      if (saved) unawaited(_quitForLauncherIcon());
-      return saved;
+      // The launcher replaces the entry in place from the alias change
+      // itself; native defers the write while the live task sits on the
+      // alias it would disable, and the app keeps running either way.
+      return await _prefs.setString(_selectedKey, next.key);
     } catch (_) {
       // A rejected native change does not persist or optimistically select it.
       return false;
@@ -987,17 +984,6 @@ class AppIconController extends ChangeNotifier {
         _syncDailyPenguin();
         notifyListeners();
       }
-    }
-  }
-
-  /// Ends the process on Android so the launcher re-reads the chosen alias.
-  /// Other platforms have no launcher alias to refresh and answer
-  /// `notImplemented`, which is ignored.
-  Future<void> _quitForLauncherIcon() async {
-    try {
-      await _channel.invokeMethod<void>('quitApp');
-    } catch (_) {
-      // The process is already going away, or this platform has no bridge.
     }
   }
 

@@ -1215,6 +1215,8 @@
     <string name="chatRestrictedTelegramTosMessageChannel">该频道因违反 Telegram 服务条款，无法显示内容。你可以返回聊天列表，或退出该频道。</string>
     <string name="chatRestrictedTitle">安全提示</string>
     <string name="chatSaveFailed">保存失败：{value1}</string>
+    <string name="chatSaveFolderAccessFailed">无法保存文件。请检查文件夹是否可用，以及你是否有写入权限。</string>
+    <string name="chatSaveNotEnoughDiskSpace">磁盘空间不足，无法保存文件。</string>
     <string name="chatSaveToFolderFailed">保存文件失败。</string>
     <string name="chatSaveToPhotosFailed">保存到相册失败。</string>
     <string name="chatSaveToPhotosPermissionDenied">请允许访问照片以保存媒体。</string>

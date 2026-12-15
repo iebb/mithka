@@ -454,7 +454,8 @@ printf '%s\n' '{"packages":[{"name":"fvp","rootUri":"../../fvp"}]}' \
 run refresh STUB_TOOL_MODE=ok MDK_FVP_ROOT=
 expect_status "relative package root resolves from the package-config directory" 0 \
   "digest and API floor verified"
-if [ "$(fact destination)" = "$FVP/darwin/fvp/mdk.xcframework" ]; then
+# macOS resolves /var to /private/var and TMPDIR may end with a slash.
+if [ "$(fact destination)" -ef "$FVP/darwin/fvp/mdk.xcframework" ]; then
   ok "relative package root installs into the resolved dependency"
 else
   bad "relative package root installs into the resolved dependency"

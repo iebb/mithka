@@ -18,7 +18,6 @@ import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/settings/appearance/appearance_view.dart';
 import 'package:mithka/tdlib/td_models.dart';
 import 'package:mithka/theme/app_theme.dart';
-import 'package:mithka/theme/emoji_font_catalog.dart';
 import 'package:mithka/theme/platform_font_defaults.dart';
 import 'package:mithka/theme/system_font_catalog.dart';
 import 'package:mithka/theme/theme_controller.dart';
@@ -123,7 +122,7 @@ void main() {
       },
     );
 
-    test('provides Windows primary, monospace, and emoji defaults', () {
+    test('provides Windows primary and monospace defaults', () {
       expect(
         PlatformFontDefaults.primaryFontFamily(
           platform: TargetPlatform.windows,
@@ -135,12 +134,6 @@ void main() {
           platform: TargetPlatform.windows,
         ),
         'Consolas',
-      );
-      expect(
-        PlatformFontDefaults.emojiFontFallback(
-          platform: TargetPlatform.windows,
-        ),
-        contains('Segoe UI Emoji'),
       );
 
       final scPriority = PlatformFontDefaults.popularSystemFontPriority(
@@ -178,10 +171,7 @@ void main() {
           chain.indexOf('Microsoft YaHei UI'),
           lessThan(chain.indexOf('Yu Gothic UI')),
         );
-        expect(
-          EmojiFontChoice.platformEmojiFontFallback(),
-          contains('Segoe UI Emoji'),
-        );
+        expect(chain, isNot(contains('Segoe UI Emoji')));
 
         final styled = theme.applyAppTextStyle(const TextStyle(fontSize: 15));
         expect(styled.fontFamily, 'Segoe UI');

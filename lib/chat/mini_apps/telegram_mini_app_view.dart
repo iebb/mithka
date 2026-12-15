@@ -1279,7 +1279,7 @@ class _TelegramMiniAppViewState extends State<TelegramMiniAppView>
   }
 
   Future<void> _openQrScanner(Map<String, dynamic> data) async {
-    if (isOhos) {
+    if (isOhosTarget) {
       await _emitEvent('scan_qr_popup_closed', const {});
       return;
     }

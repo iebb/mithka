@@ -73,7 +73,6 @@ import 'location_detail_view.dart';
 import 'media_preview_geometry.dart';
 import 'media_spoiler.dart';
 import 'message_action_menu.dart';
-import 'message_ascii_typography.dart';
 import 'message_band_flow.dart';
 import 'message_channel_stats.dart';
 import 'message_direction.dart';
@@ -7037,6 +7036,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         MaterialPageRoute(
           builder: (_) => FileDetailView(
             doc: doc,
+            accountSlot: widget.bubble.accountSlot,
             chatId: source.chatId ?? message.chatId,
             messageId: source.id,
           ),

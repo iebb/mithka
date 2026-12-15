@@ -63,22 +63,14 @@ void main() {
     TdFileRef? peerPhoto,
     ValueChanged<int>? onOpenReply,
     void Function(int chatId, int messageId, String? title)? onOpenReplyInChat,
-    String? emojiFamily,
-    ValueChanged<String>? onBotCommandTap,
   }) async {
     final preferences = await SharedPreferences.getInstance();
     final theme = ThemeController(preferences);
-    if (emojiFamily != null) {
-      theme.debugSetEmojiFontFamilyForTesting(emojiFamily);
-    }
     addTearDown(theme.dispose);
     await tester.pumpWidget(
       ChangeNotifierProvider<ThemeController>.value(
         value: theme,
         child: MaterialApp(
-          theme: emojiFamily == null
-              ? null
-              : theme.applyAppTypography(ThemeData()),
           home: Scaffold(
             body: Center(
               child: MessageBubble(
@@ -95,7 +87,6 @@ void main() {
                     ? null
                     : (messageId, _) => onOpenReply(messageId),
                 onOpenReplyInChat: onOpenReplyInChat,
-                onBotCommandTap: onBotCommandTap,
               ),
             ),
           ),
@@ -120,59 +111,6 @@ void main() {
     senderName: outgoing ? null : 'Alice',
     viewCount: viewCount,
   );
-
-  testWidgets('chat typography keeps ASCII out of the emoji chain', (
-    tester,
-  ) async {
-    const pack = 'MithkaEmoji_fixture';
-    const text = '續期 3 天 📢 3️⃣ #️⃣ /me';
-    final commands = <String>[];
-    await pumpBubble(
-      tester,
-      ChatMessage(
-        id: 9,
-        isOutgoing: false,
-        text: text,
-        date: 1700000000,
-        contentType: 'messageText',
-        textEntities: const [
-          MessageTextEntity(
-            offset: 18,
-            length: 3,
-            type: 'textEntityTypeBotCommand',
-          ),
-        ],
-      ),
-      emojiFamily: pack,
-      onBotCommandTap: commands.add,
-    );
-    final paragraph =
-        tester
-                .widget<RichText>(
-                  find.byWidgetPredicate(
-                    (widget) =>
-                        widget is RichText && widget.text.toPlainText() == text,
-                  ),
-                )
-                .text
-            as TextSpan;
-    expect(paragraph.style!.fontFamilyFallback, contains(pack));
-    final leaves = paragraph.children!.whereType<TextSpan>().toList();
-    final plainNumber = leaves.singleWhere((span) => span.text == ' 3 ');
-    expect(plainNumber.style!.fontFamilyFallback, isNot(contains(pack)));
-    expect(
-      plainNumber.style!.fontFamilyFallback,
-      isNot(contains('Noto Color Emoji')),
-    );
-    for (final emoji in ['📢', '3️⃣', '#️⃣']) {
-      final span = leaves.singleWhere((span) => span.text == emoji);
-      expect(span.style!.fontFamilyFallback, isNull);
-    }
-    final command = leaves.singleWhere((span) => span.text == '/me');
-    expect(command.style!.fontFamilyFallback, isNot(contains(pack)));
-    (command.recognizer! as TapGestureRecognizer).onTap!();
-    expect(commands, ['/me']);
-  });
 
   testWidgets('an armed time floats under the bubble, 58dp in', (tester) async {
     // No band chips on this message, so the floating label carries the time.

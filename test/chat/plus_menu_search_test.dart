@@ -63,14 +63,22 @@ void main() {
     expect(selected.single, 'topicChatSearch');
   });
 
-  testWidgets('search row renders above the QR row', (tester) async {
+  testWidgets('HarmonyOS keeps search and omits the QR scanner', (
+    tester,
+  ) async {
     await pumpMenu(tester);
     final searchRect = tester.getTopLeft(find.text('Search'));
+    if (const bool.fromEnvironment('MITHKA_OHOS')) {
+      expect(find.text('Scan QR Code'), findsNothing);
+      return;
+    }
     final qrRect = tester.getTopLeft(find.text('Scan QR Code'));
     expect(searchRect.dy, lessThan(qrRect.dy));
   });
 
-  testWidgets('community renders second, right after search', (tester) async {
+  testWidgets('community follows search including on HarmonyOS', (
+    tester,
+  ) async {
     // The user's ordering: search first, community immediately after it,
     // ahead of every create action (it used to append last).
     await tester.pumpWidget(
@@ -96,11 +104,16 @@ void main() {
       lessThan(communityRect.dy),
       reason: 'search stays first',
     );
-    // Community is the SECOND row: below search, above the QR entry.
-    final qrRect = tester.getTopLeft(find.text('Scan QR Code'));
+    final nextRow = tester.getTopLeft(
+      find.text(
+        const bool.fromEnvironment('MITHKA_OHOS')
+            ? 'Create group'
+            : 'Scan QR Code',
+      ),
+    );
     expect(
       communityRect.dy,
-      lessThan(qrRect.dy),
+      lessThan(nextRow.dy),
       reason: 'community sits between search and the create actions',
     );
   });

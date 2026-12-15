@@ -27,7 +27,7 @@ void main() {
       (store: false, manage: true),
       (store: false, manage: false),
     ]) {
-      testWidgets('Support Us in ${split ? 'split' : 'compact'} settings: '
+      testWidgets('HarmonyOS Support us, split=$split, '
           'store=${availability.store}, manage=${availability.manage}', (
         tester,
       ) async {
@@ -51,7 +51,8 @@ void main() {
                 : 'settings-destination-mithka-pro',
           ),
         );
-        if (!availability.store && !availability.manage) {
+        if (const bool.fromEnvironment('MITHKA_OHOS') ||
+            (!availability.store && !availability.manage)) {
           expect(support, findsNothing);
           expect(find.byType(MithkaProView), findsNothing);
         } else {

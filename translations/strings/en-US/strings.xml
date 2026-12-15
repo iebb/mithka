@@ -1217,6 +1217,8 @@
     <string name="chatRestrictedTelegramTosMessageChannel">This channel can't display content because it violated Telegram's Terms of Service. You can return to the chat list or leave the channel.</string>
     <string name="chatRestrictedTitle">Safety notice</string>
     <string name="chatSaveFailed">Save failed: {value1}</string>
+    <string name="chatSaveFolderAccessFailed">Couldn’t save the file. Check that the folder is available and you have permission to save there.</string>
+    <string name="chatSaveNotEnoughDiskSpace">Not enough disk space to save the file.</string>
     <string name="chatSaveToFolderFailed">Couldn’t save the file.</string>
     <string name="chatSaveToPhotosFailed">Couldn’t save to Photos.</string>
     <string name="chatSaveToPhotosPermissionDenied">Allow Photos access to save this media.</string>

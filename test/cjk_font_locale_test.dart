@@ -235,7 +235,7 @@ void main() {
       },
     );
 
-    test('the full Windows chain keeps Latin on Segoe UI and emoji last', () {
+    test('the full Windows text chain includes no named emoji faces', () {
       final chain = PlatformFontDefaults.effectiveFontChain(
         platform: TargetPlatform.windows,
         appLocale: _hk,
@@ -244,13 +244,8 @@ void main() {
       expect(chain[1], 'Noto Sans HK');
       expect(chain.where((family) => family == 'Segoe UI'), hasLength(1));
       expect(chain.where((family) => family == 'SimSun-ExtB'), hasLength(1));
-      expect(chain.sublist(chain.length - 5), [
-        'Arial',
-        'SimSun-ExtB',
-        'Segoe UI Emoji',
-        'Segoe UI Symbol',
-        'Noto Color Emoji',
-      ]);
+      expect(chain.sublist(chain.length - 2), ['Arial', 'SimSun-ExtB']);
+      expect(chain, isNot(contains('Segoe UI Emoji')));
     });
 
     test('popular system font ranking follows the same order, HK included', () {

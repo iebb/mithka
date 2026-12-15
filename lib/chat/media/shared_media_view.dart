@@ -26,6 +26,7 @@ import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../media/media_metadata.dart';
 import '../../settings/downloads_storage/data_storage_service.dart';
+import '../../settings/downloads_storage/desktop_document_download.dart';
 import '../../settings/downloads_storage/downloads_view.dart';
 import '../../settings/downloads_storage/retain_download_button.dart';
 import '../../tdlib/json_helpers.dart';
@@ -38,6 +39,7 @@ import '../links_search/link_handler.dart';
 import '../messages/media_spoiler.dart';
 import 'file_detail_view.dart';
 import 'image_preview.dart';
+import 'media_download_service.dart';
 import 'music_player_controller.dart';
 import 'video_playback_queue.dart';
 import 'video_player_view.dart';
@@ -96,11 +98,11 @@ bool sharedMediaUsesHeaderlessHub(
 }
 
 class _SharedFileState {
-  const _SharedFileState({
+  _SharedFileState({
     required this.fileId,
     this.downloaded = 0,
     this.total = 0,
-    this.completed = false,
+    this.cached = false,
     this.active = false,
     this.path,
   });
@@ -108,11 +110,14 @@ class _SharedFileState {
   final int fileId;
   final int downloaded;
   final int total;
-  final bool completed;
+  final bool cached;
   final bool active;
   final String? path;
+  bool? saved;
 
-  bool get hasLocalBytes => downloaded > 0 || completed;
+  // A user-owned document is available to open or retain, never to evict.
+  bool get completed => cached || saved == true;
+  bool get hasLocalBytes => downloaded > 0 || cached;
 }
 
 class SharedMediaView extends StatefulWidget {
@@ -198,6 +203,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
   int _requestGeneration = 0;
   late SharedMediaFileFilter _fileFilter = widget.initialFileFilter;
   final Set<int> _downloadActions = {};
+  final _documentActions = <int, Future<DesktopDocumentResult>>{};
 
   /// Minimum video duration for the video tab, persisted device-wide so the
   /// choice survives across chats and launches (phone/tablet/desktop alike).
@@ -605,7 +611,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
         fileId: id,
         downloaded: downloaded,
         total: total,
-        completed: completed,
+        cached: completed,
         active: local?.boolean('is_downloading_active') == true,
         path: path?.isEmpty == true ? null : path,
       );
@@ -637,6 +643,33 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     }
   }
 
+  bool _desktopDocument(ChatMessage message) =>
+      MediaDownloadService.isSupported &&
+      message.contentType == 'messageDocument' &&
+      message.document?.file != null;
+
+  // Only visible rows (or an explicit downloaded filter) need a lookup.
+  void _checkSaved(ChatMessage message, _SharedFileState state) {
+    if (state.active ||
+        state.cached ||
+        state.saved != null ||
+        !_desktopDocument(message)) {
+      return;
+    }
+    state.saved = false;
+    unawaited(_restoreSaved(state));
+  }
+
+  Future<void> _restoreSaved(_SharedFileState state) async {
+    final path = await DesktopDocumentDownload.savedPath(
+      accountSlot: _accountSlot,
+      fileId: state.fileId,
+    );
+    if (mounted && path != null && _files[state.fileId] == state) {
+      setState(() => state.saved = true);
+    }
+  }
+
   Future<void> _toggleDownload(ChatMessage message) async {
     final id = _fileId(message);
     final chatId = _sourceChatIdFor(message);
@@ -645,10 +678,44 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     }
     setState(() {});
     final service = DataStorageService(_client, _accountSlot);
+    var released = false;
+    void release() {
+      if (released) return;
+      released = true;
+      _downloadActions.remove(id);
+      if (mounted) setState(() {});
+    }
+
     try {
       if (_files[id]?.active == true) {
         await service.pauseDownload(id);
       } else {
+        if (_desktopDocument(message)) {
+          final action = DesktopDocumentDownload.download(
+            accountSlot: _accountSlot,
+            chatId: chatId,
+            messageId: message.id,
+            fileId: id,
+            name: message.document!.fileName,
+            onStarted: () {
+              // A registered download must remain pausable until publication.
+              release();
+              if (mounted) unawaited(_loadFileState(id));
+            },
+          );
+          // Resuming joins a pending transfer; report its result only once.
+          _documentActions[id] = action;
+          final result = await action;
+          if (_documentActions[id] != action) return;
+          unawaited(_documentActions.remove(id));
+          if (!result.useCache) {
+            if (!mounted) return;
+            final feedback = DesktopDocumentDownload.feedbackFor(result);
+            if (feedback != null) showToast(context, feedback);
+            await _loadFileState(id);
+            return;
+          }
+        }
         _applyFile(
           await service.addDownload(
             fileId: id,
@@ -659,10 +726,16 @@ class _SharedMediaViewState extends State<SharedMediaView> {
       }
       await _loadFileState(id);
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) {
+        showToast(
+          context,
+          _desktopDocument(message)
+              ? AppStringKeys.chatSaveToFolderFailed
+              : error.toString(),
+        );
+      }
     } finally {
-      _downloadActions.remove(id);
-      if (mounted) setState(() {});
+      release();
     }
   }
 
@@ -671,6 +744,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     if (state == null || _sourceChatIdFor(message) == 0) {
       return const SizedBox.shrink();
     }
+    _checkSaved(message, state);
     if (state.completed) {
       if (message.document == null && message.video == null) {
         return const SizedBox.shrink();
@@ -1691,6 +1765,9 @@ class _SharedMediaViewState extends State<SharedMediaView> {
   bool _matchesFileFilter(ChatMessage message) {
     final id = _fileId(message);
     final state = id == null ? null : _files[id];
+    if (_fileFilter == SharedMediaFileFilter.downloaded && state != null) {
+      _checkSaved(message, state);
+    }
     return switch (_fileFilter) {
       SharedMediaFileFilter.all => true,
       SharedMediaFileFilter.cached =>
@@ -1701,7 +1778,10 @@ class _SharedMediaViewState extends State<SharedMediaView> {
       SharedMediaFileFilter.partial =>
         state?.completed == false && state?.hasLocalBytes == true,
       SharedMediaFileFilter.notDownloaded =>
-        state != null && !state.hasLocalBytes && !state.active,
+        state != null &&
+            !state.completed &&
+            !state.hasLocalBytes &&
+            !state.active,
     };
   }
 
@@ -2065,6 +2145,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
             MaterialPageRoute(
               builder: (_) => FileDetailView(
                 doc: m.document!,
+                ordinaryDocument: m.contentType == 'messageDocument',
                 chatId: _sourceChatIdFor(m),
                 messageId: m.id,
                 accountSlot: _accountSlot,

@@ -875,6 +875,7 @@ class _ChatListViewState extends State<ChatListView>
   }
 
   Future<void> _openQrScanner() async {
+    if (isOhosTarget) return;
     final value = await Navigator.of(
       context,
     ).push<String>(MaterialPageRoute(builder: (_) => const QrScannerView()));

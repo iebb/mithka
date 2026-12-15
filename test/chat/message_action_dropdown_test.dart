@@ -39,6 +39,10 @@ void main() {
     WidgetTester tester, {
     required TargetPlatform platform,
     required MessageActionMenuLayout layout,
+    ChatMessage? target,
+    DocumentSaveTarget? savableDocument,
+    bool allowForwarding = true,
+    bool allowProtectedCopyForward = false,
   }) async {
     final picked = <MessageAction>[];
     debugDefaultTargetPlatformOverride = platform;
@@ -63,10 +67,13 @@ void main() {
           home: Scaffold(
             body: Center(
               child: MessageActionMenu(
-                message: message(),
+                message: target ?? message(),
                 isPinned: false,
                 layout: layout,
                 allowCopyMessageLink: true,
+                allowForwarding: allowForwarding,
+                allowProtectedCopyForward: allowProtectedCopyForward,
+                savableDocument: savableDocument,
                 onSelect: picked.add,
               ),
             ),
@@ -138,6 +145,161 @@ void main() {
     expect(rowHeight(tester, 'copy'), 36);
     expect(labelStyle(tester, 'Copy').fontSize, AppTextSize.callout);
     expect(surfaceWidth(tester), MessageActionMenu.desktopPreferredWidth);
+  });
+
+  group('document Save As', () {
+    ChatMessage document({int id = 42, int? chatId = -100, int? fileId = 7}) =>
+        ChatMessage(
+          id: id,
+          chatId: chatId,
+          isOutgoing: false,
+          text: '',
+          date: 1700000000,
+          contentType: 'messageDocument',
+          document: MessageDocument(
+            fileName: 'report.pdf',
+            size: 12345,
+            ext: 'PDF',
+            file: fileId == null ? null : TdFileRef(id: fileId),
+          ),
+        );
+
+    final saveAs = find.byKey(const ValueKey('message-action-saveAs'));
+    final photos = find.byKey(const ValueKey('message-action-saveToPhotos'));
+    final surface = find.byKey(const ValueKey('message-action-menu-surface'));
+
+    for (final platform in const [
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+      TargetPlatform.macOS,
+    ]) {
+      testWidgets('$platform adds one row before download', (tester) async {
+        final target = document();
+        expect(target.document!.file!.localPath, isNull);
+        await pumpMenu(
+          tester,
+          platform: platform,
+          layout: MessageActionMenuLayout.adaptive,
+          target: target,
+        );
+        expect(saveAs, findsNothing);
+        final height = tester.getSize(surface).height;
+
+        final picked = await pumpMenu(
+          tester,
+          platform: platform,
+          layout: MessageActionMenuLayout.adaptive,
+          target: target,
+          savableDocument: documentSaveTarget(target),
+        );
+        expect(find.text('Save As…'), findsOneWidget);
+        expect(photos, findsNothing);
+        expect(tester.getSize(surface).height, height + 36);
+        final menu = find.byType(MessageActionMenu);
+        final widget = tester.widget<MessageActionMenu>(menu);
+        expect(widget.preferredHeightFor(tester.element(menu)), height + 36);
+        await tester.tap(saveAs);
+        expect(picked, [MessageAction.saveAs]);
+      });
+    }
+
+    testWidgets('protected copy-forward never grants export', (tester) async {
+      final target = document();
+      await pumpMenu(
+        tester,
+        platform: TargetPlatform.windows,
+        layout: MessageActionMenuLayout.vertical,
+        target: target,
+        savableDocument: documentSaveTarget(target),
+        allowForwarding: false,
+        allowProtectedCopyForward: true,
+      );
+      expect(find.text('Forward'), findsOneWidget);
+      expect(saveAs, findsNothing);
+    });
+
+    testWidgets('only the exact eligible document gets the approved row', (
+      tester,
+    ) async {
+      final approved = documentSaveTarget(document());
+      final ineligible = [
+        document()..isSending = true,
+        document()..restrictionReason = 'restricted',
+        document()
+          ..isSending = true
+          ..video = TdFileRef(id: 10),
+        document()..contentType = 'messageRichMessage',
+        document(id: 0),
+        document(chatId: null),
+        document(chatId: 0),
+        document(fileId: null),
+        document(fileId: -1),
+      ];
+      for (final target in ineligible) {
+        expect(documentSaveTarget(target), isNull);
+      }
+      for (final target in [
+        ...ineligible,
+        document(id: 43),
+        document(chatId: -101),
+        document(fileId: 8),
+      ]) {
+        await pumpMenu(
+          tester,
+          platform: TargetPlatform.windows,
+          layout: MessageActionMenuLayout.vertical,
+          target: target,
+          savableDocument: approved,
+        );
+        expect(saveAs, findsNothing);
+      }
+    });
+
+    for (final layout in [
+      MessageActionMenuLayout.grid,
+      MessageActionMenuLayout.vertical,
+    ]) {
+      testWidgets('mobile $layout does not save documents', (tester) async {
+        final target = document();
+        await pumpMenu(
+          tester,
+          platform: TargetPlatform.android,
+          layout: layout,
+          target: target,
+          savableDocument: documentSaveTarget(target),
+        );
+        expect(saveAs, findsNothing);
+        expect(photos, findsNothing);
+      });
+    }
+
+    testWidgets('desktop video still has its own Save As', (tester) async {
+      final picked = await pumpMenu(
+        tester,
+        platform: TargetPlatform.windows,
+        layout: MessageActionMenuLayout.vertical,
+        target: message()
+          ..contentType = 'messageVideo'
+          ..video = TdFileRef(id: 9),
+      );
+      expect(photos, findsNothing);
+      await tester.tap(saveAs);
+      expect(picked, [MessageAction.saveAs]);
+    });
+
+    testWidgets('mobile photo still saves to photos', (tester) async {
+      final picked = await pumpMenu(
+        tester,
+        platform: TargetPlatform.iOS,
+        layout: MessageActionMenuLayout.vertical,
+        target: message()
+          ..contentType = 'messagePhoto'
+          ..image = TdFileRef(id: 9),
+      );
+      expect(saveAs, findsNothing);
+      await tester.tap(photos);
+      expect(picked, [MessageAction.saveToPhotos]);
+    });
   });
 
   testWidgets('Delete only exists where the server allowed a deletion', (

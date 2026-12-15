@@ -121,8 +121,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('groups read in task order: privacy, appearance, chats, '
-        'data, language, advanced, about', (tester) async {
+    testWidgets('Settings order and HarmonyOS backup availability', (
+      tester,
+    ) async {
       await _pump(tester, const SettingsView());
       double y(String id) => tester
           .getTopLeft(find.byKey(ValueKey('settings-destination-$id')))
@@ -134,8 +135,17 @@ void main() {
       expect(y('telegram-language'), lessThan(y('mithka-features')));
       expect(y('mithka-features'), lessThan(y('mithka-about')));
       // Account backup sits with data & storage, not with privacy.
-      expect(y('mithka-data-storage'), lessThan(y('mithka-account-backup')));
-      expect(y('mithka-account-backup'), lessThan(y('telegram-language')));
+      if (const bool.fromEnvironment('MITHKA_OHOS')) {
+        expect(
+          find.byKey(
+            const ValueKey('settings-destination-mithka-account-backup'),
+          ),
+          findsNothing,
+        );
+      } else {
+        expect(y('mithka-data-storage'), lessThan(y('mithka-account-backup')));
+        expect(y('mithka-account-backup'), lessThan(y('telegram-language')));
+      }
       expect(tester.takeException(), isNull);
     });
   });

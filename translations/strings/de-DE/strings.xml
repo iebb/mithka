@@ -1217,6 +1217,8 @@
     <string name="chatRestrictedTelegramTosMessageChannel">Dieser Kanal kann keine Inhalte anzeigen, da er gegen die Telegram-Nutzungsbedingungen verstößt. Du kannst zur Chatliste zurückkehren oder den Kanal verlassen.</string>
     <string name="chatRestrictedTitle">Sicherheitshinweis</string>
     <string name="chatSaveFailed">Speichern fehlgeschlagen: {value1}</string>
+    <string name="chatSaveFolderAccessFailed">Datei konnte nicht gespeichert werden. Prüfe, ob der Ordner verfügbar ist und du dort Dateien speichern darfst.</string>
+    <string name="chatSaveNotEnoughDiskSpace">Nicht genug Speicherplatz auf dem Laufwerk, um die Datei zu speichern.</string>
     <string name="chatSaveToFolderFailed">Datei konnte nicht gespeichert werden.</string>
     <string name="chatSaveToPhotosFailed">In Fotos konnte nicht gesichert werden.</string>
     <string name="chatSaveToPhotosPermissionDenied">Erlaube den Fotozugriff, um dieses Medium zu sichern.</string>

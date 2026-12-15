@@ -26,6 +26,16 @@ final class DesktopDownloadFolderPlugin: NSObject, FlutterPlugin {
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     do {
       switch call.method {
+      case "replacementDirectory":
+        // A Save panel grants the file, not arbitrary siblings. Ask macOS
+        // for writable staging on the same volume as the chosen file.
+        guard let path = call.arguments as? String, !path.isEmpty else {
+          throw CocoaError(.fileWriteInvalidFileName)
+        }
+        let directory = try FileManager.default.url(
+          for: .itemReplacementDirectory, in: .userDomainMask,
+          appropriateFor: URL(fileURLWithPath: path), create: true)
+        result(directory.path)
       case "pick":
         let panel = NSOpenPanel()
         panel.canChooseFiles = false

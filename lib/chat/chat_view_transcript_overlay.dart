@@ -397,6 +397,7 @@ extension _ChatViewTranscript on _ChatViewState {
       _actionMessageLinkAvailable = null;
       _actionCanReply = null;
       _actionCanForward = null;
+      _actionSavableDocument = null;
       _actionCanDelete = null;
     });
     oldSelectionState?.selectableRegion.clearSelection();
@@ -405,19 +406,37 @@ extension _ChatViewTranscript on _ChatViewState {
         _loadActionReactionAvailability(reactionMessageId, reactionGeneration),
       );
     }
-    unawaited(_loadActionAvailability(message.id, propertiesGeneration));
+    unawaited(_loadActionAvailability(message, propertiesGeneration));
   }
 
-  Future<void> _loadActionAvailability(int messageId, int generation) async {
+  bool get _canSaveDocuments =>
+      isDesktopTargetPlatform(Theme.of(context).platform) &&
+      !_vm.hasProtectedContent &&
+      !_vm.isPeerRestricted &&
+      !_vm.isSecretChat &&
+      !_vm.isBotApiAccount &&
+      _sessionKey.accountSlot >= 0;
+
+  Future<void> _loadActionAvailability(
+    ChatMessage message,
+    int generation,
+  ) async {
+    final messageId = message.id;
+    final document = _canSaveDocuments ? documentSaveTarget(message) : null;
     bool? canGetLink;
     bool? canBeReplied;
     var canForward = false;
+    var canSave = false;
     bool? canDelete;
     try {
-      final availability = await _vm.messageActionAvailability(messageId);
+      final availability = await _vm.messageActionAvailability(
+        messageId,
+        sourceChatId: document?.chatId,
+      );
       canGetLink = availability.canGetLink;
       canBeReplied = availability.canBeReplied;
       canForward = availability.canForward;
+      canSave = availability.canSave;
       canDelete = availability.canDelete;
     } catch (_) {
       canGetLink = false; // Fail closed — no query answer, no action.
@@ -443,6 +462,36 @@ extension _ChatViewTranscript on _ChatViewState {
       _actionCanForward = canForward;
       _actionCanDelete = canDelete;
     });
+    if (!canSave || document == null) return;
+
+    // ChatMessage doesn't retain TDLib's self-destruct fields. Verify the
+    // original file without delaying the other menu actions or downloading it.
+    final TdObject raw;
+    try {
+      raw = await TdClient.shared.queryForSlot({
+        '@type': 'getMessage',
+        'chat_id': document.chatId,
+        'message_id': document.messageId,
+      }, _sessionKey.accountSlot);
+    } catch (_) {
+      return;
+    }
+    final content = raw.obj('content');
+    if (!mounted ||
+        generation != _actionPropertiesGeneration ||
+        _actionTarget != message ||
+        raw.int64('chat_id') != document.chatId ||
+        raw.int64('id') != document.messageId ||
+        raw['sending_state'] != null ||
+        raw['self_destruct_type'] != null ||
+        (raw.dbl('self_destruct_in') ?? 0) > 0 ||
+        TDParse.isBlockingRestriction(raw) ||
+        content?.type != 'messageDocument' ||
+        content?.obj('document')?.obj('document')?.integer('id') !=
+            document.fileId) {
+      return;
+    }
+    _updateState(() => _actionSavableDocument = document);
   }
 
   Future<void> _loadActionReactionAvailability(
