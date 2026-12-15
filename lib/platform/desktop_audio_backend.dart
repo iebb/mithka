@@ -8,12 +8,7 @@
 //  the method channel has no receiver: openPlayer never completes, the load
 //  times out, and nothing ever plays.
 //
-//  The desktop already bundles a real media engine: fvp (MDK/FFmpeg) is
-//  registered on Windows, Linux and macOS for video, and it decodes audio-only
-//  files just as well. This is the flutter_sound player platform answered by
-//  that engine, so the app's existing VoicePlayer — its locks, its retirement
-//  bookkeeping, its progress and completion contract — keeps working unchanged.
-//
+//  Reuse the platform video player's audio path on desktop.
 
 import 'dart:async';
 import 'dart:io';
@@ -44,7 +39,7 @@ void registerDesktopAudioPlayerFallback({TargetPlatform? platform}) {
   FlutterSoundPlayerPlatform.instance = DesktopFlutterSoundPlayer();
 }
 
-/// A flutter_sound player answered by `video_player` (fvp/MDK on desktop).
+/// A flutter_sound player answered by `video_player` on desktop.
 class DesktopFlutterSoundPlayer extends FlutterSoundPlayerPlatform {
   DesktopFlutterSoundPlayer({
     this.finishPollInterval = const Duration(milliseconds: 200),

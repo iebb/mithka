@@ -1,27 +1,3 @@
-//
-//  webm_header.dart
-//
-//  Just enough EBML parsing to tell the two kinds of Telegram video sticker
-//  apart and to read the frame hold MDK drops at the loop seam.
-//
-//  An alpha sticker carries AlphaMode = 1 on its video track and only decodes
-//  with MDK's software decoder, which loops a video-only clip at its last
-//  frame's timestamp — dropping that frame's hold every pass, 25% of a
-//  five-frame 0.4 s sticker but 1% of a three-second one, which is why only
-//  short, low-frame-rate stickers were reported as racing.
-//
-//  A sticker without alpha has no such constraint: the platform player decodes
-//  it and loops it at the container duration, so it needs none of MDK's
-//  workarounds. Reading AlphaMode is what lets the app route each file to the
-//  player that handles it correctly.
-//
-//  For the alpha path the header also carries DefaultDuration, the authored
-//  hold of each frame. The caller keeps MDK's own loop and pauses it at the
-//  boundary for exactly that hold, which restores the container duration
-//  without a per-loop seek (a seek flushes the decoder and can flash a corrupt
-//  frame on device).
-//
-
 import 'dart:typed_data';
 
 const int _segmentId = 0x18538067;
@@ -188,4 +164,164 @@ class _Cursor {
     }
     return -1;
   }
+}
+
+/// A bounded, single-video-track WebM. Byte views borrow the original buffer.
+final class StickerClip {
+  StickerClip._(this.width, this.height, this.vp9, this.frames, this.duration);
+
+  final int width, height;
+  final bool vp9;
+  final List<StickerPacket> frames;
+  final Duration duration;
+  static const maxBytes = 2 * 1024 * 1024;
+
+  Duration hold(int index) =>
+      (index + 1 < frames.length ? frames[index + 1].time : duration) -
+      frames[index].time;
+
+  factory StickerClip.parse(Uint8List bytes) {
+    if (bytes.isEmpty || bytes.length > maxBytes) {
+      throw const FormatException('Sticker size');
+    }
+    var budget = 8192;
+    Iterable<(int, Uint8List)> elements(Uint8List data) sync* {
+      final c = _Cursor(data, 0, data.length);
+      while (c.offset < c.end) {
+        final id = c.readId();
+        final size = c.readSize();
+        if (--budget < 0 ||
+            id == null ||
+            size == null ||
+            (size < 0 && id != _segmentId && id != 0x1f43b675)) {
+          throw const FormatException('Invalid WebM element');
+        }
+        final end = size < 0 ? c.end : c.offset + size;
+        if (end > c.end) throw const FormatException('Truncated WebM');
+        yield (id, Uint8List.sublistView(data, c.offset, end));
+        c.offset = end;
+      }
+    }
+
+    int number(Uint8List data) =>
+        _readUint(data, 0, data.length) ??
+        (throw const FormatException('Invalid integer'));
+    final segment = elements(bytes).where((e) => e.$1 == _segmentId).single.$2;
+    final header = webmHeaderInfo(bytes);
+    int track = 0, width = 0, height = 0, scale = 1000000;
+    String codec = '';
+    final clusters = <Uint8List>[];
+    for (final (id, body) in elements(segment)) {
+      if (id == _infoId) {
+        for (final (key, value) in elements(body)) {
+          if (key == _timecodeScaleId) scale = number(value);
+        }
+      } else if (id == _tracksId) {
+        for (final (key, entry) in elements(body)) {
+          if (key != _trackEntryId) continue;
+          for (final (key, value) in elements(entry)) {
+            switch (key) {
+              case 0xd7:
+                if (track != 0) throw const FormatException('Multiple tracks');
+                track = number(value);
+              case 0x86:
+                if (value.length > 8) {
+                  throw const FormatException('Invalid codec');
+                }
+                codec = String.fromCharCodes(value);
+              case _videoId:
+                for (final (key, v) in elements(value)) {
+                  if (key == 0xb0) width = number(v);
+                  if (key == 0xba) height = number(v);
+                }
+            }
+          }
+        }
+      } else if (id == 0x1f43b675) {
+        clusters.add(body);
+      }
+    }
+    if (track <= 0 ||
+        width <= 0 ||
+        height <= 0 ||
+        width > 1024 ||
+        height > 1024 ||
+        scale <= 0 ||
+        scale > 1000000000 ||
+        !{'V_VP8', 'V_VP9'}.contains(codec)) {
+      throw const FormatException('Unsupported sticker');
+    }
+    final frames = <StickerPacket>[];
+    for (final cluster in clusters) {
+      int base = 0;
+      for (final (key, body) in elements(cluster)) {
+        Uint8List? block, alpha;
+        if (key == 0xe7) {
+          base = number(body);
+          if (base < 0 || base > 10000000000) {
+            throw const FormatException('Timestamp');
+          }
+        } else if (key == 0xa3) {
+          block = body;
+        } else if (key == 0xa0) {
+          for (final (id, value) in elements(body)) {
+            if (id == 0xa1) block = value;
+            if (id != 0x75a1) continue;
+            for (final (id, more) in elements(value)) {
+              if (id != 0xa6) continue;
+              var addId = 1;
+              Uint8List? extra;
+              for (final (id, part) in elements(more)) {
+                if (id == 0xee) addId = number(part);
+                if (id == 0xa5) extra = part;
+              }
+              if (addId == 1) alpha = extra;
+            }
+          }
+        }
+        if (block == null) continue;
+        final c = _Cursor(block, 0, block.length);
+        if (c.readSize() != track ||
+            c.offset + 3 >= block.length ||
+            block[c.offset + 2] & 6 != 0) {
+          throw const FormatException('Invalid sticker block');
+        }
+        final ticks = base + ByteData.sublistView(block).getInt16(c.offset);
+        if (ticks < 0 || ticks > 10000000000 ~/ scale) {
+          throw const FormatException('Timestamp');
+        }
+        final time = Duration(microseconds: ticks * scale ~/ 1000);
+        if (frames.length >= 180 ||
+            (frames.length + 1) * width * height > 48000000 ||
+            (frames.isNotEmpty && time <= frames.last.time) ||
+            (alpha != null && alpha.isEmpty)) {
+          throw const FormatException('Invalid sticker frame');
+        }
+        frames.add(
+          StickerPacket(
+            time,
+            Uint8List.sublistView(block, c.offset + 3),
+            alpha,
+          ),
+        );
+      }
+    }
+    if (frames.isEmpty) throw const FormatException('Empty sticker');
+    final duration =
+        header.duration ??
+        frames.last.time +
+            (header.frameDuration ?? const Duration(milliseconds: 33));
+    if (duration <= frames.last.time ||
+        duration > const Duration(seconds: 10)) {
+      throw const FormatException('Sticker duration');
+    }
+    return StickerClip._(width, height, codec == 'V_VP9', frames, duration);
+  }
+}
+
+final class StickerPacket {
+  const StickerPacket(this.time, this.color, this.alpha);
+  final Duration time;
+  final Uint8List color;
+  final Uint8List? alpha;
 }

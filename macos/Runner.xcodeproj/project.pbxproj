@@ -276,7 +276,6 @@
 				33CC110E2044A8840003C045 /* Bundle Framework */,
 				3399D490228B24CF009A79C7 /* ShellScript */,
 				A40D2E8A2F3326A000D1B001 /* Embed macOS TDLib */,
-				A40D2E8B2F3326A000D1B002 /* Sanitize embedded MDK */,
 				AA7F8F7802B6392C1F57AACA /* [CP] Embed Pods Frameworks */,
 			);
 			buildRules = (
@@ -470,27 +469,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
 			shellScript = "\"$SRCROOT/../scripts/embed-tdjson-macos.sh\"\n";
-		};
-		A40D2E8B2F3326A000D1B002 /* Sanitize embedded MDK */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(SRCROOT)/Flutter/ephemeral/Packages/.packages/fvp/tool/sanitize_mdk_macos.sh",
-				"$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/mdk.framework/Versions/A/mdk",
-			);
-			name = "Sanitize embedded MDK";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/bash;
-			shellScript = "/bin/bash \"$SRCROOT/Flutter/ephemeral/Packages/.packages/fvp/tool/sanitize_mdk_macos.sh\"\n";
 		};
 		AA7F8F7802B6392C1F57AACA /* [CP] Embed Pods Frameworks */ = {
 			isa = PBXShellScriptBuildPhase;

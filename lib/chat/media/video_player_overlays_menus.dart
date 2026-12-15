@@ -113,8 +113,6 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
   }
 
   List<FVideoChapter> _resolvedChapters(VideoPlayerController controller) {
-    final containerChapters = FvpControllerBridge.chapters(controller);
-    if (containerChapters.isNotEmpty) return containerChapters;
     final duration = controller.value.duration;
     return FVideoChapter.parseFromText(
       widget.title,

@@ -4,10 +4,6 @@
 Flutter copies every plugin's bundled libraries into the desktop bundle, and
 several of them are dead weight for Mithka:
 
-* MDK's RED (R3D), Blackmagic RAW (BRAW) and NVIDIA JPEG 2000 decoder plugins.
-  MDK loads them on demand for professional camera formats and falls back to
-  FFmpeg when they are absent, exactly like the Rockchip plugin the AppImage
-  already omits.
 * package:jni's ``dartjni`` library. Only sentry_flutter's Android binding uses
   JNI, and on Linux the library links ``libjvm.so``, so linuxdeploy bundles a
   19 MB JVM into the AppImage for it.
@@ -33,18 +29,11 @@ from pathlib import Path
 
 REMOVED = {
     "linux": (
-        "lib/libmdk-r3d.so",
-        "lib/libmdk-braw.so",
         "lib/libdartjni.so",
     ),
     "macos": (
-        "Contents/Frameworks/mdk.framework/Versions/A/libmdk-r3d.dylib",
-        "Contents/Frameworks/mdk.framework/Versions/A/libmdk-braw.dylib",
     ),
     "windows": (
-        "mdk-r3d.dll",
-        "mdk-braw.dll",
-        "mdk-nvjp2k.dll",
         "dartjni.dll",
     ),
 }

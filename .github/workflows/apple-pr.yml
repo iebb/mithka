@@ -10,7 +10,10 @@ on:
       - 'test/*glass*'
       - 'test/helpers/glass_review_capture.dart'
       - 'pubspec.*'
-      - 'scripts/refresh-apple-mdk.sh'
+      - 'packages/mithka_sticker/**'
+      - 'packages/mithka_video/**'
+      - 'third_party/video_player_avfoundation/**'
+      - 'scripts/check-player.py'
       - 'scripts/apple_shipping_sdk.py'
       - 'scripts/check_ios_asset_catalog_size.sh'
       - 'test/scripts/apple_shipping_sdk_test.py'
@@ -87,7 +90,7 @@ jobs:
       - name: Install the manifest-pinned TDLib framework
         run: scripts/build-tdjson-ios.sh
 
-      - name: Prepare credential-free Flutter and MDK inputs
+      - name: Prepare credential-free Flutter inputs
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -95,8 +98,6 @@ jobs:
           cp lib/config/secrets_example.dart lib/config/secrets.dart
           flutter config --enable-swift-package-manager
           flutter pub get
-          sh scripts/refresh-apple-mdk.sh refresh
-          sh scripts/refresh-apple-mdk.sh check
           flutter precache --ios
 
       - name: Capture the production glass widgets for review

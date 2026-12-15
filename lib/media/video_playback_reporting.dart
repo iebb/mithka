@@ -123,11 +123,9 @@ class VideoPlaybackDiagnostics {
     _reported = true;
     final last = _failures.last;
     final platform = kIsWeb ? 'web' : defaultTargetPlatform.name;
-    final backend = kIsWeb
-        ? 'web'
-        : defaultTargetPlatform == TargetPlatform.android
-        ? 'android_routed'
-        : 'mdk';
+    final backend = location == VideoPlaybackLocation.sticker
+        ? 'libvpx'
+        : platform;
     final tags = <String, String>{
       'video.location': location.name,
       'video.stage': last['stage']! as String,

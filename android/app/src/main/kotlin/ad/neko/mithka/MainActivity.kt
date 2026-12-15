@@ -1462,7 +1462,6 @@ class MainActivity : FlutterFragmentActivity() {
             add("io.flutter.plugins.flutter_plugin_android_lifecycle.FlutterAndroidLifecyclePlugin")
             add("com.it_nomads.fluttersecurestorage.FlutterSecureStoragePlugin")
             add("xyz.canardoux.fluttersound.FlutterSound")
-            add("com.mediadevkit.fvp.FvpPlugin")
             add("com.baseflow.geolocator.GeolocatorPlugin")
             add("io.flutter.plugins.imagepicker.ImagePickerPlugin")
             add("com.fluttercandies.photo_manager.PhotoManagerPlugin")

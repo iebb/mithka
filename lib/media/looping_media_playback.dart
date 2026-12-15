@@ -3,7 +3,6 @@ import 'dart:collection';
 import 'dart:ui' show Rect, Size;
 
 import 'package:flutter/foundation.dart';
-import 'package:fvp/fvp.dart';
 import 'package:video_player/video_player.dart';
 import '../tdlib/td_client.dart';
 
@@ -231,76 +230,6 @@ class LoopingMediaPlayerLease {
   }
 }
 
-/// Muted looping media never needs an audio decoder. FVP exposes track
-/// selection beyond video_player's portable API; official platform players
-/// throw here and safely retain the volume-zero fallback.
-///
-/// Android's [video_player] backend otherwise enables audio focus for every
-/// player, including a muted avatar or sticker. That pauses music from another
-/// app as soon as a chat containing one of these surfaces is opened.
+/// Muted loops must not interrupt external music or request audio focus.
 VideoPlayerOptions mutedLoopingVideoPlayerOptions() =>
     VideoPlayerOptions(mixWithOthers: true);
-
-void disableLoopingMediaAudioTracks(VideoPlayerController controller) {
-  try {
-    controller.setAudioTracks(const <int>[]);
-  } catch (_) {
-    // The active video_player backend is not FVP.
-  }
-}
-
-/// Video decoder override for muted looping WebM (Telegram video stickers),
-/// by [platform].
-///
-/// MDK's hardware decoders run the alpha-enhanced VP9 WebM Telegram encodes
-/// stickers as ahead of the media clock: its VT path on Apple platforms, and
-/// AMediaCodec's VP9 path on Android. The clip then visibly loops too fast
-/// while H.264 GIF animations and audio-bearing videos keep their pacing.
-/// Android's alpha-WebM registration asks FVP for FFmpeg, but that global
-/// option only reaches players constructed after it — FVP's auto-registration
-/// and the primary-backend route can build one before it lands, which is why
-/// the per-player override has to be re-asserted after `initialize()`. Plain
-/// FFmpeg decodes these clips with correct pacing and still outputs yuva420p
-/// through MDK's enhancement-layer merge.
-///
-/// Returns null when the platform's default decoder order is fine.
-@visibleForTesting
-List<String>? webmLoopingDecoderOverride(TargetPlatform platform) {
-  return switch (platform) {
-    TargetPlatform.iOS || TargetPlatform.android => const <String>['FFmpeg'],
-    _ => null,
-  };
-}
-
-/// Applies [webmLoopingDecoderOverride] to a looping WebM controller before
-/// playback starts. Must run after `initialize()` so FVP has registered the
-/// player. MDK permits decoder-priority updates after preparation as well;
-/// keep this before the view's first playback request. Other
-/// video_player backends (and platform fakes in tests) reject the call and
-/// keep their own decoder selection.
-void applyWebmLoopingDecoderOverride(VideoPlayerController controller) {
-  final decoders = webmLoopingDecoderOverride(defaultTargetPlatform);
-  if (decoders == null) return;
-  try {
-    controller.setVideoDecoders(decoders);
-  } catch (_) {
-    // The active video_player backend is not FVP.
-  }
-}
-
-/// Process-wide FVP decoder order for [platform], or empty to keep FVP's
-/// default. FVP applies it when each player is created, before MDK opens the
-/// first frame; [applyWebmLoopingDecoderOverride] runs too late to avoid it.
-///
-/// On Windows FVP's default prefers Media Foundation over Direct3D 11. Decoding
-/// the VP9 WebM stickers and custom emoji that load right after sign-in
-/// through that path makes NVIDIA's D3D11 driver abort the process (seen on a
-/// GTX 1650 beside an AMD iGPU; the app is stable when forced onto the iGPU).
-/// Software decoding keeps rendering through D3D11 but skips the hardware
-/// decoder that aborts.
-List<String> fvpVideoDecoders(TargetPlatform platform) {
-  return switch (platform) {
-    TargetPlatform.windows => const <String>['FFmpeg', 'dav1d'],
-    _ => const <String>[],
-  };
-}

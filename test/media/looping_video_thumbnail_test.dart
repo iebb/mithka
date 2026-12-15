@@ -4,7 +4,7 @@
 //  Regression coverage for the video-thumbnail bug: the looping player's
 //  surface must stay unmounted until the player has actually presented
 //  frames, so a frameless-but-initialized decoder (a decoder still spinning
-//  up, or a key-free MDK binary past its freshness window, which initializes
+//  up, or a platform codec which initializes
 //  and then renders nothing) leaves the still thumbnail visible instead of
 //  covering it with an opaque black surface.
 //

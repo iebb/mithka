@@ -12,13 +12,11 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:cineplay/cineplay.dart';
-import 'package:cineplay_fvp/cineplay_fvp.dart';
 import 'package:cineplay_pip/cineplay_pip.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:fvp/fvp.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1274,25 +1272,6 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
       onPlaybackStateChanged: _handleReusablePlaybackStateChanged,
       onVolumeChanged: _handleReusableVolumeChanged,
       chapters: _resolvedChapters(controller),
-      frameStepDelegate: (frames) async {
-        final active = _controller;
-        if (active == null) return;
-        final stepped = await FvpControllerBridge.stepFrames(active, frames);
-        if (!stepped) {
-          final target =
-              active.value.position + Duration(milliseconds: 33 * frames);
-          await active.seekTo(target < Duration.zero ? Duration.zero : target);
-        }
-      },
-      snapshotDelegate: ({width, height}) {
-        final active = _controller;
-        if (active == null) return Future<Uint8List?>.value();
-        return FvpControllerBridge.captureFramePng(
-          active,
-          width: width,
-          height: height,
-        );
-      },
       lifecycleBehavior: FVideoLifecycleBehavior.delegateToController,
       controlsAutoHideDuration: const Duration(seconds: 5),
       positionUpdateInterval: const Duration(milliseconds: 200),

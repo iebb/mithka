@@ -48,13 +48,7 @@ ln -s ../lib "$appdir/usr/bin/lib"
 # Drop unused plugins (including package:jni's libjvm-linked library) and
 # strip symbols before linuxdeploy follows their dependencies.
 python3 "$repository_root/scripts/prune-desktop-bundle.py" linux "$appdir/usr/bin"
-# Thumbnails decode through MDK's own FFmpeg; a plugin that links the build
-# host's FFmpeg 6 would otherwise add ~30 MB and a runtime dependency.
 "$repository_root/scripts/check-linux-no-system-ffmpeg.sh" "$appdir"
-# MDK ships this optional decoder on arm64, but its librockchip_mpp dependency
-# belongs to Rockchip board images. Generic desktop AppImages use MDK's FFmpeg
-# fallback instead; the original portable tarball retains the optional plugin.
-rm -f "$appdir/usr/lib/libmdk-rockchip.so"
 install -m 0644 \
   "$repository_root/macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_512.png" \
   "$work/ad.neko.mithka.png"

@@ -112,9 +112,6 @@ jobs:
           python3 -m unittest discover -s test/scripts -p 'apple_shipping_sdk_test.py' -v
           python3 -m unittest discover -s test/scripts -p 'apple_pr_simulator_build_test.py' -v
 
-      - name: Test Apple MDK helper failure paths
-        run: bash scripts/tests/refresh_apple_mdk_test.sh
-
       - name: Test Firebase release configuration verification
         run: python3 -m unittest discover -s test/scripts -p 'firebase_configuration_test.py' -v
 
@@ -127,13 +124,10 @@ jobs:
         if: hashFiles('test/scripts/macos_small_icon_fallback_test.py') != ''
         run: python3 -m unittest discover -s test/scripts -p 'macos_small_icon_fallback_test.py' -v
 
-      - name: Verify Apple MDK preparation through the resolved dependency
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      - name: Verify player dependencies
         run: |
           git diff --exit-code -- pubspec.lock
-          sh scripts/refresh-apple-mdk.sh refresh
-          MDK_FRESHNESS_MARGIN_DAYS=7 sh scripts/refresh-apple-mdk.sh check
+          if [ -f scripts/check-player.py ]; then python3 scripts/check-player.py; fi
 
       - name: Verify generated localization catalogues
         run: |

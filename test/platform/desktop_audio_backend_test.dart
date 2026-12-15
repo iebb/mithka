@@ -228,7 +228,9 @@ void main() {
         reason: '$path must not gain a native flutter_sound silently',
       );
       expect(
-        text.toLowerCase().contains('fvp'),
+        text.toLowerCase().contains(
+          path.startsWith('linux') ? 'mithka_video' : 'video_player',
+        ),
         isTrue,
         reason: '$path must keep the media engine the fallback plays through',
       );

@@ -1,15 +1,17 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
+
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:fvp/fvp.dart';
 import 'package:image/image.dart' as image_lib;
 import 'package:lottie/lottie.dart';
+import 'package:mithka_sticker/mithka_sticker.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:video_player/video_player.dart';
+
+import '../../media/sticker_frames.dart';
 import '../../platform/ohos_support.dart';
 import '../../tdlib/td_image_loader.dart';
 import '../../tdlib/td_models.dart';
@@ -428,54 +430,38 @@ class StickerExportService {
     File input,
     StickerExportFormat format,
   ) async {
-    final controller = VideoPlayerController.file(input);
-    try {
-      await controller.initialize();
-      await controller.setVolume(0);
-      await controller.pause();
-      final media = controller.getMediaInfo();
-      final video = media?.video?.firstOrNull;
-      final sourceWidth =
-          video?.codec.width ?? controller.value.size.width.round();
-      final sourceHeight =
-          video?.codec.height ?? controller.value.size.height.round();
-      if (sourceWidth <= 0 || sourceHeight <= 0) return null;
-      final outputSize = _fitSize(sourceWidth, sourceHeight);
-      final durationMs = controller.value.duration.inMilliseconds > 0
-          ? controller.value.duration.inMilliseconds
-          : (media?.duration ?? 0);
-      if (durationMs <= 0) return null;
-      final frameRate = (video?.codec.frameRate ?? 30.0).clamp(1.0, 60.0);
-      final frameCount = (durationMs / 1000 * frameRate).ceil().clamp(
-        1,
-        _maximumFrames,
-      );
-      final frameDuration = (durationMs / frameCount).round().clamp(16, 1000);
-      final encoder = _StickerFrameEncoder(format, frameCount: frameCount);
+    return compute(_encodeWebm, (input.path, format));
+  }
 
-      for (var index = 0; index < frameCount; index++) {
-        final position = Duration(
-          milliseconds: (durationMs * index / frameCount).round(),
-        );
-        await controller.seekTo(position);
-        await Future<void>.delayed(const Duration(milliseconds: 8));
-        final rgba = await controller.snapshot(
-          width: outputSize.$1,
-          height: outputSize.$2,
-        );
-        if (rgba == null || rgba.length < outputSize.$1 * outputSize.$2 * 4) {
-          return null;
-        }
+  static Future<Uint8List?> _encodeWebm(
+    (String, StickerExportFormat) input,
+  ) async {
+    final clip = await openSticker(input.$1);
+    if (clip.width > _maximumDimension || clip.height > _maximumDimension) {
+      return null;
+    }
+    final decoder = StickerDecoder(
+      vp9: clip.vp9,
+      width: clip.width,
+      height: clip.height,
+    );
+    try {
+      final encoder = _StickerFrameEncoder(
+        input.$2,
+        frameCount: clip.frames.length,
+      );
+      for (var i = 0; i < clip.frames.length; i++) {
+        final packet = clip.frames[i];
         encoder.addRgba(
-          rgba,
-          width: outputSize.$1,
-          height: outputSize.$2,
-          durationMs: frameDuration,
+          decoder.frame(packet.color, packet.alpha, premultiply: false),
+          width: clip.width,
+          height: clip.height,
+          durationMs: clip.hold(i).inMilliseconds.clamp(1, 10000),
         );
       }
       return encoder.finish();
     } finally {
-      await controller.dispose();
+      decoder.close();
     }
   }
 
