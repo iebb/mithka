@@ -1,12 +1,15 @@
 // The folder tab strip marks the selected folder with a capsule behind its
 // icon and label (the reference client's tab selector), not an underline bar.
-// The pill is 28dp tall with a 14dp corner radius and the accent at ~12% alpha,
-// and its fill follows the same highlight a folder swipe animates.
+// The pill is 28dp tall with a 14dp corner radius, the accent at ~20% alpha
+// (50/255) and a 1dp accent stroke; fill and stroke follow the same highlight
+// a folder swipe animates. The unread badge is coloured by selection (accent
+// on the selected folder, grey elsewhere), not by mute state.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chats/chat_list_view.dart';
+import 'package:mithka/components/chat_folder_icons.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/theme/app_theme.dart';
@@ -93,7 +96,32 @@ Future<void> _pumpChatList(
   for (var i = 1; i <= 3; i++) {
     updates.add({
       '@type': 'updateNewChat',
-      'chat': {..._chat(200 + i), 'title': 'Folder chat $i'},
+      'chat': {
+        ..._chat(200 + i),
+        'title': 'Folder chat $i',
+        // A muted unread chat: the badge must still take the accent when its
+        // folder is selected (selection, not mute, drives the colour).
+        'unread_count': 3,
+        'notification_settings': {
+          '@type': 'chatNotificationSettings',
+          'use_default_mute_for': false,
+          'mute_for': 2147483647,
+        },
+        'positions': [
+          {
+            '@type': 'chatPosition',
+            'list': {'@type': 'chatListMain'},
+            'order': 500 + i,
+            'is_pinned': false,
+          },
+          {
+            '@type': 'chatPosition',
+            'list': {'@type': 'chatListFolder', 'chat_folder_id': i},
+            'order': 500 + i,
+            'is_pinned': false,
+          },
+        ],
+      },
     });
   }
   await tester.pump();
@@ -110,6 +138,13 @@ BoxDecoration _capsuleDecoration(WidgetTester tester, String id) {
   final finder = find.byKey(ValueKey('chat-folder-tab-capsule-$id'));
   expect(finder, findsOneWidget, reason: 'folder $id has a capsule');
   return tester.widget<Container>(finder).decoration! as BoxDecoration;
+}
+
+BoxDecoration _capsuleForeground(WidgetTester tester, String id) {
+  final finder = find.byKey(ValueKey('chat-folder-tab-capsule-$id'));
+  expect(finder, findsOneWidget, reason: 'folder $id has a capsule');
+  return tester.widget<Container>(finder).foregroundDecoration!
+      as BoxDecoration;
 }
 
 void main() {
@@ -139,17 +174,24 @@ void main() {
     await _pumpChatList(tester, updates);
 
     // "All" is selected on open: its capsule is a 28dp pill at the accent's
-    // ~12% fill, with a stadium (14dp) corner radius.
+    // ~20% fill (50/255), with a stadium (14dp) corner radius and a 1dp accent
+    // stroke.
     final all = find.byKey(const ValueKey('chat-folder-tab-capsule-all'));
     expect(all, findsOneWidget);
     expect(tester.getSize(all).height, 28);
     final deco = _capsuleDecoration(tester, 'all');
     expect(deco.borderRadius, BorderRadius.circular(14));
-    expect(deco.color!.a, closeTo(0.12, 0.02));
+    expect(deco.color!.a, closeTo(50 / 255, 0.02));
+    final rim = _capsuleForeground(tester, 'all');
+    expect(rim.borderRadius, BorderRadius.circular(14));
+    expect(rim.border!.top.width, 1);
+    expect(rim.border!.top.color.a, closeTo(1, 0.02));
 
-    // An unselected folder's capsule is transparent.
+    // An unselected folder's capsule is transparent with no visible stroke.
     final other = _capsuleDecoration(tester, '1');
     expect(other.color!.a, closeTo(0, 0.001));
+    final otherRim = _capsuleForeground(tester, '1');
+    expect(otherRim.border!.top.color.a, closeTo(0, 0.001));
 
     // The capsule wraps the folder's icon and label (a pill behind the
     // content), rather than sitting below it as an underline bar.
@@ -161,12 +203,45 @@ void main() {
   testWidgets('tapping a folder moves the capsule highlight', (tester) async {
     await _pumpChatList(tester, updates);
 
-    expect(_capsuleDecoration(tester, 'all').color!.a, closeTo(0.12, 0.02));
+    expect(_capsuleDecoration(tester, 'all').color!.a, closeTo(50 / 255, 0.02));
     await tester.tap(find.text('Folder 2'));
     await tester.pumpAndSettle();
 
-    expect(_capsuleDecoration(tester, '2').color!.a, closeTo(0.12, 0.02));
+    expect(_capsuleDecoration(tester, '2').color!.a, closeTo(50 / 255, 0.02));
     expect(_capsuleDecoration(tester, 'all').color!.a, closeTo(0, 0.001));
+    expect(
+      _capsuleForeground(tester, '2').border!.top.color.a,
+      closeTo(1, 0.02),
+    );
+
+    await _dispose(tester);
+  });
+
+  FolderUnreadBadge badgeIn(WidgetTester tester, String id) {
+    final finder = find.descendant(
+      of: find.byKey(ValueKey('chat-folder-tab-capsule-$id')),
+      matching: find.byType(FolderUnreadBadge),
+    );
+    expect(finder, findsOneWidget, reason: 'folder $id shows an unread badge');
+    return tester.widget<FolderUnreadBadge>(finder);
+  }
+
+  testWidgets('the unread badge is coloured by selection, not mute', (
+    tester,
+  ) async {
+    await _pumpChatList(tester, updates);
+
+    // Every folder holds a MUTED unread chat. The old mute-based colour left
+    // all of them grey forever; the badge must follow the selected folder.
+    await tester.tap(find.text('Folder 1'));
+    await tester.pumpAndSettle();
+    expect(badgeIn(tester, '1').accent, isTrue);
+    expect(badgeIn(tester, '2').accent, isFalse);
+
+    await tester.tap(find.text('Folder 2'));
+    await tester.pumpAndSettle();
+    expect(badgeIn(tester, '2').accent, isTrue);
+    expect(badgeIn(tester, '1').accent, isFalse);
 
     await _dispose(tester);
   });
