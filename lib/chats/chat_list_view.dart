@@ -2664,10 +2664,11 @@ class _ChatListViewState extends State<ChatListView>
               highlight,
             );
             // The selected folder wears a capsule behind its icon and label
-            // (the reference client's tab selector: a 28dp pill, 14dp corner
-            // radius, the accent at ~12% alpha) instead of an underline bar.
-            // The fill follows the same highlight the swipe animates, so the
-            // pill fades between the folder being left and the one approached.
+            // (the reference client's tab selector): a 28dp pill, 14dp corner
+            // radius, the accent at ~20% alpha (50/255) with a 1dp accent
+            // stroke. The fill and stroke follow the same highlight the swipe
+            // animates, so the pill fades between the folder being left and
+            // the one approached.
             return Center(
               child: Container(
                 key: ValueKey(
@@ -2676,8 +2677,19 @@ class _ChatListViewState extends State<ChatListView>
                 height: 28,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
-                  color: AppTheme.brand.withValues(alpha: 0.12 * highlight),
+                  color: AppTheme.brand.withValues(
+                    alpha: (50 / 255) * highlight,
+                  ),
                   borderRadius: BorderRadius.circular(14),
+                ),
+                // The stroke rides the rim as a foreground so it never insets
+                // the label; its alpha tracks the highlight, so an unselected
+                // tab carries no visible outline.
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppTheme.brand.withValues(alpha: highlight),
+                  ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -2707,9 +2719,14 @@ class _ChatListViewState extends State<ChatListView>
                         !filter.isAll &&
                         filter.unreadChatCount > 0) ...[
                       const SizedBox(width: 5),
+                      // The reference client colours a tab's unread badge by
+                      // selection, not by mute state: the selected folder's
+                      // badge wears the accent, every other folder's stays
+                      // grey. A mute-based colour left all-mute folders grey
+                      // forever, reading as a locked badge.
                       FolderUnreadBadge(
                         label: formatBadge(filter.unreadChatCount),
-                        accent: filter.hasUnmutedUnread,
+                        accent: selected,
                       ),
                     ],
                   ],
