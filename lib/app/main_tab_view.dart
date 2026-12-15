@@ -3240,6 +3240,10 @@ class _MainTabNavigation extends StatelessWidget {
     }
 
     accounts.addListener(dismissIfAccountChanged);
+    // The classic bottom bar is a footer the body sits above; this sheet lives
+    // in the root overlay, so it reads the footer height from the tab's own
+    // context and keeps clear of the bar instead of covering it.
+    final bottomInset = BottomBarInset.footerOf(context);
     unawaited(
       showAppModalSheet<void>(
         context: context,
@@ -3256,9 +3260,12 @@ class _MainTabNavigation extends StatelessWidget {
             });
           }
           return SafeArea(
+            // The footer height already carries the system bottom inset, so
+            // the safe area must not add it a second time.
+            bottom: bottomInset == 0,
             child: Container(
               key: const ValueKey('tab-read-menu'),
-              margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              margin: EdgeInsets.fromLTRB(14, 0, 14, 14 + bottomInset),
               decoration: BoxDecoration(
                 color: sheetContext.colors.card,
                 borderRadius: BorderRadius.circular(AppRadius.lg),

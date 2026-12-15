@@ -6,16 +6,32 @@ import 'package:flutter/widgets.dart';
 /// Scrollable roots use this as trailing content padding, never viewport
 /// padding: rows can paint under the bar and still scroll fully above it.
 class BottomBarInset extends InheritedWidget {
-  const BottomBarInset({super.key, required this.bottom, required super.child});
+  const BottomBarInset({
+    super.key,
+    required this.bottom,
+    this.footer = 0,
+    required super.child,
+  });
 
+  /// Chrome painted OVER the body (the liquid-glass bar): scrollable roots
+  /// add this as trailing content padding.
   final double bottom;
+
+  /// The footer the body is laid out above (the classic bottom bar, plus the
+  /// music player when it is docked). Modal sheets live in the root
+  /// navigator's overlay, outside this tree, so they read it from the calling
+  /// context to stay above the bar instead of covering it.
+  final double footer;
 
   static double of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<BottomBarInset>()?.bottom ?? 0;
 
+  static double footerOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<BottomBarInset>()?.footer ?? 0;
+
   @override
   bool updateShouldNotify(BottomBarInset oldWidget) =>
-      bottom != oldWidget.bottom;
+      bottom != oldWidget.bottom || footer != oldWidget.footer;
 }
 
 /// Preserves the body element when switching between reserved and overlay
@@ -58,18 +74,25 @@ class _BottomBarLayoutState extends State<BottomBarLayout> {
         id: _BottomBarPart.body,
         child: BottomBarInset(
           bottom: _scrollInset(context),
+          // The classic bar is a footer the body sits above; the glass bar is
+          // an overlay, so its height already rides [bottom].
+          footer: widget.overlay ? 0 : _footerHeight,
           child: widget.body,
         ),
       ),
       LayoutId(
         id: _BottomBarPart.footer,
-        child: _FooterMeasure(
-          onHeight: (height) {
-            if (mounted && height != _footerHeight) {
-              setState(() => _footerHeight = height);
-            }
-          },
-          child: widget.footer,
+        child: BottomBarInset(
+          bottom: 0,
+          footer: widget.overlay ? 0 : _footerHeight,
+          child: _FooterMeasure(
+            onHeight: (height) {
+              if (mounted && height != _footerHeight) {
+                setState(() => _footerHeight = height);
+              }
+            },
+            child: widget.footer,
+          ),
         ),
       ),
     ],
