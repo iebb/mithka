@@ -413,6 +413,12 @@ class TdClient {
   final Map<int, Map<String, dynamic>> _latestConnectionStateByClient = {};
   final Map<int, Map<String, dynamic>> _latestTextCompositionStylesByClient =
       {};
+
+  /// Last `updateUnreadChatCount` per client. TDLib pushes it only when the
+  /// counts change and there is no request that returns them again, so an
+  /// account whose only update arrived before a listener attached would look
+  /// like it had no unread chats at all.
+  final Map<int, Map<String, dynamic>> _latestUnreadChatCountByClient = {};
   final Map<int, Map<int, Map<String, dynamic>>> _latestCommunitiesByClient =
       {};
 
@@ -533,6 +539,8 @@ class TdClient {
       _latestConnectionStateByClient[_activeClientId];
   Map<String, dynamic>? latestConnectionStateUpdateForClient(int clientId) =>
       _latestConnectionStateByClient[clientId];
+  Map<String, dynamic>? latestUnreadChatCountUpdateForClient(int clientId) =>
+      _latestUnreadChatCountByClient[clientId];
   Map<String, dynamic>? get latestTextCompositionStylesUpdate =>
       _latestTextCompositionStylesByClient[_activeClientId];
   Map<String, dynamic>? latestTextCompositionStylesUpdateForClient(
@@ -591,6 +599,9 @@ class TdClient {
     }
     if (object.type == 'updateConnectionState') {
       _latestConnectionStateByClient[_activeClientId] = object;
+    }
+    if (object.type == 'updateUnreadChatCount') {
+      _latestUnreadChatCountByClient[_activeClientId] = object;
     }
     if (object.type == 'updateTextCompositionStyles') {
       _latestTextCompositionStylesByClient[_activeClientId] = object;
@@ -1371,6 +1382,7 @@ class TdClient {
     _latestAccentColorsByClient.remove(oldClientId);
     _latestProfileAccentColorsByClient.remove(oldClientId);
     _latestConnectionStateByClient.remove(oldClientId);
+    _latestUnreadChatCountByClient.remove(oldClientId);
     _latestCommunitiesByClient.remove(oldClientId);
     _proxyAppliedClients.remove(oldClientId);
     await deleteSlotData(slot);
@@ -2242,6 +2254,7 @@ class TdClient {
       _latestAccentColorsByClient.remove(cid);
       _latestProfileAccentColorsByClient.remove(cid);
       _latestConnectionStateByClient.remove(cid);
+      _latestUnreadChatCountByClient.remove(cid);
       _latestTextCompositionStylesByClient.remove(cid);
       _latestCommunitiesByClient.remove(cid);
       _proxyAppliedClients.remove(cid);
@@ -2275,6 +2288,7 @@ class TdClient {
       _latestAccentColorsByClient.remove(cid);
       _latestProfileAccentColorsByClient.remove(cid);
       _latestConnectionStateByClient.remove(cid);
+      _latestUnreadChatCountByClient.remove(cid);
       _latestTextCompositionStylesByClient.remove(cid);
       _latestCommunitiesByClient.remove(cid);
       _proxyAppliedClients.remove(cid);
@@ -2426,6 +2440,9 @@ class TdClient {
     }
     if (object.type == 'updateConnectionState') {
       _latestConnectionStateByClient[clientId] = object;
+    }
+    if (object.type == 'updateUnreadChatCount') {
+      _latestUnreadChatCountByClient[clientId] = object;
     }
     if (object.type == 'updateTextCompositionStyles') {
       _latestTextCompositionStylesByClient[clientId] = object;

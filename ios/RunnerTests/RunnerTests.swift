@@ -148,6 +148,16 @@ final class RunnerTests: XCTestCase {
     XCTAssertNotNil(intent.image(forParameterNamed: \.sender))
   }
 
+  func testCommunicationNotificationBadgeCountClampsNegativeValues() {
+    // The Dart side sends the unread total as a plain integer; iOS has no
+    // negative badge, so the bridge must clamp it rather than pass it on.
+    XCTAssertEqual(CommunicationNotificationBadge.count(from: ["count": 7]), 7)
+    XCTAssertEqual(CommunicationNotificationBadge.count(from: ["count": 0]), 0)
+    XCTAssertEqual(CommunicationNotificationBadge.count(from: ["count": -4]), 0)
+    XCTAssertEqual(CommunicationNotificationBadge.count(from: nil), 0)
+    XCTAssertEqual(CommunicationNotificationBadge.count(from: ["other": 3]), 0)
+  }
+
   @available(iOS 15.0, *)
   func testRemoteTelegramPushMapsToGroupCommunicationIntent() throws {
     let content = UNMutableNotificationContent()

@@ -153,6 +153,25 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
   /// separate TDLib id spaces whose values can collide.
   final Map<(int, bool, int), bool> _groupJoinCache = {};
 
+  /// Unread chats per account (clientId -> count) in the main chat list, as
+  /// TDLib reports them through `updateUnreadChatCount`. The app-icon badge
+  /// mirrors the active account's number so it matches what the tab bar
+  /// already shows.
+  final Map<int, int> _unreadChatCountByClient = {};
+  int? _lastPublishedBadge;
+  StreamSubscription<int>? _activeSlotSub;
+
+  /// The number the iOS app-icon badge should currently show: the active
+  /// account's unread chat count, or 0 when the active client has reported
+  /// none (a fresh login slot, or the last account having been removed).
+  int get appIconBadgeCount => _activeUnreadChatCount ?? 0;
+
+  int? get _activeUnreadChatCount {
+    final active = _client.activeClientId;
+    if (active == 0) return null;
+    return _unreadChatCountByClient[active];
+  }
+
   bool get inAppBannersEnabled => _inAppBannersEnabled;
   InAppNotificationBannerData? get inAppBanner => _inAppBanner;
 
@@ -198,6 +217,10 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
     );
 
     if (defaultTargetPlatform == TargetPlatform.iOS) {
+      _activeSlotSub = _client.subscribeActiveSlotChanges().listen((_) {
+        _seedUnreadCountsFromClientCache();
+        unawaited(_syncAppIconBadge());
+      });
       _notificationTapChannel.setMethodCallHandler(_handleNativeTap);
       try {
         final initial = await _notificationTapChannel
@@ -229,8 +252,14 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
           'updateBasicGroup',
           'updateSupergroup',
           'updateNewMessage',
+          'updateUnreadChatCount',
         ], allAccounts: true)
         .listen(_handle);
+    // TDLib starts before the app shell, so the first `updateUnreadChatCount`
+    // can land before this listener exists and a non-replaying stream would
+    // drop it. Seed from the client's cache so the icon still converges.
+    _seedUnreadCountsFromClientCache();
+    unawaited(_syncAppIconBadge());
     _ready = true;
     // Foreground banners don't require notification permission. Subscribe
     // before asking so an OS permission sheet can't create a blind spot.
@@ -269,6 +298,9 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _state = state;
     if (state != AppLifecycleState.resumed) dismissInAppBanner();
+    // Coming back to the foreground is when a stale badge is most visible,
+    // and reading a chat in-app only delivers a read update, not a badge one.
+    if (state == AppLifecycleState.resumed) unawaited(_syncAppIconBadge());
   }
 
   Future<void> _handle(Map<String, dynamic> update) async {
@@ -304,6 +336,10 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
         );
         await _dismissBannerIfMuted(clientId: clientId);
       }
+      return;
+    }
+    if (update.type == 'updateUnreadChatCount') {
+      _applyUnreadChatCountUpdate(update, clientId: clientId);
       return;
     }
     if (update.type == 'updateBasicGroup' ||
@@ -779,6 +815,54 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
     }
   }
 
+  /// The main chat list's unmuted unread chat count, or null for any other
+  /// list (archive, a folder), which the app icon does not follow.
+  int? _mainListUnreadChats(Map<String, dynamic> update) {
+    if (update.obj('chat_list')?.type != 'chatListMain') return null;
+    return update.integer('unread_unmuted_count') ?? 0;
+  }
+
+  void _applyUnreadChatCountUpdate(
+    Map<String, dynamic> update, {
+    required int clientId,
+  }) {
+    final count = _mainListUnreadChats(update);
+    if (count == null) return;
+    if (_unreadChatCountByClient[clientId] == count) return;
+    _unreadChatCountByClient[clientId] = count;
+    unawaited(_syncAppIconBadge());
+  }
+
+  /// Fills in counts for accounts whose `updateUnreadChatCount` arrived
+  /// before [start] attached its listener.
+  void _seedUnreadCountsFromClientCache() {
+    for (final clientId in _client.registeredClientIds) {
+      if (_unreadChatCountByClient.containsKey(clientId)) continue;
+      final cached = _client.latestUnreadChatCountUpdateForClient(clientId);
+      if (cached == null) continue;
+      final count = _mainListUnreadChats(cached);
+      if (count != null) _unreadChatCountByClient[clientId] = count;
+    }
+  }
+
+  Future<void> _syncAppIconBadge() async {
+    if (!_isAppIconBadgePlatform) return;
+    final count = appIconBadgeCount;
+    if (_lastPublishedBadge == count) return;
+    try {
+      await _iosCommunicationNotifications.setBadge(count);
+      _lastPublishedBadge = count;
+    } on MissingPluginException {
+      // The native bridge is absent in widget tests and on platforms whose
+      // build has no communication notification channel.
+    } on PlatformException catch (error) {
+      debugPrint('Setting the app icon badge failed: $error');
+    }
+  }
+
+  bool get _isAppIconBadgePlatform =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
   void _applyChatReadInboxUpdate(
     Map<String, dynamic> update, {
     required int clientId,
@@ -913,6 +997,14 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
     );
   }
 
+  @visibleForTesting
+  void applyUnreadChatCountUpdateForTesting(Map<String, dynamic> update) {
+    _applyUnreadChatCountUpdate(
+      update,
+      clientId: update.integer('@client_id') ?? _client.activeClientId,
+    );
+  }
+
   /// Holds a `updateNewMessage` the way [_handle] would while an account is
   /// still syncing, and reports the chats still queued for announcement.
   @visibleForTesting
@@ -958,6 +1050,8 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
     _backlogMessages.clear();
     _lastReadInboxMessageIds.clear();
     _syncedClients.clear();
+    _unreadChatCountByClient.clear();
+    _lastPublishedBadge = null;
   }
 
   Future<Map<String, dynamic>?> _chat(
@@ -1277,6 +1371,8 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
     _resetSyncState();
     await _sub?.cancel();
     _sub = null;
+    await _activeSlotSub?.cancel();
+    _activeSlotSub = null;
     _ready = false;
     if (defaultTargetPlatform == TargetPlatform.iOS) {
       _notificationTapChannel.setMethodCallHandler(null);

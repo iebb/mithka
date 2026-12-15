@@ -89,6 +89,15 @@ struct CommunicationNotificationRequest {
   }
 }
 
+/// The app-icon badge argument the Dart side sends: a non-negative unread
+/// total, clamped here because iOS reads any negative number as an error.
+enum CommunicationNotificationBadge {
+  static func count(from arguments: Any?) -> Int {
+    let arguments = arguments as? [String: Any] ?? [:]
+    return max(0, (arguments["count"] as? NSNumber)?.intValue ?? 0)
+  }
+}
+
 @MainActor
 final class CommunicationNotificationBridge {
   private let channel: FlutterMethodChannel
@@ -140,6 +149,28 @@ final class CommunicationNotificationBridge {
       }
       NotificationAccountStore.setSlots(slots)
       result(true)
+      return
+    }
+    if call.method == "setBadge" {
+      // App-wide unread total, written whenever the chat list's unread
+      // counters move, including the zero that clears the badge once every
+      // chat has been read.
+      let count = CommunicationNotificationBadge.count(from: call.arguments)
+      notificationCenter.setBadgeCount(count) { error in
+        DispatchQueue.main.async {
+          if let error {
+            result(
+              FlutterError(
+                code: "badge_update_failed",
+                message: error.localizedDescription,
+                details: nil
+              )
+            )
+            return
+          }
+          result(nil)
+        }
+      }
       return
     }
     guard call.method == "show" else {

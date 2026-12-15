@@ -22,6 +22,11 @@ class IOSCommunicationNotificationBridge {
         for (final entry in slotsByUserId.entries) '${entry.key}': entry.value,
       });
 
+  /// Writes the app-wide unread total to the app icon, including the 0 that
+  /// clears it. Native code clamps negative values; callers pass a count.
+  Future<void> setBadge(int count) =>
+      channel.invokeMethod<void>('setBadge', {'count': count});
+
   Future<void> show({
     required int id,
     required String title,
