@@ -39,3 +39,4 @@ dependency_overrides:
   file_picker_ohos: 1.0.1
   win32: ">=4.1.3 <6.0.0"
   flutter_math_fork: {path: .ohos-packages/flutter_math_fork}
+  video_player_ohos: {path: .ohos-packages/video_player_ohos}

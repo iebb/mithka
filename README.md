@@ -56,7 +56,8 @@ covers all three.
   portable ZIP archives for `x64` and `arm64`.
 - **Linux** ships `x64` and `arm64` AppImages alongside portable tarballs,
   validated in CI against Ubuntu 24.04 (`chmod +x Mithka.AppImage` and run from
-  a writable directory).
+  a writable directory). For video playback on Ubuntu, install
+  `gstreamer1.0-plugins-base`, `gstreamer1.0-plugins-good` and `gstreamer1.0-libav`.
 - **Self-updates on Windows & Linux**: **Settings → About → Check for Updates**
   fetches the latest stable GitHub release for your CPU architecture, verifies
   its published SHA-256 digest, swaps the installation atomically, and
@@ -167,7 +168,8 @@ blocking `td_receive` loop on a dedicated background isolate, correlates
 
 - Flutter SDK (see `.github/workflows/quality.yml` for the pinned stable version)
 - Platform toolchain for your target OS (Xcode for iOS/macOS, Android SDK,
-  Visual Studio C++ workload for Windows, or GTK3 development headers for Linux)
+  Visual Studio C++ workload for Windows, or GTK3 and GStreamer development
+  headers for Linux (`libgstreamer1.0-dev` and `libgstreamer-plugins-base1.0-dev`))
 - Python 3 (used by the manifest-pinned `tdjson` installer and verification tools)
 
 ### 1. Configure Telegram API credentials

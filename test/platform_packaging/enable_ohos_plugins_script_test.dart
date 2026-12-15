@@ -65,7 +65,7 @@ void main() {
   test('apply merges the overlay and keeps a pristine backup of both files', () {
     final r = run(['apply']);
     expect(r.code, 0, reason: 'clean apply must succeed\n${r.err}');
-    expect(r.out, contains('merged 5 overrides and 3 dependencies'));
+    expect(r.out, contains('merged 6 overrides and 3 dependencies'));
 
     final merged = File('${scratch.path}/pubspec.yaml').readAsStringSync();
     expect(merged, isNot(pristinePubspec));
@@ -79,6 +79,10 @@ void main() {
     // The overlay's scalar overrides are appended under the block.
     expect(merged, contains('package_info_plus_ohos: 0.0.7'));
     expect(merged, contains('file_picker_ohos: 1.0.1'));
+    expect(
+      merged,
+      contains('video_player_ohos: {path: .ohos-packages/video_player_ohos}'),
+    );
     // The blocked ports also become direct dependencies; an override alone
     // never puts a package in the graph, so its native plugin would never
     // be registered.
