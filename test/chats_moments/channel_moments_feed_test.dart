@@ -82,6 +82,7 @@ void main() {
   Iterable<Map<String, dynamic>> reads() =>
       requests.where((r) => r['@type'] == 'readMithkaNewsFeed');
   Future<Map<String, dynamic>> Function(Map<String, dynamic>, int)? news;
+  Future<Map<String, dynamic>> Function(int)? lookup;
 
   setUpAll(() async {
     final visibility = VisibilityDetectorController.instance;
@@ -113,6 +114,7 @@ void main() {
                   'next_offset': '',
                 });
           case 'getChat':
+            if (lookup != null) return lookup!(request['chat_id'] as int);
             return {
               '@type': 'chat',
               'id': request['chat_id'],
@@ -160,6 +162,7 @@ void main() {
 
   setUp(() {
     requests = [];
+    lookup = null;
     news = null;
     report = null;
     me = {'@type': 'user', 'id': 42, 'first_name': 'Me'};
@@ -212,6 +215,241 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
   }
+
+  const missingId = _channelId - 1;
+  Map<String, dynamic> chat(int id) => {
+    '@type': 'chat',
+    'id': id,
+    'title': 'Channel',
+    'type': {'@type': 'chatTypeSupergroup', 'is_channel': true},
+  };
+  Map<String, dynamic> missing(int id) => {
+    ..._text(id, 100, 'Missing $id'),
+    'chat_id': '$missingId',
+    'sender_id': {'@type': 'messageSenderChat', 'chat_id': missingId},
+  };
+  Iterable<int> shown(WidgetTester tester) => tester
+      .widgetList<ChannelPostRow>(find.byType(ChannelPostRow))
+      .map((row) => row.post.message.id);
+
+  for (final forYou in [false, true]) {
+    final feed = forYou ? 'For You' : 'Following';
+    testWidgets(
+      '$feed keeps healthy posts and retries only missing chats',
+      (tester) async {
+        var failed = true;
+        final ids = <int>[];
+        lookup = (id) async {
+          ids.add(id);
+          if (id == missingId && failed) {
+            return {'@type': 'error', 'code': 404, 'message': 'private detail'};
+          }
+          return chat(id);
+        };
+        var pages = 0;
+        news = (request, _) async {
+          return {
+            '@type': 'mithkaNewsFeed',
+            'messages': ++pages == 1
+                ? [missing(3), _text(1, 200, 'Healthy'), missing(2)]
+                : [],
+          };
+        };
+        await openFeed(tester, forYou: forYou);
+        expect(
+          find.byKey(const ValueKey('moments-composer-header')),
+          forYou ? findsNothing : findsOneWidget,
+        );
+        expect(shown(tester), [1]);
+        expect(find.textContaining('Retry'), findsOneWidget);
+        expect(ids.where((id) => id == missingId), hasLength(1));
+        failed = false;
+        await tester.tap(find.textContaining('Retry'));
+        await tester.pumpAndSettle();
+        expect(shown(tester), [3, 1, 2]);
+        expect(find.textContaining('Retry'), findsNothing);
+        expect(ids.where((id) => id == missingId), hasLength(2));
+        expect(ids.where((id) => id == _channelId), hasLength(1));
+        expect(pages, forYou ? 2 : 1);
+        final calls = requests.where((r) => r['@type'] == 'getMithkaNewsFeed');
+        expect(
+          calls.every(
+            (r) =>
+                r['for_you'] == forYou && r['offset'] == '' && r['limit'] == 30,
+          ),
+          isTrue,
+        );
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(minutes: 5));
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+        TargetPlatform.windows,
+      }),
+    );
+
+    testWidgets('$feed distinguishes offline, empty and pull-to-refresh', (
+      tester,
+    ) async {
+      var pages = 0;
+      news = (_, _) async {
+        if (++pages == 1) throw TimeoutException('offline');
+        return {
+          'messages': pages == 3 ? [_text(9, 90, 'Recovered')] : [],
+        };
+      };
+      await openFeed(tester, forYou: forYou, height: 850);
+      expect(find.textContaining('Retry'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.tap(find.textContaining('Retry'));
+      await tester.pumpAndSettle();
+      expect(shown(tester), isEmpty);
+      expect(find.textContaining('Retry'), findsNothing);
+      await tester.drag(find.byType(ListView).first, const Offset(0, 500));
+      await tester.pumpAndSettle();
+      expect(shown(tester), [9]);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 5));
+    });
+  }
+
+  testWidgets('Following preserves the cursor and pending order across pages', (
+    tester,
+  ) async {
+    var attempts = 0;
+    lookup = (id) async {
+      if (id == missingId && ++attempts == 1) {
+        throw TimeoutException('offline');
+      }
+      return chat(id);
+    };
+    news = (request, _) async => request['offset'] == ''
+        ? {
+            'messages': [_text(4, 400, 'First'), missing(3)],
+            'next_offset': 'older',
+          }
+        : {
+            'messages': [missing(2), _text(1, 10, 'Last')],
+          };
+    await openFeed(tester, forYou: false);
+    expect(shown(tester), [4, 1]);
+    expect(attempts, 1);
+    await tester.tap(find.textContaining('Retry'));
+    await tester.pumpAndSettle();
+    expect(shown(tester), [4, 3, 2, 1]);
+    expect(attempts, 2);
+    final calls = requests.where((r) => r['@type'] == 'getMithkaNewsFeed');
+    expect(calls.map((r) => r['offset']), ['', 'older']);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 5));
+  });
+
+  testWidgets('a deletion during metadata retry cannot resurrect a post', (
+    tester,
+  ) async {
+    final slow = Completer<Map<String, dynamic>>();
+    var attempts = 0;
+    lookup = (id) async {
+      if (id != missingId) return chat(id);
+      if (++attempts == 1) throw TimeoutException('offline');
+      return slow.future;
+    };
+    news = (_, _) async => {
+      'messages': [missing(2), _text(1, 1, 'Retained')],
+    };
+    await openFeed(tester, forYou: false);
+    await tester.tap(find.textContaining('Retry'));
+    await tester.pump();
+    expect(attempts, 2);
+    TdClient.shared.routeUpdateForTesting({
+      '@type': 'updateDeleteMessages',
+      '@client_id': TdClient.shared.activeClientId,
+      'chat_id': missingId,
+      'message_ids': [2],
+    });
+    await tester.pump();
+    slow.complete(chat(missingId));
+    await tester.pumpAndSettle();
+    expect(shown(tester), [1]);
+    expect(find.textContaining('Retry'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 5));
+  });
+
+  testWidgets('switching accounts cancels an in-flight channel retry', (
+    tester,
+  ) async {
+    final client = TdClient.shared;
+    final oldSlot = client.activeSlot, oldId = client.activeClientId;
+    final slow = Completer<Map<String, dynamic>>();
+    var attempts = 0;
+    lookup = (id) async {
+      if (id != missingId) return chat(id);
+      if (++attempts == 1) throw TimeoutException('offline');
+      return slow.future;
+    };
+    news = (_, id) async => {
+      'messages': id == oldId ? [missing(2)] : [_text(5, 5, 'New account')],
+    };
+    await openFeed(tester, forYou: true, storage: PageStorageBucket());
+    await tester.tap(find.textContaining('Retry'));
+    await tester.pump();
+    expect(attempts, 2);
+    final next = client.addSlot();
+    client.debugSetActiveAccountForTesting(next, client.clientId(next)!);
+    await tester.pumpAndSettle();
+    slow.complete(chat(missingId));
+    await tester.pumpAndSettle();
+    expect(shown(tester), [5]);
+    expect(find.textContaining('Retry'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    client.debugSetActiveAccountForTesting(oldSlot, oldId);
+    await tester.pump(const Duration(minutes: 5));
+  });
+
+  testWidgets(
+    'invalid chat metadata stays retryable without losing the batch',
+    (tester) async {
+      var calls = 0;
+      lookup = (id) async => ++calls == 1 ? chat(id + 10) : chat(id);
+      var pages = 0;
+      news = (_, _) async => {
+        'messages': ++pages == 1 ? [missing(7)] : [],
+      };
+      await openFeed(tester, forYou: true);
+      expect(shown(tester), isEmpty);
+      expect(find.textContaining('Retry'), findsOneWidget);
+      await tester.tap(find.textContaining('Retry'));
+      await tester.pumpAndSettle();
+      expect(shown(tester), [7]);
+      expect(find.textContaining('Retry'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 5));
+    },
+  );
+
+  testWidgets('Following rejects malformed pages without replacing good rows', (
+    tester,
+  ) async {
+    var malformed = false;
+    news = (_, _) async => {
+      'messages': malformed
+          ? [
+              {'chat_id': _channelId},
+            ]
+          : [_text(8, 80, 'OK')],
+    };
+    await openFeed(tester, forYou: false);
+    malformed = true;
+    await tester.tap(find.byKey(const ValueKey('moments-refresh-latest')));
+    await tester.pumpAndSettle();
+    expect(shown(tester), [8]);
+    expect(find.textContaining('Retry'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 5));
+  });
 
   testWidgets(
     'For You keeps the server ranking across albums and duplicate batches',
