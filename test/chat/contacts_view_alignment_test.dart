@@ -10,10 +10,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/components/app_icons.dart';
+import 'package:mithka/components/drawer_controller.dart' as dc;
 import 'package:mithka/components/photo_avatar.dart';
 import 'package:mithka/contacts/contacts_view.dart';
 import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/theme/app_theme.dart';
+import 'package:mithka/theme/theme_controller.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -40,9 +44,17 @@ void main() {
     await TdClient.shared.closeProxy();
   });
 
-  Widget host() => MaterialApp(
-    theme: ThemeData(extensions: [AppColors.light]),
-    home: const ContactsView(),
+  Widget host(ThemeController theme) => MultiProvider(
+    providers: [
+      ChangeNotifierProvider<ThemeController>.value(value: theme),
+      ChangeNotifierProvider<dc.DrawerController>.value(
+        value: dc.DrawerController(),
+      ),
+    ],
+    child: MaterialApp(
+      theme: ThemeData(extensions: [AppColors.light]),
+      home: const ContactsView(),
+    ),
   );
 
   testWidgets('the search field matches the chat list pill height', (
@@ -51,7 +63,10 @@ void main() {
     tester.view.physicalSize = const Size(780, 1600);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(host());
+    SharedPreferences.setMockInitialValues(const {});
+    final theme = ThemeController(await SharedPreferences.getInstance());
+    addTearDown(theme.dispose);
+    await tester.pumpWidget(host(theme));
     await tester.pump();
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -84,15 +99,19 @@ void main() {
     tester.view.physicalSize = const Size(780, 1600);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(host());
+    SharedPreferences.setMockInitialValues(const {});
+    final theme = ThemeController(await SharedPreferences.getInstance());
+    addTearDown(theme.dispose);
+    await tester.pumpWidget(host(theme));
     await tester.pump();
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
+    // The shared DrawerAvatar keeps its 34pt avatar.
     final avatar = find.byType(PhotoAvatar).first;
     final avatarRect = tester.getRect(avatar);
-    expect(avatarRect.height, AppMetric.chatHeaderAvatarSize());
+    expect(avatarRect.height, 34);
 
     // The user-plus action rides the chat list's 44pt hit target with the
     // same 29pt icon the home screen's plus button uses.
