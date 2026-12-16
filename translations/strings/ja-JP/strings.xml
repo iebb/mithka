@@ -4368,4 +4368,5 @@
     <string name="imageShareFailed">画像を共有できませんでした</string>
     <string name="savedTags">タグ</string>
     <string name="savedTagsHint">保存したメッセージにリアクションしてタグを作成します。</string>
+    <string name="chatUnavailableMessage">このチャットは利用できません。削除されたか、アクセス権がなくなった可能性があります。</string>
 </resources>

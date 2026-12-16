@@ -4368,4 +4368,5 @@
     <string name="imageShareFailed">无法分享图片</string>
     <string name="savedTags">标签</string>
     <string name="savedTagsHint">给收藏的消息添加表情回应即可创建标签。</string>
+    <string name="chatUnavailableMessage">无法访问该聊天。它可能已被删除，或你已不在其中。</string>
 </resources>

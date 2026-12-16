@@ -4386,4 +4386,5 @@
     <string name="imageShareFailed">No se pudo compartir la imagen</string>
     <string name="savedTags">Etiquetas</string>
     <string name="savedTagsHint">Reacciona a un mensaje guardado para crear una etiqueta.</string>
+    <string name="chatUnavailableMessage">Este chat no está disponible. Puede que se haya eliminado o que ya no tengas acceso.</string>
 </resources>
