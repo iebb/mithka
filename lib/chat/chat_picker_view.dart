@@ -196,7 +196,10 @@ class _ChatPickerViewState extends State<ChatPickerView> {
         .toSet();
     final all = <_PickerEntry>[
       for (final chat in chats)
-        if (_allowsKind(chat.kind) &&
+        // A deleted account's chat can no longer receive anything; the
+        // reference client leaves it out of its pickers.
+        if (!chat.peerIsDeleted &&
+            _allowsKind(chat.kind) &&
             (widget.allowedChatIds?.contains(chat.id) ?? true))
           _PickerEntry.chat(chat),
       for (final contact in _contacts)

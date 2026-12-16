@@ -2335,6 +2335,7 @@ class _ChatViewState extends State<ChatView> {
           .read<ThemeController>()
           .showAvatarOnlineStatus,
       peerPresence: _vm.peerPresence,
+      peerIsDeleted: _vm.peerIsDeleted,
       onDoubleTap: _doubleTapCallback(message),
       onOpenImage: _openImage,
       onOpenImageGallery: _openImageGallery,
@@ -3587,6 +3588,9 @@ class _ChatViewState extends State<ChatView> {
   }
 
   Widget _composerArea() {
+    // A deleted account (e.g. a bot removed through BotFather) takes no
+    // messages: the reference client hides the input for it entirely.
+    if (_vm.peerIsDeleted) return const SizedBox.shrink();
     if (_vm.peerIsBot &&
         _vm.initialLoaded &&
         _vm.messages.isEmpty &&
@@ -5250,6 +5254,7 @@ class _ChatViewState extends State<ChatView> {
         showChannelPostStats:
             _vm.isChannel &&
             context.read<ThemeController>().showChannelPostStats,
+        peerIsDeleted: _vm.peerIsDeleted,
         isChannelPost: _vm.isChannel,
         channelShowsAuthors: _vm.channelSignsMessages,
         selecting: _isSelecting,
