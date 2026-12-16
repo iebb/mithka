@@ -1773,12 +1773,31 @@ extension _ChatViewActions on _ChatViewState {
     final photo = isChat && senderId == widget.chatId
         ? (message.senderPhoto ?? _vm.peerPhoto)
         : message.senderPhoto;
+    var senderChatIsChannel = false;
+    if (isChat &&
+        senderId != null &&
+        senderId != 0 &&
+        senderId != widget.chatId) {
+      senderChatIsChannel = await _senderChatIsChannel(senderId);
+    }
     final actions = <AvatarPreviewMenuAction>[
       AvatarPreviewMenuAction(
         id: 'profile',
         label: AppStrings.t(AppStringKeys.avatarPreviewOpenProfile),
         icon: HeroAppIcons.circleUser,
-        onSelected: () => _openSenderProfile(message),
+        onSelected: () {
+          if (isChat && senderId != null && senderId != widget.chatId) {
+            unawaited(
+              _openChatInfo(
+                chatId: senderId,
+                title: title,
+                useAppPageRoute: true,
+              ),
+            );
+          } else {
+            _openSenderProfile(message);
+          }
+        },
       ),
     ];
     if (!isChat &&
@@ -1809,7 +1828,11 @@ extension _ChatViewActions on _ChatViewState {
       actions.add(
         AvatarPreviewMenuAction(
           id: 'open-chat',
-          label: AppStrings.t(AppStringKeys.avatarPreviewOpenChannel),
+          label: AppStrings.t(
+            senderChatIsChannel
+                ? AppStringKeys.avatarPreviewOpenChannel
+                : AppStringKeys.avatarPreviewOpenGroup,
+          ),
           icon: HeroAppIcons.newspaper,
           onSelected: () {
             unawaited(
@@ -1854,6 +1877,7 @@ extension _ChatViewActions on _ChatViewState {
         ),
       );
     }
+    if (!mounted) return;
     await showAvatarPreviewOverlay(
       context,
       data: AvatarPreviewData(
@@ -1863,6 +1887,28 @@ extension _ChatViewActions on _ChatViewState {
         actions: actions,
       ),
     );
+  }
+
+  Future<bool> _senderChatIsChannel(int senderChatId) async {
+    try {
+      final chat = await TdClient.shared.queryForSlot({
+        '@type': 'getChat',
+        'chat_id': senderChatId,
+      }, _vm.accountSlot);
+      final type = chat.obj('type');
+      if (type?.type != 'chatTypeSupergroup') return false;
+      final inline = type?.boolean('is_channel');
+      if (inline != null) return inline;
+      final supergroupId = type?.int64('supergroup_id');
+      if (supergroupId == null) return false;
+      final supergroup = await TdClient.shared.queryForSlot({
+        '@type': 'getSupergroup',
+        'supergroup_id': supergroupId,
+      }, _vm.accountSlot);
+      return supergroup.boolean('is_channel') ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   void _openSenderProfile(ChatMessage m) {
@@ -1894,7 +1940,9 @@ extension _ChatViewActions on _ChatViewState {
   Future<void> _openChatInfo({
     String? title,
     bool useAppPageRoute = false,
+    int? chatId,
   }) async {
+    final targetChatId = chatId ?? widget.chatId;
     final chatTitle = title ?? _vm.peerTitle;
     // The §1.4 mirror rows act on the OWNING transcript's account, not the
     // store's active one: a stale pane after an account switch must never
@@ -1905,20 +1953,21 @@ extension _ChatViewActions on _ChatViewState {
     final Route<int> route = useAppPageRoute
         ? AppPageRoute<int>(
             pageBuilder: (_, _, _) => ChatInfoView(
-              chatId: widget.chatId,
+              chatId: targetChatId,
               title: chatTitle,
               accountUserId: accountUserId,
             ),
           )
         : MaterialPageRoute<int>(
             builder: (_) => ChatInfoView(
-              chatId: widget.chatId,
+              chatId: targetChatId,
               title: chatTitle,
               accountUserId: accountUserId,
             ),
           );
     final messageId = await Navigator.of(context).push<int>(route);
     if (!mounted || messageId == null) return;
+    if (targetChatId != widget.chatId) return;
     await _scrollToMessage(messageId);
   }
 
