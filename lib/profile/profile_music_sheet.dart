@@ -28,16 +28,22 @@ Future<bool> showProfileMusicSheet(
   BuildContext context, {
   required int userId,
 }) async {
+  // File ids and the profile belong to the account that opened the sheet;
+  // every request stays pinned to that slot even if another account becomes
+  // active while the sheet is mounted.
+  final accountSlot = TdClient.shared.activeSlot;
   final changed = await showAppCupertinoModalPopup<bool>(
     context: context,
-    builder: (_) => _ProfileMusicSheet(userId: userId),
+    builder: (_) =>
+        _ProfileMusicSheet(userId: userId, accountSlot: accountSlot),
   );
   return changed ?? false;
 }
 
 class _ProfileMusicSheet extends StatefulWidget {
-  const _ProfileMusicSheet({required this.userId});
+  const _ProfileMusicSheet({required this.userId, required this.accountSlot});
   final int userId;
+  final int accountSlot;
 
   @override
   State<_ProfileMusicSheet> createState() => _ProfileMusicSheetState();
@@ -59,12 +65,12 @@ class _ProfileMusicSheetState extends State<_ProfileMusicSheet> {
 
   Future<void> _load() async {
     try {
-      final response = await _client.query({
+      final response = await _client.queryForSlot({
         '@type': 'getUserProfileAudios',
         'user_id': widget.userId,
         'offset': 0,
         'limit': 50,
-      });
+      }, widget.accountSlot);
       final audios =
           response.objects('audios') ?? const <Map<String, dynamic>>[];
       final tracks = <MessageMusic>[];
@@ -105,11 +111,11 @@ class _ProfileMusicSheetState extends State<_ProfileMusicSheet> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await _client.query({
+      await _client.queryForSlot({
         '@type': 'setProfileAudioPosition',
         'file_id': fileId,
         'after_file_id': afterFileId,
-      });
+      }, widget.accountSlot);
       _changed = true;
       await _load();
     } catch (_) {
@@ -124,10 +130,10 @@ class _ProfileMusicSheetState extends State<_ProfileMusicSheet> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await _client.query({
+      await _client.queryForSlot({
         '@type': 'removeProfileAudio',
         'file_id': _fileIds[index],
-      });
+      }, widget.accountSlot);
       _changed = true;
       await _load();
     } catch (_) {

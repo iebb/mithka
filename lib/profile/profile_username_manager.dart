@@ -26,16 +26,24 @@ Future<bool> showUsernameManager(
   BuildContext context, {
   required int userId,
 }) async {
+  // Username writes belong to the account that opened the sheet; keep every
+  // read and write pinned to that slot across an account switch.
+  final accountSlot = TdClient.shared.activeSlot;
   final changed = await showAppCupertinoModalPopup<bool>(
     context: context,
-    builder: (_) => _UsernameManagerSheet(userId: userId),
+    builder: (_) =>
+        _UsernameManagerSheet(userId: userId, accountSlot: accountSlot),
   );
   return changed ?? false;
 }
 
 class _UsernameManagerSheet extends StatefulWidget {
-  const _UsernameManagerSheet({required this.userId});
+  const _UsernameManagerSheet({
+    required this.userId,
+    required this.accountSlot,
+  });
   final int userId;
+  final int accountSlot;
 
   @override
   State<_UsernameManagerSheet> createState() => _UsernameManagerSheetState();
@@ -44,6 +52,7 @@ class _UsernameManagerSheet extends StatefulWidget {
 class _UsernameManagerSheetState extends State<_UsernameManagerSheet> {
   final TdClient _client = TdClient.shared;
   late final TextEditingController _editable = TextEditingController();
+  final FocusNode _usernameFocus = FocusNode();
   List<String> _active = const [];
   List<String> _disabled = const [];
   List<String> _collectible = const [];
@@ -60,15 +69,16 @@ class _UsernameManagerSheetState extends State<_UsernameManagerSheet> {
   @override
   void dispose() {
     _editable.dispose();
+    _usernameFocus.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
     try {
-      final user = await _client.query({
+      final user = await _client.queryForSlot({
         '@type': 'getUser',
         'user_id': widget.userId,
-      });
+      }, widget.accountSlot);
       final usernames = user.obj('usernames');
       if (!mounted) return;
       setState(() {
@@ -107,18 +117,23 @@ class _UsernameManagerSheetState extends State<_UsernameManagerSheet> {
   void _saveEditable() {
     final value = _editable.text.trim();
     unawaited(
-      _run(() => _client.query({'@type': 'setUsername', 'username': value})),
+      _run(
+        () => _client.queryForSlot({
+          '@type': 'setUsername',
+          'username': value,
+        }, widget.accountSlot),
+      ),
     );
   }
 
   void _toggle(String username, bool isActive) {
     unawaited(
       _run(
-        () => _client.query({
+        () => _client.queryForSlot({
           '@type': 'toggleUsernameIsActive',
           'username': username,
           'is_active': isActive,
-        }),
+        }, widget.accountSlot),
       ),
     );
   }
@@ -131,10 +146,10 @@ class _UsernameManagerSheetState extends State<_UsernameManagerSheet> {
     next.insert(target, item);
     unawaited(
       _run(
-        () => _client.query({
+        () => _client.queryForSlot({
           '@type': 'reorderActiveUsernames',
           'usernames': next,
-        }),
+        }, widget.accountSlot),
       ),
     );
   }
@@ -243,24 +258,36 @@ class _UsernameManagerSheetState extends State<_UsernameManagerSheet> {
           Text('@', style: TextStyle(fontSize: 17, color: c.textSecondary)),
           const SizedBox(width: 2),
           Expanded(
-            child: Material(
-              type: MaterialType.transparency,
-              child: TextField(
-                controller: _editable,
-                autocorrect: false,
-                keyboardType: TextInputType.visiblePassword,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _saveEditable(),
-                style: TextStyle(fontSize: 17, color: c.textPrimary),
-                cursorColor: AppTheme.brand,
-                decoration: InputDecoration(
-                  isCollapsed: true,
-                  border: InputBorder.none,
-                  hintText: AppStrings.t(AppStringKeys.editProfileSetUsername),
-                  hintStyle: TextStyle(color: c.textTertiary),
-                  counterText: '',
+            child: Stack(
+              alignment: Alignment.centerLeft,
+              children: [
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _editable,
+                  builder: (_, value, _) => value.text.isEmpty
+                      ? IgnorePointer(
+                          child: Text(
+                            AppStrings.t(AppStringKeys.editProfileSetUsername),
+                            style: TextStyle(
+                              fontSize: 17,
+                              color: c.textTertiary,
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
                 ),
-              ),
+                EditableText(
+                  controller: _editable,
+                  focusNode: _usernameFocus,
+                  autocorrect: false,
+                  keyboardType: TextInputType.visiblePassword,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _saveEditable(),
+                  style: TextStyle(fontSize: 17, color: c.textPrimary),
+                  cursorColor: AppTheme.brand,
+                  backgroundCursorColor: c.textTertiary,
+                  selectionColor: AppTheme.brand.withValues(alpha: 0.24),
+                ),
+              ],
             ),
           ),
           GestureDetector(
