@@ -528,10 +528,11 @@ class Connect:
         # returns it. Do not infer it from the package signature.
         if encrypted is not None:
             update["encrypted"] = encrypted
-        self.call(
+        result = self.call(
             "PUT", "/publish/v3/app-info", {"appId": self.app_id},
             update,
         )
+        return result.get("ret", {}).get("code") == 0
 
     def update_language(self, info):
         self.call("PUT", "/publish/v3/app-language-info", {"appId": self.app_id}, info)
@@ -611,13 +612,15 @@ def distribution(info):
     return regions, bool(codes & markers)
 
 
-def verify_distribution(info, required):
+def verify_distribution(info, required, *, allow_unreported_future=False):
     actual, future = distribution(info)
     missing = sorted(required - actual)
-    if missing or not future:
-        detail = ", ".join(missing + ([] if future else [NEW_REGIONS]))
-        raise Error(f"AppGallery has not confirmed all release regions. Missing: {detail}")
-    print(f"Verified {len(actual)} AppGallery regions including mainland China and all new regions", flush=True)
+    if not future and not allow_unreported_future:
+        missing.append(NEW_REGIONS)
+    if missing:
+        raise Error(f"AppGallery has not confirmed all release regions. Missing: {', '.join(missing)}")
+    coverage = "and all new regions" if future else "(OTHER accepted, future regions unconfirmed)"
+    print(f"Verified {len(actual)} AppGallery regions including mainland China {coverage}", flush=True)
 
 
 def report_status(connect):
@@ -710,10 +713,16 @@ def submit(connect, app, version, code, apply=True, listing_dir=None, notes=None
             print(f"PLAN update only release notes for {', '.join(notes)}", flush=True)
         print(f"PLAN upload {Path(app).name} and submit {version} ({code}) for review", flush=True)
         return False
+    allow_unreported_future = False
     if needs_update:
-        connect.update_regions(required, info.get("encrypted"))
+        accepted = connect.update_regions(required, info.get("encrypted"))
+        # v3 can accept OTHER yet return only explicit country codes. Only
+        # tolerate this when OTHER was already absent before the update.
+        allow_unreported_future = not future and accepted is True
         info = connect.app_info()
-        verify_distribution(info, required)
+        verify_distribution(info, required, allow_unreported_future=allow_unreported_future)
+        if distribution(info)[1]:
+            allow_unreported_future = False
     if listing_dir:
         sync_listing(connect, listing_dir, notes or {}, launcher, devices=device_types(info))
     elif notes:
@@ -731,7 +740,7 @@ def submit(connect, app, version, code, apply=True, listing_dir=None, notes=None
     connect.wait_for_package(package_id)
     # A package replacement can affect the contracting entity and regions.
     ready = connect.app_info()
-    verify_distribution(ready, required)
+    verify_distribution(ready, required, allow_unreported_future=allow_unreported_future)
     if review_remark and ready.get("appRemark") != review_remark:
         raise Error("Review instructions changed during package preparation. Check the saved draft.")
     if notes and not listing_dir:

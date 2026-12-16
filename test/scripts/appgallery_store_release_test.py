@@ -71,6 +71,7 @@ class FakeConnect:
         self.requests = []
         self.info = {"publishCountry": ",".join(sorted(AGC.APPGALLERY_REGIONS)) + ",OTHER", **info}
         self.drop_region_on_compile = False
+        self.omit_future_marker = False
         self.compile_states = list(compile_states)
 
     def __call__(self, request, timeout=None):
@@ -85,6 +86,8 @@ class FakeConnect:
             body = {"ret": {"code": 0}}
         elif "/app-info" in url:
             body = {"ret": {"code": 0}, "appInfo": self.info}
+            if self.omit_future_marker:
+                body["appInfo"] = {**self.info, "publishCountry": self.info["publishCountry"].replace(",OTHER", "")}
         elif "/upload-url/for-obs" in url:
             body = {"ret": {"code": 0}, "urlInfo": {
                 "objectId": "CN/obj.app", "url": "https://obs.example/upload", "method": "PUT",
@@ -382,6 +385,20 @@ class AppGalleryReleaseTest(unittest.TestCase):
     def test_no_submit_if_package_changes_distribution(self):
         fake = FakeConnect({"releaseState": 7})
         fake.drop_region_on_compile = True
+        with self.assertRaisesRegex(AGC.Error, "Missing: CN"):
+            self.run_submit(fake)
+        self.assertNotIn(("POST", "/publish/v3/app-submit"), fake.paths())
+
+    def test_accepted_other_may_be_omitted_from_explicit_region_readback(self):
+        fake = FakeConnect({"releaseState": 7})
+        fake.omit_future_marker = True
+        submitted, output = self.run_submit(fake)
+        self.assertTrue(submitted)
+        self.assertIn("future regions unconfirmed", output)
+        self.assertIn("Verified 200", output)
+        self.assertIn("OTHER", json.loads(fake.requests[2][3])["publishCountry"].split(","))
+        fake = FakeConnect({"releaseState": 7})
+        fake.omit_future_marker = fake.drop_region_on_compile = True
         with self.assertRaisesRegex(AGC.Error, "Missing: CN"):
             self.run_submit(fake)
         self.assertNotIn(("POST", "/publish/v3/app-submit"), fake.paths())
