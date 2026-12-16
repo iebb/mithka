@@ -1022,13 +1022,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   int? _entryFirstUnreadMessageId;
 
   bool _showEntryUnreadBanner = false;
-
-  /// A bot-topic All view opens on the newest edge even with unread present so
-  /// its new-topic card rests at the bottom, but for that forced opening we
-  /// must not mark the unread messages read: the reader preference is still
-  /// "open at first unread" and they were not positioned there. The hold
-  /// lifts as soon as the reader touches the transcript.
-  bool _holdReadMarkForBotTopicOpen = false;
   late final ChatMessageSearchController _search;
 
   /// Mirrors `_search.isActive`, so the controller's per-keystroke
@@ -1928,13 +1921,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
 
   /// in a different sliver window than it did when the offset was recorded.
 
-  bool get _botTopicAllUnreadBottomOpen =>
-      _vm.isBotTopicChat &&
-      !_vm.isForumTopicTranscript &&
-      _vm.canCreateForumTopics &&
-      widget.initialMessageId == null &&
-      _entryUnreadCount > 0;
-
   ChatInitialViewportTarget _initialViewportTarget() {
     final i = _firstUnreadIndex();
     final boundaryLoaded = _isUnreadBoundaryLoaded();
@@ -1944,18 +1930,11 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
         _vm.historyReachesLatest &&
         newestLoaded != null &&
         newestLoaded <= widget.initialMessageId!;
-    // The bot forum's All view is anchored by its new-topic card: with unread
-    // present, open at the newest message so the card rests at the bottom.
-    // Parking on the first unread instead scrolls the feed up and hands the
-    // corner to the compact circle + jump button — the card "flashes then
-    // jumps away" on open. Only overrides the unread parking; the no-unread
-    // opening (and an explicit jump target or saved session) is untouched.
-    final botTopicAll = _botTopicAllUnreadBottomOpen;
     return resolveChatInitialViewportTarget(
       explicitMessageId: widget.initialMessageId,
       explicitTargetIsNewest: explicitIsNewest,
       pendingMessageId: _scrollTargetId,
-      openAtBottom: _shouldOpenAtBottom || botTopicAll,
+      openAtBottom: _shouldOpenAtBottom,
       anchoredHistory: _vm.anchoredHistory,
       unreadCount: _entryUnreadCount,
       firstUnreadMessageId: i < 0 ? null : _vm.messages[i].id,
@@ -4584,11 +4563,10 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
             ],
           )
         : titleText;
-    // The status line renders only when it has something to say. An empty
-    // placeholder line would still claim its height and push the title high
-    // off the header's midline, so a private chat with no online status
-    // keeps the header title centered instead.
-    final hasStatusLine = subtitle.isNotEmpty;
+    // A group often has no idle subtitle. Keep one scaled status line so
+    // typing, cancellation and fallback glyphs cannot move the transcript.
+    final hasStatusLine =
+        subtitle.isNotEmpty || (!_vm.isChannel && !_vm.isSavedMessages);
     final statusStyle = DefaultTextStyle.of(context).style.copyWith(
       fontSize: 12,
       height: 1.35,

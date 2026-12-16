@@ -1803,11 +1803,11 @@ class _ChatInputBarState extends State<ChatInputBar>
         _voiceDraft == null;
     // In an opened iPhone Duo's detail pane the icon row ends level with the
     // tab labels in the list column instead of above a phone's home-bar gap;
-    // the strip keeps its own 6pt under the row.
+    // the strip keeps its own 8pt under the row.
     final splitEdge = splitPaneBottomEdgeOf(context);
     final bottomSafeArea = splitEdge == null
         ? MediaQuery.paddingOf(context).bottom
-        : math.max(0.0, splitEdge - 6);
+        : math.max(0.0, splitEdge - 8);
     final mediaPanelVisible =
         _panel == _Panel.emoji || _panel == _Panel.sticker;
     final simpleComposer = !desktopComposer && widget.simpleMode;
@@ -1883,13 +1883,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                       if (replyKeyboardPanelVisible)
                         _replyKeyboardPanel(replyKeyboard),
                     ] else ...[
-                      _inputRow(
-                        replyKeyboard,
-                        aiSettings: aiSettings,
-                        stripFollows:
-                            !replyKeyboardPanelVisible &&
-                            editingMessage == null,
-                      ),
+                      _inputRow(replyKeyboard, aiSettings: aiSettings),
                       if (replyKeyboardPanelVisible)
                         _replyKeyboardPanel(replyKeyboard)
                       else if (editingMessage == null)
@@ -3403,10 +3397,6 @@ class _ChatInputBarState extends State<ChatInputBar>
     required AiSettingsController? aiSettings,
     bool desktop = false,
     bool simple = false,
-    // True when the icon strip renders directly under this row: the row
-    // then drops its own bottom inset so the strip's cells (whose glyphs
-    // carry a 10pt internal inset) sit a tight 10pt under the field.
-    bool stripFollows = false,
   }) {
     final c = context.colors;
     final editing = vm.editingMessage != null;
@@ -3449,12 +3439,7 @@ class _ChatInputBarState extends State<ChatInputBar>
               horizontal: AppSpacing.xs,
               vertical: AppMetric.simpleComposerBarInset,
             )
-          : EdgeInsets.only(
-              left: 12,
-              right: 12,
-              top: 8,
-              bottom: stripFollows ? 0 : 6,
-            ),
+          : const EdgeInsets.only(left: 12, right: 12, top: 8, bottom: 6),
       child: Stack(
         key: desktop ? const ValueKey('desktopComposerInputStack') : null,
         clipBehavior: Clip.none,
@@ -4878,12 +4863,7 @@ class _ChatInputBarState extends State<ChatInputBar>
 
   Widget _iconStrip() {
     return Padding(
-      // The input row already carries its own bottom inset (6), so the
-      // strip only needs a hair of its own: 8 above made the field feel
-      // detached from its toolbar. Below, only a 6pt hair separates the icon
-      // cells from the home indicator — the bottom edge is the docked
-      // panels' breathing room, not the strip's.
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Row(
         children: [
           if (_canSendVoiceNotes)

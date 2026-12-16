@@ -60,6 +60,7 @@ void main() {
             'type': {'@type': 'chatTypePrivate', 'user_id': _peerId},
             'title': 'Topics Bot',
             'unread_count': unreadCount,
+            'last_read_inbox_message_id': 12 - unreadCount,
           },
           'getUser' => {
             '@type': 'user',
@@ -98,6 +99,7 @@ void main() {
     };
     unreadCount = 0;
     sent.clear();
+    clearChatMemoryCaches();
   });
 
   Future<void> pumpChat(WidgetTester tester) async {
@@ -156,34 +158,41 @@ void main() {
     }
   }
 
-  testWidgets('opening the All view with unread rests on the new-topic card', (
-    tester,
-  ) async {
-    unreadCount = 5;
-    await pumpChat(tester);
-    await tester.pumpAndSettle();
-    // The card stays put instead of flashing then handing the corner to the
-    // compact circle + jump button: the All view opens at the newest edge.
-    final cardOpacity = tester
-        .widget<Opacity>(
-          find
-              .ancestor(
-                of: find.byKey(_buttonKey),
-                matching: find.byType(Opacity),
-              )
-              .first,
-        )
-        .opacity;
-    expect(cardOpacity, 1);
-    expect(
-      sent.where((request) => request['@type'] == 'viewMessages'),
-      isEmpty,
-      reason:
-          'the forced newest-edge opening must not silently read the unread '
-          'messages the reader was never parked on',
-    );
-    while (tester.takeException() != null) {}
-  });
+  testWidgets(
+    'opening the All view with unread keeps the first-unread preference and normal read reporting',
+    (tester) async {
+      unreadCount = 12;
+      await pumpChat(tester);
+      await tester.pumpAndSettle();
+      // Default preference opens on the first unread, not the newest edge:
+      // the tall new-topic island belongs to the newest edge only, so the
+      // compact corner control takes its place.
+      final cardOpacity = tester
+          .widget<Opacity>(
+            find
+                .ancestor(
+                  of: find.byKey(_buttonKey),
+                  matching: find.byType(Opacity),
+                )
+                .first,
+          )
+          .opacity;
+      expect(cardOpacity, 0);
+      expect(
+        find.byKey(const ValueKey('message-12')),
+        findsNothing,
+        reason: 'the first-unread landing is not the newest edge',
+      );
+      // Normal read handling reports the unread messages the reader is parked
+      // on instead of suppressing read progress until a pointer event.
+      final viewed = sent
+          .where((request) => request['@type'] == 'viewMessages')
+          .toList();
+      expect(viewed, hasLength(1));
+      expect(viewed.single['message_ids'], containsAll([1, 2, 3, 4, 5, 6, 7]));
+      while (tester.takeException() != null) {}
+    },
+  );
 
   testWidgets(
     'the feed parks one top-gap above the island card, live messages keep it',

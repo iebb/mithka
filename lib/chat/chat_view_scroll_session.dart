@@ -300,10 +300,6 @@ extension _ChatViewScrollSession on _ChatViewState {
   }
 
   void _onTranscriptPointerDown(PointerDownEvent event) {
-    if (_holdReadMarkForBotTopicOpen) {
-      _holdReadMarkForBotTopicOpen = false;
-      _scheduleUnreadProgressUpdate();
-    }
     _transcriptPointersDown.add(event.pointer);
     ++_transcriptGestureGeneration;
     if (!_initialTranscriptReady) {
@@ -532,10 +528,6 @@ extension _ChatViewScrollSession on _ChatViewState {
       }
       for (final message in entryMessages) {
         if (message.isOutgoing || message.isService) continue;
-        // A forced bot-topic All opening rests on the newest edge only so its
-        // new-topic card is visible; it must not report those visible unread
-        // messages as viewed until the reader actually touches the transcript.
-        if (_holdReadMarkForBotTopicOpen) continue;
         final observation = _unreadProgress.observeVisibleIncoming(
           messageId: message.id,
           initialUnread: _isEntryUnreadMessage(message.id),
@@ -1265,8 +1257,7 @@ extension _ChatViewScrollSession on _ChatViewState {
   }
 
   void _markReadAtBottomIfNeeded() {
-    if (_holdReadMarkForBotTopicOpen ||
-        !shouldAllowAutomaticChatRead(
+    if (!shouldAllowAutomaticChatRead(
           sessionReopenPending: _sessionReopenPending,
           restoredPositionProtected:
               _restoredPositionGuard.blocksAutomaticReturn,
@@ -1896,10 +1887,6 @@ extension _ChatViewScrollSession on _ChatViewState {
     // bottom when caught up. Runs exactly once per chat open.
     if (!_didInitialScroll && _vm.initialLoaded) {
       _captureEntryUnreadState();
-      _holdReadMarkForBotTopicOpen =
-          _botTopicAllUnreadBottomOpen &&
-          !_shouldOpenAtBottom &&
-          !_shouldRestoreSessionScroll;
       final firstEntryUnreadMessageId = _firstLoadedEntryUnreadMessageId();
       final loadedIncomingUnreadCount = _vm.messages
           .where(

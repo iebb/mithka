@@ -271,6 +271,62 @@ void main() {
     expect((album['topic_id'] as Map<String, dynamic>)['forum_topic_id'], 777);
   });
 
+  test(
+    'a draft typed while a media send is pending survives success',
+    () async {
+      final sendStarted = Completer<void>();
+      final releaseSend = Completer<void>();
+      handler = (request) async {
+        switch (request['@type']) {
+          case 'createForumTopic':
+            return {
+              '@type': 'forumTopicInfo',
+              'chat_id': _chatId,
+              'forum_topic_id': 777,
+              'name': 'started',
+            };
+          case 'sendMessage' || 'sendMessageAlbum':
+            if (!sendStarted.isCompleted) sendStarted.complete();
+            await releaseSend.future;
+            return {'@type': 'message', 'id': 99};
+          default:
+            return {'@type': 'ok'};
+        }
+      };
+      final vm = model()..setDraft('Sunset');
+
+      final pending = vm.sendAttachments([
+        const OutgoingAttachment(
+          path: '/tmp/p.jpg',
+          kind: OutgoingAttachmentKind.photo,
+        ),
+      ], caption: 'Sunset');
+      await sendStarted.future;
+      // Words typed while the send is in flight must not be wiped when the
+      // response finally arrives.
+      vm.setDraft('typed later');
+      releaseSend.complete();
+
+      expect(await pending, isTrue);
+      expect(vm.draft, 'typed later');
+    },
+  );
+
+  test('an untouched draft is cleared when the media send succeeds', () async {
+    final vm = model()..setDraft('Sunset');
+
+    expect(
+      await vm.sendAttachments([
+        const OutgoingAttachment(
+          path: '/tmp/p.jpg',
+          kind: OutgoingAttachmentKind.photo,
+        ),
+      ], caption: 'Sunset'),
+      isTrue,
+    );
+    expect(vm.draft, '');
+  });
+
   test('a failed topic creation aborts a captioned media send', () async {
     handler = (request) async {
       if (request['@type'] == 'createForumTopic') {

@@ -199,7 +199,6 @@ void main() {
     // A large text scale makes the card taller than the constant the tail used
     // to reserve before the card had laid out; the first frame with the card
     // must already park the newest message one gap above it.
-    unreadCount = 5;
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await pumpChat(tester, settle: false);

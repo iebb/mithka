@@ -530,6 +530,10 @@ class ChatViewModel extends ChangeNotifier {
 
   String _draftFormattedText = '';
 
+  /// Bumped on each composer edit so a delayed send clears only the draft
+  /// revision it submitted, never words typed while it was in flight.
+  int _draftRevision = 0;
+
   List<Map<String, dynamic>> _draftFormattedEntities = const [];
 
   final List<_DraftMention> _draftMentions = [];
@@ -1907,6 +1911,7 @@ class ChatViewModel extends ChangeNotifier {
     String? formattedText,
     List<Map<String, dynamic>> entities = const [],
   }) {
+    _draftRevision++;
     draft = value;
     _draftFormattedText = formattedText ?? value;
     _draftFormattedEntities = entities;
@@ -2174,8 +2179,11 @@ class ChatViewModel extends ChangeNotifier {
         const MessageSendConfiguration(),
   }) async {
     if (attachments.isEmpty) return false;
-    // Capture the reply before re-encoding can yield to a reply change.
+    // Capture the reply and the composed draft before re-encoding can yield to
+    // a reply change or to words typed while the send is pending.
     final replyRevision = _replyRevision;
+    final draftRevision = _draftRevision;
+    final submittedDraft = draft;
     final replyTarget = replyTo;
     final replyToBody = replyToInput;
     // A reply in a bot-topic All view resolves into the replied-to message's
@@ -2232,7 +2240,9 @@ class ChatViewModel extends ChangeNotifier {
         _announceStartedBotTopic(startedBotTopicId);
       }
       _consumeReplyAnchorIfCurrent(replyRevision);
-      _clearDraft();
+      if (_draftRevision == draftRevision && draft == submittedDraft) {
+        _clearDraft();
+      }
       notifyListeners();
       return true;
     } catch (error) {
