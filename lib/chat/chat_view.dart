@@ -833,6 +833,23 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   /// against THIS box so the hand-off lands exactly.
   final _botTopicOverlayKey = GlobalKey();
 
+  /// The corner cluster the new-topic circle shares with the jump button:
+  /// one size, one baseline and one gap, so the two circles line up exactly.
+  static const double _cornerControlSize = botTopicCornerBadgeSize;
+  static const double _cornerControlEdgeInset = 16;
+  static const double _cornerControlBottomInset = 12;
+  static const double _cornerControlGap = 8;
+
+  /// One shadow recipe for every corner circle (the jump button and the
+  /// new-topic circle wear the same one).
+  static const double _cornerControlShadowAlpha = 0.12;
+
+  /// The card height the transcript tail was last laid out against. The card
+  /// only mounts after the transcript is ready, so the tail first grows from
+  /// the fallback height; when the measured height differs, the feed re-docks
+  /// if the reader was resting at the newest edge.
+  double? _botTopicIslandTailHeight;
+
   final _targetKey = GlobalKey(); // arbitrary linked/anchored message row
 
   final _unreadKey = GlobalKey(); // the "以下为新消息" divider, for entry scroll
@@ -2998,6 +3015,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   Widget _transcriptLayer({required bool searchPane}) {
     final aiSettings = context.watch<AiSettingsController?>();
     final transcriptReady = _initialTranscriptReady;
+    _scheduleBotTopicIslandOpeningSettle();
     final newMessagesPlacement = chatNewMessagesControlPlacement(
       isScrolledUp: _showJumpDown,
       hasNewMessages: _shouldShowNewMessagesBanner,
@@ -3133,7 +3151,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
           Positioned(
             left: AppSpacing.lg,
             right: AppSpacing.lg,
-            bottom: 12,
+            bottom: _cornerControlBottomInset,
             child: IgnorePointer(
               // The hidden card still occupies its slot while fading; it
               // must not eat taps meant for the transcript beneath it.
@@ -3178,7 +3196,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
               newMessagesPlacement,
               bottomIndicator,
             ),
-            bottom: 12,
+            bottom: _cornerControlBottomInset,
             duration: AppMotion.duration(context, AppMotion.quick),
             curve: AppMotion.standard,
             child: IgnorePointer(
@@ -3192,8 +3210,8 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
         if (transcriptReady &&
             newMessagesPlacement == ChatNewMessagesControlPlacement.bottom)
           Positioned(
-            right: 16,
-            bottom: 12,
+            right: _cornerControlEdgeInset,
+            bottom: _cornerControlBottomInset,
             child: _newMessagesControl(
               aiSettings,
               pointsDown: true,
@@ -3215,8 +3233,8 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
           ),
         if (transcriptReady)
           Positioned(
-            right: 16,
-            bottom: 12,
+            right: _cornerControlEdgeInset,
+            bottom: _cornerControlBottomInset,
             child: AnimatedSwitcher(
               duration: AppMotion.duration(context, AppMotion.quick),
               switchInCurve: AppMotion.standard,
@@ -3403,13 +3421,79 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   /// its bottom inset plus the breathing gap. The scroll dock and the tail
   /// spacer both read this, so the newest message always parks exactly one
   /// gap above the card's top edge — the card's top IS the feed's bottom.
+  ///
+  /// Before the card's first layout (it mounts once the transcript is ready)
+  /// the height comes from [botTopicIslandCardHeight], which measures the same
+  /// text with the same styles: the very first frame then already reserves the
+  /// right footprint instead of growing into place over the newest message.
   double get _botTopicIslandInset {
     final box =
         botTopicCardKey.currentContext?.findRenderObject() as RenderBox?;
     final height = (box != null && box.attached && box.hasSize)
         ? box.size.height
+        : mounted
+        ? botTopicIslandCardHeight(context)
         : botTopicIslandCardHeightFallback;
+    _noteBotTopicIslandTailHeight(height);
     return height + botTopicIslandBottomInset + botTopicIslandGap;
+  }
+
+  /// The card mounts one frame AFTER the transcript is ready, so the tail is
+  /// first laid out against [botTopicIslandCardHeightFallback]. When the
+  /// card's measured height arrives (and differs), the tail moves by the
+  /// delta; a feed resting at the newest edge must follow that move or the
+  /// newest message sinks into the card by the difference.
+  void _noteBotTopicIslandTailHeight(double height) {
+    final previous = _botTopicIslandTailHeight;
+    _botTopicIslandTailHeight = height;
+    if (previous == null || (previous - height).abs() < 0.5) return;
+    if (!_initialTranscriptReady) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients || _scrollTargetId != null) return;
+      if (_hasTranscriptPointerDown || _isUserScrolling) return;
+      if (!_autoScrollPolicy.shouldFollowComposerPanelChange(
+        wasNearBottom: _isNearBottom(260),
+      )) {
+        return;
+      }
+      _scheduleScrollToBottom(animated: false);
+    });
+  }
+
+  /// True when the transcript rests at the newest edge (within a hair), which
+  /// is the only place the tall new-topic card belongs.
+  bool get _restsAtNewestEdge {
+    if (!_scroll.hasClients) return false;
+    if (!_vm.historyReachesLatest) return false;
+    return _isNearBottom(1);
+  }
+
+  /// Settles the island's state after the opening position lands: a bot
+  /// forum All view that opens anywhere but the newest edge (a restored
+  /// session scroll, an anchored history window) shows the compact corner
+  /// plus and the jump control instead of the tall card, which only belongs
+  /// under the newest message.
+  void _settleBotTopicIslandForRestingPosition() {
+    if (!mounted || !_scroll.hasClients) return;
+    if (!_showsBotTopicIsland) return;
+    if (_restsAtNewestEdge || _showJumpDown) return;
+    _updateState(() => _showJumpDown = true);
+    // Snap the hand-off clock: nothing is resting on the card to hand off,
+    // so the corner plus must be there at once instead of flying in.
+    _botTopicFlightController?.value = 1;
+  }
+
+  /// Runs the resting-position settle once the island first exists: the
+  /// bot-topic flags arrive asynchronously with the header, so the opening
+  /// scroll's own settle can run before [_showsBotTopicIsland] is true.
+  bool _botTopicIslandOpeningSettled = false;
+
+  void _scheduleBotTopicIslandOpeningSettle() {
+    if (_botTopicIslandOpeningSettled || !_showsBotTopicIsland) return;
+    _botTopicIslandOpeningSettled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _settleBotTopicIslandForRestingPosition();
+    });
   }
 
   /// One clock for the whole new-topic hand-off. The card's exit, the plus's
@@ -3454,18 +3538,19 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   /// circle can clear it without measuring a widget that may not exist yet.
   static const double _unreadPillEstimatedWidth = 120;
 
-  /// The circle's corner inset: it rides 8pt left of the live corner
-  /// control — the jump button's 40pt slot, or the wider new-messages pill
-  /// when that is what the reader sees. The AnimatedPositioned turns the
-  /// swap into a slide, so the circle glides to whichever control appears.
+  /// The circle's corner inset: it rides one gap left of the live corner
+  /// control — the jump button's slot, or the wider new-messages pill when
+  /// that is what the reader sees. The AnimatedPositioned turns the swap into
+  /// a slide, so the circle glides to whichever control appears.
   double _botTopicCornerRightInset(
     ChatNewMessagesControlPlacement placement,
     ChatBottomIndicator indicator,
   ) {
-    var inset = 16.0 + 40 + 8;
+    var inset =
+        _cornerControlEdgeInset + _cornerControlSize + _cornerControlGap;
     if (placement == ChatNewMessagesControlPlacement.bottom &&
         indicator != ChatBottomIndicator.jumpToBottom) {
-      inset += _unreadPillEstimatedWidth - 40;
+      inset += _unreadPillEstimatedWidth - _cornerControlSize;
     }
     return inset;
   }
@@ -3480,8 +3565,8 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
       behavior: HitTestBehavior.opaque,
       onTap: () => unawaited(_openCreateTopicDialog()),
       child: const SizedBox(
-        width: botTopicCornerBadgeSize,
-        height: botTopicCornerBadgeSize,
+        width: _cornerControlSize,
+        height: _cornerControlSize,
       ),
     );
   }
@@ -3491,99 +3576,120 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   /// the corner circle itself. The whole hand-off — card exit, flight, size
   /// morph — reads one clock ([_botTopicFlightController]), so the badge
   /// hops along a gentle arc and lands exactly on the corner slot.
+  ///
+  /// Both endpoints are measured inside a LayoutBuilder, i.e. during LAYOUT.
+  /// The card's badge slot and this stack's own size only exist once the
+  /// frame has been laid out: a build-time read captured null on the first
+  /// frame and painted the badge at a negative fallback (off the top-left
+  /// corner) or flew it from there, and a stale capture kept it off the
+  /// corner slot after the layout changed.
   Widget _botTopicFlyingPlus(
     ChatNewMessagesControlPlacement placement,
     ChatBottomIndicator indicator,
   ) {
-    final overlay =
-        _botTopicOverlayKey.currentContext?.findRenderObject() as RenderBox?;
-    final slot =
-        botTopicCardBadgeSlotKey.currentContext?.findRenderObject()
-            as RenderBox?;
-    Rect? cardRect;
-    if (slot != null && slot.attached && slot.hasSize && overlay != null) {
-      cardRect = slot.localToGlobal(Offset.zero, ancestor: overlay) & slot.size;
-    }
-    final circleRight = _botTopicCornerRightInset(placement, indicator);
-    const circleBottom = 12.0;
-    const circleSize = botTopicCornerBadgeSize;
-    final cardTarget =
-        cardRect ??
-        const Rect.fromLTWH(
-          -140,
-          -190,
-          botTopicCardBadgeSize,
-          botTopicCardBadgeSize,
-        );
-    // The corner slot in the SAME coordinate space as the measured card
-    // rect (the overlay's top-left origin). The old code built this target
-    // from negative right/bottom offsets, which sent the flying badge off
-    // to negative coordinates instead of the corner — the hand-off never
-    // actually landed.
-    final overlaySize = overlay?.size ?? Size.zero;
-    final circleCenter = Offset(
-      overlaySize.width - circleRight - circleSize / 2,
-      overlaySize.height - circleBottom - circleSize / 2,
-    );
-    final circleTarget = Rect.fromCenter(
-      center: circleCenter,
-      width: botTopicCardBadgeSize,
-      height: botTopicCardBadgeSize,
-    );
-    return AnimatedBuilder(
-      key: const ValueKey('chat-new-topic-flying-plus'),
-      animation: _botTopicFlight,
-      builder: (context, child) {
-        final t = _botTopicFlight.value;
-        // The flight itself eases in and out; the size morph runs slightly
-        // ahead of the position so the badge is already growing as it
-        // leaves the card, and settles into the circle before it lands.
-        final flight = Curves.easeInOutCubic.transform(t);
-        final morph = Curves.easeOutCubic.transform(t);
-        final size =
-            botTopicCardBadgeSize +
-            (botTopicCornerBadgeSize - botTopicCardBadgeSize) * morph;
-        // A gentle hop: the badge lifts off the card, arcs over the
-        // transcript and drops into the corner. The arc peaks mid-flight
-        // and vanishes at both ends, so the landing is exact.
-        final arc = math.sin(math.pi * flight) * 26;
-        final center = Offset.lerp(
-          cardTarget.center,
-          circleTarget.center,
-          flight,
-        )!;
-        final pos = center - Offset(0, arc);
-        return Positioned(
-          left: pos.dx - size / 2,
-          top: pos.dy - size / 2,
-          width: size,
-          height: size,
-          child: IgnorePointer(
-            child: Container(
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppTheme.brand,
-                shape: BoxShape.circle,
-                // The card's badge casts no shadow; the corner circle does.
-                // Fade the shadow in with the morph so the badge reads as
-                // the card glyph at rest and the floating circle once landed.
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.12 * morph),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final overlay =
+                _botTopicOverlayKey.currentContext?.findRenderObject()
+                    as RenderBox?;
+            final slot =
+                botTopicCardBadgeSlotKey.currentContext?.findRenderObject()
+                    as RenderBox?;
+            Rect? cardRect;
+            if (overlay != null &&
+                overlay.attached &&
+                overlay.hasSize &&
+                slot != null &&
+                slot.attached &&
+                slot.hasSize) {
+              cardRect =
+                  slot.localToGlobal(Offset.zero, ancestor: overlay) &
+                  slot.size;
+            }
+            final stackSize = constraints.biggest;
+            final circleRight = _botTopicCornerRightInset(placement, indicator);
+            final circleTarget = Rect.fromCenter(
+              center: Offset(
+                stackSize.width - circleRight - _cornerControlSize / 2,
+                stackSize.height -
+                    _cornerControlBottomInset -
+                    _cornerControlSize / 2,
               ),
-              child: AppIcon(
-                HeroAppIcons.plus,
-                size: botTopicBadgePlusSize(size),
-                color: AppTheme.onBrand,
-              ),
-            ),
-          ),
-        );
-      },
+              width: botTopicCardBadgeSize,
+              height: botTopicCardBadgeSize,
+            );
+            // Without a measured card slot (the card has not laid out yet)
+            // the badge parks on the corner slot instead of an off-screen
+            // guess: the plus is never painted where it could not belong.
+            final cardTarget = cardRect ?? circleTarget;
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AnimatedBuilder(
+                  key: const ValueKey('chat-new-topic-flying-plus'),
+                  animation: _botTopicFlight,
+                  builder: (context, child) {
+                    final t = _botTopicFlight.value;
+                    // The flight itself eases in and out; the size morph runs
+                    // slightly ahead of the position so the badge is already
+                    // growing as it leaves the card, and settles into the
+                    // circle before it lands.
+                    final flight = Curves.easeInOutCubic.transform(t);
+                    final morph = Curves.easeOutCubic.transform(t);
+                    final size =
+                        botTopicCardBadgeSize +
+                        (_cornerControlSize - botTopicCardBadgeSize) * morph;
+                    // A gentle hop: the badge lifts off the card, arcs over
+                    // the transcript and drops into the corner. The arc peaks
+                    // mid-flight and vanishes at both ends, so the landing is
+                    // exact.
+                    final arc = math.sin(math.pi * flight) * 26;
+                    final center = Offset.lerp(
+                      cardTarget.center,
+                      circleTarget.center,
+                      flight,
+                    )!;
+                    final pos = center - Offset(0, arc);
+                    return Positioned(
+                      left: pos.dx - size / 2,
+                      top: pos.dy - size / 2,
+                      width: size,
+                      height: size,
+                      child: Container(
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: AppTheme.brand,
+                          shape: BoxShape.circle,
+                          // The card's badge casts no shadow; the corner
+                          // circle wears the jump button's own shadow. Fade it
+                          // in with the morph so the badge reads as the card
+                          // glyph at rest and the floating circle once landed.
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: _cornerControlShadowAlpha * morph,
+                              ),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: AppIcon(
+                          HeroAppIcons.plus,
+                          size: botTopicBadgePlusSize(size),
+                          color: AppTheme.onBrand,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 
@@ -3594,22 +3700,22 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
       behavior: HitTestBehavior.opaque,
       onTap: _onReturnToLatestTapped,
       child: Container(
-        width: 40,
-        height: 40,
+        width: _cornerControlSize,
+        height: _cornerControlSize,
         decoration: BoxDecoration(
           color: c.navBar,
           shape: BoxShape.circle,
           border: Border.all(color: c.divider, width: 0.5),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.12),
+              color: Colors.black.withValues(alpha: _cornerControlShadowAlpha),
               blurRadius: 8,
               offset: const Offset(0, 2),
             ),
           ],
         ),
         child: AppPressRipple(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(_cornerControlSize / 2),
           child: Center(
             child: _showReturnToLatestProgress
                 ? AppActivityIndicator(size: 18, color: c.textSecondary)

@@ -7,6 +7,8 @@
 //  "new topic" island that opens the create-topic dialog.
 //
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../components/app_icons.dart';
 import '../components/ui_components.dart';
@@ -18,8 +20,11 @@ import '../theme/app_theme.dart';
 /// shared plus badge's flight from the corner circle.
 final GlobalKey botTopicCardBadgeSlotKey = GlobalKey();
 
-/// The badge drawn inside the card glyph at its default 44pt size.
-const double botTopicCardBadgeSize = 44 * 0.42;
+/// The card glyph's diameter.
+const double botTopicCardGlyphSize = 44;
+
+/// The badge drawn inside the card glyph at its default size.
+const double botTopicCardBadgeSize = botTopicCardGlyphSize * 0.42;
 
 /// The corner circle's diameter — the jump button's 40pt slot.
 const double botTopicCornerBadgeSize = 40;
@@ -63,7 +68,7 @@ class BotTopicNewThreadPrompt extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const _BotTopicPlusGlyph(size: 44),
+              const _BotTopicPlusGlyph(size: botTopicCardGlyphSize),
               const SizedBox(height: AppSpacing.md),
               Text(
                 AppStringKeys.topicChatBotNewThreadTitle.l10n(context),
@@ -94,6 +99,64 @@ class BotTopicNewThreadPrompt extends StatelessWidget {
 /// live from the card itself ([botTopicCardKey]) so it tracks the real height
 /// at any text scale or locale; this is only the fallback before first layout.
 const double botTopicIslandCardHeightFallback = 161;
+
+/// The card's height for the current locale, text scale and width, measured
+/// with the same text styles the card builds with.
+///
+/// The transcript's tail spacer needs this height BEFORE the card has laid
+/// out: the card mounts only once the transcript is ready, so the first frame
+/// reserves whatever this returns. A fixed constant that misses the real
+/// height parks the newest message too low (overlapping the card) or too high
+/// until something re-docks the feed; measuring the text the card is about to
+/// draw lands it right the first time.
+double botTopicIslandCardHeight(BuildContext context) {
+  final media = MediaQuery.of(context);
+  final textScaler = media.textScaler;
+  final direction = Directionality.of(context);
+  final cardWidth = math.min(
+    media.size.width - 2 * AppSpacing.lg,
+    AppMetric.maxBannerWidth,
+  );
+  final textWidth = math.max(0.0, cardWidth - 2 * AppSpacing.xxl);
+  // The card's own Text widgets sit under its Material, which installs the
+  // theme's bodyMedium as their DefaultTextStyle; merge onto that so the
+  // painter measures the same line box the card will draw.
+  final baseStyle = Theme.of(context).textTheme.bodyMedium ?? const TextStyle();
+  double textHeight(String key, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(text: AppStrings.t(key), style: baseStyle.merge(style)),
+      textDirection: direction,
+      textAlign: TextAlign.center,
+      textScaler: textScaler,
+    )..layout(maxWidth: textWidth);
+    final height = painter.height;
+    painter.dispose();
+    return height;
+  }
+
+  final titleHeight = textHeight(
+    AppStringKeys.topicChatBotNewThreadTitle,
+    AppTextStyle.callout(Colors.black, weight: FontWeight.bold),
+  );
+  final bodyHeight = textHeight(
+    AppStringKeys.topicChatBotNewThreadBody,
+    AppTextStyle.footnote(Colors.black),
+  );
+  // Mirrors BotTopicNewTopicButton's column: vertical padding, the glyph, the
+  // gaps between the rows, and the trailing chevron. The +2 slack absorbs the
+  // bold title line box measuring a hair taller than the painter's (1-2pt at
+  // large text scales): reserving slightly more shows as an invisibly larger
+  // gap, reserving less would overlap the card.
+  return 2 * AppSpacing.lg +
+      botTopicCardGlyphSize +
+      AppSpacing.md +
+      titleHeight +
+      AppSpacing.xs +
+      bodyHeight +
+      AppSpacing.sm +
+      AppIconSize.md +
+      2;
+}
 
 /// The card's fixed bottom inset inside the overlay.
 const double botTopicIslandBottomInset = 12;
@@ -137,7 +200,10 @@ class BotTopicNewTopicButton extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _BotTopicPlusGlyph(size: 44, flyBadge: flyBadge),
+              _BotTopicPlusGlyph(
+                size: botTopicCardGlyphSize,
+                flyBadge: flyBadge,
+              ),
               const SizedBox(height: AppSpacing.md),
               Text(
                 AppStringKeys.topicChatBotNewThreadTitle.l10n(context),
