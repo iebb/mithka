@@ -451,8 +451,8 @@
     <string name="appearanceAlwaysShowMessageTime">一律顯示訊息時間</string>
     <string name="appearanceAvatarOnlineStatus">頭像顯示線上狀態</string>
     <string name="appearanceAvatarOnlineStatusNote">在私人聊天的頭像右下角顯示狀態點：線上時為綠色，離線 15、30、60 分鐘內依次為黃、橙、紅色。</string>
-    <string name="appearanceAvatarPreviewMenu">頭像預覽選單</string>
-    <string name="appearanceAvatarPreviewMenuDescription">長按群組成員頭像顯示操作選單和頭像預覽</string>
+    <string name="appearanceAvatarPreviewMenu">使用者頭像操作選單</string>
+    <string name="appearanceAvatarPreviewMenuDescription">長按群組成員頭像（桌面端右鍵）顯示操作選單和頭像預覽</string>
     <string name="doubleTapActionNone">無</string>
     <string name="doubleTapActionSendReaction">傳送回應</string>
     <string name="doubleTapIncoming">雙擊收到的訊息</string>

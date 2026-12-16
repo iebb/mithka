@@ -5,6 +5,7 @@
 //  a large rounded-square photo above a compact action panel.
 //
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -13,6 +14,7 @@ import 'package:flutter/material.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/photo_avatar.dart';
+import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
@@ -37,12 +39,17 @@ class AvatarPreviewData {
     required this.photo,
     required this.actions,
     this.isDeleted = false,
+    this.accountSlot,
   });
 
   final String title;
   final TdFileRef? photo;
   final List<AvatarPreviewMenuAction> actions;
   final bool isDeleted;
+
+  /// The account that owns [photo]. File ids are per-account, so the preview
+  /// resolves them from this slot even if another account is active.
+  final int? accountSlot;
 }
 
 /// Opens the avatar preview above the current route. The overlay owns both the
@@ -76,36 +83,6 @@ Future<void> showAvatarPreviewOverlay(
   );
 }
 
-/// Shows the same action panel without an avatar preview. A member with no
-/// profile photo has nothing to enlarge, so the menu opens by itself.
-Future<void> showAvatarActionMenu(
-  BuildContext context, {
-  required AvatarPreviewData data,
-}) {
-  final reduceMotion = AppMotion.isReduced(context);
-  final barrierLabel = MaterialLocalizations.of(
-    context,
-  ).modalBarrierDismissLabel;
-  return Navigator.of(context, rootNavigator: true).push(
-    PageRouteBuilder<void>(
-      opaque: false,
-      barrierDismissible: true,
-      barrierColor: Colors.transparent,
-      barrierLabel: barrierLabel,
-      transitionDuration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 140),
-      reverseTransitionDuration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 110),
-      pageBuilder: (routeContext, animation, secondaryAnimation) =>
-          AvatarActionMenuOverlay(data: data, animation: animation),
-      transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-          child,
-    ),
-  );
-}
-
 /// Android's overshoot interpolator with the light tension the preview uses.
 class _AvatarPreviewOpenCurve extends Curve {
   const _AvatarPreviewOpenCurve();
@@ -129,7 +106,7 @@ class _AvatarPreviewCloseCurve extends Curve {
   }
 }
 
-class AvatarPreviewOverlay extends StatelessWidget {
+class AvatarPreviewOverlay extends StatefulWidget {
   const AvatarPreviewOverlay({
     super.key,
     required this.data,
@@ -139,7 +116,32 @@ class AvatarPreviewOverlay extends StatelessWidget {
   final AvatarPreviewData data;
   final Animation<double> animation;
 
+  @override
+  State<AvatarPreviewOverlay> createState() => _AvatarPreviewOverlayState();
+}
+
+class _AvatarPreviewOverlayState extends State<AvatarPreviewOverlay> {
+  late final int _activeSlotAtMount;
+  StreamSubscription<int>? _slotSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _activeSlotAtMount = TdClient.shared.activeSlot;
+    _slotSub = TdClient.shared.subscribeActiveSlotChanges().listen((slot) {
+      if (!mounted || slot == _activeSlotAtMount) return;
+      Navigator.of(context).maybePop();
+    });
+  }
+
+  @override
+  void dispose() {
+    _slotSub?.cancel();
+    super.dispose();
+  }
+
   double _progress() {
+    final animation = widget.animation;
     final value = animation.value.clamp(0.0, 1.0);
     if (animation.status == AnimationStatus.reverse) {
       final closing = 1.0 - value;
@@ -150,16 +152,16 @@ class AvatarPreviewOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final data = widget.data;
     final reduceMotion = AppMotion.isReduced(context);
     return AnimatedBuilder(
-      animation: animation,
+      animation: widget.animation,
       builder: (context, _) {
         final value = reduceMotion ? 1.0 : _progress();
         final fade = value.clamp(0.0, 1.0);
         final c = context.colors;
-        return Material(
+        return AvatarPreviewSurface(
           key: const ValueKey('avatarPreviewOverlay'),
-          type: MaterialType.transparency,
           child: LayoutBuilder(
             builder: (context, constraints) {
               return Stack(
@@ -259,62 +261,22 @@ class AvatarPreviewOverlay extends StatelessWidget {
   }
 }
 
-class AvatarActionMenuOverlay extends StatelessWidget {
-  const AvatarActionMenuOverlay({
-    super.key,
-    required this.data,
-    required this.animation,
-  });
+/// Project-owned full-screen surface for the preview route.
+class AvatarPreviewSurface extends StatelessWidget {
+  const AvatarPreviewSurface({super.key, required this.child});
 
-  final AvatarPreviewData data;
-  final Animation<double> animation;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = AppMotion.isReduced(context);
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (context, _) {
-        final value = reduceMotion ? 1.0 : animation.value.clamp(0.0, 1.0);
-        final c = context.colors;
-        return Material(
-          key: const ValueKey('avatarActionMenuOverlay'),
-          type: MaterialType.transparency,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = math.min(constraints.maxWidth - 16, 212.0);
-              return Stack(
-                children: [
-                  Positioned.fill(
-                    child: GestureDetector(
-                      key: const ValueKey('avatarActionMenuBackdrop'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => Navigator.of(context).maybePop(),
-                      child: ColoredBox(
-                        color: Colors.black.withValues(alpha: 0.20 * value),
-                      ),
-                    ),
-                  ),
-                  Center(
-                    child: Opacity(
-                      opacity: value,
-                      child: Transform.scale(
-                        scale: 0.95 + 0.05 * value,
-                        child: _AvatarPreviewMenu(
-                          data: data,
-                          width: width,
-                          contextColors: c,
-                          menuKey: const ValueKey('avatarActionMenu'),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        );
-      },
+    return ColoredBox(
+      color: Colors.transparent,
+      child: SizedBox.expand(
+        child: DefaultTextStyle(
+          style: TextStyle(color: context.colors.textPrimary, fontSize: 16),
+          child: child,
+        ),
+      ),
     );
   }
 }
@@ -346,6 +308,8 @@ class _AvatarPreviewPhoto extends StatelessWidget {
         square: true,
         cornerRadius: 12,
         isDeleted: data.isDeleted,
+        allowAnimation: false,
+        accountSlot: data.accountSlot,
       ),
     );
   }
@@ -356,19 +320,17 @@ class _AvatarPreviewMenu extends StatelessWidget {
     required this.data,
     required this.width,
     required this.contextColors,
-    this.menuKey = const ValueKey('avatarPreviewMenu'),
   });
 
   final AvatarPreviewData data;
   final double width;
   final AppColors contextColors;
-  final Key menuKey;
 
   @override
   Widget build(BuildContext context) {
     final c = contextColors;
     return Container(
-      key: menuKey,
+      key: const ValueKey('avatarPreviewMenu'),
       width: width,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),

@@ -1753,7 +1753,7 @@ extension _ChatViewActions on _ChatViewState {
     _ => AppStrings.t(AppStringKeys.topicPostContentFile),
   };
 
-  void _handleAvatarLongPress(ChatMessage message) {
+  void _handleAvatarLongPressAt(ChatMessage message, Rect bounds) {
     final enabled = context.read<ThemeController>().avatarPreviewMenuEnabled;
     if (!enabled || !_vm.isGroup || _vm.isChannel) {
       if (_vm.isGroup && (message.senderName?.isNotEmpty ?? false)) {
@@ -1761,30 +1761,55 @@ extension _ChatViewActions on _ChatViewState {
       }
       return;
     }
-    unawaited(_showAvatarPreview(message));
+    unawaited(_showAvatarPreview(message, bounds, secondary: false));
   }
 
-  Future<void> _showAvatarPreview(ChatMessage message) async {
+  void _handleAvatarSecondaryTap(ChatMessage message, Rect bounds) {
+    if (!isDesktopTargetPlatform(Theme.of(context).platform)) return;
+    final enabled = context.read<ThemeController>().avatarPreviewMenuEnabled;
+    if (!enabled || !_vm.isGroup || _vm.isChannel) return;
+    unawaited(_showAvatarPreview(message, bounds, secondary: true));
+  }
+
+  Future<void> _showAvatarPreview(
+    ChatMessage message,
+    Rect bounds, {
+    required bool secondary,
+  }) async {
+    final accountSlot = _vm.accountSlot;
+    final activeSlot = TdClient.shared.activeSlot;
     final senderId = message.senderId;
     final isChat = message.senderIsChat;
     final rawTitle =
         (message.senderName ?? message.senderTitle ?? _vm.peerTitle).trim();
     final title = rawTitle.isEmpty ? _vm.peerTitle : rawTitle;
-    final photo = await _avatarPreviewPhoto(message, senderId, isChat);
-    if (!mounted) return;
+    final desktop =
+        secondary || isDesktopTargetPlatform(Theme.of(context).platform);
+    TdFileRef? photo;
+    if (!desktop) {
+      photo = await _avatarPreviewPhoto(message, senderId, isChat, accountSlot);
+      if (!mounted ||
+          _vm.accountSlot != accountSlot ||
+          TdClient.shared.activeSlot != activeSlot) {
+        return;
+      }
+    }
     var senderChatIsChannel = false;
     if (isChat &&
         senderId != null &&
         senderId != 0 &&
         senderId != widget.chatId) {
-      senderChatIsChannel = await _senderChatIsChannel(senderId);
+      senderChatIsChannel = await _senderChatIsChannel(senderId, accountSlot);
+      if (!mounted || _vm.accountSlot != accountSlot) return;
     }
+    bool current() => mounted && _vm.accountSlot == accountSlot;
     final actions = <AvatarPreviewMenuAction>[
       AvatarPreviewMenuAction(
         id: 'profile',
         label: AppStrings.t(AppStringKeys.avatarPreviewOpenProfile),
         icon: HeroAppIcons.circleUser,
         onSelected: () {
+          if (!current()) return;
           if (isChat && senderId != null && senderId != widget.chatId) {
             unawaited(
               _openChatInfo(
@@ -1809,6 +1834,7 @@ extension _ChatViewActions on _ChatViewState {
           label: AppStrings.t(AppStringKeys.profileDetailSendMessage),
           icon: HeroAppIcons.comment,
           onSelected: () {
+            if (!current()) return;
             unawaited(
               openChatFromCurrentWindow(
                 context,
@@ -1834,6 +1860,7 @@ extension _ChatViewActions on _ChatViewState {
           ),
           icon: HeroAppIcons.newspaper,
           onSelected: () {
+            if (!current()) return;
             unawaited(
               openChatFromCurrentWindow(
                 context,
@@ -1855,7 +1882,10 @@ extension _ChatViewActions on _ChatViewState {
           id: 'mention',
           label: AppStrings.t(AppStringKeys.avatarPreviewMention),
           icon: HeroAppIcons.at,
-          onSelected: () => _vm.insertMention(message),
+          onSelected: () {
+            if (!current()) return;
+            _vm.insertMention(message);
+          },
         ),
       );
     }
@@ -1866,6 +1896,7 @@ extension _ChatViewActions on _ChatViewState {
           label: AppStrings.t(AppStringKeys.avatarPreviewSearchMessages),
           icon: HeroAppIcons.magnifyingGlass,
           onSelected: () {
+            if (!current()) return;
             if (_isSelecting) _exitSelection();
             _search.openFromSender(
               senderId: senderId,
@@ -1876,31 +1907,48 @@ extension _ChatViewActions on _ChatViewState {
         ),
       );
     }
-    if (!mounted) return;
-    final data = AvatarPreviewData(
-      title: title,
-      photo: photo,
-      isDeleted: message.senderIsDeleted,
-      actions: actions,
-    );
-    if (photo == null) {
-      await showAvatarActionMenu(context, data: data);
-    } else {
-      await showAvatarPreviewOverlay(context, data: data);
+    if (!current()) return;
+    if (desktop || photo == null) {
+      await showAppAnchoredMenu(
+        context: context,
+        anchor: bounds,
+        actions: [
+          for (final action in actions)
+            AppMenuAction(
+              key: action.id,
+              label: action.label,
+              icon: action.icon,
+              onSelected: action.onSelected,
+            ),
+        ],
+        style: AppAnchoredMenuStyle.header,
+      );
+      return;
     }
+    await showAvatarPreviewOverlay(
+      context,
+      data: AvatarPreviewData(
+        title: title,
+        photo: photo,
+        isDeleted: message.senderIsDeleted,
+        actions: actions,
+        accountSlot: accountSlot,
+      ),
+    );
   }
 
   Future<TdFileRef?> _avatarPreviewPhoto(
     ChatMessage message,
     int? senderId,
     bool isChat,
+    int accountSlot,
   ) async {
     if (isChat && senderId != null && senderId != 0) {
       try {
         final chat = await TdClient.shared.queryForSlot({
           '@type': 'getChat',
           'chat_id': senderId,
-        }, _vm.accountSlot);
+        }, accountSlot);
         if (chat.type == 'chat') {
           return TDParse.previewPhoto(chat.obj('photo'));
         }
@@ -1912,7 +1960,7 @@ extension _ChatViewActions on _ChatViewState {
         final user = await TdClient.shared.queryForSlot({
           '@type': 'getUser',
           'user_id': senderId,
-        }, _vm.accountSlot);
+        }, accountSlot);
         if (user.type == 'user') {
           final photo = TDParse.previewPhoto(user.obj('profile_photo'));
           if (photo != null) return photo;
@@ -1938,12 +1986,12 @@ extension _ChatViewActions on _ChatViewState {
     return message.senderPhoto;
   }
 
-  Future<bool> _senderChatIsChannel(int senderChatId) async {
+  Future<bool> _senderChatIsChannel(int senderChatId, int accountSlot) async {
     try {
       final chat = await TdClient.shared.queryForSlot({
         '@type': 'getChat',
         'chat_id': senderChatId,
-      }, _vm.accountSlot);
+      }, accountSlot);
       final type = chat.obj('type');
       if (type?.type != 'chatTypeSupergroup') return false;
       final inline = type?.boolean('is_channel');
@@ -1953,7 +2001,7 @@ extension _ChatViewActions on _ChatViewState {
       final supergroup = await TdClient.shared.queryForSlot({
         '@type': 'getSupergroup',
         'supergroup_id': supergroupId,
-      }, _vm.accountSlot);
+      }, accountSlot);
       return supergroup.boolean('is_channel') ?? false;
     } catch (_) {
       return false;

@@ -8,6 +8,8 @@
 
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -139,6 +141,7 @@ void main() {
   Future<void> pumpChat(
     WidgetTester tester, {
     Map<String, Object> prefs = const {},
+    TargetPlatform platform = TargetPlatform.iOS,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -170,7 +173,7 @@ void main() {
           theme: ThemeData(
             brightness: Brightness.light,
             extensions: [AppColors.light],
-            platform: TargetPlatform.iOS,
+            platform: platform,
           ),
           locale: const Locale('en'),
           localizationsDelegates: const [
@@ -302,21 +305,70 @@ void main() {
   ) async {
     _userHasPhoto = false;
     await pumpChat(tester, prefs: const {'avatarPreviewMenu.v1': true});
+    final avatarRect = tester.getRect(messageAvatar());
     await tester.longPress(messageAvatar());
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('avatarPreviewOverlay')), findsNothing);
     expect(find.byKey(const ValueKey('avatarPreviewAvatar')), findsNothing);
+    final menu = find.byKey(const ValueKey('app-anchored-menu'));
+    expect(menu, findsOneWidget);
+    final menuRect = tester.getRect(menu);
     expect(
-      find.byKey(const ValueKey('avatarActionMenuOverlay')),
-      findsOneWidget,
+      menuRect.left,
+      lessThan(avatarRect.left + 80),
+      reason:
+          'the action menu hangs off the pressed avatar instead of centering',
+    );
+    expect(
+      menuRect.top >= avatarRect.bottom - 0.5 ||
+          menuRect.bottom <= avatarRect.top + 0.5,
+      isTrue,
+      reason: 'the action menu opens below or above the avatar, not over it',
     );
     expect(find.text('Open profile'), findsOneWidget);
     expect(find.text('Mention'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('avatar-preview-menu-mention')));
+    await tester.tap(find.byKey(const ValueKey('app-anchored-menu-mention')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('avatarActionMenuOverlay')), findsNothing);
+    expect(menu, findsNothing);
     final field = tester.widget<TextField>(find.byType(TextField).first);
     expect(field.controller?.text, contains('@Ann'));
     await teardown(tester);
   });
+
+  testWidgets(
+    'on desktop, right-clicking an avatar opens the menu without a preview',
+    (tester) async {
+      await pumpChat(
+        tester,
+        prefs: const {'avatarPreviewMenu.v1': true},
+        platform: TargetPlatform.linux,
+      );
+      final avatarRect = tester.getRect(messageAvatar());
+      await tester.tap(
+        messageAvatar(),
+        buttons: kSecondaryButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('avatarPreviewOverlay')), findsNothing);
+      expect(find.byKey(const ValueKey('avatarPreviewAvatar')), findsNothing);
+      final menu = find.byKey(const ValueKey('app-anchored-menu'));
+      expect(menu, findsOneWidget);
+      final menuRect = tester.getRect(menu);
+      expect(menuRect.left, lessThan(avatarRect.left + 80));
+      expect(
+        find.byKey(const ValueKey('app-anchored-menu-profile')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('app-anchored-menu-mention')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('app-anchored-menu-mention')));
+      await tester.pumpAndSettle();
+      final field = tester.widget<TextField>(find.byType(TextField).first);
+      expect(field.controller?.text, contains('@Ann'));
+      await teardown(tester);
+    },
+  );
 }

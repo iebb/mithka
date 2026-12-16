@@ -312,6 +312,7 @@ class PhotoAvatar extends StatefulWidget {
     this.onlinePresence = AvatarPresence.none,
     this.allowAnimation = true,
     this.isDeleted = false,
+    this.accountSlot,
   });
 
   final String title;
@@ -338,11 +339,17 @@ class PhotoAvatar extends StatefulWidget {
   /// silhouette in the monogram's own fill and foreground instead.
   final bool isDeleted;
 
+  /// The account that owns [photo]. File ids are per-account, so a pinned
+  /// surface resolves them from this slot instead of the active account.
+  final int? accountSlot;
+
   @override
   State<PhotoAvatar> createState() => _PhotoAvatarState();
 }
 
 class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
+  int get _accountSlot => widget.accountSlot ?? TdClient.shared.activeSlot;
+
   File? _file;
   VideoPlayerController? _animationController;
   _AvatarPlayerLease? _animationLease;
@@ -376,7 +383,8 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
         oldWidget.photo?.photoId != widget.photo?.photoId ||
         oldWidget.allowAnimation != widget.allowAnimation ||
         oldWidget.isDeleted != widget.isDeleted ||
-        _animationSlot != TdClient.shared.activeSlot) {
+        oldWidget.accountSlot != widget.accountSlot ||
+        _animationSlot != _accountSlot) {
       _updateAnimationEligibility(forceReload: true);
     }
   }
@@ -417,7 +425,7 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
         !_animationLoadPending &&
         (photo == null || !photo.hasAnimation)) {
       _animateAvatars = enabled;
-      _animationSlot = TdClient.shared.activeSlot;
+      _animationSlot = _accountSlot;
       return;
     }
     if (!forceReload && _animateAvatars == enabled) {
@@ -476,7 +484,7 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
       oldLease?.release();
     }
     final photo = widget.photo;
-    final slot = TdClient.shared.activeSlot;
+    final slot = _accountSlot;
     _animationSlot = slot;
     if (!_animateAvatars || photo == null || !photo.hasAnimation) return;
 
@@ -509,7 +517,7 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
         // disposal may have invalidated this load while it was in flight.
         if (!mounted ||
             generation != _animationGeneration ||
-            slot != TdClient.shared.activeSlot) {
+            slot != _accountSlot) {
           await controller.dispose();
           return;
         }
@@ -520,7 +528,7 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
       }
       if (!mounted ||
           generation != _animationGeneration ||
-          slot != TdClient.shared.activeSlot) {
+          slot != _accountSlot) {
         await controller.dispose();
         return;
       }
@@ -543,7 +551,7 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
       return;
     }
     final ref = widget.photo;
-    final slot = TdClient.shared.activeSlot;
+    final slot = _accountSlot;
     if (ref == null) {
       if (_file != null) setState(() => _file = null);
       _loadedId = null;
