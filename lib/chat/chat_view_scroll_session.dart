@@ -966,9 +966,11 @@ extension _ChatViewScrollSession on _ChatViewState {
     if (!mounted || !_scroll.hasClients) {
       return;
     }
+    final entryKey = _transcriptEntryKeyFor(sourceMessageId);
     _jumpOrigin = _ChatJumpOrigin(
       messageId: sourceMessageId,
-      viewportOffset: _transcriptRowTop(sourceMessageId),
+      entryKey: entryKey,
+      viewportOffset: _transcriptRowTop(entryKey),
       atBottom: _isAtNewestEdge(),
     );
   }
@@ -1138,7 +1140,7 @@ extension _ChatViewScrollSession on _ChatViewState {
       _returnToLatestEdgeFromJump(origin.messageId);
       return;
     }
-    final originKey = _transcriptEntryKeyFor(origin.messageId);
+    final originKey = origin.entryKey;
     await _restoreJumpOrigin(origin, originKey);
     if (!mounted) return;
     // Judge the landing by what is on screen, not by which navigation guard
@@ -1156,7 +1158,7 @@ extension _ChatViewScrollSession on _ChatViewState {
     // retires, exactly like a plain return to the newest message.
     final originIsNewest =
         _vm.historyReachesLatest &&
-        !_vm.messages.any((message) => message.id > origin.messageId);
+        !_vm.messages.any((message) => message.id > originKey);
     if (originIsNewest) {
       _returnToLatestEdgeFromJump(origin.messageId);
       return;

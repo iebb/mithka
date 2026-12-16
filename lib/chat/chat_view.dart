@@ -752,6 +752,7 @@ class _TranscriptEntry {
 class _ChatJumpOrigin {
   const _ChatJumpOrigin({
     required this.messageId,
+    required this.entryKey,
     required this.viewportOffset,
     this.atBottom = false,
   });
@@ -759,6 +760,13 @@ class _ChatJumpOrigin {
   /// The message the reader jumped FROM — the row carrying the reply marker,
   /// the replies pill or the link. The reference client calls it `returnToMessageId`.
   final int messageId;
+
+  /// The transcript entry key that holds [messageId], captured while the source
+  /// window is still loaded: an album's reply marker carries its FIRST message
+  /// id while entries are keyed by their LAST one. The jump can replace the
+  /// cache before the return reads it, so resolving this later would fall back
+  /// to the raw id and miss the reloaded album entry.
+  final int entryKey;
 
   /// That row's top in viewport-local pixels, restored as-is on return. Null
   /// when the row was not mounted (a page load may be about to replace it); the
