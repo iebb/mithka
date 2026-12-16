@@ -181,11 +181,15 @@ void main() {
       final stripRect = tester.getRect(
         find.byKey(const ValueKey('chat-folder-tabs')),
       );
-      expect(stripRect.height, lessThan(40));
+      final visualStrip = tester.getRect(
+        find.byKey(const ValueKey('chat-folder-tabs-visual')),
+      );
+      expect(visualStrip.height, lessThan(40));
+      expect(stripRect.top, visualStrip.top);
       final headerRect = tester.getRect(
         find.byKey(const ValueKey('chat-list-header-avatar-hit')),
       );
-      expect(stripRect.top, lessThanOrEqualTo(headerRect.bottom + 6));
+      expect(visualStrip.top, lessThanOrEqualTo(headerRect.bottom + 6));
       final scrollable = _tabStripScrollable(tester);
       expect(scrollable.position.pixels, 0);
 

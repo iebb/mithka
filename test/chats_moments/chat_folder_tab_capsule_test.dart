@@ -46,8 +46,9 @@ Map<String, dynamic> _chat(int id, {int order = 100}) => {
 
 Future<void> _pumpChatList(
   WidgetTester tester,
-  StreamController<Map<String, dynamic>> updates,
-) async {
+  StreamController<Map<String, dynamic>> updates, {
+  double textScale = 1.0,
+}) async {
   tester.view.physicalSize = const Size(1170, 2532);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
@@ -67,6 +68,12 @@ Future<void> _pumpChatList(
         localizationsDelegates: const [AppLocalizations.delegate],
         supportedLocales: AppLocalizations.supportedLocales,
         theme: ThemeData(extensions: [AppColors.light]),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
         home: const Scaffold(body: ChatListView()),
       ),
     ),
@@ -312,5 +319,31 @@ void main() {
     expect(await pumpBadge(0.5), Color.lerp(grey, AppTheme.brand, 0.5));
     // The continuous highlight wins over the static accent bool.
     expect(await pumpBadge(0, accent: true), grey);
+  });
+
+  testWidgets('a folder tab keeps a 44pt hit target around its capsule', (
+    tester,
+  ) async {
+    await _pumpChatList(tester, updates);
+    final hit = find.byKey(const ValueKey('chat-folder-tab-hit-2'));
+    expect(hit, findsOneWidget);
+    final hitRect = tester.getRect(hit);
+    expect(hitRect.height, greaterThanOrEqualTo(44));
+    // A tap near the top edge of the hit surface still selects the folder.
+    await tester.tapAt(Offset(hitRect.center.dx, hitRect.top + 1));
+    await tester.pumpAndSettle();
+    expect(_capsuleDecoration(tester, '2').color!.a, closeTo(50 / 255, 0.02));
+    await _dispose(tester);
+  });
+
+  testWidgets('the capsule grows with accessibility text instead of clipping', (
+    tester,
+  ) async {
+    await _pumpChatList(tester, updates, textScale: 2.0);
+    final all = find.byKey(const ValueKey('chat-folder-tab-capsule-all'));
+    expect(all, findsOneWidget);
+    expect(tester.getSize(all).height, greaterThan(28));
+    expect(tester.takeException(), isNull);
+    await _dispose(tester);
   });
 }
