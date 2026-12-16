@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/auth/account_store.dart';
 import 'package:mithka/auth/auth_manager.dart';
 import 'package:mithka/channels/bot_topic_prompt.dart';
+import 'package:mithka/chat/chat_unread_progress.dart';
 import 'package:mithka/chat/chat_view.dart';
 import 'package:mithka/l10n/app_locale_controller.dart';
 import 'package:mithka/l10n/app_localizations.dart';
@@ -312,6 +313,11 @@ void main() {
       lessThanOrEqualTo(jump.left),
       reason: 'the plus rides left of the jump button',
     );
+    expect(
+      jump.left - plus.right,
+      moreOrLessEquals(8, epsilon: 0.5),
+      reason: 'the jump circle keeps its original gap and position',
+    );
     // Same shadow recipe as the jump button (alpha .12, blur 8, offset 0,2).
     final plusBox = tester.widget<Container>(
       find
@@ -376,6 +382,27 @@ void main() {
       expect(rect.bottom, lessThanOrEqualTo(overlay.bottom + 0.5));
     }
     expect(sawMidFlight, isTrue, reason: 'the badge should morph mid-flight');
+    await teardownChat(tester);
+  });
+
+  testWidgets('the compact plus hugs the unread-messages pill', (tester) async {
+    messageCount = 60;
+    await pumpChat(tester);
+    await tester.pumpAndSettle();
+    await scrollUp(tester);
+    updates.add({'@type': 'updateNewMessage', 'message': _message(61)});
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    final badge = find.byKey(ChatNewMessagesControlShell.unreadBadgeKey);
+    expect(badge, findsOneWidget);
+    final plus = tester.getRect(find.byKey(_plusKey));
+    final pill = tester.getRect(badge);
+    expect(
+      pill.left - plus.right,
+      moreOrLessEquals(8, epsilon: 0.8),
+      reason: 'the unread pill keeps the same gap as the jump circle',
+    );
     await teardownChat(tester);
   });
 }

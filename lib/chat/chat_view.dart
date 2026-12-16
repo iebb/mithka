@@ -3026,6 +3026,11 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
       hasNewMessages:
           newMessagesPlacement == ChatNewMessagesControlPlacement.bottom,
     );
+    if (_showsBotTopicIsland &&
+        _vm.canCreateForumTopics &&
+        newMessagesPlacement == ChatNewMessagesControlPlacement.bottom) {
+      _scheduleBottomControlWidthMeasure();
+    }
     final showPinnedTodo =
         transcriptReady &&
         !_isSelecting &&
@@ -3212,12 +3217,15 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
           Positioned(
             right: _cornerControlEdgeInset,
             bottom: _cornerControlBottomInset,
-            child: _newMessagesControl(
-              aiSettings,
-              pointsDown: true,
-              showsUnreadCount:
-                  _liveNewMessageCount == 0 &&
-                  (_showEntryUnreadBanner || _vm.unreadCount > 0),
+            child: KeyedSubtree(
+              key: _bottomControlMeasureKey,
+              child: _newMessagesControl(
+                aiSettings,
+                pointsDown: true,
+                showsUnreadCount:
+                    _liveNewMessageCount == 0 &&
+                    (_showEntryUnreadBanner || _vm.unreadCount > 0),
+              ),
             ),
           ),
         if (transcriptReady &&
@@ -3534,12 +3542,35 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     }
   }
 
-  /// Estimated width of the unread/new-messages pill, so the new-topic
-  /// circle can clear it without measuring a widget that may not exist yet.
+  /// Fallback width of the unread/new-messages pill before its first layout.
   static const double _unreadPillEstimatedWidth = 120;
 
+  /// The actual laid-out width of the bottom new-messages pill. Its text
+  /// changes with the count and locale, so a fixed estimate leaves a wider
+  /// gap than the jump circle's when the pill is narrower (and overlaps it
+  /// when the pill is wider).
+  final _bottomControlMeasureKey = GlobalKey();
+  double _measuredBottomControlWidth = _unreadPillEstimatedWidth;
+  bool _bottomControlMeasureScheduled = false;
+
+  void _scheduleBottomControlWidthMeasure() {
+    if (_bottomControlMeasureScheduled) return;
+    _bottomControlMeasureScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _bottomControlMeasureScheduled = false;
+      if (!mounted) return;
+      final box =
+          _bottomControlMeasureKey.currentContext?.findRenderObject()
+              as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final width = box.size.width;
+      if ((width - _measuredBottomControlWidth).abs() < 0.5) return;
+      _updateState(() => _measuredBottomControlWidth = width);
+    });
+  }
+
   /// The circle's corner inset: it rides one gap left of the live corner
-  /// control — the jump button's slot, or the wider new-messages pill when
+  /// control — the jump button's slot, or the measured new-messages pill when
   /// that is what the reader sees. The AnimatedPositioned turns the swap into
   /// a slide, so the circle glides to whichever control appears.
   double _botTopicCornerRightInset(
@@ -3550,7 +3581,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
         _cornerControlEdgeInset + _cornerControlSize + _cornerControlGap;
     if (placement == ChatNewMessagesControlPlacement.bottom &&
         indicator != ChatBottomIndicator.jumpToBottom) {
-      inset += _unreadPillEstimatedWidth - _cornerControlSize;
+      inset += _measuredBottomControlWidth - _cornerControlSize;
     }
     return inset;
   }
