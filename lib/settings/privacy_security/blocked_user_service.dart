@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
+import 'keyword_blocker.dart';
 
 typedef BlockedUserQueryForSlot =
     Future<Map<String, dynamic>> Function(
@@ -196,6 +197,10 @@ class BlockedUserService extends ChangeNotifier {
     final next = <int>{...?_blockedUserIdsBySlot[slot]}..remove(userId);
     _locallyBlockedBySlot[slot]?.remove(userId);
     _blockedUserIdsBySlot[slot] = Set<int>.unmodifiable(next);
+    // A block performed through a message action also persisted the sender in
+    // the local keyword/spam filter; without clearing it ChatViewModel keeps
+    // hiding that sender's messages even after the server unblock.
+    KeywordBlocker.shared.removeBlockedSender(userId);
     if (slot == _activeSlot()) notifyListeners();
   }
 

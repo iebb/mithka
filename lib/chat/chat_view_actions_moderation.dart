@@ -22,6 +22,28 @@ List<ChatMessage> animationGalleryFor(
   return gallery;
 }
 
+/// Writes [music] into the profile music of [accountSlot]'s account. File ids
+/// are account-scoped, so callers pass the account that supplied [fileId]
+/// rather than letting the request follow whichever account is active.
+@visibleForTesting
+Future<void> addMusicTrackToProfileMusic({
+  required MessageMusic music,
+  required int fileId,
+  required int accountSlot,
+}) {
+  return TdClient.shared.queryForSlot({
+    '@type': 'addProfileAudio',
+    'audio': {
+      '@type': 'inputAudio',
+      'audio': {'@type': 'inputFileId', 'id': fileId},
+      'album_cover_thumbnail': null,
+      'duration': music.duration,
+      'title': music.title,
+      'performer': music.performer ?? '',
+    },
+  }, accountSlot);
+}
+
 extension _ChatViewActions on _ChatViewState {
   void _enterSelection(ChatMessage message) {
     _updateState(() {
@@ -1006,17 +1028,14 @@ extension _ChatViewActions on _ChatViewState {
     final fileId = music?.file?.id;
     if (music == null || fileId == null) return;
     try {
-      await TdClient.shared.query({
-        '@type': 'addProfileAudio',
-        'audio': {
-          '@type': 'inputAudio',
-          'audio': {'@type': 'inputFileId', 'id': fileId},
-          'album_cover_thumbnail': null,
-          'duration': music.duration,
-          'title': music.title,
-          'performer': music.performer ?? '',
-        },
-      });
+      // A chat pane opened under account A can still be on screen after the
+      // active account switches to B, and file ids are account-scoped. Pin the
+      // write to the account that supplied the id.
+      await addMusicTrackToProfileMusic(
+        music: music,
+        fileId: fileId,
+        accountSlot: _vm.accountSlot,
+      );
       if (!mounted) return;
       showToast(
         context,
