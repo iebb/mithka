@@ -177,9 +177,13 @@ jobs:
       - name: Verify HarmonyOS feature availability
         run: >-
           flutter test --dart-define=MITHKA_OHOS=true --plain-name HarmonyOS
+          test/auth_security/account_backup_import_lifecycle_test.dart
           test/auth_security/login_duo_layout_test.dart
           test/chat/chat_voice_recording_test.dart
           test/chat/plus_menu_search_test.dart
+          test/chat/ohos_message_qr_test.dart
+          test/chat/composer_clipboard_edit_test.dart
+          test/chats_moments/story_authoring_permission_test.dart
           test/chat/telegram_mini_app_platform_test.dart
           test/settings/settings_structure_test.dart
           test/settings_pro/mithka_pro_service_test.dart

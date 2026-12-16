@@ -1185,7 +1185,8 @@ class _TelegramMiniAppViewState extends State<TelegramMiniAppView>
     String? reqId, {
     required bool allowed,
   }) async {
-    if (!allowed) {
+    // A web app must never open the native paste confirmation on its own.
+    if (!allowed || isOhosTarget) {
       await _emitEvent('clipboard_text_received', {'req_id': reqId ?? ''});
       return;
     }

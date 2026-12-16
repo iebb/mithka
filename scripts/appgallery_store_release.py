@@ -40,6 +40,24 @@ CONNECT_API = "https://connect-api.cloud.huawei.com/api"
 # AppGallery states in which this version needs no new submission:
 # 0 on shelf, 3 scheduled, 4 in review, 5 update in review, 12 pre-review.
 SUBMITTED_STATES = {0, 3, 4, 5, 12}
+# AppGallery regions, not the ISO country list. Huawei includes AN, for
+# example. Keep additional regions reported by Connect on future releases.
+# https://developer.huawei.com/consumer/cn/doc/FASP-by-Template-develop-References/ho_sp-appinfo_query-0000001916842334
+APPGALLERY_REGIONS = frozenset("""
+AD AE AF AG AI AL AM AN AO AR AS AT AU AW AZ BA BB BD BE BF
+BG BH BI BJ BN BO BR BS BW BY BZ CA CD CF CG CH CI CK CL CM
+CN CO CR CV CY CZ DE DJ DK DO DZ EC EE EG ER ES ET FI FJ FO
+FR GA GB GD GE GF GH GI GL GM GN GP GQ GR GT GW GY HK HN HR
+HT HU ID IE IL IN IQ IS IT JM JO JP KE KG KH KM KR KW KY KZ
+LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MG MK ML MM MN
+MO MQ MR MS MT MU MV MW MX MY MZ NA NE NG NI NL NO NP NR NZ
+OM PA PE PF PG PH PK PL PR PS PT PY QA RE RO RS RU RW SA SB
+SC SE SG SI SK SL SM SN SO SR SS ST SV SZ TD TG TH TJ TM TN
+TO TR TT TW TZ UA UG UY UZ VA VC VE VG VN VU YE YT ZA ZM ZW
+""".split())
+# v3 accepts OTHER for automatic distribution in newly added markets.
+# https://developer.huawei.com/consumer/cn/doc/app/agc-help-publish-api-appinfo-update-0000002236201246/
+NEW_REGIONS = "OTHER"
 STORE_VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.([1-9]\d*)$")
 # The digest-pinned toolchain image release.yml builds the hap in. Its
 # HarmonyOS command-line tools (6.0.2.642) carry the packing and signing jars,
@@ -469,6 +487,12 @@ class Connect:
     def app_info(self):
         return self.call("GET", "/publish/v3/app-info", {"appId": self.app_id}).get("appInfo") or {}
 
+    def update_regions(self, regions):
+        self.call(
+            "PUT", "/publish/v3/app-info", {"appId": self.app_id},
+            {"publishCountry": ",".join([*sorted(regions), NEW_REGIONS])},
+        )
+
     def update_language(self, info):
         self.call("PUT", "/publish/v3/app-language-info", {"appId": self.app_id}, info)
 
@@ -533,7 +557,30 @@ def device_types(info):
     return [PHONE, *sorted(types - {PHONE})]
 
 
-def sync_listing(connect, listing_dir, notes, launcher, chinese_mainland=False, devices=(PHONE,)):
+def distribution(info):
+    # Some app-info responses include ALL alongside the explicit country
+    # codes. Never count a marker as proof of any particular market.
+    value = info.get("publishCountry") or ""
+    if not isinstance(value, str):
+        raise Error("AppGallery returned an invalid publishCountry value")
+    codes = {item.strip().upper() for item in value.split(",") if item.strip()}
+    markers = {"ALL", NEW_REGIONS}
+    regions = codes - markers
+    if any(not re.fullmatch("[A-Z]{2}", code) for code in regions):
+        raise Error("AppGallery returned an unknown region code format")
+    return regions, bool(codes & markers)
+
+
+def verify_distribution(info, required):
+    actual, future = distribution(info)
+    missing = sorted(required - actual)
+    if missing or not future:
+        detail = ", ".join(missing + ([] if future else [NEW_REGIONS]))
+        raise Error(f"AppGallery has not confirmed all release regions. Missing: {detail}")
+    print(f"Verified {len(actual)} AppGallery regions including mainland China and all new regions", flush=True)
+
+
+def sync_listing(connect, listing_dir, notes, launcher, chinese_mainland=True, devices=(PHONE,)):
     """Copy the Google Play listing and the release notes to AppGallery.
 
     Every supported device type gets the icon. The phone gets the Play phone
@@ -574,27 +621,38 @@ def sync_listing(connect, listing_dir, notes, launcher, chinese_mainland=False, 
     print("Synced the Google Play listing to AppGallery: " + ", ".join(infos), flush=True)
 
 
-def submit(connect, app, version, code, chinese_mainland=False, apply=True, listing_dir=None, notes=None):
+def submit(connect, app, version, code, apply=True, listing_dir=None, notes=None):
     info = connect.app_info()
     reason = already_submitted(info, version, code)
     if reason:
         print(f"Skipping AppGallery: {reason}", flush=True)
         return False
+    if not info:
+        raise Error("AppGallery returned no app information")
+    current, future = distribution(info)
+    required = current | APPGALLERY_REGIONS
+    needs_update = current != required or not future
     if listing_dir:
         with zipfile.ZipFile(app) as package:
             (hap,) = [name for name in package.namelist() if name.endswith(".hap")]
             with package.open(hap) as entry:
                 launcher = launcher_png(entry)
     if not apply:
+        action = "set" if needs_update else "keep"
+        print(f"PLAN {action} {len(required)} regions including mainland China and all new regions", flush=True)
         if listing_dir:
             listings = json.loads((Path(listing_dir) / "listing.json").read_text())
             langs = [info["lang"] for info in language_infos(listings, notes or {})]
             print(f"PLAN sync the Google Play listing for {', '.join(langs)}", flush=True)
         print(f"PLAN upload {Path(app).name} and submit {version} ({code}) for review", flush=True)
         return False
+    if needs_update:
+        connect.update_regions(required)
+        info = connect.app_info()
+        verify_distribution(info, required)
     if listing_dir:
-        sync_listing(connect, listing_dir, notes or {}, launcher, chinese_mainland, device_types(info))
-    object_id = connect.upload(app, chinese_mainland)
+        sync_listing(connect, listing_dir, notes or {}, launcher, devices=device_types(info))
+    object_id = connect.upload(app, chinese_mainland=True)
     package_id = connect.call(
         "PUT",
         "/publish/v3/app-package-info",
@@ -604,6 +662,8 @@ def submit(connect, app, version, code, chinese_mainland=False, apply=True, list
     if not package_id:
         raise Error("AppGallery did not return a package ID")
     connect.wait_for_package(package_id)
+    # A package replacement can affect the contracting entity and regions.
+    verify_distribution(connect.app_info(), required)
     connect.call("POST", "/publish/v3/app-submit", {"appId": connect.app_id}, {"releaseType": 1})
     after = connect.app_info()
     print(
@@ -663,7 +723,6 @@ def main(argv=None):
             args.app,
             args.version,
             code,
-            chinese_mainland=os.environ.get("AGC_CHINESE_MAINLAND") == "1",
             apply=not args.plan,
             listing_dir=args.listing,
             notes=release_notes(args.version) if args.listing else None,

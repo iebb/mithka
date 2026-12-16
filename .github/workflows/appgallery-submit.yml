@@ -15,7 +15,7 @@ on:
         required: true
         type: string
       operation:
-        description: Plan only, or upload and submit for review
+        description: Plan or submit in all AppGallery regions including mainland China and new regions
         type: choice
         options: [plan, submit]
         default: plan
@@ -90,7 +90,7 @@ jobs:
           path: dist/mithka-${{ inputs.version }}-appgallery.app
           if-no-files-found: error
           retention-days: 30
-      - name: Submit to AppGallery
+      - name: Plan or submit to all AppGallery regions including mainland China
         env:
           VERSION: ${{ inputs.version }}
           OPERATION: ${{ inputs.operation }}

@@ -28,6 +28,7 @@ import '../components/brand_mark.dart';
 import '../components/country_flag.dart';
 import '../components/ui_components.dart';
 import '../platform/adaptive_platform.dart';
+import '../platform/ohos_support.dart';
 import '../profile/profile_proxy_button.dart';
 import '../settings/language_settings_view.dart';
 import '../settings/network_proxy/api_credentials_view.dart';
@@ -183,6 +184,7 @@ class _LoginViewState extends State<LoginView> {
   int _restorableBackupCount = 0;
   bool _backupConsent = false;
   bool _backupSupported = false;
+  bool _deviceBackupSupported = false;
   bool _showBotLogin = false;
   bool _botWorking = false;
   String? _botError;
@@ -197,10 +199,12 @@ class _LoginViewState extends State<LoginView> {
   /// Whether the restore entry may appear: a mobile form factor AND a native
   /// account-backup implementation behind it. The icon is only advertised
   /// once the channel answered, so a mobile host without the channel
-  /// (HarmonyOS today) hides it instead of opening an empty restore sheet.
+  /// hides it instead of opening an empty restore sheet.
   bool get _canRestoreAccountBackup =>
       AccountBackupService.supportsAccountBackup &&
-      (_backupSupported || _restorableBackupCount > 0);
+      (_backupSupported ||
+          _deviceBackupSupported ||
+          _restorableBackupCount > 0);
 
   @override
   void initState() {
@@ -217,7 +221,7 @@ class _LoginViewState extends State<LoginView> {
     ProxyStatusController.shared.ensureTracking();
     unawaited(_loadBotEndpoint());
     if (AccountBackupService.supportsAccountBackup) {
-      unawaited(_initializeBackupConsent());
+      if (!isOhosTarget) unawaited(_initializeBackupConsent());
       unawaited(_loadRestorableBackupCount());
     }
   }
@@ -254,6 +258,12 @@ class _LoginViewState extends State<LoginView> {
 
   Future<void> _loadRestorableBackupCount() async {
     try {
+      if (isOhosTarget) {
+        final supported =
+            await AccountBackupService.shared.isLocalStorageSupported;
+        if (!mounted || !supported) return;
+        setState(() => _deviceBackupSupported = true);
+      }
       final backups = await AccountBackupService.shared.listRestorableBackups();
       if (mounted) setState(() => _restorableBackupCount = backups.length);
     } catch (_) {
@@ -867,7 +877,9 @@ class _LoginViewState extends State<LoginView> {
             wrap: duo,
           ),
         const Spacer(),
-        if (!_desktop && AccountBackupService.supportsAccountBackup)
+        if (!_desktop &&
+            AccountBackupService.supportsAccountBackup &&
+            (!isOhosTarget || _canRestoreAccountBackup))
           _sidebarRow(
             key: const ValueKey('login-restore'),
             icon: HeroAppIcons.key,

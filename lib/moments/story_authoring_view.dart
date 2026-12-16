@@ -146,7 +146,15 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
     if (mounted) setState(() {});
   }
 
+  bool get _hasCamera => isOhosTarget || !Platform.isMacOS;
+
   Future<void> _pickGallery() async {
+    // The OHOS picker and camera support photos, but the Story video
+    // compressor has no native implementation on this platform.
+    if (isOhosTarget) {
+      await _pickOhosPhotos(camera: false);
+      return;
+    }
     final selection = await AppAssetPicker.pickDetailed(
       context,
       type: AppAssetPickerType.imageAndVideo,
@@ -168,16 +176,41 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
     }
   }
 
+  bool _picking = false;
+
+  Future<void> _pickOhosPhotos({required bool camera}) async {
+    if (_picking) return;
+    _picking = true;
+    try {
+      if (camera) {
+        final file = await OhosMediaBridge.instance.capture();
+        if (mounted && file != null) await _addPickedFile(file);
+      } else {
+        final files = await AppAssetPicker.pick(
+          context,
+          type: AppAssetPickerType.image,
+          maxAssets: 20,
+          preserveOriginalFiles: true,
+        );
+        for (final file in files) {
+          if (!mounted) return;
+          await _addPickedFile(file);
+        }
+      }
+    } on Exception {
+      if (mounted) showToast(context, AppStringKeys.momentsPickPhotoFailed);
+    } finally {
+      _picking = false;
+    }
+  }
+
   Future<void> _openCamera() async {
-    if (Platform.isMacOS) {
-      await _pickGallery();
+    if (isOhosTarget) {
+      await _pickOhosPhotos(camera: true);
       return;
     }
-    // No in-app camera on HarmonyOS (the camera plugin has no OHOS side): the
-    // system camera captures a photo or a video instead.
-    if (isOhos) {
-      final file = await OhosMediaBridge.instance.capture(allowVideo: true);
-      if (mounted && file != null) await _addPickedFile(file);
+    if (!_hasCamera) {
+      await _pickGallery();
       return;
     }
     final result = await Navigator.of(context).push<AppCameraResult>(
@@ -225,6 +258,10 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
   Future<void> _addPickedFile(XFile file) async {
     var path = file.path;
     final video = _looksLikeVideo(path);
+    if (isOhosTarget && video) {
+      showToast(context, AppStringKeys.momentsPickPhotoFailed);
+      return;
+    }
     if (!video) {
       final edited = await Navigator.of(context).push<ImageEditResult>(
         MaterialPageRoute(
@@ -232,7 +269,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
           builder: (_) => ImageEditView(sourcePath: path),
         ),
       );
-      if (!mounted) return;
+      if (!mounted || (isOhosTarget && edited == null)) return;
       path = edited?.path ?? path;
       if (edited != null &&
           edited.caption.isNotEmpty &&
@@ -317,16 +354,18 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
               HeroAppIcons.message,
               'message',
             ),
-            _sheetAction(
-              AppStrings.t(AppStringKeys.storyAuthoringAreaLocation),
-              HeroAppIcons.locationDot,
-              'location',
-            ),
-            _sheetAction(
-              AppStrings.t(AppStringKeys.storyAuthoringAreaWeather),
-              HeroAppIcons.sun,
-              'weather',
-            ),
+            if (!isOhosTarget) ...[
+              _sheetAction(
+                AppStrings.t(AppStringKeys.storyAuthoringAreaLocation),
+                HeroAppIcons.locationDot,
+                'location',
+              ),
+              _sheetAction(
+                AppStrings.t(AppStringKeys.storyAuthoringAreaWeather),
+                HeroAppIcons.sun,
+                'weather',
+              ),
+            ],
             _sheetAction(
               AppStrings.t(AppStringKeys.storyAuthoringAreaUpgradedGift),
               HeroAppIcons.star,
@@ -949,7 +988,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                                   shape: BoxShape.circle,
                                 ),
                                 child: AppIcon(
-                                  Platform.isMacOS
+                                  !_hasCamera
                                       ? HeroAppIcons.images
                                       : HeroAppIcons.camera,
                                   size: 38,
@@ -958,7 +997,10 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                               ),
                               const SizedBox(height: 22),
                               Text(
-                                AppStringKeys.storyChooseMedia.l10n(context),
+                                (isOhosTarget
+                                        ? AppStringKeys.storyChoosePhotos
+                                        : AppStringKeys.storyChooseMedia)
+                                    .l10n(context),
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   color: Colors.white,
@@ -966,18 +1008,20 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              const SizedBox(height: 8),
-                              Text(
-                                AppStringKeys.storyChooseMediaHint.l10n(
-                                  context,
+                              if (!isOhosTarget) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  AppStringKeys.storyChooseMediaHint.l10n(
+                                    context,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Color(0xFFA1A1AA),
+                                    fontSize: 14,
+                                    height: 1.35,
+                                  ),
                                 ),
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Color(0xFFA1A1AA),
-                                  fontSize: 14,
-                                  height: 1.35,
-                                ),
-                              ),
+                              ],
                             ],
                           ),
                         ),
@@ -1004,7 +1048,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                   AppStringKeys.storyGallery.l10n(context),
                   _pickGallery,
                 ),
-                if (!Platform.isMacOS)
+                if (_hasCamera)
                   _captureAction(
                     HeroAppIcons.camera,
                     AppStringKeys.storyCamera.l10n(context),
@@ -1192,7 +1236,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
             child: Row(
               children: [
                 _darkRoundButton(HeroAppIcons.images, _pickGallery),
-                if (!Platform.isMacOS) ...[
+                if (_hasCamera) ...[
                   const SizedBox(width: 10),
                   _darkRoundButton(HeroAppIcons.camera, _openCamera),
                 ],

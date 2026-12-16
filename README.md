@@ -22,7 +22,7 @@ or see two panes when you unfold an [iPhone Duo](docs/iphone-duo.md).
 | macOS 12+ | [Mac App Store](https://apps.apple.com/us/app/mithka/id6783830742?platform=mac) · [ZIP](https://github.com/iebb/mithka/releases/latest) | [TestFlight](https://testflight.apple.com/join/tVC8WkbW) · [ZIP](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
 | Windows · x64 / ARM64 | [EXE · ZIP](https://github.com/iebb/mithka/releases/latest) | [Nightly](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
 | Linux · x64 / ARM64 | [AppImage · tar.gz](https://github.com/iebb/mithka/releases/latest) | [Nightly](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
-| HarmonyOS NEXT | [HAP](https://github.com/iebb/mithka/releases/latest) | [Nightly](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
+| HarmonyOS NEXT | [AppGallery](https://appgallery.huawei.com/app/detail?id=ad.neko.mithka) · [HAP](https://github.com/iebb/mithka/releases/latest) | [Nightly](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
 
 Choose the **Mac App Store** for automatic updates. On Windows, use the
 installer for Start menu shortcuts or the ZIP for a portable copy. Linux

@@ -833,6 +833,29 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
     // holds is cleared once the send lands.
     bool voiceDraftSending() => _voiceDraft?.sending ?? false;
     if (voiceDraftSending()) return;
+    if (isOhosTarget) {
+      final owner = vm;
+      final editingId = owner.editingMessage?.id;
+      final value = await OhosMediaBridge.instance.paste(
+        allowImage: editingId == null,
+      );
+      if (!mounted ||
+          !identical(vm, owner) ||
+          vm.editingMessage?.id != editingId ||
+          voiceDraftSending() ||
+          ModalRoute.of(context)?.isCurrent == false) {
+        return;
+      }
+      if (value is String && value.isNotEmpty) {
+        _controller.insertText(value);
+        _restoreKeyboardFocus();
+      } else if (value is Uint8List && value.isNotEmpty && editingId == null) {
+        await _queueKeyboardPastedImage(value, 'image/png');
+      }
+      // Never call the original paste action after cancellation. It would
+      // immediately open a second system paste prompt.
+      return;
+    }
     if (vm.editingMessage == null) {
       if (_usesNativeDesktopComposer(context)) {
         if (await _queueDesktopClipboardImages()) return;

@@ -51,6 +51,7 @@
     <string name="accountBackupLoginICloud">이 계정을 iCloud 키체인에 저장</string>
     <string name="accountBackupNotice">TDLib 세션 파일만 기기 Keychain에 저장됩니다. 메시지 데이터베이스, 미디어, 로그, 캐시는 백업되지 않습니다. 이 Keychain 항목을 새 기기로 옮기려면 암호화된 기기 백업에서 복원하세요.</string>
     <string name="accountBackupNoticeAndroid">Android 백업에는 TDLib 인증 세션만 저장됩니다. 메시지, 미디어, 로그 및 캐시는 백업되지 않습니다.</string>
+    <string name="accountBackupNoticeDeviceOnly">이 기기에는 Telegram 로그인 세션만 저장되며 동기화되지 않습니다. 계정을 제거하거나 Mithka를 삭제하면 백업도 삭제됩니다.</string>
     <string name="accountBackupNoticeICloud">iCloud 키체인에는 TDLib 인증 세션만 저장됩니다. 메시지, 미디어, 로그 및 캐시는 백업되지 않습니다.</string>
     <string name="accountBackupNoticeWithLocal">클라우드 백업은 암호화된 기기 백업과 함께 이동할 수 있습니다. 이 기기에 저장한 백업은 별도로 보관되며 동기화되지 않습니다. TDLib 인증 세션만 저장되며 메시지, 미디어, 로그 및 캐시는 백업되지 않습니다.</string>
     <string name="accountBackupRestore">복원</string>
@@ -3521,6 +3522,7 @@
     <string name="storyChoose">선택</string>
     <string name="storyChooseDestination">게시할 위치 선택</string>
     <string name="storyChooseMedia">사진 또는 동영상 선택</string>
+    <string name="storyChoosePhotos">사진 선택</string>
     <string name="storyChooseMediaHint">탭하여 탐색 · 긴 동영상은 60초 스토리로 분할됩니다</string>
     <string name="storyClickableAreas">탭 가능한 영역</string>
     <string name="storyClickableAreasHint">링크, 반응 또는 장소 추가</string>
@@ -3674,6 +3676,8 @@
     <string name="supporterPlansRetry">다시 시도</string>
     <string name="supporterPlansUnavailable">지금은 요금제를 이용할 수 없습니다. 나중에 다시 시도하세요.</string>
     <string name="supporterPurchasePending">구매가 대기 중입니다. 확인되면 서포터가 활성화됩니다.</string>
+    <string name="supporterReviewAppGallery">AppGallery에서 Mithka 평가하기</string>
+    <string name="supporterAppGalleryUnavailable">AppGallery를 열 수 없습니다</string>
     <string name="supporterPurchaseSuccess">Mithka를 지원해 주셔서 감사합니다.</string>
     <string name="supporterPurchasing">구매 완료 중…</string>
     <string name="supporterRestoreSuccess">서포터가 복원되었습니다.</string>

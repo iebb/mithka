@@ -12,7 +12,10 @@
 //    hub no longer repeats ghost mode or the database reset.
 //
 
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/auth/account_store.dart';
@@ -120,6 +123,91 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+
+    if (const bool.fromEnvironment('MITHKA_OHOS')) {
+      testWidgets(
+        'HarmonyOS Settings lists device backups without billing or cloud controls',
+        (tester) async {
+          const channel = MethodChannel('mithka/account_backup');
+          final messenger = tester.binding.defaultBinaryMessenger;
+          final calls = <String>[];
+          messenger.setMockMethodCallHandler(channel, (call) async {
+            calls.add(call.method);
+            if (call.method == 'isLocalStorageSupported') return true;
+            if (call.method == 'getAllSessions') {
+              expect(call.arguments, {'storage': 'local'});
+              return [
+                Uint8List.fromList(
+                  utf8.encode(
+                    jsonEncode({
+                      'format':
+                          'mithka.tdlib.session_string.v2.explicit_consent',
+                      'id': '101',
+                      'name': 'Local Account',
+                      'sessionString': 'fixture',
+                    }),
+                  ),
+                ),
+              ];
+            }
+            return null;
+          });
+          addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+          await _pump(tester, const SettingsView());
+          await tester.tap(
+            find.byKey(
+              const ValueKey('settings-destination-mithka-account-backup'),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Local Account'), findsOneWidget);
+          expect(find.text('Save a backup on this device'), findsOneWidget);
+          expect(find.text('Load session'), findsOneWidget);
+          expect(
+            find.text(AppStrings.t(AppStringKeys.accountBackupLoginAndroid)),
+            findsNothing,
+          );
+          expect(
+            find.text(
+              AppStrings.t(AppStringKeys.accountBackupCopyGramJsSession),
+            ),
+            findsNothing,
+          );
+          var reads = 0;
+          messenger.setMockMethodCallHandler(SystemChannels.platform, (
+            call,
+          ) async {
+            if (call.method == 'Clipboard.getData') {
+              reads++;
+              return {'text': '  example input  '};
+            }
+            return null;
+          });
+          addTearDown(
+            () => messenger.setMockMethodCallHandler(
+              SystemChannels.platform,
+              null,
+            ),
+          );
+          await tester.tap(find.text('Load session'));
+          await tester.pumpAndSettle();
+          expect(reads, 0);
+          await tester.tap(find.text('Paste'));
+          await tester.pumpAndSettle();
+          expect(reads, 1);
+          expect(
+            tester
+                .widget<EditableText>(find.byType(EditableText))
+                .controller
+                .text,
+            'example input',
+          );
+          expect(calls, contains('getAllSessions'));
+          expect(calls, isNot(contains('isSupported')));
+          expect(calls, isNot(contains('saveSession')));
+        },
+      );
+    }
 
     testWidgets('Settings order and HarmonyOS backup availability', (
       tester,

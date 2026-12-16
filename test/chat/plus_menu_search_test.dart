@@ -12,7 +12,10 @@ import '../support/l10n_fixtures.dart';
 void main() {
   setUpAll(() => L10nFixtures.load().install());
 
-  Future<void> pumpMenu(WidgetTester tester) async {
+  Future<void> pumpMenu(
+    WidgetTester tester, {
+    ValueChanged<String>? onSelect,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('en'),
@@ -24,7 +27,7 @@ void main() {
         ],
         supportedLocales: AppLocalizations.supportedLocales,
         theme: ThemeData(extensions: [AppColors.light]),
-        home: Scaffold(body: PlusMenu(onSelect: (_) {})),
+        home: Scaffold(body: PlusMenu(onSelect: onSelect ?? (_) {})),
       ),
     );
     await tester.pump();
@@ -63,17 +66,20 @@ void main() {
     expect(selected.single, 'topicChatSearch');
   });
 
-  testWidgets('HarmonyOS keeps search and omits the QR scanner', (
+  testWidgets('HarmonyOS keeps search before the working QR action', (
     tester,
   ) async {
-    await pumpMenu(tester);
+    final selected = <String>[];
+    await pumpMenu(tester, onSelect: selected.add);
     final searchRect = tester.getTopLeft(find.text('Search'));
-    if (const bool.fromEnvironment('MITHKA_OHOS')) {
-      expect(find.text('Scan QR Code'), findsNothing);
-      return;
-    }
     final qrRect = tester.getTopLeft(find.text('Scan QR Code'));
     expect(searchRect.dy, lessThan(qrRect.dy));
+    expect(
+      qrRect.dy,
+      lessThan(tester.getTopLeft(find.text('Create group')).dy),
+    );
+    await tester.tap(find.text('Scan QR Code'));
+    expect(selected.single, AppStringKeys.chatListScanQrCode);
   });
 
   testWidgets('community follows search including on HarmonyOS', (
@@ -104,12 +110,10 @@ void main() {
       lessThan(communityRect.dy),
       reason: 'search stays first',
     );
-    final nextRow = tester.getTopLeft(
-      find.text(
-        const bool.fromEnvironment('MITHKA_OHOS')
-            ? 'Create group'
-            : 'Scan QR Code',
-      ),
+    final nextRow = tester.getTopLeft(find.text('Scan QR Code'));
+    expect(
+      nextRow.dy,
+      lessThan(tester.getTopLeft(find.text('Create group')).dy),
     );
     expect(
       communityRect.dy,

@@ -14,6 +14,7 @@ import '../../components/keyboard_inset_padding.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
+import '../../platform/ohos_support.dart';
 import '../../security/sensitive_clipboard.dart';
 import '../../tdlib/td_client.dart';
 import '../../theme/app_theme.dart';
@@ -57,7 +58,7 @@ class _AccountBackupViewState extends State<AccountBackupView> {
     try {
       final supported = await _service.isSupported;
       final localSupported = await _service.isLocalStorageSupported;
-      final consented = widget.showCreateAction
+      final consented = widget.showCreateAction && supported
           ? await _service.activeAccountHasConsent()
           : false;
       final backups = widget.excludeLoggedInBackups
@@ -420,7 +421,15 @@ class _AccountBackupViewState extends State<AccountBackupView> {
         onBack: _close,
         child: SettingsListView(
           children: [
-            if (widget.showCreateAction) ...[
+            if (isOhosTarget) ...[
+              if (_localSupported)
+                SettingsCard.rows(
+                  rows: [
+                    if (widget.showCreateAction) _localBackupButton(),
+                    _loadSessionButton(),
+                  ],
+                ),
+            ] else if (widget.showCreateAction) ...[
               SettingsCard.rows(
                 rows: [
                   _enabledSwitch(),
@@ -440,7 +449,7 @@ class _AccountBackupViewState extends State<AccountBackupView> {
                 padding: EdgeInsets.only(top: 24),
                 child: Center(child: AppActivityIndicator()),
               )
-            else if (!_supported)
+            else if (!_supported && !_localSupported)
               _empty(AppStringKeys.accountBackupUnavailable)
             else if (_backups.isEmpty)
               _empty(AppStringKeys.accountBackupEmpty)
@@ -496,7 +505,9 @@ class _AccountBackupViewState extends State<AccountBackupView> {
     return _tileButton(
       icon: HeroAppIcons.upload,
       title: AppStringKeys.accountBackupLoadSession,
-      onTap: _working || !_supported ? null : _loadSession,
+      onTap: _working || !(_supported || (isOhosTarget && _localSupported))
+          ? null
+          : _loadSession,
     );
   }
 
@@ -529,7 +540,11 @@ class _AccountBackupViewState extends State<AccountBackupView> {
 
   Widget _notice() {
     return SettingsNote(
-      text: AppStrings.t(AppStringKeys.accountBackupNoticeWithLocal),
+      text: AppStrings.t(
+        isOhosTarget
+            ? AppStringKeys.accountBackupNoticeDeviceOnly
+            : AppStringKeys.accountBackupNoticeWithLocal,
+      ),
     );
   }
 

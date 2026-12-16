@@ -95,7 +95,7 @@ void main() {
   });
 
   testWidgets(
-    'HarmonyOS omits account restore on compact and split login screens',
+    'HarmonyOS omits restore without local storage on both login layouts',
     (tester) async {
       for (final compact in [true, false]) {
         await _pump(
@@ -117,6 +117,60 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
+
+  if (const bool.fromEnvironment('MITHKA_OHOS')) {
+    testWidgets(
+      'HarmonyOS offers local restore on compact and split login',
+      (tester) async {
+        const channel = MethodChannel('mithka/account_backup');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        final calls = <String>[];
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call.method);
+          if (call.method == 'isLocalStorageSupported') return true;
+          if (call.method == 'getAllSessions') {
+            expect(call.arguments, {'storage': 'local'});
+            return <Object?>[];
+          }
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        for (final compact in [true, false]) {
+          await _pump(
+            tester,
+            size: compact ? const Size(390, 844) : _openedSize,
+            top: compact ? 48 : 82,
+            data: compact ? null : _openedDuo,
+            scale: 1,
+          );
+          final restore = find.byKey(const ValueKey('login-restore'));
+          expect(restore, findsOneWidget);
+          await tester.tap(restore);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+          await tester.pump();
+          expect(
+            find.text(AppStrings.t(AppStringKeys.accountBackupLoadSession)),
+            findsOneWidget,
+          );
+          expect(
+            find.text(AppStrings.t(AppStringKeys.accountBackupSaveOnDevice)),
+            findsNothing,
+          );
+          expect(
+            find.text(AppStrings.t(AppStringKeys.accountBackupLoginAndroid)),
+            findsNothing,
+          );
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+        }
+        expect(calls, contains('getAllSessions'));
+        expect(calls, isNot(contains('isSupported')));
+        expect(calls, isNot(contains('saveSession')));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+  }
 
   for (final s in const [1.0, 0.9, 2.2]) {
     testWidgets(

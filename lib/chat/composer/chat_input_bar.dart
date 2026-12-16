@@ -56,6 +56,7 @@ import '../../platform/desktop_clipboard_images.dart';
 import '../../platform/desktop_screenshot.dart';
 import '../../platform/keyboard_image_paste.dart';
 import '../../platform/keyboard_modifiers.dart';
+import '../../platform/ohos_media_bridge.dart';
 import '../../platform/ohos_support.dart';
 import '../../settings/ai_translation/ai_settings_controller.dart';
 import '../../settings/ai_translation/ai_settings_view.dart';
@@ -3691,12 +3692,17 @@ class _ChatInputBarState extends State<ChatInputBar>
                                                             AppStringKeys
                                                                 .accountBackupLoadSessionPaste
                                                                 .l10n(context),
-                                                        onPressed: () =>
-                                                            unawaited(
-                                                              _handlePaste(
-                                                                originalPaste,
-                                                              ),
+                                                        onPressed: () {
+                                                          if (isOhosTarget) {
+                                                            editableTextState
+                                                                .hideToolbar();
+                                                          }
+                                                          unawaited(
+                                                            _handlePaste(
+                                                              originalPaste,
                                                             ),
+                                                          );
+                                                        },
                                                       );
                                                   final copyIndex = items
                                                       .indexWhere(

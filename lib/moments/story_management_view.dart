@@ -8,7 +8,6 @@ import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import '../media/app_asset_picker.dart';
-import '../platform/ohos_support.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_motion.dart';
@@ -99,7 +98,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
       _pinned = profile.pinnedStoryIds.toSet();
       _albums = albumRows;
       _albumStories = albumStories;
-      _canPublish = !isOhos && capability.type == 'canPostStoryResultOk';
+      _canPublish = capability.type == 'canPostStoryResultOk';
     } catch (error) {
       if (mounted) {
         showToast(

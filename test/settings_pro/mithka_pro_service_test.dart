@@ -11,6 +11,7 @@ import 'package:mithka/pro/mithka_pro_service.dart';
 import 'package:mithka/pro/mithka_pro_view.dart';
 import 'package:mithka/settings/developer_mode_controller.dart';
 import 'package:mithka/settings/notification_settings_view.dart';
+import 'package:mithka/settings/ohos_support_view.dart';
 import 'package:mithka/settings/settings_view.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
@@ -51,8 +52,37 @@ void main() {
                 : 'settings-destination-mithka-pro',
           ),
         );
-        if (const bool.fromEnvironment('MITHKA_OHOS') ||
-            (!availability.store && !availability.manage)) {
+        if (const bool.fromEnvironment('MITHKA_OHOS')) {
+          expect(service.storeAvailable, isFalse);
+          expect(service.canManageSubscriptions, isFalse);
+          expect(support, findsOneWidget);
+          expect(find.byType(OhosSupportView), findsNothing);
+          const channel = MethodChannel('mithka/ohos_media');
+          final messenger = tester.binding.defaultBinaryMessenger;
+          final calls = <String>[];
+          messenger.setMockMethodCallHandler(channel, (call) async {
+            calls.add(call.method);
+            return availability.store;
+          });
+          addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+          await tester.tap(support);
+          await tester.pumpAndSettle();
+          expect(find.byType(MithkaProView), findsNothing);
+          expect(find.byType(OhosSupportView), findsOneWidget);
+          expect(find.text('GitHub'), findsOneWidget);
+          expect(
+            find.text(AppStrings.t(AppStringKeys.aboutTelegramChannel)),
+            findsOneWidget,
+          );
+          await tester.tap(find.text('Review Mithka on AppGallery'));
+          await tester.pumpAndSettle();
+          expect(calls, ['openAppGallery']);
+          if (!availability.store) {
+            expect(find.text('Could not open AppGallery'), findsOneWidget);
+            await tester.pump(const Duration(seconds: 2));
+            await tester.pumpAndSettle();
+          }
+        } else if (!availability.store && !availability.manage) {
           expect(support, findsNothing);
           expect(find.byType(MithkaProView), findsNothing);
         } else {

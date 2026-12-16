@@ -798,7 +798,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: /opt/flutter-ohos
-          key: flutter-ohos-sdk-${{ env.FLUTTER_OHOS_REF }}-v1
+          key: flutter-ohos-sdk-${{ env.FLUTTER_OHOS_REF }}-v2-paste
 
       - name: Install the ohos Flutter fork
         run: |
@@ -817,7 +817,7 @@ jobs:
           set -euo pipefail
           engine_dir=/opt/flutter-ohos/bin/cache/artifacts/engine/ohos-arm64-release
           har="$engine_dir/flutter_embedding_release.har"
-          marker="$engine_dir/flutter_embedding_release.har.api22-patched"
+          marker="$engine_dir/flutter_embedding_release.har.api22-paste-patched"
           test -s "$har"
           if [ -f "$marker" ]; then
             echo "Engine embedding HAR already patched for API 22"
@@ -1058,6 +1058,10 @@ jobs:
           path.write_text(text, encoding="utf-8")
           print("EmbeddingNodeController: replaced CompetitionStrategy.DEFAULT")
           PY
+
+          # The IME Paste action bypasses Flutter's Clipboard.getData callback.
+          # Send it through the same user-authorized PasteButton as other fields.
+          python3 scripts/patch-ohos-ime-paste.py "$work/package/src/main/ets/util/PasteboardUtils.ets"
 
           # Repack from the directory that contains package/ so members keep
           # their package/ prefix; a ./ prefix breaks ohpm ("Not Found PkgJson").

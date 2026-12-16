@@ -25,11 +25,13 @@ import {
   MethodResult,
 } from '@ohos/flutter_ohos';
 import { abilityAccessCtrl, bundleManager, common, Permissions, Want } from '@kit.AbilityKit';
+import { MithkaPaste } from './MithkaPaste';
 import { audio } from '@kit.AudioKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { camera, cameraPicker } from '@kit.CameraKit';
 import { fileIo as fs, fileUri } from '@kit.CoreFileKit';
 import { media } from '@kit.MediaKit';
+import { scanBarcode, scanCore } from '@kit.ScanKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 
 const CHANNEL: string = 'mithka/ohos_media';
@@ -104,12 +106,18 @@ export default class MithkaMediaPlugin implements FlutterPlugin, MethodCallHandl
     switch (call.method) {
       case 'pickMedia':
         return this.pickMedia(call.argument('kind') as string, call.argument('maxCount') as number);
+      case 'paste':
+        return MithkaPaste.request(this.requireContext(), call.argument('allowImage') === true);
+      case 'scanQrCode':
+        return this.scanQrCode();
       case 'capture':
         return this.capture(call.argument('allowPhoto') as boolean, call.argument('allowVideo') as boolean);
       case 'microphoneStatus':
         return this.microphoneStatus();
       case 'requestMicrophone':
         return this.requestMicrophone();
+      case 'openAppGallery':
+        return this.openAppGallery();
       case 'openAppSettings':
         return this.openAppSettings();
       case 'recorderStart':
@@ -208,6 +216,23 @@ export default class MithkaMediaPlugin implements FlutterPlugin, MethodCallHandl
     return paths;
   }
 
+  private async scanQrCode(): Promise<string | null> {
+    const options: scanBarcode.ScanOptions = {
+      scanTypes: [scanCore.ScanType.QR_CODE],
+      enableMultiMode: false,
+      enableAlbum: true,
+    };
+    try {
+      const result = await scanBarcode.startScanForResult(this.requireContext(), options);
+      return result.originalValue?.trim() || null;
+    } catch (error) {
+      if ((error as BusinessError).code === scanCore.ScanErrorCode.SCAN_SERVICE_CANCELED) {
+        return null;
+      }
+      throw new Error('QR scanner unavailable');
+    }
+  }
+
   /// Runs the system camera; returns the capture's cache path, or null when
   /// the user backs out.
   private async capture(allowPhoto: boolean, allowVideo: boolean): Promise<string | null> {
@@ -257,6 +282,16 @@ export default class MithkaMediaPlugin implements FlutterPlugin, MethodCallHandl
     if (answer.authResults[0] === 0) return 'granted';
     const shown = answer.dialogShownResults;
     return shown != null && shown[0] === false ? 'permanentlyDenied' : 'denied';
+  }
+
+  private async openAppGallery(): Promise<boolean> {
+    const context = this.requireContext();
+    const want: Want = {
+      action: 'ohos.want.action.appdetail',
+      uri: 'store://appgallery.huawei.com/app/detail?id=' + context.abilityInfo.bundleName,
+    };
+    await context.startAbility(want);
+    return true;
   }
 
   private async openAppSettings(): Promise<boolean> {

@@ -61,11 +61,31 @@ class OhosMediaBridge {
     return path == null ? null : XFile(path);
   }
 
+  /// Huawei's PasteButton grants access for a single user action. A canceled
+  /// request returns null. The native side prefers text to a bitmap preview.
+  Future<Object?> paste({required bool allowImage}) async {
+    try {
+      return await channel.invokeMethod<Object>('paste', {
+        'allowImage': allowImage,
+      });
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  /// Scan Kit owns the camera and returns null on cancellation.
+  Future<String?> scanQrCode() => channel.invokeMethod<String>('scanQrCode');
+
   Future<String?> microphoneStatus() =>
       channel.invokeMethod<String>('microphoneStatus');
 
   Future<String?> requestMicrophone() =>
       channel.invokeMethod<String>('requestMicrophone');
+
+  Future<bool> openAppGallery() async =>
+      await channel.invokeMethod<bool>('openAppGallery') ?? false;
 
   Future<bool> openAppSettings() async =>
       await channel.invokeMethod<bool>('openAppSettings') ?? false;
