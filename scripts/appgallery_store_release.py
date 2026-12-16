@@ -13,6 +13,7 @@ phone screenshots per language, and the release notes the other stores get.
   download  fetch the release hap from GitHub
   listing   read the Google Play listing and its images
   package   pack the hap into an .app and sign it with the release profile
+  status    report the release and distribution without exposing review credentials
   submit    sync the listing, upload the signed .app and submit it for review
 
 Credentials come from the environment only and are never printed.
@@ -278,8 +279,9 @@ def fetch_play_listing(out, token, opener=urllib.request.urlopen):
     return listings
 
 
-def release_notes(version, root=ROOT):
-    path = Path(root) / f"distribution/app-store/release-notes-{version}.json"
+def release_notes(version, root=ROOT, *, huawei_only=False):
+    store = "appgallery" if huawei_only else "app-store"
+    path = Path(root) / "distribution" / store / f"release-notes-{version}.json"
     try:
         notes = json.loads(path.read_text())
     except FileNotFoundError:
@@ -580,6 +582,22 @@ def verify_distribution(info, required):
     print(f"Verified {len(actual)} AppGallery regions including mainland China and all new regions", flush=True)
 
 
+def report_status(connect):
+    info = connect.app_info()
+    if not info:
+        raise Error("AppGallery returned no app information")
+    current, future = distribution(info)
+    print(f"AppGallery {connect.app_id}: state {info.get('releaseState')}, "
+          f"version {info.get('versionNumber')} ({info.get('versionCode')}), "
+          f"on shelf {info.get('onShelfVersionNumber')} ({info.get('onShelfVersionCode')})")
+    print(f"{len(current)} regions, mainland China: {'CN' in current}, new regions: {future}, "
+          f"missing: {','.join(sorted(APPGALLERY_REGIONS - current)) or 'none'}")
+    # Never print free-form review fields. They can include private login links.
+    remark = (info.get('appRemark') or '').lower()
+    print(f"Review remarks mention Telegram: {'telegram' in remark}, mainland: "
+          f"{'china' in remark or 'mainland' in remark or '大陆' in remark}")
+
+
 def sync_listing(connect, listing_dir, notes, launcher, chinese_mainland=True, devices=(PHONE,)):
     """Copy the Google Play listing and the release notes to AppGallery.
 
@@ -632,11 +650,16 @@ def submit(connect, app, version, code, apply=True, listing_dir=None, notes=None
     current, future = distribution(info)
     required = current | APPGALLERY_REGIONS
     needs_update = current != required or not future
-    if listing_dir:
+    if info.get("releaseState") in SUBMITTED_STATES - {0}:
+        raise Error("Another AppGallery version is pending. Preserve its review.")
+    if listing_dir or notes:
         with zipfile.ZipFile(app) as package:
             (hap,) = [name for name in package.namelist() if name.endswith(".hap")]
             with package.open(hap) as entry:
                 launcher = launcher_png(entry)
+    if notes and not listing_dir:
+        if set(notes) != set(NOTES_LANGUAGES.values()) or any(not 0 < len(v) <= 1000 for v in notes.values()):
+            raise Error("Provide English and Chinese AppGallery release notes of 1-1000 characters")
     if not apply:
         action = "set" if needs_update else "keep"
         print(f"PLAN {action} {len(required)} regions including mainland China and all new regions", flush=True)
@@ -644,6 +667,8 @@ def submit(connect, app, version, code, apply=True, listing_dir=None, notes=None
             listings = json.loads((Path(listing_dir) / "listing.json").read_text())
             langs = [info["lang"] for info in language_infos(listings, notes or {})]
             print(f"PLAN sync the Google Play listing for {', '.join(langs)}", flush=True)
+        elif notes:
+            print(f"PLAN update only release notes for {', '.join(notes)}", flush=True)
         print(f"PLAN upload {Path(app).name} and submit {version} ({code}) for review", flush=True)
         return False
     if needs_update:
@@ -652,6 +677,9 @@ def submit(connect, app, version, code, apply=True, listing_dir=None, notes=None
         verify_distribution(info, required)
     if listing_dir:
         sync_listing(connect, listing_dir, notes or {}, launcher, devices=device_types(info))
+    elif notes:
+        for lang, text in notes.items():
+            connect.update_language({"lang": lang, "newFeatures": text})
     object_id = connect.upload(app, chinese_mainland=True)
     package_id = connect.call(
         "PUT",
@@ -663,7 +691,12 @@ def submit(connect, app, version, code, apply=True, listing_dir=None, notes=None
         raise Error("AppGallery did not return a package ID")
     connect.wait_for_package(package_id)
     # A package replacement can affect the contracting entity and regions.
-    verify_distribution(connect.app_info(), required)
+    ready = connect.app_info()
+    verify_distribution(ready, required)
+    if notes and not listing_dir:
+        if ready.get("versionNumber") != version or str(ready.get("versionCode")) != str(code):
+            raise Error("AppGallery has not confirmed the expected package version and build")
+        print(f"Verified AppGallery package {version} ({code}) for {connect.app_id}", flush=True)
     connect.call("POST", "/publish/v3/app-submit", {"appId": connect.app_id}, {"releaseType": 1})
     after = connect.app_info()
     print(
@@ -677,6 +710,7 @@ def submit(connect, app, version, code, apply=True, listing_dir=None, notes=None
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("status")
     tools = commands.add_parser("tools")
     tools.add_argument("--out", required=True)
     fetch = commands.add_parser("download")
@@ -692,7 +726,9 @@ def main(argv=None):
     send = commands.add_parser("submit")
     send.add_argument("--version", required=True, type=store_version)
     send.add_argument("--app", required=True)
-    send.add_argument("--listing", help="Google Play listing directory to sync first")
+    metadata = send.add_mutually_exclusive_group()
+    metadata.add_argument("--listing", help="Google Play listing directory to sync first")
+    metadata.add_argument("--notes-only", action="store_true", help="Keep the AppGallery listing and update release notes")
     send.add_argument("--plan", action="store_true", help="report without uploading or submitting")
     args = parser.parse_args(argv)
 
@@ -708,16 +744,19 @@ def main(argv=None):
     elif args.command == "package":
         package(args.hap, args.out, args.version, args.toolchains, signing_from_env(os.environ))
     else:
-        with zipfile.ZipFile(args.app) as archive:
-            (hap,) = [name for name in archive.namelist() if name.endswith(".hap")]
-            with tempfile.TemporaryDirectory() as directory:
-                archive.extract(hap, directory)
-                code = check_hap(Path(directory) / hap, args.version)
         client_id = os.environ.get("AGC_CLIENT_ID", "")
         client_secret = os.environ.get("AGC_CLIENT_SECRET", "")
         if not client_id or not client_secret:
             raise Error("AGC_CLIENT_ID and AGC_CLIENT_SECRET are required")
         connect = Connect(client_id, client_secret, os.environ.get("AGC_APP_ID") or DEFAULT_APP_ID)
+        if args.command == "status":
+            report_status(connect)
+            return 0
+        with zipfile.ZipFile(args.app) as archive:
+            (hap,) = [name for name in archive.namelist() if name.endswith(".hap")]
+            with tempfile.TemporaryDirectory() as directory:
+                archive.extract(hap, directory)
+                code = check_hap(Path(directory) / hap, args.version)
         submit(
             connect,
             args.app,
@@ -725,7 +764,7 @@ def main(argv=None):
             code,
             apply=not args.plan,
             listing_dir=args.listing,
-            notes=release_notes(args.version) if args.listing else None,
+            notes=release_notes(args.version, huawei_only=args.notes_only) if args.listing or args.notes_only else None,
         )
     return 0
 

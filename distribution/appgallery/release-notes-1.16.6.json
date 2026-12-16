@@ -1,0 +1,4 @@
+{
+  "en-US": "Scan QR codes from Messages, restore an account backup on the same device, and find Support us in Settings. Eligible accounts can now post photo Stories. Use the HarmonyOS Paste button to insert text or add a copied image to a chat draft.\n\nMithka connects to Telegram’s servers. Messaging and sign-in are unavailable where those servers cannot be reached, including on mainland Chinese networks.",
+  "zh-Hans": "现在可以从消息页扫描二维码，在同一台设备上恢复账号备份，并在设置中找到「支持我们」。符合条件的账号还可发布照片故事。使用鸿蒙系统的粘贴按钮即可插入文字，或将复制的图片添加到聊天草稿中。\n\nMithka 需要连接 Telegram 服务器。在中国大陆等无法连接这些服务器的网络环境下，无法登录或收发消息。"
+}

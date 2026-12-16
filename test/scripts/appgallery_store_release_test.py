@@ -373,6 +373,36 @@ class AppGalleryReleaseTest(unittest.TestCase):
                     update.assert_called_once()
                 self.assertNotIn(("GET", "/publish/v2/upload-url/for-obs"), fake.paths())
 
+    def test_huawei_only_keeps_listing_and_checks_the_exact_build(self):
+        self.package_launcher()
+        notes = AGC.release_notes("1.16.6", huawei_only=True)
+        self.assertEqual(set(notes), {"en-US", "zh-CN"})
+        fake = FakeConnect({"versionNumber": "1.13.1", "versionCode": 310})
+        _, plan = self.run_submit(fake, notes=notes, apply=False)
+        self.assertIn("only release notes", plan)
+        self.assertEqual(len(fake.paths()), 2)
+        submitted, _ = self.run_submit(fake, notes=notes)
+        self.assertTrue(submitted)
+        updates = [json.loads(data) for method, url, _, data in fake.requests if "/app-language-info" in url]
+        self.assertEqual(updates, [{"lang": lang, "newFeatures": value} for lang, value in notes.items()])
+        self.assertFalse(any("/app-file-info" in url for _, url in fake.paths()))
+        for name, code in (("1.13.1", 309), ("1.12.8", 310)):
+            fake = FakeConnect({"versionNumber": name, "versionCode": code})
+            with self.assertRaisesRegex(AGC.Error, "expected package"):
+                self.run_submit(fake, notes=notes)
+            self.assertNotIn(("POST", "/publish/v3/app-submit"), fake.paths())
+
+    def test_status_never_prints_login_instructions_or_changes_pending_reviews(self):
+        fake = FakeConnect({"releaseState": 5, "versionNumber": "1.13.0", "appRemark": "secret login Telegram China"})
+        connect = AGC.Connect("client", "secret", AGC.DEFAULT_APP_ID, opener=fake)
+        with patch("sys.stdout", io.StringIO()) as output:
+            AGC.report_status(connect)
+        self.assertNotIn("secret", output.getvalue())
+        self.assertIn("200 regions, mainland China: True", output.getvalue())
+        with self.assertRaisesRegex(AGC.Error, "pending"):
+            self.run_submit(fake)
+        self.assertTrue(all(method == "GET" or "oauth2" in url for method, url in fake.paths()))
+
     def test_submission_syncs_the_play_listing_before_the_package(self):
         launcher = self.package_launcher()
         listing = Path(self.directory.name) / "listing"
