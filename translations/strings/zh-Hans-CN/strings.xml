@@ -1671,6 +1671,8 @@
     <string name="emojiStatusSetRequiresPremiumFailed">设置状态失败（需要 Premium）</string>
     <string name="emojiStatusSetTitle">设置状态</string>
     <string name="featureBottomTabs">底部标签</string>
+    <string name="featureHideBottomBar">隐藏底部栏</string>
+    <string name="featureHideBottomBarHint">点击头像，在侧边栏切换标签。</string>
     <string name="featureChatFolders">聊天分组</string>
     <string name="featureCommunitiesEnabled">启用社群</string>
     <string name="featureDisableSafetyNotice">停用安全提示弹窗</string>

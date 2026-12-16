@@ -3,7 +3,10 @@ part of 'video_player_view.dart';
 extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
   bool _isDecoderOrSurfaceFailure(Object? error) {
     if (!_canUseAndroidPlatformViewFallback || error == null) return false;
-    final message = error.toString().toLowerCase();
+    // Classify the underlying decoder failure, even when the visible label
+    // has been localized by the player.
+    final cause = error is FVideoPlayerError ? error.cause ?? error : error;
+    final message = cause.toString().toLowerCase();
     return message.contains('mediacodecvideorenderer') ||
         message.contains('mediacodecvideodecoderexception') ||
         message.contains('decoderinitializationexception') ||
@@ -1393,7 +1396,6 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
         sourceRect: sourceRect,
         playLabel: playLabel,
         pauseLabel: pauseLabel,
-        playerId: c.fvpPlayerId,
         onEntered: _handleFVideoPictureInPictureEntered,
         onRestored: _handleFVideoPictureInPictureRestored,
         onActionRequested: _handleFVideoPictureInPictureAction,
@@ -1538,7 +1540,6 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       sourceRect: sourceRect,
       playLabel: AppStringKeys.musicPlayerPlay.l10n(context),
       pauseLabel: AppStringKeys.musicPlayerPause.l10n(context),
-      playerId: c.fvpPlayerId,
       onEntered: _handleFVideoPictureInPictureEntered,
       onRestored: _handleFVideoPictureInPictureRestored,
       onActionRequested: _handleFVideoPictureInPictureAction,

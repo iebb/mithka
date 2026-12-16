@@ -3,9 +3,9 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  cineplay_linux
   file_selector_linux
   flutter_secure_storage_linux
-  fvp
   gtk
   hotkey_manager_linux
   multi_window_manager

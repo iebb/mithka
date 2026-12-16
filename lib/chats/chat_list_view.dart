@@ -25,6 +25,7 @@ import '../app/desktop/desktop_chat_list_title_bar_anchors.dart';
 import '../app/desktop/desktop_chat_window.dart';
 import '../app/horizontal_safe_viewport.dart';
 import '../app/ipad_window_chrome.dart';
+import '../app/top_corner_cluster.dart';
 import '../auth/account_store.dart';
 import '../auth/auth_manager.dart';
 import '../chat/chat_picker_view.dart';
@@ -161,6 +162,11 @@ class _ChatListViewState extends State<ChatListView>
   int _lastHandledMarkAllReadRequest = 0;
   int _lastHandledNewChatRequest = 0;
   int _lastHandledFocusSearchRequest = 0;
+
+  /// Starts at the controller's current count, not zero: a list rebuilt for
+  /// another account must not replay a folder the previous one was asked for.
+  /// Set in [initState].
+  int _lastHandledSelectFolderRequest = 0;
   int _pendingScrollAttempts = 0;
   bool _toggleUnreadTargetNext = true;
   bool _archiveRevealed = false;
@@ -325,6 +331,8 @@ class _ChatListViewState extends State<ChatListView>
     _folderDrag.addListener(_onFolderDragTabScroll);
     _model.onAppear();
     _model.addListener(_onModel);
+    _lastHandledSelectFolderRequest =
+        widget.controller?.selectFolderRequests ?? 0;
     widget.controller?.addListener(_onControllerRequest);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _onControllerRequest();
@@ -349,6 +357,8 @@ class _ChatListViewState extends State<ChatListView>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller == widget.controller) return;
     oldWidget.controller?.removeListener(_onControllerRequest);
+    _lastHandledSelectFolderRequest =
+        widget.controller?.selectFolderRequests ?? 0;
     widget.controller?.addListener(_onControllerRequest);
   }
 
@@ -1445,6 +1455,12 @@ class _ChatListViewState extends State<ChatListView>
       _model.markAllRead();
     }
 
+    final selectFolderRequest = widget.controller?.selectFolderRequests ?? 0;
+    if (selectFolderRequest > _lastHandledSelectFolderRequest) {
+      _lastHandledSelectFolderRequest = selectFolderRequest;
+      _selectRequestedFolder(widget.controller?.requestedFolderId);
+    }
+
     final newChatRequest = widget.controller?.newChatRequests ?? 0;
     if (newChatRequest > _lastHandledNewChatRequest) {
       _lastHandledNewChatRequest = newChatRequest;
@@ -1472,6 +1488,46 @@ class _ChatListViewState extends State<ChatListView>
         mayHaveUnread: widget.controller?.toggleRequestMayHaveUnread ?? false,
       );
     }
+  }
+
+  /// A folder picked outside the list (the Messages tab's long-press menu)
+  /// switches the same way a folder tab tap does. A list that is not on screen
+  /// has nothing to slide, so it commits at once and is already there when the
+  /// tab comes back.
+  void _selectRequestedFolder(int? folderId) {
+    final filter = _model.filters
+        .where((filter) => filter.folderId == folderId)
+        .firstOrNull;
+    if (filter == null || !mounted) return;
+    setState(() => _showFilterMenu = false);
+    if (_viewTickerEnabled) {
+      _switchToFilter(filter);
+      return;
+    }
+    if (_folderSettleController.isAnimating) {
+      _folderSettleController.stop();
+      _finishFolderSettle();
+    }
+    final currentFolderId = _model.selectedFilter.folderId;
+    if (filter.folderId == currentFolderId) return;
+    _folderDrag.value = 0;
+    _commitFolderSwitch(
+      filter,
+      direction: _folderDirection(currentFolderId, filter.folderId),
+    );
+  }
+
+  /// The choices the Messages tab menu mirrors: none while folders are not
+  /// displayed or there is nothing to switch between.
+  ChatFolderChoices _folderChoices(ChatFolderDisplayMode folderMode) {
+    final filters = _model.filters;
+    if (folderMode == ChatFolderDisplayMode.hidden || filters.length < 2) {
+      return const ChatFolderChoices();
+    }
+    return ChatFolderChoices(
+      filters: filters,
+      selectedFolderId: _model.selectedFilter.folderId,
+    );
   }
 
   void _beginScrollRequest(
@@ -1678,7 +1734,8 @@ class _ChatListViewState extends State<ChatListView>
         widget.controller != null &&
         !kIsWeb &&
         (widget.desktopSidebar ||
-            (defaultTargetPlatform == TargetPlatform.iOS &&
+            (!theme.hideBottomBar &&
+                defaultTargetPlatform == TargetPlatform.iOS &&
                 SideNavigationGeometry.of(
                       context,
                     )?.fits(tabCount, SideNavigationGeometry.itemExtent) ==
@@ -1694,6 +1751,7 @@ class _ChatListViewState extends State<ChatListView>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && identical(widget.controller, controller)) {
         controller?.publishSideFolders(this, folderRail);
+        controller?.publishFolderChoices(_folderChoices(folderMode));
       }
     });
     if (folderMode == ChatFolderDisplayMode.hidden && !_model.isAllFilter) {
@@ -1703,6 +1761,16 @@ class _ChatListViewState extends State<ChatListView>
         }
       });
     }
+    final showFolderTabs =
+        !sideFolders &&
+        folderMode == ChatFolderDisplayMode.tabs &&
+        _model.filters.length > 1;
+    final duoHeader =
+        !widget.desktopSidebar &&
+        !_selectionMode &&
+        defaultTargetPlatform == TargetPlatform.iOS &&
+        TopOcclusionGeometry.maybeOf(context)?.hasCornerStatusCluster == true;
+    final addInFolderTabs = duoHeader && showFolderTabs;
     // The system back button leaves edit mode first (the reference client's action mode
     // consumes back the same way instead of leaving the screen).
     final Widget contents = Stack(
@@ -1713,11 +1781,15 @@ class _ChatListViewState extends State<ChatListView>
           child: Column(
             children: [
               if (!widget.desktopSidebar)
-                if (_selectionMode) _selectionHeader() else _header(),
-              if (!sideFolders &&
-                  folderMode == ChatFolderDisplayMode.tabs &&
-                  _model.filters.length > 1)
-                _chatFolderTabs(),
+                if (_selectionMode)
+                  _selectionHeader()
+                else
+                  _header(
+                    duoHeader: duoHeader,
+                    addInFolderTabs: addInFolderTabs,
+                  ),
+              if (showFolderTabs)
+                _chatFolderTabs(withAddButton: addInFolderTabs),
               Expanded(
                 child: Listener(
                   behavior: HitTestBehavior.translucent,
@@ -1983,171 +2055,231 @@ class _ChatListViewState extends State<ChatListView>
 
   // MARK: - Header
 
-  Widget _header() {
+  Widget _header({required bool duoHeader, required bool addInFolderTabs}) {
     final c = context.colors;
     final theme = context.watch<ThemeController>();
     final appLock = context.watch<LocalAppLockController?>();
     final useFilterMenu =
         theme.chatFolderDisplayMode == ChatFolderDisplayMode.menu;
     final activeFilter = _model.selectedFilter;
-    return Container(
-      color: c.listHeaderTint,
-      padding: headerChromePaddingOf(context),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xxl,
-          vertical: AppSpacing.md + AppSpacing.xxs,
+    final showFilterTitle = useFilterMenu && !activeFilter.isAll;
+    final filterTitle = showFilterTitle
+        ? ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 132),
+            child: Text(
+              activeFilter.title.l10n(context),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontSize: AppTextSize.callout,
+                color: c.textSecondary,
+              ),
+            ),
+          )
+        : null;
+    const rowPadding = EdgeInsets.symmetric(
+      horizontal: AppSpacing.xxl,
+      vertical: AppSpacing.md + AppSpacing.xxs,
+    );
+    final row = Row(
+      children: [
+        GestureDetector(
+          key: const ValueKey('chat-list-header-avatar-hit'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => context.read<dc.DrawerController>().open(),
+          child: SizedBox(
+            width: AppMetric.chatHeaderHitTarget(),
+            height: AppMetric.chatHeaderHitTarget(),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: PhotoAvatar(
+                title: _meName,
+                photo: _mePhoto,
+                size: AppMetric.chatHeaderAvatarSize(),
+                allowAnimation: false,
+              ),
+            ),
+          ),
         ),
-        child: Row(
-          children: [
-            GestureDetector(
-              key: const ValueKey('chat-list-header-avatar-hit'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => context.read<dc.DrawerController>().open(),
-              child: SizedBox(
-                width: AppMetric.chatHeaderHitTarget(),
-                height: AppMetric.chatHeaderHitTarget(),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: PhotoAvatar(
-                    title: _meName,
-                    photo: _mePhoto,
-                    size: AppMetric.chatHeaderAvatarSize(),
-                    allowAnimation: false,
-                  ),
-                ),
-              ),
-            ),
-            // The larger transparent hit box borrows from the existing 12pt
-            // artwork/name gap, leaving artwork at the same 16pt inset.
-            SizedBox(
-              width:
-                  AppSpacing.lg -
-                  (AppMetric.chatHeaderHitTarget() -
-                      AppMetric.chatHeaderAvatarSize()),
-            ),
-            Expanded(
-              child: Column(
+        // The larger transparent hit box borrows from the existing 12pt
+        // artwork/name gap, leaving artwork at the same 16pt inset.
+        SizedBox(
+          width:
+              AppSpacing.lg -
+              (AppMetric.chatHeaderHitTarget() -
+                  AppMetric.chatHeaderAvatarSize()),
+        ),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          _meName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: AppTextSize.bodyLarge,
-                            fontWeight: FontWeight.w500,
-                            color: c.textPrimary,
-                          ),
-                        ),
+                  Flexible(
+                    child: Text(
+                      _meName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: AppTextSize.bodyLarge,
+                        fontWeight: FontWeight.w500,
+                        color: c.textPrimary,
                       ),
-                      if (_meStatusId != 0 &&
-                          theme.chatListStatusEmojiMode.visible) ...[
-                        const SizedBox(width: AppSpacing.xs + 1),
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => showEmojiStatusPicker(
-                            context,
-                            currentStatusId: _meStatusId,
-                          ),
-                          child: StatusEmojiView(
-                            id: _meStatusId,
-                            size: 18,
-                            color: c.textPrimary,
-                            animate: theme.chatListStatusEmojiMode.animate,
-                          ),
-                        ),
-                      ],
-                      if (_meIsPremium && _meStatusId != 0) ...[
-                        const SizedBox(width: AppSpacing.xs),
-                        AppIcon(
-                          HeroAppIcons.chevronDown,
-                          size: 14,
-                          color: c.textTertiary,
-                        ),
-                      ],
-                    ],
-                  ),
-                  ChatListConnectionStatusView(status: _connectionStatus),
-                ],
-              ),
-            ),
-            if (useFilterMenu && !activeFilter.isAll) ...[
-              const SizedBox(width: AppSpacing.md),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 132),
-                child: Text(
-                  activeFilter.title.l10n(context),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontSize: AppTextSize.callout,
-                    color: c.textSecondary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-            ],
-            if (useFilterMenu && _model.filters.isNotEmpty)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() {
-                  _dismissDesktopPlusMenu();
-                  _showFilterMenu = true;
-                  _showPlusMenu = false;
-                }),
-                child: SizedBox(
-                  width: AppMetric.hitTarget,
-                  height: AppMetric.hitTarget,
-                  child: AppIcon(
-                    HeroAppIcons.folder,
-                    size: AppIconSize.toolbar,
-                    color: c.textPrimary,
-                  ),
-                ),
-              ),
-            if (appLock?.enabled == true) ...[
-              const SizedBox(width: AppSpacing.xs),
-              Semantics(
-                button: true,
-                label: AppStringKeys.appLockLockNow.l10n(context),
-                child: GestureDetector(
-                  key: const ValueKey('chat-list-app-lock'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: appLock!.lock,
-                  child: SizedBox(
-                    width: AppMetric.hitTarget,
-                    height: AppMetric.hitTarget,
-                    child: AppIcon(
-                      HeroAppIcons.lock,
-                      size: AppIconSize.toolbar,
-                      color: c.textPrimary,
                     ),
                   ),
-                ),
+                  if (_meStatusId != 0 &&
+                      theme.chatListStatusEmojiMode.visible) ...[
+                    const SizedBox(width: AppSpacing.xs + 1),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => showEmojiStatusPicker(
+                        context,
+                        currentStatusId: _meStatusId,
+                      ),
+                      child: StatusEmojiView(
+                        id: _meStatusId,
+                        size: 18,
+                        color: c.textPrimary,
+                        animate: theme.chatListStatusEmojiMode.animate,
+                      ),
+                    ),
+                  ],
+                  if (_meIsPremium && _meStatusId != 0) ...[
+                    const SizedBox(width: AppSpacing.xs),
+                    AppIcon(
+                      HeroAppIcons.chevronDown,
+                      size: 14,
+                      color: c.textTertiary,
+                    ),
+                  ],
+                ],
               ),
+              ChatListConnectionStatusView(status: _connectionStatus),
             ],
-            GestureDetector(
-              key: const ValueKey('chat-list-header-add-hit'),
+          ),
+        ),
+        if (filterTitle != null) ...[
+          const SizedBox(width: AppSpacing.md),
+          if (duoHeader)
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: filterTitle,
+              ),
+            )
+          else
+            filterTitle,
+          const SizedBox(width: AppSpacing.md),
+        ],
+        if (useFilterMenu && _model.filters.isNotEmpty)
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() {
+              _dismissDesktopPlusMenu();
+              _showFilterMenu = true;
+              _showPlusMenu = false;
+            }),
+            child: SizedBox(
+              width: AppMetric.hitTarget,
+              height: AppMetric.hitTarget,
+              child: AppIcon(
+                HeroAppIcons.folder,
+                size: AppIconSize.toolbar,
+                color: c.textPrimary,
+              ),
+            ),
+          ),
+        if (appLock?.enabled == true) ...[
+          const SizedBox(width: AppSpacing.xs),
+          Semantics(
+            button: true,
+            label: AppStringKeys.appLockLockNow.l10n(context),
+            child: GestureDetector(
+              key: const ValueKey('chat-list-app-lock'),
               behavior: HitTestBehavior.opaque,
-              onTap: _openPlusMenu,
+              onTap: appLock!.lock,
               child: SizedBox(
-                width: AppMetric.chatHeaderHitTarget(),
-                height: AppMetric.chatHeaderHitTarget(),
+                width: AppMetric.hitTarget,
+                height: AppMetric.hitTarget,
                 child: AppIcon(
-                  HeroAppIcons.plus,
-                  size: AppMetric.chatHeaderAddSize(),
+                  HeroAppIcons.lock,
+                  size: AppIconSize.toolbar,
                   color: c.textPrimary,
                 ),
               ),
             ),
-          ],
+          ),
+        ],
+        if (!addInFolderTabs) _addButton(anchorMenu: duoHeader),
+      ],
+    );
+    Widget regularHeader() => Container(
+      color: c.listHeaderTint,
+      padding: headerChromePaddingOf(context),
+      child: Padding(padding: rowPadding, child: row),
+    );
+    if (!duoHeader) return regularHeader();
+
+    // The profile shares the clock line, including in the opposite pane.
+    return TopClusterRowBeside(
+      builder: (context, slot) {
+        if (slot == null) return regularHeader();
+        final insets = TopClusterInsets.of(context);
+        final padding = EdgeInsets.only(
+          left: math.max(rowPadding.left, slot.insets.left) + insets.left,
+          right: math.max(rowPadding.right, slot.insets.right) + insets.right,
+        );
+        // At large interface sizes, keep the normal safe-area row if the
+        // controls and a hit target's width per label no longer fit.
+        final target = AppMetric.chatHeaderHitTarget();
+        final minimumWidth =
+            AppMetric.chatHeaderAvatarSize() +
+            AppSpacing.lg +
+            target +
+            (showFilterTitle ? target + 2 * AppSpacing.md : 0) +
+            (useFilterMenu && _model.filters.isNotEmpty
+                ? AppMetric.hitTarget
+                : 0) +
+            (appLock?.enabled == true
+                ? AppSpacing.xs + AppMetric.hitTarget
+                : 0) +
+            (addInFolderTabs ? 0 : target);
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth - padding.horizontal < minimumWidth) {
+              return regularHeader();
+            }
+            return ColoredBox(
+              color: c.listHeaderTint,
+              child: TopClusterRow(
+                slot: slot,
+                bottomGap: rowPadding.bottom,
+                child: Padding(padding: padding, child: row),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  /// The new chat / group / channel button: icon 29pt in a 44pt target.
+  Widget _addButton({required bool anchorMenu}) {
+    return GestureDetector(
+      key: const ValueKey('chat-list-header-add-hit'),
+      behavior: HitTestBehavior.opaque,
+      onTap: _openPlusMenu,
+      child: SizedBox(
+        key: anchorMenu ? _addButtonKey : null,
+        width: AppMetric.chatHeaderHitTarget(),
+        height: AppMetric.chatHeaderHitTarget(),
+        child: AppIcon(
+          HeroAppIcons.plus,
+          size: AppMetric.chatHeaderAddSize(),
+          color: context.colors.textPrimary,
         ),
       ),
     );
@@ -2366,7 +2498,7 @@ class _ChatListViewState extends State<ChatListView>
     await removeChatSelectionFromFolder(context, _model, chats);
   }
 
-  Widget _chatFolderTabs() {
+  Widget _chatFolderTabs({required bool withAddButton}) {
     final c = context.colors;
     final theme = context.watch<ThemeController>();
     final showBadges = theme.showFolderUnreadBadges;
@@ -2379,40 +2511,114 @@ class _ChatListViewState extends State<ChatListView>
       base: 44,
       lines: const [AppTextSize.callout],
     );
-    return Container(
-      width: double.infinity,
-      height: tabHeight,
-      decoration: BoxDecoration(
-        color: c.listHeaderTint,
-        border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
-      ),
-      // Every tab is laid out, not lazily built: a folder swipe can target a
-      // tab that is entirely outside the viewport, and a lazy horizontal list
-      // has no render object for it, so the strip could not travel to it (the
-      // reported "目标文件夹在屏幕外时没反应"). A row also keeps the drag's
-      // finger-locked scroll in [_onFolderDragTabScroll] addressable at once.
-      child: SingleChildScrollView(
-        key: const ValueKey('chat-folder-tabs'),
-        controller: _folderTabScrollController,
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-        child: Row(
-          children: [
-            for (var index = 0; index < _model.filters.length; index++) ...[
-              if (index > 0) const SizedBox(width: 28),
-              _chatFolderTabItem(
-                _model.filters[index],
-                tabHeight: tabHeight,
-                selectedFolderId: selectedFolderId,
-                showBadges: showBadges,
-                formatBadge: formatBadge,
-                c: c,
-              ),
-            ],
+    // Every tab is laid out, not lazily built: a folder swipe can target a
+    // tab that is entirely outside the viewport, and a lazy horizontal list
+    // has no render object for it, so the strip could not travel to it (the
+    // reported "目标文件夹在屏幕外时没反应"). A row also keeps the drag's
+    // finger-locked scroll in [_onFolderDragTabScroll] addressable at once.
+    final tabs = SingleChildScrollView(
+      key: const ValueKey('chat-folder-tabs'),
+      controller: _folderTabScrollController,
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+      child: Row(
+        children: [
+          for (var index = 0; index < _model.filters.length; index++) ...[
+            if (index > 0) const SizedBox(width: 28),
+            _chatFolderTabItem(
+              _model.filters[index],
+              tabHeight: tabHeight,
+              selectedFolderId: selectedFolderId,
+              showBadges: showBadges,
+              formatBadge: formatBadge,
+              c: c,
+            ),
           ],
-        ),
-      )._withChatFolderMouseDrag(context),
+        ],
+      ),
+    )._withChatFolderMouseDrag(context);
+    final decoration = BoxDecoration(
+      color: c.listHeaderTint,
+      border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
     );
+    if (!withAddButton) {
+      return Container(
+        width: double.infinity,
+        height: tabHeight,
+        decoration: decoration,
+        child: tabs,
+      );
+    }
+    // Paint the half-point divider without shrinking the 44pt tap target.
+    return SizedBox(
+      height: tabHeight,
+      child: DecoratedBox(
+        decoration: decoration,
+        child: _tabsWithAddButton(tabs),
+      ),
+    );
+  }
+
+  // Keep the button outside the scroll viewport so swiping to a distant
+  // folder brings its label fully into view. Align the + with the labels
+  // above the 4pt selection indicator and its 7pt gap.
+  Widget _tabsWithAddButton(Widget tabs) {
+    final labelCenter = 4 + 7 + _folderTabLabelHeight() / 2;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return Row(
+      children: [
+        Expanded(
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (bounds) => LinearGradient(
+              begin: rtl ? Alignment.centerRight : Alignment.centerLeft,
+              end: rtl ? Alignment.centerLeft : Alignment.centerRight,
+              colors: const [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+              stops: [
+                1 - AppSpacing.lg / math.max(AppSpacing.lg, bounds.width),
+                1,
+              ],
+            ).createShader(bounds),
+            child: tabs,
+          ),
+        ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: Transform.translate(
+            offset: Offset(
+              0,
+              AppMetric.chatHeaderHitTarget() / 2 - labelCenter,
+            ),
+            child: _addButton(anchorMenu: true),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.xxl),
+      ],
+    );
+  }
+
+  /// Height of a folder tab's label line: its 17pt icon or its text,
+  /// measured with the same font, weight and OS scaler as the label.
+  double _folderTabLabelHeight() {
+    final style = AppTextStyle.forSystemBoldTextMeasurement(
+      DefaultTextStyle.of(context).style.merge(
+        const TextStyle(
+          fontSize: AppTextSize.callout,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      boldText: MediaQuery.boldTextOf(context),
+    );
+    final painter = TextPainter(
+      text: TextSpan(text: 'Ag', style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+      maxLines: 1,
+    )..layout();
+    final height = math.max(17.0, painter.height);
+    painter.dispose();
+    return height;
   }
 
   Widget _chatFolderTabItem(

@@ -301,6 +301,12 @@ private final class NativeTabBarPlatformView: NSObject, FlutterPlatformView {
     host.onMarkAllRead = { [weak self] id, epoch in
       self?.channel.invokeMethod("markAllRead", arguments: ["id": id, "actionEpoch": epoch])
     }
+    host.onSelectFolder = { [weak self] id, folderID, epoch in
+      self?.channel.invokeMethod("selectFolder", arguments: [
+        "id": id, "actionEpoch": epoch,
+        "folderId": folderID.map { NSNumber(value: $0) as Any } ?? NSNull(),
+      ])
+    }
     host.onMetrics = { [weak self] metrics in
       self?.channel.invokeMethod("metrics", arguments: metrics)
     }
@@ -347,6 +353,21 @@ final class NativeTabReadRequest {
   }
 }
 
+/// The folder counterpart of [NativeTabReadRequest]: one menu, one switch.
+@MainActor
+final class NativeTabFolderRequest {
+  private var used = false
+  private let action: (Int?) -> Void
+
+  init(action: @escaping (Int?) -> Void) { self.action = action }
+
+  func perform(_ folderID: Int?) {
+    guard !used else { return }
+    used = true
+    action(folderID)
+  }
+}
+
 /// A contained system controller is required for UIKit's floating tab-bar
 /// presentation. These empty child controllers do not own app navigation:
 /// Flutter's existing tab stacks remain mounted and receive selection IDs.
@@ -356,6 +377,8 @@ final class NativeTabBarHost: UIView, UITabBarControllerDelegate, UIContextMenuI
   var tabBar: UITabBar { controller.tabBar }
   var onSelect: ((Int) -> Void)?
   var onMarkAllRead: ((Int, Int) -> Void)?
+  /// Tab id, chat folder id (`nil` is "All chats"), action epoch.
+  var onSelectFolder: ((Int, Int?, Int) -> Void)?
   private var menuInteraction: UIContextMenuInteraction?
   private var actionEpoch = 0
   // Configuration's action-provider closure owns the session. The host must
@@ -399,6 +422,14 @@ final class NativeTabBarHost: UIView, UITabBarControllerDelegate, UIContextMenuI
   private var readActionImage: UIImage?
   private var readableIDs = Set<Int>()
   private var readActionTitle = ""
+  /// A chat folder entry the tab's long-press menu offers.
+  struct FolderEntry: Equatable {
+    let folderID: Int?
+    let title: String
+    let selected: Bool
+  }
+  private(set) var folderEntries: [Int: [FolderEntry]] = [:]
+  private var foldersTitle = ""
   var onMetrics: (([String: Any]) -> Void)?
   private var lastMetrics: NSDictionary?
   private var images: [Int: (Data, Data, CGFloat)] = [:]
@@ -531,7 +562,9 @@ final class NativeTabBarHost: UIView, UITabBarControllerDelegate, UIContextMenuI
         .withRenderingMode(.alwaysTemplate)
     }
     readActionTitle = configuration["markAllReadLabel"] as? String ?? ""
+    foldersTitle = configuration["foldersLabel"] as? String ?? ""
     readableIDs.removeAll()
+    folderEntries.removeAll()
     let definitions = configuration["items"] as? [[String: Any]] ?? []
     let oldControllers = controller.viewControllers ?? []
     let byID = Dictionary(
@@ -565,6 +598,16 @@ final class NativeTabBarHost: UIView, UITabBarControllerDelegate, UIContextMenuI
         itemReadActions.removeObject(forKey: item)
       }
       item.accessibilityCustomActions = itemActions.isEmpty ? nil : itemActions
+      let folders = (definition["folders"] as? [[String: Any]] ?? []).compactMap {
+        folder -> FolderEntry? in
+        guard let title = folder["title"] as? String, !title.isEmpty else { return nil }
+        return FolderEntry(
+          folderID: (folder["folderId"] as? NSNumber)?.intValue,
+          title: title,
+          selected: folder["selected"] as? Bool == true
+        )
+      }
+      if !folders.isEmpty { folderEntries[id] = folders }
       let scaleValue = (definition["imageScale"] as? NSNumber)?.doubleValue ?? 1
       let scale = scaleValue.isFinite && scaleValue > 0 ? CGFloat(scaleValue) : 1
       if let normal = definition["image"] as? FlutterStandardTypedData,
@@ -608,6 +651,14 @@ final class NativeTabBarHost: UIView, UITabBarControllerDelegate, UIContextMenuI
       controller.viewControllers?.contains(where: { $0.tabBarItem.tag == id }) == true
       else { return }
     onMarkAllRead?(id, epoch)
+  }
+
+  func performSelectFolder(id: Int, folderID: Int?, epoch: Int) {
+    guard epoch == actionEpoch,
+      folderEntries[id]?.contains(where: { $0.folderID == folderID }) == true,
+      controller.viewControllers?.contains(where: { $0.tabBarItem.tag == id }) == true
+      else { return }
+    onSelectFolder?(id, folderID, epoch)
   }
 
   func readRequest(for id: Int) -> NativeTabReadRequest {
@@ -716,17 +767,35 @@ final class NativeTabBarHost: UIView, UITabBarControllerDelegate, UIContextMenuI
       guard let self, self.uniqueLiveControl(for: id) != nil else { return }
       self.performMarkAllRead(id: id, epoch: epoch)
     }
+    let folders = folderEntries[id] ?? []
+    let foldersTitle = self.foldersTitle
     let configuration = UIContextMenuConfiguration(
       identifier: NSNumber(value: id), previewProvider: nil
     ) { [weak self, session] _ in
       // Retain the session exactly as long as this configuration, even before
       // the first preview callback. Never resolve a later session by numeric ID.
       withExtendedLifetime(session) {}
-      return UIMenu(title: title, children: [
+      var children: [UIMenuElement] = [
         UIAction(title: actionTitle, image: self?.readActionImage) { _ in
           request.perform()
         }
-      ])
+      ]
+      if !folders.isEmpty {
+        // One menu dispatches at most one folder, whichever row is chosen.
+        let pick = NativeTabFolderRequest { [weak self] folderID in
+          guard let self, self.uniqueLiveControl(for: id) != nil else { return }
+          self.performSelectFolder(id: id, folderID: folderID, epoch: epoch)
+        }
+        children.append(UIMenu(
+          title: foldersTitle, options: .displayInline,
+          children: folders.map { folder in
+            UIAction(title: folder.title, state: folder.selected ? .on : .off) { _ in
+              pick.perform(folder.folderID)
+            }
+          }
+        ))
+      }
+      return UIMenu(title: title, children: children)
     }
     session.configuration = configuration
     menuPreviewSession = session

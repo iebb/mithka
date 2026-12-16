@@ -157,26 +157,26 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/cineplay"
-      ref: "803a8c29d731ba8f212b09618d76f8d8147d294f"
-      resolved-ref: "803a8c29d731ba8f212b09618d76f8d8147d294f"
+      ref: dc6badc299cc3448fca3a027b7774fc670303142
+      resolved-ref: dc6badc299cc3448fca3a027b7774fc670303142
       url: "https://github.com/iebb/cineplay.git"
     source: git
     version: "0.7.0"
-  cineplay_fvp:
+  cineplay_linux:
     dependency: "direct main"
     description:
-      path: "packages/cineplay_fvp"
-      ref: "v0.7.0"
-      resolved-ref: "89c572244d21ae9d55268c1bf8aa55979a4ad742"
+      path: "packages/cineplay_linux"
+      ref: dc6badc299cc3448fca3a027b7774fc670303142
+      resolved-ref: dc6badc299cc3448fca3a027b7774fc670303142
       url: "https://github.com/iebb/cineplay.git"
     source: git
-    version: "0.7.0"
+    version: "0.1.0"
   cineplay_pip:
     dependency: "direct main"
     description:
       path: "packages/cineplay_pip"
-      ref: "v0.7.0"
-      resolved-ref: "89c572244d21ae9d55268c1bf8aa55979a4ad742"
+      ref: dc6badc299cc3448fca3a027b7774fc670303142
+      resolved-ref: dc6badc299cc3448fca3a027b7774fc670303142
       url: "https://github.com/iebb/cineplay.git"
     source: git
     version: "0.7.0"
@@ -296,8 +296,8 @@ packages:
     dependency: "direct overridden"
     description:
       path: "third_party/fc_native_video_thumbnail"
-      ref: "v0.7.0"
-      resolved-ref: db9f3c85ecb4b085d5c7fa87151798e82862a369
+      ref: dc6badc299cc3448fca3a027b7774fc670303142
+      resolved-ref: dc6badc299cc3448fca3a027b7774fc670303142
       url: "https://github.com/iebb/cineplay.git"
     source: git
     version: "3.0.1"
@@ -627,15 +627,6 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
-  fvp:
-    dependency: "direct main"
-    description:
-      path: "third_party/fvp"
-      ref: "83539704b3c8676d7ed032d80454194c9f3bc2a8"
-      resolved-ref: "83539704b3c8676d7ed032d80454194c9f3bc2a8"
-      url: "https://github.com/iebb/cineplay.git"
-    source: git
-    version: "0.37.3+fvideo.10"
   geoclue:
     dependency: transitive
     description:
@@ -1089,6 +1080,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.0"
+  mithka_sticker:
+    dependency: "direct main"
+    description:
+      path: "packages/mithka_sticker"
+      relative: true
+    source: path
+    version: "0.1.0"
   mobile_scanner:
     dependency: "direct main"
     description:
@@ -1887,13 +1885,20 @@ packages:
     source: hosted
     version: "2.12.2"
   video_player_avfoundation:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: video_player_avfoundation
-      sha256: "436fd029bd1c1e303b2d95ebd76948893f3c28dab286e7235ba9dd7b22533bf0"
+      path: "third_party/video_player_avfoundation"
+      relative: true
+    source: path
+    version: "2.11.1"
+  video_player_ohos:
+    dependency: "direct main"
+    description:
+      name: video_player_ohos
+      sha256: f39e600f4668fe28e3732c5728f040baef563e921e16f9860e0e6da79f430c7b
       url: "https://pub.dev"
     source: hosted
-    version: "2.11.1"
+    version: "1.0.0"
   video_player_platform_interface:
     dependency: "direct main"
     description:
@@ -1910,6 +1915,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.4.0"
+  video_player_win:
+    dependency: "direct main"
+    description:
+      name: video_player_win
+      sha256: "4a7241f37439edca261c93034c5325edf402b39194e845ad8f7480e428c3de2f"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.3.2"
   visibility_detector:
     dependency: "direct main"
     description:

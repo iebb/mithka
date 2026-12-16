@@ -86,8 +86,8 @@ class PruneDesktopBundleTest(unittest.TestCase):
         self.write(bundle / "lib/libapp.so", elf(False))
         self.write(bundle / "lib/libtdjson.so", elf(True))
         self.write(bundle / "lib/libsentry.so", elf(True))
-        self.write(bundle / "lib/libmdk.so.0", elf(False))
-        for name in ("libmdk-r3d.so", "libmdk-braw.so", "libdartjni.so"):
+        self.write(bundle / "lib/libmedia.so", elf(False))
+        for name in ("libdartjni.so",):
             self.write(bundle / "lib" / name, elf(True))
         self.write(bundle / "data/icudtl.dat")
 
@@ -96,7 +96,7 @@ class PruneDesktopBundleTest(unittest.TestCase):
         self.assertEqual(status, 0, output)
         remaining = sorted(path.name for path in (bundle / "lib").iterdir())
         self.assertEqual(
-            remaining, ["libapp.so", "libmdk.so.0", "libsentry.so", "libtdjson.so"]
+            remaining, ["libapp.so", "libmedia.so", "libsentry.so", "libtdjson.so"]
         )
         self.assertEqual(
             self.stripped(bundle),
@@ -106,35 +106,24 @@ class PruneDesktopBundleTest(unittest.TestCase):
             ],
         )
 
-    def test_macos_drops_raw_decoders_and_strips_the_runner_locals(self):
+    def test_macos_preserves_frameworks_and_strips_the_runner_locals(self):
         app = self.root / "Mithka.app"
-        mdk = app / "Contents/Frameworks/mdk.framework/Versions/A"
+        framework = app / "Contents/Frameworks/Media.framework/Versions/A"
         self.write(app / "Contents/Info.plist")
         self.write(app / "Contents/MacOS/Mithka")
-        for name in (
-            "mdk",
-            "libffmpeg.9.dylib",
-            "libmdk-r3d.dylib",
-            "libmdk-braw.dylib",
-        ):
-            self.write(mdk / name)
+        self.write(framework / "Media")
 
         status, output = self.run_prune("macos", app)
 
         self.assertEqual(status, 0, output)
-        self.assertEqual(
-            sorted(p.name for p in mdk.iterdir()), ["libffmpeg.9.dylib", "mdk"]
-        )
+        self.assertTrue((framework / "Media").exists())
         self.assertEqual(self.stripped(app), [(["-x", "-S"], "Contents/MacOS/Mithka")])
 
     def test_windows_matches_the_installer_exclusions(self):
         bundle = self.root / "Release"
         self.write(bundle / "data/app.so")
-        kept = ["mithka.exe", "mdk.dll", "ffmpeg-9.dll", "libass.dll", "sentry.dll"]
+        kept = ["mithka.exe", "media.dll", "sentry.dll"]
         removed = [
-            "mdk-r3d.dll",
-            "mdk-braw.dll",
-            "mdk-nvjp2k.dll",
             "dartjni.dll",
             "firebase_core_plugin.lib",
             "mithka.lib",
@@ -156,13 +145,13 @@ class PruneDesktopBundleTest(unittest.TestCase):
     def test_rejects_a_directory_that_is_not_the_requested_bundle(self):
         bundle = self.root / "Release"
         self.write(bundle / "data/app.so")
-        self.write(bundle / "mdk-r3d.dll")
+        self.write(bundle / "dartjni.dll")
 
         status, output = self.run_prune("linux", bundle)
 
         self.assertEqual(status, 1)
         self.assertIn("is not a linux release bundle", output)
-        self.assertTrue((bundle / "mdk-r3d.dll").exists())
+        self.assertTrue((bundle / "dartjni.dll").exists())
 
     def test_a_second_run_is_a_no_op(self):
         bundle = self.root / "Release"

@@ -107,11 +107,6 @@ android/app/src/main/jniLibs/
 # Stray icon-generator output at repo root (real icons live in android/.../res/)
 /res/
 
-# Generated native-player downloads and local Android CMake output.
-/third_party/fvp/android/.cxx/
-/third_party/fvp/android/mdk-sdk/
-/third_party/fvp/android/mdk-sdk-*.7z
-
 # OHOS plugin overlay working copies (scripts/enable-ohos-plugins.sh)
 /pubspec.yaml.ohos-backup
 /pubspec.lock.ohos-backup

@@ -4,9 +4,6 @@ name: PR Review
 # executed here or given the OpenRouter key. Testing stays in the separate
 # ordinary pull_request Quality workflow, including its fork/cache isolation.
 on:
-  pull_request_target:
-    branches: [master]
-    types: [opened, synchronize, reopened, ready_for_review, edited]
   issue_comment:
     types: [created, edited, deleted]
   workflow_run:
@@ -72,7 +69,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          REVIEW_PR_NUMBER: ${{ inputs.pr_number || github.event.pull_request.number || github.event.issue.number || '' }}
+          REVIEW_PR_NUMBER: ${{ inputs.pr_number || github.event.issue.number || '' }}
         run: node .github/scripts/pr-review.mjs review
       - name: Select the exact head explicitly source-reviewed by iebb
         id: owner

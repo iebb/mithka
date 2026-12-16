@@ -91,6 +91,10 @@ jobs:
       - name: Test workflow controllers without publishing fixture outputs
         # This ordinary read-only workflow is the only PR-code execution path.
         run: |
+          if [ -f .github/scripts/regression_guard.py ]; then
+            python3 -m unittest discover -s test/scripts -p 'regression_guard_test.py' -v
+          fi
+          python3 -m unittest discover -s test/scripts -p 'android_build_test.py' -v
           node --test .github/scripts/pr-review.test.mjs
           node --test .github/scripts/nightly-summary.test.mjs
           python3 -m unittest discover -s test/scripts -p 'pr_review_output_test.py' -v
@@ -107,13 +111,30 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Protect existing Flutter regressions
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BASE" =~ ^[a-f0-9]{40}$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # Both parents were verified above. Replay the old expectations
+            # against the merged app before running the incoming suite.
+            python3 .github/scripts/regression_guard.py "$BASE" --replay
+          elif [[ "$BASE" != 0000000000000000000000000000000000000000 ]]; then
+            # Multi-commit pushes can start outside the shallow checkout.
+            if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$BASE"
+            fi
+            python3 .github/scripts/regression_guard.py "$BASE"
+          fi
+
       - name: Test Apple shipping SDK selection and artifact guards
         run: |
           python3 -m unittest discover -s test/scripts -p 'apple_shipping_sdk_test.py' -v
           python3 -m unittest discover -s test/scripts -p 'apple_pr_simulator_build_test.py' -v
-
-      - name: Test Apple MDK helper failure paths
-        run: bash scripts/tests/refresh_apple_mdk_test.sh
 
       - name: Test Firebase release configuration verification
         run: python3 -m unittest discover -s test/scripts -p 'firebase_configuration_test.py' -v
@@ -127,13 +148,10 @@ jobs:
         if: hashFiles('test/scripts/macos_small_icon_fallback_test.py') != ''
         run: python3 -m unittest discover -s test/scripts -p 'macos_small_icon_fallback_test.py' -v
 
-      - name: Verify Apple MDK preparation through the resolved dependency
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      - name: Verify player dependencies
         run: |
           git diff --exit-code -- pubspec.lock
-          sh scripts/refresh-apple-mdk.sh refresh
-          MDK_FRESHNESS_MARGIN_DAYS=7 sh scripts/refresh-apple-mdk.sh check
+          if [ -f scripts/check-player.py ]; then python3 scripts/check-player.py; fi
 
       - name: Verify generated localization catalogues
         run: |

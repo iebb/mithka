@@ -47,6 +47,7 @@ import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/app_text_selection_toolbar.dart';
 import '../components/desktop_content_constraint.dart';
+import '../components/drawer_avatar.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -343,6 +344,10 @@ class _FeedPosition {
   }
 }
 
+// A ranked batch (especially For You) can't be fetched again by offset.
+// Keep the position and message until its channel can be resolved.
+typedef _FeedEntry = ({ChatMessage message, ChannelPost? post});
+
 class _MomentsHistorySnapshot {
   const _MomentsHistorySnapshot(
     this.posts,
@@ -355,7 +360,7 @@ class _MomentsHistorySnapshot {
     this.recommendationHead,
   );
 
-  final List<ChannelPost> posts;
+  final Map<(int, int), _FeedEntry> posts;
   final double offset;
   final bool nonMutedOnly;
   final List<ChatSummary> postableChannels;
@@ -644,7 +649,10 @@ class _MomentsViewState extends State<MomentsView> {
       child: Column(
         children: [
           if (!widget.desktopSidebar)
-            const NavHeader(title: AppStringKeys.tabMoments),
+            NavHeader(
+              title: AppStringKeys.tabMoments,
+              leading: theme.hideBottomBar ? const DrawerAvatar() : null,
+            ),
           Expanded(
             child: ListView(
               padding: EdgeInsets.only(
@@ -1037,7 +1045,14 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
   Timer? _refreshTimer;
   Timer? _metadataHydrationTimer;
   Timer? _windowHydrationTimer;
-  final _entries = <(int, int), ChannelPost>{};
+  final _entries = <(int, int), _FeedEntry>{};
+  Iterable<ChannelPost> get _resolvedPosts =>
+      _entries.values.map((entry) => entry.post).nonNulls;
+  Set<int>? _missingChatIds;
+  Set<int> get _missingChats => _missingChatIds ??= {
+    for (final entry in _entries.entries)
+      if (entry.value.post == null) entry.key.$1,
+  };
   String _nextOffset = '';
   Set<(int, int)> _recommendationHead = const {};
   int _oldestMessageId = 0;
@@ -1091,9 +1106,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
       identifier: _scrollSessionKey,
     );
     if (saved is _MomentsHistorySnapshot) {
-      for (final post in saved.posts) {
-        _entries[(post.channel.id, post.message.id)] = post;
-      }
+      _entries.addAll(saved.posts);
       _readPosition = saved.readPosition;
       _hasMore = saved.hasMore;
       _nextOffset = saved.nextOffset;
@@ -1146,7 +1159,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
     view.historyStorage?.writeState(
       context,
       _MomentsHistorySnapshot(
-        _entries.values.toList(),
+        Map.of(_entries),
         _lastScrollOffset,
         _nonMutedOnly,
         List.of(_postableChannels),
@@ -1477,8 +1490,8 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
 
   Set<int> get _feedChatIdSet => _feedChatIds ??= {
     for (final chat in _channels) chat.id,
-    for (final post in _entries.values) post.channel.id,
-    for (final post in _entries.values)
+    for (final key in _entries.keys) key.$1,
+    for (final post in _resolvedPosts)
       if (post.threadTarget != null) post.threadTarget!.chatId,
   };
 
@@ -1494,7 +1507,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
     final chatId = update.int64('chat_id') ?? rawMessage?.int64('chat_id');
     final messageId = update.int64('message_id') ?? rawMessage?.int64('id');
     if (chatId == null) return;
-    for (final post in _entries.values) {
+    for (final post in _resolvedPosts) {
       if (post.channel.id == chatId &&
           (messageId == null || post.message.id == messageId)) {
         post.likeNames = null;
@@ -1516,15 +1529,13 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
         'chat_id': chatId,
         'message_id': id,
       }, widget.accountSlot);
-      if (!_current || !identical(previous, _entries[key])) return;
+      if (!_current || !identical(previous.message, _entries[key]?.message)) {
+        return;
+      }
       final message = TDParse.message(raw, isChannel: true);
       if (message == null) return;
       setState(() {
-        _entries[key] = ChannelPost(
-          channel: previous.channel,
-          message: message,
-          accountSlot: widget.accountSlot,
-        );
+        _entries[key] = _feedEntry(message, _entries[key]?.post?.channel);
         _invalidateFeed();
       });
       _schedulePostMetadataHydration();
@@ -1555,6 +1566,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
 
   void _invalidateFeed() {
     _postsCache = null;
+    _missingChatIds = null;
     _postIndexByKey = null;
     _feedChatIds = null;
   }
@@ -1566,7 +1578,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
       if (_nonMutedOnly)
         for (final chat in _channels) chat.id: chat.isMuted,
     };
-    final posts = _entries.values
+    final posts = _resolvedPosts
         .where(
           (post) =>
               !post.message.isService &&
@@ -1584,6 +1596,8 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
   bool get _canLoadOlder =>
       !_loadFailed &&
       _hasMore &&
+      (_missingChats.isEmpty ||
+          _resolvedPosts.isNotEmpty && _entries.length < _feedLimit) &&
       (_scopedChannel != null || _posts.length < _feedLimit);
 
   GlobalKey _postKey(ChannelPost post) {
@@ -1692,15 +1706,87 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
     });
   }
 
+  _FeedEntry _feedEntry(ChatMessage message, ChatSummary? channel) => (
+    message: message,
+    post: channel == null
+        ? null
+        : ChannelPost(
+            channel: channel,
+            message: message,
+            accountSlot: widget.accountSlot,
+          ),
+  );
+
+  void _logFeedFailure(String stage, Object error, StackTrace stack) {
+    final feed = _scopedChannel != null
+        ? 'channel'
+        : view.forYou
+        ? 'for-you'
+        : 'following';
+    // TDLib errors and exception strings can include user content. Keep only
+    // source locations inside the app, never raw stacks or request arguments.
+    final frames = RegExp(
+      r'package:mithka/[\w/]+\.dart:\d+:\d+',
+    ).allMatches(stack.toString()).take(4).map((match) => match[0]).join(' ');
+    debugPrint(
+      'Moments $feed $stage failed: ${error.runtimeType}'
+      '${error is TdError ? ' code=${error.code}' : ''} $frames',
+    );
+  }
+
+  Map<int, ChatSummary> get _knownChannels => {
+    for (final post in _resolvedPosts) post.channel.id: post.channel,
+    for (final chat in _channels) chat.id: chat,
+  };
+
+  Future<void> _loadFeedChats(
+    Iterable<int> ids,
+    Map<int, ChatSummary> chats,
+  ) async {
+    final slot = widget.accountSlot;
+    final missing = ids.where((id) => !chats.containsKey(id)).toSet();
+    await Future.wait(
+      missing.map((id) async {
+        try {
+          final raw = await TdClient.shared.queryForSlot({
+            '@type': 'getChat',
+            'chat_id': id,
+          }, slot);
+          if (!_current) return;
+          final chat = TDParse.chat(raw);
+          if (chat == null || chat.id != id || chat.kind != ChatKind.channel) {
+            throw const FormatException('Invalid feed channel');
+          }
+          chats[id] = chat;
+        } catch (error, stack) {
+          if (_current) _logFeedFailure('getChat', error, stack);
+        }
+      }),
+    );
+  }
+
+  Future<void> _retryFeedChats() async {
+    final chats = _knownChannels;
+    await _loadFeedChats(_missingChats, chats);
+    if (!_current) return;
+    // Work from the live map so a concurrent deletion can't be undone.
+    _entries.updateAll(
+      (key, entry) =>
+          entry.post == null ? _feedEntry(entry.message, chats[key.$1]) : entry,
+    );
+    _scheduleRead();
+  }
+
   Future<void> _loadChannelPosts({
     bool loadOlder = false,
     bool refresh = false,
     bool restoring = false,
+    bool retryChats = false,
   }) async {
     if (!_current || _loadingPosts || (loadOlder && !_hasMore)) return;
     final slot = widget.accountSlot;
     final scoped = _scopedChannel;
-    final anchor = refresh ? _captureFeedScrollAnchor() : null;
+    final anchor = refresh || retryChats ? _captureFeedScrollAnchor() : null;
     final offset = _scroll.hasClients ? _scroll.offset : 0.0;
     setState(() {
       _loadingPosts = true;
@@ -1708,7 +1794,10 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
       _loadFailed = false;
     });
     try {
-      if (scoped != null) {
+      if (retryChats) {
+        await _retryFeedChats();
+        if (!_current) return;
+      } else if (scoped != null) {
         final page = await loadChannelHistory(
           query: (request) => TdClient.shared.queryForSlot(request, slot),
           chatId: scoped.id,
@@ -1722,11 +1811,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
         if (!_current) return;
         if (refresh && !page.reconnected) _entries.clear();
         for (final message in page.messages) {
-          _entries[(scoped.id, message.id)] = ChannelPost(
-            channel: scoped,
-            message: message,
-            accountSlot: slot,
-          );
+          _entries[(scoped.id, message.id)] = _feedEntry(message, scoped);
         }
         if (!refresh || !page.reconnected) {
           _oldestMessageId = page.oldestMessageId ?? _oldestMessageId;
@@ -1742,9 +1827,18 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
       }
       _invalidateFeed();
       _schedulePostMetadataHydration();
-      if (refresh) _restoreFeedScrollAnchor(anchor, offset);
-    } catch (_) {
+      if (refresh || retryChats) _restoreFeedScrollAnchor(anchor, offset);
+    } catch (error, stack) {
       if (_current) {
+        _logFeedFailure(
+          loadOlder
+              ? 'page'
+              : refresh
+              ? 'refresh'
+              : 'initial',
+          error,
+          stack,
+        );
         _loadFailed = true;
         _failedLoadingOlder = loadOlder;
       }
@@ -1776,13 +1870,23 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
     required bool restoring,
   }) async {
     final slot = widget.accountSlot;
-    final chats = {
-      for (final post in _entries.values) post.channel.id: post.channel,
-      for (final chat in _channels) chat.id: chat,
-    };
-    final fresh = <(int, int), ChannelPost>{};
+    final chats = _knownChannels;
+    final fresh = <(int, int), _FeedEntry>{};
+
+    // A refreshed head can resolve the channel of an older, retained post.
+    // Reuse those details without replacing live rows or fetching another page.
+    void retain(MapEntry<(int, int), _FeedEntry> entry) {
+      fresh.putIfAbsent(entry.key, () {
+        final channel = chats[entry.key.$1];
+        if (entry.value.post != null || channel == null) return entry.value;
+        return _feedEntry(entry.value.message, channel);
+      });
+    }
+
+    // Automatic pagination must not repeatedly query a missing channel.
+    final attempted = <int>{if (loadOlder) ..._missingChats};
     final seenCursors = <String>{};
-    final oldest = _entries.values.lastOrNull;
+    final oldest = _entries.entries.lastOrNull;
     var cursor = loadOlder ? _nextOffset : '';
     Set<(int, int)>? recommendationHead;
     var hasNewRecommendations = false;
@@ -1798,37 +1902,33 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
       }, slot);
       if (!_current) return;
       if (_following) _applyServerReadPosition(response.obj('read_position'));
-      final raw = response.objects('messages');
-      if (raw == null) throw const FormatException('Missing feed messages');
-      final missing = raw
-          .map((m) => m.int64('chat_id'))
-          .whereType<int>()
-          .where((id) => !chats.containsKey(id))
-          .toSet();
-      await Future.wait(
-        missing.map((id) async {
-          final chat = TDParse.chat(
-            await TdClient.shared.queryForSlot({
-              '@type': 'getChat',
-              'chat_id': id,
-            }, slot),
-          );
-          if (chat != null) chats[id] = chat;
-        }),
+      final raw = response['messages'];
+      if (raw is! List ||
+          response.type != null && response.type != 'mithkaNewsFeed') {
+        throw const FormatException('Invalid feed response');
+      }
+      final messages = <(int, int), ChatMessage>{};
+      for (final item in raw) {
+        if (item is! Map<String, dynamic>) {
+          throw const FormatException('Invalid feed item');
+        }
+        final message = TDParse.message(item, isChannel: true);
+        final id = message?.chatId;
+        if (message == null || message.id <= 0 || id == null || id == 0) {
+          throw const FormatException('Missing feed message identity');
+        }
+        messages[(id, message.id)] = message;
+      }
+      await _loadFeedChats(
+        messages.keys.map((key) => key.$1).where(attempted.add),
+        chats,
       );
       if (!_current) return;
       (int, int)? overlap;
-      for (final item in raw) {
-        final chat = chats[item.int64('chat_id')];
-        final message = TDParse.message(item, isChannel: true);
-        if (chat == null || message == null) continue;
-        final key = (chat.id, message.id);
+      for (final entry in messages.entries) {
+        final key = entry.key;
         if (_entries.containsKey(key)) overlap = key;
-        fresh[key] = ChannelPost(
-          channel: chat,
-          message: message,
-          accountSlot: slot,
-        );
+        fresh[key] = _feedEntry(entry.value, chats[key.$1]);
       }
       if (view.forYou) {
         if (!loadOlder) recommendationHead ??= fresh.keys.toSet();
@@ -1852,9 +1952,9 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
       if (restoring) {
         // Edits and deletions could have arrived anywhere in the cached range
         // while the view was closed. Re-read through its oldest post.
-        if (fresh.containsKey((oldest.channel.id, oldest.message.id)) ||
+        if (fresh.containsKey(oldest.key) ||
             fresh.isNotEmpty &&
-                fresh.values.last.message.date < oldest.message.date) {
+                fresh.values.last.message.date < oldest.value.message.date) {
           break;
         }
       } else if (overlap != null) {
@@ -1863,7 +1963,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
             .skip(1);
         if (tail.isNotEmpty) {
           for (final entry in tail) {
-            fresh.putIfAbsent(entry.key, () => entry.value);
+            retain(entry);
           }
           _entries
             ..clear()
@@ -1883,7 +1983,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
         if (refresh && !restoring) {
           for (final entry in _entries.entries) {
             if (!_recommendationHead.contains(entry.key)) {
-              fresh.putIfAbsent(entry.key, () => entry.value);
+              retain(entry);
             }
           }
         }
@@ -2552,6 +2652,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
   Widget _feed(List<ChannelPost> posts, {required bool useDesktopLayout}) {
     final c = context.colors;
     final headerCount = view.forYou ? 0 : 1;
+    final showRetry = _loadFailed || _missingChats.isNotEmpty;
     final list = ListView.builder(
       controller: _scroll,
       physics: const AlwaysScrollableScrollPhysics(),
@@ -2559,7 +2660,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
           ? const EdgeInsets.symmetric(vertical: AppSpacing.lg)
           : EdgeInsets.zero,
       itemCount:
-          headerCount + posts.length + (posts.isEmpty || _loadFailed ? 1 : 0),
+          headerCount + posts.length + (posts.isEmpty || showRetry ? 1 : 0),
       findChildIndexCallback: (key) => _feedIndexByKey[key],
       itemBuilder: (context, i) {
         if (headerCount == 1 && i == 0) {
@@ -2585,13 +2686,15 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
             child: useDesktopLayout ? _desktopFeedCard(composer) : composer,
           );
         }
-        if (_loadFailed && i == headerCount + posts.length) {
+        if (showRetry && i == headerCount + posts.length) {
           return Center(
             child: AppInteractiveSurface(
-              onTap: () => _loadChannelPosts(
-                loadOlder: _failedLoadingOlder,
-                refresh: !_failedLoadingOlder,
-              ),
+              onTap: () => _loadFailed
+                  ? _loadChannelPosts(
+                      loadOlder: _failedLoadingOlder,
+                      refresh: !_failedLoadingOlder,
+                    )
+                  : _loadChannelPosts(retryChats: true),
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 child: Text(

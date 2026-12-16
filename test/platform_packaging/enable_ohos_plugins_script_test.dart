@@ -62,53 +62,68 @@ void main() {
     );
   }
 
-  test(
-    'apply merges the overlay and keeps a pristine backup of both files',
-    () {
-      final r = run(['apply']);
-      expect(r.code, 0, reason: 'clean apply must succeed\n${r.err}');
-      expect(r.out, contains('merged 5 overrides and 3 dependencies'));
+  test('apply merges the overlay and keeps a pristine backup of both files', () {
+    final r = run(['apply']);
+    expect(r.code, 0, reason: 'clean apply must succeed\n${r.err}');
+    expect(r.out, contains('merged 6 overrides and 3 dependencies'));
 
-      final merged = File('${scratch.path}/pubspec.yaml').readAsStringSync();
-      expect(merged, isNot(pristinePubspec));
-      // The fvp git pin (existing dependency_overrides body) survives verbatim.
-      final pin = RegExp(r'fvp:\n\s+git:\n\s+url:').firstMatch(pristinePubspec);
-      if (pin != null) {
-        expect(merged, contains('fvp:'));
-      }
-      // The overlay's scalar overrides are appended under the block.
-      expect(merged, contains('package_info_plus_ohos: 0.0.7'));
-      expect(merged, contains('file_picker_ohos: 1.0.1'));
-      // The blocked ports also become direct dependencies; an override alone
-      // never puts a package in the graph, so its native plugin would never
-      // be registered.
-      final deps = RegExp(
-        r'^dependencies:\n((?:[ \t].*\n|\n)*)',
-        multiLine: true,
-      ).firstMatch(merged)!.group(1)!;
-      for (final port in [
-        'package_info_plus_ohos',
-        'permission_handler_ohos',
-        'file_picker_ohos',
-      ]) {
-        expect(deps, contains('  $port: any\n'), reason: port);
-      }
-      // Its Dart code does not compile against the current geolocator
-      // platform interface, and the fork's registrant imports any resolved
-      // implementation, so it must stay out of the overlay altogether.
-      expect(deps, isNot(contains('geolocator_ohos')));
-      expect(merged, isNot(contains('geolocator_ohos')));
-      // Backups hold the exact pre-apply bytes, uncommitted edits included.
-      expect(
-        File('${scratch.path}/pubspec.yaml.ohos-backup').readAsStringSync(),
-        pristinePubspec,
-      );
-      expect(
-        File('${scratch.path}/pubspec.lock.ohos-backup').readAsStringSync(),
-        pristineLock,
-      );
-    },
-  );
+    final merged = File('${scratch.path}/pubspec.yaml').readAsStringSync();
+    expect(merged, isNot(pristinePubspec));
+    // HarmonyOS must keep all player packages at the same source revision.
+    final playerPins = RegExp(
+      r'^  (?:cineplay|cineplay_pip|cineplay_linux|fc_native_video_thumbnail):\n'
+      r'    git:\n      url: https://github\.com/iebb/cineplay\.git\n'
+      r'      ref: ([a-f0-9]{40})\n      path: [^\n]+',
+      multiLine: true,
+    ).allMatches(pristinePubspec);
+    expect(playerPins, hasLength(4));
+    expect(playerPins.map((pin) => pin.group(1)).toSet(), hasLength(1));
+    for (final pin in playerPins) {
+      expect(merged, contains(pin.group(0)!));
+    }
+    // Keep the Apple range-loader override alongside HarmonyOS dependencies.
+    expect(
+      merged,
+      contains(
+        'video_player_avfoundation:\n    path: third_party/video_player_avfoundation',
+      ),
+    );
+    // The overlay's scalar overrides are appended under the block.
+    expect(merged, contains('package_info_plus_ohos: 0.0.7'));
+    expect(merged, contains('file_picker_ohos: 1.0.1'));
+    expect(
+      merged,
+      contains('video_player_ohos: {path: .ohos-packages/video_player_ohos}'),
+    );
+    // The blocked ports also become direct dependencies; an override alone
+    // never puts a package in the graph, so its native plugin would never
+    // be registered.
+    final deps = RegExp(
+      r'^dependencies:\n((?:[ \t].*\n|\n)*)',
+      multiLine: true,
+    ).firstMatch(merged)!.group(1)!;
+    for (final port in [
+      'package_info_plus_ohos',
+      'permission_handler_ohos',
+      'file_picker_ohos',
+    ]) {
+      expect(deps, contains('  $port: any\n'), reason: port);
+    }
+    // Its Dart code does not compile against the current geolocator
+    // platform interface, and the fork's registrant imports any resolved
+    // implementation, so it must stay out of the overlay altogether.
+    expect(deps, isNot(contains('geolocator_ohos')));
+    expect(merged, isNot(contains('geolocator_ohos')));
+    // Backups hold the exact pre-apply bytes, uncommitted edits included.
+    expect(
+      File('${scratch.path}/pubspec.yaml.ohos-backup').readAsStringSync(),
+      pristinePubspec,
+    );
+    expect(
+      File('${scratch.path}/pubspec.lock.ohos-backup').readAsStringSync(),
+      pristineLock,
+    );
+  });
 
   test('a second apply refuses instead of overwriting the only backup', () {
     expect(run(['apply']).code, 0);

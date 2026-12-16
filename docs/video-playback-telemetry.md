@@ -22,9 +22,8 @@ commands are not reported as terminal playback failures.
 - Numeric native error codes and a fixed codec vocabulary are extracted when
   available. Codec hints are parsed from errors, not a probe of the media.
 - Sentry supplies release/build, OS, device model/architecture and memory
-  context. `git.commit` is retained when available. Backend `android_routed`
-  describes the configured platform/MDK WebM routing policy, not a verified
-  hardware decoder. Other native platforms use MDK.
+  context. `git.commit` is retained when available. The backend tag records
+  the native platform for ordinary video and `libvpx` for animated stickers.
 
 Raw exceptions, media URLs/paths/names, media/chat/message/account IDs, titles,
 user identifiers and ambient navigation breadcrumbs are excluded. A targeted

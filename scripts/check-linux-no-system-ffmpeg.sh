@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Fail if a Linux bundle links the host's FFmpeg libraries.
 #
-# MDK ships its own libffmpeg.so.9 and Mithka decodes scrub thumbnails through
-# it. A plugin that links libavformat/libavcodec/libswscale from the build host
+# A plugin that links libavformat/libavcodec/libswscale from the build host
 # makes linuxdeploy bundle roughly 30 MB of FFmpeg 6 for the AppImage and stops
 # the portable tarball from starting where those libraries are not installed.
 #

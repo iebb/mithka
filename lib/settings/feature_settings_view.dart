@@ -10,7 +10,9 @@ import '../components/app_icons.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import '../moments/short_video_availability.dart';
+import '../platform/adaptive_platform.dart';
 import '../theme/theme_controller.dart';
+import 'hide_bottom_bar_switch.dart';
 import 'privacy_security/safety_notice_controller.dart';
 
 class FeatureSettingsView extends StatelessWidget {
@@ -28,6 +30,7 @@ class FeatureSettingsView extends StatelessWidget {
           SettingsSection(
             titleKey: AppStringKeys.featureBottomTabs,
             rows: [
+              if (!isDesktopTargetPlatform()) const HideBottomBarSwitch(),
               SettingsSwitchRow(
                 title: AppStrings.t(AppStringKeys.tabChannels),
                 value: theme.showChannelsTab,

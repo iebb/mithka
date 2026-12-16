@@ -32,6 +32,10 @@ Check each item after verification. If a check is inapplicable, explain why in t
 - [ ] I checked affected build/platform paths and applicable localization/generated files; list the evidence below.
 - [ ] I completed the Terms classification above and verified that official builds cannot enable section 1.4 exceptions.
 
+If you changed an existing expectation, removed coverage, or skipped a test,
+identify the original fix and link the replacement cases. See the
+[regression checks](https://github.com/iebb/mithka/blob/master/.github/PR_REVIEW.md#regression-checks).
+
 Commands, results, platform/build/UI evidence, and reasons for inapplicable checks:
 
 ## Section 1.4 exception checks

@@ -241,7 +241,7 @@ bool avatarAnimationIsEligible({
     tickerEnabled &&
     appIsActive;
 
-/// FVP/MDK creates a native player and worker set for every video controller.
+/// The platform creates a native player and worker set for every video controller.
 /// Keep avatar playback globally bounded even outside the chat list so a dense
 /// surface cannot exhaust native threads while it is coming on screen.
 abstract final class _AvatarPlayerBudget {
@@ -483,7 +483,6 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
         await controller.initialize();
         await controller.setLooping(true);
         await controller.setVolume(0);
-        disableLoopingMediaAudioTracks(controller);
         // Initialization is a native callback: a deletion, slot switch or
         // disposal may have invalidated this load while it was in flight.
         if (!mounted ||

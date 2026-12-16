@@ -5,7 +5,6 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:cineplay/cineplay.dart';
-import 'package:cineplay_fvp/cineplay_fvp.dart';
 import 'package:cineplay_pip/cineplay_pip.dart';
 import 'package:flutter/cupertino.dart'
     show CupertinoTextThemeData, NoDefaultCupertinoThemeData;
@@ -406,7 +405,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
   final HttpClient _progressClient = HttpClient();
   final FVideoThumbnailCache _thumbnailCache = FVideoThumbnailCache();
   final List<String> _debugEvents = <String>[];
-  List<FVideoChapter> _chapters = const [];
+
   Timer? _progressTimer;
   TdFileProgress? _progress;
   DateTime? _progressSampleAt;
@@ -720,38 +719,8 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
       showScrubPreview: false,
       showPictureInPictureButton: false,
       showFullscreenButton: false,
-      chapters: _chapters,
-      frameStepDelegate: (frames) async {
-        final controller = _controller;
-        if (controller == null) return;
-        final stepped = await FvpControllerBridge.stepFrames(
-          controller,
-          frames,
-        );
-        if (!stepped) {
-          final target =
-              controller.value.position + Duration(milliseconds: 33 * frames);
-          await controller.seekTo(
-            target < Duration.zero ? Duration.zero : target,
-          );
-        }
-      },
-      snapshotDelegate: ({width, height}) {
-        final controller = _controller;
-        if (controller == null) return Future<Uint8List?>.value();
-        return FvpControllerBridge.captureFramePng(
-          controller,
-          width: width,
-          height: height,
-        );
-      },
-      onReady: (controller) {
-        _handleControllerReady(controller);
-        final chapters = FvpControllerBridge.chapters(controller);
-        if (mounted && chapters.isNotEmpty) {
-          setState(() => _chapters = chapters);
-        }
-      },
+      chapters: FVideoChapter.parseFromText(arguments.title),
+      onReady: _handleControllerReady,
       onPlaybackStateChanged: (state) => _playbackState = state,
       onError: _handlePlaybackError,
       isFullscreen: fullscreen,

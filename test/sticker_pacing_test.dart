@@ -1,17 +1,3 @@
-//
-//  Mithka video stickers: which player a file gets, and where a looping
-//  sticker may hold a native player.
-//
-//  MDK (fvp) loops a video-only clip at its last frame's timestamp instead of
-//  the container duration, dropping that frame's hold every pass — 25% of a
-//  five-frame 0.4 s sticker, 1% of a three-second one, which is why only short,
-//  low-frame-rate stickers were reported as racing. None of that is fixable
-//  from the playback rate (MDK compounds the rate at every loop restart), so a
-//  sticker without alpha is routed to the platform player, which loops it at
-//  its authored duration, and an alpha sticker keeps MDK's native loop with a
-//  boundary pause for DefaultDuration. The header decides both.
-//
-
 import 'dart:typed_data';
 import 'dart:ui' show Rect, Size;
 

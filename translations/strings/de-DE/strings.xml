@@ -1678,6 +1678,8 @@
     <string name="emojiStatusSetRequiresPremiumFailed">Status konnte nicht gesetzt werden (Premium erforderlich)</string>
     <string name="emojiStatusSetTitle">Status festlegen</string>
     <string name="featureBottomTabs">Untere Tabs</string>
+    <string name="featureHideBottomBar">Untere Leiste ausblenden</string>
+    <string name="featureHideBottomBarHint">Tippe auf dein Profilbild, um in der Seitenleiste den Tab zu wechseln.</string>
     <string name="featureChatFolders">Chat-Ordner</string>
     <string name="featureCommunitiesEnabled">Communities aktivieren</string>
     <string name="featureDisableSafetyNotice">Sicherheitshinweis deaktivieren</string>

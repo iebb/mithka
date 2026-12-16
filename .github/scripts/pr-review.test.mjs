@@ -706,6 +706,9 @@ test('privileged workflow uses master only, hosted runners, no schedule and no i
   assert.equal([...workflow.matchAll(/OPENROUTER_API_KEY: \$\{\{ secrets\.OPENROUTER_API_KEY \}\}/g)].length, 1);
   assert.match(signal, /permissions: \{\}/);
   assert.ok(!signal.includes('checkout@'));
+  assert.doesNotMatch(workflow, /^  pull_request(?:_target)?:/m);
+  assert.match(signal, /^  pull_request:\n    branches: \[master\]\n    types: \[opened, synchronize, reopened, ready_for_review, edited\]/m);
+  assert.match(workflow, /workflows: \[Quality, PR Review Signal\]/);
   assert.ok(!workflow.includes('uses: ./.github/workflows/quality.yml'));
   assert.ok(!workflow.includes('refs/pull/'));
   assert.match(quality, /name: Merge snapshot \$\{\{ github.sha \}\} base/);

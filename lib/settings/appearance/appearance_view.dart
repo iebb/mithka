@@ -50,6 +50,7 @@ import '../../theme/message_name_colors.dart';
 import '../../theme/platform_font_defaults.dart';
 import '../../theme/system_font_catalog.dart';
 import '../../theme/theme_controller.dart';
+import '../hide_bottom_bar_switch.dart';
 import '../quick_reaction_settings_view.dart';
 import './app_icon_controller.dart';
 import './content_size_settings_view.dart';
@@ -139,11 +140,13 @@ class AppearanceView extends StatelessWidget {
           SettingsSection(
             titleKey: AppStringKeys.featureBottomTabs,
             rows: [
+              if (!isDesktopTargetPlatform()) const HideBottomBarSwitch(),
               SettingsSwitchRow(
                 key: const ValueKey('settings-liquid-glass-bottom-bar'),
                 title: AppStringKeys.featureLiquidGlassBottomBar,
                 subtitle: AppStringKeys.featureLiquidGlassBottomBarHint,
                 value: theme.liquidGlassBottomBar,
+                enabled: !theme.hideBottomBar,
                 leading: const SettingsLeadingIcon(
                   icon: HeroAppIcons.wandMagicSparkles,
                 ),

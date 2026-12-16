@@ -1671,6 +1671,8 @@
     <string name="emojiStatusSetRequiresPremiumFailed">設定狀態失敗（需要 Premium）</string>
     <string name="emojiStatusSetTitle">設定狀態</string>
     <string name="featureBottomTabs">底部標籤</string>
+    <string name="featureHideBottomBar">隱藏底部列</string>
+    <string name="featureHideBottomBarHint">點按頭像，在側邊欄切換標籤。</string>
     <string name="featureCommunitiesEnabled">啓用社群</string>
     <string name="featureDisableSafetyNotice">停用安全提示彈出視窗</string>
     <string name="featureLiquidGlassBottomBar">液態玻璃底欄</string>

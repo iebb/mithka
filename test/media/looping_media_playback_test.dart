@@ -1,32 +1,9 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/media/looping_media_playback.dart';
 
 void main() {
   test('muted looping media does not take external audio focus', () {
     expect(mutedLoopingVideoPlayerOptions().mixWithOthers, isTrue);
-  });
-
-  test('Windows FVP avoids the hardware decoders NVIDIA aborts in', () {
-    expect(fvpVideoDecoders(TargetPlatform.windows), ['FFmpeg', 'dav1d']);
-    expect(fvpVideoDecoders(TargetPlatform.macOS), isEmpty);
-  });
-
-  test('looping WebM stickers decode through FFmpeg on mobile', () {
-    // MDK's hardware VP9 paths (VT on Apple, AMediaCodec on Android) present
-    // alpha WebM frames ahead of the media clock, so stickers loop too fast.
-    expect(webmLoopingDecoderOverride(TargetPlatform.iOS), ['FFmpeg']);
-    expect(webmLoopingDecoderOverride(TargetPlatform.android), ['FFmpeg']);
-  });
-
-  test('every other platform keeps its default video decoder order', () {
-    for (final platform in TargetPlatform.values) {
-      if (platform == TargetPlatform.iOS ||
-          platform == TargetPlatform.android) {
-        continue;
-      }
-      expect(webmLoopingDecoderOverride(platform), isNull);
-    }
   });
 
   group('LoopingMediaPlayerPool', () {

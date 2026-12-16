@@ -594,6 +594,7 @@ class _EmojiPanelCellState extends State<EmojiPanelCell>
     final glyph = _isCustom
         ? CustomEmojiView(
             id: widget.customItem!.customEmojiId,
+            fallbackText: widget.customItem!.emoji,
             size: widget.size,
             color: context.colors.textPrimary,
           )
@@ -668,6 +669,7 @@ class _EmojiPreviewCard extends StatelessWidget {
         child: customItem != null
             ? CustomEmojiView(
                 id: customItem!.customEmojiId,
+                fallbackText: customItem!.emoji,
                 size: size * 1.9,
                 color: c.textPrimary,
               )

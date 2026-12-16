@@ -11,7 +11,6 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:cineplay/cineplay.dart';
-import 'package:cineplay_fvp/cineplay_fvp.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
@@ -70,8 +69,6 @@ import 'history/message_history_settings.dart';
 import 'history/message_history_store.dart';
 import 'l10n/app_locale_controller.dart';
 import 'l10n/app_localizations.dart';
-import 'media/android_webm_route.dart';
-import 'media/looping_media_playback.dart';
 import 'media/video_playback_reporting.dart';
 import 'media/video_view_compatibility.dart';
 import 'notifications/in_app_notification_banner.dart';
@@ -146,7 +143,6 @@ Future<void> main(List<String> arguments) async {
   if (supportsDesktopVideoWindows) {
     final videoArguments = await FVideoDesktopWindows.initialize(arguments);
     if (videoArguments != null) {
-      _initializeVideoBackend(installGlobalLogHandler: false);
       // The player's chrome follows the app language like every other window.
       final appLocale = _savedAppLocale(await _optionalPreferences());
       await _preloadLocaleCatalogue(appLocale);
@@ -185,7 +181,6 @@ Future<void> main(List<String> arguments) async {
         DesktopUtilityWindowArguments.tryParseLaunchArguments(arguments);
     if (utilityArguments != null) {
       configureAppImageCache();
-      _initializeVideoBackend(installGlobalLogHandler: false);
       await DesktopUtilityWindowService.instance.configureChildProxy(
         utilityArguments,
       );
@@ -207,7 +202,6 @@ Future<void> main(List<String> arguments) async {
     );
     if (chatArguments != null) {
       configureAppImageCache();
-      _initializeVideoBackend(installGlobalLogHandler: false);
       await DesktopChatWindowService.instance.configureChildProxy(
         chatArguments,
       );
@@ -292,7 +286,6 @@ Future<void> _bootstrapAndRunApp() async {
     }),
   );
   registerOhosDartPluginFallbacks();
-  _initializeVideoBackend();
   // flutter_sound has no Windows/Linux/macOS native player; answer it with the
   // media engine the desktop already bundles for video, or nothing plays.
   registerDesktopAudioPlayerFallback();
@@ -385,53 +378,6 @@ Future<void> _bootstrapAndRunApp() async {
   );
   final app = MithkaApp(prefs: prefs, auth: auth);
   _runAppWithNonFatalGoogleFonts(app);
-}
-
-bool _shouldUseFvp() {
-  if (kIsWeb) return false;
-  if (defaultTargetPlatform == TargetPlatform.android) {
-    // Android's platform player owns Surface lifecycle transitions. Routing all
-    // video through FVP's SurfaceProducer can retain a stale Java Surface when
-    // Android 16 recreates it, which crashes in android_view_Surface_getSurface.
-    return false;
-  }
-  if (defaultTargetPlatform == TargetPlatform.iOS) {
-    // The platform player requires a complete HTTP response for a range
-    // request, which prevents progressive playback of TDLib's sparse files.
-    // MDK can seek to the MP4 metadata range and decode while TDLib downloads.
-    return true;
-  }
-  return true;
-}
-
-void _initializeVideoBackend({bool installGlobalLogHandler = true}) {
-  try {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      installAndroidWebmRoute();
-      return;
-    }
-    if (!_shouldUseFvp()) return;
-    FVideoFvpBackend.ensureInitialized(
-      configuration: FVideoFvpConfiguration(
-        platforms: {
-          FVideoFvpPlatform.ios,
-          FVideoFvpPlatform.linux,
-          FVideoFvpPlatform.macos,
-          FVideoFvpPlatform.windows,
-          // video_player has no HarmonyOS implementation of its own.
-          FVideoFvpPlatform.ohos,
-        },
-        videoDecoders: fvpVideoDecoders(defaultTargetPlatform),
-        installGlobalLogHandler: installGlobalLogHandler,
-      ),
-    );
-  } catch (error, stackTrace) {
-    // Video is optional at launch. A missing or incompatible native backend
-    // must fall back to the platform player instead of aborting before
-    // runApp(), which otherwise leaves iOS displaying its empty white scene.
-    debugPrint('FVP unavailable; using the platform video backend: $error');
-    debugPrintStack(stackTrace: stackTrace);
-  }
 }
 
 Future<void> _initTelemetry() async {

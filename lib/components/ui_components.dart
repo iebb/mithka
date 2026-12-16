@@ -316,6 +316,7 @@ class NavHeader extends StatelessWidget {
     super.key,
     required this.title,
     this.onBack,
+    this.leading,
     this.trailingIcon,
     this.onTrailing,
     this.trailing,
@@ -324,6 +325,7 @@ class NavHeader extends StatelessWidget {
 
   final String title;
   final VoidCallback? onBack;
+  final Widget? leading;
   final AppIconData? trailingIcon;
   final VoidCallback? onTrailing;
   final Widget? trailing;
@@ -395,7 +397,11 @@ class NavHeader extends StatelessWidget {
             onTap: effectiveOnBack,
             borderRadius: BorderRadius.circular(AppRadius.sm),
             child: backButton,
-          ),
+          )
+        else if (leading != null) ...[
+          leading!,
+          const SizedBox(width: AppSpacing.lg),
+        ],
         Expanded(child: titleText),
         ?trailing,
         if (trailing == null && trailingIcon != null)

@@ -38,6 +38,45 @@ remains compliant. Guarded-source PRs still require omitted/false/true evidence
 and the full existing Quality gates. This automation change is
 compliant/unchanged: it does not change Telegram behavior.
 
+## Regression checks
+
+Quality compares tracked `test/**/*_test.dart` files against the PR's verified
+first parent or the previous tip of a push to `master`. It flags removed
+suites, fewer test or assertion calls in a file, and additional skips. Exact
+moves within the test suite keep their coverage. These counts are heuristics.
+
+On PRs, Quality also runs the previous versions of edited suites against the
+merged app, alongside their original relative imports. This catches changed
+expectations even when counts stay the same. Suites in the base workflow's
+opted-in test command also run in that mode. The ordinary suite still runs
+with the proposed tests. To check a committed candidate locally, run
+`python3 .github/scripts/regression_guard.py origin/master --replay` from a
+clean checkout with Flutter dependencies and the test configuration installed.
+
+If an old expectation fails, identify the original fix, reproduce the failure
+and restore the behavior. When intentionally changing that behavior or
+reorganizing coverage, explain the decision and replacement test in the PR.
+For a necessary exception, add a record to the JSON array in
+`.github/regression-changes.json` using the two Git blob IDs printed by the
+check. Use `deleted` for a removed suite's `after` value.
+
+```json
+[
+  {
+    "path": "test/old_test.dart",
+    "before": "<old blob ID>",
+    "after": "deleted",
+    "replacement": "test/new_test.dart",
+    "reason": "Describe the changed behavior and where the previous cases are exercised."
+  }
+]
+```
+
+The replacement must be a new or modified suite and can be the same path for
+an in-place revision. Records apply only to that change. As with all
+`.github/` edits, a PR adding a record requires manual publication. Reviewers
+must verify the actual replacement assertions and platform variants.
+
 ## Auto-merge gates
 
 All of these must hold:
@@ -112,7 +151,7 @@ the evidence fingerprint to prevent circular re-reviews.
 
 PR open/synchronize/reopen/ready/description events, human PR comments, review
 submission/dismissal/edits, review comments, completed Quality and master pushes
-wake the controller. `PR Review Signal` carries review events from forks without
+wake the controller. `PR Review Signal` carries PR and review events from forks without
 secrets, code checkout or artifacts; the privileged controller always re-reads
 live GitHub data rather than trusting signal outputs.
 

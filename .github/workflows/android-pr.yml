@@ -5,6 +5,7 @@ on:
     paths:
       - 'android/**'
       - 'pubspec.*'
+      - 'scripts/android-build.py'
       - 'scripts/build-tdjson-android.sh'
       - 'scripts/tdjson-manifest.json'
       - '.github/workflows/android-pr.yml'
@@ -59,4 +60,4 @@ jobs:
           scripts/build-tdjson-android.sh arm64-v8a
 
       - name: Compile the Android app and native plugin entry points
-        run: flutter build apk --debug --target-platform android-arm64
+        run: python3 scripts/android-build.py apk --debug --target-platform android-arm64

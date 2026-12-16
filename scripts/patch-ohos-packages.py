@@ -10,6 +10,9 @@ branch (the fork's own framework treats ohos like android/fuchsia), and
 writes the result to .ohos-packages/<name>, which pubspec_overrides.ohos.yaml
 points a path override at.
 
+The video_player_ohos overlay also removes logging of private media paths,
+file descriptors and native error payloads.
+
 Every edit is anchored and must match exactly once; any drift in the
 upstream source fails the build instead of shipping an unreviewed change.
 
@@ -60,6 +63,10 @@ def locked_package(lock_text, name):
         die(f"{name} is not in pubspec.lock")
     block = match.group(1)
     fields = dict(re.findall(r'^\s+(sha256|url|version): "([^"]+)"$', block, re.M))
+    # pub emits unquoted hashes when the scalar cannot be read as a number.
+    digest = re.search(r"^      sha256: ([0-9a-f]{64})$", block, re.M)
+    if digest:
+        fields["sha256"] = digest.group(1)
     for key in ("sha256", "url", "version"):
         if key not in fields:
             die(f"pubspec.lock entry for {name} has no {key}")
@@ -103,6 +110,24 @@ def patch_file(path, expected):
     path.write_text(text, encoding="utf-8")
 
 
+def remove_media_logs(staged):
+    base = staged / "ohos/src/main/ets/components/videoplayer"
+    for filename, log_fragments in {
+        "VideoPlayerPlugin.ets": ("'filePath: ' + filePath", "'getFileFdByPath failed with err: ' + e"),
+        "VideoPlayerApiImpl.ets": ('"local create called, file is" + uri',),
+        "VideoPlayer.ets": ('"AvPlayer Avoid Error Reporting: " + JSON.stringify(err)',
+                            '"avPlayer Events.ERROR: " + JSON.stringify(err)'),
+    }.items():
+        path = base / filename
+        text = path.read_text(encoding="utf-8")
+        for fragment in log_fragments:
+            pattern = rf"^ *Log[.][ie]\(TAG, {re.escape(fragment)}\);$"
+            text, count = re.subn(pattern, "", text, flags=re.M)
+            if count != 1:
+                die(f"unexpected video player logging in {filename}")
+        path.write_text(text, encoding="utf-8")
+
+
 def stage(name, files, archive, root):
     lock_text = (root / "pubspec.lock").read_text(encoding="utf-8")
     locked = locked_package(lock_text, name)
@@ -124,6 +149,8 @@ def stage(name, files, archive, root):
             if not target.is_file():
                 die(f"{name} {locked['version']} has no {relative}")
             patch_file(target, expected)
+        if name == "video_player_ohos":
+            remove_media_logs(staged)
         if out.exists():
             shutil.rmtree(out)
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -137,10 +164,14 @@ def main():
         "--archive",
         help="use this local flutter_math_fork archive instead of downloading",
     )
+    parser.add_argument("--video-archive", help="local video_player_ohos archive for offline builds")
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
     for name, files in PATCHES.items():
         stage(name, files, args.archive, root)
+    # Older offline math-only fixtures have no player in their lockfile.
+    if "  video_player_ohos:" in (root / "pubspec.lock").read_text():
+        stage("video_player_ohos", {}, args.video_archive, root)
 
 
 if __name__ == "__main__":

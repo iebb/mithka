@@ -1671,6 +1671,8 @@
     <string name="emojiStatusSetRequiresPremiumFailed">상태 설정 실패(Premium 필요)</string>
     <string name="emojiStatusSetTitle">상태 설정</string>
     <string name="featureBottomTabs">하단 탭</string>
+    <string name="featureHideBottomBar">하단 바 숨기기</string>
+    <string name="featureHideBottomBarHint">프로필 사진을 탭하면 사이드바에서 탭을 전환할 수 있습니다.</string>
     <string name="featureChatFolders">채팅 폴더</string>
     <string name="featureCommunitiesEnabled">커뮤니티 사용</string>
     <string name="featureDisableSafetyNotice">안전 안내 팝업 사용 안 함</string>

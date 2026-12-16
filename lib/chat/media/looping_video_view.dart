@@ -210,7 +210,6 @@ class _LoopingVideoViewState extends State<LoopingVideoView>
       diagnostics.initialized(value: controller.value);
       await controller.setLooping(true);
       await controller.setVolume(0);
-      disableLoopingMediaAudioTracks(controller);
       if (!_ownsLoad(generation, ref, slot, lease)) {
         await _disposeInitializingLoad(controller, lease);
         return;
@@ -252,8 +251,7 @@ class _LoopingVideoViewState extends State<LoopingVideoView>
         // The player only reports a position past the start once its decoder
         // has presented frames. isInitialized alone arrives with parsed
         // metadata, so a frameless-but-initialized surface — a decoder still
-        // spinning up, or the key-free MDK binary past its expiry on Apple
-        // platforms, which initializes and then delivers no frames — would
+        // spinning up — would
         // otherwise mount an opaque black box over the still thumbnail.
         setState(() => _videoHasRenderedFrame = true);
       }

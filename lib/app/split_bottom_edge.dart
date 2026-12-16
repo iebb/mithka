@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:provider/provider.dart';
 
+import '../theme/theme_controller.dart';
 import 'top_corner_cluster.dart';
 
 /// Space a split-shell detail pane leaves under its bottom controls, or null
@@ -16,6 +18,7 @@ import 'top_corner_cluster.dart';
 /// has a [TopClusterPane] band.
 double? splitPaneBottomEdgeOf(BuildContext context) {
   if (!TopClusterInsets.bandActiveOf(context)) return null;
+  if (context.watch<ThemeController?>()?.hideBottomBar == true) return null;
   return splitTabBarLabelMargin(MediaQuery.textScalerOf(context));
 }
 

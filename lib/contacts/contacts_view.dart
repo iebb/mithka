@@ -18,7 +18,7 @@ import '../chat/chat_view.dart';
 import '../chat/links_search/telegram_link.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
-import '../components/drawer_controller.dart' as dc;
+import '../components/drawer_avatar.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
 import '../profile/adaptive_profile_launcher.dart';
@@ -160,8 +160,6 @@ class _ContactsViewState extends State<ContactsView> {
   Contact? _resolvedUserById;
   bool _resolvedUserIsBot = false;
   bool _resolvingUserById = false;
-  String _meName = AppStringKeys.chatMeLabel;
-  TdFileRef? _mePhoto;
   int _tab = 0; // 0 好友, 1 群聊, 2 频道, 3 机器人
 
   @override
@@ -171,7 +169,6 @@ class _ContactsViewState extends State<ContactsView> {
       if (mounted) setState(() {});
     });
     _vm.onAppear();
-    _loadMe();
   }
 
   @override
@@ -201,18 +198,6 @@ class _ContactsViewState extends State<ContactsView> {
       return;
     }
     Navigator.of(context).push(route);
-  }
-
-  Future<void> _loadMe() async {
-    try {
-      final me = await TdClient.shared.query({'@type': 'getMe'});
-      if (!mounted) return;
-      setState(() {
-        final name = TDParse.userName(me);
-        if (name.isNotEmpty) _meName = name;
-        _mePhoto = TDParse.smallPhoto(me.obj('profile_photo'));
-      });
-    } catch (_) {}
   }
 
   @override
@@ -378,7 +363,9 @@ class _ContactsViewState extends State<ContactsView> {
 
   Widget _header() {
     final c = context.colors;
-    final canPop = Navigator.maybeOf(context)?.canPop() ?? false;
+    // A settings page above the split shell must not replace its avatar.
+    final canPop =
+        widget.onOpenDetail == null && ModalRoute.of(context)?.isFirst == false;
     return Container(
       key: const ValueKey('contacts-root-header'),
       color: c.listHeaderTint,
@@ -403,12 +390,7 @@ class _ContactsViewState extends State<ContactsView> {
                 ),
               )
             else
-              AppInteractiveSurface(
-                semanticLabel: _meName.l10n(context),
-                onTap: () => context.read<dc.DrawerController>().open(),
-                borderRadius: BorderRadius.circular(17),
-                child: PhotoAvatar(title: _meName, photo: _mePhoto, size: 34),
-              ),
+              const DrawerAvatar(),
             const SizedBox(width: 12),
             Text(
               AppStringKeys.tabContacts.l10n(context),

@@ -2,8 +2,8 @@
 //  main_tab_view.dart
 //
 //  Tab shell: 消息 / optional 频道、联系人、动态, plus the left-sliding "我" profile drawer
-//  overlaid above the tab bar. The bottom tab bar is either a custom flat bar
-//  ("classic", default) or an optional liquid glass bar. Port of
+//  overlaid above the tab bar. Tabs can use a flat or glass bar, or move
+//  into the drawer on phones and tablets. Port of
 //  the Swift `MainTabView`.
 //
 
@@ -31,10 +31,13 @@ import '../chat/media/music_player_controller.dart';
 import '../chat/messages/pangu_spacing.dart';
 import '../chats/archived_chats_view.dart';
 import '../chats/chat_list_view.dart';
+import '../chats/chat_list_view_model.dart'
+    show ChatFilterOption, ChatFolderChoices;
 import '../communities/community_view.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/brand_mark.dart';
+import '../components/chat_folder_icons.dart';
 import '../components/drawer_controller.dart' as dc;
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -485,6 +488,11 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
   };
 
   Future<bool> _onWillPop() async {
+    final drawer = context.read<dc.DrawerController>();
+    if (drawer.isOpen) {
+      drawer.close();
+      return false;
+    }
     if (_usesSplitSelection(context)) {
       if (_chatPaneController.pop()) return false;
       switch (_selection) {
@@ -522,6 +530,12 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
     final nav = _navKeys[_selection].currentState;
     if (nav != null && nav.canPop()) {
       nav.pop();
+      return false;
+    }
+    if (_selection != 0 &&
+        !_usesDesktopShell() &&
+        context.read<ThemeController>().hideBottomBar) {
+      _select(0);
       return false;
     }
     return true;
@@ -833,7 +847,54 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
   }
 
   Widget _rootStack() {
-    return Stack(children: [_classicTabs(), _drawerOverlay()]);
+    final theme = context.watch<ThemeController>();
+    final tabs = _visibleTabs(
+      theme,
+      isBotApi: context.watch<AccountStore>().activeIsBotApi,
+    );
+    final selection = _visibleSelection(tabs);
+    return Stack(
+      children: [
+        _classicTabs(theme, tabs, selection),
+        _ProfileDrawerOverlay(
+          controller: context.read<dc.DrawerController>(),
+          profile: theme.hideBottomBar && !_usesDesktopShell()
+              ? ProfileView(
+                  tabNavigation: _tabNavigation(
+                    tabs,
+                    selection,
+                    inDrawer: true,
+                  ),
+                )
+              : const ProfileView(),
+        ),
+      ],
+    );
+  }
+
+  Widget _tabNavigation(
+    List<_MainTabItem> tabs,
+    int selection, {
+    bool inDrawer = false,
+    bool reserveBottomInset = false,
+  }) {
+    final mode = context.read<ThemeController>().unreadBadgeMode;
+    return AnimatedBuilder(
+      animation: Listenable.merge([_unread, _chatListController.folderChoices]),
+      builder: (context, _) => _MainTabNavigation(
+        inDrawer: inDrawer,
+        chatListController: _chatListController,
+        selection: selection,
+        onSelect: (index) {
+          if (inDrawer) context.read<dc.DrawerController>().close();
+          _select(index);
+        },
+        items: tabs,
+        reserveBottomInset: reserveBottomInset,
+        onClearUnread: _chatListController.markAllRead,
+        unread: _unread.countFor(mode),
+      ),
+    );
   }
 
   // MARK: - Per-tab navigators
@@ -860,9 +921,11 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
 
   // MARK: - Classic (flat) tab bar
 
-  Widget _classicTabs() {
-    final theme = context.watch<ThemeController>();
-    final isBotApi = context.watch<AccountStore>().activeIsBotApi;
+  Widget _classicTabs(
+    ThemeController theme,
+    List<_MainTabItem> tabs,
+    int selection,
+  ) {
     if (!theme.communitiesEnabled && _selectedMessageCommunity != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted ||
@@ -873,13 +936,11 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
         setState(() => _selectedMessageCommunity = null);
       });
     }
-    final tabs = _visibleTabs(theme, isBotApi: isBotApi);
     if (!tabs.any((tab) => tab.index == _selection)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) setState(() => _selection = tabs.last.index);
       });
     }
-    final selection = _visibleSelection(tabs);
     final activeTabIndex = tabs[selection].index;
     if (_usesDesktopShell()) {
       return _desktopSplitTabs(tabs, selection, activeTabIndex);
@@ -902,23 +963,14 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
         if (_usesTabletSplit(context) && !_hasCompactNavigationStack) {
           return _tabletSplitTabs(tabs, selection, activeTabIndex);
         }
-        final showTabBar = _tabBar.depth(activeTabIndex) == 0;
+        final atRoot = _tabBar.depth(activeTabIndex) == 0;
+        final showTabBar = !theme.hideBottomBar && atRoot;
         final bottomBar = showTabBar
-            ? AnimatedBuilder(
-                animation: _unread,
-                builder: (context, _) => _MainBottomBar(
-                  chatListController: _chatListController,
-                  selection: selection,
-                  onSelect: _select,
-                  items: tabs,
-                  reserveBottomInset: true,
-                  onClearUnread: _chatListController.markAllRead,
-                  unread: _unread.countFor(theme.unreadBadgeMode),
-                ),
-              )
+            ? _tabNavigation(tabs, selection, reserveBottomInset: true)
             : const SizedBox.shrink();
         return BottomBarLayout(
           overlay: theme.liquidGlassBottomBar && showTabBar,
+          respectBottomSafeArea: theme.hideBottomBar && atRoot,
           body: _musicAwareContent(_stack(tabs)),
           footer: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1460,7 +1512,11 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
                                   child: _sidebarWithTopicList(
                                     context,
                                     BottomBarLayout(
-                                      overlay: theme.liquidGlassBottomBar,
+                                      overlay:
+                                          theme.liquidGlassBottomBar &&
+                                          !theme.hideBottomBar,
+                                      respectBottomSafeArea:
+                                          theme.hideBottomBar,
                                       body: _LazyTabStack(
                                         selection: selection,
                                         items: tabs,
@@ -1472,24 +1528,8 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
                                         children: [
                                           if (!compact)
                                             const MusicMiniPlayerDock(),
-                                          AnimatedBuilder(
-                                            animation: _unread,
-                                            builder: (context, _) =>
-                                                _MainBottomBar(
-                                                  chatListController:
-                                                      _chatListController,
-                                                  selection: selection,
-                                                  onSelect: _select,
-                                                  items: tabs,
-                                                  reserveBottomInset: false,
-                                                  onClearUnread:
-                                                      _chatListController
-                                                          .markAllRead,
-                                                  unread: _unread.countFor(
-                                                    theme.unreadBadgeMode,
-                                                  ),
-                                                ),
-                                          ),
+                                          if (!theme.hideBottomBar)
+                                            _tabNavigation(tabs, selection),
                                         ],
                                       ),
                                     ),
@@ -1931,11 +1971,6 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
   bool get _hasCompactNavigationStack =>
       _navKeys[_selection].currentState != null &&
       _tabBar.depth(_selection) > 0;
-
-  // MARK: - Drawer overlay (the "我" profile drawer)
-
-  Widget _drawerOverlay() =>
-      _ProfileDrawerOverlay(controller: context.read<dc.DrawerController>());
 }
 
 /// The draggable split divider.
@@ -2000,7 +2035,12 @@ class _SplitResizeHandleState extends State<_SplitResizeHandle> {
 }
 
 class _ProfileDrawerOverlay extends StatefulWidget {
-  const _ProfileDrawerOverlay({required this.controller});
+  const _ProfileDrawerOverlay({
+    required this.controller,
+    required this.profile,
+  });
+
+  final Widget profile;
 
   final dc.DrawerController controller;
 
@@ -2091,7 +2131,7 @@ class _ProfileDrawerOverlayState extends State<_ProfileDrawerOverlay>
               width: width,
               child: Material(
                 color: context.colors.groupedBackground,
-                child: const ProfileView(),
+                child: widget.profile,
               ),
             ),
           ],
@@ -2424,24 +2464,27 @@ Widget mainBottomBarForTesting({
   required VoidCallback onClearUnread,
   int unread = 0,
   bool reserveBottomInset = true,
-}) => _MainBottomBar(
+  ChatListController? chatListController,
+}) => _MainTabNavigation(
   selection: selection,
   onSelect: onSelect,
   onClearUnread: onClearUnread,
+  chatListController: chatListController,
   items: _MainRootViewState._allTabs,
   unread: unread,
   reserveBottomInset: reserveBottomInset,
 );
 
-/// Shared tab controls with an optional glass surface.
-class _MainBottomBar extends StatelessWidget {
-  const _MainBottomBar({
+/// One set of tab actions for the bar and avatar drawer.
+class _MainTabNavigation extends StatelessWidget {
+  const _MainTabNavigation({
     required this.selection,
     required this.onSelect,
     required this.onClearUnread,
     required this.items,
     required this.unread,
     required this.reserveBottomInset,
+    this.inDrawer = false,
     this.chatListController,
   });
   final int selection;
@@ -2450,6 +2493,7 @@ class _MainBottomBar extends StatelessWidget {
   final List<_MainTabItem> items;
   final int unread;
   final ChatListController? chatListController;
+  final bool inDrawer;
 
   /// Whether the bar keeps clearance for the system home indicator.
   ///
@@ -2597,6 +2641,95 @@ class _MainBottomBar extends StatelessWidget {
     // by what the labels underneath them gain from the text scale.
     final theme = context.watch<ThemeController>();
     final glass = theme.liquidGlassBottomBar;
+    Widget tabButton(
+      int i, {
+      required Widget child,
+      BorderRadius borderRadius = BorderRadius.zero,
+    }) => Semantics(
+      customSemanticsActions: items[i].index == 0
+          ? {
+              CustomSemanticsAction(
+                label: AppStringKeys.chatFolderManagementMarkAllRead.l10n(
+                  context,
+                ),
+              ): _guardedTabRead(
+                context,
+              ),
+            }
+          : null,
+      child: AppInteractiveSurface(
+        key: ValueKey(
+          inDrawer
+              ? 'drawer-tab-${items[i].index}'
+              : 'bottom-tab-${items[i].index}',
+        ),
+        borderRadius: borderRadius,
+        semanticLabel: items[i].label.l10n(context),
+        selected: selection == i,
+        onTap: () => onSelect(i),
+        onLongPress: items[i].index == 0
+            ? () => _showTabReadMenu(context, items[i])
+            : null,
+        onSecondaryTap: items[i].index == 0
+            ? () => _showTabReadMenu(context, items[i])
+            : null,
+        child: child,
+      ),
+    );
+
+    if (inDrawer) {
+      return ColoredBox(
+        color: c.card,
+        child: Column(
+          children: [
+            for (var i = 0; i < items.length; i++)
+              tabButton(
+                i,
+                child: Container(
+                  height: 54,
+                  padding: const EdgeInsets.only(left: 8, right: 18),
+                  color: selection == i
+                      ? c.linkBlue.withValues(alpha: 0.10)
+                      : null,
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 42,
+                        child: Center(
+                          child: AppIcon(
+                            selection == i
+                                ? items[i].selectedIcon
+                                : items[i].icon,
+                            size: 20,
+                            color: c.linkBlue,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          items[i].label.l10n(context),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 15, color: c.textPrimary),
+                        ),
+                      ),
+                      if (items[i].index == 0 && unread > 0)
+                        UnreadBadge(count: unread, onClear: onClearUnread),
+                      if (selection == i)
+                        AppIcon(
+                          HeroAppIcons.check,
+                          size: 16,
+                          color: c.linkBlue,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     final sideGeometry = SideNavigationGeometry.of(context);
     const sideItemHeight = SideNavigationGeometry.itemExtent;
     if (!kIsWeb &&
@@ -2715,161 +2848,128 @@ class _MainBottomBar extends StatelessWidget {
       int i,
       double inset,
       ({bool label, double height}) layout,
-    ) => Semantics(
-      customSemanticsActions: items[i].index == 0
-          ? {
-              CustomSemanticsAction(
-                label: AppStringKeys.chatFolderManagementMarkAllRead.l10n(
-                  context,
-                ),
-              ): _guardedTabRead(
-                context,
-              ),
-            }
-          : null,
-      child: AppInteractiveSurface(
-        key: ValueKey('bottom-tab-${items[i].index}'),
-        // Each glass cell is a horizontal capsule, concentric with the outer
-        // surface across its 5pt inset. Classic tabs keep their square press
-        // surface.
-        borderRadius: glass
-            ? BorderRadius.circular((layout.height + inset) / 2)
-            : BorderRadius.zero,
-        semanticLabel: items[i].label.l10n(context),
-        selected: selection == i,
-        onTap: () => onSelect(i),
-        onLongPress: items[i].index == 0
-            ? () => _showTabReadMenu(context, items[i])
-            : null,
-        onSecondaryTap: items[i].index == 0
-            ? () => _showTabReadMenu(context, items[i])
-            : null,
-        child: Padding(
-          // iOS centres content above its compact indicator clearance.
-          // Android system buttons occupy the whole reported inset;
-          // retain the prior content padding while tabs still fill it.
-          padding: EdgeInsets.only(
-            bottom: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
-                ? 0
-                : inset,
-          ),
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SizedBox(
-                    width: 36,
-                    height: 28,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      alignment: Alignment.center,
-                      children: [
-                        TweenAnimationBuilder<double>(
-                          duration: glass
-                              ? glassSelectionDuration(context)
-                              : AppMotion.duration(
-                                  context,
-                                  AppMotion.responsive,
-                                ),
-                          curve: glass
-                              ? glassSelectionCurve
-                              : AppMotion.standard,
-                          tween: Tween<double>(end: selection == i ? 1 : 0),
-                          builder: (context, value, child) =>
-                              Transform.translate(
-                                offset: Offset(0, -value),
-                                child: Transform.scale(
-                                  scale: 1 + value * 0.08,
-                                  // The glyph swap is a crossfade,
-                                  // not a one-frame silhouette
-                                  // pop: the solid icon used to
-                                  // appear while the capsule was
-                                  // still travelling, so the bar
-                                  // showed a filled tab with no
-                                  // selection under it.
-                                  child: glass
-                                      ? AnimatedSwitcher(
-                                          duration: glassSelectionDuration(
-                                            context,
-                                          ),
-                                          switchInCurve: glassSelectionCurve,
-                                          switchOutCurve: glassSelectionCurve,
-                                          child: AppIcon(
-                                            key: ValueKey(selection == i),
-                                            selection == i
-                                                ? items[i].selectedIcon
-                                                : items[i].icon,
-                                            size: 24,
-                                            color: Color.lerp(
-                                              c.textPrimary,
-                                              AppTheme.brand,
-                                              value,
-                                            ),
-                                          ),
-                                        )
-                                      : AppIcon(
-                                          // The picked tab fills in
-                                          // on every host, glass or
-                                          // not: the outline glyph is
-                                          // the quiet state, the
-                                          // solid one the selected
-                                          // state.
-                                          selection == i
-                                              ? items[i].selectedIcon
-                                              : items[i].icon,
-                                          size: 24,
-                                          color: Color.lerp(
-                                            c.textTertiary,
-                                            AppTheme.brand,
-                                            value,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                        ),
-                        if (i == 0 && unread > 0)
-                          Positioned(
-                            right: -6,
-                            top: -5,
-                            child: UnreadBadge(
-                              count: unread,
-                              onClear: onClearUnread,
-                            ),
+    ) => tabButton(
+      i,
+      borderRadius: glass
+          ? BorderRadius.circular((layout.height + inset) / 2)
+          : BorderRadius.zero,
+      child: Padding(
+        // iOS centres content above its compact indicator clearance.
+        // Android system buttons occupy the whole reported inset;
+        // retain the prior content padding while tabs still fill it.
+        padding: EdgeInsets.only(
+          bottom: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+              ? 0
+              : inset,
+        ),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 36,
+                  height: 28,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      TweenAnimationBuilder<double>(
+                        duration: glass
+                            ? glassSelectionDuration(context)
+                            : AppMotion.duration(context, AppMotion.responsive),
+                        curve: glass ? glassSelectionCurve : AppMotion.standard,
+                        tween: Tween<double>(end: selection == i ? 1 : 0),
+                        builder: (context, value, child) => Transform.translate(
+                          offset: Offset(0, -value),
+                          child: Transform.scale(
+                            scale: 1 + value * 0.08,
+                            // The glyph swap is a crossfade,
+                            // not a one-frame silhouette
+                            // pop: the solid icon used to
+                            // appear while the capsule was
+                            // still travelling, so the bar
+                            // showed a filled tab with no
+                            // selection under it.
+                            child: glass
+                                ? AnimatedSwitcher(
+                                    duration: glassSelectionDuration(context),
+                                    switchInCurve: glassSelectionCurve,
+                                    switchOutCurve: glassSelectionCurve,
+                                    child: AppIcon(
+                                      key: ValueKey(selection == i),
+                                      selection == i
+                                          ? items[i].selectedIcon
+                                          : items[i].icon,
+                                      size: 24,
+                                      color: Color.lerp(
+                                        c.textPrimary,
+                                        AppTheme.brand,
+                                        value,
+                                      ),
+                                    ),
+                                  )
+                                : AppIcon(
+                                    // The picked tab fills in
+                                    // on every host, glass or
+                                    // not: the outline glyph is
+                                    // the quiet state, the
+                                    // solid one the selected
+                                    // state.
+                                    selection == i
+                                        ? items[i].selectedIcon
+                                        : items[i].icon,
+                                    size: 24,
+                                    color: Color.lerp(
+                                      c.textTertiary,
+                                      AppTheme.brand,
+                                      value,
+                                    ),
+                                  ),
                           ),
-                      ],
+                        ),
+                      ),
+                      if (i == 0 && unread > 0)
+                        Positioned(
+                          right: -6,
+                          top: -5,
+                          child: UnreadBadge(
+                            count: unread,
+                            onClear: onClearUnread,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                // The name sits under the glyph whenever the cell has
+                // room for it; a column too narrow for a square labelled
+                // cell centres the glyph instead.
+                if (layout.label) ...[
+                  const SizedBox(height: 2),
+                  AnimatedDefaultTextStyle(
+                    duration: glass
+                        ? glassSelectionDuration(context)
+                        : AppMotion.duration(context, AppMotion.responsive),
+                    curve: glass ? glassSelectionCurve : AppMotion.standard,
+                    style: TextStyle(
+                      fontSize: _labelSize,
+                      fontWeight: selection == i
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: selection == i ? AppTheme.brand : c.textTertiary,
+                    ),
+                    // A wrapped label would outgrow the bar; the tab
+                    // is identified by its icon either way.
+                    child: Text(
+                      items[i].label.l10n(context),
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  // The name sits under the glyph whenever the cell has
-                  // room for it; a column too narrow for a square labelled
-                  // cell centres the glyph instead.
-                  if (layout.label) ...[
-                    const SizedBox(height: 2),
-                    AnimatedDefaultTextStyle(
-                      duration: glass
-                          ? glassSelectionDuration(context)
-                          : AppMotion.duration(context, AppMotion.responsive),
-                      curve: glass ? glassSelectionCurve : AppMotion.standard,
-                      style: TextStyle(
-                        fontSize: _labelSize,
-                        fontWeight: selection == i
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                        color: selection == i ? AppTheme.brand : c.textTertiary,
-                      ),
-                      // A wrapped label would outgrow the bar; the tab
-                      // is identified by its icon either way.
-                      child: Text(
-                        items[i].label.l10n(context),
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
                 ],
-              ),
+              ],
             ),
           ),
         ),
@@ -2953,6 +3053,10 @@ class _MainBottomBar extends StatelessWidget {
             ),
           ),
         );
+        final folderChoices = _folderChoices;
+        final selectFolder = folderChoices.filters.isEmpty
+            ? null
+            : _guardedFolderSelect(context, once: false);
         return SafeArea(
           top: false,
           bottom: false,
@@ -2968,6 +3072,17 @@ class _MainBottomBar extends StatelessWidget {
                   onMarkAllRead: item.index == 0
                       ? _guardedTabRead(context)
                       : null,
+                  folders: item.index == 0 && selectFolder != null
+                      ? [
+                          for (final filter in folderChoices.filters)
+                            NativeTabFolder(
+                              id: filter.folderId,
+                              title: filter.title.l10n(context),
+                              selected: folderChoices.isSelected(filter),
+                            ),
+                        ]
+                      : const [],
+                  onSelectFolder: item.index == 0 ? selectFolder : null,
                 ),
             ],
             selectedId: items[selection].index,
@@ -2980,6 +3095,9 @@ class _MainBottomBar extends StatelessWidget {
             tint: c.linkBlue,
             markAllReadLabel: AppStringKeys.chatFolderManagementMarkAllRead
                 .l10n(context),
+            foldersLabel: AppStringKeys.chatFolderManagementFolders.l10n(
+              context,
+            ),
             actionScope:
                 '${context.watch<AccountStore>().activeSlot}:'
                 '${TdClient.shared.activeClientId}:'
@@ -2997,22 +3115,28 @@ class _MainBottomBar extends StatelessWidget {
     }
   }
 
-  VoidCallback _guardedTabRead(BuildContext context) {
+  /// Whether the account, client and route a tab action started on are all
+  /// still the ones on screen. A menu that outlives an account switch must
+  /// not act on the replacement account.
+  bool Function() _tabActionScope(BuildContext context) {
     final slot = TdClient.shared.activeSlot;
     final client = TdClient.shared.activeClientId;
     final accounts = context.read<AccountStore>();
     final accountSlot = accounts.activeSlot;
     final route = ModalRoute.of(context);
+    return () =>
+        context.mounted &&
+        TdClient.shared.activeSlot == slot &&
+        TdClient.shared.activeClientId == client &&
+        accounts.activeSlot == accountSlot &&
+        route?.isCurrent != false;
+  }
+
+  VoidCallback _guardedTabRead(BuildContext context) {
+    final inScope = _tabActionScope(context);
     var used = false;
     return () {
-      if (used ||
-          !context.mounted ||
-          TdClient.shared.activeSlot != slot ||
-          TdClient.shared.activeClientId != client ||
-          accounts.activeSlot != accountSlot ||
-          route?.isCurrent == false) {
-        return;
-      }
+      if (used || !inScope()) return;
       used = true;
       // Existing callback: existing chat+archive scope and optimistic/error
       // handling. Visual (unmuted/filtered) badge zero is NOT eligibility proof.
@@ -3020,14 +3144,50 @@ class _MainBottomBar extends StatelessWidget {
     };
   }
 
+  /// The folders the Messages tab menu offers; empty without a chat list or
+  /// while the list has nothing to switch between.
+  ChatFolderChoices get _folderChoices =>
+      chatListController?.folderChoices.value ?? const ChatFolderChoices();
+
+  /// Switches the chat list to a folder from the Messages tab menu, opening
+  /// the Messages tab first when another tab is showing. An already open
+  /// Messages tab is not reselected: that would also jump the list.
+  ///
+  /// [once] limits a Flutter menu to a single switch. The native bar keeps
+  /// one callback across menus (UIKit already dispatches one row per menu),
+  /// and re-picking the open folder does not rebuild it to hand out another.
+  ValueChanged<int?>? _guardedFolderSelect(
+    BuildContext context, {
+    bool once = true,
+  }) {
+    final controller = chatListController;
+    final chats = items.indexWhere((item) => item.index == 0);
+    if (controller == null || chats < 0) return null;
+    final inScope = _tabActionScope(context);
+    var used = false;
+    return (folderId) {
+      if (used || !inScope()) return;
+      used = once;
+      if (items[selection].index != 0) {
+        onSelect(chats);
+      } else if (inDrawer) {
+        context.read<dc.DrawerController>().close();
+      }
+      controller.selectFolder(folderId);
+    };
+  }
+
   void _showTabReadMenu(BuildContext context, _MainTabItem item) {
     final performRead = _guardedTabRead(context);
+    final selectFolder = _guardedFolderSelect(context);
+    final folderChoices = chatListController?.folderChoices;
     final accounts = context.read<AccountStore>();
     final slot = accounts.activeSlot;
     final client = TdClient.shared.activeClientId;
     final navigator = Navigator.of(context);
     ModalRoute<void>? menuRoute;
     var requested = false;
+    ChatFilterOption? pickedFolder;
     void dismissIfAccountChanged() {
       if (accounts.activeSlot == slot &&
           TdClient.shared.activeClientId == client) {
@@ -3035,6 +3195,48 @@ class _MainBottomBar extends StatelessWidget {
       }
       final route = menuRoute;
       if (route?.isActive == true) navigator.removeRoute(route!);
+    }
+
+    Widget folderRow(
+      BuildContext sheetContext,
+      ChatFilterOption filter,
+      bool selected,
+    ) {
+      final c = sheetContext.colors;
+      final title = filter.title.l10n(context);
+      return AppInteractiveSurface(
+        key: ValueKey('tab-folder-${filter.folderId ?? 'all'}'),
+        semanticLabel: title,
+        selected: selected,
+        onTap: () {
+          pickedFolder = filter;
+          Navigator.of(sheetContext).pop();
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              ChatFolderIcon(
+                filter.isAll ? 'All' : filter.iconName,
+                size: 24,
+                color: c.textPrimary,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (selected) ...[
+                const SizedBox(width: 12),
+                AppIcon(HeroAppIcons.check, size: 20, color: c.linkBlue),
+              ],
+            ],
+          ),
+        ),
+      );
     }
 
     accounts.addListener(dismissIfAccountChanged);
@@ -3046,6 +3248,7 @@ class _MainBottomBar extends StatelessWidget {
           menuRoute = ModalRoute.of<void>(sheetContext);
           if (ModalRoute.isCurrentOf(sheetContext) == false &&
               !requested &&
+              pickedFolder == null &&
               menuRoute?.animation?.status != AnimationStatus.reverse) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               final route = menuRoute;
@@ -3060,6 +3263,7 @@ class _MainBottomBar extends StatelessWidget {
                 color: sheetContext.colors.card,
                 borderRadius: BorderRadius.circular(AppRadius.lg),
               ),
+              clipBehavior: Clip.antiAlias,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -3091,6 +3295,59 @@ class _MainBottomBar extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (folderChoices != null && selectFolder != null)
+                    ValueListenableBuilder<ChatFolderChoices>(
+                      valueListenable: folderChoices,
+                      builder: (_, choices, _) {
+                        if (choices.filters.isEmpty) {
+                          return const SizedBox.shrink();
+                        }
+                        final c = sheetContext.colors;
+                        return Flexible(
+                          child: Column(
+                            key: const ValueKey('tab-folder-section'),
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Container(height: 0.5, color: c.divider),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  12,
+                                  16,
+                                  4,
+                                ),
+                                child: Text(
+                                  AppStringKeys.chatFolderManagementFolders
+                                      .l10n(context),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: c.textSecondary,
+                                  ),
+                                ),
+                              ),
+                              Flexible(
+                                child: SingleChildScrollView(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (final filter in choices.filters)
+                                        folderRow(
+                                          sheetContext,
+                                          filter,
+                                          choices.isSelected(filter),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                 ],
               ),
             ),
@@ -3098,7 +3355,11 @@ class _MainBottomBar extends StatelessWidget {
         },
       ).whenComplete(() {
         accounts.removeListener(dismissIfAccountChanged);
-        if (requested) performRead();
+        if (requested) {
+          performRead();
+        } else if (pickedFolder case final folder?) {
+          selectFolder?.call(folder.folderId);
+        }
       }),
     );
   }

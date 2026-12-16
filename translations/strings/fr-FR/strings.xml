@@ -1678,6 +1678,8 @@
     <string name="emojiStatusSetRequiresPremiumFailed">Échec de la définition du statut (Premium requis)</string>
     <string name="emojiStatusSetTitle">Définir le statut</string>
     <string name="featureBottomTabs">Onglets inférieurs</string>
+    <string name="featureHideBottomBar">Masquer la barre du bas</string>
+    <string name="featureHideBottomBarHint">Touchez votre avatar pour changer d’onglet dans la barre latérale.</string>
     <string name="featureChatFolders">Dossiers de discussions</string>
     <string name="featureCommunitiesEnabled">Activer les communautés</string>
     <string name="featureDisableSafetyNotice">Désactiver l’avertissement de sécurité</string>
