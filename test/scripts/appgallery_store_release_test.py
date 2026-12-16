@@ -408,7 +408,7 @@ class AppGalleryReleaseTest(unittest.TestCase):
 
     def test_huawei_only_keeps_listing_and_checks_the_exact_build(self):
         self.package_launcher()
-        notes = AGC.release_notes("1.16.8", huawei_only=True)
+        notes = AGC.release_notes("1.16.9", huawei_only=True)
         self.assertEqual(set(notes), {"en-US", "zh-CN"})
         fake = FakeConnect({"versionNumber": "1.13.1", "versionCode": 310})
         _, plan = self.run_submit(fake, notes=notes, apply=False)

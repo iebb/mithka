@@ -41,7 +41,10 @@ struct Index {
     autoCancel: true,
     cancel: () => this.paste.cancel(),
   })
-  private paste: MithkaPaste = new MithkaPaste(() => this.dialog.open(), () => this.dialog.close())
+  private paste: MithkaPaste = new MithkaPaste(
+    (): void => { this.dialog.open() },
+    (): void => { this.dialog.close() }
+  )
 
   private onKeyboardPaste = (finish: (text: string) => void): void => {
     MithkaPaste.request(this.context, false).then((value) => {
