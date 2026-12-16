@@ -161,7 +161,7 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
           attachment,
         ], caption: edited.caption);
         if (!mounted) return;
-        if (sent) {
+        if (sent != false) {
           widget.onMessageSent();
         } else if (edited.caption.isNotEmpty && _controller.text.isEmpty) {
           _controller.value = TextEditingValue(
@@ -486,7 +486,7 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
       sendConfiguration: preview.sendConfiguration,
     );
     if (!mounted) return;
-    if (!sent) {
+    if (sent == false) {
       final retryCaption = preview.caption.isNotEmpty ? preview.caption : draft;
       if (retryCaption.isNotEmpty && _controller.text.isEmpty) {
         _controller.value = TextEditingValue(
@@ -547,7 +547,9 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
             );
             sentAny = true;
           } else if (segment.attachments.isNotEmpty) {
-            if (!await widget.vm.sendAttachments(segment.attachments)) return;
+            if (await widget.vm.sendAttachments(segment.attachments) == false) {
+              return;
+            }
             sentAny = true;
           }
         }
@@ -823,7 +825,7 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
       if (attachments == null || attachments.isEmpty) return;
       final sent = await widget.vm.sendAttachments(attachments);
       if (!mounted) return;
-      if (sent) widget.onMessageSent();
+      if (sent != false) widget.onMessageSent();
     } catch (_) {
       _pickFailed(AppStrings.t(AppStringKeys.topicPostContentFile));
     }
@@ -948,7 +950,7 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
       if (attachments.isEmpty) return;
       final sent = await widget.vm.sendAttachments(attachments);
       if (!mounted) return;
-      if (sent) widget.onMessageSent();
+      if (sent != false) widget.onMessageSent();
     } catch (_) {
       _pickFailed(AppStrings.t(AppStringKeys.composerAudio));
     }

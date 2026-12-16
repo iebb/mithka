@@ -2162,7 +2162,11 @@ class ChatViewModel extends ChangeNotifier {
     entities: entities,
   );
 
-  Future<bool> sendAttachments(
+  // Returns whether the send was accepted (false when topic creation aborted
+  // it). The return type stays dynamic so older subclass overrides declared
+  // Future<void> keep compiling; a void override yields null, which callers
+  // treat as accepted.
+  Future<dynamic> sendAttachments(
     List<OutgoingAttachment> attachments, {
     String caption = '',
     List<Map<String, dynamic>> captionEntities = const [],

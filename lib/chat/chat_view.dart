@@ -2903,7 +2903,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
       caption: preview.caption,
       sendConfiguration: preview.sendConfiguration,
     );
-    if (!mounted || !sent) return;
+    if (!mounted || sent == false) return;
     _onComposerMessageSent();
   }
 
