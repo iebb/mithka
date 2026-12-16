@@ -1005,6 +1005,13 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   int? _entryFirstUnreadMessageId;
 
   bool _showEntryUnreadBanner = false;
+
+  /// A bot-topic All view opens on the newest edge even with unread present so
+  /// its new-topic card rests at the bottom, but for that forced opening we
+  /// must not mark the unread messages read: the reader preference is still
+  /// "open at first unread" and they were not positioned there. The hold
+  /// lifts as soon as the reader touches the transcript.
+  bool _holdReadMarkForBotTopicOpen = false;
   late final ChatMessageSearchController _search;
 
   /// Mirrors `_search.isActive`, so the controller's per-keystroke
@@ -1904,6 +1911,13 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
 
   /// in a different sliver window than it did when the offset was recorded.
 
+  bool get _botTopicAllUnreadBottomOpen =>
+      _vm.isBotTopicChat &&
+      !_vm.isForumTopicTranscript &&
+      _vm.canCreateForumTopics &&
+      widget.initialMessageId == null &&
+      _entryUnreadCount > 0;
+
   ChatInitialViewportTarget _initialViewportTarget() {
     final i = _firstUnreadIndex();
     final boundaryLoaded = _isUnreadBoundaryLoaded();
@@ -1919,12 +1933,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     // corner to the compact circle + jump button — the card "flashes then
     // jumps away" on open. Only overrides the unread parking; the no-unread
     // opening (and an explicit jump target or saved session) is untouched.
-    final botTopicAll =
-        _vm.isBotTopicChat &&
-        !_vm.isForumTopicTranscript &&
-        _vm.canCreateForumTopics &&
-        widget.initialMessageId == null &&
-        _entryUnreadCount > 0;
+    final botTopicAll = _botTopicAllUnreadBottomOpen;
     return resolveChatInitialViewportTarget(
       explicitMessageId: widget.initialMessageId,
       explicitTargetIsNewest: explicitIsNewest,
@@ -2889,12 +2898,13 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     );
     if (!mounted || preview == null || preview.attachments.isEmpty) return;
     final resolved = await resolveAttachmentListDimensions(preview.attachments);
-    await _vm.sendAttachments(
+    final sent = await _vm.sendAttachments(
       resolved,
       caption: preview.caption,
       sendConfiguration: preview.sendConfiguration,
     );
-    if (mounted) _onComposerMessageSent();
+    if (!mounted || !sent) return;
+    _onComposerMessageSent();
   }
 
   Widget _restrictedPeerBlockPage() {

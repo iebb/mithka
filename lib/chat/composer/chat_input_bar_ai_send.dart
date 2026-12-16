@@ -153,8 +153,9 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
     final attachments = List<OutgoingAttachment>.unmodifiable(
       _pendingClipboardAttachments,
     );
+    final bool sent;
     try {
-      await vm.sendAttachments(
+      sent = await vm.sendAttachments(
         attachments,
         caption: caption,
         captionEntities: entities,
@@ -164,7 +165,7 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
       if (mounted) showToast(context, '$error');
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !sent) return;
     _updateState(_pendingClipboardAttachments.clear);
     widget.onPanelGeometryChanged?.call();
     widget.onMessageSent();

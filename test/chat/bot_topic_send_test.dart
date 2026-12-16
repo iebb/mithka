@@ -281,14 +281,18 @@ void main() {
           ? {'@type': 'message', 'id': 99}
           : {'@type': 'ok'};
     };
-    final vm = model();
+    final vm = model()..draft = 'No topic';
 
-    await vm.sendAttachments([
-      const OutgoingAttachment(
-        path: '/tmp/p.jpg',
-        kind: OutgoingAttachmentKind.photo,
-      ),
-    ], caption: 'No topic');
+    expect(
+      await vm.sendAttachments([
+        const OutgoingAttachment(
+          path: '/tmp/p.jpg',
+          kind: OutgoingAttachmentKind.photo,
+        ),
+      ], caption: 'No topic'),
+      isFalse,
+      reason: 'the caller must see the failed send, not success',
+    );
 
     expect(
       sends(),
@@ -300,6 +304,7 @@ void main() {
       isEmpty,
     );
     expect(vm.consumePendingBotTopicOpen(), isNull);
+    expect(vm.draft, 'No topic', reason: 'the draft survives for retry');
   });
 
   test(
@@ -421,6 +426,51 @@ void main() {
     final message = sends().single;
     expect(message.containsKey('topic_id'), isFalse);
     expect(message.containsKey('reply_to'), isTrue);
+  });
+
+  test('reply attachment batches stay in the replied-to topic', () async {
+    final vm = model()
+      ..setReply(
+        ChatMessage(
+          id: 31,
+          chatId: _chatId,
+          forumTopicId: 20,
+          isOutgoing: false,
+          text: 'earlier',
+          date: 5,
+          contentType: 'messageText',
+        ),
+      );
+
+    expect(
+      await vm.sendAttachments([
+        const OutgoingAttachment(
+          path: '/tmp/p.jpg',
+          kind: OutgoingAttachmentKind.photo,
+        ),
+        const OutgoingAttachment(
+          path: '/tmp/f.pdf',
+          kind: OutgoingAttachmentKind.document,
+        ),
+      ], caption: 'Two batches'),
+      isTrue,
+    );
+
+    expect(
+      createRequest(),
+      isNull,
+      reason: 'a reply must not start a fresh topic for its second batch',
+    );
+    final batches = sends();
+    expect(batches, hasLength(2));
+    for (final batch in batches) {
+      expect(
+        (batch['topic_id'] as Map<String, dynamic>)['forum_topic_id'],
+        20,
+        reason: 'every batch carries the replied-to topic',
+      );
+    }
+    expect(batches.first.containsKey('reply_to'), isTrue);
   });
 
   test(

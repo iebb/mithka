@@ -46,6 +46,7 @@ void main() {
     'allows_users_to_create_topics': true,
   };
   var unreadCount = 0;
+  final sent = <Map<String, dynamic>>[];
 
   setUpAll(() {
     TdClient.shared.configureProxy(
@@ -76,7 +77,9 @@ void main() {
           'getConnectionState' => {'@type': 'connectionStateReady'},
           _ => {'@type': 'ok'},
         },
-        send: (_) async {},
+        send: (request) async {
+          sent.add(request);
+        },
         updates: updates.stream,
       ),
     );
@@ -94,6 +97,7 @@ void main() {
       'allows_users_to_create_topics': true,
     };
     unreadCount = 0;
+    sent.clear();
   });
 
   Future<void> pumpChat(WidgetTester tester) async {
@@ -171,6 +175,13 @@ void main() {
         )
         .opacity;
     expect(cardOpacity, 1);
+    expect(
+      sent.where((request) => request['@type'] == 'viewMessages'),
+      isEmpty,
+      reason:
+          'the forced newest-edge opening must not silently read the unread '
+          'messages the reader was never parked on',
+    );
     while (tester.takeException() != null) {}
   });
 
