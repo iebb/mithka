@@ -592,7 +592,7 @@
     <string name="autoDeleteAfterOneDay">1 day</string>
     <string name="autoDeleteAfterOneMonth">1 month</string>
     <string name="autoDeleteAfterOneWeek">1 week</string>
-    <string name="autoDeleteDescription">New messages will be automatically deleted from the chat after the set time.</string>
+    <string name="autoDeleteDescription">New chats auto-delete messages after this time by default.</string>
     <string name="autoDownloadSettingsAutomaticDownload">Automatic download</string>
     <string name="autoDownloadSettingsAutomaticMediaDownload">Automatic media download</string>
     <string name="autoDownloadSettingsFileSizeLimits">File size limits</string>
@@ -1128,7 +1128,7 @@
     <string name="chatListDeleteChatQuestion">Delete chat?</string>
     <string name="chatListLeaveAndDeleteGroupConfirmation">Leave “{value1}” and delete its history from your Telegram account on all devices?</string>
     <string name="chatListLocalPinEnabled">Unlimited pinned chats</string>
-    <string name="chatListLocalPinLimitReached">Pin limit reached. Enable unlimited local pins in Advanced settings to keep more than {value1} pinned chats.</string>
+    <string name="chatListLocalPinLimitReached">This device only; pin more than {value1} chats.</string>
     <string name="advancedUnlimitedFavorites">Unlimited sticker favorites</string>
     <string name="advancedUnlimitedFavoritesAbout">Keep more than the Telegram limit of favorited stickers. Extras stay on this device only and won't sync.</string>
     <string name="chatListMarkUnread">Mark as unread</string>
@@ -1670,8 +1670,9 @@
     <string name="emojiFontCatalogSystemDefault">System default</string>
     <string name="emojiFontDownloaded">Downloaded</string>
     <string name="emojiFontNotDownloaded">Not downloaded</string>
+    <string name="emojiFontDeleteFailed">Couldn’t delete the font file</string>
     <string name="emojiPanelPreview">Emoji preview</string>
-    <string name="emojiPreviewFaceWithTearsOfJoy">Face with tears of joy</string>
+    <string name="emojiPreviewPenguin">Penguin emoji preview</string>
     <string name="emojiRecentsSection">Recently Used</string>
     <string name="emojiStatusClear">Clear</string>
     <string name="emojiStatusNoAvailableStatuses">No available statuses in this emoji pack</string>
@@ -4335,13 +4336,13 @@
     <string name="hapticsSection">Vibration</string>
     <string name="hapticsTitle">Vibration feedback</string>
     <string name="hapticsHint">Vibrates on taps, long presses and action confirmations.</string>
-    <string name="scheduledDeleteTitle">Scheduled deletion</string>
+    <string name="scheduledDeleteTitle">Client-side deletion</string>
     <string name="scheduledDeleteEnable">Auto-delete my group messages</string>
     <string name="aiReplyButton">AI Reply Button</string>
     <string name="aiReplyButtonHint">Show the AI Reply button beside the composer.</string>
-    <string name="scheduledDeleteDescription">Only applies to groups that don't have Auto-Delete enabled. Private chats and channels are not affected.</string>
+    <string name="scheduledDeleteDescription">Only applies to groups without auto-delete enabled.</string>
     <string name="scheduledDeleteDuration">Delete after</string>
-    <string name="scheduledDeleteNote">Messages you send in those groups are deleted for everyone after the selected time. Turning this off cancels deletions that haven't happened yet.</string>
+    <string name="scheduledDeleteNote">Only groups without auto-delete; this account's messages are deleted when due.</string>
     <string name="scheduledDeleteOneHour">1 hour</string>
     <string name="scheduledDeleteOneDay">1 day</string>
     <string name="scheduledDeleteThreeDays">3 days</string>
@@ -4363,6 +4364,7 @@
     <string name="appearanceChatViewGestures">Gestures &amp; actions</string>
     <string name="chatBehaviorSend">Sending</string>
     <string name="chatBehaviorOpen">Opening chats</string>
+    <string name="chatBehaviorPinsAndFavorites">Pins &amp; favorites</string>
     <string name="chatBehaviorLinks">Links &amp; browser</string>
     <string name="chatBehaviorMedia">Media &amp; camera</string>
     <string name="desktopPreviousChat">Previous chat</string>
@@ -4386,4 +4388,23 @@
     <string name="imageShareFailed">Couldn’t share the image</string>
     <string name="savedTags">Tags</string>
     <string name="savedTagsHint">React to a saved message to create a tag.</string>
+    <string name="autoDeleteNewChatsSection">Server-side deletion</string>
+    <string name="chatFolderDisplayModeTitle">Display</string>
+    <string name="appearancePreviewReplySenderName">Lin Yi</string>
+    <string name="appearancePreviewReplyQuote">Look at this!</string>
+    <string name="datacenterStatus">Datacenter Status</string>
+    <string name="datacenterStatusDetail">Test network latency to each datacenter</string>
+    <string name="datacenterStatusIntro">Latency is measured with a TCP connection to each Telegram datacenter on port 443. Tap a row to check it again.</string>
+    <string name="datacenterChecking">Checking</string>
+    <string name="datacenterAvailable">Available</string>
+    <string name="datacenterSlow">Slow</string>
+    <string name="datacenterUnavailable">Unavailable</string>
+    <string name="datacenterPing">{value1} ms</string>
+    <string name="datacenterMiami">Miami</string>
+    <string name="datacenterAmsterdam">Amsterdam</string>
+    <string name="datacenterSingapore">Singapore</string>
+    <string name="datacenterDocs">About datacenters</string>
+    <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
+    <string name="datacenterDirectNote">The probe connects directly to the datacenters and does not go through your proxy.</string>
+    <string name="datacenterProxyPaused">A proxy is enabled, so the direct probe is paused. Turn the proxy off to measure latency.</string>
 </resources>

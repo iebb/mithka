@@ -592,7 +592,7 @@
     <string name="autoDeleteAfterOneDay">1日</string>
     <string name="autoDeleteAfterOneMonth">1か月</string>
     <string name="autoDeleteAfterOneWeek">1週間</string>
-    <string name="autoDeleteDescription">新しいメッセージは、設定した時間が経過するとチャットから自動的に削除されます。</string>
+    <string name="autoDeleteDescription">新しいチャットでは、デフォルトでこの時間後にメッセージが自動削除されます。</string>
     <string name="autoDownloadSettingsAutomaticDownload">自動ダウンロード</string>
     <string name="autoDownloadSettingsAutomaticMediaDownload">メディアの自動ダウンロード</string>
     <string name="autoDownloadSettingsFileSizeLimits">ファイルサイズの制限</string>
@@ -1127,7 +1127,7 @@
     <string name="chatListDeleteChatQuestion">チャットを削除しますか？</string>
     <string name="chatListLeaveAndDeleteGroupConfirmation">「{value1}」から退出し、Telegramアカウントの履歴をすべての端末から削除しますか？</string>
     <string name="chatListLocalPinEnabled">ピン留めの上限なし</string>
-    <string name="chatListLocalPinLimitReached">ピン留めの上限に達しました。詳細設定でローカルピン留めを無制限にすると、{value1} 件を超えるチャットをピン留めできます。</string>
+    <string name="chatListLocalPinLimitReached">この端末のみ。{value1} 件を超えてピン留めできます。</string>
     <string name="advancedUnlimitedFavorites">ステッカーのお気に入り無制限</string>
     <string name="advancedUnlimitedFavoritesAbout">Telegramの上限を超えてステッカーをお気に入りに保存。超過分はこの端末のみに保存され、同期されません。</string>
     <string name="chatListMarkUnread">未読にする</string>
@@ -1663,8 +1663,9 @@
     <string name="emojiFontCatalogSystemDefault">システム標準</string>
     <string name="emojiFontDownloaded">ダウンロード済み</string>
     <string name="emojiFontNotDownloaded">未ダウンロード</string>
+    <string name="emojiFontDeleteFailed">フォントファイルを削除できませんでした</string>
     <string name="emojiPanelPreview">絵文字プレビュー</string>
-    <string name="emojiPreviewFaceWithTearsOfJoy">うれし泣きの顔</string>
+    <string name="emojiPreviewPenguin">ペンギン絵文字のプレビュー</string>
     <string name="emojiRecentsSection">最近使用</string>
     <string name="emojiStatusClear">クリア</string>
     <string name="emojiStatusNoAvailableStatuses">この絵文字パックには利用可能なステータスがありません</string>
@@ -4317,13 +4318,13 @@
     <string name="hapticsSection">バイブレーション</string>
     <string name="hapticsTitle">振動フィードバック</string>
     <string name="hapticsHint">タップ・長押し・操作確認時に振動します。</string>
-    <string name="scheduledDeleteTitle">定時削除</string>
+    <string name="scheduledDeleteTitle">クライアント側削除</string>
     <string name="scheduledDeleteEnable">グループのメッセージを自動削除</string>
     <string name="aiReplyButton">AI 返信ボタン</string>
     <string name="aiReplyButtonHint">入力欄の横に AI 返信ボタンを表示します。</string>
-    <string name="scheduledDeleteDescription">「メッセージの自動削除」が無効なグループにのみ適用されます。プライベートチャットとチャンネルには適用されません。</string>
+    <string name="scheduledDeleteDescription">自動削除が有効でないグループにのみ適用されます。</string>
     <string name="scheduledDeleteDuration">削除するタイミング</string>
-    <string name="scheduledDeleteNote">これらのグループで送信したメッセージは、選択した時間の後に全員から削除されます。オフにすると、まだ実行されていない削除はキャンセルされます。</string>
+    <string name="scheduledDeleteNote">自動削除のないグループのみ対象。このアカウントのメッセージを期限後に削除します。</string>
     <string name="scheduledDeleteOneHour">1時間</string>
     <string name="scheduledDeleteOneDay">1日</string>
     <string name="scheduledDeleteThreeDays">3日</string>
@@ -4345,6 +4346,7 @@
     <string name="appearanceChatViewGestures">ジェスチャーと操作</string>
     <string name="chatBehaviorSend">送信</string>
     <string name="chatBehaviorOpen">チャットを開く</string>
+    <string name="chatBehaviorPinsAndFavorites">ピン留めとお気に入り</string>
     <string name="chatBehaviorLinks">リンクとブラウザ</string>
     <string name="chatBehaviorMedia">メディアとカメラ</string>
     <string name="desktopPreviousChat">前のチャット</string>
@@ -4368,4 +4370,23 @@
     <string name="imageShareFailed">画像を共有できませんでした</string>
     <string name="savedTags">タグ</string>
     <string name="savedTagsHint">保存したメッセージにリアクションしてタグを作成します。</string>
+    <string name="autoDeleteNewChatsSection">サーバー側削除</string>
+    <string name="chatFolderDisplayModeTitle">表示</string>
+    <string name="appearancePreviewReplySenderName">林一</string>
+    <string name="appearancePreviewReplyQuote">これ見て！</string>
+    <string name="datacenterStatus">データセンターの状態</string>
+    <string name="datacenterStatusDetail">各データセンターへのネットワーク遅延をテスト</string>
+    <string name="datacenterStatusIntro">各 Telegram データセンターへの 443 ポートの TCP 接続で遅延を測定します。行をタップすると再測定できます。</string>
+    <string name="datacenterChecking">確認中</string>
+    <string name="datacenterAvailable">利用可能</string>
+    <string name="datacenterSlow">低速</string>
+    <string name="datacenterUnavailable">利用不可</string>
+    <string name="datacenterPing">{value1} ms</string>
+    <string name="datacenterMiami">マイアミ</string>
+    <string name="datacenterAmsterdam">アムステルダム</string>
+    <string name="datacenterSingapore">シンガポール</string>
+    <string name="datacenterDocs">データセンターについて</string>
+    <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
+    <string name="datacenterDirectNote">プローブはデータセンターに直接接続し、プロキシを経由しません。</string>
+    <string name="datacenterProxyPaused">プロキシが有効なため、直接プローブは一時停止中です。プロキシをオフにすると遅延を測定できます。</string>
 </resources>

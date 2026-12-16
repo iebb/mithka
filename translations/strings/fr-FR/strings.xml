@@ -592,7 +592,7 @@
     <string name="autoDeleteAfterOneDay">1 jour</string>
     <string name="autoDeleteAfterOneMonth">1 mois</string>
     <string name="autoDeleteAfterOneWeek">1 semaine</string>
-    <string name="autoDeleteDescription">Les nouveaux messages seront automatiquement supprimés de la discussion après le délai défini.</string>
+    <string name="autoDeleteDescription">Les nouvelles discussions suppriment les messages après ce délai par défaut.</string>
     <string name="autoDownloadSettingsAutomaticDownload">Téléchargement automatique</string>
     <string name="autoDownloadSettingsAutomaticMediaDownload">Téléchargement automatique des médias</string>
     <string name="autoDownloadSettingsFileSizeLimits">Limites de taille de fichier</string>
@@ -1128,7 +1128,7 @@
     <string name="chatListDeleteChatQuestion">Supprimer la discussion ?</string>
     <string name="chatListLeaveAndDeleteGroupConfirmation">Quitter « {value1} » et supprimer son historique de votre compte Telegram sur tous vos appareils ?</string>
     <string name="chatListLocalPinEnabled">Conversations épinglées sans limite</string>
-    <string name="chatListLocalPinLimitReached">Limite d’épinglage atteinte. Activez les épingles locales illimitées dans les paramètres avancés pour garder plus de {value1} conversations épinglées.</string>
+    <string name="chatListLocalPinLimitReached">Sur cet appareil uniquement ; épinglez plus de {value1} discussions.</string>
     <string name="advancedUnlimitedFavorites">Favoris de stickers illimités</string>
     <string name="advancedUnlimitedFavoritesAbout">Gardez plus de stickers favoris que la limite Telegram. Les extras restent uniquement sur cet appareil.</string>
     <string name="chatListMarkUnread">Marquer comme non lu</string>
@@ -1670,8 +1670,9 @@
     <string name="emojiFontCatalogSystemDefault">Par défaut du système</string>
     <string name="emojiFontDownloaded">Téléchargée</string>
     <string name="emojiFontNotDownloaded">Non téléchargée</string>
+    <string name="emojiFontDeleteFailed">Impossible de supprimer le fichier de police</string>
     <string name="emojiPanelPreview">Aperçu de l'emoji</string>
-    <string name="emojiPreviewFaceWithTearsOfJoy">Visage riant aux larmes</string>
+    <string name="emojiPreviewPenguin">Aperçu de l’émoji pingouin</string>
     <string name="emojiRecentsSection">Utilisés récemment</string>
     <string name="emojiStatusClear">Effacer</string>
     <string name="emojiStatusNoAvailableStatuses">Aucun statut disponible pour ce pack d’emoji</string>
@@ -4335,13 +4336,13 @@
     <string name="hapticsSection">Vibration</string>
     <string name="hapticsTitle">Retour vibrant</string>
     <string name="hapticsHint">Vibre lors des appuis, des appuis longs et des confirmations d'action.</string>
-    <string name="scheduledDeleteTitle">Suppression programmée</string>
+    <string name="scheduledDeleteTitle">Suppression côté client</string>
     <string name="scheduledDeleteEnable">Supprimer automatiquement mes messages de groupe</string>
     <string name="aiReplyButton">Bouton de réponse IA</string>
     <string name="aiReplyButtonHint">Afficher le bouton de réponse IA à côté du champ de saisie.</string>
-    <string name="scheduledDeleteDescription">S'applique uniquement aux groupes où la suppression automatique est désactivée. Les discussions privées et les canaux ne sont pas concernés.</string>
+    <string name="scheduledDeleteDescription">S’applique uniquement aux groupes sans suppression automatique.</string>
     <string name="scheduledDeleteDuration">Supprimer après</string>
-    <string name="scheduledDeleteNote">Les messages envoyés dans ces groupes sont supprimés pour tous après la durée choisie. Désactiver cette option annule les suppressions en attente.</string>
+    <string name="scheduledDeleteNote">Uniquement les groupes sans suppression auto ; les messages de ce compte sont supprimés à l'échéance.</string>
     <string name="scheduledDeleteOneHour">1 heure</string>
     <string name="scheduledDeleteOneDay">1 jour</string>
     <string name="scheduledDeleteThreeDays">3 jours</string>
@@ -4363,6 +4364,7 @@
     <string name="appearanceChatViewGestures">Gestes et actions</string>
     <string name="chatBehaviorSend">Envoi</string>
     <string name="chatBehaviorOpen">Ouverture des discussions</string>
+    <string name="chatBehaviorPinsAndFavorites">Épingles et favoris</string>
     <string name="chatBehaviorLinks">Liens et navigateur</string>
     <string name="chatBehaviorMedia">Médias et appareil photo</string>
     <string name="desktopPreviousChat">Discussion précédente</string>
@@ -4386,4 +4388,23 @@
     <string name="imageShareFailed">Impossible de partager l’image</string>
     <string name="savedTags">Étiquettes</string>
     <string name="savedTagsHint">Réagissez à un message enregistré pour créer une étiquette.</string>
+    <string name="autoDeleteNewChatsSection">Suppression côté serveur</string>
+    <string name="chatFolderDisplayModeTitle">Affichage</string>
+    <string name="appearancePreviewReplySenderName">Lin Yi</string>
+    <string name="appearancePreviewReplyQuote">Regarde ça !</string>
+    <string name="datacenterStatus">État des centres de données</string>
+    <string name="datacenterStatusDetail">Tester la latence réseau vers chaque centre de données</string>
+    <string name="datacenterStatusIntro">La latence est mesurée par une connexion TCP vers chaque centre de données Telegram sur le port 443. Touchez une ligne pour la revérifier.</string>
+    <string name="datacenterChecking">Vérification</string>
+    <string name="datacenterAvailable">Disponible</string>
+    <string name="datacenterSlow">Lent</string>
+    <string name="datacenterUnavailable">Indisponible</string>
+    <string name="datacenterPing">{value1} ms</string>
+    <string name="datacenterMiami">Miami</string>
+    <string name="datacenterAmsterdam">Amsterdam</string>
+    <string name="datacenterSingapore">Singapour</string>
+    <string name="datacenterDocs">À propos des centres de données</string>
+    <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
+    <string name="datacenterDirectNote">La sonde se connecte directement aux centres de données et ne passe pas par votre proxy.</string>
+    <string name="datacenterProxyPaused">Un proxy est actif, la sonde directe est donc en pause. Désactivez le proxy pour mesurer la latence.</string>
 </resources>
