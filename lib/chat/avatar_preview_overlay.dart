@@ -76,6 +76,36 @@ Future<void> showAvatarPreviewOverlay(
   );
 }
 
+/// Shows the same action panel without an avatar preview. A member with no
+/// profile photo has nothing to enlarge, so the menu opens by itself.
+Future<void> showAvatarActionMenu(
+  BuildContext context, {
+  required AvatarPreviewData data,
+}) {
+  final reduceMotion = AppMotion.isReduced(context);
+  final barrierLabel = MaterialLocalizations.of(
+    context,
+  ).modalBarrierDismissLabel;
+  return Navigator.of(context, rootNavigator: true).push(
+    PageRouteBuilder<void>(
+      opaque: false,
+      barrierDismissible: true,
+      barrierColor: Colors.transparent,
+      barrierLabel: barrierLabel,
+      transitionDuration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 140),
+      reverseTransitionDuration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 110),
+      pageBuilder: (routeContext, animation, secondaryAnimation) =>
+          AvatarActionMenuOverlay(data: data, animation: animation),
+      transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+          child,
+    ),
+  );
+}
+
 /// Android's overshoot interpolator with the light tension the preview uses.
 class _AvatarPreviewOpenCurve extends Curve {
   const _AvatarPreviewOpenCurve();
@@ -229,6 +259,66 @@ class AvatarPreviewOverlay extends StatelessWidget {
   }
 }
 
+class AvatarActionMenuOverlay extends StatelessWidget {
+  const AvatarActionMenuOverlay({
+    super.key,
+    required this.data,
+    required this.animation,
+  });
+
+  final AvatarPreviewData data;
+  final Animation<double> animation;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = AppMotion.isReduced(context);
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, _) {
+        final value = reduceMotion ? 1.0 : animation.value.clamp(0.0, 1.0);
+        final c = context.colors;
+        return Material(
+          key: const ValueKey('avatarActionMenuOverlay'),
+          type: MaterialType.transparency,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = math.min(constraints.maxWidth - 16, 212.0);
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    child: GestureDetector(
+                      key: const ValueKey('avatarActionMenuBackdrop'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => Navigator.of(context).maybePop(),
+                      child: ColoredBox(
+                        color: Colors.black.withValues(alpha: 0.20 * value),
+                      ),
+                    ),
+                  ),
+                  Center(
+                    child: Opacity(
+                      opacity: value,
+                      child: Transform.scale(
+                        scale: 0.95 + 0.05 * value,
+                        child: _AvatarPreviewMenu(
+                          data: data,
+                          width: width,
+                          contextColors: c,
+                          menuKey: const ValueKey('avatarActionMenu'),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _AvatarPreviewPhoto extends StatelessWidget {
   const _AvatarPreviewPhoto({required this.data, required this.size});
 
@@ -266,17 +356,19 @@ class _AvatarPreviewMenu extends StatelessWidget {
     required this.data,
     required this.width,
     required this.contextColors,
+    this.menuKey = const ValueKey('avatarPreviewMenu'),
   });
 
   final AvatarPreviewData data;
   final double width;
   final AppColors contextColors;
+  final Key menuKey;
 
   @override
   Widget build(BuildContext context) {
     final c = contextColors;
     return Container(
-      key: const ValueKey('avatarPreviewMenu'),
+      key: menuKey,
       width: width,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),

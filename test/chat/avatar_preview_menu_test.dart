@@ -28,6 +28,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 const _chatId = -1009101;
 const _supergroupId = 9101;
 const _senderId = 7001;
+var _userHasPhoto = true;
 
 Map<String, dynamic> _message(int id) => {
   '@type': 'message',
@@ -44,6 +45,7 @@ Map<String, dynamic> _message(int id) => {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => _userHasPhoto = true);
   final updates = StreamController<Map<String, dynamic>>.broadcast();
   final queries = <Map<String, dynamic>>[];
 
@@ -84,29 +86,30 @@ void main() {
               'id': _senderId,
               'first_name': 'Ann',
               'type': {'@type': 'userTypeRegular'},
-              'profile_photo': {
-                '@type': 'chatPhoto',
-                'small': {
-                  '@type': 'file',
-                  'id': 70011,
-                  'size': 1600,
-                  'expected_size': 1600,
-                  'local': {
-                    'path': 'assets/app_icon.png',
-                    'is_downloading_completed': true,
+              if (_userHasPhoto)
+                'profile_photo': {
+                  '@type': 'chatPhoto',
+                  'small': {
+                    '@type': 'file',
+                    'id': 70011,
+                    'size': 1600,
+                    'expected_size': 1600,
+                    'local': {
+                      'path': 'assets/app_icon.png',
+                      'is_downloading_completed': true,
+                    },
+                  },
+                  'big': {
+                    '@type': 'file',
+                    'id': 70012,
+                    'size': 1600,
+                    'expected_size': 1600,
+                    'local': {
+                      'path': 'assets/app_icon.png',
+                      'is_downloading_completed': true,
+                    },
                   },
                 },
-                'big': {
-                  '@type': 'file',
-                  'id': 70012,
-                  'size': 1600,
-                  'expected_size': 1600,
-                  'local': {
-                    'path': 'assets/app_icon.png',
-                    'is_downloading_completed': true,
-                  },
-                },
-              },
             },
             'getChatHistory' => {
               '@type': 'messages',
@@ -226,6 +229,18 @@ void main() {
         find.byKey(const ValueKey('avatarPreviewOverlay')),
         findsOneWidget,
       );
+      final previewAvatar = tester.widget<PhotoAvatar>(
+        find.descendant(
+          of: find.byKey(const ValueKey('avatarPreviewAvatar')),
+          matching: find.byType(PhotoAvatar),
+        ),
+      );
+      expect(
+        previewAvatar.photo?.id,
+        70012,
+        reason:
+            'the preview must download the big profile photo, not the small thumbnail',
+      );
       final avatar = tester.getRect(
         find.byKey(const ValueKey('avatarPreviewAvatar')),
       );
@@ -279,6 +294,29 @@ void main() {
       'user_id': _senderId,
     });
     expect(search['query'], '');
+    await teardown(tester);
+  });
+
+  testWidgets('a member without a photo gets the action menu and no preview', (
+    tester,
+  ) async {
+    _userHasPhoto = false;
+    await pumpChat(tester, prefs: const {'avatarPreviewMenu.v1': true});
+    await tester.longPress(messageAvatar());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('avatarPreviewOverlay')), findsNothing);
+    expect(find.byKey(const ValueKey('avatarPreviewAvatar')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('avatarActionMenuOverlay')),
+      findsOneWidget,
+    );
+    expect(find.text('Open profile'), findsOneWidget);
+    expect(find.text('Mention'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('avatar-preview-menu-mention')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('avatarActionMenuOverlay')), findsNothing);
+    final field = tester.widget<TextField>(find.byType(TextField).first);
+    expect(field.controller?.text, contains('@Ann'));
     await teardown(tester);
   });
 }

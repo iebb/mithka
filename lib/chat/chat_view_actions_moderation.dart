@@ -1770,9 +1770,8 @@ extension _ChatViewActions on _ChatViewState {
     final rawTitle =
         (message.senderName ?? message.senderTitle ?? _vm.peerTitle).trim();
     final title = rawTitle.isEmpty ? _vm.peerTitle : rawTitle;
-    final photo = isChat && senderId == widget.chatId
-        ? (message.senderPhoto ?? _vm.peerPhoto)
-        : message.senderPhoto;
+    final photo = await _avatarPreviewPhoto(message, senderId, isChat);
+    if (!mounted) return;
     var senderChatIsChannel = false;
     if (isChat &&
         senderId != null &&
@@ -1878,15 +1877,65 @@ extension _ChatViewActions on _ChatViewState {
       );
     }
     if (!mounted) return;
-    await showAvatarPreviewOverlay(
-      context,
-      data: AvatarPreviewData(
-        title: title,
-        photo: photo,
-        isDeleted: message.senderIsDeleted,
-        actions: actions,
-      ),
+    final data = AvatarPreviewData(
+      title: title,
+      photo: photo,
+      isDeleted: message.senderIsDeleted,
+      actions: actions,
     );
+    if (photo == null) {
+      await showAvatarActionMenu(context, data: data);
+    } else {
+      await showAvatarPreviewOverlay(context, data: data);
+    }
+  }
+
+  Future<TdFileRef?> _avatarPreviewPhoto(
+    ChatMessage message,
+    int? senderId,
+    bool isChat,
+  ) async {
+    if (isChat && senderId != null && senderId != 0) {
+      try {
+        final chat = await TdClient.shared.queryForSlot({
+          '@type': 'getChat',
+          'chat_id': senderId,
+        }, _vm.accountSlot);
+        if (chat.type == 'chat') {
+          return TDParse.previewPhoto(chat.obj('photo'));
+        }
+      } catch (_) {}
+      return message.senderPhoto;
+    }
+    if (!isChat && senderId != null && senderId > 0) {
+      try {
+        final user = await TdClient.shared.queryForSlot({
+          '@type': 'getUser',
+          'user_id': senderId,
+        }, _vm.accountSlot);
+        if (user.type == 'user') {
+          final photo = TDParse.previewPhoto(user.obj('profile_photo'));
+          if (photo != null) return photo;
+          try {
+            final full = await TdClient.shared.queryForSlot({
+              '@type': 'getUserFullInfo',
+              'user_id': senderId,
+            }, _vm.accountSlot);
+            for (final key in const [
+              'personal_photo',
+              'photo',
+              'public_photo',
+            ]) {
+              final fallback = TDParse.previewPhoto(full.obj(key));
+              if (fallback != null) return fallback;
+            }
+          } catch (_) {}
+          return null;
+        }
+      } catch (_) {}
+      return message.senderPhoto;
+    }
+    return message.senderPhoto;
   }
 
   Future<bool> _senderChatIsChannel(int senderChatId) async {
