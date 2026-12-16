@@ -233,6 +233,18 @@ void main() {
       // No status line under the title: the deleted account has no presence.
       expect(find.text('online'), findsNothing);
       expect(find.textContaining('last seen'), findsNothing);
+      // A stale getUserFullInfo/canSendMessageToUser may still claim calls
+      // are possible; a deleted peer never offers them.
+      await tester.tap(find.byKey(const ValueKey('chatHeaderMenu')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('app-anchored-menu-call')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('app-anchored-menu-video-call')),
+        findsNothing,
+      );
       final avatars = [
         for (final element in find.byType(PhotoAvatar).evaluate())
           element.widget as PhotoAvatar,

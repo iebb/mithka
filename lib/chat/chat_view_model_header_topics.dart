@@ -540,25 +540,31 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     } catch (_) {}
     if (_isDisposed || peerUserId != userId) return;
     _privateMessageInfoLoaded = true;
-    final paidCountChanged = paidMessageStarCount != next;
-    final requirementChanged =
-        peerRequiresPremiumOrContact != restrictsNewChats ||
-        peerIsUnavailable != isUnavailable;
-    final voiceRestrictionChanged =
-        canSendVoiceNotes != !voiceMessagesForbidden;
-    final callsChanged = canCallPeer != calls;
-    final videoCallsChanged = canVideoCallPeer != videoCalls;
-    peerRequiresPremiumOrContact = restrictsNewChats;
-    peerIsUnavailable = isUnavailable;
+    final wasDeleted = peerIsDeleted;
     if (isUnavailable) {
       // `canSendMessageToUserResultUserIsDeleted`: the peer is gone, so the
       // call and voice flags a stale full info carried must not reopen the
       // ways to reach it.
       peerIsDeleted = true;
+    }
+    final deleted = isUnavailable || peerIsDeleted;
+    if (deleted) {
       calls = false;
       videoCalls = false;
     }
-    canSendVoiceNotes = !voiceMessagesForbidden && !isUnavailable;
+    final nextVoiceNotes = !voiceMessagesForbidden && !deleted;
+    final paidCountChanged = paidMessageStarCount != next;
+    final requirementChanged =
+        peerRequiresPremiumOrContact != restrictsNewChats ||
+        peerIsUnavailable != isUnavailable;
+    final voiceRestrictionChanged = canSendVoiceNotes != nextVoiceNotes;
+    final callsChanged = canCallPeer != calls;
+    final videoCallsChanged = canVideoCallPeer != videoCalls;
+    final sendChanged = deleted && canSendMessages;
+    peerRequiresPremiumOrContact = restrictsNewChats;
+    peerIsUnavailable = isUnavailable;
+    if (deleted) canSendMessages = false;
+    canSendVoiceNotes = nextVoiceNotes;
     canCallPeer = calls;
     canVideoCallPeer = videoCalls;
     _setPaidMessageStarCount(next, notify: false);
@@ -566,7 +572,9 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
         requirementChanged ||
         voiceRestrictionChanged ||
         callsChanged ||
-        videoCallsChanged) {
+        videoCallsChanged ||
+        sendChanged ||
+        wasDeleted != peerIsDeleted) {
       notifyListeners();
     }
   }
@@ -1338,6 +1346,43 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     if (!supportsTopics) {
       forumTopicsLoading = false;
       forumTopics = const [];
+    }
+    if (notify) notifyListeners();
+  }
+
+  /// Applies a live `updateUser` for the private-chat peer. A peer that
+  /// becomes deleted while open must lose the composer and call affordances
+  /// at once, without waiting for the chat to be reopened.
+  void _applyPeerUserUpdate(Map<String, dynamic> user, {bool notify = true}) {
+    if (isGroup || user.int64('id') != peerUserId) return;
+    final deleted = TDParse.isDeletedUser(user);
+    if (!deleted && !peerIsDeleted) return;
+    final nextOnline = !deleted && TDParse.isUserOnline(user);
+    final nextPresence = TDParse.userAvatarPresence(user);
+    final nextStatus = TDParse.userStatus(user);
+    final nextTitle = deleted ? TDParse.userName(user) : peerTitle;
+    final changed =
+        peerIsDeleted != deleted ||
+        peerOnline != nextOnline ||
+        peerPresence != nextPresence ||
+        peerStatusText != nextStatus ||
+        peerTitle != nextTitle ||
+        (deleted &&
+            (canSendMessages ||
+                canSendVoiceNotes ||
+                canCallPeer ||
+                canVideoCallPeer));
+    if (!changed) return;
+    peerIsDeleted = deleted;
+    peerOnline = nextOnline;
+    peerPresence = nextPresence;
+    peerStatusText = nextStatus;
+    peerTitle = nextTitle;
+    if (deleted) {
+      canSendMessages = false;
+      canSendVoiceNotes = false;
+      canCallPeer = false;
+      canVideoCallPeer = false;
     }
     if (notify) notifyListeners();
   }
