@@ -879,7 +879,7 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
     if (text != null && text.isNotEmpty) {
       // A copied message pasted back keeps its formatting: the entities ride
       // along in memory and are matched by the exact clipboard text.
-      final entities = MessageTextClipboard.entitiesFor(text);
+      final entities = MessageTextClipboard.entitiesFor(vm.accountSlot, text);
       if (entities != null) {
         _controller.insertTextWithEntities(text, entities);
       } else {

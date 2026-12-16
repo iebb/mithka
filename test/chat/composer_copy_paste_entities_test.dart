@@ -98,47 +98,92 @@ void main() {
     tearDown(MessageTextClipboard.clear);
 
     test('matches the exact copied text only and keeps formatting types', () {
-      MessageTextClipboard.remember('bold text', [
+      MessageTextClipboard.remember(0, 'bold text', [
         _entity(0, 4, 'textEntityTypeBold'),
         // Auto-detected URL: re-detected on send, not carried through a copy.
         _entity(0, 4, 'textEntityTypeUrl'),
       ]);
-      final matched = MessageTextClipboard.entitiesFor('bold text');
+      final matched = MessageTextClipboard.entitiesFor(0, 'bold text');
       expect(matched, isNotNull);
       expect(matched!.length, 1);
       expect(matched.first['type']['@type'], 'textEntityTypeBold');
-      expect(MessageTextClipboard.entitiesFor('other text'), isNull);
+      expect(MessageTextClipboard.entitiesFor(0, 'other text'), isNull);
     });
 
     test('a plain copied message offers no entities', () {
-      MessageTextClipboard.remember('plain', const []);
-      expect(MessageTextClipboard.entitiesFor('plain'), isNull);
+      MessageTextClipboard.remember(0, 'plain', const []);
+      expect(MessageTextClipboard.entitiesFor(0, 'plain'), isNull);
     });
 
-    test('copy then paste round-trips the formatting', () {
+    test('copy then paste round-trips the visible formatting', () {
       const copiedText = 'a bold link';
-      MessageTextClipboard.remember(copiedText, [
+      MessageTextClipboard.remember(0, copiedText, [
         _entity(2, 4, 'textEntityTypeBold'),
         _entity(7, 4, 'textEntityTypeTextUrl', extra: {'url': 'https://x.com'}),
       ]);
       final controller = EmojiTextEditingController();
       addTearDown(controller.dispose);
-      final entities = MessageTextClipboard.entitiesFor(copiedText);
+      final entities = MessageTextClipboard.entitiesFor(0, copiedText);
       expect(entities, isNotNull);
       controller.insertTextWithEntities(copiedText, entities!);
       final (text, out) = controller.toFormatted();
       expect(text, copiedText);
       expect(_hasEntity(out, 'textEntityTypeBold', 2, 4), isTrue);
+      // A hidden link target is not restored from plain-text matching; the
+      // paste falls back to plain text for it.
       expect(
-        out.any(
-          (e) =>
-              e['type']['@type'] == 'textEntityTypeTextUrl' &&
-              e['offset'] == 7 &&
-              e['length'] == 4 &&
-              e['type']['url'] == 'https://x.com',
-        ),
-        isTrue,
+        out.any((e) => e['type']['@type'] == 'textEntityTypeTextUrl'),
+        isFalse,
       );
+    });
+
+    test('link targets and mention user ids are never restored', () {
+      MessageTextClipboard.remember(0, 'Details', [
+        _entity(
+          0,
+          7,
+          'textEntityTypeTextUrl',
+          extra: {'url': 'https://secret.example/x'},
+        ),
+        _entity(0, 7, 'textEntityTypeMentionName', extra: {'user_id': 4242}),
+        _entity(0, 7, 'textEntityTypeBold'),
+      ]);
+      // Looking up a different clipboard text must not leak the old entry
+      // back when the copied text reappears later.
+      expect(MessageTextClipboard.entitiesFor(0, 'other'), isNull);
+      final matched = MessageTextClipboard.entitiesFor(0, 'Details');
+      expect(matched, isNotNull);
+      expect(matched!.map((e) => e['type']['@type']), ['textEntityTypeBold']);
+    });
+
+    test('re-copying the same text overwrites the earlier formatting', () {
+      MessageTextClipboard.remember(0, 'Details', [
+        _entity(0, 7, 'textEntityTypeBold'),
+      ]);
+      MessageTextClipboard.remember(0, 'Details', [
+        _entity(0, 7, 'textEntityTypeItalic'),
+      ]);
+      final matched = MessageTextClipboard.entitiesFor(0, 'Details');
+      expect(matched, isNotNull);
+      expect(matched!.map((e) => e['type']['@type']), ['textEntityTypeItalic']);
+
+      // A later plain copy of the same text clears the formatting entirely.
+      MessageTextClipboard.remember(0, 'Details', const []);
+      expect(MessageTextClipboard.entitiesFor(0, 'Details'), isNull);
+    });
+
+    test('formatting does not cross accounts', () {
+      MessageTextClipboard.remember(0, 'Details', [
+        _entity(0, 7, 'textEntityTypeBold'),
+      ]);
+      expect(MessageTextClipboard.entitiesFor(1, 'Details'), isNull);
+      MessageTextClipboard.remember(1, 'Details', [
+        _entity(0, 7, 'textEntityTypeItalic'),
+      ]);
+      expect(MessageTextClipboard.entitiesFor(0, 'Details'), isNull);
+      final other = MessageTextClipboard.entitiesFor(1, 'Details');
+      expect(other, isNotNull);
+      expect(other!.map((e) => e['type']['@type']), ['textEntityTypeItalic']);
     });
   });
 }

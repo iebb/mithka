@@ -72,12 +72,12 @@ void main() {
       );
     });
 
-    test('direct messages lead, then the discussion group', () {
+    test('the discussion group leads, then direct messages', () {
       expect(
         channelBottomPanelActions(hasDiscussion: true, hasDirectMessages: true),
         [
-          ChannelBottomPanelAction.directMessages,
           ChannelBottomPanelAction.discussion,
+          ChannelBottomPanelAction.directMessages,
         ],
       );
       expect(
