@@ -3278,30 +3278,6 @@ class _MainTabNavigation extends StatelessWidget {
                     padding: const EdgeInsets.all(16),
                     child: Text(item.label.l10n(context)),
                   ),
-                  AppInteractiveSurface(
-                    key: const ValueKey('tab-mark-all-read'),
-                    semanticLabel: AppStringKeys.chatFolderManagementMarkAllRead
-                        .l10n(context),
-                    onTap: () {
-                      requested = true;
-                      Navigator.of(sheetContext).pop();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        children: [
-                          const AppIcon(HeroAppIcons.circleCheck, size: 24),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              AppStringKeys.chatFolderManagementMarkAllRead
-                                  .l10n(context),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                   if (folderChoices != null && selectFolder != null)
                     ValueListenableBuilder<ChatFolderChoices>(
                       valueListenable: folderChoices,
@@ -3355,6 +3331,34 @@ class _MainTabNavigation extends StatelessWidget {
                         );
                       },
                     ),
+                  // The reference client closes the folder menu with "Mark all as
+                  // read": the folders pick the list, the row under them acts
+                  // on it.
+                  Container(height: 0.5, color: sheetContext.colors.divider),
+                  AppInteractiveSurface(
+                    key: const ValueKey('tab-mark-all-read'),
+                    semanticLabel: AppStringKeys.chatFolderManagementMarkAllRead
+                        .l10n(context),
+                    onTap: () {
+                      requested = true;
+                      Navigator.of(sheetContext).pop();
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          const AppIcon(HeroAppIcons.circleCheck, size: 24),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              AppStringKeys.chatFolderManagementMarkAllRead
+                                  .l10n(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),

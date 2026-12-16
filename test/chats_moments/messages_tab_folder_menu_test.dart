@@ -194,8 +194,8 @@ void main() {
   });
 
   testWidgets(
-    'Messages long-press lists the folders beside mark-all-read and switches '
-    'the chat list to the picked one',
+    'Messages long-press lists the folders and closes with mark-all-read, '
+    'switching the chat list to the picked one',
     (tester) async {
       final harness = await _pumpShell(tester, updates, selection: 0);
       expect(
@@ -231,6 +231,20 @@ void main() {
           .any((e) => (e.widget as AppIcon).icon == HeroAppIcons.check);
       expect(checked(all), isTrue);
       expect(checked(work), isFalse);
+      // The reference client closes the folder menu with mark-all-read: the folders
+      // pick a list, the action below them acts on it.
+      final readRow = _inMenu(find.byKey(const ValueKey('tab-mark-all-read')));
+      expect(
+        tester.getTopLeft(readRow).dy,
+        greaterThanOrEqualTo(
+          tester
+              .getBottomLeft(
+                _inMenu(find.byKey(const ValueKey('tab-folder-section'))),
+              )
+              .dy,
+        ),
+        reason: 'mark-all-read sits below the folder list',
+      );
 
       await tester.tap(work);
       await tester.pumpAndSettle();
