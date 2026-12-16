@@ -10,6 +10,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show FlutterView;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
@@ -1166,6 +1167,25 @@ class _ChatInputBarState extends State<ChatInputBar>
         : math.max(0.0, splitEdge - 8);
   }
 
+  /// The bottom inset a docked panel is measured against: the resting home
+  /// indicator, not the live padding, which a keyboard animation changes
+  /// mid-flight. Without a resting record yet (or inside a split pane) the
+  /// live value is all there is.
+  double _composerDockInset(BuildContext context, MediaQueryData media) {
+    final splitEdge = splitPaneBottomEdgeOf(context);
+    if (splitEdge != null) return math.max(0.0, splitEdge - 6);
+    return ComposerPanelKeyboardMetrics.instance.restingBottomInsetFor(
+          media.orientation,
+        ) ??
+        _composerBottomSafeArea(context);
+  }
+
+  /// The keyboard height measured for the current orientation, or null before
+  /// the first keyboard on this device.
+  double? _keyboardHeight(BuildContext context) => ComposerPanelKeyboardMetrics
+      .instance
+      .heightFor(MediaQuery.orientationOf(context));
+
   /// The height a docked composer panel takes when a keyboard has been
   /// measured for this orientation, or null before any keyboard was seen (the
   /// panels then keep their designed [fallback] heights).
@@ -1177,7 +1197,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     if (keyboard == null) return null;
     return ComposerPanelKeyboardMetrics.instance.panelHeightFor(
       keyboardHeight: keyboard,
-      bottomSafeArea: _composerBottomSafeArea(context),
+      bottomSafeArea: _composerDockInset(context, media),
       screenHeight: media.size.height,
     );
   }
@@ -1186,6 +1206,72 @@ class _ChatInputBarState extends State<ChatInputBar>
   /// keyboard this device's panels stay at their own sizes.
   double _dockedPanelHeight(BuildContext context, double fallback) =>
       _dockedPanelHeightOrNull(context) ?? fallback;
+
+  /// Holds a dock's worth of space while the keyboard slides back up after a
+  /// panel closed on focus gain. Without it the composer drops to the bottom
+  /// for a frame and climbs back with the IME; the hold ends as soon as the
+  /// keyboard arrives (or after a short timeout if it never does).
+  bool _dockHold = false;
+
+  /// A panel is replacing a panel right now: the dock holds its height
+  /// instead of easing, so the input row cannot move on the swap frame.
+  bool _dockSwap = false;
+  bool _dockHoldCollapsing = false;
+  Timer? _dockHoldTimer;
+  double? _dockHoldKeyboard;
+  double _dockHoldFull = 0;
+
+  void _beginDockHold() {
+    if (_usesNativeDesktopComposer(context)) return;
+    final keyboard = _keyboardHeight(context);
+    if (keyboard == null ||
+        keyboard < ComposerPanelKeyboardMetrics.minKeyboardHeight) {
+      return;
+    }
+    // Freeze the dock's size for the whole hold: the keyboard height record
+    // follows the IME's own opening animation frame by frame, and a rebuild
+    // mid-slide must not shrink the space the hold is keeping.
+    _dockHoldKeyboard = keyboard;
+    _dockHoldFull = _dockedPanelHeight(context, 0);
+    _dockHoldTimer?.cancel();
+    _dockHold = true;
+    _dockHoldCollapsing = false;
+    _dockHoldTimer = Timer(const Duration(milliseconds: 450), () {
+      if (!mounted || !_dockHold || _dockHoldCollapsing) return;
+      // The keyboard never showed up (hardware keyboard, refused focus):
+      // let the held space collapse with the usual close animation.
+      _updateState(() => _dockHoldCollapsing = true);
+    });
+  }
+
+  void _endDockHold() {
+    _dockHoldTimer?.cancel();
+    _dockHoldTimer = null;
+    if (!_dockHold) return;
+    if (!mounted) {
+      _dockHold = false;
+      _dockHoldCollapsing = false;
+      _dockHoldKeyboard = null;
+      return;
+    }
+    _updateState(() {
+      _dockHold = false;
+      _dockHoldCollapsing = false;
+      _dockHoldKeyboard = null;
+    });
+    widget.onPanelGeometryChanged?.call();
+  }
+
+  /// The collapsing hold spacer has finished animating away.
+  void _finishDockCollapse() {
+    if (!mounted || !_dockHold || !_dockHoldCollapsing) return;
+    _updateState(() {
+      _dockHold = false;
+      _dockHoldCollapsing = false;
+      _dockHoldKeyboard = null;
+    });
+    widget.onPanelGeometryChanged?.call();
+  }
 
   /// Records the live keyboard height for the docked panels. The composer
   /// widget is cached by its host (an identical widget does not rebuild), so
@@ -1199,10 +1285,20 @@ class _ChatInputBarState extends State<ChatInputBar>
     if (ratio <= 0) return;
     final inset = view.viewInsets.bottom / ratio;
     final size = view.physicalSize;
+    final orientation = size.width > size.height
+        ? Orientation.landscape
+        : Orientation.portrait;
     ComposerPanelKeyboardMetrics.instance.observe(
       inset,
-      size.width > size.height ? Orientation.landscape : Orientation.portrait,
+      orientation,
+      bottomPadding: view.padding.bottom / ratio,
     );
+    final holdKeyboard = _dockHoldKeyboard;
+    if (_dockHold && holdKeyboard != null && inset >= holdKeyboard - 1) {
+      // The keyboard has taken the dock's place: release the hold. The slot
+      // is already at zero height at this inset, so nothing moves.
+      _endDockHold();
+    }
   }
 
   @override
@@ -1291,6 +1387,9 @@ class _ChatInputBarState extends State<ChatInputBar>
         _panel = _Panel.none;
         needsRebuild = true;
         panelChanged = true;
+        // The panel's space stays claimed until the keyboard that is about
+        // to slide up has taken it over.
+        _beginDockHold();
       }
       if (!_focus.hasFocus) {
         _mentionSearchTimer?.cancel();
@@ -1616,6 +1715,7 @@ class _ChatInputBarState extends State<ChatInputBar>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _dockHoldTimer?.cancel();
     _replyHintTimer?.cancel();
     _voiceDisposed = true;
     _recordCancelled = true;
@@ -1867,6 +1967,8 @@ class _ChatInputBarState extends State<ChatInputBar>
     // tab labels in the list column instead of above a phone's home-bar gap;
     // the strip keeps its own 8pt under the row.
     final bottomSafeArea = _composerBottomSafeArea(context);
+    final dockSwap = _dockSwap;
+    _dockSwap = false;
     final mediaPanelVisible =
         _panel == _Panel.emoji || _panel == _Panel.sticker;
     final simpleComposer = !desktopComposer && widget.simpleMode;
@@ -1949,20 +2051,57 @@ class _ChatInputBarState extends State<ChatInputBar>
                         _iconStrip(),
                     ],
                     if (editingMessage == null && !desktopComposer)
-                      _animatedDockedPanel(
+                      _ComposerDockSlot(
                         visible: _panel == _Panel.function,
-                        builder: simpleComposer
-                            ? _simpleMorePanel
-                            : _functionPanel,
+                        fullHeight: _dockedPanelHeight(context, 0),
+                        keyboardHeight: _keyboardHeight(context),
+                        bottomInset: bottomSafeArea,
+                        instant: _dockHold || dockSwap,
+                        child: _panel == _Panel.function
+                            ? (simpleComposer
+                                  ? _simpleMorePanel()
+                                  : _functionPanel())
+                            : null,
                       ),
                     if (editingMessage == null && !desktopComposer)
-                      _animatedDockedPanel(
+                      _ComposerDockSlot(
                         visible:
                             _panel == _Panel.emoji || _panel == _Panel.sticker,
-                        builder: _mediaPanel,
+                        fullHeight: _dockedPanelHeight(context, 0),
+                        keyboardHeight: _keyboardHeight(context),
+                        bottomInset: bottomSafeArea,
+                        instant: _dockHold || dockSwap,
+                        child:
+                            _panel == _Panel.emoji || _panel == _Panel.sticker
+                            ? _mediaPanel()
+                            : null,
+                      ),
+                    if (editingMessage == null && !desktopComposer)
+                      _ComposerDockSlot(
+                        visible: _panel == _Panel.voice,
+                        fullHeight: _dockedPanelHeight(context, 0),
+                        keyboardHeight: _keyboardHeight(context),
+                        bottomInset: bottomSafeArea,
+                        instant: _dockHold || dockSwap,
+                        child: _panel == _Panel.voice
+                            ? _mobileVoicePanel()
+                            : null,
                       ),
                     if (editingMessage == null && _panel == _Panel.voice)
-                      _voicePanel(),
+                      if (desktopComposer) _voicePanel(),
+                    if (editingMessage == null && !desktopComposer && _dockHold)
+                      // The keyboard is sliding back up after a panel closed
+                      // on focus gain: hold the dock's space until it arrives.
+                      _ComposerDockSlot(
+                        visible: false,
+                        hold: true,
+                        collapsing: _dockHoldCollapsing,
+                        onCollapsed: _finishDockCollapse,
+                        fullHeight: _dockHoldFull,
+                        keyboardHeight: _dockHoldKeyboard,
+                        bottomInset: bottomSafeArea,
+                        child: null,
+                      ),
                   ],
                 ),
               ),
@@ -7268,4 +7407,301 @@ class _ChatInputBarState extends State<ChatInputBar>
       ),
     ),
   );
+}
+
+/// One docked slot under the composer — the + tools sheet, the emoji/sticker
+/// picker or the voice recorder — laid out like the keyboard it replaces.
+///
+/// While the IME slides in or out the slot only claims the area the keyboard
+/// has already given up (`keyboard - inset - padding`), so the input row sits
+/// on the keyboard's top edge for the whole slide instead of jumping by the
+/// overlap and back. With no keyboard on screen the slot opens and closes
+/// with its own animated height, as before. [hold] keeps that area claimed
+/// with a blank spacer while the keyboard slides back up after a panel closed
+/// on focus gain.
+///
+/// The inset is read from the [View], not from `MediaQuery`: the Scaffold
+/// that hosts the composer removes the bottom view inset for its body (that
+/// is what `resizeToAvoidBottomInset` does), so inside the body the inset is
+/// always zero.
+class _ComposerDockSlot extends StatefulWidget {
+  const _ComposerDockSlot({
+    required this.visible,
+    required this.child,
+    required this.fullHeight,
+    required this.keyboardHeight,
+    required this.bottomInset,
+    this.hold = false,
+    this.instant = false,
+    this.collapsing = false,
+    this.onCollapsed,
+  });
+
+  /// The panel is showing (its content fades in/out).
+  final bool visible;
+
+  /// The panel content, built by the composer only while [visible] (or while
+  /// a closing content is meant to fade out).
+  final Widget? child;
+
+  /// Full height of the panel once the keyboard is gone; null before any
+  /// keyboard has been measured on this device.
+  final double? fullHeight;
+
+  /// Height of the keyboard this panel stands in for, or null when unknown.
+  final double? keyboardHeight;
+
+  /// The bottom padding the composer applies below its content.
+  final double bottomInset;
+
+  /// Keep the dock's space with no content while the keyboard arrives.
+  final bool hold;
+
+  /// Collapse without animating: the dock's space is being taken over by the
+  /// hold spacer (or is already held), so an easing collapse here would be
+  /// counted twice.
+  final bool instant;
+
+  /// The hold spacer is animating away because the keyboard never arrived.
+  final bool collapsing;
+
+  /// Called once [collapsing] has finished.
+  final VoidCallback? onCollapsed;
+
+  @override
+  State<_ComposerDockSlot> createState() => _ComposerDockSlotState();
+}
+
+class _ComposerDockSlotState extends State<_ComposerDockSlot>
+    with WidgetsBindingObserver {
+  double _inset = 0;
+  FlutterView? _view;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The view is cached here (not looked up from metrics callbacks): a
+    // metrics notification can arrive while the element is inactive.
+    _view = View.maybeOf(context);
+    _readInset();
+  }
+
+  @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    _readInset();
+  }
+
+  void _readInset() {
+    final view = _view;
+    if (view == null) return;
+    final ratio = view.devicePixelRatio;
+    if (ratio <= 0) return;
+    final next = view.viewInsets.bottom / ratio;
+    if ((next - _inset).abs() < 0.01) return;
+    if (!mounted) {
+      _inset = next;
+      return;
+    }
+    setState(() => _inset = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = AppMotion.isReduced(context);
+    final openDuration = reduceMotion || widget.instant
+        ? Duration.zero
+        : AppMotion.duration(context, AppMotion.responsive);
+    final closeDuration = reduceMotion || widget.instant
+        ? Duration.zero
+        : AppMotion.duration(context, AppMotion.quick);
+    final visible = widget.visible;
+    final hold = widget.hold;
+    final full = widget.fullHeight;
+    final keyboard = widget.keyboardHeight;
+    final child = widget.child;
+    if (full == null || keyboard == null) {
+      // No keyboard measured yet: the panel keeps its own size and simply
+      // animates between hidden and shown.
+      return AnimatedSize(
+        duration: openDuration,
+        reverseDuration: closeDuration,
+        curve: AppMotion.standard,
+        alignment: Alignment.topCenter,
+        clipBehavior: Clip.none,
+        child: visible
+            ? KeyedSubtree(
+                key: const ValueKey('dockedPanelContent'),
+                child: child ?? const SizedBox.shrink(),
+              )
+            : const SizedBox(width: double.infinity),
+      );
+    }
+    if (!visible && widget.instant && !hold) {
+      // The dock is being handed over to the keyboard: the fade-out goes with
+      // it (the hold spacer already carries the space), otherwise the fading
+      // content and the spacer would both claim it.
+      return const SizedBox(width: double.infinity);
+    }
+    final inset = _inset;
+    final tracking = inset > 0.5;
+    final collapsing = widget.collapsing;
+    // What the keyboard no longer covers. Never clamped to [full]: while the
+    // keyboard's inset still counts an area the layout's bottom padding has
+    // not taken over yet (Android reports padding as 0 until the IME is
+    // gone), that difference is what keeps inset + padding + slot equal to
+    // the keyboard's height on every frame.
+    final revealed = math.max(0.0, keyboard - inset - widget.bottomInset);
+    final double height;
+    if (hold && !visible) {
+      height = collapsing ? 0.0 : revealed;
+    } else if (visible) {
+      height = tracking ? revealed : full;
+    } else {
+      height = 0.0;
+    }
+    final content = visible
+        ? KeyedSubtree(
+            key: const ValueKey('dockedPanelContent'),
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.topCenter,
+                minHeight: 0,
+                maxHeight: double.infinity,
+                child: SizedBox(
+                  width: double.infinity,
+                  height: full,
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          )
+        : const SizedBox(width: double.infinity);
+    return _ComposerDockSize(
+      height: height,
+      // While the keyboard is sliding every frame moves the slot itself; it
+      // must follow the inset exactly instead of easing toward it.
+      follow: tracking && !collapsing,
+      duration: visible || hold ? openDuration : closeDuration,
+      curve: AppMotion.standard,
+      onEnd: collapsing ? widget.onCollapsed : null,
+      child: ClipRect(
+        child: AnimatedSwitcher(
+          duration: openDuration,
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) =>
+              FadeTransition(opacity: animation, child: child),
+          child: content,
+        ),
+      ),
+    );
+  }
+}
+
+/// A slot height that either eases toward [height] or follows it exactly when
+/// [follow] is set.
+///
+/// It replaces an implicit `AnimatedSize` here because that one cannot follow
+/// a value that changes every frame (the keyboard's slide) without either
+/// lagging a frame behind or re-dirtying itself during layout.
+class _ComposerDockSize extends StatefulWidget {
+  const _ComposerDockSize({
+    required this.height,
+    required this.follow,
+    required this.duration,
+    required this.curve,
+    required this.child,
+    this.onEnd,
+  });
+
+  final double height;
+  final bool follow;
+  final Duration duration;
+  final Curve curve;
+  final Widget child;
+  final VoidCallback? onEnd;
+
+  @override
+  State<_ComposerDockSize> createState() => _ComposerDockSizeState();
+}
+
+class _ComposerDockSizeState extends State<_ComposerDockSize>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    value: 1,
+  );
+  double _from = 0;
+  double _to = 0;
+  bool _wasFollowing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _from = _to = widget.height;
+    _controller.addStatusListener((status) {
+      if (status == AnimationStatus.completed) widget.onEnd?.call();
+    });
+  }
+
+  @override
+  void didUpdateWidget(_ComposerDockSize oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.follow || widget.duration == Duration.zero) {
+      _controller.stop();
+      _from = _to = widget.height;
+      _controller.value = 1;
+      _wasFollowing = widget.follow;
+      return;
+    }
+    if (widget.height == _to) return;
+    final following = _wasFollowing;
+    _wasFollowing = false;
+    _from = _current;
+    _to = widget.height;
+    if (following) {
+      // Leaving a tracked slide: the keyboard's last frame hands over to the
+      // resting padding, so the size difference is the platform's own doing
+      // (a few pixels at most). Snap instead of easing it over the close
+      // animation's whole duration.
+      _from = _to;
+      _controller.value = 1;
+      return;
+    }
+    _controller
+      ..duration = widget.duration
+      ..forward(from: 0);
+  }
+
+  double get _current =>
+      _from + (_to - _from) * widget.curve.transform(_controller.value);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) =>
+          SizedBox(width: double.infinity, height: _current, child: child),
+      child: widget.child,
+    );
+  }
 }
