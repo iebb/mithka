@@ -151,7 +151,7 @@ the evidence fingerprint to prevent circular re-reviews.
 
 PR open/synchronize/reopen/ready/description events, human PR comments, review
 submission/dismissal/edits, review comments, completed Quality and master pushes
-wake the controller. `PR Review Signal` carries review events from forks without
+wake the controller. `PR Review Signal` carries PR and review events from forks without
 secrets, code checkout or artifacts; the privileged controller always re-reads
 live GitHub data rather than trusting signal outputs.
 

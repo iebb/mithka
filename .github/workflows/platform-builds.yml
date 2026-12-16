@@ -12,6 +12,7 @@ on:
       - 'packages/mithka_sticker/**'
       - 'pubspec.lock'
       - 'third_party/video_player_avfoundation/**'
+      - 'scripts/android-build.py'
       - 'scripts/check-player.py'
       - 'firebase.json'
       - 'lib/firebase_options.dart'
@@ -117,9 +118,9 @@ jobs:
           python3 scripts/verify_firebase_configuration.py --platform android
       - name: Compile Google Play release bundle and release APK
         run: |
-          flutter build appbundle --release --target-platform android-arm,android-arm64 \
+          python3 scripts/android-build.py appbundle --release --target-platform android-arm,android-arm64 \
             --dart-define=I_DONT_FUCKING_CARE_ABOUT_TOS=false
-          flutter build apk --release --target-platform android-arm64 \
+          python3 scripts/android-build.py apk --release --target-platform android-arm64 \
             --dart-define=I_DONT_FUCKING_CARE_ABOUT_TOS=false
       - name: Verify Firebase survived release resource processing and shrinking
         run: |

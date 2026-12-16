@@ -94,6 +94,7 @@ jobs:
           if [ -f .github/scripts/regression_guard.py ]; then
             python3 -m unittest discover -s test/scripts -p 'regression_guard_test.py' -v
           fi
+          python3 -m unittest discover -s test/scripts -p 'android_build_test.py' -v
           node --test .github/scripts/pr-review.test.mjs
           node --test .github/scripts/nightly-summary.test.mjs
           python3 -m unittest discover -s test/scripts -p 'pr_review_output_test.py' -v

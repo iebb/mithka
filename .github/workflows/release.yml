@@ -316,7 +316,12 @@ jobs:
         env:
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: |
-          flutter build apk --release --split-per-abi \
+          # Recovery may check out a store snapshot predating the retry helper.
+          builder=(flutter build)
+          if [[ -f scripts/android-build.py ]]; then
+            builder=(python3 scripts/android-build.py)
+          fi
+          "${builder[@]}" apk --release --split-per-abi \
             --dart-define="I_DONT_FUCKING_CARE_ABOUT_TOS=false" \
             --target-platform ${{ matrix.target }} \
             --build-name="${{ needs.prepare.outputs.app_version }}" \
