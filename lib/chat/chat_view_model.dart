@@ -1155,6 +1155,12 @@ class ChatViewModel extends ChangeNotifier {
     return '$base · $action';
   }
 
+  /// The peer is a deleted account (e.g. a bot removed through BotFather):
+  /// the reference client shows it as a deleted user — the header keeps the
+  /// deleted-account name, the status line is empty, calls and the composer
+  /// are gone.
+  bool peerIsDeleted = false;
+
   /// The header title for this transcript: the topic's name when a forum topic
   /// is shown as an ordinary chat, otherwise the peer title.
   String get displayTitle =>
