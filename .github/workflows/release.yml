@@ -1173,7 +1173,6 @@ jobs:
             --dart-define="GIT_COMMIT=${{ needs.prepare.outputs.short_sha }}" \
             --dart-define="CI_BUILD_STAMP=${{ needs.prepare.outputs.build_stamp }}" \
             --dart-define="SENTRY_DSN=$SENTRY_DSN" 2>&1 | tee "$log" || status=$?
-          status=${PIPESTATUS[0]:-$status}
           if [ "$status" -eq 0 ]; then
             exit 0
           fi
