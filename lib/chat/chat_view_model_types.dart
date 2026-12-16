@@ -252,11 +252,6 @@ class BotCommandOption {
       command.trim().replaceFirst(RegExp(r'^/+'), '');
 
   String get displayCommand => '/$normalizedCommand';
-
-  String get targetedCommand {
-    final username = botUsername.trim().replaceFirst(RegExp(r'^@+'), '');
-    return username.isEmpty ? displayCommand : '$displayCommand@$username';
-  }
 }
 
 typedef BotCommandUserLoader =

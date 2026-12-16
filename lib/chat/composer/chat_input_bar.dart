@@ -2238,6 +2238,7 @@ class _ChatInputBarState extends State<ChatInputBar>
               key: ValueKey('groupBotCommand-$stableKey'),
               behavior: HitTestBehavior.opaque,
               onTap: () => _sendBotCommandHint(command),
+              onLongPress: () => _insertBotCommandHint(command),
               child: SizedBox(
                 height: 46,
                 child: Row(
@@ -3135,11 +3136,13 @@ class _ChatInputBarState extends State<ChatInputBar>
     required String title,
     required String subtitle,
     required VoidCallback onTap,
+    VoidCallback? onLongPress,
   }) {
     final c = context.colors;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
+      onLongPress: onLongPress,
       child: SizedBox(
         height: 58,
         child: Padding(

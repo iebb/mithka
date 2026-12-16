@@ -133,29 +133,48 @@ extension _ChatInputBarBots on _ChatInputBarState {
     if (rebuild && mounted) _updateState(() {});
   }
 
+  /// The text a bot command is sent as: `/command` in a private chat or a
+  /// group where a single bot offers commands, `/command@username` when
+  /// several bots share the group (a bare command would be ambiguous there).
+  String _botCommandTarget(BotCommandOption command) {
+    final username = command.botUsername.trim().replaceFirst(
+      RegExp(r'^@+'),
+      '',
+    );
+    if (!vm.isGroup || username.isEmpty) return command.displayCommand;
+    final bots = <int>{
+      for (final candidate in vm.botCommands)
+        if (candidate.botUserId != 0) candidate.botUserId,
+    };
+    if (bots.length <= 1) return command.displayCommand;
+    return '${command.displayCommand}@$username';
+  }
+
+  /// Tapping a command in the suggestion list sends it straight away and
+  /// leaves the field empty: the half-typed `/query` is gone with the send.
   void _sendBotCommandHint(BotCommandOption command) {
-    if (!vm.sendCommand(command.targetedCommand)) return;
+    if (!vm.sendCommand(_botCommandTarget(command))) return;
     _controller.clear();
     _focus.requestFocus();
     widget.onMessageSent();
   }
 
+  /// Long-press puts the command in the field instead of sending it: the
+  /// half-typed `/query` is replaced by the whole command plus a space, so
+  /// arguments can be added before sending.
   void _insertBotCommandHint(BotCommandOption command) {
     final query = activeBotCommandQuery(
       _controller.text,
       _controller.selection,
     );
-    if (query == null) return;
-    final replacement = '${command.displayCommand} ';
-    final text = _controller.text.replaceRange(
-      query.start,
-      query.end,
-      replacement,
-    );
+    final replacement = '${_botCommandTarget(command)} ';
+    final text = query == null
+        ? '$replacement${_controller.text}'
+        : _controller.text.replaceRange(query.start, query.end, replacement);
     _controller.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(
-        offset: query.start + replacement.length,
+        offset: (query == null ? 0 : query.start) + replacement.length,
       ),
     );
     _focus.requestFocus();
@@ -584,9 +603,16 @@ extension _ChatInputBarBots on _ChatInputBarState {
                     icon: HeroAppIcons.code,
                     title: '/${commands[i].command}',
                     subtitle: commands[i].description,
+                    // Tap sends the command and empties the field (the draft
+                    // that opened this menu included); long-press drops it in
+                    // the field to edit instead.
                     onTap: () {
                       Navigator.of(context).pop();
-                      _insertBotCommand(commands[i].command);
+                      _sendBotCommandHint(commands[i]);
+                    },
+                    onLongPress: () {
+                      Navigator.of(context).pop();
+                      _insertBotCommand(commands[i]);
                     },
                   ),
                   if (i < commands.length - 1 || showTools)
@@ -633,8 +659,10 @@ extension _ChatInputBarBots on _ChatInputBarState {
     }
   }
 
-  void _insertBotCommand(String command) {
-    final text = '/${command.trim()} ';
+  /// Puts a command from the bot menu into the field without sending it,
+  /// replacing whatever was typed (the reference client's long-press).
+  void _insertBotCommand(BotCommandOption command) {
+    final text = '${_botCommandTarget(command)} ';
     _controller.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
