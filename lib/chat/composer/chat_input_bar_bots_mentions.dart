@@ -150,11 +150,21 @@ extension _ChatInputBarBots on _ChatInputBarState {
     return '${command.displayCommand}@$username';
   }
 
-  /// Tapping a command in the suggestion list sends it straight away and
-  /// leaves the field empty: the half-typed `/query` is gone with the send.
+  /// Tapping a command in the suggestion list sends it straight away; the
+  /// half-typed `/query` it completed is cleared with the send, while an
+  /// unrelated draft in the field stays untouched.
   void _sendBotCommandHint(BotCommandOption command) {
+    final query = activeBotCommandQuery(
+      _controller.text,
+      _controller.selection,
+    );
+    final matchesQuery =
+        query != null &&
+        command.normalizedCommand.toLowerCase().startsWith(
+          query.query.toLowerCase(),
+        );
     if (!vm.sendCommand(_botCommandTarget(command))) return;
-    _controller.clear();
+    if (matchesQuery) _controller.clear();
     _focus.requestFocus();
     widget.onMessageSent();
   }
@@ -601,11 +611,12 @@ extension _ChatInputBarBots on _ChatInputBarState {
                 for (var i = 0; i < commands.length; i++) ...[
                   _botMenuRow(
                     icon: HeroAppIcons.code,
-                    title: '/${commands[i].command}',
+                    title: _botCommandTarget(commands[i]),
                     subtitle: commands[i].description,
-                    // Tap sends the command and empties the field (the draft
-                    // that opened this menu included); long-press drops it in
-                    // the field to edit instead.
+                    // The title carries the target username when several bots
+                    // share the chat, so identical command rows stay distinct.
+                    // Tap sends the command; long-press drops it in the field
+                    // to edit instead.
                     onTap: () {
                       Navigator.of(context).pop();
                       _sendBotCommandHint(commands[i]);

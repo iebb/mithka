@@ -166,7 +166,7 @@ void main() {
                       {
                         '@type': 'botCommand',
                         'command': 'status',
-                        'description': 'Beta status',
+                        'description': 'Show status',
                       },
                     ],
                   },
@@ -233,8 +233,13 @@ void main() {
 
   setUp(sent.clear);
 
-  Future<void> pumpChat(WidgetTester tester, {required int chatId}) async {
-    tester.view.physicalSize = const Size(1170, 2532);
+  Future<void> pumpChat(
+    WidgetTester tester, {
+    required int chatId,
+    TargetPlatform platform = TargetPlatform.iOS,
+    Size logicalSize = const Size(390, 844),
+  }) async {
+    tester.view.physicalSize = logicalSize * 3;
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({});
@@ -264,7 +269,7 @@ void main() {
           theme: ThemeData(
             brightness: Brightness.light,
             extensions: [AppColors.light],
-            platform: TargetPlatform.iOS,
+            platform: platform,
           ),
           locale: const Locale('en'),
           localizationsDelegates: const [
@@ -398,6 +403,51 @@ void main() {
     expect(fieldText(tester), '');
     await teardownChat(tester);
   });
+
+  testWidgets('a command tap in the bot menu keeps an unrelated draft', (
+    tester,
+  ) async {
+    await pumpChat(tester, chatId: _chatId);
+    await typeQuery(tester, 'unfinished notes');
+    final menuButton = find.byIcon(HeroAppIcons.bot.data).first;
+    await tester.tap(menuButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('/start'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(sent, ['/start']);
+    expect(fieldText(tester), 'unfinished notes');
+    await teardownChat(tester);
+  });
+
+  testWidgets(
+    'the desktop group menu names the bot behind duplicate commands',
+    (tester) async {
+      await pumpChat(
+        tester,
+        chatId: groupId,
+        platform: TargetPlatform.macOS,
+        logicalSize: const Size(1280, 900),
+      );
+      final menuButton = find.byKey(
+        const ValueKey('desktopComposerBotMenuAction'),
+      );
+      expect(menuButton, findsOneWidget);
+      await tester.tap(menuButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      // Both bots advertise the same /status row; the menu shows the target
+      // username so the two rows stay distinguishable.
+      expect(find.text('/status@alpha_bot'), findsOneWidget);
+      expect(find.text('/status@beta_bot'), findsOneWidget);
+      await tester.tap(find.text('/status@beta_bot'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(sent, ['/status@beta_bot']);
+      await teardownChat(tester);
+    },
+  );
 
   testWidgets('a multi-bot group addresses the command to its bot', (
     tester,
