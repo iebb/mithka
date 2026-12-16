@@ -107,7 +107,7 @@ void main() {
         final tabs = tester.getRect(_tabs);
         expect(tabs.left, 0);
         expect(tabs.width, 440);
-        expect(tabs.top, moreOrLessEquals(avatar.bottom));
+        expect(tabs.top, moreOrLessEquals(avatar.bottom + 10));
         expect(
           tester.widget<SingleChildScrollView>(_tabs).padding,
           const EdgeInsets.symmetric(horizontal: 12),
@@ -171,7 +171,7 @@ void main() {
           occlusion: occlusion,
         );
         final add = tester.getRect(_add);
-        expect(add.size, const Size(44, 38));
+        expect(add.size, const Size(44, 44));
         expect(add.right, moreOrLessEquals(width - 16));
         expect(
           add.center.dy,
@@ -273,9 +273,10 @@ void main() {
         expect(avatar.center.dy, moreOrLessEquals(47.8, epsilon: 1));
         final name = tester.getRect(find.text(_longName));
         expect(name.right, lessThanOrEqualTo(258 + 0.5));
-        // The tabs sit flush under the row, clear of the camera.
+        // The tabs follow the row with its usual 10pt gap, clear of the
+        // camera.
         final tabsTop = tester.getTopLeft(find.byType(ShaderMask)).dy;
-        expect(tabsTop, moreOrLessEquals(avatar.bottom, epsilon: 1));
+        expect(tabsTop, moreOrLessEquals(avatar.bottom + 10 * s, epsilon: 1));
         expect(tabsTop, greaterThanOrEqualTo(66.3));
         expect(tester.getRect(_add).top, greaterThan(66.3));
         await _dispose(tester);
@@ -335,10 +336,10 @@ void main() {
         );
         final avatar = tester.getRect(_avatar);
         expect(avatar.center.dy, moreOrLessEquals(41, epsilon: 1));
-        // Away from the cluster the tabs sit flush under the row instead of
-        // waiting for the cluster's bottom.
+        // Away from the cluster the tabs keep their usual 10pt gap below the
+        // row instead of waiting for the cluster's bottom.
         final tabsTop = tester.getTopLeft(find.byType(ShaderMask)).dy;
-        expect(tabsTop, moreOrLessEquals(avatar.bottom, epsilon: 1));
+        expect(tabsTop, moreOrLessEquals(avatar.bottom + 10 * s, epsilon: 1));
         // At 220% the row alone already reaches past the cluster's bottom.
         if (s < 1.2) expect(tabsTop, lessThan(82));
         await _dispose(tester);

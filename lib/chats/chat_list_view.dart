@@ -1448,13 +1448,18 @@ class _ChatListViewState extends State<ChatListView>
         position.maxScrollExtent,
       );
       if ((clamped - current).abs() < 0.5) return;
+      final duration = AppMotion.duration(
+        context,
+        const Duration(milliseconds: 250),
+      );
+      if (duration == Duration.zero) {
+        position.jumpTo(clamped);
+        return;
+      }
       unawaited(
         position.animateTo(
           clamped,
-          duration: AppMotion.duration(
-            context,
-            const Duration(milliseconds: 250),
-          ),
+          duration: duration,
           curve: Curves.easeOutCubic,
         ),
       );
@@ -2075,14 +2080,6 @@ class _ChatListViewState extends State<ChatListView>
     final useFilterMenu =
         theme.chatFolderDisplayMode == ChatFolderDisplayMode.menu;
     final activeFilter = _model.selectedFilter;
-    // The folder tab strip renders directly under this row in the same tint;
-    // its own top inset is the only breathing room the tabs need, so the
-    // header drops its bottom padding instead of stacking a second blank
-    // segment over the strip.
-    final tabsFollow =
-        !_foldersInSideRail &&
-        theme.chatFolderDisplayMode == ChatFolderDisplayMode.tabs &&
-        _model.filters.length > 1;
     final showFilterTitle = useFilterMenu && !activeFilter.isAll;
     final filterTitle = showFilterTitle
         ? ConstrainedBox(
@@ -2099,11 +2096,9 @@ class _ChatListViewState extends State<ChatListView>
             ),
           )
         : null;
-    final rowPadding = EdgeInsets.only(
-      left: AppSpacing.xxl,
-      right: AppSpacing.xxl,
-      top: AppSpacing.md + AppSpacing.xxs,
-      bottom: tabsFollow ? 0 : AppSpacing.md + AppSpacing.xxs,
+    const rowPadding = EdgeInsets.symmetric(
+      horizontal: AppSpacing.xxl,
+      vertical: AppSpacing.md + AppSpacing.xxs,
     );
     final row = Row(
       children: [
@@ -2599,10 +2594,10 @@ class _ChatListViewState extends State<ChatListView>
   }
 
   // Keep the button outside the scroll viewport so swiping to a distant
-  // folder brings its label fully into view. Align the + with the labels
-  // inside the visual strip; the extra hit height below stays transparent.
+  // folder brings its label fully into view. Center the 44pt target on the
+  // visual strip's axis (its labels sit on that midline); the extra hit
+  // height below stays transparent.
   Widget _tabsWithAddButton(Widget tabs, double visualHeight) {
-    final labelCenter = 4 + 7 + _folderTabLabelHeight() / 2;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return Row(
       children: [
@@ -2623,47 +2618,17 @@ class _ChatListViewState extends State<ChatListView>
         ),
         Align(
           alignment: Alignment.topCenter,
-          child: SizedBox(
-            height: visualHeight,
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: Transform.translate(
-                offset: Offset(
-                  0,
-                  AppMetric.chatHeaderHitTarget() / 2 - labelCenter,
-                ),
-                child: _addButton(anchorMenu: true),
-              ),
+          child: Transform.translate(
+            offset: Offset(
+              0,
+              visualHeight / 2 - AppMetric.chatHeaderHitTarget() / 2,
             ),
+            child: _addButton(anchorMenu: true),
           ),
         ),
         const SizedBox(width: AppSpacing.xxl),
       ],
     );
-  }
-
-  /// Height of a folder tab's label line: its 17pt icon or its text,
-  /// measured with the same font, weight and OS scaler as the label.
-  double _folderTabLabelHeight() {
-    final style = AppTextStyle.forSystemBoldTextMeasurement(
-      DefaultTextStyle.of(context).style.merge(
-        const TextStyle(
-          fontSize: AppTextSize.callout,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      boldText: MediaQuery.boldTextOf(context),
-    );
-    final painter = TextPainter(
-      text: TextSpan(text: 'Ag', style: style),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      locale: Localizations.maybeLocaleOf(context),
-      maxLines: 1,
-    )..layout();
-    final height = math.max(17.0, painter.height);
-    painter.dispose();
-    return height;
   }
 
   Widget _chatFolderTabItem(

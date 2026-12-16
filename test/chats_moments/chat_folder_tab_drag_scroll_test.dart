@@ -15,6 +15,7 @@
 //
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,8 +59,9 @@ Map<String, dynamic> _chat(
 
 Future<void> _pumpChatList(
   WidgetTester tester,
-  StreamController<Map<String, dynamic>> updates,
-) async {
+  StreamController<Map<String, dynamic>> updates, {
+  bool disableAnimations = false,
+}) async {
   tester.view.physicalSize = const Size(1170, 2532);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
@@ -80,6 +82,12 @@ Future<void> _pumpChatList(
         localizationsDelegates: const [AppLocalizations.delegate],
         supportedLocales: AppLocalizations.supportedLocales,
         theme: ThemeData(extensions: [AppColors.light]),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(disableAnimations: disableAnimations),
+          child: child!,
+        ),
         home: const Scaffold(body: ChatListView()),
       ),
     ),
@@ -174,10 +182,9 @@ void main() {
     (tester) async {
       await _pumpChatList(tester, updates);
 
-      // The avatar row and the folder strip share one tinted block: the
-      // strip is no taller than its content (no blank band between the
-      // avatar row and the tabs), and the strip's top edge sits flush under
-      // the avatar row's own tinted container.
+      // The strip's tinted surface hugs its label at 38pt while the
+      // scrollable keeps the 44pt hit height; the scroll view starts at the
+      // visual strip's top edge.
       final stripRect = tester.getRect(
         find.byKey(const ValueKey('chat-folder-tabs')),
       );
@@ -186,10 +193,6 @@ void main() {
       );
       expect(visualStrip.height, lessThan(40));
       expect(stripRect.top, visualStrip.top);
-      final headerRect = tester.getRect(
-        find.byKey(const ValueKey('chat-list-header-avatar-hit')),
-      );
-      expect(visualStrip.top, lessThanOrEqualTo(headerRect.bottom + 6));
       final scrollable = _tabStripScrollable(tester);
       expect(scrollable.position.pixels, 0);
 
@@ -275,6 +278,40 @@ void main() {
       final last = tester.getRect(find.text('Folder 7'));
       expect(last.right, lessThanOrEqualTo(stripRect.right + 0.5));
       expect(last.left, greaterThanOrEqualTo(stripRect.left - 0.5));
+      await _dispose(tester);
+    },
+  );
+
+  testWidgets(
+    'tapping a partly visible folder tab with animations disabled does not animate',
+    (tester) async {
+      await _pumpChatList(tester, updates, disableAnimations: true);
+      final scrollable = _tabStripScrollable(tester);
+      scrollable.position.jumpTo(120);
+      await tester.pump();
+      final strip = tester.getRect(
+        find.byKey(const ValueKey('chat-folder-tabs')),
+      );
+
+      // Find the label cut by the strip's trailing edge and tap its visible
+      // center the way a reader would.
+      Rect? partial;
+      for (var folder = 1; folder <= 7; folder++) {
+        final rect = tester.getRect(find.text('Folder $folder'));
+        if (rect.left < strip.right && rect.right > strip.right) {
+          partial = rect;
+          break;
+        }
+      }
+      expect(partial, isNotNull, reason: 'the fixture must cut a tab edge');
+      final visibleLeft = math.max(partial!.left, strip.left);
+      final visibleRight = math.min(partial.right, strip.right);
+      await tester.tapAt(
+        Offset((visibleLeft + visibleRight) / 2, partial.center.dy),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
       await _dispose(tester);
     },
   );

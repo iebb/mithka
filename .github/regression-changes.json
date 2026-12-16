@@ -1,9 +1,0 @@
-[
-  {
-    "path": "test/chats_moments/chat_list_header_band_test.dart",
-    "before": "0c4ef2415d091c5ef5bd6ffa809a88a227311fc9",
-    "after": "824c86befcdb109fc80249a51a55d5dc362f24bc",
-    "replacement": "test/chats_moments/chat_list_header_band_test.dart",
-    "reason": "The folder tab strip sits flush under the avatar row (the header drops its bottom padding when tabs follow) and hugs its label at 38pt, so the Duo header band expectations follow."
-  }
-]
