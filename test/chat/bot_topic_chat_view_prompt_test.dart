@@ -398,6 +398,35 @@ void main() {
     while (tester.takeException() != null) {}
   });
 
+  testWidgets(
+    'the floating date and topic plate paints above the new-topic card',
+    (tester) async {
+      await pumpChat(tester);
+      final cardLayer = find.byKey(const ValueKey('chat-new-topic-card-layer'));
+      final pillLayer = find.byKey(const ValueKey('chat-floating-pill-layer'));
+      expect(cardLayer, findsOneWidget);
+      expect(pillLayer, findsOneWidget);
+      final stack = tester.widget<Stack>(
+        find.ancestor(of: cardLayer, matching: find.byType(Stack)).first,
+      );
+      final cardIndex = stack.children.indexWhere(
+        (child) => child.key == const ValueKey('chat-new-topic-card-layer'),
+      );
+      final pillIndex = stack.children.indexWhere(
+        (child) => child.key == const ValueKey('chat-floating-pill-layer'),
+      );
+      expect(cardIndex, isNonNegative);
+      expect(pillIndex, isNonNegative);
+      expect(
+        pillIndex,
+        greaterThan(cardIndex),
+        reason:
+            'the floating plate must cover the new-topic card, not hide behind it',
+      );
+      while (tester.takeException() != null) {}
+    },
+  );
+
   testWidgets('a plain bot without topics shows no island', (tester) async {
     botType = {'@type': 'userTypeBot'};
     await pumpChat(tester);
