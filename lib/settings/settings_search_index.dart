@@ -14,9 +14,23 @@
 
 import 'package:flutter/widgets.dart';
 
+import '../config/build_flags.dart';
 import '../l10n/app_localizations.dart';
+import '../platform/adaptive_platform.dart';
+import '../platform/ohos_support.dart';
+import 'appearance/app_icon_controller.dart';
 import 'appearance/appearance_view.dart';
 import 'privacy_security/auto_delete_view.dart';
+
+/// Platform gates shared with the pages that render the rows: a search hit
+/// must not point at a setting the host page does not draw on this platform.
+bool _mobile(TargetPlatform platform) => !isDesktopTargetPlatform(platform);
+bool _mobileNonOhos(TargetPlatform platform) =>
+    !isDesktopTargetPlatform(platform) && !isOhos;
+bool _android(TargetPlatform platform) => platform == TargetPlatform.android;
+bool _appIconPicker(TargetPlatform platform) =>
+    appIconPickerAvailableForPlatform(platform);
+bool _tosGuarded(TargetPlatform _) => allowTelegramTosViolations;
 
 class SettingsSearchEntry {
   const SettingsSearchEntry({
@@ -24,6 +38,7 @@ class SettingsSearchEntry {
     required this.destinationId,
     this.searchTerms = const [],
     this.open,
+    this.available,
   });
 
   /// The setting's own label key — matched localized, and used as the reveal
@@ -40,6 +55,10 @@ class SettingsSearchEntry {
   /// Opens a second-level page directly when the setting is not on the
   /// top-level destination itself (e.g. the chat-view appearance controls).
   final Widget Function()? open;
+
+  /// When set, the hit is only offered on platforms where the host page
+  /// actually draws the row. Mirrors the host page's own platform condition.
+  final bool Function(TargetPlatform platform)? available;
 }
 
 Widget _chatViewAppearance() => const ChatViewAppearanceSettingsView();
@@ -92,6 +111,7 @@ const List<SettingsSearchEntry> kSettingsSearchEntries = [
     titleKey: AppStringKeys.linkOpenTmeInMithka,
     destinationId: 'mithka-chat-behavior',
     searchTerms: ['t.me', 'telegram link', 'open in app'],
+    available: _android,
   ),
   SettingsSearchEntry(
     titleKey: AppStringKeys.generalFixLinkPreviews,
@@ -107,31 +127,37 @@ const List<SettingsSearchEntry> kSettingsSearchEntries = [
     titleKey: AppStringKeys.generalSaveCapturedPhotos,
     destinationId: 'mithka-chat-behavior',
     searchTerms: ['save photo', 'camera', 'gallery'],
+    available: _mobile,
   ),
   SettingsSearchEntry(
     titleKey: AppStringKeys.generalSystemPhotoPicker,
     destinationId: 'mithka-chat-behavior',
     searchTerms: ['photo picker', 'system', 'gallery'],
+    available: _mobileNonOhos,
   ),
   SettingsSearchEntry(
     titleKey: AppStringKeys.videoPlaybackAndroidCompatibility,
     destinationId: 'mithka-chat-behavior',
     searchTerms: ['video', 'compatibility', 'playback'],
+    available: _android,
   ),
   SettingsSearchEntry(
     titleKey: AppStringKeys.videoPlaybackHorizontalSwipe,
     destinationId: 'mithka-chat-behavior',
     searchTerms: ['video', 'swipe', 'seek', 'horizontal'],
+    available: _mobile,
   ),
   SettingsSearchEntry(
     titleKey: AppStringKeys.videoPlaybackLeftVerticalSwipe,
     destinationId: 'mithka-chat-behavior',
     searchTerms: ['video', 'swipe', 'vertical', 'brightness', 'volume'],
+    available: _mobile,
   ),
   SettingsSearchEntry(
     titleKey: AppStringKeys.videoPlaybackRightVerticalSwipe,
     destinationId: 'mithka-chat-behavior',
     searchTerms: ['video', 'swipe', 'vertical', 'brightness', 'volume'],
+    available: _mobile,
   ),
   SettingsSearchEntry(
     titleKey: AppStringKeys.videoPlaybackWhenFinished,
@@ -142,6 +168,7 @@ const List<SettingsSearchEntry> kSettingsSearchEntries = [
     titleKey: AppStringKeys.appearanceMessageActionMenu,
     destinationId: 'mithka-chat-behavior',
     searchTerms: ['action menu', 'long press', 'message menu'],
+    available: _mobile,
   ),
   SettingsSearchEntry(
     titleKey: AppStringKeys.quickReactionsTitle,
@@ -199,6 +226,7 @@ const List<SettingsSearchEntry> kSettingsSearchEntries = [
     titleKey: AppStringKeys.appIconTitle,
     destinationId: 'mithka-appearance',
     searchTerms: ['app icon', 'icon', 'launcher'],
+    available: _appIconPicker,
   ),
   SettingsSearchEntry(
     titleKey: AppStringKeys.featureLiquidGlassBottomBar,
@@ -247,6 +275,7 @@ const List<SettingsSearchEntry> kSettingsSearchEntries = [
     destinationId: 'mithka-appearance',
     searchTerms: ['simple mode', 'compact', 'composer'],
     open: _chatViewAppearance,
+    available: _mobile,
   ),
   SettingsSearchEntry(
     titleKey: AppStringKeys.appearanceReplySenderStyle,
@@ -321,6 +350,7 @@ const List<SettingsSearchEntry> kSettingsSearchEntries = [
     destinationId: 'mithka-appearance',
     searchTerms: ['chat list swipe', 'swipe action'],
     open: _chatListAppearance,
+    available: _mobile,
   ),
   SettingsSearchEntry(
     titleKey: AppStringKeys.appearanceArchivedChats,
@@ -333,6 +363,7 @@ const List<SettingsSearchEntry> kSettingsSearchEntries = [
     destinationId: 'mithka-appearance',
     searchTerms: ['chat list search', 'search bar'],
     open: _chatListAppearance,
+    available: _mobile,
   ),
   SettingsSearchEntry(
     titleKey: AppStringKeys.chatFolderDisplayModeTitle,
@@ -488,6 +519,7 @@ const List<SettingsSearchEntry> kSettingsSearchEntries = [
     titleKey: AppStringKeys.notificationInAppVibrate,
     destinationId: 'notifications',
     searchTerms: ['in-app vibrate', 'vibration'],
+    available: _mobile,
   ),
   SettingsSearchEntry(
     titleKey: AppStringKeys.notificationInAppPreview,
@@ -525,5 +557,6 @@ const List<SettingsSearchEntry> kSettingsSearchEntries = [
     titleKey: AppStringKeys.keptSettingsTitle,
     destinationId: 'mithka-advanced',
     searchTerms: ['experimental', 'kept messages', 'ghost mode'],
+    available: _tosGuarded,
   ),
 ];

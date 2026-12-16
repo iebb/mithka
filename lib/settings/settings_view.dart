@@ -1331,6 +1331,7 @@ class _SettingsViewState extends State<SettingsView> {
     String query,
   ) {
     final byId = {for (final d in destinations) d.id: d};
+    final platform = Theme.of(context).platform;
     final hits = <_SearchHit>[];
     for (final destination in destinations) {
       final title = destination.titleKey.l10n(context).toLowerCase();
@@ -1349,6 +1350,8 @@ class _SettingsViewState extends State<SettingsView> {
     for (final entry in kSettingsSearchEntries) {
       final destination = byId[entry.destinationId];
       if (destination == null) continue;
+      final available = entry.available;
+      if (available != null && !available(platform)) continue;
       final title = entry.titleKey.l10n(context).toLowerCase();
       final haystack = <String>[
         title,

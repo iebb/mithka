@@ -282,6 +282,11 @@ class ProxyStatusController extends ChangeNotifier {
   ProxyStatusSnapshot get snapshot => _snapshot;
 
   List<ProxyReading> _proxies = const [];
+  // Only a successful getProxies read for the active slot makes the list
+  // known. A connection update / proxy mutation may arrive before the fresh
+  // list does, and a probe gate must not read that stale or empty state as
+  // "no proxy".
+  bool _proxiesKnown = false;
   String? _connectionState;
   int _generation = 0;
   bool _tracking = false;
@@ -319,7 +324,10 @@ class ProxyStatusController extends ChangeNotifier {
     // A failed read keeps the last one: claiming "no proxy" because a query
     // timed out would be a lie the indicator cannot take back.
     if (readings == null && connectionState == null) return;
-    if (readings != null) _proxies = readings;
+    if (readings != null) {
+      _proxies = readings;
+      _proxiesKnown = true;
+    }
     if (connectionState != null) _connectionState = connectionState;
     _recompute();
   }
@@ -328,6 +336,10 @@ class ProxyStatusController extends ChangeNotifier {
   /// proxy, so the indicator does not wait for the reconnect to catch up.
   void proxiesChanged() {
     if (!_tracking) return;
+    // The enabled proxy may be switching before the refreshed list arrives;
+    // keep the state unknown (and any probe gate closed) until it does.
+    _proxiesKnown = false;
+    _recompute();
     unawaited(refresh());
   }
 
@@ -335,6 +347,9 @@ class ProxyStatusController extends ChangeNotifier {
     final state = update.obj('state')?.type;
     if (state == null || state == _connectionState) return;
     _connectionState = state;
+    // Enabling or disabling a proxy triggers this push, so the list may have
+    // moved even before the read below answers.
+    _proxiesKnown = false;
     _recompute();
     // The list may have moved too — an enable or a disable is what forced this
     // state change in the first place.
@@ -359,12 +374,14 @@ class ProxyStatusController extends ChangeNotifier {
     }
     // A login in progress replaces the account behind the slot; only the new
     // account's own list says whether it has a proxy.
+    _drop();
     unawaited(refresh());
   }
 
   void _drop() {
     _generation++;
     _proxies = const [];
+    _proxiesKnown = false;
     _connectionState = null;
     _apply(ProxyStatusSnapshot.unknown);
   }
@@ -392,7 +409,7 @@ class ProxyStatusController extends ChangeNotifier {
     }
     _apply(
       ProxyStatusSnapshot(
-        known: true,
+        known: _proxiesKnown,
         indicator: proxyIndicatorFor(
           configured: _proxies.isNotEmpty,
           enabled: active != null,
@@ -437,6 +454,7 @@ class ProxyStatusController extends ChangeNotifier {
     _generation++;
     _tracking = false;
     _proxies = const [];
+    _proxiesKnown = false;
     _connectionState = null;
     _snapshot = ProxyStatusSnapshot.unknown;
     unawaited(_connectionSub?.cancel());
