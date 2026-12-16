@@ -763,7 +763,9 @@ jobs:
       DEVECO_SDK_HOME: /opt/harmonyos-tools/command-line-tools/sdk
       # Packages resolve from pub.dev like pubspec.lock and the other jobs;
       # the pub.flutter-io.cn mirror served archives with wrong content hashes.
-      FLUTTER_STORAGE_BASE_URL: https://storage.flutter-io.cn
+      # Flutter's engine stamp is served by the upstream bucket. The fork
+      # resolves HarmonyOS-specific artifacts from its own SDK repository.
+      FLUTTER_STORAGE_BASE_URL: https://storage.googleapis.com
     steps:
       - name: Put the ohos toolchain on PATH
         run: |
@@ -798,7 +800,8 @@ jobs:
         uses: actions/cache@v6
         with:
           path: /opt/flutter-ohos
-          key: flutter-ohos-sdk-${{ env.FLUTTER_OHOS_REF }}-v2-paste
+          key: flutter-ohos-sdk-${{ env.FLUTTER_OHOS_REF }}-v3-paste
+          restore-keys: flutter-ohos-sdk-${{ env.FLUTTER_OHOS_REF }}-v1
 
       - name: Install the ohos Flutter fork
         run: |
@@ -817,7 +820,7 @@ jobs:
           set -euo pipefail
           engine_dir=/opt/flutter-ohos/bin/cache/artifacts/engine/ohos-arm64-release
           har="$engine_dir/flutter_embedding_release.har"
-          marker="$engine_dir/flutter_embedding_release.har.api22-paste-patched"
+          marker="$engine_dir/flutter_embedding_release.har.api22-patched"
           test -s "$har"
           if [ -f "$marker" ]; then
             echo "Engine embedding HAR already patched for API 22"
@@ -1059,16 +1062,25 @@ jobs:
           print("EmbeddingNodeController: replaced CompetitionStrategy.DEFAULT")
           PY
 
-          # The IME Paste action bypasses Flutter's Clipboard.getData callback.
-          # Send it through the same user-authorized PasteButton as other fields.
-          python3 scripts/patch-ohos-ime-paste.py "$work/package/src/main/ets/util/PasteboardUtils.ets"
-
           # Repack from the directory that contains package/ so members keep
           # their package/ prefix; a ./ prefix breaks ohpm ("Not Found PkgJson").
           (cd "$work" && tar czf har.new package)
           mv "$work/har.new" "$har"
           touch "$marker"
           echo "Engine embedding HAR patched for API 22"
+
+      # The SDK cache may already include the API 22 compatibility patch.
+      # Apply the app's keyboard handler on cache hits as well as cold builds.
+      - name: Route keyboard paste through the HarmonyOS PasteButton
+        run: |
+          set -euo pipefail
+          har=/opt/flutter-ohos/bin/cache/artifacts/engine/ohos-arm64-release/flutter_embedding_release.har
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          tar xzf "$har" -C "$work"
+          python3 scripts/patch-ohos-ime-paste.py "$work/package/src/main/ets/util/PasteboardUtils.ets"
+          (cd "$work" && tar czf har.new package)
+          mv "$work/har.new" "$har"
 
       - name: Flutter dependencies
         run: flutter pub get
