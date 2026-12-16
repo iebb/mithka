@@ -451,6 +451,8 @@
     <string name="appearanceAlwaysShowMessageTime">Always show message time</string>
     <string name="appearanceAvatarOnlineStatus">Online status on avatars</string>
     <string name="appearanceAvatarOnlineStatusNote">Shows a coloured dot at the bottom-right of a private chat’s avatar: green while online, then yellow, orange and red for a last seen within 15, 30 and 60 minutes.</string>
+    <string name="appearanceAvatarPreviewMenu">Avatar preview menu</string>
+    <string name="appearanceAvatarPreviewMenuDescription">Long-press a group member's avatar to show actions and a photo preview</string>
     <string name="doubleTapActionNone">None</string>
     <string name="doubleTapActionSendReaction">Send reaction</string>
     <string name="doubleTapIncoming">Double-tap incoming messages</string>
@@ -612,6 +614,11 @@
     <string name="autoDownloadSettingsWhenConnectedToWiFi">When connected to Wi-Fi</string>
     <string name="autoDownloadSettingsWhenUsingMobileData">When using mobile data</string>
     <string name="autoDownloadSettingsWhileRoaming">While roaming</string>
+    <string name="avatarPreviewMention">Mention</string>
+    <string name="avatarPreviewOpenChannel">Open channel</string>
+    <string name="avatarPreviewOpenGroup">Open group</string>
+    <string name="avatarPreviewOpenProfile">Open profile</string>
+    <string name="avatarPreviewSearchMessages">Search messages</string>
     <string name="blockByCountrySearchHint">Search countries</string>
     <string name="blockByCountryTitle">Block Messages by Country</string>
     <string name="blockingBlocklist">Blocklist</string>

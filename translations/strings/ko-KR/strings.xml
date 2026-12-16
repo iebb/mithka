@@ -451,6 +451,8 @@
     <string name="appearanceAlwaysShowMessageTime">메시지 시간 항상 표시</string>
     <string name="appearanceAvatarOnlineStatus">프로필 사진에 온라인 상태 표시</string>
     <string name="appearanceAvatarOnlineStatusNote">비공개 채팅 프로필 사진의 오른쪽 아래에 색 점을 표시합니다. 온라인은 초록색이며, 마지막 접속이 15·30·60분 이내이면 노랑·주황·빨강입니다.</string>
+    <string name="appearanceAvatarPreviewMenu">아바타 미리보기 메뉴</string>
+    <string name="appearanceAvatarPreviewMenuDescription">그룹 구성원 아바타를 길게 눌러 작업 메뉴와 미리보기 표시</string>
     <string name="doubleTapActionNone">없음</string>
     <string name="doubleTapActionSendReaction">리액션 보내기</string>
     <string name="doubleTapIncoming">받은 메시지 두 번 탭</string>
@@ -612,6 +614,11 @@
     <string name="autoDownloadSettingsWhenConnectedToWiFi">Wi-Fi에 연결된 경우</string>
     <string name="autoDownloadSettingsWhenUsingMobileData">모바일 데이터를 사용할 때</string>
     <string name="autoDownloadSettingsWhileRoaming">로밍 중일 때</string>
+    <string name="avatarPreviewMention">멘션</string>
+    <string name="avatarPreviewOpenChannel">채널 열기</string>
+    <string name="avatarPreviewOpenGroup">그룹 열기</string>
+    <string name="avatarPreviewOpenProfile">프로필 열기</string>
+    <string name="avatarPreviewSearchMessages">메시지 검색</string>
     <string name="blockByCountrySearchHint">국가 검색</string>
     <string name="blockByCountryTitle">국가별 메시지 차단</string>
     <string name="blockingBlocklist">차단 목록</string>

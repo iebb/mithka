@@ -39,12 +39,17 @@ class AvatarSurface extends SingleChildRenderObjectWidget {
     required Widget super.child,
     required this.size,
     this.square = false,
+    this.cornerRadius,
     this.background,
     this.centerChild = false,
   });
 
   final double size;
   final bool square;
+
+  /// Overrides the square corner radius. Group avatars use a size-relative
+  /// radius; a full-size preview pins its own fixed radius.
+  final double? cornerRadius;
 
   /// Painted behind the child, inside the clip.
   final Color? background;
@@ -66,6 +71,7 @@ class AvatarSurface extends SingleChildRenderObjectWidget {
       renderObject
         ..avatarSize = size
         ..square = square
+        ..cornerRadius = cornerRadius
         ..background = background
         ..centerChild = centerChild;
 }
@@ -88,6 +94,15 @@ class RenderAvatarSurface extends RenderShiftedBox {
   set square(bool value) {
     if (_square == value) return;
     _square = value;
+    markNeedsPaint();
+  }
+
+  double? _cornerRadius;
+  double? get cornerRadius => _cornerRadius;
+  set cornerRadius(double? value) {
+    if (_cornerRadius == value) return;
+    _cornerRadius = value;
+    _shapeBounds = null;
     markNeedsPaint();
   }
 
@@ -125,7 +140,9 @@ class RenderAvatarSurface extends RenderShiftedBox {
     _ovalShape = Path()..addOval(bounds);
     _roundedShape = RRect.fromRectAndRadius(
       bounds,
-      Radius.circular(_avatarSize * AppTheme.groupAvatarCornerRatio),
+      Radius.circular(
+        _cornerRadius ?? _avatarSize * AppTheme.groupAvatarCornerRatio,
+      ),
     );
   }
 
@@ -290,6 +307,7 @@ class PhotoAvatar extends StatefulWidget {
     this.photo,
     this.size = 50,
     this.square = false,
+    this.cornerRadius,
     this.showOnlineDot = false,
     this.onlinePresence = AvatarPresence.none,
     this.allowAnimation = true,
@@ -300,6 +318,10 @@ class PhotoAvatar extends StatefulWidget {
   final TdFileRef? photo;
   final double size;
   final bool square;
+
+  /// Fixed corner radius for a square avatar preview; defaults to the
+  /// size-relative group radius.
+  final double? cornerRadius;
   final bool showOnlineDot;
 
   /// The reference client's presence dot: online is green, then yellow / orange / red
@@ -576,11 +598,17 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
         ? AvatarSurface(
             size: size,
             square: widget.square,
+            cornerRadius: widget.cornerRadius,
             background: AppTheme.avatarColor(widget.title),
             centerChild: true,
             child: _monogram(),
           )
-        : AvatarSurface(size: size, square: widget.square, child: _content());
+        : AvatarSurface(
+            size: size,
+            square: widget.square,
+            cornerRadius: widget.cornerRadius,
+            child: _content(),
+          );
     return _withOnlineDot(avatar);
   }
 
@@ -590,6 +618,7 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
     key: ghostAvatarKey,
     size: size,
     square: widget.square,
+    cornerRadius: widget.cornerRadius,
     background: AppTheme.avatarColor(widget.title),
     centerChild: true,
     child: AppIcon(HeroAppIcons.user, size: size * 0.56, color: Colors.white),

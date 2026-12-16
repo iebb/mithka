@@ -451,6 +451,8 @@
     <string name="appearanceAlwaysShowMessageTime">一律顯示訊息時間</string>
     <string name="appearanceAvatarOnlineStatus">頭像顯示線上狀態</string>
     <string name="appearanceAvatarOnlineStatusNote">在私人聊天的頭像右下角顯示狀態點：線上時為綠色，離線 15、30、60 分鐘內依次為黃、橙、紅色。</string>
+    <string name="appearanceAvatarPreviewMenu">頭像預覽選單</string>
+    <string name="appearanceAvatarPreviewMenuDescription">長按群組成員頭像顯示操作選單和頭像預覽</string>
     <string name="doubleTapActionNone">無</string>
     <string name="doubleTapActionSendReaction">傳送回應</string>
     <string name="doubleTapIncoming">雙擊收到的訊息</string>
@@ -612,6 +614,11 @@
     <string name="autoDownloadSettingsWhenConnectedToWiFi">連線 Wi-Fi 時</string>
     <string name="autoDownloadSettingsWhenUsingMobileData">使用行動數據時</string>
     <string name="autoDownloadSettingsWhileRoaming">漫遊時</string>
+    <string name="avatarPreviewMention">提及</string>
+    <string name="avatarPreviewOpenChannel">開啟頻道</string>
+    <string name="avatarPreviewOpenGroup">開啟群組</string>
+    <string name="avatarPreviewOpenProfile">開啟個人資料</string>
+    <string name="avatarPreviewSearchMessages">搜尋訊息</string>
     <string name="blockByCountrySearchHint">搜尋國家/地區</string>
     <string name="blockByCountryTitle">依國家/地區封鎖訊息</string>
     <string name="blockingBlocklist">黑名單</string>

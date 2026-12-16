@@ -1753,6 +1753,118 @@ extension _ChatViewActions on _ChatViewState {
     _ => AppStrings.t(AppStringKeys.topicPostContentFile),
   };
 
+  void _handleAvatarLongPress(ChatMessage message) {
+    final enabled = context.read<ThemeController>().avatarPreviewMenuEnabled;
+    if (!enabled || !_vm.isGroup || _vm.isChannel) {
+      if (_vm.isGroup && (message.senderName?.isNotEmpty ?? false)) {
+        _vm.insertMention(message);
+      }
+      return;
+    }
+    unawaited(_showAvatarPreview(message));
+  }
+
+  Future<void> _showAvatarPreview(ChatMessage message) async {
+    final senderId = message.senderId;
+    final isChat = message.senderIsChat;
+    final rawTitle =
+        (message.senderName ?? message.senderTitle ?? _vm.peerTitle).trim();
+    final title = rawTitle.isEmpty ? _vm.peerTitle : rawTitle;
+    final photo = isChat && senderId == widget.chatId
+        ? (message.senderPhoto ?? _vm.peerPhoto)
+        : message.senderPhoto;
+    final actions = <AvatarPreviewMenuAction>[
+      AvatarPreviewMenuAction(
+        id: 'profile',
+        label: AppStrings.t(AppStringKeys.avatarPreviewOpenProfile),
+        icon: HeroAppIcons.circleUser,
+        onSelected: () => _openSenderProfile(message),
+      ),
+    ];
+    if (!isChat &&
+        senderId != null &&
+        senderId > 0 &&
+        !message.senderIsDeleted) {
+      actions.add(
+        AvatarPreviewMenuAction(
+          id: 'message',
+          label: AppStrings.t(AppStringKeys.profileDetailSendMessage),
+          icon: HeroAppIcons.comment,
+          onSelected: () {
+            unawaited(
+              openChatFromCurrentWindow(
+                context,
+                chatId: senderId,
+                title: title,
+              ),
+            );
+          },
+        ),
+      );
+    }
+    if (isChat &&
+        senderId != null &&
+        senderId != 0 &&
+        senderId != widget.chatId) {
+      actions.add(
+        AvatarPreviewMenuAction(
+          id: 'open-chat',
+          label: AppStrings.t(AppStringKeys.avatarPreviewOpenChannel),
+          icon: HeroAppIcons.newspaper,
+          onSelected: () {
+            unawaited(
+              openChatFromCurrentWindow(
+                context,
+                chatId: senderId,
+                title: title,
+              ),
+            );
+          },
+        ),
+      );
+    }
+    if (!isChat &&
+        _vm.isGroup &&
+        (message.senderName?.trim().isNotEmpty ?? false) &&
+        senderId != null &&
+        senderId > 0) {
+      actions.add(
+        AvatarPreviewMenuAction(
+          id: 'mention',
+          label: AppStrings.t(AppStringKeys.avatarPreviewMention),
+          icon: HeroAppIcons.at,
+          onSelected: () => _vm.insertMention(message),
+        ),
+      );
+    }
+    if (senderId != null && senderId != 0) {
+      actions.add(
+        AvatarPreviewMenuAction(
+          id: 'search',
+          label: AppStrings.t(AppStringKeys.avatarPreviewSearchMessages),
+          icon: HeroAppIcons.magnifyingGlass,
+          onSelected: () {
+            if (_isSelecting) _exitSelection();
+            _search.openFromSender(
+              senderId: senderId,
+              name: title,
+              isChat: isChat,
+            );
+          },
+        ),
+      );
+    }
+    await showAvatarPreviewOverlay(
+      context,
+      data: AvatarPreviewData(
+        title: title,
+        photo: photo,
+        isDeleted: message.senderIsDeleted,
+        actions: actions,
+      ),
+    );
+  }
+
   void _openSenderProfile(ChatMessage m) {
     if (m.senderIsChat) {
       final senderChatId = m.senderId;

@@ -114,6 +114,7 @@ import 'ai_translation/unread_chat_summary_service.dart';
 import 'ai_translation/unread_chat_summary_view.dart';
 import 'appearance/chat_appearance_message_preview.dart';
 import 'appearance/chat_wallpaper.dart';
+import 'avatar_preview_overlay.dart';
 import 'channel_bottom_panel.dart';
 import 'chat_auto_scroll_policy.dart';
 import 'chat_first_contact_card.dart';
@@ -2315,11 +2316,7 @@ class _ChatViewState extends State<ChatView> {
             ),
       onReply: _beginSwipeReply,
       onAvatarTap: _openSenderProfile,
-      onAvatarLongPress: (m) {
-        if (_vm.isGroup && (m.senderName?.isNotEmpty ?? false)) {
-          _vm.insertMention(m);
-        }
-      },
+      onAvatarLongPress: _handleAvatarLongPress,
       onOpenReply: _openReplyMessage,
       onOpenReplyInChat: _openReplyInOtherChat,
       onOpenForwarded: _openForwardedMessage,
@@ -5267,11 +5264,7 @@ class _ChatViewState extends State<ChatView> {
         translationDisplayStyle: _translation.displayStyle,
         showOriginalTranslationMessageIds: _showOriginalTranslationMessageIds,
         onAvatarTap: _openSenderProfile,
-        onAvatarLongPress: (message) {
-          if (_vm.isGroup && (message.senderName?.isNotEmpty ?? false)) {
-            _vm.insertMention(message);
-          }
-        },
+        onAvatarLongPress: _handleAvatarLongPress,
         onOpenForwarded: _openForwardedMessage,
         onTapViaBot: (message) => unawaited(_activateMessageViaBot(message)),
         onOpenImage: _openImage,
