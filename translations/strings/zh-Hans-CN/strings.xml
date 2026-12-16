@@ -4368,4 +4368,6 @@
     <string name="imageShareFailed">无法分享图片</string>
     <string name="savedTags">标签</string>
     <string name="savedTagsHint">给收藏的消息添加表情回应即可创建标签。</string>
+    <string name="topicChatBotNewThreadTitle">新话题</string>
+    <string name="topicChatBotNewThreadBody">发送任意消息即可创建新话题。</string>
 </resources>

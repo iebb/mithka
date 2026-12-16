@@ -4368,4 +4368,6 @@
     <string name="imageShareFailed">無法分享圖片</string>
     <string name="savedTags">標籤</string>
     <string name="savedTagsHint">對已儲存的訊息加上表情回應即可建立標籤。</string>
+    <string name="topicChatBotNewThreadTitle">新話題</string>
+    <string name="topicChatBotNewThreadBody">傳送任意訊息即可建立新話題。</string>
 </resources>

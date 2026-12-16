@@ -4368,4 +4368,6 @@
     <string name="imageShareFailed">이미지를 공유하지 못했습니다</string>
     <string name="savedTags">태그</string>
     <string name="savedTagsHint">저장한 메시지에 반응을 추가해 태그를 만드세요.</string>
+    <string name="topicChatBotNewThreadTitle">새 스레드</string>
+    <string name="topicChatBotNewThreadBody">아무 메시지나 입력하면 새 스레드가 만들어집니다.</string>
 </resources>
