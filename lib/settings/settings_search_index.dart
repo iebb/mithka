@@ -337,12 +337,6 @@ const List<SettingsSearchEntry> kSettingsSearchEntries = [
     searchTerms: ['wide channel', 'channel post width'],
     open: _chatViewAppearance,
   ),
-  SettingsSearchEntry(
-    titleKey: AppStringKeys.channelPostStats,
-    destinationId: 'mithka-appearance',
-    searchTerms: ['channel post stats', 'view count', 'forward count'],
-    open: _chatViewAppearance,
-  ),
 
   // ── 外观 › 聊天列表 ──────────────────────────────────────────────────
   SettingsSearchEntry(

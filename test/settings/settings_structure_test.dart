@@ -263,24 +263,9 @@ void main() {
         find.text(AppStrings.t(AppStringKeys.appearanceRoundUnreadCounts)),
         findsOneWidget,
       );
-      expect(
-        find.text(AppStrings.t(AppStringKeys.appearanceCapUnreadCountAt99)),
-        findsOneWidget,
-      );
-      // The folder-specific toggle shares the chat-list page now; the folder
-      // display choices are a selection row, not a pushed page.
-      expect(
-        find.text(AppStrings.t(AppStringKeys.appearanceShowFolderBadges)),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('chat-folder-display-mode-row')),
-        findsOneWidget,
-      );
       await tester.pumpWidget(const SizedBox.shrink());
 
-      // The chat-view page does not repeat the unread switches.
-      await _pump(tester, const ChatViewAppearanceSettingsView());
+      await _pump(tester, const ChatFolderSettingsView());
       expect(
         find.text(AppStrings.t(AppStringKeys.appearanceRoundUnreadCounts)),
         findsNothing,
@@ -288,6 +273,11 @@ void main() {
       expect(
         find.text(AppStrings.t(AppStringKeys.appearanceCapUnreadCountAt99)),
         findsNothing,
+      );
+      // The folder-specific toggle stays.
+      expect(
+        find.text(AppStrings.t(AppStringKeys.appearanceShowFolderBadges)),
+        findsOneWidget,
       );
       expect(tester.takeException(), isNull);
     });
@@ -545,21 +535,15 @@ void main() {
   });
 
   group('chat view appearance', () {
-    testWidgets('channel post counts have a toggle; rows are sectioned', (
+    testWidgets('channel post counts have no toggle; rows are sectioned', (
       tester,
     ) async {
-      final theme = await _pump(tester, const ChatViewAppearanceSettingsView());
-      // The view/forward counts switch is back, in the channel section.
+      await _pump(tester, const ChatViewAppearanceSettingsView());
+      // The view/forward counts are always on — the switch was removed.
       expect(
         find.text(AppStrings.t(AppStringKeys.channelPostStats)),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(theme.showChannelPostStats, isTrue);
-      await tester.tap(
-        find.byKey(const ValueKey('appearance-channel-post-stats')),
-      );
-      await tester.pump();
-      expect(theme.showChannelPostStats, isFalse);
       expect(
         find.text(AppStrings.t(AppStringKeys.appearanceChatViewBubbles)),
         findsOneWidget,

@@ -1184,7 +1184,6 @@ class ThemeController extends ChangeNotifier {
     );
     _showAvatarOnlineStatus =
         _prefs.getBool(_showAvatarOnlineStatusKey) ?? false;
-    _showChannelPostStats = _prefs.getBool(_showChannelPostStatsKey) ?? true;
     _enterToSend = _prefs.getBool(_enterToSendKey) ?? false;
     _openChatsAtLatest = _prefs.getBool(_openChatsAtLatestKey) ?? false;
     // Wide chats show the group context pane on arrival; this opts out.
@@ -1275,7 +1274,6 @@ class ThemeController extends ChangeNotifier {
   static const _doubleTapIncomingKey = 'doubleTapAction.incoming.v1';
   static const _doubleTapOutgoingKey = 'doubleTapAction.outgoing.v1';
   static const _showAvatarOnlineStatusKey = 'avatarOnlineStatus.v1';
-  static const _showChannelPostStatsKey = 'showChannelPostStats.v1';
   static const _themingEnabledKey = 'appearanceThemingEnabled';
   static const _brandKey = 'brandColor';
   static const _cloudThemeKey = 'telegramCloudTheme';
@@ -1401,7 +1399,6 @@ class ThemeController extends ChangeNotifier {
   late MessageDoubleTapAction _doubleTapIncoming;
   late MessageDoubleTapAction _doubleTapOutgoing;
   bool _showAvatarOnlineStatus = false;
-  bool _showChannelPostStats = true;
   late AppearanceMode _mode;
   late Color _brandColor;
   TelegramCloudTheme? _lightCloudTheme;
@@ -2000,17 +1997,10 @@ class ThemeController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether channel posts carry their view and forward counts in the band
-  /// under the bubble.
-  bool get showChannelPostStats => _showChannelPostStats;
-
-  set showChannelPostStats(bool value) {
-    if (_showChannelPostStats == value) return;
-    _showChannelPostStats = value;
-    _prefs.setBool(_showChannelPostStatsKey, value);
-    notifyListeners();
-  }
-
+  /// Channel posts always carry their view and forward counts in the band
+  /// under the bubble. This is not a user setting — the counts are part of
+  /// reading a channel, so there is no switch to turn them off.
+  bool get showChannelPostStats => true;
   bool get enterToSend => _enterToSend;
   bool get openChatsAtLatest => _openChatsAtLatest;
 

@@ -87,13 +87,6 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
       leading: const SettingsLeadingIcon(icon: HeroAppIcons.expand),
       onChanged: (value) => theme.wideChannelPosts = value,
     );
-    final channelPostStats = SettingsSwitchRow(
-      key: const ValueKey('appearance-channel-post-stats'),
-      title: AppStrings.t(AppStringKeys.channelPostStats),
-      value: theme.showChannelPostStats,
-      leading: const SettingsLeadingIcon(icon: HeroAppIcons.eye),
-      onChanged: (value) => theme.showChannelPostStats = value,
-    );
     return _DisplaySectionPage(
       title: AppStrings.t(AppStringKeys.appearanceChatView),
       preview: const _ChatViewSettingsPreview(),
@@ -158,7 +151,6 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
               onSelected: (mode) => theme.channelBottomBarMode = mode,
             ),
             wideChannelPosts,
-            channelPostStats,
           ]),
         ],
       ),
@@ -958,6 +950,82 @@ extension _DisplayAppearanceHelpers on AppearanceView {
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: minimumTapExtent),
         child: IgnorePointer(child: row),
+      ),
+    );
+  }
+}
+
+class ChatFolderSettingsView extends StatelessWidget {
+  const ChatFolderSettingsView({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.watch<ThemeController>();
+    final playlistFolder =
+        context.watch<PlaylistFolderVisibility?>() ??
+        PlaylistFolderVisibility.shared;
+    return SettingsPageScaffold(
+      title: AppStrings.t(AppStringKeys.appearanceChatFolders),
+      onBack: () => Navigator.of(context).pop(),
+      child: SettingsListView(
+        children: [
+          const AppearanceView()._card(context, [
+            for (final mode in ChatFolderDisplayMode.values)
+              const AppearanceView()._choiceRow(
+                context,
+                mode.icon,
+                mode.label,
+                theme.chatFolderDisplayMode == mode,
+                () => theme.chatFolderDisplayMode = mode,
+              ),
+          ]),
+          if (theme.chatFolderDisplayMode != ChatFolderDisplayMode.hidden)
+            const AppearanceView()._card(context, [
+              const AppearanceView()._toggleRow(
+                context,
+                HeroAppIcons.eyeSlash.data,
+                AppStrings.t(AppStringKeys.appearanceHideAllChatsFolder),
+                theme.hideAllChatsFolder,
+                (value) => theme.hideAllChatsFolder = value,
+              ),
+              const AppearanceView()._toggleRow(
+                context,
+                HeroAppIcons.folder.data,
+                AppStrings.t(AppStringKeys.appearanceOpenLastFolder),
+                theme.restoreLastFolderOnLaunch,
+                (value) => theme.restoreLastFolderOnLaunch = value,
+                subtitle: AppStrings.t(
+                  AppStringKeys.appearanceOpenLastFolderHint,
+                ),
+              ),
+              const AppearanceView()._toggleRow(
+                context,
+                HeroAppIcons.folder.data,
+                AppStrings.t(AppStringKeys.featureHidePlaylistFolder),
+                playlistFolder.hidden,
+                (value) => playlistFolder.hidden = value,
+                subtitle: AppStrings.t(
+                  AppStringKeys.featureHidePlaylistFolderHint,
+                ),
+              ),
+            ]),
+          const AppearanceView()._label(
+            context,
+            AppStrings.t(AppStringKeys.appearanceUnreadBadge),
+          ),
+          // Only the folder-specific toggle lives here. The shared unread
+          // cap/round switches are global, so they have a single home in the
+          // chat-list unread-badge card rather than being repeated per surface.
+          const AppearanceView()._card(context, [
+            const AppearanceView()._toggleRow(
+              context,
+              HeroAppIcons.bell.data,
+              AppStrings.t(AppStringKeys.appearanceShowFolderBadges),
+              theme.showFolderUnreadBadges,
+              (value) => theme.showFolderUnreadBadges = value,
+            ),
+          ]),
+        ],
       ),
     );
   }
