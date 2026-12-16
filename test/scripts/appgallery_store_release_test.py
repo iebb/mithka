@@ -140,6 +140,29 @@ class AppGalleryReleaseTest(unittest.TestCase):
             package.writestr("entry.hap", entry.getvalue())
         return png
 
+    def test_packaging_only_restores_the_known_sdk_icon(self):
+        png = self.package_launcher()
+        source = self.app.with_suffix(".hap")
+        entry = source.with_name("entry-default.hap")
+        with zipfile.ZipFile(self.app) as package:
+            source.write_bytes(package.read("entry.hap"))
+        AGC.prepare_store_hap(source, entry)
+        self.assertEqual(source.read_bytes(), entry.read_bytes())
+        with zipfile.ZipFile(entry) as z:
+            manifest = z.read("module.json")
+        with zipfile.ZipFile(source, "w") as z:
+            z.writestr("module.json", manifest)
+            z.writestr(AGC.LAUNCHER, b"resized")
+            z.writestr("libs/arm64-v8a/libapp.so", b"app")
+        with self.assertRaisesRegex(AGC.Error, "Unknown SDK"):
+            AGC.prepare_store_hap(source, entry)
+        with patch.object(AGC, "SDK_ICON_SHA256", hashlib.sha256(b"resized").hexdigest()):
+            AGC.prepare_store_hap(source, entry)
+        with zipfile.ZipFile(entry) as z:
+            self.assertEqual(z.read(AGC.LAUNCHER), png)
+            self.assertEqual(z.read("module.json"), manifest)
+            self.assertEqual(z.read("libs/arm64-v8a/libapp.so"), b"app")
+
     def test_template_launcher_blocks_listing_updates(self):
         self.package_launcher(template=True)
         fake = FakeConnect({"releaseState": 7, "onShelfVersionCode": 0})
@@ -361,6 +384,16 @@ class AppGalleryReleaseTest(unittest.TestCase):
         fake.drop_region_on_compile = True
         with self.assertRaisesRegex(AGC.Error, "Missing: CN"):
             self.run_submit(fake)
+        self.assertNotIn(("POST", "/publish/v3/app-submit"), fake.paths())
+
+    def test_regions_keep_encryption_and_a_lost_reviewer_note_stops_submission(self):
+        fake = FakeConnect({"publishCountry": "JP", "encrypted": 0, "appRemark": "private"})
+        with patch.object(AGC.Connect, "wait_for_package", side_effect=lambda _: fake.info.pop("appRemark")):
+            with self.assertRaisesRegex(AGC.Error, "Review instructions changed"):
+                self.run_submit(fake)
+        update = json.loads(fake.requests[2][3])
+        self.assertEqual(update["encrypted"], 0)
+        self.assertNotIn("appRemark", update)
         self.assertNotIn(("POST", "/publish/v3/app-submit"), fake.paths())
 
     def test_no_upload_until_region_update_confirmed(self):

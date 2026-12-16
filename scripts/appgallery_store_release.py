@@ -20,6 +20,7 @@ Credentials come from the environment only and are never printed.
 """
 
 import argparse
+import copy
 import hashlib
 import io
 import json
@@ -89,6 +90,11 @@ PC = 19
 PORTRAIT = 0
 LANDSCAPE = 1
 ICON_SIZE = 216
+LAUNCHER = "resources/base/media/mithka_launcher.png"
+# The pinned SDK downsizes this specific source to a 512px PNG with alpha
+# 254. Never replace an unexpected icon or mix a new design into an old HAP.
+SOURCE_ICON_SHA256 = "7c6b93a6b1fc0b810a41afaf184655af07126f9bf7cd7db9b5b406cc0b2be344"
+SDK_ICON_SHA256 = "603e02a0f45a9e4dbbbac508490463c3d13e9c5c68247818307be8c406a18601"
 # AppGallery refuses to submit while a supported device lacks screenshots, and
 # no Play image fits the tablet (3:2) or PC/2in1 (16:9) ratios. Those devices
 # get landscape canvases of real phone screenshots side by side:
@@ -137,7 +143,7 @@ def launcher_png(hap):
         launcher = next((ability for ability in module["abilities"]
                          if ability["name"] == module["mainElement"]), {})
         icons = (manifest["app"].get("icon"), launcher.get("icon"), launcher.get("startWindowIcon"))
-        artwork = (ROOT / "ohos/AppScope/resources/base/media/mithka_launcher.png").read_bytes()
+        artwork = (ROOT / "ohos/AppScope" / LAUNCHER).read_bytes()
         for icon in set(icons):
             match = re.fullmatch(r"\$media:(\w+)", icon or "")
             path = f"resources/base/media/{match[1]}.png" if match else None
@@ -147,6 +153,33 @@ def launcher_png(hap):
             if image.format != "PNG" or image.size != (1024, 1024) or image.convert("RGBA").getchannel("A").getextrema() != (255, 255):
                 raise Error("The Mithka launcher must be a 1024 x 1024 opaque PNG")
         return artwork
+
+
+def prepare_store_hap(hap, entry):
+    """Restore the original launcher before signing, keeping resource IDs and code."""
+    artwork = (ROOT / "ohos/AppScope" / LAUNCHER).read_bytes()
+    with zipfile.ZipFile(hap) as source:
+        names = source.namelist()
+        if len(names) != len(set(names)) or LAUNCHER not in names:
+            raise Error("Unexpected HAP layout or missing Mithka launcher")
+        icon = source.read(LAUNCHER)
+        if icon == artwork:
+            entry.write_bytes(Path(hap).read_bytes())
+        else:
+            if (hashlib.sha256(icon).hexdigest() != SDK_ICON_SHA256
+                    or hashlib.sha256(artwork).hexdigest() != SOURCE_ICON_SHA256):
+                raise Error("Unknown SDK launcher conversion. Check the source and HAP icons.")
+            with zipfile.ZipFile(entry, "w") as target:
+                for item in source.infolist():
+                    data = artwork if item.filename == LAUNCHER else source.read(item)
+                    target.writestr(copy.copy(item), data)
+            with zipfile.ZipFile(entry) as result:
+                if names != result.namelist() or any(
+                    result.read(name) != source.read(name) for name in names if name != LAUNCHER
+                ):
+                    raise Error("HAP payload changed while restoring the launcher")
+            print("Restored 1024px launcher and verified every other HAP entry", flush=True)
+    launcher_png(entry)
 
 
 # --- GitHub -----------------------------------------------------------------
@@ -378,7 +411,7 @@ def package(hap, out, version, toolchains, signing):
         work = Path(directory)
         # pack.info names the module package entry-default.
         entry = work / "entry-default.hap"
-        entry.write_bytes(Path(hap).read_bytes())
+        prepare_store_hap(hap, entry)
         with zipfile.ZipFile(hap) as archive:
             (work / "pack.info").write_bytes(archive.read("pack.info"))
         unsigned = work / "unsigned.app"
@@ -489,10 +522,15 @@ class Connect:
     def app_info(self):
         return self.call("GET", "/publish/v3/app-info", {"appId": self.app_id}).get("appInfo") or {}
 
-    def update_regions(self, regions):
+    def update_regions(self, regions, encrypted=None):
+        update = {"publishCountry": ",".join([*sorted(regions), NEW_REGIONS])}
+        # Keep the app's existing package encryption declaration when v3
+        # returns it. Do not infer it from the package signature.
+        if encrypted is not None:
+            update["encrypted"] = encrypted
         self.call(
             "PUT", "/publish/v3/app-info", {"appId": self.app_id},
-            {"publishCountry": ",".join([*sorted(regions), NEW_REGIONS])},
+            update,
         )
 
     def update_language(self, info):
@@ -649,6 +687,7 @@ def submit(connect, app, version, code, apply=True, listing_dir=None, notes=None
         raise Error("AppGallery returned no app information")
     current, future = distribution(info)
     required = current | APPGALLERY_REGIONS
+    review_remark = info.get("appRemark")
     needs_update = current != required or not future
     if info.get("releaseState") in SUBMITTED_STATES - {0}:
         raise Error("Another AppGallery version is pending. Preserve its review.")
@@ -672,7 +711,7 @@ def submit(connect, app, version, code, apply=True, listing_dir=None, notes=None
         print(f"PLAN upload {Path(app).name} and submit {version} ({code}) for review", flush=True)
         return False
     if needs_update:
-        connect.update_regions(required)
+        connect.update_regions(required, info.get("encrypted"))
         info = connect.app_info()
         verify_distribution(info, required)
     if listing_dir:
@@ -693,6 +732,8 @@ def submit(connect, app, version, code, apply=True, listing_dir=None, notes=None
     # A package replacement can affect the contracting entity and regions.
     ready = connect.app_info()
     verify_distribution(ready, required)
+    if review_remark and ready.get("appRemark") != review_remark:
+        raise Error("Review instructions changed during package preparation. Check the saved draft.")
     if notes and not listing_dir:
         if ready.get("versionNumber") != version or str(ready.get("versionCode")) != str(code):
             raise Error("AppGallery has not confirmed the expected package version and build")
