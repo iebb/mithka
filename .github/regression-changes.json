@@ -57,9 +57,9 @@
   },
   {
     "path": "test/settings/settings_structure_test.dart",
-    "before": "cc789daad4aaa1337b4b3ff7bb6070068257be93",
-    "after": "23ce55af0807f441bd52e85c004a1dd359207542",
+    "before": "e333057bf78ca9a44fb37846c631042f8547b2f5",
+    "after": "cb0bfba94ef07e34d060c38b40b5124085aeb3a8",
     "replacement": "test/settings/settings_structure_test.dart",
-    "reason": "The settings menu was flattened: ChatFolderSettingsView and the other sub-pages are gone, the channel post stats switch is back, and the structure test pins the new layout."
+    "reason": "The settings menu was flattened: the structure test pins the new layout, ChatFolderSettingsView stays as the folder-only surface, and channel post counts stay always on with the original no-toggle assertion."
   }
 ]
