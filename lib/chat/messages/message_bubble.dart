@@ -5737,6 +5737,14 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     unicode: true,
   );
 
+  /// The URL branch of [_linkRegExp] on its own: a URL run in the message text
+  /// that may run across an entity boundary, so the whole link is underlined.
+  static final _detectedLinkRegExp = RegExp(
+    r'(?:https?:\/\/|www\.|t\.me\/|tg:\/\/)[^\s]+',
+    caseSensitive: false,
+    unicode: true,
+  );
+
   /// The quoted author's name in ONE solid colour.
   ///
   /// The reference client paints the reply author with the single name colour its
