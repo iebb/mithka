@@ -182,9 +182,9 @@ void main() {
     (tester) async {
       await _pumpChatList(tester, updates);
 
-      // The strip's tinted surface hugs its label at 38pt while the
-      // scrollable keeps the 44pt hit height; the scroll view starts at the
-      // visual strip's top edge.
+      // The avatar row and the folder strip share one tinted block: the
+      // strip hugs its label at 38pt (no blank band between the avatar row
+      // and the tabs) and its top edge sits flush under the avatar row.
       final stripRect = tester.getRect(
         find.byKey(const ValueKey('chat-folder-tabs')),
       );
@@ -193,6 +193,10 @@ void main() {
       );
       expect(visualStrip.height, lessThan(40));
       expect(stripRect.top, visualStrip.top);
+      final headerRect = tester.getRect(
+        find.byKey(const ValueKey('chat-list-header-avatar-hit')),
+      );
+      expect(visualStrip.top, lessThanOrEqualTo(headerRect.bottom + 6));
       final scrollable = _tabStripScrollable(tester);
       expect(scrollable.position.pixels, 0);
 

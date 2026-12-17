@@ -336,6 +336,37 @@ void main() {
     await _dispose(tester);
   });
 
+  testWidgets(
+    'the strip lane stays tinted through its hit height and the search pill keeps the strip gap',
+    (tester) async {
+      await _pumpChatList(tester, updates);
+      final lane = tester.getRect(
+        find.byKey(const ValueKey('chat-folder-tabs-lane')),
+      );
+      final visual = tester.getRect(
+        find.byKey(const ValueKey('chat-folder-tabs-visual')),
+      );
+      expect(lane.height, greaterThanOrEqualTo(44));
+      expect(visual.height, lessThan(40));
+      expect(
+        tester
+            .widget<ColoredBox>(
+              find.byKey(const ValueKey('chat-folder-tabs-lane')),
+            )
+            .color,
+        AppColors.light.listHeaderTint,
+      );
+      final searchHit = tester.getRect(
+        find.byKey(const ValueKey('chat-list-search-hit')),
+      );
+      // Original 38pt-strip gap: the 44pt hit lane tucks into the search
+      // slot so the pill stays ~8.5pt below the painted strip, not 14.5pt.
+      expect(searchHit.top - visual.bottom, lessThan(10));
+      expect(searchHit.top - visual.bottom, greaterThan(6));
+      await _dispose(tester);
+    },
+  );
+
   testWidgets('the capsule grows with accessibility text instead of clipping', (
     tester,
   ) async {
