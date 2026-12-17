@@ -748,12 +748,12 @@ void main() {
         ],
       };
       await openFeed(tester, forYou: false, storage: storage);
-      // The tenth album member has a count badge but no visible tile.
+      // Every album member is its own visible tile, so the tenth is reported.
       expect(reads().single['position'], {
         '@type': 'mithkaFeedPosition',
         'date': 300,
         'chat_id': _channelId,
-        'message_id': 9 << 20,
+        'message_id': 10 << 20,
       });
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(minutes: 5));

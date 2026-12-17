@@ -1,0 +1,9 @@
+[
+  {
+    "path": "test/chats_moments/channel_moments_feed_test.dart",
+    "before": "71cf4f551b57d1d65657f193fb66e95976873072",
+    "after": "34c6435ff9dd5a3ef74358b645da57b3fcc8bea1",
+    "replacement": "test/chats_moments/channel_moments_feed_test.dart",
+    "reason": "Albums now render every member instead of hiding the tenth behind a +N cover, so Following reports the tenth (message_id 10<<20) as the newest visible album tile; the updated test pins that expectation and the new media_album_grid_test covers the full-tile rendering."
+  }
+]

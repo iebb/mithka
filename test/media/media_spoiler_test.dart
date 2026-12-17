@@ -89,6 +89,20 @@ void main() {
     expect(canPreviewMediaAlongside(sameIdElsewhere, selected), isFalse);
   });
 
+  test('masked album members page with ordinary chat media', () {
+    final selected = _message(1)..mediaAlbumId = 77;
+    final sibling = _message(2)..mediaAlbumId = 77;
+    final standaloneSpoiler = _message(3);
+    final public = _message(4, spoiler: false);
+
+    // Both directions across a masked album keep the album run intact.
+    expect(canPreviewMediaAlongside(sibling, selected), isTrue);
+    expect(canPreviewMediaAlongside(selected, sibling), isTrue);
+    // A spoiler outside any album still stays hidden from the gallery.
+    expect(canPreviewMediaAlongside(standaloneSpoiler, selected), isFalse);
+    expect(canPreviewMediaAlongside(public, selected), isTrue);
+  });
+
   test('non-interactive quote and search previews omit spoiler images', () {
     final hidden = _message(1);
     expect(hidden.previewImage, isNull);

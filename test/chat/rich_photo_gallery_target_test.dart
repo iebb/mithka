@@ -22,7 +22,11 @@ const _fileIdSeed = 5000;
 
 int _fileId(int messageId) => _fileIdSeed + messageId;
 
-Map<String, dynamic> _photoJson(int id, {int albumId = 0}) => {
+Map<String, dynamic> _photoJson(
+  int id, {
+  int albumId = 0,
+  bool spoiler = false,
+}) => {
   '@type': 'message',
   'id': id,
   'chat_id': _chatId,
@@ -32,6 +36,7 @@ Map<String, dynamic> _photoJson(int id, {int albumId = 0}) => {
   'sender_id': {'@type': 'messageSenderUser', 'user_id': 7},
   'content': {
     '@type': 'messagePhoto',
+    'has_spoiler': spoiler,
     'photo': {
       '@type': 'photo',
       'sizes': [
@@ -324,6 +329,42 @@ void main() {
       // The gallery reads oldest→newest, like the transcript.
       expect(items, [_fileId(2), _fileId(3), _fileId(4), _fileId(6)]);
       expect(items[widget.startIndex], _fileId(4));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'a masked album pages through its members and public neighbours',
+    (tester) async {
+      // Newest→oldest: public photo 6, masked album (4,3,2). Opening one
+      // album member must not dead-end on a one-page gallery.
+      installTransport([
+        _photoJson(6),
+        _photoJson(4, albumId: 900, spoiler: true),
+        _photoJson(3, albumId: 900, spoiler: true),
+        _photoJson(2, albumId: 900, spoiler: true),
+      ]);
+      await pumpChat(tester);
+
+      final tile3 = find.byKey(const ValueKey('messageImageAlbumTile-3'));
+      expect(tile3, findsOneWidget);
+      // First tap reveals the spoiler cover, second opens the viewer.
+      await tester.tap(tile3);
+      await tester.pump();
+      await tester.tap(tile3);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+
+      final viewer = find.byType(FullImageViewer);
+      expect(viewer, findsOneWidget);
+      final widget = tester.widget<FullImageViewer>(viewer);
+      final items = widget.items.map((file) => file.id).toList();
+      expect(items, [_fileId(2), _fileId(3), _fileId(4), _fileId(6)]);
+      expect(items[widget.startIndex], _fileId(3));
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 6));
