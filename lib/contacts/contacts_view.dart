@@ -12,7 +12,6 @@ import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import '../app/app_navigator.dart';
 import '../app/bottom_bar_layout.dart';
-import '../app/ipad_window_chrome.dart';
 import '../app/primary_chat_launcher.dart';
 import '../chat/chat_view.dart';
 import '../chat/links_search/telegram_link.dart';
@@ -20,6 +19,7 @@ import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/drawer_avatar.dart';
 import '../components/photo_avatar.dart';
+import '../components/root_tab_header.dart';
 import '../components/ui_components.dart';
 import '../profile/adaptive_profile_launcher.dart';
 import '../profile/profile_detail_view.dart';
@@ -366,56 +366,33 @@ class _ContactsViewState extends State<ContactsView> {
     // A settings page above the split shell must not replace its avatar.
     final canPop =
         widget.onOpenDetail == null && ModalRoute.of(context)?.isFirst == false;
-    return Container(
+    return RootTabHeader(
       key: const ValueKey('contacts-root-header'),
-      color: c.listHeaderTint,
-      padding: headerChromePaddingOf(context),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(
-          children: [
-            if (canPop)
-              AppInteractiveSurface(
-                key: const ValueKey('contacts-back-button'),
-                semanticLabel: AppStringKeys.confirmCancel.l10n(context),
-                onTap: () => unawaited(Navigator.of(context).maybePop()),
-                borderRadius: BorderRadius.circular(AppRadius.control),
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
+      leading: canPop
+          ? AppInteractiveSurface(
+              key: const ValueKey('contacts-back-button'),
+              semanticLabel: AppStringKeys.confirmCancel.l10n(context),
+              onTap: () => unawaited(Navigator.of(context).maybePop()),
+              borderRadius: BorderRadius.circular(AppRadius.control),
+              child: SizedBox(
+                width: AppMetric.chatHeaderHitTarget(),
+                height: AppMetric.chatHeaderHitTarget(),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
                   child: AppIcon(
                     HeroAppIcons.chevronLeft,
-                    size: 22,
+                    size: AppIconSize.nav,
                     color: c.textPrimary,
                   ),
                 ),
-              )
-            else
-              const DrawerAvatar(),
-            const SizedBox(width: 12),
-            Text(
-              AppStringKeys.tabContacts.l10n(context),
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                color: c.textPrimary,
               ),
-            ),
-            const Spacer(),
-            AppInteractiveSurface(
-              semanticLabel: AppStringKeys.addPeopleFindPeople.l10n(context),
-              onTap: _showAddMenu,
-              borderRadius: BorderRadius.circular(AppRadius.control),
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: AppIcon(
-                  HeroAppIcons.userPlus,
-                  size: 22,
-                  color: c.textPrimary,
-                ),
-              ),
-            ),
-          ],
-        ),
+            )
+          : const DrawerAvatar(),
+      title: AppStringKeys.tabContacts.l10n(context),
+      trailing: RootTabHeaderAction(
+        semanticLabel: AppStringKeys.addPeopleFindPeople.l10n(context),
+        onTap: _showAddMenu,
+        icon: HeroAppIcons.userPlus,
       ),
     );
   }

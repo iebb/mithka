@@ -43,7 +43,7 @@ import '../components/app_interactive_surface.dart';
 import '../components/app_press_ripple.dart';
 import '../components/chat_folder_icons.dart';
 import '../components/drawer_controller.dart' as dc;
-import '../components/photo_avatar.dart';
+import '../components/root_tab_header.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../contacts/add_people_view.dart';
@@ -2074,38 +2074,18 @@ class _ChatListViewState extends State<ChatListView>
             ),
           )
         : null;
-    const rowPadding = EdgeInsets.symmetric(
-      horizontal: AppSpacing.xxl,
-      vertical: AppSpacing.md + AppSpacing.xxs,
-    );
+    const rowPadding = RootTabHeaderMetrics.rowPadding;
     final row = Row(
       children: [
-        GestureDetector(
+        RootTabAvatar(
           key: const ValueKey('chat-list-header-avatar-hit'),
-          behavior: HitTestBehavior.opaque,
+          title: _meName,
+          photo: _mePhoto,
           onTap: () => context.read<dc.DrawerController>().open(),
-          child: SizedBox(
-            width: AppMetric.chatHeaderHitTarget(),
-            height: AppMetric.chatHeaderHitTarget(),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: PhotoAvatar(
-                title: _meName,
-                photo: _mePhoto,
-                size: AppMetric.chatHeaderAvatarSize(),
-                allowAnimation: false,
-              ),
-            ),
-          ),
         ),
-        // The larger transparent hit box borrows from the existing 12pt
-        // artwork/name gap, leaving artwork at the same 16pt inset.
-        SizedBox(
-          width:
-              AppSpacing.lg -
-              (AppMetric.chatHeaderHitTarget() -
-                  AppMetric.chatHeaderAvatarSize()),
-        ),
+        // The avatar box is the full hit target; the gap after it closes the
+        // artwork-to-title distance back to 12pt on every platform.
+        SizedBox(width: RootTabHeaderMetrics.leadingGap),
         Expanded(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2119,11 +2099,7 @@ class _ChatListViewState extends State<ChatListView>
                       _meName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppTextSize.bodyLarge,
-                        fontWeight: FontWeight.w500,
-                        color: c.textPrimary,
-                      ),
+                      style: rootTabHeaderTitleStyle(context),
                     ),
                   ),
                   if (_meStatusId != 0 &&
@@ -2213,6 +2189,7 @@ class _ChatListViewState extends State<ChatListView>
       ],
     );
     Widget regularHeader() => Container(
+      key: const ValueKey('messages-root-header'),
       color: c.listHeaderTint,
       padding: headerChromePaddingOf(context),
       child: Padding(padding: rowPadding, child: row),
@@ -2249,6 +2226,7 @@ class _ChatListViewState extends State<ChatListView>
               return regularHeader();
             }
             return ColoredBox(
+              key: const ValueKey('messages-root-header'),
               color: c.listHeaderTint,
               child: TopClusterRow(
                 slot: slot,

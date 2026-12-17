@@ -18,6 +18,7 @@ import '../chats/chat_list_view_model.dart';
 import '../components/app_icons.dart';
 import '../components/drawer_avatar.dart';
 import '../components/photo_avatar.dart';
+import '../components/root_tab_header.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/chat_membership.dart';
@@ -400,12 +401,17 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
               ),
             )
           else
-            NavHeader(
+            RootTabHeader(
+              key: const ValueKey('channels-root-header'),
+              leading: const DrawerAvatar(),
               title: AppStrings.t(AppStringKeys.tabChannels),
-              leading: context.watch<ThemeController>().hideBottomBar
-                  ? const DrawerAvatar()
-                  : null,
-              trailing: _channelFilterAction(c),
+              trailing: RootTabHeaderAction(
+                icon: _nonMutedOnly
+                    ? HeroAppIcons.solidBell
+                    : HeroAppIcons.bellSlash,
+                color: _nonMutedOnly ? AppTheme.brand : c.textPrimary,
+                onTap: _toggleNonMutedOnly,
+              ),
             ),
           Expanded(
             child: posts.isEmpty

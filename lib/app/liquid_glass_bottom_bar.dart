@@ -124,36 +124,54 @@ class LiquidGlassBottomBar extends StatelessWidget {
             ),
             child: ClipRRect(
               borderRadius: radius,
-              child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                enabled: !highContrast,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: radius,
-                    color: highContrast ? colors.navBar : null,
-                    gradient: highContrast
-                        ? null
-                        : LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              Color.alphaBlend(
-                                white.withValues(alpha: dark ? 0.09 : 0.48),
-                                tint,
-                              ),
-                              tint,
-                              Color.alphaBlend(
-                                colors.linkBlue.withValues(alpha: 0.045),
-                                tint,
-                              ),
-                            ],
-                            stops: const [0, 0.52, 1],
+              child: Stack(
+                children: [
+                  // The blurred glass itself never changes while a tab is
+                  // picked: keeping it in its own cached layer stops the
+                  // moving capsule and the icon animations from forcing a
+                  // full backdrop re-blur on every frame.
+                  Positioned.fill(
+                    child: RepaintBoundary(
+                      key: const ValueKey('liquid-glass-backdrop'),
+                      child: BackdropFilter(
+                        filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                        enabled: !highContrast,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: radius,
+                            color: highContrast ? colors.navBar : null,
+                            gradient: highContrast
+                                ? null
+                                : LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Color.alphaBlend(
+                                        white.withValues(
+                                          alpha: dark ? 0.09 : 0.48,
+                                        ),
+                                        tint,
+                                      ),
+                                      tint,
+                                      Color.alphaBlend(
+                                        colors.linkBlue.withValues(
+                                          alpha: 0.045,
+                                        ),
+                                        tint,
+                                      ),
+                                    ],
+                                    stops: const [0, 0.52, 1],
+                                  ),
+                            border: Border.all(
+                              color: highContrast ? colors.textSecondary : rim,
+                            ),
                           ),
-                    border: Border.all(
-                      color: highContrast ? colors.textSecondary : rim,
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
                     ),
                   ),
-                  child: Padding(
+                  Padding(
                     padding: const EdgeInsets.all(5),
                     child: Stack(
                       children: [
@@ -167,7 +185,7 @@ class LiquidGlassBottomBar extends StatelessWidget {
                       ],
                     ),
                   ),
-                ),
+                ],
               ),
             ),
           ),
