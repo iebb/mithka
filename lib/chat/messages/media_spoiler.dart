@@ -9,13 +9,17 @@ import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
 
 /// Opening one item must not reveal other spoilers by gallery swipe or
-/// autoplay. Album members are the exception: an album pages like one
-/// continuous media run, so masked album items swipe with the rest of the
-/// chat's media instead of dead-ending on the opened picture.
+/// autoplay. The selected item's album members are the exception: an album
+/// pages like one continuous media run, so masked items of that same album
+/// swipe with the rest of the chat's media instead of dead-ending on the
+/// opened picture. Masked items of any other album stay hidden.
 bool canPreviewMediaAlongside(ChatMessage candidate, ChatMessage selected) =>
     !candidate.hasSpoiler ||
-    (candidate.isAlbumVisualMedia && candidate.mediaAlbumId != 0) ||
-    (candidate.id == selected.id && candidate.chatId == selected.chatId);
+    (candidate.id == selected.id && candidate.chatId == selected.chatId) ||
+    (candidate.isAlbumVisualMedia &&
+        selected.isAlbumVisualMedia &&
+        candidate.mediaAlbumId != 0 &&
+        candidate.mediaAlbumId == selected.mediaAlbumId);
 
 /// A preview-only reveal gate. Hidden media is never mounted, so native video
 /// surfaces, autoplay and accessibility cannot expose it beneath the cover.
