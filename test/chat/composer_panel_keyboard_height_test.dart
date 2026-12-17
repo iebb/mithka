@@ -257,6 +257,48 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
+  testWidgets(
+    'simple composer: closing a panel for the keyboard keeps the row anchored',
+    (tester) async {
+      await pumpChat(tester, prefs: const {'simpleMode': true});
+      await showKeyboard(tester, 300);
+      await openPanel(tester, 'composerSimpleEmojiButton');
+      final bar = find.byKey(const ValueKey('chat-input-safe-area-background'));
+      final anchoredTop = tester.getRect(bar).top;
+      expect(
+        find.byKey(const ValueKey('composerSimpleKeyboardGlyph')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('composerSimpleKeyboardGlyph')),
+      );
+      await tester.pump();
+      // The keyboard slides up after focus lands; the input row must stay
+      // where it was instead of dropping to the bottom for the slide.
+      for (final inset in [100.0, 200.0, 300.0]) {
+        tester.view.viewInsets = FakeViewPadding(
+          bottom: inset * tester.view.devicePixelRatio,
+        );
+        tester.binding.handleMetricsChanged();
+        await tester.pump();
+        expect(
+          tester.getRect(bar).top,
+          moreOrLessEquals(anchoredTop, epsilon: 1),
+          reason: 'the composer stays anchored at inset $inset',
+        );
+      }
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(
+        tester.getRect(bar).top,
+        moreOrLessEquals(anchoredTop, epsilon: 1),
+      );
+      while (tester.takeException() != null) {}
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 6));
+    },
+  );
+
   testWidgets('the metrics keep the settled height and ignore the closing', (
     tester,
   ) async {

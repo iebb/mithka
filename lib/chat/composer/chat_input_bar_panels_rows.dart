@@ -462,6 +462,10 @@ extension _ChatInputBarPanels on _ChatInputBarState {
   }
 
   void _showKeyboardFromSimplePanel() {
+    // Claim the dock's space before the panel closes: the keyboard slides up
+    // after focus lands, and without the hold the slot would already be gone
+    // and the input row would drop to the bottom for the whole slide.
+    _beginDockHold();
     _setPanel(_Panel.none);
     _focus.requestFocus();
   }
