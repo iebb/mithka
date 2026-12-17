@@ -28,6 +28,7 @@ Future<void> showChatFolderReorderSheet({
   required ChatFolderService service,
   bool Function()? canSave,
   bool canMoveMainList = true,
+  bool saveMainListOnServer = true,
   ValueChanged<int>? onMainListPositionSaved,
 }) => showAppModalSheet<void>(
   context: context,
@@ -43,6 +44,7 @@ Future<void> showChatFolderReorderSheet({
     service: service,
     canSave: canSave,
     canMoveMainList: canMoveMainList,
+    saveMainListOnServer: saveMainListOnServer,
     onMainListPositionSaved: onMainListPositionSaved,
   ),
 );
@@ -60,6 +62,7 @@ class ChatFolderReorderSheet extends StatefulWidget {
     required this.service,
     this.canSave,
     this.canMoveMainList = true,
+    this.saveMainListOnServer = true,
     this.onMainListPositionSaved,
   });
 
@@ -67,15 +70,19 @@ class ChatFolderReorderSheet extends StatefulWidget {
   final int mainListPosition;
   final ChatFolderService service;
 
-  /// Whether the main list may be moved at all. Only a Premium account may
-  /// set `main_chat_list_position`, so without the server entitlement or the
-  /// local-premium overlay the "All chats" row is pinned and carries no drag
-  /// grip — the sheet must not offer an edit the account cannot save.
+  /// Whether the main list may be moved at all. Every account can move it now
+  /// — a non-Premium account keeps the position on this device instead of
+  /// Telegram's server.
   final bool canMoveMainList;
 
+  /// Whether the chosen main-list position travels with `reorderChatFolders`.
+  /// A non-Premium account cannot save it after all, so the sheet writes 0
+  /// there and [onMainListPositionSaved] stores the real position locally.
+  final bool saveMainListOnServer;
+
   /// Called after a successful save with the newly chosen main-list position.
-  /// The chat list uses this to remember a local-premium position, which
-  /// TDLib will have clamped back to 0.
+  /// The chat list uses this to remember a local position, which TDLib will
+  /// have clamped back to 0 for a non-Premium account.
   final ValueChanged<int>? onMainListPositionSaved;
 
   /// Checked immediately before every save. The sheet outlives the surface
@@ -134,7 +141,7 @@ class _ChatFolderReorderSheetState extends State<ChatFolderReorderSheet> {
       }
       await widget.service.reorder(
         result.folders.map((folder) => folder.id).toList(),
-        result.mainChatListPosition,
+        widget.saveMainListOnServer ? result.mainChatListPosition : 0,
       );
       if (widget.canMoveMainList) {
         widget.onMainListPositionSaved?.call(result.mainChatListPosition);

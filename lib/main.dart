@@ -342,6 +342,9 @@ Future<void> _bootstrapAndRunApp() async {
   // The topic index is cached on disk so a bot forum's tabs and transcripts
   // stay reachable after an offline restart (getForumTopics needs the network).
   ForumTopicIndex.shared.initialize(prefs);
+  // The "All chats" position is a client-side preference for every account,
+  // not a gated feature; it must load in release builds too.
+  LocalFolderOrderStore.shared.initialize(prefs);
   PlaylistFolderVisibility.shared.initialize(prefs);
   // Telegram §1.4 exception: the deleted/edited message mirror exists only in
   // opted-in self-builds — with the flag off nothing is subscribed, read or
@@ -349,7 +352,6 @@ Future<void> _bootstrapAndRunApp() async {
   if (allowTelegramTosViolations) {
     MessageHistorySettings.shared.initialize(prefs);
     LocalPremium.shared.initialize(prefs);
-    LocalFolderOrderStore.shared.initialize(prefs);
     MessageHistoryStore.shared.initialize(prefs);
     unawaited(MessageHistoryStore.shared.ensureLoaded());
     MessageHistoryStore.shared.startObserving();

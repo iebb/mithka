@@ -278,12 +278,9 @@ void main() {
     expect(names, ['All', 'Cat', 'Home']);
   });
 
-  test('local premium keeps the moved All position on this device', () async {
-    if (!LocalPremium.isAvailable) return;
+  test('the moved All position stays on this device', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    LocalPremium.shared.initialize(prefs);
-    LocalPremium.shared.setEnabled(true);
     LocalFolderOrderStore.shared.initialize(prefs);
     LocalFolderOrderStore.shared.clearForTesting();
 
@@ -305,9 +302,9 @@ void main() {
     model.applyUpdateForTesting(update);
     expect(model.filters.map((filter) => filter.folderId), [7, 8, null]);
 
-    // The store stops answering as soon as the switch is off, so the server
-    // position is back.
-    LocalPremium.shared.setEnabled(false);
+    // A server-Premium account reads Telegram's position instead; the device
+    // copy never shadows a move made on another client.
+    model.serverPremium = true;
     model.applyUpdateForTesting(update);
     expect(model.filters.map((filter) => filter.folderId), [null, 7, 8]);
   });
@@ -330,14 +327,14 @@ void main() {
         .toList();
     expect(names, ['Cat', 'Home']);
 
-    // Without Premium the main-list row is locked.
+    // Every account can move the main-list row.
     final mainRow = find.byKey(const ValueKey('folder-main-list'));
     expect(
       find.descendant(
         of: mainRow,
         matching: find.byType(ReorderableDragStartListener),
       ),
-      findsNothing,
+      findsOneWidget,
     );
   });
 

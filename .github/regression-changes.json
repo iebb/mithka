@@ -1,0 +1,9 @@
+[
+  {
+    "path": "test/chats_moments/folder_order_test.dart",
+    "before": "cdefb146e29b4e090e7a9680902da9df092383f1",
+    "after": "b9ba0b81dbbaa4d53aaef228e1bb22c7ecae15ca",
+    "replacement": "test/chats_moments/folder_order_test.dart",
+    "reason": "The All chats row is movable for every account instead of being locked without local Premium; the updated test asserts the drag handle is present without Premium, that the moved position stays on the device, and that a server-Premium account reads the server position instead of the local copy."
+  }
+]

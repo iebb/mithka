@@ -20,7 +20,6 @@ import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import 'chat_folder_service.dart';
-import 'local_premium.dart';
 
 /// Stand-in title for a chat whose real title has not been resolved yet.
 String _chatFallbackTitle(int id) =>
@@ -52,17 +51,17 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
       context.read<ChatFolderTagController?>();
   bool get _tagsEnabled => _tags?.enabled ?? false;
 
-  /// The main list's position is a Premium-only server field. The account's
-  /// own entitlement or the local-premium overlay decides whether this page
-  /// may edit it; with neither, "All chats" stays pinned at the top.
-  bool get _mainListEditable {
-    final accounts = context.read<AccountStore?>();
-    return LocalPremium.shared.enabled ||
-        (accounts?.activeSummary?.isPremium ?? false);
-  }
+  /// Every account can move the main list: a server-Premium account saves the
+  /// position through Telegram, everyone else keeps it on this device. The
+  /// local-premium overlay plays no part — the order works with it off.
+  bool get _serverPremium =>
+      context.read<AccountStore?>()?.activeSummary?.isPremium ?? false;
+
+  /// Whether the reorder's main-list position has to stay on this device.
+  bool get _writesLocal => !_serverPremium;
 
   int _storedMainListPosition(int serverPosition) {
-    if (!_mainListEditable) return 0;
+    if (_serverPremium) return serverPosition;
     final userId = context.read<AccountStore?>()?.activeUserId;
     return LocalFolderOrderStore.shared.positionFor(userId) ?? serverPosition;
   }
@@ -70,7 +69,6 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
   @override
   void initState() {
     super.initState();
-    LocalPremium.shared.addListener(_handleLocalPremiumChanged);
     final updates =
         widget.updates ??
         (widget.service == null ? TdClient.shared.subscribe() : null);
@@ -84,18 +82,8 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
 
   @override
   void dispose() {
-    LocalPremium.shared.removeListener(_handleLocalPremiumChanged);
     _updates?.cancel();
     super.dispose();
-  }
-
-  void _handleLocalPremiumChanged() {
-    if (!mounted) return;
-    // The switch can be flipped elsewhere while this page sits in the stack;
-    // re-read the position so the card locks or unlocks with it.
-    setState(() {
-      _mainListPosition = _storedMainListPosition(_mainListPosition);
-    });
   }
 
   void _handleUpdate(Map<String, dynamic> update) {
@@ -244,8 +232,7 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
   }
 
   Future<void> _reorder(int oldIndex, int newIndex) async {
-    final mainListEditable = _mainListEditable;
-    final writesLocal = mainListEditable && LocalPremium.shared.enabled;
+    final writesLocal = _writesLocal;
     final userId = context.read<AccountStore?>()?.activeUserId;
     final previous = _folders;
     final previousMainPosition = _mainListPosition;
@@ -253,10 +240,9 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
         ? LocalFolderOrderStore.shared.positionFor(userId)
         : null;
     final result = reorderFolderEntries(
-      _orderedEntries(mainListEditable: mainListEditable),
+      _orderedEntries(mainListEditable: true),
       oldIndex,
       newIndex,
-      moveMainList: mainListEditable,
     );
     final updated = result.folders;
     final mainListPosition = result.mainChatListPosition;
@@ -264,9 +250,10 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
       _folders = updated;
       _mainListPosition = mainListPosition;
     });
-    // Persist the local-premium position before the server round trip: TDLib
-    // clamps it to 0 and may emit updateChatFolders before the query returns,
-    // which would otherwise reload this page with the old position.
+    // Persist the device position before the server round trip: TDLib clamps
+    // it to 0 for a non-Premium account and may emit updateChatFolders before
+    // the query returns, which would otherwise reload this page with the old
+    // position.
     if (writesLocal) {
       unawaited(
         LocalFolderOrderStore.shared.setPosition(userId, mainListPosition),
@@ -275,7 +262,7 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
     try {
       await _service.reorder(
         updated.map((folder) => folder.id).toList(),
-        mainListPosition,
+        writesLocal ? 0 : mainListPosition,
       );
     } catch (error) {
       if (!mounted) return;
@@ -318,10 +305,6 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
     // a Premium account's own server update — lands on this row.
     final tagsEnabled =
         context.watch<ChatFolderTagController?>()?.enabled ?? false;
-    final accounts = context.watch<AccountStore?>();
-    final mainListEditable =
-        LocalPremium.shared.enabled ||
-        (accounts?.activeSummary?.isPremium ?? false);
     return SettingsPageScaffold(
       title: AppStrings.t(AppStringKeys.appearanceChatFolders),
       onBack: () => Navigator.of(context).pop(),
@@ -359,7 +342,7 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
                   AppStrings.t(AppStringKeys.chatFolderManagementFolders),
                   key: const ValueKey('title'),
                 ),
-                _folderOrderCard(mainListEditable: mainListEditable),
+                _folderOrderCard(mainListEditable: true),
                 const SizedBox(
                   key: ValueKey('gap-tags'),
                   height: AppSpacing.xl,

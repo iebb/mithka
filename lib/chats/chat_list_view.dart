@@ -140,6 +140,7 @@ class _ChatListViewState extends State<ChatListView>
   TdFileRef? _mePhoto;
   int _meStatusId = 0; // current emoji status, shown after the name
   bool _meIsPremium = false;
+  bool? _meServerPremium;
   int? _meId;
   StreamSubscription? _userSub;
   StreamSubscription? _connectionSub;
@@ -578,11 +579,15 @@ class _ChatListViewState extends State<ChatListView>
           _meStatusId = TDParse.emojiStatusCustomEmojiId(
             me.obj('emoji_status'),
           );
-          _meIsPremium = LocalPremium.shared.premiumForMe(
-            me.boolean('is_premium') ?? false,
-          );
+          final serverPremium = me.boolean('is_premium') ?? false;
+          _meServerPremium = serverPremium;
+          _meIsPremium = LocalPremium.shared.premiumForMe(serverPremium);
           _meId = me.int64('id');
           _model.meId = _meId;
+          // The folder order needs the server's own answer: only Telegram
+          // Premium may save the main list's position server-side, while the
+          // local overlay keeps it on this device.
+          _model.serverPremium = serverPremium;
         });
       }
     } catch (_) {}
@@ -1124,15 +1129,17 @@ class _ChatListViewState extends State<ChatListView>
     final update = client.latestChatFoldersUpdate;
     final accounts = context.read<AccountStore?>();
     final userId = _meId ?? accounts?.activeUserId;
-    // Only a server Premium account may set the main list's position; the
-    // local-premium switch stands in for it on this device. With neither,
-    // the sheet keeps All chats pinned and shows a lock instead of a grip.
-    final canMoveMainList =
-        LocalPremium.shared.enabled ||
-        (accounts?.activeSummary?.isPremium ?? false);
+    // Every account can move "All chats": a server-Premium account saves the
+    // position through Telegram, everyone else keeps it on this device. The
+    // device store is no longer tied to the local-premium overlay, so the
+    // order works in any build with the overlay off.
+    final serverPremium =
+        _meServerPremium ?? (accounts?.activeSummary?.isPremium ?? false);
+    final writesLocal = !serverPremium;
     final serverPosition = update?.integer('main_chat_list_position') ?? 0;
-    final mainListPosition =
-        LocalFolderOrderStore.shared.positionFor(userId) ?? serverPosition;
+    final mainListPosition = writesLocal
+        ? (LocalFolderOrderStore.shared.positionFor(userId) ?? serverPosition)
+        : serverPosition;
     try {
       var folders = await service.load(update);
       if (!mounted || client.activeClientId != clientId) return;
@@ -1156,9 +1163,15 @@ class _ChatListViewState extends State<ChatListView>
         folders: folders,
         mainListPosition: mainListPosition,
         service: service,
-        canMoveMainList: canMoveMainList,
+        saveMainListOnServer: !writesLocal,
         onMainListPositionSaved: (position) {
-          LocalFolderOrderStore.shared.setPosition(userId, position);
+          if (writesLocal) {
+            LocalFolderOrderStore.shared.setPosition(userId, position);
+          } else {
+            // Telegram owns the position now; a stale device copy must not
+            // shadow a later move made on another client.
+            LocalFolderOrderStore.shared.clearPosition(userId);
+          }
         },
         // The sheet outlives this surface; a save after the account changed
         // would write the old folder order into the replacement account.
