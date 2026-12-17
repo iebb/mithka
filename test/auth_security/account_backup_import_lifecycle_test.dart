@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mithka/auth/account_backup_service.dart';
 import 'package:mithka/tdlib/gram_js_session.dart';
 import 'package:mithka/tdlib/td_bindings.dart';
 import 'package:mithka/tdlib/td_client.dart';
@@ -103,7 +105,7 @@ class _FakeBindings implements TdBindings {
     required int apiId,
     required bool testMode,
     required int userId,
-  }) => throw UnimplementedError();
+  }) => _syntheticSession(userId: userId);
 
   @override
   void configureTransferBoost({
@@ -187,6 +189,74 @@ _Respond _steadyResponder(int userId) {
 }
 
 void main() {
+  if (const bool.fromEnvironment('MITHKA_OHOS')) {
+    test(
+      'HarmonyOS backs up, restores and removes only the selected local session',
+      () async {
+        final harness = await _prepare(respond: _steadyResponder(777));
+        final client = TdClient.shared;
+        final bindings = _FakeBindings(client);
+        final respond = _steadyResponder(777);
+        client.prepareForTesting(
+          prefs: harness.prefs,
+          supportDir: harness.supportDir.path,
+          bindings: bindings,
+          queryOverride: (request, clientId) async {
+            final answer = await respond(request, clientId);
+            if (request['@type'] == 'getMe') {
+              return {...answer, 'first_name': '長' * 512};
+            }
+            return answer;
+          },
+        );
+        // A real restore registers the active client and its local binlog.
+        final initialSlot = await client.restoreSessionSlot(
+          _syntheticSession(),
+        );
+        bindings.imported.clear();
+        const channel = MethodChannel('mithka/account_backup.local_roundtrip');
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        final records = <String, Uint8List>{};
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'isLocalStorageSupported') return true;
+          final args = call.arguments as Map;
+          expect(args['storage'], 'local');
+          if (call.method == 'getAllSessions') return records.values.toList();
+          final alias = args['id'] as String;
+          expect(alias, matches(RegExp(r'^[a-f0-9]{64}$')));
+          if (call.method == 'saveSession') {
+            final data = args['data'] as Uint8List;
+            expect(data.length, lessThanOrEqualTo(1024));
+            records[alias] = data;
+          } else if (call.method == 'deleteSession') {
+            records.remove(alias);
+          } else {
+            fail('Unexpected operation: ${call.method}');
+          }
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        final service = AccountBackupService(channel: channel);
+        expect(await service.isSupported, isFalse);
+        await service.backupActiveAccountIfEnabled();
+        expect(records, isEmpty);
+        await service.backupActiveAccount(
+          storage: AccountSessionBackupStorage.local,
+        );
+        final saved = (await service.listBackups()).single;
+        expect(saved.id, '777');
+        expect(saved.storage, AccountSessionBackupStorage.local);
+        expect(await service.hasConsentForAccountId('777'), isFalse);
+        expect(saved.sessionString, _syntheticSession());
+        expect(saved.displayName, '777');
+        expect(await service.restore(saved), initialSlot);
+        expect(bindings.imported, isEmpty, reason: 'Reuse the signed-in slot');
+        await service.delete(saved);
+        expect(await service.listBackups(), isEmpty);
+      },
+    );
+  }
   test('restoring a packed session walks the real import lifecycle', () async {
     final harness = await _prepare(respond: _steadyResponder(777));
     // The default synthetic session names account 777.

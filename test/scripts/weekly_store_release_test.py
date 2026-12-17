@@ -896,6 +896,11 @@ class WeeklyReleaseTest(unittest.TestCase):
                     self.assertEqual(planned["version"], "1.8.8")
                     self.assertEqual(planned["android_version_code"], 401)
                     self.assertEqual(planned["deferred_apple_platforms"], ["MAC_OS"])
+                    # A HarmonyOS-only release can reserve a version before
+                    # that version appears on TestFlight or nightly.
+                    RELEASE.command("git", "tag", "store-v1.8.9")
+                    self.assertEqual(RELEASE.prepare("2026-10-30", state, play)["version"], "1.8.10")
+                    RELEASE.command("git", "tag", "-d", "store-v1.8.9")
                     for platform in ("IOS", "TV_OS"):
                         with (
                             self.subTest(platform=platform),

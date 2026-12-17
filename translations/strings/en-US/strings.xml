@@ -51,6 +51,7 @@
     <string name="accountBackupLoginICloud">Back up this account to iCloud Keychain</string>
     <string name="accountBackupNotice">Only the TDLib session file is stored in the device Keychain. Message databases, media, logs, and caches are not backed up. To transfer this Keychain item to a new device, restore from an encrypted device backup.</string>
     <string name="accountBackupNoticeAndroid">Only the TDLib authorization session is stored in Android Backup. Messages, media, logs, and caches are not backed up.</string>
+    <string name="accountBackupNoticeDeviceOnly">Only the Telegram sign-in session is saved on this device. It does not sync. Removing the account or uninstalling Mithka deletes its backup.</string>
     <string name="accountBackupNoticeICloud">Only the TDLib authorization session is stored in iCloud Keychain. Messages, media, logs, and caches are not backed up.</string>
     <string name="accountBackupNoticeWithLocal">Cloud backups can move with your encrypted device backup. A backup saved on this device stays separate and is never synced. Only the TDLib authorization session is stored; messages, media, logs, and caches are not backed up.</string>
     <string name="accountBackupRestore">Restore</string>
@@ -3533,6 +3534,7 @@
     <string name="storyChoose">Choose</string>
     <string name="storyChooseDestination">Choose where to post</string>
     <string name="storyChooseMedia">Choose photos or videos</string>
+    <string name="storyChoosePhotos">Choose photos</string>
     <string name="storyChooseMediaHint">Tap to browse · long videos become 60-second stories</string>
     <string name="storyClickableAreas">Clickable areas</string>
     <string name="storyClickableAreasHint">Add link, reaction or place</string>
@@ -3686,6 +3688,8 @@
     <string name="supporterPlansRetry">Try again</string>
     <string name="supporterPlansUnavailable">Plans aren’t available right now. Try again later.</string>
     <string name="supporterPurchasePending">Your purchase is pending. Supporter will unlock once it’s confirmed.</string>
+    <string name="supporterReviewAppGallery">Review Mithka on AppGallery</string>
+    <string name="supporterAppGalleryUnavailable">Could not open AppGallery</string>
     <string name="supporterPurchaseSuccess">Thanks for supporting Mithka.</string>
     <string name="supporterPurchasing">Completing purchase…</string>
     <string name="supporterRestoreSuccess">Supporter restored.</string>

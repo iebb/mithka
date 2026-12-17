@@ -13,12 +13,14 @@ phone screenshots per language, and the release notes the other stores get.
   download  fetch the release hap from GitHub
   listing   read the Google Play listing and its images
   package   pack the hap into an .app and sign it with the release profile
+  status    report the release and distribution without exposing review credentials
   submit    sync the listing, upload the signed .app and submit it for review
 
 Credentials come from the environment only and are never printed.
 """
 
 import argparse
+import copy
 import hashlib
 import io
 import json
@@ -40,6 +42,24 @@ CONNECT_API = "https://connect-api.cloud.huawei.com/api"
 # AppGallery states in which this version needs no new submission:
 # 0 on shelf, 3 scheduled, 4 in review, 5 update in review, 12 pre-review.
 SUBMITTED_STATES = {0, 3, 4, 5, 12}
+# AppGallery regions, not the ISO country list. Huawei includes AN, for
+# example. Keep additional regions reported by Connect on future releases.
+# https://developer.huawei.com/consumer/cn/doc/FASP-by-Template-develop-References/ho_sp-appinfo_query-0000001916842334
+APPGALLERY_REGIONS = frozenset("""
+AD AE AF AG AI AL AM AN AO AR AS AT AU AW AZ BA BB BD BE BF
+BG BH BI BJ BN BO BR BS BW BY BZ CA CD CF CG CH CI CK CL CM
+CN CO CR CV CY CZ DE DJ DK DO DZ EC EE EG ER ES ET FI FJ FO
+FR GA GB GD GE GF GH GI GL GM GN GP GQ GR GT GW GY HK HN HR
+HT HU ID IE IL IN IQ IS IT JM JO JP KE KG KH KM KR KW KY KZ
+LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MG MK ML MM MN
+MO MQ MR MS MT MU MV MW MX MY MZ NA NE NG NI NL NO NP NR NZ
+OM PA PE PF PG PH PK PL PR PS PT PY QA RE RO RS RU RW SA SB
+SC SE SG SI SK SL SM SN SO SR SS ST SV SZ TD TG TH TJ TM TN
+TO TR TT TW TZ UA UG UY UZ VA VC VE VG VN VU YE YT ZA ZM ZW
+""".split())
+# v3 accepts OTHER for automatic distribution in newly added markets.
+# https://developer.huawei.com/consumer/cn/doc/app/agc-help-publish-api-appinfo-update-0000002236201246/
+NEW_REGIONS = "OTHER"
 STORE_VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.([1-9]\d*)$")
 # The digest-pinned toolchain image release.yml builds the hap in. Its
 # HarmonyOS command-line tools (6.0.2.642) carry the packing and signing jars,
@@ -70,6 +90,11 @@ PC = 19
 PORTRAIT = 0
 LANDSCAPE = 1
 ICON_SIZE = 216
+LAUNCHER = "resources/base/media/mithka_launcher.png"
+# The pinned SDK downsizes this specific source to a 512px PNG with alpha
+# 254. Never replace an unexpected icon or mix a new design into an old HAP.
+SOURCE_ICON_SHA256 = "7c6b93a6b1fc0b810a41afaf184655af07126f9bf7cd7db9b5b406cc0b2be344"
+SDK_ICON_SHA256 = "603e02a0f45a9e4dbbbac508490463c3d13e9c5c68247818307be8c406a18601"
 # AppGallery refuses to submit while a supported device lacks screenshots, and
 # no Play image fits the tablet (3:2) or PC/2in1 (16:9) ratios. Those devices
 # get landscape canvases of real phone screenshots side by side:
@@ -118,7 +143,7 @@ def launcher_png(hap):
         launcher = next((ability for ability in module["abilities"]
                          if ability["name"] == module["mainElement"]), {})
         icons = (manifest["app"].get("icon"), launcher.get("icon"), launcher.get("startWindowIcon"))
-        artwork = (ROOT / "ohos/AppScope/resources/base/media/mithka_launcher.png").read_bytes()
+        artwork = (ROOT / "ohos/AppScope" / LAUNCHER).read_bytes()
         for icon in set(icons):
             match = re.fullmatch(r"\$media:(\w+)", icon or "")
             path = f"resources/base/media/{match[1]}.png" if match else None
@@ -128,6 +153,33 @@ def launcher_png(hap):
             if image.format != "PNG" or image.size != (1024, 1024) or image.convert("RGBA").getchannel("A").getextrema() != (255, 255):
                 raise Error("The Mithka launcher must be a 1024 x 1024 opaque PNG")
         return artwork
+
+
+def prepare_store_hap(hap, entry):
+    """Restore the original launcher before signing, keeping resource IDs and code."""
+    artwork = (ROOT / "ohos/AppScope" / LAUNCHER).read_bytes()
+    with zipfile.ZipFile(hap) as source:
+        names = source.namelist()
+        if len(names) != len(set(names)) or LAUNCHER not in names:
+            raise Error("Unexpected HAP layout or missing Mithka launcher")
+        icon = source.read(LAUNCHER)
+        if icon == artwork:
+            entry.write_bytes(Path(hap).read_bytes())
+        else:
+            if (hashlib.sha256(icon).hexdigest() != SDK_ICON_SHA256
+                    or hashlib.sha256(artwork).hexdigest() != SOURCE_ICON_SHA256):
+                raise Error("Unknown SDK launcher conversion. Check the source and HAP icons.")
+            with zipfile.ZipFile(entry, "w") as target:
+                for item in source.infolist():
+                    data = artwork if item.filename == LAUNCHER else source.read(item)
+                    target.writestr(copy.copy(item), data)
+            with zipfile.ZipFile(entry) as result:
+                if names != result.namelist() or any(
+                    result.read(name) != source.read(name) for name in names if name != LAUNCHER
+                ):
+                    raise Error("HAP payload changed while restoring the launcher")
+            print("Restored 1024px launcher and verified every other HAP entry", flush=True)
+    launcher_png(entry)
 
 
 # --- GitHub -----------------------------------------------------------------
@@ -260,8 +312,9 @@ def fetch_play_listing(out, token, opener=urllib.request.urlopen):
     return listings
 
 
-def release_notes(version, root=ROOT):
-    path = Path(root) / f"distribution/app-store/release-notes-{version}.json"
+def release_notes(version, root=ROOT, *, huawei_only=False):
+    store = "appgallery" if huawei_only else "app-store"
+    path = Path(root) / "distribution" / store / f"release-notes-{version}.json"
     try:
         notes = json.loads(path.read_text())
     except FileNotFoundError:
@@ -358,7 +411,7 @@ def package(hap, out, version, toolchains, signing):
         work = Path(directory)
         # pack.info names the module package entry-default.
         entry = work / "entry-default.hap"
-        entry.write_bytes(Path(hap).read_bytes())
+        prepare_store_hap(hap, entry)
         with zipfile.ZipFile(hap) as archive:
             (work / "pack.info").write_bytes(archive.read("pack.info"))
         unsigned = work / "unsigned.app"
@@ -469,6 +522,18 @@ class Connect:
     def app_info(self):
         return self.call("GET", "/publish/v3/app-info", {"appId": self.app_id}).get("appInfo") or {}
 
+    def update_regions(self, regions, encrypted=None):
+        update = {"publishCountry": ",".join([*sorted(regions), NEW_REGIONS])}
+        # Keep the app's existing package encryption declaration when v3
+        # returns it. Do not infer it from the package signature.
+        if encrypted is not None:
+            update["encrypted"] = encrypted
+        result = self.call(
+            "PUT", "/publish/v3/app-info", {"appId": self.app_id},
+            update,
+        )
+        return result.get("ret", {}).get("code") == 0
+
     def update_language(self, info):
         self.call("PUT", "/publish/v3/app-language-info", {"appId": self.app_id}, info)
 
@@ -533,7 +598,48 @@ def device_types(info):
     return [PHONE, *sorted(types - {PHONE})]
 
 
-def sync_listing(connect, listing_dir, notes, launcher, chinese_mainland=False, devices=(PHONE,)):
+def distribution(info):
+    # Some app-info responses include ALL alongside the explicit country
+    # codes. Never count a marker as proof of any particular market.
+    value = info.get("publishCountry") or ""
+    if not isinstance(value, str):
+        raise Error("AppGallery returned an invalid publishCountry value")
+    codes = {item.strip().upper() for item in value.split(",") if item.strip()}
+    markers = {"ALL", NEW_REGIONS}
+    regions = codes - markers
+    if any(not re.fullmatch("[A-Z]{2}", code) for code in regions):
+        raise Error("AppGallery returned an unknown region code format")
+    return regions, bool(codes & markers)
+
+
+def verify_distribution(info, required, *, allow_unreported_future=False):
+    actual, future = distribution(info)
+    missing = sorted(required - actual)
+    if not future and not allow_unreported_future:
+        missing.append(NEW_REGIONS)
+    if missing:
+        raise Error(f"AppGallery has not confirmed all release regions. Missing: {', '.join(missing)}")
+    coverage = "and all new regions" if future else "(OTHER accepted, future regions unconfirmed)"
+    print(f"Verified {len(actual)} AppGallery regions including mainland China {coverage}", flush=True)
+
+
+def report_status(connect):
+    info = connect.app_info()
+    if not info:
+        raise Error("AppGallery returned no app information")
+    current, future = distribution(info)
+    print(f"AppGallery {connect.app_id}: state {info.get('releaseState')}, "
+          f"version {info.get('versionNumber')} ({info.get('versionCode')}), "
+          f"on shelf {info.get('onShelfVersionNumber')} ({info.get('onShelfVersionCode')})")
+    print(f"{len(current)} regions, mainland China: {'CN' in current}, new regions: {future}, "
+          f"missing: {','.join(sorted(APPGALLERY_REGIONS - current)) or 'none'}")
+    # Never print free-form review fields. They can include private login links.
+    remark = (info.get('appRemark') or '').lower()
+    print(f"Review remarks mention Telegram: {'telegram' in remark}, mainland: "
+          f"{'china' in remark or 'mainland' in remark or '大陆' in remark}")
+
+
+def sync_listing(connect, listing_dir, notes, launcher, chinese_mainland=True, devices=(PHONE,)):
     """Copy the Google Play listing and the release notes to AppGallery.
 
     Every supported device type gets the icon. The phone gets the Play phone
@@ -574,27 +680,55 @@ def sync_listing(connect, listing_dir, notes, launcher, chinese_mainland=False, 
     print("Synced the Google Play listing to AppGallery: " + ", ".join(infos), flush=True)
 
 
-def submit(connect, app, version, code, chinese_mainland=False, apply=True, listing_dir=None, notes=None):
+def submit(connect, app, version, code, apply=True, listing_dir=None, notes=None):
     info = connect.app_info()
     reason = already_submitted(info, version, code)
     if reason:
         print(f"Skipping AppGallery: {reason}", flush=True)
         return False
-    if listing_dir:
+    if not info:
+        raise Error("AppGallery returned no app information")
+    current, future = distribution(info)
+    required = current | APPGALLERY_REGIONS
+    review_remark = info.get("appRemark")
+    needs_update = current != required or not future
+    if info.get("releaseState") in SUBMITTED_STATES - {0}:
+        raise Error("Another AppGallery version is pending. Preserve its review.")
+    if listing_dir or notes:
         with zipfile.ZipFile(app) as package:
             (hap,) = [name for name in package.namelist() if name.endswith(".hap")]
             with package.open(hap) as entry:
                 launcher = launcher_png(entry)
+    if notes and not listing_dir:
+        if set(notes) != set(NOTES_LANGUAGES.values()) or any(not 0 < len(v) <= 1000 for v in notes.values()):
+            raise Error("Provide English and Chinese AppGallery release notes of 1-1000 characters")
     if not apply:
+        action = "set" if needs_update else "keep"
+        print(f"PLAN {action} {len(required)} regions including mainland China and all new regions", flush=True)
         if listing_dir:
             listings = json.loads((Path(listing_dir) / "listing.json").read_text())
             langs = [info["lang"] for info in language_infos(listings, notes or {})]
             print(f"PLAN sync the Google Play listing for {', '.join(langs)}", flush=True)
+        elif notes:
+            print(f"PLAN update only release notes for {', '.join(notes)}", flush=True)
         print(f"PLAN upload {Path(app).name} and submit {version} ({code}) for review", flush=True)
         return False
+    allow_unreported_future = False
+    if needs_update:
+        accepted = connect.update_regions(required, info.get("encrypted"))
+        # v3 can accept OTHER yet return only explicit country codes. Only
+        # tolerate this when OTHER was already absent before the update.
+        allow_unreported_future = not future and accepted is True
+        info = connect.app_info()
+        verify_distribution(info, required, allow_unreported_future=allow_unreported_future)
+        if distribution(info)[1]:
+            allow_unreported_future = False
     if listing_dir:
-        sync_listing(connect, listing_dir, notes or {}, launcher, chinese_mainland, device_types(info))
-    object_id = connect.upload(app, chinese_mainland)
+        sync_listing(connect, listing_dir, notes or {}, launcher, devices=device_types(info))
+    elif notes:
+        for lang, text in notes.items():
+            connect.update_language({"lang": lang, "newFeatures": text})
+    object_id = connect.upload(app, chinese_mainland=True)
     package_id = connect.call(
         "PUT",
         "/publish/v3/app-package-info",
@@ -604,6 +738,15 @@ def submit(connect, app, version, code, chinese_mainland=False, apply=True, list
     if not package_id:
         raise Error("AppGallery did not return a package ID")
     connect.wait_for_package(package_id)
+    # A package replacement can affect the contracting entity and regions.
+    ready = connect.app_info()
+    verify_distribution(ready, required, allow_unreported_future=allow_unreported_future)
+    if review_remark and ready.get("appRemark") != review_remark:
+        raise Error("Review instructions changed during package preparation. Check the saved draft.")
+    if notes and not listing_dir:
+        if ready.get("versionNumber") != version or str(ready.get("versionCode")) != str(code):
+            raise Error("AppGallery has not confirmed the expected package version and build")
+        print(f"Verified AppGallery package {version} ({code}) for {connect.app_id}", flush=True)
     connect.call("POST", "/publish/v3/app-submit", {"appId": connect.app_id}, {"releaseType": 1})
     after = connect.app_info()
     print(
@@ -617,6 +760,7 @@ def submit(connect, app, version, code, chinese_mainland=False, apply=True, list
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("status")
     tools = commands.add_parser("tools")
     tools.add_argument("--out", required=True)
     fetch = commands.add_parser("download")
@@ -632,7 +776,9 @@ def main(argv=None):
     send = commands.add_parser("submit")
     send.add_argument("--version", required=True, type=store_version)
     send.add_argument("--app", required=True)
-    send.add_argument("--listing", help="Google Play listing directory to sync first")
+    metadata = send.add_mutually_exclusive_group()
+    metadata.add_argument("--listing", help="Google Play listing directory to sync first")
+    metadata.add_argument("--notes-only", action="store_true", help="Keep the AppGallery listing and update release notes")
     send.add_argument("--plan", action="store_true", help="report without uploading or submitting")
     args = parser.parse_args(argv)
 
@@ -648,25 +794,27 @@ def main(argv=None):
     elif args.command == "package":
         package(args.hap, args.out, args.version, args.toolchains, signing_from_env(os.environ))
     else:
-        with zipfile.ZipFile(args.app) as archive:
-            (hap,) = [name for name in archive.namelist() if name.endswith(".hap")]
-            with tempfile.TemporaryDirectory() as directory:
-                archive.extract(hap, directory)
-                code = check_hap(Path(directory) / hap, args.version)
         client_id = os.environ.get("AGC_CLIENT_ID", "")
         client_secret = os.environ.get("AGC_CLIENT_SECRET", "")
         if not client_id or not client_secret:
             raise Error("AGC_CLIENT_ID and AGC_CLIENT_SECRET are required")
         connect = Connect(client_id, client_secret, os.environ.get("AGC_APP_ID") or DEFAULT_APP_ID)
+        if args.command == "status":
+            report_status(connect)
+            return 0
+        with zipfile.ZipFile(args.app) as archive:
+            (hap,) = [name for name in archive.namelist() if name.endswith(".hap")]
+            with tempfile.TemporaryDirectory() as directory:
+                archive.extract(hap, directory)
+                code = check_hap(Path(directory) / hap, args.version)
         submit(
             connect,
             args.app,
             args.version,
             code,
-            chinese_mainland=os.environ.get("AGC_CHINESE_MAINLAND") == "1",
             apply=not args.plan,
             listing_dir=args.listing,
-            notes=release_notes(args.version) if args.listing else None,
+            notes=release_notes(args.version, huawei_only=args.notes_only) if args.listing or args.notes_only else None,
         )
     return 0
 

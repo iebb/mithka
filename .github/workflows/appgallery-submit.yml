@@ -11,25 +11,43 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Store version X.Y.Z (nonzero patch) whose GitHub release carries the HarmonyOS hap
+        description: Store version X.Y.Z (nonzero patch)
         required: true
         type: string
       operation:
-        description: Plan only, or upload and submit for review
+        description: Plan or submit in all AppGallery regions including mainland China and new regions
         type: choice
-        options: [plan, submit]
+        options: [plan, submit, status]
         default: plan
+      ohos_run_id:
+        description: For a Huawei-only update, the successful release.yml run on store-vX.Y.Z (preserves the AppGallery listing)
+        type: string
+        required: false
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: appgallery-submit
   cancel-in-progress: false
 
 jobs:
+  status:
+    if: github.repository == 'iebb/mithka' && inputs.operation == 'status'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read release state and distribution without changing the draft
+        env:
+          AGC_CLIENT_ID: ${{ secrets.AGC_CLIENT_ID }}
+          AGC_CLIENT_SECRET: ${{ secrets.AGC_CLIENT_SECRET }}
+        run: python3 scripts/appgallery_store_release.py status
+
   submit:
-    if: github.repository == 'iebb/mithka'
+    if: github.repository == 'iebb/mithka' && inputs.operation != 'status'
     runs-on: ubuntu-latest
     # The listing step reads Google Play with the service account that lives
     # in this environment, not in the repository secrets.
@@ -39,6 +57,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -47,18 +66,47 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: python -m pip install -r scripts/requirements-store-checks.txt
+      - name: Verify the HarmonyOS-only build against its store tag
+        if: inputs.ohos_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          RUN_ID: ${{ inputs.ohos_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[1-9][0-9]*$ && "$RUN_ID" =~ ^[0-9]+$ ]]
+          tag="store-v$VERSION"
+          sha=$(git rev-parse --verify "refs/tags/$tag^{commit}")
+          git merge-base --is-ancestor "$sha^" "$GITHUB_SHA"
+          git diff --exit-code "$sha^" "$sha" -- . ':!pubspec.yaml'
+          git show "$sha^:pubspec.yaml" | sed -E "s/^version: [0-9.]+[+]/version: $VERSION+/" > "$RUNNER_TEMP/expected.yaml"
+          git show "$sha:pubspec.yaml" | diff "$RUNNER_TEMP/expected.yaml" -
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
+            jq -e --arg tag "$tag" --arg sha "$sha" '
+              .path == ".github/workflows/release.yml" and .event == "workflow_dispatch" and
+              .head_branch == $tag and .head_sha == $sha and .conclusion == "success"'
+          gh run download "$RUN_ID" -p 'hap-ohos-arm64-*' -D "$RUNNER_TEMP/hap"
+          mapfile -t files < <(find "$RUNNER_TEMP/hap" -name '*.hap' -type f)
+          test "${#files[@]}" = 1
+          [[ "${files[0]##*/}" == "mithka-$VERSION-ohos-test-"????????"-${sha:0:7}-ohos-arm64.hap" ]]
+          cp "${files[0]}" "$RUNNER_TEMP/mithka.hap"
+          sha256sum "$RUNNER_TEMP/mithka.hap"
       - name: Fetch the hap and the HarmonyOS tools
         env:
           GITHUB_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
+          RUN_ID: ${{ inputs.ohos_run_id }}
         run: |
           set -euo pipefail
           # Only copies files out of the image; no container runs and no
           # signing secret is present in this step.
           python scripts/appgallery_store_release.py tools --out "$RUNNER_TEMP/ohos-tools"
-          python scripts/appgallery_store_release.py download --version "$VERSION" \
-            --out "$RUNNER_TEMP/mithka.hap"
+          if [ -z "$RUN_ID" ]; then
+            python scripts/appgallery_store_release.py download --version "$VERSION" \
+              --out "$RUNNER_TEMP/mithka.hap"
+          fi
       - name: Read the Google Play listing
+        if: inputs.ohos_run_id == ''
         env:
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
         run: python scripts/appgallery_store_release.py listing --out "$RUNNER_TEMP/listing"
@@ -90,16 +138,21 @@ jobs:
           path: dist/mithka-${{ inputs.version }}-appgallery.app
           if-no-files-found: error
           retention-days: 30
-      - name: Submit to AppGallery
+      - name: Plan or submit to all AppGallery regions including mainland China
         env:
           VERSION: ${{ inputs.version }}
           OPERATION: ${{ inputs.operation }}
+          RUN_ID: ${{ inputs.ohos_run_id }}
           AGC_CLIENT_ID: ${{ secrets.AGC_CLIENT_ID }}
           AGC_CLIENT_SECRET: ${{ secrets.AGC_CLIENT_SECRET }}
         run: |
           set -euo pipefail
-          arguments=(--version "$VERSION" --app "dist/mithka-$VERSION-appgallery.app"
-            --listing "$RUNNER_TEMP/listing")
+          arguments=(--version "$VERSION" --app "dist/mithka-$VERSION-appgallery.app")
+          if [ -n "$RUN_ID" ]; then
+            arguments+=(--notes-only)
+          else
+            arguments+=(--listing "$RUNNER_TEMP/listing")
+          fi
           if [ "$OPERATION" != submit ]; then
             arguments+=(--plan)
           fi

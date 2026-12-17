@@ -202,7 +202,7 @@ class PlusMenu extends StatelessWidget {
     _baseItems.first,
     if (showCommunities)
       (HeroAppIcons.objectGroup, AppStringKeys.communityTitle),
-    if (!isOhosTarget) (HeroAppIcons.qrcode, AppStringKeys.chatListScanQrCode),
+    (HeroAppIcons.qrcode, AppStringKeys.chatListScanQrCode),
     ..._baseItems.skip(1),
   ];
 

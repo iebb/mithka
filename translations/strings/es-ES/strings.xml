@@ -51,6 +51,7 @@
     <string name="accountBackupLoginICloud">Guardar esta cuenta en el llavero de iCloud</string>
     <string name="accountBackupNotice">Solo el archivo de sesión de TDLib se guarda en Keychain del dispositivo. No se guardan bases de datos de mensajes, medios, registros ni cachés. Para transferir este elemento de Keychain a un dispositivo nuevo, restaura desde una copia de seguridad cifrada del dispositivo.</string>
     <string name="accountBackupNoticeAndroid">Solo se guarda la sesión de autorización de TDLib en Android Backup. Los mensajes, archivos multimedia, registros y cachés no se guardan.</string>
+    <string name="accountBackupNoticeDeviceOnly">Solo se guarda la sesión de Telegram en este dispositivo. No se sincroniza. Al quitar la cuenta o desinstalar Mithka, se elimina la copia de seguridad.</string>
     <string name="accountBackupNoticeICloud">Solo se guarda la sesión de autorización de TDLib en el llavero de iCloud. Los mensajes, archivos multimedia, registros y cachés no se guardan.</string>
     <string name="accountBackupNoticeWithLocal">Las copias en la nube pueden transferirse con una copia cifrada del dispositivo. Una copia guardada en este dispositivo se mantiene separada y nunca se sincroniza. Solo se guarda la sesión de autorización de TDLib; no se guardan mensajes, archivos multimedia, registros ni cachés.</string>
     <string name="accountBackupRestore">Restaurar</string>
@@ -3533,6 +3534,7 @@
     <string name="storyChoose">Elegir</string>
     <string name="storyChooseDestination">Elige dónde publicar</string>
     <string name="storyChooseMedia">Elige fotos o vídeos</string>
+    <string name="storyChoosePhotos">Elegir fotos</string>
     <string name="storyChooseMediaHint">Toca para explorar · los vídeos largos se dividen en historias de 60 segundos</string>
     <string name="storyClickableAreas">Áreas interactivas</string>
     <string name="storyClickableAreasHint">Añade un enlace, una reacción o un lugar</string>
@@ -3686,6 +3688,8 @@
     <string name="supporterPlansRetry">Intentar de nuevo</string>
     <string name="supporterPlansUnavailable">Los planes no están disponibles ahora. Inténtalo más tarde.</string>
     <string name="supporterPurchasePending">Tu compra está pendiente. El apoyo se activará cuando se confirme.</string>
+    <string name="supporterReviewAppGallery">Valorar Mithka en AppGallery</string>
+    <string name="supporterAppGalleryUnavailable">No se pudo abrir AppGallery</string>
     <string name="supporterPurchaseSuccess">Gracias por apoyar a Mithka.</string>
     <string name="supporterPurchasing">Completando compra…</string>
     <string name="supporterRestoreSuccess">Apoyo restaurado.</string>

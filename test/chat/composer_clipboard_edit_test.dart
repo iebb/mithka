@@ -64,6 +64,97 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
   });
 
+  if (const bool.fromEnvironment('MITHKA_OHOS')) {
+    testWidgets(
+      'HarmonyOS paste replaces selected text once and stages a bitmap',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final vm = _ClipboardViewModel();
+        addTearDown(vm.dispose);
+        const channel = MethodChannel('mithka/ohos_media');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        final calls = <MethodCall>[];
+        Object? value = '  pasted 雪  ';
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method != 'paste') return null;
+          calls.add(call);
+          if (value is PlatformException) throw value;
+          return value;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: ThemeData(
+              platform: TargetPlatform.android,
+              extensions: [AppColors.light],
+            ),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: ChatInputBar(
+                  vm: vm,
+                  enterToSend: true,
+                  quickRepliesEnabled: false,
+                  onStartCall: (_) {},
+                  onMessageSent: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        final field = find.byType(TextField);
+        await tester.enterText(field, 'before OLD after');
+        final controller = tester.widget<TextField>(field).controller!;
+        controller.selection = const TextSelection(
+          baseOffset: 7,
+          extentOffset: 10,
+        );
+        expect(calls, isEmpty);
+        Future<void> paste() async {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          await tester.pump();
+        }
+
+        final editable = tester.state<EditableTextState>(
+          find.byType(EditableText),
+        );
+        editable.showToolbar();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.text('Paste'));
+        await tester.pump();
+        expect(calls.single.arguments, {'allowImage': true});
+        expect(controller.text, 'before   pasted 雪   after');
+        expect(controller.selection.isCollapsed, isTrue);
+        value = null;
+        await paste();
+        expect(calls, hasLength(2));
+        expect(controller.text, 'before   pasted 雪   after');
+        value = PlatformException(code: 'unavailable');
+        await paste();
+        expect(controller.text, 'before   pasted 雪   after');
+        value = image_lib.encodePng(image_lib.Image(width: 24, height: 12));
+        await paste();
+        final thumbnail = find.byKey(const ValueKey('clipboardAttachment-0'));
+        await _pumpUntil(tester, () => thumbnail.evaluate().isNotEmpty);
+        expect(calls, hasLength(4));
+        expect(vm.sent, isEmpty);
+        expect(controller.text, 'before   pasted 雪   after');
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
     'recognized private lines become undoable solid masks on export',
     (tester) async {

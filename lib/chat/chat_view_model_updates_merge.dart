@@ -498,6 +498,7 @@ extension ChatViewModelUpdates on ChatViewModel {
         if (user == null) return;
         if (!isGroup && user.int64('id') == peerUserId) {
           _applyPeerBotCapabilities(user);
+          _applyPeerUserUpdate(user);
         }
         _applySenderUserUpdate(user);
 

@@ -31,12 +31,34 @@ abstract final class TDParse {
     }
   }
 
+  /// The visible name of a chat. A private chat whose user has no name left —
+  /// a deleted account, like a bot removed through BotFather — shows the
+  /// deleted-account label instead of an empty title; the reference client
+  /// falls back to HiddenName the same way whenever a dialog's name is empty.
+  static String chatTitle(Map<String, dynamic> chat, {String fallback = '—'}) {
+    final title = (chat.str('title') ?? '').trim();
+    if (title.isNotEmpty) return title;
+    final kind = chatKind(chat);
+    if (kind == ChatKind.privateChat || kind == ChatKind.secret) {
+      return AppStrings.t(AppStringKeys.chatDeletedAccountName);
+    }
+    return fallback;
+  }
+
+  /// A private chat whose user has been deleted (no name comes back): its
+  /// avatar shows the deleted-account silhouette and nothing can be sent.
+  static bool isDeletedPrivateChat(Map<String, dynamic> chat) {
+    final kind = chatKind(chat);
+    if (kind != ChatKind.privateChat && kind != ChatKind.secret) return false;
+    return (chat.str('title') ?? '').trim().isEmpty;
+  }
+
   static ChatSummary? chat(Map<String, dynamic> chat) {
     final id = chat.int64('id');
     if (id == null) return null;
     final kind = chatKind(chat);
     final isChannel = kind == ChatKind.channel;
-    final title = chat.str('title') ?? '—';
+    final title = chatTitle(chat);
     final unread = chat.integer('unread_count') ?? 0;
 
     var lastText = '';
@@ -96,6 +118,7 @@ abstract final class TDParse {
       order: order,
       isMuted: muted,
       kind: chatKind(chat),
+      peerIsDeleted: isDeletedPrivateChat(chat),
       useDefaultMuteFor: useDefaultMuteFor,
       muteForOverride: muteForOverride,
       photo: smallPhoto(chat.obj('photo')),
@@ -3502,6 +3525,9 @@ abstract final class TDParse {
   }
 
   static String userStatus(Map<String, dynamic> user) {
+    // A deleted account has no presence to report (the reference client hides
+    // the status line for it altogether).
+    if (isDeletedUser(user)) return '';
     switch (user.obj('status')?.type) {
       case 'userStatusOnline':
         return AppStrings.t(AppStringKeys.presenceOnline);
@@ -3533,7 +3559,9 @@ abstract final class TDParse {
     Map<String, dynamic>? user, {
     int? now,
   }) {
-    if (user == null || isBotUser(user)) return AvatarPresence.none;
+    if (user == null || isBotUser(user) || isDeletedUser(user)) {
+      return AvatarPresence.none;
+    }
     return avatarPresence(user.obj('status'), now: now);
   }
 

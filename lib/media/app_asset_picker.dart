@@ -113,7 +113,7 @@ abstract final class AppAssetPicker {
     }
     // photo_manager has no HarmonyOS side; the system photo picker returns
     // the chosen originals instead of the in-app grid.
-    if (isOhos) {
+    if (isOhosTarget) {
       return pickWithOhosSystemPicker(type: type, maxAssets: maxAssets);
     }
     Future<AppAssetPickerSelection> systemPicker() => pickWithSystemPicker(

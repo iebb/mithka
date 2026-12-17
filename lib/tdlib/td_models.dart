@@ -605,6 +605,7 @@ class ChatSummary {
     this.isMarkedUnread = false,
     this.draftText = '',
     this.peerUserId,
+    this.peerIsDeleted = false,
     this.peerIsContact = false,
     this.peerPhoneNumber,
     this.peerIsPremium = false,
@@ -652,6 +653,10 @@ class ChatSummary {
   bool isMarkedUnread; // "标为未读" with no unread count
   String draftText; // unsent draft; shown as "[草稿]" prefix when non-empty
   int? peerUserId; // private/secret chat peer, used for chat-list identity UI
+
+  /// The peer is a deleted account (its chat title came back empty): the row
+  /// draws the deleted-account silhouette instead of a monogram.
+  bool peerIsDeleted;
   bool peerIsContact;
   String? peerPhoneNumber;
   bool peerIsPremium;

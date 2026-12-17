@@ -51,6 +51,7 @@
     <string name="accountBackupLoginICloud">將此帳號備份到 iCloud 鑰匙圈</string>
     <string name="accountBackupNotice">只會將 TDLib 工作階段檔案儲存在裝置的鑰匙圈中。訊息資料庫、媒體、記錄和快取不會備份。若要將此鑰匙圈項目轉移到新裝置，請從加密的裝置備份還原。</string>
     <string name="accountBackupNoticeAndroid">Android 備份只會儲存 TDLib 授權工作階段，不會備份訊息、媒體、記錄或快取。</string>
+    <string name="accountBackupNoticeDeviceOnly">只在此裝置儲存 Telegram 登入工作階段，不會同步。移除帳號或解除安裝 Mithka 時，備份也會一併刪除。</string>
     <string name="accountBackupNoticeICloud">iCloud 鑰匙圈只會儲存 TDLib 授權工作階段，不會備份訊息、媒體、記錄或快取。</string>
     <string name="accountBackupNoticeWithLocal">雲端備份可隨加密的裝置備份移轉。儲存在此裝置上的備份會分開保存且永不同步。只會儲存 TDLib 授權工作階段；不會備份訊息、媒體、記錄或快取。</string>
     <string name="accountBackupRestore">還原</string>
@@ -3545,6 +3546,7 @@
     <string name="storyChoose">選擇</string>
     <string name="storyChooseDestination">選擇發佈位置</string>
     <string name="storyChooseMedia">選擇照片或影片</string>
+    <string name="storyChoosePhotos">選擇照片</string>
     <string name="storyChooseMediaHint">點一下瀏覽 · 長影片會分割成 60 秒動態</string>
     <string name="storyClickableAreas">可點選區域</string>
     <string name="storyClickableAreasHint">新增連結、回應或地點</string>
@@ -3698,6 +3700,8 @@
     <string name="supporterPlansRetry">再試一次</string>
     <string name="supporterPlansUnavailable">訂閱方案暫時無法使用，請稍後再試。</string>
     <string name="supporterPurchasePending">購買正在等待確認。確認後即可解鎖 Supporter。</string>
+    <string name="supporterReviewAppGallery">在 AppGallery 評價 Mithka</string>
+    <string name="supporterAppGalleryUnavailable">無法開啟 AppGallery</string>
     <string name="supporterPurchaseSuccess">感謝你支持 Mithka。</string>
     <string name="supporterPurchasing">正在完成購買⋯</string>
     <string name="supporterRestoreSuccess">已回復 Supporter。</string>

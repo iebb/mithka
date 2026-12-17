@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../platform/ohos_support.dart';
@@ -39,7 +40,7 @@ class AccountBackupService {
     : _channel = channel ?? const MethodChannel('mithka/account_backup'),
       _platformEligible = platformEligible ?? supportsAccountBackup;
 
-  static bool get supportsAccountBackup => !isOhosTarget && isMobilePlatform;
+  static bool get supportsAccountBackup => isOhosTarget || isMobilePlatform;
 
   static final AccountBackupService shared = AccountBackupService();
 
@@ -66,17 +67,19 @@ class AccountBackupService {
     required bool isSupported,
   }) => isIOS && isSupported;
 
-  Future<bool> get isSupported => _probeSupport('isSupported');
+  /// Synced backups and automatic login consent are never offered on OHOS.
+  Future<bool> get isSupported =>
+      isOhosTarget ? Future.value(false) : _probeSupport('isSupported');
+
+  // Asset Store aliases are public metadata. Keep the account id in SECRET.
+  String _storageId(String id) => isOhosTarget
+      ? sha256.convert(utf8.encode('mithka.account.local.v1:$id')).toString()
+      : id;
 
   Future<bool> get isLocalStorageSupported =>
       _probeSupport('isLocalStorageSupported');
 
-  /// A mobile OS says nothing about whether this host implements the
-  /// `mithka/account_backup` channel — the HarmonyOS host registers only
-  /// generated federated plugins and has no handler for it, so the raw probe
-  /// throws [MissingPluginException] at call time. Report the capability as
-  /// absent instead: every surface already owns a not-supported branch
-  /// (empty backup list, disabled buttons, login consent row hidden).
+  /// Older hosts may not register a backup channel.
   Future<bool> _probeSupport(String method) async {
     if (!_platformEligible) return false;
     try {
@@ -314,7 +317,7 @@ class AccountBackupService {
     }
     final exported = await _exportActiveAccountSession();
     await _channel.invokeMethod<void>('saveSession', {
-      'id': exported.backup.id,
+      'id': _storageId(exported.backup.id),
       'data': _encode(exported.backup, slot: exported.slot, storage: storage),
       'storage': storage.name,
     });
@@ -434,7 +437,7 @@ class AccountBackupService {
     if (storage == null || storage == AccountSessionBackupStorage.local) {
       if (await isLocalStorageSupported) {
         await _channel.invokeMethod<void>('deleteSession', {
-          'id': id,
+          'id': _storageId(id),
           'storage': AccountSessionBackupStorage.local.name,
         });
       }
@@ -570,7 +573,7 @@ class AccountBackupService {
     required int slot,
     AccountSessionBackupStorage storage = AccountSessionBackupStorage.synced,
   }) {
-    return Uint8List.fromList(
+    Uint8List encode(String name) => Uint8List.fromList(
       utf8.encode(
         jsonEncode(<String, Object?>{
           'format': _format,
@@ -578,7 +581,7 @@ class AccountBackupService {
           'accountId': backup.id,
           'slot': slot,
           'userId': backup.userId,
-          'name': backup.name,
+          'name': name,
           'phone': backup.phone,
           'storage': storage.name,
           'createdAt': backup.createdAt.toIso8601String(),
@@ -586,6 +589,10 @@ class AccountBackupService {
         }),
       ),
     );
+    final encoded = encode(backup.name);
+    // Asset Store caps SECRET at 1024 bytes. Omit oversized display names,
+    // never truncate session data or replace a working backup with fragments.
+    return isOhosTarget && encoded.length > 1024 ? encode('') : encoded;
   }
 
   AccountSessionBackup? _decode(

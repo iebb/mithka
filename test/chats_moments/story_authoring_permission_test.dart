@@ -1,19 +1,97 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/media/app_camera_view.dart';
 import 'package:mithka/moments/story_authoring_view.dart';
+import 'package:mithka/moments/story_media_preparer.dart';
 import 'package:mithka/moments/story_service.dart';
+import 'package:mithka/platform/ohos_media_bridge.dart';
+import 'package:mithka/platform/ohos_support.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'HarmonyOS photo Story prepares a portrait JPEG and submits the local file',
+    () async {
+      final temp = Directory.systemTemp.createTempSync('mithka_story');
+      final paths = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _StoryPaths(temp.path);
+      addTearDown(() {
+        PathProviderPlatform.instance = paths;
+        temp.deleteSync(recursive: true);
+      });
+      final source = File('${temp.path}/input.png');
+      await source.writeAsBytes(
+        img.encodePng(img.Image(width: 120, height: 80)),
+      );
+      final media = await const StoryMediaPreparer().preparePhoto(source.path);
+      final photo = img.decodeJpg(await File(media.path).readAsBytes())!;
+      expect([photo.width, photo.height], [1080, 1920]);
+      final requests = <Map<String, dynamic>>[];
+      final service = StoryService(
+        query: (request) async {
+          requests.add(request);
+          return {'@type': 'story'};
+        },
+      );
+      await service.post(StoryPostDraft(chatId: 123, media: media));
+      expect(requests.single['@type'], 'postStory');
+      expect(requests.single['chat_id'], 123);
+      expect(requests.single['content'], {
+        '@type': 'inputStoryContentPhoto',
+        'photo': {'@type': 'inputFileLocal', 'path': media.path},
+        'added_sticker_file_ids': <int>[],
+      });
+    },
+  );
+
+  if (isOhosTarget) {
+    testWidgets(
+      'HarmonyOS Story uses only system photos and respects cancellation',
+      (tester) async {
+        const channel = MethodChannel(OhosMediaBridge.channelName);
+        final messenger = tester.binding.defaultBinaryMessenger;
+        final calls = <MethodCall>[];
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return call.method == 'pickMedia' ? <String>[] : null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        await _pumpAuthoring(tester, canPost: true, initialMediaPath: null);
+        expect(calls, isEmpty);
+        await tester.tap(find.text('相册'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('相机'));
+        await tester.pumpAndSettle();
+        expect(calls.map((call) => call.method), ['pickMedia', 'capture']);
+        expect(calls.first.arguments, {'kind': 'image', 'maxCount': 20});
+        expect(calls.last.arguments, {'allowPhoto': true, 'allowVideo': false});
+        expect(find.byType(AppCameraView), findsNothing);
+        expect(find.byKey(const ValueKey('story-publish-dock')), findsNothing);
+      },
+    );
+
+    test(
+      'HarmonyOS Story eligibility follows the account permission',
+      () async {
+        for (final allowed in [false, true]) {
+          final service = _PermissionStoryService(allowed: allowed);
+          expect(await service.canPostAnyStory(), allowed);
+        }
+      },
+    );
+  }
 
   testWidgets('publish controls stay hidden when stories are not permitted', (
     tester,
@@ -124,4 +202,11 @@ class _PermissionStoryService extends StoryService {
     '@type': 'storyAlbums',
     'albums': const [],
   };
+}
+
+class _StoryPaths extends PathProviderPlatform {
+  _StoryPaths(this.path);
+  final String path;
+  @override
+  Future<String> getTemporaryPath() async => path;
 }

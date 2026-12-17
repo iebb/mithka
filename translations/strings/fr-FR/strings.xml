@@ -51,6 +51,7 @@
     <string name="accountBackupLoginICloud">Sauvegarder ce compte dans le trousseau iCloud</string>
     <string name="accountBackupNotice">Seul le fichier de session TDLib est stocké dans le Keychain de l’appareil. Les bases de données de messages, médias, journaux et caches ne sont pas sauvegardés. Pour transférer cet élément Keychain vers un nouvel appareil, restaurez une sauvegarde chiffrée de l’appareil.</string>
     <string name="accountBackupNoticeAndroid">Seule la session d’autorisation TDLib est stockée dans Android Backup. Les messages, médias, journaux et caches ne sont pas sauvegardés.</string>
+    <string name="accountBackupNoticeDeviceOnly">Seule la session Telegram est enregistrée sur cet appareil. Elle ne se synchronise pas. Le retrait du compte ou la désinstallation de Mithka supprime la sauvegarde.</string>
     <string name="accountBackupNoticeICloud">Seule la session d’autorisation TDLib est stockée dans le trousseau iCloud. Les messages, médias, journaux et caches ne sont pas sauvegardés.</string>
     <string name="accountBackupNoticeWithLocal">Les sauvegardes cloud peuvent suivre une sauvegarde chiffrée de l’appareil. Une sauvegarde enregistrée sur cet appareil reste séparée et n’est jamais synchronisée. Seule la session d’autorisation TDLib est stockée, sans messages, médias, journaux ni caches.</string>
     <string name="accountBackupRestore">Restaurer</string>
@@ -3533,6 +3534,7 @@
     <string name="storyChoose">Choisir</string>
     <string name="storyChooseDestination">Choisissez où publier</string>
     <string name="storyChooseMedia">Choisissez des photos ou vidéos</string>
+    <string name="storyChoosePhotos">Choisir des photos</string>
     <string name="storyChooseMediaHint">Touchez pour parcourir · les vidéos longues sont divisées en stories de 60 secondes</string>
     <string name="storyClickableAreas">Zones interactives</string>
     <string name="storyClickableAreasHint">Ajoutez un lien, une réaction ou un lieu</string>
@@ -3686,6 +3688,8 @@
     <string name="supporterPlansRetry">Réessayer</string>
     <string name="supporterPlansUnavailable">Les formules sont indisponibles pour le moment. Réessayez plus tard.</string>
     <string name="supporterPurchasePending">Votre achat est en attente. Le soutien sera activé dès sa confirmation.</string>
+    <string name="supporterReviewAppGallery">Évaluer Mithka sur AppGallery</string>
+    <string name="supporterAppGalleryUnavailable">Impossible d’ouvrir AppGallery</string>
     <string name="supporterPurchaseSuccess">Merci de soutenir Mithka.</string>
     <string name="supporterPurchasing">Finalisation de l’achat…</string>
     <string name="supporterRestoreSuccess">Soutien restauré.</string>

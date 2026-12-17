@@ -48,7 +48,6 @@ import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../contacts/add_people_view.dart';
 import '../contacts/create_group_view.dart';
-import '../platform/ohos_support.dart';
 import '../profile/emoji_status_picker.dart';
 import '../security/local_app_lock_controller.dart';
 import '../settings/chat_folder_management_view.dart';
@@ -885,10 +884,7 @@ class _ChatListViewState extends State<ChatListView>
   }
 
   Future<void> _openQrScanner() async {
-    if (isOhosTarget) return;
-    final value = await Navigator.of(
-      context,
-    ).push<String>(MaterialPageRoute(builder: (_) => const QrScannerView()));
+    final value = await scanMessageQrCode(context);
     if (!mounted || value == null || value.trim().isEmpty) return;
     await openLink(context, value, keepTelegramInApp: true);
   }

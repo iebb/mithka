@@ -69,7 +69,9 @@ class FakeConnect:
 
     def __init__(self, info, compile_states=(0,)):
         self.requests = []
-        self.info = info
+        self.info = {"publishCountry": ",".join(sorted(AGC.APPGALLERY_REGIONS)) + ",OTHER", **info}
+        self.drop_region_on_compile = False
+        self.omit_future_marker = False
         self.compile_states = list(compile_states)
 
     def __call__(self, request, timeout=None):
@@ -79,8 +81,13 @@ class FakeConnect:
             body = {"ret": {"code": 0}}
         elif "/oauth2/v1/token" in url:
             body = {"access_token": "token", "expires_in": 3600}
+        elif "/app-info" in url and request.get_method() == "PUT":
+            self.info.update(json.loads(request.data))
+            body = {"ret": {"code": 0}}
         elif "/app-info" in url:
             body = {"ret": {"code": 0}, "appInfo": self.info}
+            if self.omit_future_marker:
+                body["appInfo"] = {**self.info, "publishCountry": self.info["publishCountry"].replace(",OTHER", "")}
         elif "/upload-url/for-obs" in url:
             body = {"ret": {"code": 0}, "urlInfo": {
                 "objectId": "CN/obj.app", "url": "https://obs.example/upload", "method": "PUT",
@@ -91,6 +98,8 @@ class FakeConnect:
         elif "/app-package-info" in url:
             body = {"ret": {"code": 0}, "packageId": "77"}
         elif "/compile/status" in url:
+            if self.drop_region_on_compile:
+                self.info["publishCountry"] = self.info["publishCountry"].replace("CN,", "")
             body = {"ret": {"code": 0}, "pkgStateList": [{"pkgId": "77", "successStatus": self.compile_states.pop(0)}]}
         elif "/app-submit" in url:
             body = {"ret": {"code": 0}}
@@ -133,6 +142,29 @@ class AppGalleryReleaseTest(unittest.TestCase):
         with zipfile.ZipFile(self.app, "w") as package:
             package.writestr("entry.hap", entry.getvalue())
         return png
+
+    def test_packaging_only_restores_the_known_sdk_icon(self):
+        png = self.package_launcher()
+        source = self.app.with_suffix(".hap")
+        entry = source.with_name("entry-default.hap")
+        with zipfile.ZipFile(self.app) as package:
+            source.write_bytes(package.read("entry.hap"))
+        AGC.prepare_store_hap(source, entry)
+        self.assertEqual(source.read_bytes(), entry.read_bytes())
+        with zipfile.ZipFile(entry) as z:
+            manifest = z.read("module.json")
+        with zipfile.ZipFile(source, "w") as z:
+            z.writestr("module.json", manifest)
+            z.writestr(AGC.LAUNCHER, b"resized")
+            z.writestr("libs/arm64-v8a/libapp.so", b"app")
+        with self.assertRaisesRegex(AGC.Error, "Unknown SDK"):
+            AGC.prepare_store_hap(source, entry)
+        with patch.object(AGC, "SDK_ICON_SHA256", hashlib.sha256(b"resized").hexdigest()):
+            AGC.prepare_store_hap(source, entry)
+        with zipfile.ZipFile(entry) as z:
+            self.assertEqual(z.read(AGC.LAUNCHER), png)
+            self.assertEqual(z.read("module.json"), manifest)
+            self.assertEqual(z.read("libs/arm64-v8a/libapp.so"), b"app")
 
     def test_template_launcher_blocks_listing_updates(self):
         self.package_launcher(template=True)
@@ -322,16 +354,104 @@ class AppGalleryReleaseTest(unittest.TestCase):
             ("PUT", "/publish/v3/app-package-info"),
             ("GET", "/publish/v3/package/compile/status"),
             ("GET", "/publish/v3/package/compile/status"),
+            ("GET", "/publish/v3/app-info"),
             ("POST", "/publish/v3/app-submit"),
             ("GET", "/publish/v3/app-info"),
         ])
         _, upload_url, _, _ = fake.requests[2]
-        self.assertIn("chineseMainlandFlag=0", upload_url)
+        self.assertIn("chineseMainlandFlag=1", upload_url)
         self.assertIn("contentLength=10", upload_url)
         package = json.loads(fake.requests[4][3])
         self.assertEqual(package, {"fileName": "mithka.app", "objectId": "CN/obj.app"})
-        self.assertEqual(json.loads(fake.requests[7][3]), {"releaseType": 1})
+        self.assertEqual(json.loads(fake.requests[8][3]), {"releaseType": 1})
         self.assertIn("state 4", output)
+
+    def test_all_regions_are_selected_before_upload_and_additional_markets_survive(self):
+        self.assertEqual(len(AGC.APPGALLERY_REGIONS), 200)
+        self.assertTrue({"CN", "TW", "HK", "MO", "GB", "JP", "AN"} <= AGC.APPGALLERY_REGIONS)
+        fake = FakeConnect({"releaseState": 7, "publishCountry": "HK,JP,XX"})
+        submitted, output = self.run_submit(fake)
+        self.assertTrue(submitted)
+        self.assertEqual(fake.paths()[2:5], [
+            ("PUT", "/publish/v3/app-info"),
+            ("GET", "/publish/v3/app-info"),
+            ("GET", "/publish/v2/upload-url/for-obs"),
+        ])
+        change = json.loads(fake.requests[2][3])
+        self.assertEqual(set(change), {"publishCountry"})
+        self.assertEqual(set(change["publishCountry"].split(",")), AGC.APPGALLERY_REGIONS | {"XX", "OTHER"})
+        self.assertIn("Verified 201", output)
+
+    def test_no_submit_if_package_changes_distribution(self):
+        fake = FakeConnect({"releaseState": 7})
+        fake.drop_region_on_compile = True
+        with self.assertRaisesRegex(AGC.Error, "Missing: CN"):
+            self.run_submit(fake)
+        self.assertNotIn(("POST", "/publish/v3/app-submit"), fake.paths())
+
+    def test_accepted_other_may_be_omitted_from_explicit_region_readback(self):
+        fake = FakeConnect({"releaseState": 7})
+        fake.omit_future_marker = True
+        submitted, output = self.run_submit(fake)
+        self.assertTrue(submitted)
+        self.assertIn("future regions unconfirmed", output)
+        self.assertIn("Verified 200", output)
+        self.assertIn("OTHER", json.loads(fake.requests[2][3])["publishCountry"].split(","))
+        fake = FakeConnect({"releaseState": 7})
+        fake.omit_future_marker = fake.drop_region_on_compile = True
+        with self.assertRaisesRegex(AGC.Error, "Missing: CN"):
+            self.run_submit(fake)
+        self.assertNotIn(("POST", "/publish/v3/app-submit"), fake.paths())
+
+    def test_regions_keep_encryption_and_a_lost_reviewer_note_stops_submission(self):
+        fake = FakeConnect({"publishCountry": "JP", "encrypted": 0, "appRemark": "private"})
+        with patch.object(AGC.Connect, "wait_for_package", side_effect=lambda _: fake.info.pop("appRemark")):
+            with self.assertRaisesRegex(AGC.Error, "Review instructions changed"):
+                self.run_submit(fake)
+        update = json.loads(fake.requests[2][3])
+        self.assertEqual(update["encrypted"], 0)
+        self.assertNotIn("appRemark", update)
+        self.assertNotIn(("POST", "/publish/v3/app-submit"), fake.paths())
+
+    def test_no_upload_until_region_update_confirmed(self):
+        for selection in ("CN,OTHER", "ALL", "CN,HK", ",".join(AGC.APPGALLERY_REGIONS)):
+            with self.subTest(selection=selection):
+                fake = FakeConnect({"releaseState": 7, "publishCountry": selection})
+                with patch.object(AGC.Connect, "update_regions") as update:
+                    with self.assertRaisesRegex(AGC.Error, "not confirmed"):
+                        self.run_submit(fake)
+                    update.assert_called_once()
+                self.assertNotIn(("GET", "/publish/v2/upload-url/for-obs"), fake.paths())
+
+    def test_huawei_only_keeps_listing_and_checks_the_exact_build(self):
+        self.package_launcher()
+        notes = AGC.release_notes("1.16.9", huawei_only=True)
+        self.assertEqual(set(notes), {"en-US", "zh-CN"})
+        fake = FakeConnect({"versionNumber": "1.13.1", "versionCode": 310})
+        _, plan = self.run_submit(fake, notes=notes, apply=False)
+        self.assertIn("only release notes", plan)
+        self.assertEqual(len(fake.paths()), 2)
+        submitted, _ = self.run_submit(fake, notes=notes)
+        self.assertTrue(submitted)
+        updates = [json.loads(data) for method, url, _, data in fake.requests if "/app-language-info" in url]
+        self.assertEqual(updates, [{"lang": lang, "newFeatures": value} for lang, value in notes.items()])
+        self.assertFalse(any("/app-file-info" in url for _, url in fake.paths()))
+        for name, code in (("1.13.1", 309), ("1.12.8", 310)):
+            fake = FakeConnect({"versionNumber": name, "versionCode": code})
+            with self.assertRaisesRegex(AGC.Error, "expected package"):
+                self.run_submit(fake, notes=notes)
+            self.assertNotIn(("POST", "/publish/v3/app-submit"), fake.paths())
+
+    def test_status_never_prints_login_instructions_or_changes_pending_reviews(self):
+        fake = FakeConnect({"releaseState": 5, "versionNumber": "1.13.0", "appRemark": "secret login Telegram China"})
+        connect = AGC.Connect("client", "secret", AGC.DEFAULT_APP_ID, opener=fake)
+        with patch("sys.stdout", io.StringIO()) as output:
+            AGC.report_status(connect)
+        self.assertNotIn("secret", output.getvalue())
+        self.assertIn("200 regions, mainland China: True", output.getvalue())
+        with self.assertRaisesRegex(AGC.Error, "pending"):
+            self.run_submit(fake)
+        self.assertTrue(all(method == "GET" or "oauth2" in url for method, url in fake.paths()))
 
     def test_submission_syncs_the_play_listing_before_the_package(self):
         launcher = self.package_launcher()
@@ -347,6 +467,7 @@ class AppGalleryReleaseTest(unittest.TestCase):
         upload = AGC.Connect.upload
 
         def record(connect, path, chinese_mainland):
+            self.assertTrue(chinese_mainland)
             uploads.append(Path(path).name)
             if Path(path).suffix in (".png", ".jpg"):
                 from PIL import Image
@@ -407,6 +528,7 @@ class AppGalleryReleaseTest(unittest.TestCase):
         submitted, output = self.run_submit(fake, apply=False)
         self.assertFalse(submitted)
         self.assertIn("PLAN upload", output)
+        self.assertIn("PLAN keep 200 regions including mainland China", output)
         self.assertEqual(len(fake.paths()), 2)
 
         self.package_launcher()
@@ -415,6 +537,10 @@ class AppGalleryReleaseTest(unittest.TestCase):
         fake = FakeConnect({"releaseState": 7, "versionNumber": "", "onShelfVersionCode": 0})
         _, output = self.run_submit(fake, apply=False, listing_dir=listing, notes=NOTES)
         self.assertIn("PLAN sync the Google Play listing for en-US, zh-CN", output)
+        self.assertEqual(len(fake.paths()), 2)
+        fake = FakeConnect({"releaseState": 7, "publishCountry": "HK"})
+        _, output = self.run_submit(fake, apply=False)
+        self.assertIn("PLAN set 200 regions including mainland China", output)
         self.assertEqual(len(fake.paths()), 2)
 
     def test_a_rejected_package_is_never_submitted(self):

@@ -8,6 +8,9 @@ import '../components/app_icons.dart';
 import '../components/scanner_circle_button.dart';
 import '../components/toast.dart';
 import '../platform/camera_permission.dart';
+import '../platform/ohos_media_bridge.dart';
+import '../platform/ohos_support.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 
 class QrScanCandidate {
@@ -54,6 +57,49 @@ List<QrScanCandidate> qrCandidatesFromCapture(BarcodeCapture capture) {
     candidates.add(QrScanCandidate(value: value, type: barcode.type));
   }
   return candidates;
+}
+
+/// Only Telegram links are returned to Messages. Other scans require an
+/// explicit copy or open action, just like the in-app camera.
+Future<String?> scanMessageQrCode(BuildContext context) async {
+  if (!isOhosTarget) {
+    return Navigator.of(
+      context,
+    ).push<String>(MaterialPageRoute(builder: (_) => const QrScannerView()));
+  }
+
+  String? value;
+  try {
+    value = (await OhosMediaBridge.instance.scanQrCode())?.trim();
+  } on Exception {
+    if (context.mounted) {
+      showToast(context, AppStringKeys.qrScannerCameraUnavailable);
+    }
+    return null;
+  }
+  if (!context.mounted || value == null || value.isEmpty) return null;
+  final candidate = QrScanCandidate(value: value, type: BarcodeType.unknown);
+  if (candidate.isTelegram) return value;
+  final open = await showAppModalSheet<bool>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (sheet) => SafeArea(
+      minimum: const EdgeInsets.all(12),
+      child: _QrDetailCard(
+        candidate: candidate,
+        onCopy: () async {
+          await Clipboard.setData(ClipboardData(text: candidate.value));
+          if (sheet.mounted) showToast(sheet, AppStringKeys.qrScannerCopied);
+        },
+        onOpen: candidate.isUrl ? () => Navigator.of(sheet).pop(true) : null,
+        onClose: () => Navigator.of(sheet).pop(),
+      ),
+    ),
+  );
+  if (open == true && context.mounted) await openLink(context, candidate.value);
+  return null;
 }
 
 class QrScannerView extends StatefulWidget {
