@@ -4368,4 +4368,20 @@
     <string name="imageShareFailed">無法分享圖片</string>
     <string name="savedTags">標籤</string>
     <string name="savedTagsHint">對已儲存的訊息加上表情回應即可建立標籤。</string>
+    <string name="storyAreaGift">禮物</string>
+    <string name="storyAreaLocation">位置</string>
+    <string name="storyAreaOpen">開啟</string>
+    <string name="storyAreaReact">回應</string>
+    <string name="storyAreaReaction">回應</string>
+    <string name="storyAreaStoryArea">快拍區域</string>
+    <string name="storyAreaVenue">地點</string>
+    <string name="storyAreaViewMessage">查看訊息</string>
+    <string name="storyNotifyEnable">開啟快拍通知</string>
+    <string name="storyNotifyMute">關閉快拍通知</string>
+    <string name="storyPublished">快拍已發佈</string>
+    <string name="storyPublishedCount">已發佈 {count} 則快拍</string>
+    <string name="storyStealthActivate">開啟隱身模式</string>
+    <string name="storyStealthActive">隱身模式已開啟</string>
+    <string name="storyStealthViewsHidden">隱身模式 · 觀看記錄已隱藏</string>
+    <string name="storyViewCount">{count} 次觀看</string>
 </resources>

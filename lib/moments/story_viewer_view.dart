@@ -693,8 +693,12 @@ class _StoryViewerViewState extends State<StoryViewerView>
                               _stealthActiveUntil >
                                       DateTime.now().millisecondsSinceEpoch ~/
                                           1000
-                                  ? 'Stealth mode · views hidden'
-                                  : '${_current?.viewCount ?? 0} views',
+                                  ? AppStrings.t(
+                                      AppStringKeys.storyStealthViewsHidden,
+                                    )
+                                  : AppStrings.t(AppStringKeys.storyViewCount, {
+                                      'count': _current?.viewCount ?? 0,
+                                    }),
                               style: TextStyle(
                                 fontSize: 11,
                                 color: Colors.white.withValues(alpha: 0.75),
@@ -1095,16 +1099,21 @@ class _StoryViewerViewState extends State<StoryViewerView>
   }
 
   String _storyAreaLabel(Map<String, dynamic> type) => switch (type.type) {
-    'storyAreaTypeLink' => type.str('url') ?? 'Link',
+    'storyAreaTypeLink' =>
+      type.str('url') ?? AppStrings.t(AppStringKeys.storyAreaLink),
     'storyAreaTypeSuggestedReaction' =>
-      type.obj('reaction_type')?.str('emoji') ?? 'React',
-    'storyAreaTypeMessage' => 'View message',
-    'storyAreaTypeLocation' => 'Location',
-    'storyAreaTypeVenue' => type.obj('venue')?.str('title') ?? 'Venue',
+      type.obj('reaction_type')?.str('emoji') ??
+          AppStrings.t(AppStringKeys.storyAreaReact),
+    'storyAreaTypeMessage' => AppStrings.t(AppStringKeys.storyAreaViewMessage),
+    'storyAreaTypeLocation' => AppStrings.t(AppStringKeys.storyAreaLocation),
+    'storyAreaTypeVenue' =>
+      type.obj('venue')?.str('title') ??
+          AppStrings.t(AppStringKeys.storyAreaVenue),
     'storyAreaTypeWeather' =>
       '${type.str('emoji') ?? '☀️'} ${(type.dbl('temperature') ?? 0).toStringAsFixed(0)}°',
-    'storyAreaTypeUpgradedGift' => type.str('gift_name') ?? 'Gift',
-    _ => 'Open',
+    'storyAreaTypeUpgradedGift' =>
+      type.str('gift_name') ?? AppStrings.t(AppStringKeys.storyAreaGift),
+    _ => AppStrings.t(AppStringKeys.storyAreaOpen),
   };
 
   Future<void> _openStoryArea(Map<String, dynamic> type) async {
@@ -1114,7 +1123,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
       case 'storyAreaTypeMessage':
         final chatId = type.int64('chat_id');
         if (chatId == null || !mounted) return;
-        var title = 'Message';
+        var title = AppStrings.t(AppStringKeys.storyAreaMessage);
         try {
           final chat = await TdClient.shared.query({
             '@type': 'getChat',
@@ -1453,8 +1462,8 @@ class _StoryViewerViewState extends State<StoryViewerView>
                 value: AppStrings.t(AppStringKeys.storyViewerMute),
                 icon: _storyMuted ? HeroAppIcons.bell : HeroAppIcons.bellSlash,
                 label: _storyMuted
-                    ? 'Enable story notifications'
-                    : 'Mute story notifications',
+                    ? AppStrings.t(AppStringKeys.storyNotifyEnable)
+                    : AppStrings.t(AppStringKeys.storyNotifyMute),
               ),
               _storyMenuRow(
                 context,
@@ -1463,8 +1472,8 @@ class _StoryViewerViewState extends State<StoryViewerView>
                 label:
                     _stealthActiveUntil >
                         DateTime.now().millisecondsSinceEpoch ~/ 1000
-                    ? 'Stealth mode active'
-                    : 'Activate stealth mode',
+                    ? AppStrings.t(AppStringKeys.storyStealthActive)
+                    : AppStrings.t(AppStringKeys.storyStealthActivate),
               ),
               if ((_current?.canGetInteractions ?? false) ||
                   (_current?.viewCount ?? 0) > 0)

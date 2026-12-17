@@ -4368,4 +4368,20 @@
     <string name="imageShareFailed">画像を共有できませんでした</string>
     <string name="savedTags">タグ</string>
     <string name="savedTagsHint">保存したメッセージにリアクションしてタグを作成します。</string>
+    <string name="storyAreaGift">ギフト</string>
+    <string name="storyAreaLocation">位置情報</string>
+    <string name="storyAreaOpen">開く</string>
+    <string name="storyAreaReact">リアクション</string>
+    <string name="storyAreaReaction">リアクション</string>
+    <string name="storyAreaStoryArea">ストーリーエリア</string>
+    <string name="storyAreaVenue">会場</string>
+    <string name="storyAreaViewMessage">メッセージを表示</string>
+    <string name="storyNotifyEnable">ストーリー通知をオンにする</string>
+    <string name="storyNotifyMute">ストーリー通知をオフにする</string>
+    <string name="storyPublished">ストーリーを公開しました</string>
+    <string name="storyPublishedCount">{count} 件のストーリーを公開しました</string>
+    <string name="storyStealthActivate">ステルスモードを有効にする</string>
+    <string name="storyStealthActive">ステルスモードが有効です</string>
+    <string name="storyStealthViewsHidden">ステルスモード · 閲覧者は非表示</string>
+    <string name="storyViewCount">{count} 回閲覧</string>
 </resources>

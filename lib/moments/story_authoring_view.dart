@@ -898,7 +898,11 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
       if (!mounted) return;
       showToast(
         context,
-        posted == 1 ? 'Story published' : '$posted stories published',
+        posted == 1
+            ? AppStrings.t(AppStringKeys.storyPublished)
+            : AppStrings.t(AppStringKeys.storyPublishedCount, {
+                'count': posted,
+              }),
       );
       Navigator.of(context).pop(true);
     } catch (error) {

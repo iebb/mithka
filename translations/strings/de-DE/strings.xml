@@ -4386,4 +4386,20 @@
     <string name="imageShareFailed">Bild konnte nicht geteilt werden</string>
     <string name="savedTags">Tags</string>
     <string name="savedTagsHint">Reagiere auf eine gespeicherte Nachricht, um einen Tag zu erstellen.</string>
+    <string name="storyAreaGift">Geschenk</string>
+    <string name="storyAreaLocation">Standort</string>
+    <string name="storyAreaOpen">Öffnen</string>
+    <string name="storyAreaReact">Reagieren</string>
+    <string name="storyAreaReaction">Reaktion</string>
+    <string name="storyAreaStoryArea">Story-Bereich</string>
+    <string name="storyAreaVenue">Ort</string>
+    <string name="storyAreaViewMessage">Nachricht ansehen</string>
+    <string name="storyNotifyEnable">Story-Benachrichtigungen aktivieren</string>
+    <string name="storyNotifyMute">Story-Benachrichtigungen stummschalten</string>
+    <string name="storyPublished">Story veröffentlicht</string>
+    <string name="storyPublishedCount">{count} Stories veröffentlicht</string>
+    <string name="storyStealthActivate">Stealth-Modus aktivieren</string>
+    <string name="storyStealthActive">Stealth-Modus aktiv</string>
+    <string name="storyStealthViewsHidden">Stealth-Modus · Aufrufe verborgen</string>
+    <string name="storyViewCount">{count} Aufrufe</string>
 </resources>
