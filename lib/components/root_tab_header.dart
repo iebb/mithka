@@ -8,8 +8,10 @@
 //
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app/ipad_window_chrome.dart';
+import '../platform/system_ui.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import 'app_icons.dart';
@@ -176,25 +178,28 @@ class RootTabHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [titleRow, subtitle!],
           );
-    return Container(
-      color: c.listHeaderTint,
-      padding: headerChromePaddingOf(context),
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: RootTabHeaderMetrics.horizontalInset,
-          right: RootTabHeaderMetrics.horizontalInset,
-          top: RootTabHeaderMetrics.verticalInset,
-          bottom: bottomPadding,
-        ),
-        child: Row(
-          children: [
-            if (leading != null) ...[
-              leading!,
-              SizedBox(width: RootTabHeaderMetrics.leadingGap),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: systemUiOverlayStyleForSurface(c.listHeaderTint),
+      child: Container(
+        color: c.listHeaderTint,
+        padding: headerChromePaddingOf(context),
+        child: Padding(
+          padding: EdgeInsets.only(
+            left: RootTabHeaderMetrics.horizontalInset,
+            right: RootTabHeaderMetrics.horizontalInset,
+            top: RootTabHeaderMetrics.verticalInset,
+            bottom: bottomPadding,
+          ),
+          child: Row(
+            children: [
+              if (leading != null) ...[
+                leading!,
+                SizedBox(width: RootTabHeaderMetrics.leadingGap),
+              ],
+              Expanded(child: titleColumn),
+              ?trailing,
             ],
-            Expanded(child: titleColumn),
-            ?trailing,
-          ],
+          ),
         ),
       ),
     );
