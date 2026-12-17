@@ -2083,8 +2083,11 @@ class _ChatListViewState extends State<ChatListView>
     // The folder tab strip renders directly under this row in the same tint;
     // its own top inset is the only breathing room the tabs need, so the
     // header drops its bottom padding instead of stacking a second blank
-    // segment over the strip.
+    // segment over the strip. On a Duo the row rides beside the corner
+    // cluster and the + moves into the tab row: keep the usual row gap so
+    // the 44pt + target clears the cluster and the avatar row.
     final tabsFollow =
+        !duoHeader &&
         !_foldersInSideRail &&
         theme.chatFolderDisplayMode == ChatFolderDisplayMode.tabs &&
         _model.filters.length > 1;
