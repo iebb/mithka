@@ -87,6 +87,13 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
       leading: const SettingsLeadingIcon(icon: HeroAppIcons.expand),
       onChanged: (value) => theme.wideChannelPosts = value,
     );
+    final channelPostStats = SettingsSwitchRow(
+      key: const ValueKey('appearance-channel-post-stats'),
+      title: AppStrings.t(AppStringKeys.channelPostStats),
+      value: theme.showChannelPostStats,
+      leading: const SettingsLeadingIcon(icon: HeroAppIcons.eye),
+      onChanged: (value) => theme.showChannelPostStats = value,
+    );
     return _DisplaySectionPage(
       title: AppStrings.t(AppStringKeys.appearanceChatView),
       preview: const _ChatViewSettingsPreview(),
@@ -151,6 +158,7 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
               onSelected: (mode) => theme.channelBottomBarMode = mode,
             ),
             wideChannelPosts,
+            channelPostStats,
           ]),
         ],
       ),
