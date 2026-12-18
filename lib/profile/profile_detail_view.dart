@@ -1145,7 +1145,10 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           onTap: _showIdMenu,
           copyable: true,
         ),
-      if (_phone.isNotEmpty)
+      // The eye toggle hides the number: the row (with its long-press copy
+      // affordance) goes absent, the same semantics the header's hidePhone
+      // uses in fullProfileIdentityLines.
+      if (_phone.isNotEmpty && !_hideIdentity)
         (
           label: AppStrings.t(AppStringKeys.editProfilePhone),
           value: _phone,

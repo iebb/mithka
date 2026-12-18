@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/auth/account_store.dart';
 import 'package:mithka/auth/auth_manager.dart';
+import 'package:mithka/components/app_icons.dart';
 import 'package:mithka/l10n/app_locale_controller.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/profile/profile_common_groups_view.dart';
@@ -256,6 +257,33 @@ void main() {
     };
     await pumpProfile(tester);
     expect(find.byKey(const ValueKey('profileVerifiedBadge')), findsOneWidget);
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('the eye toggle hides and restores the info-card phone row', (
+    tester,
+  ) async {
+    user['phone_number'] = '+1234567890';
+    await pumpProfile(tester);
+    final phoneValue = find.byWidgetPredicate(
+      (w) =>
+          w is Text &&
+          (w.data ?? '').contains('234') &&
+          (w.data ?? '').contains('567'),
+    );
+    expect(find.text('Phone'), findsOneWidget);
+    expect(phoneValue, findsOneWidget);
+    // Hidden: the whole row goes absent, so its long-press copy affordance
+    // disappears with it — the same semantics the header's hidePhone uses.
+    await tester.tap(find.byIcon(HeroAppIcons.eyeSlash.data));
+    await tester.pump();
+    expect(find.text('Phone'), findsNothing);
+    expect(phoneValue, findsNothing);
+    // Toggled back: the row returns.
+    await tester.tap(find.byIcon(HeroAppIcons.eye.data));
+    await tester.pump();
+    expect(find.text('Phone'), findsOneWidget);
+    expect(phoneValue, findsOneWidget);
     while (tester.takeException() != null) {}
   });
 
