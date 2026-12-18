@@ -4389,4 +4389,6 @@
     <string name="savedTags">Tags</string>
     <string name="savedTagsHint">React to a saved message to create a tag.</string>
     <string name="chatUnavailableMessage">This chat is unavailable. It may have been deleted, or you no longer have access to it.</string>
+    <string name="topicChatBotNewThreadTitle">New Thread</string>
+    <string name="topicChatBotNewThreadBody">Type any message to create a new thread.</string>
 </resources>

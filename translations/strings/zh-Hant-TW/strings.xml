@@ -4371,4 +4371,6 @@
     <string name="savedTags">標籤</string>
     <string name="savedTagsHint">對已儲存的訊息加上表情回應即可建立標籤。</string>
     <string name="chatUnavailableMessage">無法存取該聊天。它可能已被刪除，或你已不在其中。</string>
+    <string name="topicChatBotNewThreadTitle">新話題</string>
+    <string name="topicChatBotNewThreadBody">傳送任意訊息即可建立新話題。</string>
 </resources>

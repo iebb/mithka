@@ -4389,4 +4389,6 @@
     <string name="savedTags">Etiquetas</string>
     <string name="savedTagsHint">Reacciona a un mensaje guardado para crear una etiqueta.</string>
     <string name="chatUnavailableMessage">Este chat no está disponible. Puede que se haya eliminado o que ya no tengas acceso.</string>
+    <string name="topicChatBotNewThreadTitle">Nuevo hilo</string>
+    <string name="topicChatBotNewThreadBody">Escribe cualquier mensaje para crear un nuevo hilo.</string>
 </resources>

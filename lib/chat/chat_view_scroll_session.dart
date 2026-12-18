@@ -677,9 +677,27 @@ extension _ChatViewScrollSession on _ChatViewState {
       // A center sliver clamps maxScrollExtent to zero even when its short
       // final arm ends above the viewport bottom. Its real latest edge can
       // be negative, with older messages filling the space above it.
+      //
+      // The floating new-topic island rides over the bottom edge in a bot
+      // forum's All view; the resting dock parks the newest message above
+      // the island's footprint plus a small breathing gap, not merely above
+      // the viewport's own edge.
+      final islandInset =
+          (_vm.isBotTopicChat &&
+              !_vm.isForumTopicTranscript &&
+              _vm.canCreateForumTopics)
+          ? _botTopicIslandInset
+          : 0.0;
+      // With the island live its own gap carries the breathing room; the
+      // generic 8pt viewport margin would double it into a wide moat.
+      final viewportBottomMargin = islandInset > 0 ? 0.0 : 8.0;
       return clampScrollOffset(
         position,
-        position.pixels + bottom + 8 - viewport.size.height,
+        position.pixels +
+            bottom +
+            viewportBottomMargin +
+            islandInset -
+            viewport.size.height,
       );
     }
     return position.maxScrollExtent;
@@ -783,6 +801,7 @@ extension _ChatViewScrollSession on _ChatViewState {
     if (_showJumpDown && _scrollTargetId == null && _isAtNewestEdge()) {
       _showJumpDown = false;
       changed = true;
+      _syncBotTopicFlight();
       // The arrow is gone, so the return target it offered goes with it —
       // The reference client clears `returnToMessageId` in the same place.
       _forgetJumpOrigin();
@@ -1043,6 +1062,7 @@ extension _ChatViewScrollSession on _ChatViewState {
             (_vm.anchoredHistory || distanceToLatest(_scroll.position) > 120));
     if (show == _showJumpDown) return;
     _updateState(() => _showJumpDown = show);
+    _syncBotTopicFlight();
   }
 
   /// The return target lives as long as the arrow is up: only
@@ -2280,6 +2300,7 @@ extension _ChatViewScrollSession on _ChatViewState {
     _updateState(() => _initialTranscriptReady = true);
     _saveSessionScrollSnapshot();
     _scheduleShortTranscriptFill();
+    _settleBotTopicIslandForRestingPosition();
   }
 
   Future<void> _restoreSessionScrollPosition() async {

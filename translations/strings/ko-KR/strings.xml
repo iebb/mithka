@@ -4371,4 +4371,6 @@
     <string name="savedTags">태그</string>
     <string name="savedTagsHint">저장한 메시지에 반응을 추가해 태그를 만드세요.</string>
     <string name="chatUnavailableMessage">이 채팅을 사용할 수 없습니다. 삭제되었거나 더 이상 접근할 수 없을 수 있습니다.</string>
+    <string name="topicChatBotNewThreadTitle">새 스레드</string>
+    <string name="topicChatBotNewThreadBody">아무 메시지나 입력하면 새 스레드가 만들어집니다.</string>
 </resources>

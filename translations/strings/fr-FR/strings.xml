@@ -4389,4 +4389,6 @@
     <string name="savedTags">Étiquettes</string>
     <string name="savedTagsHint">Réagissez à un message enregistré pour créer une étiquette.</string>
     <string name="chatUnavailableMessage">Cette discussion est indisponible. Elle a peut-être été supprimée ou vous n'y avez plus accès.</string>
+    <string name="topicChatBotNewThreadTitle">Nouveau fil</string>
+    <string name="topicChatBotNewThreadBody">Saisissez n'importe quel message pour créer un nouveau fil.</string>
 </resources>

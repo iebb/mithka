@@ -4371,4 +4371,6 @@
     <string name="savedTags">标签</string>
     <string name="savedTagsHint">给收藏的消息添加表情回应即可创建标签。</string>
     <string name="chatUnavailableMessage">无法访问该聊天。它可能已被删除，或你已不在其中。</string>
+    <string name="topicChatBotNewThreadTitle">新话题</string>
+    <string name="topicChatBotNewThreadBody">发送任意消息即可创建新话题。</string>
 </resources>

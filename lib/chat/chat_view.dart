@@ -34,6 +34,7 @@ import '../app/video_split_controller.dart';
 import '../auth/account_store.dart';
 import '../auth/telegram_country_names.dart';
 import '../call/call_manager.dart';
+import '../channels/bot_topic_prompt.dart';
 import '../channels/topic_list_actions.dart';
 import '../channels/topic_list_host.dart';
 import '../channels/topic_list_row.dart';
@@ -819,7 +820,7 @@ class _KeyboardInsetProbe extends StatelessWidget {
   }
 }
 
-class _ChatViewState extends State<ChatView> {
+class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   void _updateState(VoidCallback fn) => setState(fn);
 
   /// How long a reply jump keeps the landing mark mounted after the beam has
@@ -843,6 +844,34 @@ class _ChatViewState extends State<ChatView> {
   late final ScrollController _scroll;
 
   final _pinnedKey = GlobalKey(); // the pinned message's row, for scroll-to
+
+  /// The transcript overlay Stack: the coordinate space the flying plus
+  /// badge's Positioned left/top live in. Both flight endpoints are measured
+  /// against THIS box so the hand-off lands exactly.
+  final _botTopicOverlayKey = GlobalKey();
+
+  /// The island card and its badge slot, measured by this view's overlay for
+  /// the scroll dock/tail inset and the flying plus. Per-instance so two
+  /// mounted bot-forum All views never share a GlobalKey.
+  final _botTopicCardKey = GlobalKey();
+  final _botTopicCardBadgeSlotKey = GlobalKey();
+
+  /// The corner cluster the new-topic circle shares with the jump button:
+  /// one size, one baseline and one gap, so the two circles line up exactly.
+  static const double _cornerControlSize = botTopicCornerBadgeSize;
+  static const double _cornerControlEdgeInset = 16;
+  static const double _cornerControlBottomInset = 12;
+  static const double _cornerControlGap = 8;
+
+  /// One shadow recipe for every corner circle (the jump button and the
+  /// new-topic circle wear the same one).
+  static const double _cornerControlShadowAlpha = 0.12;
+
+  /// The card height the transcript tail was last laid out against. The card
+  /// only mounts after the transcript is ready, so the tail first grows from
+  /// the fallback height; when the measured height differs, the feed re-docks
+  /// if the reader was resting at the newest edge.
+  double? _botTopicIslandTailHeight;
 
   final _targetKey = GlobalKey(); // arbitrary linked/anchored message row
 
@@ -1971,6 +2000,7 @@ class _ChatViewState extends State<ChatView> {
 
   @override
   void dispose() {
+    _botTopicFlightController?.dispose();
     if (ChatDeepLinkController.shared.messageRevealHandler ==
         _revealMessageInPlace) {
       ChatDeepLinkController.shared.messageRevealHandler = null;
@@ -2908,12 +2938,13 @@ class _ChatViewState extends State<ChatView> {
     );
     if (!mounted || preview == null || preview.attachments.isEmpty) return;
     final resolved = await resolveAttachmentListDimensions(preview.attachments);
-    await _vm.sendAttachments(
+    final sent = await _vm.sendAttachments(
       resolved,
       caption: preview.caption,
       sendConfiguration: preview.sendConfiguration,
     );
-    if (mounted) _onComposerMessageSent();
+    if (!mounted || sent == false) return;
+    _onComposerMessageSent();
   }
 
   Widget _restrictedPeerBlockPage() {
@@ -3044,6 +3075,7 @@ class _ChatViewState extends State<ChatView> {
   Widget _transcriptLayer({required bool searchPane}) {
     final aiSettings = context.watch<AiSettingsController?>();
     final transcriptReady = _initialTranscriptReady;
+    _scheduleBotTopicIslandOpeningSettle();
     final newMessagesPlacement = chatNewMessagesControlPlacement(
       isScrolledUp: _showJumpDown,
       hasNewMessages: _shouldShowNewMessagesBanner,
@@ -3054,6 +3086,11 @@ class _ChatViewState extends State<ChatView> {
       hasNewMessages:
           newMessagesPlacement == ChatNewMessagesControlPlacement.bottom,
     );
+    if (_showsBotTopicIsland &&
+        _vm.canCreateForumTopics &&
+        newMessagesPlacement == ChatNewMessagesControlPlacement.bottom) {
+      _scheduleBottomControlWidthMeasure();
+    }
     final showPinnedTodo =
         transcriptReady &&
         !_isSelecting &&
@@ -3063,6 +3100,7 @@ class _ChatViewState extends State<ChatView> {
         _vm.pinnedMessage != null &&
         !_vm.pinnedDismissed;
     return Stack(
+      key: _botTopicOverlayKey,
       children: [
         Positioned.fill(
           child: Opacity(
@@ -3092,8 +3130,96 @@ class _ChatViewState extends State<ChatView> {
         // of the transcript while it scrolls, animates in and out, and fades
         // 500 ms after the scroll stops. The topic plate is tappable and
         // opens that topic's own transcript.
+        if (showPinnedTodo)
+          Positioned(
+            top: 12,
+            left: 12,
+            right: 12,
+            child: _pinnedBar(_vm.pinnedMessage!),
+          ),
+        if (transcriptReady && _isSelecting) _selectToHereButton(),
+        if (transcriptReady &&
+            newMessagesPlacement == ChatNewMessagesControlPlacement.top)
+          Positioned(
+            right: 16,
+            top: showPinnedTodo ? 72 : 12,
+            child: _newMessagesControl(
+              aiSettings,
+              pointsDown: false,
+              showsUnreadCount: true,
+            ),
+          ),
+        // The new-topic island: the card and the corner circle cross-fade in
+        // their own fixed slots, while the PLUS is one shared element that
+        // flies between them — the corner circle's big plus hops up and
+        // shrinks into the card glyph's badge, and back, so the two states
+        // read as the same affordance changing clothes, not two widgets
+        // swapping.
+        if (_showsBotTopicIsland && _vm.canCreateForumTopics)
+          Positioned(
+            key: const ValueKey('chat-new-topic-card-layer'),
+            left: AppSpacing.lg,
+            right: AppSpacing.lg,
+            bottom: _cornerControlBottomInset,
+            child: IgnorePointer(
+              // The hidden card still occupies its slot while fading; it
+              // must not eat taps meant for the transcript beneath it.
+              ignoring: !_botTopicIslandVisible,
+              child: AnimatedBuilder(
+                animation: _botTopicFlight,
+                builder: (context, child) {
+                  // The card leaves over the first 40% of the flight —
+                  // gone before the plus crosses half the distance, so the
+                  // card never chases the flying badge. Fade only: scaling
+                  // the card would drag the badge slot (it sits off-center)
+                  // and the flying plus measures that slot live, so a scale
+                  // makes the landing target drift under the badge and it
+                  // visibly re-settles after touching down. A pure fade keeps
+                  // the slot fixed, so the plus lands in one clean motion.
+                  final exit = Curves.easeIn.transform(
+                    clampDouble(_botTopicFlight.value / 0.4, 0, 1),
+                  );
+                  return Opacity(opacity: 1 - exit, child: child);
+                },
+                child: KeyedSubtree(
+                  key: _botTopicCardKey,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppMetric.maxBannerWidth,
+                      ),
+                      child: BotTopicNewTopicButton(
+                        onTap: () => unawaited(_openCreateTopicDialog()),
+                        // The badge is drawn by the flying overlay below.
+                        flyBadge: false,
+                        badgeSlotKey: _botTopicCardBadgeSlotKey,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (_showsBotTopicIsland && _vm.canCreateForumTopics)
+          AnimatedPositioned(
+            right: _botTopicCornerRightInset(
+              newMessagesPlacement,
+              bottomIndicator,
+            ),
+            bottom: _cornerControlBottomInset,
+            duration: AppMotion.duration(context, AppMotion.quick),
+            curve: AppMotion.standard,
+            child: IgnorePointer(
+              // The faded circle must not steal taps meant for the card.
+              ignoring: _botTopicIslandVisible,
+              child: _botTopicNewTopicCornerButton(),
+            ),
+          ),
+        if (_showsBotTopicIsland && _vm.canCreateForumTopics)
+          _botTopicFlyingPlus(newMessagesPlacement, bottomIndicator),
         if (transcriptReady)
           Positioned(
+            key: const ValueKey('chat-floating-pill-layer'),
             top: showPinnedTodo ? 64 : 0,
             left: 0,
             right: 0,
@@ -3149,36 +3275,20 @@ class _ChatViewState extends State<ChatView> {
               ),
             ),
           ),
-        if (showPinnedTodo)
-          Positioned(
-            top: 12,
-            left: 12,
-            right: 12,
-            child: _pinnedBar(_vm.pinnedMessage!),
-          ),
-        if (transcriptReady && _isSelecting) _selectToHereButton(),
-        if (transcriptReady &&
-            newMessagesPlacement == ChatNewMessagesControlPlacement.top)
-          Positioned(
-            right: 16,
-            top: showPinnedTodo ? 72 : 12,
-            child: _newMessagesControl(
-              aiSettings,
-              pointsDown: false,
-              showsUnreadCount: true,
-            ),
-          ),
         if (transcriptReady &&
             newMessagesPlacement == ChatNewMessagesControlPlacement.bottom)
           Positioned(
-            right: 16,
-            bottom: 12,
-            child: _newMessagesControl(
-              aiSettings,
-              pointsDown: true,
-              showsUnreadCount:
-                  _liveNewMessageCount == 0 &&
-                  (_showEntryUnreadBanner || _vm.unreadCount > 0),
+            right: _cornerControlEdgeInset,
+            bottom: _cornerControlBottomInset,
+            child: KeyedSubtree(
+              key: _bottomControlMeasureKey,
+              child: _newMessagesControl(
+                aiSettings,
+                pointsDown: true,
+                showsUnreadCount:
+                    _liveNewMessageCount == 0 &&
+                    (_showEntryUnreadBanner || _vm.unreadCount > 0),
+              ),
             ),
           ),
         if (transcriptReady &&
@@ -3194,8 +3304,8 @@ class _ChatViewState extends State<ChatView> {
           ),
         if (transcriptReady)
           Positioned(
-            right: 16,
-            bottom: 12,
+            right: _cornerControlEdgeInset,
+            bottom: _cornerControlBottomInset,
             child: AnimatedSwitcher(
               duration: AppMotion.duration(context, AppMotion.quick),
               switchInCurve: AppMotion.standard,
@@ -3231,7 +3341,6 @@ class _ChatViewState extends State<ChatView> {
   }
 
   /// The floating suggestion or hint card, or null when neither applies.
-
   Widget? get _searchOverlay {
     if (!_search.isActive) return null;
     final showsSuggestions = _search.activeToken != null;
@@ -3363,6 +3472,321 @@ class _ChatViewState extends State<ChatView> {
 
   /// message; shown only when the user has scrolled up.
 
+  /// Whether the bot-forum All view shows its "new topic" affordances at all:
+  /// the transcript is live and nothing else (selection, search, a single
+  /// topic view, missing rights) has claimed the corner.
+  bool get _showsBotTopicIsland =>
+      _initialTranscriptReady &&
+      !_isSelecting &&
+      !_search.isActive &&
+      _vm.isBotTopicChat &&
+      !_vm.isForumTopicTranscript &&
+      _vm.canCreateForumTopics;
+
+  /// The tall card owns the corner while the reader rests at the bottom;
+  /// scrolling away hands the corner to the compact circle + jump controls.
+  bool get _botTopicIslandVisible => !_showJumpDown;
+
+  /// The transcript's resting bottom inset when the island card is live: the
+  /// card's REAL height (measured, so any text scale or locale tracks) plus
+  /// its bottom inset plus the breathing gap. The scroll dock and the tail
+  /// spacer both read this, so the newest message always parks exactly one
+  /// gap above the card's top edge — the card's top IS the feed's bottom.
+  ///
+  /// Before the card's first layout (it mounts once the transcript is ready)
+  /// the height comes from [botTopicIslandCardHeight], which measures the same
+  /// text with the same styles: the very first frame then already reserves the
+  /// right footprint instead of growing into place over the newest message.
+  double get _botTopicIslandInset {
+    final box =
+        _botTopicCardKey.currentContext?.findRenderObject() as RenderBox?;
+    final height = (box != null && box.attached && box.hasSize)
+        ? box.size.height
+        : mounted
+        ? botTopicIslandCardHeight(context)
+        : botTopicIslandCardHeightFallback;
+    _noteBotTopicIslandTailHeight(height);
+    return height + botTopicIslandBottomInset + botTopicIslandGap;
+  }
+
+  /// The card mounts one frame AFTER the transcript is ready, so the tail is
+  /// first laid out against [botTopicIslandCardHeightFallback]. When the
+  /// card's measured height arrives (and differs), the tail moves by the
+  /// delta; a feed resting at the newest edge must follow that move or the
+  /// newest message sinks into the card by the difference.
+  void _noteBotTopicIslandTailHeight(double height) {
+    final previous = _botTopicIslandTailHeight;
+    _botTopicIslandTailHeight = height;
+    if (previous == null || (previous - height).abs() < 0.5) return;
+    if (!_initialTranscriptReady) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients || _scrollTargetId != null) return;
+      if (_hasTranscriptPointerDown || _isUserScrolling) return;
+      if (!_autoScrollPolicy.shouldFollowComposerPanelChange(
+        wasNearBottom: _isNearBottom(260),
+      )) {
+        return;
+      }
+      _scheduleScrollToBottom(animated: false);
+    });
+  }
+
+  /// True when the transcript rests at the newest edge (within a hair), which
+  /// is the only place the tall new-topic card belongs.
+  bool get _restsAtNewestEdge {
+    if (!_scroll.hasClients) return false;
+    if (!_vm.historyReachesLatest) return false;
+    return _isNearBottom(1);
+  }
+
+  /// Settles the island's state after the opening position lands: a bot
+  /// forum All view that opens anywhere but the newest edge (a restored
+  /// session scroll, an anchored history window) shows the compact corner
+  /// plus and the jump control instead of the tall card, which only belongs
+  /// under the newest message.
+  void _settleBotTopicIslandForRestingPosition() {
+    if (!mounted || !_scroll.hasClients) return;
+    if (!_showsBotTopicIsland) return;
+    if (_restsAtNewestEdge || _showJumpDown) return;
+    _updateState(() => _showJumpDown = true);
+    // Snap the hand-off clock: nothing is resting on the card to hand off,
+    // so the corner plus must be there at once instead of flying in.
+    _botTopicFlightController?.value = 1;
+  }
+
+  /// Runs the resting-position settle once the island first exists: the
+  /// bot-topic flags arrive asynchronously with the header, so the opening
+  /// scroll's own settle can run before [_showsBotTopicIsland] is true.
+  bool _botTopicIslandOpeningSettled = false;
+
+  void _scheduleBotTopicIslandOpeningSettle() {
+    if (_botTopicIslandOpeningSettled || !_showsBotTopicIsland) return;
+    _botTopicIslandOpeningSettled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _settleBotTopicIslandForRestingPosition();
+    });
+  }
+
+  /// One clock for the whole new-topic hand-off. The card's exit, the plus's
+  /// flight and the corner circle's arrival all read THIS value, so nothing
+  /// drifts out of sync: what the reader sees is one continuous hand-off
+  /// instead of three separate fades racing each other.
+  ///
+  /// 0.0 = at rest (the card owns the plus); 1.0 = scrolled away (the corner
+  /// circle owns it). Everything below derives from [value].
+  AnimationController? _botTopicFlightController;
+
+  /// Created on demand: only a topics-bot All view ever renders the island,
+  /// so every other chat never allocates the ticker (and dispose stays a
+  /// no-op for them). The duration is a constant; reduced motion is honored
+  /// in [_syncBotTopicFlight] by jumping the value instead of animating.
+  AnimationController get _botTopicFlight =>
+      _botTopicFlightController ??= AnimationController(
+        vsync: this,
+        duration: AppMotion.deliberate,
+        value: _showJumpDown ? 1 : 0,
+      );
+
+  /// Puts the flight clock in step with the island visibility. Called from
+  /// every site that writes `_showJumpDown`.
+  void _syncBotTopicFlight() {
+    if (!mounted) return;
+    final target = _botTopicIslandVisible ? 0.0 : 1.0;
+    final controller = _botTopicFlight;
+    if (controller.value == target) return;
+    if (AppMotion.isReduced(context)) {
+      controller.value = target;
+      return;
+    }
+    if (target == 1.0) {
+      controller.forward();
+    } else {
+      controller.reverse();
+    }
+  }
+
+  /// Fallback width of the unread/new-messages pill before its first layout.
+  static const double _unreadPillEstimatedWidth = 120;
+
+  /// The actual laid-out width of the bottom new-messages pill. Its text
+  /// changes with the count and locale, so a fixed estimate leaves a wider
+  /// gap than the jump circle's when the pill is narrower (and overlaps it
+  /// when the pill is wider).
+  final _bottomControlMeasureKey = GlobalKey();
+  double _measuredBottomControlWidth = _unreadPillEstimatedWidth;
+  bool _bottomControlMeasureScheduled = false;
+
+  void _scheduleBottomControlWidthMeasure() {
+    if (_bottomControlMeasureScheduled) return;
+    _bottomControlMeasureScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _bottomControlMeasureScheduled = false;
+      if (!mounted) return;
+      final box =
+          _bottomControlMeasureKey.currentContext?.findRenderObject()
+              as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final width = box.size.width;
+      if ((width - _measuredBottomControlWidth).abs() < 0.5) return;
+      _updateState(() => _measuredBottomControlWidth = width);
+    });
+  }
+
+  /// The circle's corner inset: it rides one gap left of the live corner
+  /// control — the jump button's slot, or the measured new-messages pill when
+  /// that is what the reader sees. The AnimatedPositioned turns the swap into
+  /// a slide, so the circle glides to whichever control appears.
+  double _botTopicCornerRightInset(
+    ChatNewMessagesControlPlacement placement,
+    ChatBottomIndicator indicator,
+  ) {
+    var inset =
+        _cornerControlEdgeInset + _cornerControlSize + _cornerControlGap;
+    if (placement == ChatNewMessagesControlPlacement.bottom &&
+        indicator != ChatBottomIndicator.jumpToBottom) {
+      inset += _measuredBottomControlWidth - _cornerControlSize;
+    }
+    return inset;
+  }
+
+  /// The compact new-topic affordance for a scrolled-up transcript. This is
+  /// only the hit target: the visible circle IS the flying plus badge, which
+  /// lands exactly on this slot. Nothing is painted here, so the plus can
+  /// never be seen twice — once flying, once already waiting in the corner.
+  Widget _botTopicNewTopicCornerButton() {
+    return GestureDetector(
+      key: const ValueKey('chat-new-topic-corner-button'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => unawaited(_openCreateTopicDialog()),
+      child: const SizedBox(
+        width: _cornerControlSize,
+        height: _cornerControlSize,
+      ),
+    );
+  }
+
+  /// The shared plus badge: one widget that IS the plus in both states. At
+  /// rest it sits as the card glyph's badge; scrolled away it inflates to
+  /// the corner circle itself. The whole hand-off — card exit, flight, size
+  /// morph — reads one clock ([_botTopicFlightController]), so the badge
+  /// hops along a gentle arc and lands exactly on the corner slot.
+  ///
+  /// Both endpoints are measured inside a LayoutBuilder, i.e. during LAYOUT.
+  /// The card's badge slot and this stack's own size only exist once the
+  /// frame has been laid out: a build-time read captured null on the first
+  /// frame and painted the badge at a negative fallback (off the top-left
+  /// corner) or flew it from there, and a stale capture kept it off the
+  /// corner slot after the layout changed.
+  Widget _botTopicFlyingPlus(
+    ChatNewMessagesControlPlacement placement,
+    ChatBottomIndicator indicator,
+  ) {
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final overlay =
+                _botTopicOverlayKey.currentContext?.findRenderObject()
+                    as RenderBox?;
+            final slot =
+                _botTopicCardBadgeSlotKey.currentContext?.findRenderObject()
+                    as RenderBox?;
+            Rect? cardRect;
+            if (overlay != null &&
+                overlay.attached &&
+                overlay.hasSize &&
+                slot != null &&
+                slot.attached &&
+                slot.hasSize) {
+              cardRect =
+                  slot.localToGlobal(Offset.zero, ancestor: overlay) &
+                  slot.size;
+            }
+            final stackSize = constraints.biggest;
+            final circleRight = _botTopicCornerRightInset(placement, indicator);
+            final circleTarget = Rect.fromCenter(
+              center: Offset(
+                stackSize.width - circleRight - _cornerControlSize / 2,
+                stackSize.height -
+                    _cornerControlBottomInset -
+                    _cornerControlSize / 2,
+              ),
+              width: botTopicCardBadgeSize,
+              height: botTopicCardBadgeSize,
+            );
+            // Without a measured card slot (the card has not laid out yet)
+            // the badge parks on the corner slot instead of an off-screen
+            // guess: the plus is never painted where it could not belong.
+            final cardTarget = cardRect ?? circleTarget;
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AnimatedBuilder(
+                  key: const ValueKey('chat-new-topic-flying-plus'),
+                  animation: _botTopicFlight,
+                  builder: (context, child) {
+                    final t = _botTopicFlight.value;
+                    // The flight itself eases in and out; the size morph runs
+                    // slightly ahead of the position so the badge is already
+                    // growing as it leaves the card, and settles into the
+                    // circle before it lands.
+                    final flight = Curves.easeInOutCubic.transform(t);
+                    final morph = Curves.easeOutCubic.transform(t);
+                    final size =
+                        botTopicCardBadgeSize +
+                        (_cornerControlSize - botTopicCardBadgeSize) * morph;
+                    // A gentle hop: the badge lifts off the card, arcs over
+                    // the transcript and drops into the corner. The arc peaks
+                    // mid-flight and vanishes at both ends, so the landing is
+                    // exact.
+                    final arc = math.sin(math.pi * flight) * 26;
+                    final center = Offset.lerp(
+                      cardTarget.center,
+                      circleTarget.center,
+                      flight,
+                    )!;
+                    final pos = center - Offset(0, arc);
+                    return Positioned(
+                      left: pos.dx - size / 2,
+                      top: pos.dy - size / 2,
+                      width: size,
+                      height: size,
+                      child: Container(
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: AppTheme.brand,
+                          shape: BoxShape.circle,
+                          // The card's badge casts no shadow; the corner
+                          // circle wears the jump button's own shadow. Fade it
+                          // in with the morph so the badge reads as the card
+                          // glyph at rest and the floating circle once landed.
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: _cornerControlShadowAlpha * morph,
+                              ),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: AppIcon(
+                          HeroAppIcons.plus,
+                          size: botTopicBadgePlusSize(size),
+                          color: AppTheme.onBrand,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _jumpToBottomButton() {
     final c = context.colors;
     return GestureDetector(
@@ -3370,22 +3794,22 @@ class _ChatViewState extends State<ChatView> {
       behavior: HitTestBehavior.opaque,
       onTap: _onReturnToLatestTapped,
       child: Container(
-        width: 40,
-        height: 40,
+        width: _cornerControlSize,
+        height: _cornerControlSize,
         decoration: BoxDecoration(
           color: c.navBar,
           shape: BoxShape.circle,
           border: Border.all(color: c.divider, width: 0.5),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.12),
+              color: Colors.black.withValues(alpha: _cornerControlShadowAlpha),
               blurRadius: 8,
               offset: const Offset(0, 2),
             ),
           ],
         ),
         child: AppPressRipple(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(_cornerControlSize / 2),
           child: Center(
             child: _showReturnToLatestProgress
                 ? AppActivityIndicator(size: 18, color: c.textSecondary)
@@ -4840,7 +5264,22 @@ class _ChatViewState extends State<ChatView> {
                 SliverToBoxAdapter(
                   child: _historyLoadingGap('chat-latest-history-gap'),
                 ),
-              const SliverToBoxAdapter(child: SizedBox(height: 8)),
+              // The floating new-topic island rides over the bottom edge in a
+              // bot forum's All view; the tail grows by the island's measured
+              // inset so the resting bottom keeps the newest message exactly
+              // one gap above the card's top. No extra generic margin here:
+              // the dock measures against the same inset, and doubling it
+              // would open a wide moat above the card.
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height:
+                      (_vm.isBotTopicChat &&
+                          !_vm.isForumTopicTranscript &&
+                          _vm.canCreateForumTopics)
+                      ? _botTopicIslandInset
+                      : 8,
+                ),
+              ),
             ],
           ),
         ),

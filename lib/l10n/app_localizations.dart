@@ -3678,6 +3678,8 @@ abstract final class AppStringKeys {
   static const topicChatAllTopics = 'topicChatAllTopics';
   static const topicChatAwaitingYourPost = 'topicChatAwaitingYourPost';
   static const topicChatBeKindPrompt = 'topicChatBeKindPrompt';
+  static const topicChatBotNewThreadBody = 'topicChatBotNewThreadBody';
+  static const topicChatBotNewThreadTitle = 'topicChatBotNewThreadTitle';
   static const topicChatBrowseCount = 'topicChatBrowseCount';
   static const topicChatChannelMembers = 'topicChatChannelMembers';
   static const topicChatChannelMessages = 'topicChatChannelMessages';
