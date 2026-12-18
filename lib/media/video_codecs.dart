@@ -84,8 +84,18 @@ extension MithkaVideoCodecs on VideoPlayerController {
     );
   }
 
+  FVideoFrameStepDelegate? get frameStep {
+    if (!_installed) return null;
+    return (frames) => stepFrames(frames, fallback: frameInterval);
+  }
+
   FVideoSnapshotDelegate? get frameCapture {
-    if (CineplayCodecs.frameDuration(_platformId) == null) return null;
-    return ({int? width, int? height}) => CineplayCodecs.snapshot(_platformId);
+    if (!_installed) return null;
+    // Avoid opening a second range reader for native streaming playback.
+    if (dataSourceType != DataSourceType.file &&
+        CineplayCodecs.frameDuration(_platformId) == null) {
+      return null;
+    }
+    return captureFramePng;
   }
 }

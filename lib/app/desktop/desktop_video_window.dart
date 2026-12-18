@@ -731,6 +731,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
           FVideoChapter.parseFromText(arguments.title),
       frameStepDuration:
           _controller?.frameInterval ?? const Duration(milliseconds: 33),
+      frameStepDelegate: _controller?.frameStep,
       snapshotDelegate: _controller?.frameCapture,
       onReady: _handleControllerReady,
       onPlaybackStateChanged: (state) => _playbackState = state,

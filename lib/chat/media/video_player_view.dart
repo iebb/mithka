@@ -1270,6 +1270,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
       onVolumeChanged: _handleReusableVolumeChanged,
       chapters: controller.chaptersFor(widget.title),
       frameStepDuration: controller.frameInterval,
+      frameStepDelegate: controller.frameStep,
       snapshotDelegate: controller.frameCapture,
       lifecycleBehavior: FVideoLifecycleBehavior.delegateToController,
       controlsAutoHideDuration: const Duration(seconds: 5),

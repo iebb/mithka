@@ -157,8 +157,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/cineplay"
-      ref: "08385ae170916649c2abeaa1bc88d8f4522bb146"
-      resolved-ref: "08385ae170916649c2abeaa1bc88d8f4522bb146"
+      ref: "11e55d37264b6438b3f81b6eb7083da404c9938e"
+      resolved-ref: "11e55d37264b6438b3f81b6eb7083da404c9938e"
       url: "https://github.com/iebb/cineplay.git"
     source: git
     version: "0.8.0"
@@ -166,8 +166,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/cineplay_codecs"
-      ref: "08385ae170916649c2abeaa1bc88d8f4522bb146"
-      resolved-ref: "08385ae170916649c2abeaa1bc88d8f4522bb146"
+      ref: "11e55d37264b6438b3f81b6eb7083da404c9938e"
+      resolved-ref: "11e55d37264b6438b3f81b6eb7083da404c9938e"
       url: "https://github.com/iebb/cineplay.git"
     source: git
     version: "0.1.0"
@@ -175,8 +175,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/cineplay_linux"
-      ref: "08385ae170916649c2abeaa1bc88d8f4522bb146"
-      resolved-ref: "08385ae170916649c2abeaa1bc88d8f4522bb146"
+      ref: "11e55d37264b6438b3f81b6eb7083da404c9938e"
+      resolved-ref: "11e55d37264b6438b3f81b6eb7083da404c9938e"
       url: "https://github.com/iebb/cineplay.git"
     source: git
     version: "0.1.0"
@@ -184,8 +184,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/cineplay_pip"
-      ref: "08385ae170916649c2abeaa1bc88d8f4522bb146"
-      resolved-ref: "08385ae170916649c2abeaa1bc88d8f4522bb146"
+      ref: "11e55d37264b6438b3f81b6eb7083da404c9938e"
+      resolved-ref: "11e55d37264b6438b3f81b6eb7083da404c9938e"
       url: "https://github.com/iebb/cineplay.git"
     source: git
     version: "0.8.0"
