@@ -72,13 +72,23 @@ void main() {
     final revision = RegExp(
       r'ref: ([0-9a-f]{40})\s+path: packages/cineplay\s',
     ).firstMatch(pristinePubspec)!.group(1)!;
+    const playerPackages = [
+      'cineplay',
+      'cineplay_pip',
+      'cineplay_linux',
+      'cineplay_codecs',
+    ];
+    for (final name in playerPackages) {
+      final entry = pristineLock
+          .split('\n  $name:\n')
+          .last
+          .split(RegExp(r'\n  \S'))
+          .first;
+      expect(entry, contains('path: "packages/$name"'));
+      expect(entry, matches(RegExp('resolved-ref: "?$revision"?\\s')));
+    }
     for (final spec in [pristinePubspec, merged]) {
-      for (final name in [
-        'cineplay',
-        'cineplay_pip',
-        'cineplay_linux',
-        'cineplay_codecs',
-      ]) {
+      for (final name in playerPackages) {
         expect(
           spec,
           contains('''
