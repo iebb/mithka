@@ -2921,10 +2921,15 @@ Future<void> _joinInvite(
       'invite_link': url,
     });
     // TDLib answers with a ChatJoinResult: chatJoinResultSuccess carries the
-    // joined chat's id, while a request-only link answers
-    // chatJoinResultRequestSent and has no chat to open yet.
-    final joinedChatId = result.int64('chat_id');
-    if (joinedChatId != null && joinedChatId != 0) {
+    // joined chat's id (older builds returned a plain chat with `id`), a
+    // request-only link answers chatJoinResultRequestSent, a guard-bot chat
+    // answers chatJoinResultGuardBotApprovalRequired, and a rejected join
+    // answers chatJoinResultDeclined.
+    var joinedChatId = result.int64('chat_id') ?? 0;
+    if (joinedChatId == 0) {
+      joinedChatId = result.int64('id') ?? 0;
+    }
+    if (joinedChatId != 0) {
       await _openChat(
         nav,
         joinedChatId,
@@ -2933,8 +2938,17 @@ Future<void> _joinInvite(
       );
       return;
     }
-    if (result.type == 'chatJoinResultRequestSent' && context.mounted) {
-      showToast(context, AppStrings.t(AppStringKeys.chatJoinRequestSent));
+    if (!context.mounted) return;
+    switch (result.type) {
+      case 'chatJoinResultRequestSent':
+        showToast(context, AppStrings.t(AppStringKeys.chatJoinRequestSent));
+      case 'chatJoinResultGuardBotApprovalRequired':
+        showToast(
+          context,
+          AppStrings.t(AppStringKeys.chatJoinGuardBotApprovalRequired),
+        );
+      case 'chatJoinResultDeclined':
+        showToast(context, AppStrings.t(AppStringKeys.chatJoinDeclined));
     }
   } catch (_) {}
 }

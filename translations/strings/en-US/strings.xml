@@ -1112,7 +1112,9 @@
     <string name="chatInputBarUseInlineMode">Use inline mode</string>
     <string name="chatInputResizeMessageInput">Resize message input</string>
     <string name="chatJoinChannel">Join channel</string>
+    <string name="chatJoinDeclined">Join request declined</string>
     <string name="chatJoinGroup">Join group</string>
+    <string name="chatJoinGuardBotApprovalRequired">This chat requires approval from its guard bot</string>
     <string name="chatJoinRequestPending">Join request sent, pending approval</string>
     <string name="chatJoinRequestSent">Join request sent</string>
     <string name="chatLeaveAndDeleteDescription">Leave “{value1}” and remove it from your chat list. This will not delete messages for other members.</string>

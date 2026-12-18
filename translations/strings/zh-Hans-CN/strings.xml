@@ -1111,7 +1111,9 @@
     <string name="chatInputBarUseInlineMode">使用内联模式</string>
     <string name="chatInputResizeMessageInput">调整输入框高度</string>
     <string name="chatJoinChannel">加入频道</string>
+    <string name="chatJoinDeclined">加入申请被拒绝</string>
     <string name="chatJoinGroup">加入群聊</string>
+    <string name="chatJoinGuardBotApprovalRequired">此聊天需要其守护机器人的批准</string>
     <string name="chatJoinRequestPending">已申请加入，等待审核</string>
     <string name="chatJoinRequestSent">已申请加入</string>
     <string name="chatLeaveAndDeleteDescription">退出“{value1}”，并将其从你的聊天列表中移除。不会为其他成员删除消息。</string>

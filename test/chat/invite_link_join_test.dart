@@ -39,9 +39,22 @@ void main() {
                 'member_count': 3,
               };
             case 'joinChatByInviteLink':
-              return joinResult == 'success'
-                  ? {'@type': 'chatJoinResultSuccess', 'chat_id': -100777}
-                  : {'@type': 'chatJoinResultRequestSent'};
+              switch (joinResult) {
+                case 'request':
+                  return {'@type': 'chatJoinResultRequestSent'};
+                case 'plainChat':
+                  return {'@type': 'chat', 'id': -100777};
+                case 'guardBot':
+                  return {
+                    '@type': 'chatJoinResultGuardBotApprovalRequired',
+                    'bot_user_id': 4242,
+                    'query_id': 99,
+                  };
+                case 'declined':
+                  return {'@type': 'chatJoinResultDeclined'};
+                default:
+                  return {'@type': 'chatJoinResultSuccess', 'chat_id': -100777};
+              }
             case 'getChat':
               return {
                 '@type': 'chat',
@@ -113,6 +126,28 @@ void main() {
     expect(opened?.chatId, -100777);
   });
 
+  testWidgets('a plain chat result still opens the chat via its id', (
+    tester,
+  ) async {
+    joinResult = 'plainChat';
+    await pumpLinkButton(tester);
+    await tester.tap(find.text('open invite'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byKey(const ValueKey('app-confirm-accept')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('app-confirm-accept')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      requests.where((r) => r['@type'] == 'joinChatByInviteLink'),
+      isNotEmpty,
+    );
+    final opened = ChatDeepLinkController.shared.consumePending();
+    expect(opened?.chatId, -100777);
+  });
+
   testWidgets('a join request sent by invite link reports it instead of '
       'opening a chat', (tester) async {
     joinResult = 'request';
@@ -126,6 +161,46 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Join request sent'), findsOneWidget);
+    expect(ChatDeepLinkController.shared.consumePending(), isNull);
+    await tester.pump(const Duration(milliseconds: 1500));
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('a guard-bot approval result reports it instead of opening '
+      'a chat', (tester) async {
+    joinResult = 'guardBot';
+    await pumpLinkButton(tester);
+    await tester.tap(find.text('open invite'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.tap(find.byKey(const ValueKey('app-confirm-accept')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      find.text('This chat requires approval from its guard bot'),
+      findsOneWidget,
+    );
+    expect(ChatDeepLinkController.shared.consumePending(), isNull);
+    await tester.pump(const Duration(milliseconds: 1500));
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('a declined join result reports it instead of opening a chat', (
+    tester,
+  ) async {
+    joinResult = 'declined';
+    await pumpLinkButton(tester);
+    await tester.tap(find.text('open invite'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.tap(find.byKey(const ValueKey('app-confirm-accept')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Join request declined'), findsOneWidget);
     expect(ChatDeepLinkController.shared.consumePending(), isNull);
     await tester.pump(const Duration(milliseconds: 1500));
     await tester.pump(const Duration(milliseconds: 300));

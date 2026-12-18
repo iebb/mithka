@@ -1265,7 +1265,10 @@ abstract final class AppStringKeys {
   static const chatInlineSwitchButtonUnsupported =
       'chatInlineSwitchButtonUnsupported';
   static const chatJoinChannel = 'chatJoinChannel';
+  static const chatJoinDeclined = 'chatJoinDeclined';
   static const chatJoinGroup = 'chatJoinGroup';
+  static const chatJoinGuardBotApprovalRequired =
+      'chatJoinGuardBotApprovalRequired';
   static const chatJoinRequestPending = 'chatJoinRequestPending';
   static const chatJoinRequestSent = 'chatJoinRequestSent';
   static const chatLeaveAndDeleteDescription = 'chatLeaveAndDeleteDescription';
