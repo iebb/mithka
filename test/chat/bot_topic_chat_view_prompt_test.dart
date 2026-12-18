@@ -9,7 +9,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/auth/account_store.dart';
 import 'package:mithka/auth/auth_manager.dart';
-import 'package:mithka/channels/bot_topic_prompt.dart';
 import 'package:mithka/channels/topic_list_actions.dart';
 import 'package:mithka/chat/chat_view.dart';
 import 'package:mithka/l10n/app_locale_controller.dart';
@@ -290,9 +289,9 @@ void main() {
     const circleKey = ValueKey('chat-new-topic-corner-button');
     const plusKey = ValueKey('chat-new-topic-flying-plus');
     // Both endpoints, measured at rest in the overlay's coordinate space.
-    final slotBox =
-        botTopicCardBadgeSlotKey.currentContext!.findRenderObject()
-            as RenderBox;
+    final slotBox = tester.renderObject<RenderBox>(
+      find.byKey(const ValueKey('bot-topic-card-badge-slot')),
+    );
     // Both in global coordinates so they are directly comparable.
     final cardCenter = slotBox.localToGlobal(slotBox.size.center(Offset.zero));
     final cornerCenter = tester.getRect(find.byKey(circleKey)).center;
