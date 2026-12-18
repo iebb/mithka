@@ -134,8 +134,10 @@ class _BotInfoEditViewState extends State<BotInfoEditView> {
         'language_code': '',
         'name': value.trim(),
       });
+      if (!mounted) return;
       setState(() => _name = value.trim());
     } catch (_) {
+      if (!mounted) return;
       _toast(AppStrings.t(AppStringKeys.editProfileSaveFailed));
     }
   }
@@ -156,8 +158,10 @@ class _BotInfoEditViewState extends State<BotInfoEditView> {
         'language_code': '',
         'short_description': value.trim(),
       });
+      if (!mounted) return;
       setState(() => _shortDescription = value.trim());
     } catch (_) {
+      if (!mounted) return;
       _toast(AppStrings.t(AppStringKeys.editProfileSaveFailed));
     }
   }
@@ -177,8 +181,10 @@ class _BotInfoEditViewState extends State<BotInfoEditView> {
         'language_code': '',
         'description': value.trim(),
       });
+      if (!mounted) return;
       setState(() => _description = value.trim());
     } catch (_) {
+      if (!mounted) return;
       _toast(AppStrings.t(AppStringKeys.editProfileSaveFailed));
     }
   }

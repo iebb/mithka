@@ -1,5 +1,7 @@
 // A bot you own (userTypeBot.can_be_edited) exposes an Edit entry on its
 // profile and an info editor wired to the owner-only setBot* methods.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +22,9 @@ void main() {
 
   var editable = true;
   final requests = <Map<String, dynamic>>[];
+  // Held setter responses: a test completes the completer explicitly, so no
+  // request (and no 30s query timeout timer) is left pending at test end.
+  final setterHolds = <String, Completer<Map<String, dynamic>>>{};
 
   setUpAll(() {
     SharedPreferences.setMockInitialValues({});
@@ -49,6 +54,12 @@ void main() {
               return {'@type': 'text', 'text': 'short blurb'};
             case 'getBotInfoDescription':
               return {'@type': 'text', 'text': 'long about'};
+            case 'setBotName':
+            case 'setBotInfoShortDescription':
+            case 'setBotInfoDescription':
+              final hold = setterHolds[request['@type']];
+              if (hold != null) return hold.future;
+              return {'@type': 'ok'};
             default:
               return {'@type': 'ok'};
           }
@@ -64,6 +75,7 @@ void main() {
   setUp(() {
     editable = true;
     requests.clear();
+    setterHolds.clear();
   });
 
   Future<void> pump(WidgetTester tester, Widget home) async {
@@ -219,5 +231,65 @@ void main() {
       'new about',
     );
     while (tester.takeException() != null) {}
+  });
+
+  // Opens the editor, saves [row] through its setter while the response is
+  // held, disposes the page mid-flight, then completes the response. [fail]
+  // completes it with an error instead, exercising the catch-path toast.
+  Future<void> saveThenLeave(WidgetTester tester, String row, bool fail) async {
+    final type = switch (row) {
+      'Name' => 'setBotName',
+      'Short description' => 'setBotInfoShortDescription',
+      _ => 'setBotInfoDescription',
+    };
+    final hold = Completer<Map<String, dynamic>>();
+    setterHolds[type] = hold;
+    await pump(
+      tester,
+      const BotInfoEditView(
+        botUserId: 901,
+        name: 'BotName',
+        showBackButton: false,
+      ),
+    );
+    await tester.tap(find.text(row));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await tester.enterText(find.byType(TextField), 'pending value');
+    await tester.tap(find.text('Save'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(requests.any((r) => r['@type'] == type), isTrue);
+    // Leave the page while the setter is still in flight.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    if (fail) {
+      hold.completeError(StateError('save failed'));
+    } else {
+      hold.complete({'@type': 'ok'});
+    }
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(tester.takeException(), isNull);
+    setterHolds.remove(type);
+  }
+
+  testWidgets('a save completing after the page is gone never setStates', (
+    tester,
+  ) async {
+    for (final row in ['Name', 'Short description', 'Description']) {
+      await saveThenLeave(tester, row, false);
+    }
+  });
+
+  testWidgets('a save failing after the page is gone never toasts', (
+    tester,
+  ) async {
+    for (final row in ['Name', 'Short description', 'Description']) {
+      await saveThenLeave(tester, row, true);
+    }
   });
 }
