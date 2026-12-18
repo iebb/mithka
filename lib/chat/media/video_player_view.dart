@@ -12,6 +12,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:cineplay/cineplay.dart';
+import 'package:cineplay/video_player.dart';
 import 'package:cineplay_pip/cineplay_pip.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -20,7 +21,6 @@ import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:video_player/video_player.dart';
 
 import '../../app/app_navigator.dart';
 import '../../app/chat_deep_link_controller.dart';
@@ -33,6 +33,7 @@ import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
 import '../../media/media_metadata.dart';
 import '../../media/media_metadata_dialog.dart';
+import '../../media/video_codecs.dart';
 import '../../media/video_playback_reporting.dart';
 import '../../media/video_view_compatibility.dart';
 import '../../platform/fullscreen_system_ui.dart';
@@ -625,8 +626,6 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
 
   bool _systemPiPHandoff = false;
 
-  bool _systemPiPUsesActivePlayer = false;
-
   bool _systemPiPSupported = false;
 
   bool _systemPiPBusy = false;
@@ -970,7 +969,6 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     unawaited(
       _releasePlaybackResources(
         controller: controller,
-        disposeController: true,
         preparedPiPId: _systemPiPHandoff ? null : _systemPiPId,
         pendingPiPPreparation: _systemPiPPrepareOperation,
         pendingPiPStart: _systemPiPStartOperation,
@@ -1095,7 +1093,6 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     unawaited(
       _releasePlaybackResources(
         controller: controller,
-        disposeController: !_systemPiPHandoff || !_systemPiPUsesActivePlayer,
         preparedPiPId: _systemPiPHandoff ? null : preparedPiPId,
         pendingPiPPreparation: _systemPiPPrepareOperation,
         pendingPiPStart: _systemPiPStartOperation,
@@ -1271,7 +1268,9 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
       onPositionChanged: _handleReusablePositionChanged,
       onPlaybackStateChanged: _handleReusablePlaybackStateChanged,
       onVolumeChanged: _handleReusableVolumeChanged,
-      chapters: _resolvedChapters(controller),
+      chapters: controller.chaptersFor(widget.title),
+      frameStepDuration: controller.frameInterval,
+      snapshotDelegate: controller.frameCapture,
       lifecycleBehavior: FVideoLifecycleBehavior.delegateToController,
       controlsAutoHideDuration: const Duration(seconds: 5),
       positionUpdateInterval: const Duration(milliseconds: 200),

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:cineplay/cineplay.dart';
+import 'package:cineplay/video_player.dart';
 import 'package:cineplay_pip/cineplay_pip.dart';
 import 'package:flutter/cupertino.dart'
     show CupertinoTextThemeData, NoDefaultCupertinoThemeData;
@@ -17,7 +18,6 @@ import 'package:flutter/rendering.dart'
         debugPaintSizeEnabled,
         debugRepaintRainbowEnabled;
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:video_player/video_player.dart';
 
 import '../../chat/media/media_download_service.dart';
 import '../../chat/media/video_player_view.dart';
@@ -25,6 +25,7 @@ import '../../chat/media/video_stream_debugger.dart';
 import '../../components/app_icons.dart';
 import '../../components/toast.dart';
 import '../../l10n/app_localizations.dart';
+import '../../media/video_codecs.dart';
 import '../../media/video_playback_reporting.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_image_loader.dart';
@@ -543,6 +544,12 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
     _controller = controller;
     _playbackDiagnostics.initialized(value: controller.value);
     controller.addListener(_handleControllerChanged);
+    void refresh() {
+      if (mounted && identical(_controller, controller)) setState(() {});
+    }
+
+    refresh();
+    unawaited(controller.loadContainerMetadata(refresh));
   }
 
   void _handlePlaybackError(FVideoPlayerError error) {
@@ -719,7 +726,12 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
       showScrubPreview: false,
       showPictureInPictureButton: false,
       showFullscreenButton: false,
-      chapters: FVideoChapter.parseFromText(arguments.title),
+      chapters:
+          _controller?.chaptersFor(arguments.title) ??
+          FVideoChapter.parseFromText(arguments.title),
+      frameStepDuration:
+          _controller?.frameInterval ?? const Duration(milliseconds: 33),
+      snapshotDelegate: _controller?.frameCapture,
       onReady: _handleControllerReady,
       onPlaybackStateChanged: (state) => _playbackState = state,
       onError: _handlePlaybackError,

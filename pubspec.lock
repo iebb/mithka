@@ -157,17 +157,26 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/cineplay"
-      ref: dc6badc299cc3448fca3a027b7774fc670303142
-      resolved-ref: dc6badc299cc3448fca3a027b7774fc670303142
+      ref: "08385ae170916649c2abeaa1bc88d8f4522bb146"
+      resolved-ref: "08385ae170916649c2abeaa1bc88d8f4522bb146"
       url: "https://github.com/iebb/cineplay.git"
     source: git
-    version: "0.7.0"
+    version: "0.8.0"
+  cineplay_codecs:
+    dependency: "direct main"
+    description:
+      path: "packages/cineplay_codecs"
+      ref: "08385ae170916649c2abeaa1bc88d8f4522bb146"
+      resolved-ref: "08385ae170916649c2abeaa1bc88d8f4522bb146"
+      url: "https://github.com/iebb/cineplay.git"
+    source: git
+    version: "0.1.0"
   cineplay_linux:
     dependency: "direct main"
     description:
       path: "packages/cineplay_linux"
-      ref: dc6badc299cc3448fca3a027b7774fc670303142
-      resolved-ref: dc6badc299cc3448fca3a027b7774fc670303142
+      ref: "08385ae170916649c2abeaa1bc88d8f4522bb146"
+      resolved-ref: "08385ae170916649c2abeaa1bc88d8f4522bb146"
       url: "https://github.com/iebb/cineplay.git"
     source: git
     version: "0.1.0"
@@ -175,11 +184,11 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/cineplay_pip"
-      ref: dc6badc299cc3448fca3a027b7774fc670303142
-      resolved-ref: dc6badc299cc3448fca3a027b7774fc670303142
+      ref: "08385ae170916649c2abeaa1bc88d8f4522bb146"
+      resolved-ref: "08385ae170916649c2abeaa1bc88d8f4522bb146"
       url: "https://github.com/iebb/cineplay.git"
     source: git
-    version: "0.7.0"
+    version: "0.8.0"
   cli_util:
     dependency: transitive
     description:
@@ -292,15 +301,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.3.3"
-  fc_native_video_thumbnail:
-    dependency: "direct overridden"
-    description:
-      path: "third_party/fc_native_video_thumbnail"
-      ref: dc6badc299cc3448fca3a027b7774fc670303142
-      resolved-ref: dc6badc299cc3448fca3a027b7774fc670303142
-      url: "https://github.com/iebb/cineplay.git"
-    source: git
-    version: "3.0.1"
   ffi:
     dependency: "direct main"
     description:
@@ -1869,13 +1869,13 @@ packages:
     source: hosted
     version: "2.2.0"
   video_player:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: video_player
-      sha256: "8c837b570dccb9ae6ff73d2e0b03c7e708bfefd3bd1194faa7f3e7f200dfc399"
+      sha256: "07ae1e03f2d4c8e2e9a75ee678f90acbc4506d4458a9c628512d119a1eee5754"
       url: "https://pub.dev"
     source: hosted
-    version: "2.14.0"
+    version: "2.14.1"
   video_player_android:
     dependency: transitive
     description:
@@ -1900,7 +1900,7 @@ packages:
     source: hosted
     version: "1.0.0"
   video_player_platform_interface:
-    dependency: "direct main"
+    dependency: "direct dev"
     description:
       name: video_player_platform_interface
       sha256: "92c0fbabe20c788e71fd10d26cea998d0d253282e65d145aed0818731cf593ce"
