@@ -298,7 +298,9 @@ extension ChatViewModelHistory on ChatViewModel {
           'only_local': false,
         });
       } catch (error) {
-        if (_markPeerRestricted(error)) notifyListeners();
+        if (_markPeerRestricted(error) || _markChatUnavailable(error)) {
+          notifyListeners();
+        }
         return false;
       }
       if (_chatOpenWorkIsStale ||
@@ -593,7 +595,9 @@ extension ChatViewModelHistory on ChatViewModel {
       batch.addAll(raws.map(_parseMessage).whereType<ChatMessage>());
     } catch (error) {
       if (cancelled()) return false;
-      if (_markPeerRestricted(error)) notifyListeners();
+      if (_markPeerRestricted(error) || _markChatUnavailable(error)) {
+        notifyListeners();
+      }
     }
 
     if (_chatOpenWorkIsStale ||
@@ -978,7 +982,9 @@ extension ChatViewModelHistory on ChatViewModel {
         'only_local': onlyLocal,
       });
     } catch (error) {
-      if (_markPeerRestricted(error)) notifyListeners();
+      if (_markPeerRestricted(error) || _markChatUnavailable(error)) {
+        notifyListeners();
+      }
       return false;
     }
     if (_chatOpenWorkIsStale || requestGeneration != _historyWindowGeneration) {
@@ -1066,6 +1072,22 @@ extension ChatViewModelHistory on ChatViewModel {
 
   String _normalizedRestrictionText(String text) =>
       text.toLowerCase().replaceAll('’', "'");
+
+  /// Recognizes TDLib's "this chat cannot be opened" errors — a deleted or
+  /// never-joined dialog ("Chat not found"), a removed member ("Can't access
+  /// the chat"), or an invalid id ("Wrong chat identifier"). These are not
+  /// content restrictions, so they get their own terminal state rather than
+  /// the restriction block. Returns true when the flag was set.
+  bool _markChatUnavailable(Object error) {
+    final text = _normalizedRestrictionText(error.toString());
+    final unavailable =
+        text.contains('chat not found') ||
+        text.contains("can't access the chat") ||
+        text.contains('wrong chat identifier');
+    if (!unavailable) return false;
+    isChatUnavailable = true;
+    return true;
+  }
 
   void _setPeerRestricted(String text, {required bool isPornographic}) {
     isPeerRestricted = true;

@@ -877,7 +877,14 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
     if (!mounted || voiceDraftSending()) return;
     final text = clipboard?.text;
     if (text != null && text.isNotEmpty) {
-      _controller.insertText(text);
+      // A copied message pasted back keeps its formatting: the entities ride
+      // along in memory and are matched by the exact clipboard text.
+      final entities = MessageTextClipboard.entitiesFor(vm.accountSlot, text);
+      if (entities != null) {
+        _controller.insertTextWithEntities(text, entities);
+      } else {
+        _controller.insertText(text);
+      }
     } else {
       pasteItem?.onPressed?.call();
     }

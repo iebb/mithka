@@ -1112,7 +1112,9 @@
     <string name="chatInputBarUseInlineMode">Usar el modo en línea</string>
     <string name="chatInputResizeMessageInput">Cambiar tamaño del cuadro de mensaje</string>
     <string name="chatJoinChannel">Unirse al canal</string>
+    <string name="chatJoinDeclined">Solicitud rechazada</string>
     <string name="chatJoinGroup">Unirse al grupo</string>
+    <string name="chatJoinGuardBotApprovalRequired">Este chat requiere la aprobación de su bot guardián</string>
     <string name="chatJoinRequestPending">Solicitud enviada, pendiente de aprobación</string>
     <string name="chatJoinRequestSent">Solicitud enviada</string>
     <string name="chatLeaveAndDeleteDescription">Salir de «{value1}» y quitarlo de tu lista de chats. No se eliminarán los mensajes para otros miembros.</string>
@@ -4386,4 +4388,5 @@
     <string name="imageShareFailed">No se pudo compartir la imagen</string>
     <string name="savedTags">Etiquetas</string>
     <string name="savedTagsHint">Reacciona a un mensaje guardado para crear una etiqueta.</string>
+    <string name="chatUnavailableMessage">Este chat no está disponible. Puede que se haya eliminado o que ya no tengas acceso.</string>
 </resources>

@@ -152,6 +152,7 @@ import 'media/video_gallery_routing.dart';
 import 'media/video_playback_queue.dart';
 import 'media/video_player_view.dart';
 import 'message_navigation_glow.dart';
+import 'message_text_clipboard.dart';
 import 'messages/blocked_message_runs.dart';
 import 'messages/chat_community_service_card.dart';
 import 'messages/forward_markdown.dart';
@@ -751,17 +752,33 @@ class _TranscriptEntry {
 class _ChatJumpOrigin {
   const _ChatJumpOrigin({
     required this.messageId,
+    required this.entryKey,
     required this.viewportOffset,
+    this.atBottom = false,
   });
 
   /// The message the reader jumped FROM — the row carrying the reply marker,
   /// the replies pill or the link. The reference client calls it `returnToMessageId`.
   final int messageId;
 
+  /// The transcript entry key that holds [messageId], captured while the source
+  /// window is still loaded: an album's reply marker carries its FIRST message
+  /// id while entries are keyed by their LAST one. The jump can replace the
+  /// cache before the return reads it, so resolving this later would fall back
+  /// to the raw id and miss the reloaded album entry.
+  final int entryKey;
+
   /// That row's top in viewport-local pixels, restored as-is on return. Null
   /// when the row was not mounted (a page load may be about to replace it); the
   /// return then lets the jump settle the row itself.
   final double? viewportOffset;
+
+  /// Whether the reader stood on the newest edge when the jump started. The
+  /// return then goes back to the bottom edge instead of restoring the row's
+  /// old offset: the two are the same place, but restoring the row first and
+  /// then re-anchoring the tail was two motions (a visible flicker), and the
+  /// re-anchor dropped the landing mark.
+  final bool atBottom;
 }
 
 class _ChatScrollSnapshot {
@@ -959,6 +976,11 @@ class _ChatViewState extends State<ChatView> {
 
   /// from the jump target, or the session ends.
   _ChatJumpOrigin? _jumpOrigin;
+
+  /// The message a return-to-origin asked to mark once the latest page has
+  /// loaded and the tail is back on screen. Flashing it at the tap instead
+  /// would spend the hold window while the page is still loading.
+  int? _pendingReturnHighlightId;
 
   // Unlike the target generation, this survives a successful target clear so
 
@@ -2623,6 +2645,22 @@ class _ChatViewState extends State<ChatView> {
         ),
       );
     }
+    // The chat cannot be opened at all (deleted, never joined, or the user was
+    // removed): an error card instead of a blank transcript.
+    if (_vm.isChatUnavailable && _vm.messages.isEmpty) {
+      return withKeyboardInsetProbe(
+        withInternalLinkRouting(
+          _withExitState(
+            _withBackSwipe(
+              Scaffold(
+                backgroundColor: c.groupedBackground,
+                body: _chatUnavailablePage(),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return withKeyboardInsetProbe(
       withInternalLinkRouting(
         _withExitState(
@@ -2880,6 +2918,43 @@ class _ChatViewState extends State<ChatView> {
 
   Widget _restrictedPeerBlockPage() {
     return Center(child: _restrictedPeerBlockCard());
+  }
+
+  Widget _chatUnavailablePage() {
+    final c = context.colors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? AppColors.dark.card : AppColors.light.card;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 36),
+        child: Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(maxWidth: 420),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.12),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Text(
+            AppStringKeys.chatUnavailableMessage.l10n(context),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: c.textPrimary,
+              fontSize: 15,
+              height: 1.25,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _restrictedPeerBlockCard() {
