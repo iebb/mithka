@@ -210,9 +210,11 @@ void main() {
   testWidgets('bot with a main app and group access shows both actions', (
     tester,
   ) async {
-    user['type'] = {'@type': 'userTypeBot'};
-    user['bot_has_main_app'] = true;
-    user['bot_nochats'] = false;
+    user['type'] = {
+      '@type': 'userTypeBot',
+      'has_main_web_app': true,
+      'can_join_groups': true,
+    };
     await pumpProfile(tester);
     expect(find.text('Open app'), findsOneWidget);
     expect(find.text('Add to group'), findsOneWidget);
@@ -220,15 +222,18 @@ void main() {
   });
 
   testWidgets('bot without chats access hides Add to group', (tester) async {
-    user['type'] = {'@type': 'userTypeBot'};
-    user['bot_nochats'] = true;
+    user['type'] = {'@type': 'userTypeBot', 'can_join_groups': false};
     await pumpProfile(tester);
     expect(find.text('Add to group'), findsNothing);
+    expect(find.text('Open app'), findsNothing);
     while (tester.takeException() != null) {}
   });
 
   testWidgets('verified user carries the badge', (tester) async {
-    user['is_verified'] = true;
+    user['verification_status'] = {
+      '@type': 'verificationStatus',
+      'is_verified': true,
+    };
     await pumpProfile(tester);
     expect(find.byKey(const ValueKey('profileVerifiedBadge')), findsOneWidget);
     while (tester.takeException() != null) {}
@@ -237,6 +242,20 @@ void main() {
   testWidgets('unverified user has no badge', (tester) async {
     await pumpProfile(tester);
     expect(find.byKey(const ValueKey('profileVerifiedBadge')), findsNothing);
+    while (tester.takeException() != null) {}
+  });
+
+  testWidgets('bot-verified user carries the badge', (tester) async {
+    fullInfo['bot_verification'] = {
+      '@type': 'botVerification',
+      'bot_user_id': 700,
+      'custom_description': {
+        '@type': 'formattedText',
+        'text': 'verified by a bot',
+      },
+    };
+    await pumpProfile(tester);
+    expect(find.byKey(const ValueKey('profileVerifiedBadge')), findsOneWidget);
     while (tester.takeException() != null) {}
   });
 

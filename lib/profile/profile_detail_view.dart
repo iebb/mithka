@@ -133,8 +133,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   String _communityTitle = '';
   bool _isVerified = false;
   bool _canBeCalled = true;
-  bool _botHasMainApp = false;
-  bool _botNoChats = false;
+  bool _botHasMainWebApp = false;
+  bool _botCanJoinGroups = false;
   bool _botCanBeEdited = false;
   int _giftCount = 0;
   List<StickerItem> _gifts = const [];
@@ -249,9 +249,12 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           _isBot = TDParse.isBotUser(user);
           _isDeleted = TDParse.isDeletedUser(user);
           _isRegularUser = user.obj('type')?.type == 'userTypeRegular';
-          _isVerified = user.boolean('is_verified') ?? false;
-          _botHasMainApp = user.boolean('bot_has_main_app') ?? false;
-          _botNoChats = user.boolean('bot_nochats') ?? false;
+          _isVerified =
+              user.obj('verification_status')?.boolean('is_verified') ?? false;
+          _botHasMainWebApp =
+              user.obj('type')?.boolean('has_main_web_app') ?? false;
+          _botCanJoinGroups =
+              user.obj('type')?.boolean('can_join_groups') ?? false;
           _botCanBeEdited = user.obj('type')?.boolean('can_be_edited') ?? false;
           _hasLoadedUser = true;
           _statusText = TDParse.userStatus(user);
@@ -919,7 +922,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     if (mounted) await _load();
   }
 
-  /// A bot that can join groups (`bot_nochats` false) is added through the
+  /// A bot that can join groups (`can_join_groups` true) is added through the
   /// ordinary chat picker, then the group opens so the result is visible.
   Future<void> _addBotToGroup() async {
     final chat = await Navigator.of(context).push<ChatSummary>(
@@ -1846,7 +1849,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         ),
       );
     }
-    if (_isBot && _botHasMainApp) {
+    if (_isBot && _botHasMainWebApp) {
       addRow(
         _profileRow(
           HeroAppIcons.rocketLaunch.data,
@@ -1855,7 +1858,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         ),
       );
     }
-    if (_isBot && !_botNoChats) {
+    if (_isBot && _botCanJoinGroups) {
       addRow(
         _profileRow(
           HeroAppIcons.userPlus.data,
