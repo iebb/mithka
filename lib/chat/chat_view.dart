@@ -5768,10 +5768,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
         showChannelPostStats:
             _vm.isChannel &&
             context.read<ThemeController>().showChannelPostStats,
-        showAvatarOnlineStatus: context
-            .read<ThemeController>()
-            .showAvatarOnlineStatus,
-        peerPresence: _vm.peerPresence,
         peerIsDeleted: _vm.peerIsDeleted,
         isChannelPost: _vm.isChannel,
         channelShowsAuthors: _vm.channelSignsMessages,
