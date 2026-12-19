@@ -293,13 +293,10 @@ void main() {
         find.byKey(const ValueKey('chat-folder-tabs-lane')),
       );
       expect(laneBox.height, greaterThanOrEqualTo(44));
-      final visualDeco =
-          tester
-              .widget<DecoratedBox>(
-                find.byKey(const ValueKey('chat-folder-tabs-visual')),
-              )
-              .decoration
-              as BoxDecoration;
+      final visualBox = tester.widget<DecoratedBox>(
+        find.byKey(const ValueKey('chat-folder-tabs-visual')),
+      );
+      final visualDeco = visualBox.decoration as BoxDecoration;
       expect(visualDeco.color, AppColors.light.listHeaderTint);
       expect(visualDeco.border!.bottom.color, AppColors.light.divider);
       final searchHit = tester.getRect(
