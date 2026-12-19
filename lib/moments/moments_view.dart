@@ -652,7 +652,7 @@ class _MomentsViewState extends State<MomentsView> {
           if (!widget.desktopSidebar)
             RootTabHeader(
               key: const ValueKey('moments-root-header'),
-              leading: const DrawerAvatar(),
+              leading: theme.hideBottomBar ? const DrawerAvatar() : null,
               title: AppStrings.t(AppStringKeys.tabMoments),
             ),
           Expanded(
