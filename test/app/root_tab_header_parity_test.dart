@@ -21,6 +21,7 @@ import 'package:mithka/components/photo_avatar.dart';
 import 'package:mithka/components/root_tab_header.dart';
 import 'package:mithka/l10n/app_locale_controller.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka/platform/system_ui.dart';
 import 'package:mithka/settings/ai_translation/translation_controller.dart';
 import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/theme/app_theme.dart';
@@ -159,6 +160,46 @@ void main() {
     }
   });
 
+  testWidgets('Messages header picks status-bar icons from its own tint', (
+    tester,
+  ) async {
+    // Imported themes can pair a header band and a nav bar of opposite
+    // brightness. The app-level region follows the nav bar (main.dart); the
+    // Messages header must override it with its own listHeaderTint, exactly
+    // like RootTabHeader and the archived-chats header do.
+    for (final (tint, navBar, iconBrightness) in const [
+      (Color(0xFF202324), Color(0xFFFFFFFF), Brightness.light),
+      (Color(0xFFEFF5FF), Color(0xFF2B2D2E), Brightness.dark),
+    ]) {
+      await _pumpShell(
+        tester,
+        disabledAnimations: true,
+        colors: AppColors.light.copyWith(listHeaderTint: tint, navBar: navBar),
+        navBarStatusRegion: true,
+      );
+      final header = find.byKey(const ValueKey('messages-root-header'));
+      expect(header, findsOneWidget);
+      final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+        find
+            .ancestor(
+              of: header,
+              matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+            )
+            .first,
+      );
+      expect(
+        region.value.statusBarIconBrightness,
+        iconBrightness,
+        reason:
+            'the status-bar icons contrast with the $tint header band, '
+            'not the $navBar nav bar',
+      );
+      expect(region.value, systemUiOverlayStyleForSurface(tint));
+      expect(tester.takeException(), isNull);
+      await _dispose(tester);
+    }
+  });
+
   testWidgets(
     'tab switching keeps the incoming header pinned in both directions',
     (tester) async {
@@ -235,7 +276,10 @@ void main() {
 Future<void> _pumpShell(
   WidgetTester tester, {
   bool disabledAnimations = false,
+  AppColors? colors,
+  bool navBarStatusRegion = false,
 }) async {
+  final palette = colors ?? AppColors.light;
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(390, 844);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -282,10 +326,7 @@ Future<void> _pumpShell(
           GlobalWidgetsLocalizations.delegate,
         ],
         supportedLocales: AppLocalizations.supportedLocales,
-        theme: ThemeData(
-          brightness: Brightness.light,
-          extensions: [AppColors.light],
-        ),
+        theme: ThemeData(brightness: Brightness.light, extensions: [palette]),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             disableAnimations: disabledAnimations,
@@ -293,7 +334,12 @@ Future<void> _pumpShell(
           ),
           child: child!,
         ),
-        home: const MainSplitRootView(),
+        home: navBarStatusRegion
+            ? AnnotatedRegion<SystemUiOverlayStyle>(
+                value: systemUiOverlayStyleForSurface(palette.navBar),
+                child: const MainSplitRootView(),
+              )
+            : const MainSplitRootView(),
       ),
     ),
   );

@@ -15,6 +15,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/platform/app_haptics.dart';
 import 'package:provider/provider.dart';
@@ -48,6 +49,7 @@ import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../contacts/add_people_view.dart';
 import '../contacts/create_group_view.dart';
+import '../platform/system_ui.dart';
 import '../profile/emoji_status_picker.dart';
 import '../security/local_app_lock_controller.dart';
 import '../settings/chat_folder_management_view.dart';
@@ -2188,11 +2190,14 @@ class _ChatListViewState extends State<ChatListView>
         if (!addInFolderTabs) _addButton(anchorMenu: duoHeader),
       ],
     );
-    Widget regularHeader() => Container(
-      key: const ValueKey('messages-root-header'),
-      color: c.listHeaderTint,
-      padding: headerChromePaddingOf(context),
-      child: Padding(padding: rowPadding, child: row),
+    Widget regularHeader() => AnnotatedRegion<SystemUiOverlayStyle>(
+      value: systemUiOverlayStyleForSurface(c.listHeaderTint),
+      child: Container(
+        key: const ValueKey('messages-root-header'),
+        color: c.listHeaderTint,
+        padding: headerChromePaddingOf(context),
+        child: Padding(padding: rowPadding, child: row),
+      ),
     );
     if (!duoHeader) return regularHeader();
 
@@ -2225,13 +2230,16 @@ class _ChatListViewState extends State<ChatListView>
             if (constraints.maxWidth - padding.horizontal < minimumWidth) {
               return regularHeader();
             }
-            return ColoredBox(
-              key: const ValueKey('messages-root-header'),
-              color: c.listHeaderTint,
-              child: TopClusterRow(
-                slot: slot,
-                bottomGap: rowPadding.bottom,
-                child: Padding(padding: padding, child: row),
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: systemUiOverlayStyleForSurface(c.listHeaderTint),
+              child: ColoredBox(
+                key: const ValueKey('messages-root-header'),
+                color: c.listHeaderTint,
+                child: TopClusterRow(
+                  slot: slot,
+                  bottomGap: rowPadding.bottom,
+                  child: Padding(padding: padding, child: row),
+                ),
               ),
             );
           },
