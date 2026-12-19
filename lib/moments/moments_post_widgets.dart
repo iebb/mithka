@@ -683,7 +683,7 @@ class _PostImageGroup extends StatelessWidget {
     // sizeOf, not of: depending on the whole MediaQueryData rebuilt every
     // album in the viewport on each frame of the keyboard animation.
     final width = MediaQuery.sizeOf(context).width - 28;
-    final visible = messages.take(9).toList();
+    final visible = messages;
     if (visible.isEmpty) return const SizedBox.shrink();
     final layout = buildTelegramMediaAlbumLayout(
       items: [
@@ -717,9 +717,6 @@ class _PostImageGroup extends StatelessWidget {
                     width: layout.tiles[i].width,
                     height: layout.tiles[i].height,
                     accountSlot: accountSlot,
-                    extraCount: i == visible.length - 1
-                        ? math.max(0, messages.length - visible.length)
-                        : 0,
                   ),
                 ),
               ),
@@ -820,14 +817,12 @@ class _PostImageTile extends StatelessWidget {
     required this.width,
     required this.height,
     required this.accountSlot,
-    this.extraCount = 0,
   });
 
   final ChatMessage message;
   final double width;
   final double height;
   final int accountSlot;
-  final int extraCount;
 
   @override
   Widget build(BuildContext context) {
@@ -862,19 +857,6 @@ class _PostImageTile extends StatelessWidget {
                     HeroAppIcons.play,
                     color: Colors.white,
                     size: 24,
-                  ),
-                ),
-              ),
-            if (extraCount > 0)
-              Container(
-                color: Colors.black.withValues(alpha: 0.42),
-                alignment: Alignment.center,
-                child: Text(
-                  '+$extraCount',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
