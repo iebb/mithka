@@ -338,13 +338,6 @@ const List<SettingsSearchEntry> kSettingsSearchEntries = [
     open: _chatViewAppearance,
   ),
 
-  SettingsSearchEntry(
-    titleKey: AppStringKeys.channelPostStats,
-    destinationId: 'mithka-appearance',
-    searchTerms: ['channel post stats', 'view count', 'forward count'],
-    open: _chatViewAppearance,
-  ),
-
   // ── 外观 › 聊天列表 ──────────────────────────────────────────────────
   SettingsSearchEntry(
     titleKey: AppStringKeys.gesturesChatListSwipe,

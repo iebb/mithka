@@ -535,21 +535,15 @@ void main() {
   });
 
   group('chat view appearance', () {
-    testWidgets('channel post counts have a toggle; rows are sectioned', (
+    testWidgets('channel post counts have no toggle; rows are sectioned', (
       tester,
     ) async {
-      final theme = await _pump(tester, const ChatViewAppearanceSettingsView());
-      // The view/forward counts switch is back, in the channel section.
+      await _pump(tester, const ChatViewAppearanceSettingsView());
+      // The view/forward counts are always on — the switch was removed.
       expect(
         find.text(AppStrings.t(AppStringKeys.channelPostStats)),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(theme.showChannelPostStats, isTrue);
-      await tester.tap(
-        find.byKey(const ValueKey('appearance-channel-post-stats')),
-      );
-      await tester.pump();
-      expect(theme.showChannelPostStats, isFalse);
       expect(
         find.text(AppStrings.t(AppStringKeys.appearanceChatViewBubbles)),
         findsOneWidget,
