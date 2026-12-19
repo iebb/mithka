@@ -4339,13 +4339,13 @@
     <string name="hapticsSection">Vibration</string>
     <string name="hapticsTitle">Vibrationsfeedback</string>
     <string name="hapticsHint">Vibriert bei Tippen, langem Drücken und Aktionsbestätigungen.</string>
-    <string name="scheduledDeleteTitle">Clientseitige Löschung</string>
+    <string name="scheduledDeleteTitle">Geplantes Löschen</string>
     <string name="scheduledDeleteEnable">Meine Gruppennachrichten automatisch löschen</string>
     <string name="aiReplyButton">KI-Antwortschaltfläche</string>
     <string name="aiReplyButtonHint">Die KI-Antwortschaltfläche neben dem Eingabefeld anzeigen.</string>
-    <string name="scheduledDeleteDescription">Gilt nur für Gruppen ohne aktiviertes Auto-Löschen.</string>
+    <string name="scheduledDeleteDescription">Gilt nur für Gruppen, in denen „Nachrichten automatisch löschen“ nicht aktiviert ist. Private Chats und Kanäle sind nicht betroffen.</string>
     <string name="scheduledDeleteDuration">Löschen nach</string>
-    <string name="scheduledDeleteNote">Gilt nur für Gruppen ohne Auto-Löschen; löscht die Nachrichten dieses Kontos nach Ablauf.</string>
+    <string name="scheduledDeleteNote">In diesen Gruppen gesendete Nachrichten werden nach der gewählten Zeit für alle gelöscht. Wenn du diese Option deaktivierst, werden ausstehende Löschungen abgebrochen.</string>
     <string name="scheduledDeleteOneHour">1 Stunde</string>
     <string name="scheduledDeleteOneDay">1 Tag</string>
     <string name="scheduledDeleteThreeDays">3 Tage</string>

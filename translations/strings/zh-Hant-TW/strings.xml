@@ -4321,13 +4321,13 @@
     <string name="hapticsSection">震動</string>
     <string name="hapticsTitle">震動回饋</string>
     <string name="hapticsHint">點擊、長按和操作確認時震動。</string>
-    <string name="scheduledDeleteTitle">用戶端刪除</string>
+    <string name="scheduledDeleteTitle">定時刪除</string>
     <string name="scheduledDeleteEnable">自動刪除我在群組中的訊息</string>
     <string name="aiReplyButton">AI 回覆按鈕</string>
     <string name="aiReplyButtonHint">在輸入框旁顯示 AI 回覆按鈕。</string>
-    <string name="scheduledDeleteDescription">僅適用於未開啟自動刪除的群組。</string>
+    <string name="scheduledDeleteDescription">僅適用於未開啟「自動刪除訊息」的群組；私聊和頻道不受影響。</string>
     <string name="scheduledDeleteDuration">刪除時間</string>
-    <string name="scheduledDeleteNote">僅作用於未開啟自動刪除的群組，到時刪除本帳號傳送的訊息。</string>
+    <string name="scheduledDeleteNote">在這些群組中傳送的訊息會在所選時間後為所有人刪除。關閉後，尚未執行的刪除會被取消。</string>
     <string name="scheduledDeleteOneHour">1 小時</string>
     <string name="scheduledDeleteOneDay">1 天</string>
     <string name="scheduledDeleteThreeDays">3 天</string>

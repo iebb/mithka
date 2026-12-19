@@ -81,14 +81,6 @@ class _AutoDeleteViewState extends State<AutoDeleteView> {
     });
   }
 
-  /// Picking a client-side delay both sets it and turns the scheduler on;
-  /// 「关闭」 is the radio option that turns it off, not a separate switch.
-  Future<void> _selectClientDuration(int seconds) async {
-    final controller = GroupScheduledDeletionController.shared;
-    await controller.setDurationSeconds(seconds);
-    await controller.setEnabled(true);
-  }
-
   @override
   Widget build(BuildContext context) {
     final controller = GroupScheduledDeletionController.shared;
@@ -121,14 +113,16 @@ class _AutoDeleteViewState extends State<AutoDeleteView> {
                   builder: (context, _) => SettingsSection(
                     titleKey: AppStringKeys.scheduledDeleteTitle,
                     rows: [
-                      SettingsRow(
-                        key: const ValueKey('scheduled-delete-off'),
-                        title: AppStringKeys.chatInfoAutoDeleteOff,
-                        showChevron: false,
-                        onTap: () => unawaited(controller.setEnabled(false)),
-                        trailing: !controller.enabled
-                            ? const AppIcon(HeroAppIcons.check, size: 18)
-                            : null,
+                      SettingsSwitchRow(
+                        key: const ValueKey('scheduled-delete-master'),
+                        title: AppStringKeys.scheduledDeleteEnable,
+                        subtitle: AppStringKeys.scheduledDeleteDescription,
+                        value: controller.enabled,
+                        leading: const SettingsLeadingIcon(
+                          icon: HeroAppIcons.stopwatch,
+                        ),
+                        onChanged: (value) =>
+                            unawaited(controller.setEnabled(value)),
                       ),
                       for (final seconds
                           in GroupScheduledDeletionController
@@ -141,10 +135,8 @@ class _AutoDeleteViewState extends State<AutoDeleteView> {
                               ),
                           showChevron: false,
                           onTap: () =>
-                              unawaited(_selectClientDuration(seconds)),
-                          trailing:
-                              controller.enabled &&
-                                  controller.durationSeconds == seconds
+                              unawaited(controller.setDurationSeconds(seconds)),
+                          trailing: controller.durationSeconds == seconds
                               ? const AppIcon(HeroAppIcons.check, size: 18)
                               : null,
                         ),

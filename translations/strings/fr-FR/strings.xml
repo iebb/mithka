@@ -4339,13 +4339,13 @@
     <string name="hapticsSection">Vibration</string>
     <string name="hapticsTitle">Retour vibrant</string>
     <string name="hapticsHint">Vibre lors des appuis, des appuis longs et des confirmations d'action.</string>
-    <string name="scheduledDeleteTitle">Suppression côté client</string>
+    <string name="scheduledDeleteTitle">Suppression programmée</string>
     <string name="scheduledDeleteEnable">Supprimer automatiquement mes messages de groupe</string>
     <string name="aiReplyButton">Bouton de réponse IA</string>
     <string name="aiReplyButtonHint">Afficher le bouton de réponse IA à côté du champ de saisie.</string>
-    <string name="scheduledDeleteDescription">S’applique uniquement aux groupes sans suppression automatique.</string>
+    <string name="scheduledDeleteDescription">S'applique uniquement aux groupes où la suppression automatique est désactivée. Les discussions privées et les canaux ne sont pas concernés.</string>
     <string name="scheduledDeleteDuration">Supprimer après</string>
-    <string name="scheduledDeleteNote">Uniquement les groupes sans suppression auto ; les messages de ce compte sont supprimés à l'échéance.</string>
+    <string name="scheduledDeleteNote">Les messages envoyés dans ces groupes sont supprimés pour tous après la durée choisie. Désactiver cette option annule les suppressions en attente.</string>
     <string name="scheduledDeleteOneHour">1 heure</string>
     <string name="scheduledDeleteOneDay">1 jour</string>
     <string name="scheduledDeleteThreeDays">3 jours</string>

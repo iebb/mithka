@@ -779,7 +779,7 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('settings page persists the client delay and off option', (
+  testWidgets('settings page keeps the explicit enable switch and delay rows', (
     tester,
   ) async {
     // No TDLib proxy here: the default-timer load fails harmlessly without a
@@ -815,33 +815,56 @@ void main() {
     await tester.pumpAndSettle();
 
     // One menu, two modes: server-side (the new-chat default) and client-side
-    // (this account's group messages). Both offer Off as a radio option.
+    // (this account's group messages) with an explicit enable switch.
     expect(find.text('Auto-delete messages'), findsOneWidget);
     expect(find.text('Server-side deletion'), findsOneWidget);
-    expect(find.text('Client-side deletion'), findsOneWidget);
+    expect(find.text('Scheduled deletion'), findsOneWidget);
     expect(find.text('1 hour'), findsOneWidget);
-    // '1 month' is both a server default and a client delay; 'Off' is an
-    // option in each section, and the old master switch is gone.
+    // '1 month' is both a server default and a client delay; 'Off' is a
+    // radio option only in the server section.
     expect(find.text('1 month'), findsNWidgets(2));
-    expect(find.text('Off'), findsNWidgets(2));
-    expect(find.byKey(const ValueKey('scheduled-delete-master')), findsNothing);
+    expect(find.text('Off'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('scheduled-delete-master')),
+      findsOneWidget,
+    );
+    // The destructive warning keeps "deleted for everyone" and the
+    // cancel-on-off promise.
+    expect(
+      find.text(
+        "Messages you send in those groups are deleted for everyone after "
+        "the selected time. Turning this off cancels deletions that haven't "
+        "happened yet.",
+      ),
+      findsOneWidget,
+    );
 
-    // Picking a client delay turns the scheduler on and stores the delay.
+    // Picking a client delay only stores the delay; it must not turn the
+    // scheduler on with one tap.
     await tester.tap(find.byKey(const ValueKey('scheduled-delete-3600')));
     await tester.pump();
-    expect(GroupScheduledDeletionController.shared.enabled, isTrue);
+    expect(GroupScheduledDeletionController.shared.enabled, isFalse);
     expect(GroupScheduledDeletionController.shared.durationSeconds, 3600);
     expect(
       prefs.getBool(GroupScheduledDeletionController.enabledPreferenceKey),
-      isTrue,
+      isNot(isTrue),
     );
     expect(
       prefs.getInt(GroupScheduledDeletionController.durationPreferenceKey),
       3600,
     );
 
-    // 'Off' is the radio option that disables the scheduler.
-    await tester.tap(find.byKey(const ValueKey('scheduled-delete-off')));
+    // The master switch is the only way to enable the scheduler.
+    await tester.tap(find.byKey(const ValueKey('scheduled-delete-master')));
+    await tester.pump();
+    expect(GroupScheduledDeletionController.shared.enabled, isTrue);
+    expect(
+      prefs.getBool(GroupScheduledDeletionController.enabledPreferenceKey),
+      isTrue,
+    );
+
+    // Turning the switch off disables it again.
+    await tester.tap(find.byKey(const ValueKey('scheduled-delete-master')));
     await tester.pump();
     expect(GroupScheduledDeletionController.shared.enabled, isFalse);
     expect(
@@ -905,7 +928,7 @@ void main() {
     // The merged row carries the auto-delete title; the scheduled delay is
     // its trailing value while the group timer is on.
     expect(find.text('Auto-delete messages'), findsOneWidget);
-    expect(find.text('Client-side deletion'), findsNothing);
+    expect(find.text('Scheduled deletion'), findsNothing);
     expect(find.text('1 hour'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());

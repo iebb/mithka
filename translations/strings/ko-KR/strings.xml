@@ -4321,13 +4321,13 @@
     <string name="hapticsSection">진동</string>
     <string name="hapticsTitle">진동 피드백</string>
     <string name="hapticsHint">탭, 길게 누르기, 작업 확인 시 진동합니다.</string>
-    <string name="scheduledDeleteTitle">클라이언트 측 삭제</string>
+    <string name="scheduledDeleteTitle">예약 삭제</string>
     <string name="scheduledDeleteEnable">그룹 메시지 자동 삭제</string>
     <string name="aiReplyButton">AI 답장 버튼</string>
     <string name="aiReplyButtonHint">입력창 옆에 AI 답장 버튼을 표시합니다.</string>
-    <string name="scheduledDeleteDescription">자동 삭제가 켜져 있지 않은 그룹에만 적용됩니다.</string>
+    <string name="scheduledDeleteDescription">'메시지 자동 삭제'가 꺼져 있는 그룹에만 적용됩니다. 개인 채팅과 채널에는 적용되지 않습니다.</string>
     <string name="scheduledDeleteDuration">삭제 시점</string>
-    <string name="scheduledDeleteNote">자동 삭제가 없는 그룹에만 적용되며, 이 계정의 메시지를 기한 후 삭제합니다.</string>
+    <string name="scheduledDeleteNote">이 그룹에서 보낸 메시지는 선택한 시간이 지나면 모든 사람에게서 삭제됩니다. 끄면 아직 실행되지 않은 삭제가 취소됩니다.</string>
     <string name="scheduledDeleteOneHour">1시간</string>
     <string name="scheduledDeleteOneDay">1일</string>
     <string name="scheduledDeleteThreeDays">3일</string>
