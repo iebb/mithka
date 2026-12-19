@@ -61,7 +61,13 @@ void main() {
   testWidgets('all four root headers share height, tint, avatar and title', (
     tester,
   ) async {
-    await _pumpShell(tester, disabledAnimations: true);
+    // The drawer avatar only leads the Channels and Moments headers while
+    // the bottom bar is hidden, so parity is measured in that mode.
+    await _pumpShell(
+      tester,
+      disabledAnimations: true,
+      extraPrefs: {'hideBottomBar': true},
+    );
     Rect? headerRect;
     Color? headerColor;
     Rect? avatarRect;
@@ -70,7 +76,16 @@ void main() {
 
     for (final tab in [0, 1, 2, 3]) {
       if (tab != 0) {
-        await tester.tap(find.byKey(ValueKey('bottom-tab-$tab')));
+        // With the bottom bar hidden the tab switcher lives in the profile
+        // drawer; open it and pick the tab there.
+        final drawer = Provider.of<dc.DrawerController>(
+          tester.element(find.byType(MainSplitRootView)),
+          listen: false,
+        );
+        drawer.open();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.byKey(ValueKey('drawer-tab-$tab')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
       }
@@ -278,6 +293,7 @@ Future<void> _pumpShell(
   bool disabledAnimations = false,
   AppColors? colors,
   bool navBarStatusRegion = false,
+  Map<String, Object> extraPrefs = const {},
 }) async {
   final palette = colors ?? AppColors.light;
   tester.view.devicePixelRatio = 1;
@@ -289,6 +305,7 @@ Future<void> _pumpShell(
     'showMomentsTab': true,
     'communitiesEnabled': false,
     'liquidGlassBottomBar': false,
+    ...extraPrefs,
   });
   final prefs = await SharedPreferences.getInstance();
   final theme = ThemeController(prefs);
