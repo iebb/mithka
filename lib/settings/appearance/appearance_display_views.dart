@@ -594,7 +594,6 @@ class _ChatViewSettingsPreview extends StatelessWidget {
                       ),
                       isGroup: true,
                       meName: 'You',
-                      showAvatarOnlineStatus: theme.showAvatarOnlineStatus,
                       imageBuilder: _previewAlbumImage,
                     )
                   : Column(
