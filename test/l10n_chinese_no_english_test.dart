@@ -41,6 +41,7 @@ const _allowedPhrases = {
   'Telegram API',
   'Telegram Business',
   'Telegram Premium',
+  'Telegram ID',
   'Telegram Stars',
   'tg URL',
 };
