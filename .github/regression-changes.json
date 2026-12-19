@@ -25,7 +25,7 @@
     "before": "de84385ec9f416b2fe1cf8149ea0a4187dc52d34",
     "after": "01ad97550802456f616ecbb3feff02ed615e2941",
     "replacement": "test/chats_moments/appearance_launch_toggles_test.dart",
-    "reason": "The folder settings page was folded into the chat-list appearance page (ChatFolderSettingsView removed); the test drives the switches there."
+    "reason": "ChatFolderSettingsView stays as the folder-only surface; the shared unread switches moved to the chat-list appearance page and the test drives them there."
   },
   {
     "path": "test/chats_moments/channel_bottom_panel_test.dart",
@@ -39,7 +39,7 @@
     "before": "53dab3bb38a9924b06423dd808333802352e096a",
     "after": "9ee89a6a1c58ba6738458deb15cbfddcf13c4428",
     "replacement": "test/chats_moments/playlist_folder_visibility_test.dart",
-    "reason": "The folder settings page was folded into the chat-list appearance page (ChatFolderSettingsView removed); the test drives the row there."
+    "reason": "ChatFolderSettingsView stays as the folder-only surface; the shared unread row moved to the chat-list appearance page and the test drives it there."
   },
   {
     "path": "test/liquid_glass_bottom_bar_test.dart",
