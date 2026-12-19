@@ -246,7 +246,9 @@ void main() {
     while (tester.takeException() != null) {}
   });
 
-  testWidgets('bot-verified user carries the badge', (tester) async {
+  testWidgets('bot-verified user does not carry the Telegram verified badge', (
+    tester,
+  ) async {
     fullInfo['bot_verification'] = {
       '@type': 'botVerification',
       'bot_user_id': 700,
@@ -256,7 +258,7 @@ void main() {
       },
     };
     await pumpProfile(tester);
-    expect(find.byKey(const ValueKey('profileVerifiedBadge')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profileVerifiedBadge')), findsNothing);
     while (tester.takeException() != null) {}
   });
 

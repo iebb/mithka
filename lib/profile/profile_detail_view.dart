@@ -287,7 +287,6 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           // service snapshot is only a fallback for the action's own result.
           _isBlocked = full.obj('block_list')?.type == 'blockListMain';
           _canBeCalled = full.boolean('can_be_called') ?? true;
-          _isVerified = _isVerified || full.obj('bot_verification') != null;
           // Telegram keeps the saved track here for every account, our own
           // included: `music` / `business_info.music` are free-text fields,
           // not the track, and carry nothing playable.
