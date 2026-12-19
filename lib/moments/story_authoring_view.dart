@@ -255,6 +255,18 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
         lower.endsWith('.mkv');
   }
 
+  Future<ImageEditResult?> _editPhoto(String path, {String caption = ''}) =>
+      Navigator.of(context).push<ImageEditResult>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => ImageEditView(
+            sourcePath: path,
+            initialCaption: caption,
+            jpegOutputSize: isOhosTarget ? (width: 1080, height: 1920) : null,
+          ),
+        ),
+      );
+
   Future<void> _addPickedFile(XFile file) async {
     var path = file.path;
     final video = _looksLikeVideo(path);
@@ -263,12 +275,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
       return;
     }
     if (!video) {
-      final edited = await Navigator.of(context).push<ImageEditResult>(
-        MaterialPageRoute(
-          fullscreenDialog: true,
-          builder: (_) => ImageEditView(sourcePath: path),
-        ),
-      );
+      final edited = await _editPhoto(path);
       if (!mounted || (isOhosTarget && edited == null)) return;
       path = edited?.path ?? path;
       if (edited != null &&
@@ -292,13 +299,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
       setState(() => item.coverFrameTimestamp = double.tryParse(value) ?? 0);
       return;
     }
-    final result = await Navigator.of(context).push<ImageEditResult>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) =>
-            ImageEditView(sourcePath: item.path, initialCaption: _caption.text),
-      ),
-    );
+    final result = await _editPhoto(item.path, caption: _caption.text);
     if (result == null || !mounted) return;
     setState(() {
       item.path = result.path;
@@ -862,6 +863,16 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
               ),
             );
           }
+        } else if (isOhosTarget) {
+          // The editor already produced the exact JPEG shown in the preview.
+          // Re-decoding, cropping and encoding here blocks the UI and duplicates
+          // the camera bitmap while Flutter still holds the preview.
+          prepared.add(
+            StoryMediaDraft.photo(
+              path: item.path,
+              addedStickerFileIds: item.stickerFileIds,
+            ),
+          );
         } else {
           prepared.add(
             await widget.mediaPreparer.preparePhoto(

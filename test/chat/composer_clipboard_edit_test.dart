@@ -40,7 +40,7 @@ class _ClipboardViewModel extends ChatViewModel {
   Future<bool> prepareMessageSend() async => true;
 
   @override
-  Future<void> sendAttachments(
+  Future<bool> sendAttachments(
     List<OutgoingAttachment> attachments, {
     String caption = '',
     List<Map<String, dynamic>> captionEntities = const [],
@@ -49,6 +49,7 @@ class _ClipboardViewModel extends ChatViewModel {
   }) async {
     sent = attachments;
     sentCaption = caption;
+    return true;
   }
 }
 

@@ -57,6 +57,82 @@ void main() {
   );
 
   if (isOhosTarget) {
+    testWidgets('HarmonyOS Camera → Everyone publishes the preview JPEG once', (
+      tester,
+    ) async {
+      final temp = Directory.systemTemp.createTempSync('mithka_story_camera');
+      final paths = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _StoryPaths(temp.path);
+      const channel = MethodChannel(OhosMediaBridge.channelName);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+        PathProviderPlatform.instance = paths;
+        temp.deleteSync(recursive: true);
+      });
+      final source = File('${temp.path}/camera.jpg');
+      final frame = img.Image(width: 3072, height: 2048);
+      img.fillRect(
+        frame,
+        x1: 960,
+        y1: 0,
+        x2: 2111,
+        y2: 2047,
+        color: img.ColorRgb8(240, 20, 20),
+      );
+      source.writeAsBytesSync(img.encodeJpg(frame));
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'capture');
+        expect(call.arguments, {'allowPhoto': true, 'allowVideo': false});
+        return source.path;
+      });
+      final posts = <StoryPostDraft>[];
+      await _pumpAuthoring(
+        tester,
+        canPost: true,
+        initialMediaPath: null,
+        locale: const Locale('en'),
+        posts: posts,
+      );
+      Future<void> waitFor(Finder finder) async {
+        for (var i = 0; i < 500 && finder.evaluate().isEmpty; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(finder, findsOneWidget);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.text('Camera'));
+      await waitFor(find.byKey(const ValueKey('imageEditCanvas')));
+      await tester.tap(find.text('Done'));
+      final next = find.byKey(const ValueKey('story-publish-dock'));
+      await waitFor(next);
+      final preview = temp.listSync().whereType<File>().singleWhere(
+        (f) => f.path != source.path,
+      );
+      final jpeg = img.decodeJpg(preview.readAsBytesSync())!;
+      expect([jpeg.width, jpeg.height], [1080, 1920]);
+      expect(jpeg.getPixel(24, 960).r, greaterThan(200));
+      expect(posts, isEmpty);
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Everyone'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Publish'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(posts.single.media.path, preview.path);
+      expect(StoryService.buildPostRequest(posts.single)['privacy_settings'], {
+        '@type': 'storyPrivacySettingsEveryone',
+        'except_user_ids': <int>[],
+      });
+    });
+
     testWidgets(
       'HarmonyOS Story uses only system photos and respects cancellation',
       (tester) async {
@@ -135,6 +211,11 @@ Future<void> _pumpAuthoring(
   WidgetTester tester, {
   required bool canPost,
   String? initialMediaPath = '/tmp/story-permission-test.mp4',
+  Locale locale = const Locale.fromSubtags(
+    languageCode: 'zh',
+    scriptCode: 'Hans',
+  ),
+  List<StoryPostDraft>? posts,
 }) async {
   tester.view.devicePixelRatio = 3;
   tester.view.physicalSize = const Size(1170, 2532);
@@ -150,10 +231,7 @@ Future<void> _pumpAuthoring(
     ChangeNotifierProvider<ThemeController>.value(
       value: theme,
       child: MaterialApp(
-        locale: const Locale.fromSubtags(
-          languageCode: 'zh',
-          scriptCode: 'Hans',
-        ),
+        locale: locale,
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: const [
           AppLocalizations.delegate,
@@ -167,7 +245,7 @@ Future<void> _pumpAuthoring(
         ),
         home: StoryAuthoringView(
           initialMediaPath: initialMediaPath,
-          service: _PermissionStoryService(allowed: canPost),
+          service: _PermissionStoryService(allowed: canPost, posts: posts),
         ),
       ),
     ),
@@ -176,10 +254,17 @@ Future<void> _pumpAuthoring(
 }
 
 class _PermissionStoryService extends StoryService {
-  _PermissionStoryService({required this.allowed})
+  _PermissionStoryService({required this.allowed, this.posts})
     : super(query: (_) async => {'@type': 'ok'});
 
   final bool allowed;
+  final List<StoryPostDraft>? posts;
+
+  @override
+  Future<Map<String, dynamic>> post(StoryPostDraft draft) {
+    posts?.add(draft);
+    return super.post(draft);
+  }
 
   @override
   Future<bool> isPremium() async => false;

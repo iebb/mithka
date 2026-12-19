@@ -69,6 +69,7 @@ import 'history/message_history_settings.dart';
 import 'history/message_history_store.dart';
 import 'l10n/app_locale_controller.dart';
 import 'l10n/app_localizations.dart';
+import 'media/video_codecs.dart';
 import 'media/video_playback_reporting.dart';
 import 'media/video_view_compatibility.dart';
 import 'notifications/in_app_notification_banner.dart';
@@ -140,6 +141,7 @@ Future<SharedPreferences?> _optionalPreferences() async {
 }
 
 Future<void> main(List<String> arguments) async {
+  installVideoCodecs();
   if (supportsDesktopVideoWindows) {
     final videoArguments = await FVideoDesktopWindows.initialize(arguments);
     if (videoArguments != null) {
