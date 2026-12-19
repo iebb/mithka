@@ -133,20 +133,16 @@ extension _ChatInputBarBots on _ChatInputBarState {
     if (rebuild && mounted) _updateState(() {});
   }
 
-  /// The text a bot command is sent as: `/command` in a private chat or a
-  /// group where a single bot offers commands, `/command@username` when
-  /// several bots share the group (a bare command would be ambiguous there).
+  /// The text a bot command is sent as: `/command` in a private chat,
+  /// `/command@username` in a group. Group commands always carry the bot's
+  /// username, even when only one bot advertises commands: a bare command
+  /// may be ignored by privacy-mode bots that cannot see it.
   String _botCommandTarget(BotCommandOption command) {
     final username = command.botUsername.trim().replaceFirst(
       RegExp(r'^@+'),
       '',
     );
     if (!vm.isGroup || username.isEmpty) return command.displayCommand;
-    final bots = <int>{
-      for (final candidate in vm.botCommands)
-        if (candidate.botUserId != 0) candidate.botUserId,
-    };
-    if (bots.length <= 1) return command.displayCommand;
     return '${command.displayCommand}@$username';
   }
 
@@ -613,8 +609,9 @@ extension _ChatInputBarBots on _ChatInputBarState {
                     icon: HeroAppIcons.code,
                     title: _botCommandTarget(commands[i]),
                     subtitle: commands[i].description,
-                    // The title carries the target username when several bots
-                    // share the chat, so identical command rows stay distinct.
+                    // The title carries the target username in groups, so
+                    // identical command rows stay distinct and the command
+                    // reaches its bot even in privacy mode.
                     // Tap sends the command; long-press drops it in the field
                     // to edit instead.
                     onTap: () {
