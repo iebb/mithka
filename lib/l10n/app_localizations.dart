@@ -1078,6 +1078,7 @@ abstract final class AppStringKeys {
   static const callsUnavailableOnDesktop = 'callsUnavailableOnDesktop';
   static const callsUnknownConversation = 'callsUnknownConversation';
   static const channelsFileAttachment = 'channelsFileAttachment';
+  static const channelsFilterUnmuted = 'channelsFilterUnmuted';
   static const channelsLoading = 'channelsLoading';
   static const channelsNoTopicChannels = 'channelsNoTopicChannels';
   static const chatActionChoosingContact = 'chatActionChoosingContact';

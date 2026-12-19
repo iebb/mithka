@@ -839,6 +839,7 @@
     <string name="channelDirectMessagesUnknownSender">不明な送信者</string>
     <string name="channelDirectMessagesUnpinAll">すべてのメッセージのピン留めを解除</string>
     <string name="channelsFileAttachment">[ファイル]</string>
+    <string name="channelsFilterUnmuted">ミュートされていないチャンネルのみ表示</string>
     <string name="channelsLoading">チャンネルを読み込み中…</string>
     <string name="channelsNoTopicChannels">トピックチャンネルはありません</string>
     <string name="chatActionChoosingContact">連絡先を選択中…</string>

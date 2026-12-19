@@ -839,6 +839,7 @@
     <string name="channelDirectMessagesUnknownSender">Unbekannter Absender</string>
     <string name="channelDirectMessagesUnpinAll">Anheftung aller Nachrichten aufheben</string>
     <string name="channelsFileAttachment">[Datei]</string>
+    <string name="channelsFilterUnmuted">Nicht stummgeschaltete Kanäle filtern</string>
     <string name="channelsLoading">Kanäle werden geladen…</string>
     <string name="channelsNoTopicChannels">Keine Themenkanäle</string>
     <string name="chatActionChoosingContact">wählt einen Kontakt…</string>

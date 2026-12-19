@@ -839,6 +839,7 @@
     <string name="channelDirectMessagesUnknownSender">알 수 없는 발신자</string>
     <string name="channelDirectMessagesUnpinAll">모든 메시지 고정 해제</string>
     <string name="channelsFileAttachment">[파일]</string>
+    <string name="channelsFilterUnmuted">음소거되지 않은 채널만 보기</string>
     <string name="channelsLoading">채널 불러오는 중…</string>
     <string name="channelsNoTopicChannels">주제 채널이 없습니다</string>
     <string name="chatActionChoosingContact">연락처 선택 중…</string>

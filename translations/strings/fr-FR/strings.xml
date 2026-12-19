@@ -839,6 +839,7 @@
     <string name="channelDirectMessagesUnknownSender">Expéditeur inconnu</string>
     <string name="channelDirectMessagesUnpinAll">Désépingler tous les messages</string>
     <string name="channelsFileAttachment">[Fichier]</string>
+    <string name="channelsFilterUnmuted">Filtrer les chaînes non muettes</string>
     <string name="channelsLoading">Chargement des chaînes…</string>
     <string name="channelsNoTopicChannels">Aucune chaîne à sujets</string>
     <string name="chatActionChoosingContact">choisit un contact…</string>
