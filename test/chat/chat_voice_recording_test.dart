@@ -623,6 +623,9 @@ Future<_VoiceViewModel> _openComposer(
         : find.byIcon(HeroAppIcons.microphone.data).first,
   );
   await tester.pump();
+  // The voice panel opens with the same animated dock height as the other
+  // composer panels; let it settle before the test reaches into it.
+  await tester.pump(const Duration(milliseconds: 300));
   await tester.pump();
   return vm;
 }

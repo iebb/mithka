@@ -11,6 +11,10 @@
 //   * once the reader stands on the newest message, the arrow retires even
 //     when the window is an anchored one that happens to contain the newest
 //     message, and nothing keeps paging below the newest row.
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +28,7 @@ import 'package:mithka/l10n/app_locale_controller.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/settings/ai_translation/translation_controller.dart';
 import 'package:mithka/tdlib/td_client.dart';
+import 'package:mithka/tdlib/td_image_loader.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
@@ -42,6 +47,7 @@ class _Chat {
     this.lines = 1,
     this.unread = 0,
     this.lastReadInbox = 0,
+    this.album = const {},
   });
 
   /// The `c/<slug>` number a message link uses; TDLib addresses the chat as
@@ -63,6 +69,10 @@ class _Chat {
   final int unread;
 
   final int lastReadInbox;
+
+  /// Message ids that form one photo album — a single transcript entry keyed
+  /// by its LAST message id, while the album's reply marker carries its FIRST.
+  final Set<int> album;
 }
 
 /// Short chat for the link and anchored-edge contracts. 55 → 20 is far enough
@@ -100,7 +110,48 @@ const _unreadChat = _Chat(
 /// that the sweep must take longer than a short hop.
 const _edge = _Chat(slug: 10133, newest: 400, replies: {396: 390}, lines: 9);
 
-const _roster = [_short, _long, _bottom, _unreadChat, _edge];
+/// The newest message itself carries the reply marker: the return is a plain
+/// return to the bottom edge, and it must still mark the row.
+const _newestReply = _Chat(slug: 10111, newest: 400, replies: {400: 300});
+
+/// A photo album (395..397) whose reply marker carries the album's FIRST
+/// message id while the transcript entry is keyed by its LAST one.
+const _albumChat = _Chat(
+  slug: 10113,
+  newest: 400,
+  replies: {395: 300},
+  album: {395, 396, 397},
+);
+
+/// A mid-transcript album (350..352) whose marker (on 350) quotes 20 far
+/// outside the loaded window: the jump replaces the cache before the return.
+const _albumAway = _Chat(
+  slug: 10114,
+  newest: 400,
+  replies: {350: 20},
+  album: {350, 351, 352},
+);
+
+/// The newest transcript entry is an album (398..400); its reply marker sits
+/// on the FIRST message (398) while the entry is keyed by the LAST (400).
+const _newestAlbum = _Chat(
+  slug: 10115,
+  newest: 400,
+  replies: {398: 300},
+  album: {398, 399, 400},
+);
+
+const _roster = [
+  _short,
+  _long,
+  _bottom,
+  _unreadChat,
+  _edge,
+  _newestReply,
+  _albumChat,
+  _albumAway,
+  _newestAlbum,
+];
 
 _Chat _chatOf(int id) => _roster.firstWhere((chat) => chat.id == id);
 
@@ -114,42 +165,68 @@ String _linkUrlFor(_Chat chat, int id) =>
   return (int.parse('-100${parts[parts.length - 2]}'), int.parse(parts.last));
 }
 
-Map<String, dynamic> _message(_Chat chat, int id) => {
-  '@type': 'message',
-  'id': id,
-  'chat_id': chat.id,
-  'date': 1700000000 + id,
-  'is_outgoing': false,
-  if (chat.replies[id] != null)
-    'reply_to': {
-      '@type': 'messageReplyToMessage',
-      'message_id': chat.replies[id],
-      'chat_id': chat.id,
-    },
-  'content': {
-    '@type': 'messageText',
-    'text': {
-      '@type': 'formattedText',
-      'text': chat.lines > 1
-          ? List.filled(chat.lines, 'm $id line').join('\n')
-          : chat.links[id] == null
-          ? 'm $id'
-          : _linkTextFor(chat, id),
-      if (chat.links[id] != null)
-        'entities': [
-          {
-            '@type': 'textEntity',
-            'offset': 0,
-            'length': _linkTextFor(chat, id).length,
-            'type': {
-              '@type': 'textEntityTypeTextUrl',
-              'url': _linkUrlFor(chat, id),
+Map<String, dynamic> _message(_Chat chat, int id) {
+  final inAlbum = chat.album.contains(id);
+  return {
+    '@type': 'message',
+    'id': id,
+    'chat_id': chat.id,
+    'date': 1700000000 + id,
+    'is_outgoing': false,
+    if (inAlbum) 'media_album_id': 77,
+    if (chat.replies[id] != null)
+      'reply_to': {
+        '@type': 'messageReplyToMessage',
+        'message_id': chat.replies[id],
+        'chat_id': chat.id,
+      },
+    'content': inAlbum
+        ? {
+            '@type': 'messagePhoto',
+            'photo': {
+              '@type': 'photo',
+              'sizes': [
+                {
+                  '@type': 'photoSize',
+                  'type': 'x',
+                  'width': 320,
+                  'height': 240,
+                  'photo': {
+                    '@type': 'file',
+                    'id': _albumFileId(id),
+                    'unique_id': 'u${_albumFileId(id)}',
+                  },
+                },
+              ],
+            },
+          }
+        : {
+            '@type': 'messageText',
+            'text': {
+              '@type': 'formattedText',
+              'text': chat.lines > 1
+                  ? List.filled(chat.lines, 'm $id line').join('\n')
+                  : chat.links[id] == null
+                  ? 'm $id'
+                  : _linkTextFor(chat, id),
+              if (chat.links[id] != null)
+                'entities': [
+                  {
+                    '@type': 'textEntity',
+                    'offset': 0,
+                    'length': _linkTextFor(chat, id).length,
+                    'type': {
+                      '@type': 'textEntityTypeTextUrl',
+                      'url': _linkUrlFor(chat, id),
+                    },
+                  },
+                ],
             },
           },
-        ],
-    },
-  },
-};
+  };
+}
+
+int _albumFileId(int messageId) => 9000 + messageId;
 
 /// A paged TDLib history: `from_message_id` + a negative `offset` starts
 /// `|offset|` messages newer and walks backwards for `limit` rows.
@@ -661,6 +738,332 @@ void main() {
         rowTopOf(tester, _unreadChat.newest),
         isNaN,
         reason: 'the newest message must not be mounted by that tap',
+      );
+
+      await disposeChat(tester);
+    },
+  );
+
+  /// Whether the landing sweep is painted on the entry that holds [messageId].
+  bool glowOn(int messageId) => find
+      .byWidgetPredicate((widget) {
+        if (widget is! MessageNavigationGlow) return false;
+        final key = widget.key;
+        return key is ValueKey<String> &&
+            key.value.startsWith('messageNavigationGlow-$messageId-');
+      })
+      .evaluate()
+      .isNotEmpty;
+
+  /// A real 1x1 PNG per album member, so the photo tiles resolve a local path
+  /// instead of arming download timers this fixture's transport cannot serve.
+  void seedAlbumImages() {
+    const pngBase64 =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    for (final id in {
+      ..._albumChat.album,
+      ..._albumAway.album,
+      ..._newestAlbum.album,
+    }) {
+      final file = File('/tmp/mithka-jump-album-$id.png')
+        ..writeAsBytesSync(base64Decode(pngBase64));
+      addTearDown(() {
+        if (file.existsSync()) file.deleteSync();
+      });
+      TdFileCenter.shared.rememberForTest(0, _albumFileId(id), file.path);
+    }
+  }
+
+  testWidgets(
+    'the arrow returns to the bottom edge and marks the reply source',
+    (tester) async {
+      // The reader stands at the newest edge and taps a reply marker on a row
+      // near the bottom (397 quotes 300 from far behind). The return must land
+      // back on the bottom edge — the row where it was — and mark it, without
+      // the restore-then-reanchor double motion.
+      final readPos = await pumpChat(tester, _bottom);
+      await settleTranscript(tester, readPos);
+      final sourceTop = rowTopOf(tester, 397);
+      expect(
+        sourceTop,
+        greaterThan(0),
+        reason: 'the reply source is on screen',
+      );
+
+      await tester.tap(replyQuoteOf(397));
+      await tester.pump();
+      await settleTranscript(tester, readPos);
+      expect(
+        find.byKey(const ValueKey('messageTextBubble-300')),
+        findsOneWidget,
+        reason: 'the reply jump reached the quoted message',
+      );
+      expect(find.byKey(_arrowKey), findsOneWidget);
+
+      await tester.tap(find.byKey(_arrowKey));
+      await tester.pump();
+      // The return must not flash the row at the top of the viewport on its
+      // way back: the old restore-then-reanchor path staged the row at the
+      // transcript centre (the top of the screen) for a frame before
+      // animating it down, then re-anchored the tail — a visible flicker.
+      var minTop = double.infinity;
+      var sawGlow = false;
+      var glowOnSource = false;
+      for (var i = 0; i < 24; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        final top = rowTopOf(tester, 397);
+        if (!top.isNaN) minTop = math.min(minTop, top);
+        if (glowOn(397)) {
+          sawGlow = true;
+          glowOnSource = true;
+        } else if (find.byType(MessageNavigationGlow).evaluate().isNotEmpty) {
+          sawGlow = true;
+        }
+      }
+      expect(
+        minTop,
+        greaterThan(sourceTop - 120),
+        reason: 'the return never flashes the row at the top of the screen',
+      );
+      expect(
+        sawGlow,
+        isTrue,
+        reason: 'the return marks the row that carried the reply marker',
+      );
+      expect(
+        glowOnSource,
+        isTrue,
+        reason: 'the mark sits on the reply source, not the newest row',
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(seconds: 1));
+      await settleTranscript(tester, readPos);
+
+      expect(
+        rowTopOf(tester, 397),
+        moreOrLessEquals(sourceTop, epsilon: 2),
+        reason: 'the return lands where the reader left',
+      );
+      expect(
+        readPos().pixels,
+        moreOrLessEquals(readPos().maxScrollExtent, epsilon: 12),
+        reason: 'the return lands flush with the newest edge',
+      );
+      expect(
+        find.byKey(_arrowKey),
+        findsNothing,
+        reason: 'standing on the newest edge retires the arrow',
+      );
+
+      await disposeChat(tester);
+    },
+  );
+
+  testWidgets('the newest message reply returns to the bottom and marks it', (
+    tester,
+  ) async {
+    // The newest message itself carries the reply marker: the return is a
+    // plain return to the bottom edge, and it must still mark the row.
+    final readPos = await pumpChat(tester, _newestReply);
+    await settleTranscript(tester, readPos);
+    final sourceTop = rowTopOf(tester, 400);
+    expect(sourceTop, greaterThan(0), reason: 'the reply source is on screen');
+
+    await tester.tap(replyQuoteOf(400));
+    await tester.pump();
+    await settleTranscript(tester, readPos);
+    expect(find.byKey(_arrowKey), findsOneWidget);
+
+    await tester.tap(find.byKey(_arrowKey));
+    await tester.pump();
+    expect(
+      await pumpUntilGlow(tester),
+      isTrue,
+      reason: 'the return marks the newest row that carried the marker',
+    );
+    expect(glowOn(400), isTrue);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(seconds: 1));
+    await settleTranscript(tester, readPos);
+
+    expect(
+      rowTopOf(tester, 400),
+      moreOrLessEquals(sourceTop, epsilon: 2),
+      reason: 'the return lands where the reader left',
+    );
+    expect(
+      readPos().pixels,
+      moreOrLessEquals(readPos().maxScrollExtent, epsilon: 12),
+      reason: 'the return lands flush with the newest edge',
+    );
+
+    await disposeChat(tester);
+  });
+
+  testWidgets(
+    'an album reply marker returns to the album, not the newest row',
+    (tester) async {
+      // The album's reply marker carries the album's FIRST message id (395),
+      // while the transcript entry is keyed by its LAST one (397). Looking the
+      // raw id up in the mounted-entry maps found nothing, so the return fell
+      // through to the newest message instead of the album.
+      seedAlbumImages();
+      final readPos = await pumpChat(tester, _albumChat);
+      await settleTranscript(tester, readPos);
+      final marker = find.byKey(const ValueKey('messageAlbumReplyQuote-395'));
+      expect(
+        marker,
+        findsOneWidget,
+        reason: 'the album reply marker is on screen',
+      );
+      final markerTop = tester.getRect(marker).top;
+
+      await tester.tap(marker);
+      await tester.pump();
+      await settleTranscript(tester, readPos);
+      expect(
+        find.byKey(const ValueKey('messageTextBubble-300')),
+        findsOneWidget,
+        reason: 'the reply jump reached the quoted message',
+      );
+      expect(find.byKey(_arrowKey), findsOneWidget);
+
+      await tester.tap(find.byKey(_arrowKey));
+      await tester.pump();
+      expect(
+        await pumpUntilGlow(tester),
+        isTrue,
+        reason: 'the return marks the album that carried the marker',
+      );
+      expect(
+        glowOn(397),
+        isTrue,
+        reason: 'the mark sits on the album entry (keyed by its last message)',
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(seconds: 1));
+      await settleTranscript(tester, readPos);
+
+      expect(
+        tester.getRect(marker).top,
+        moreOrLessEquals(markerTop, epsilon: 2),
+        reason: 'the return lands on the album, not the newest message',
+      );
+      expect(
+        readPos().pixels,
+        moreOrLessEquals(readPos().maxScrollExtent, epsilon: 12),
+        reason: 'the return lands flush with the newest edge',
+      );
+
+      await disposeChat(tester);
+    },
+  );
+
+  testWidgets(
+    'an album reply marker joins its entry key across a window-replacing jump',
+    (tester) async {
+      // The marker on album member 350 carries the album's first id while the
+      // entry is keyed by its last (352). Jumping to 20 replaces the loaded
+      // window; the return must still recognize the reloaded album entry and
+      // land there instead of falling through to the newest message.
+      seedAlbumImages();
+      final readPos = await pumpChat(tester, _albumAway, initialMessageId: 350);
+      await settleTranscript(tester, readPos);
+      final marker = find.byKey(const ValueKey('messageAlbumReplyQuote-350'));
+      expect(marker, findsOneWidget);
+      final markerTop = tester.getRect(marker).top;
+
+      await tester.tap(marker);
+      await tester.pump();
+      await settleTranscript(tester, readPos);
+      expect(
+        find.byKey(const ValueKey('messageTextBubble-20')),
+        findsOneWidget,
+        reason: 'the jump reached the quoted message outside the window',
+      );
+      expect(find.byKey(_arrowKey), findsOneWidget);
+
+      await tester.tap(find.byKey(_arrowKey));
+      await tester.pump();
+      expect(
+        await pumpUntilGlow(tester),
+        isTrue,
+        reason: 'the return marks the reloaded album entry',
+      );
+      expect(
+        glowOn(352),
+        isTrue,
+        reason: 'the mark sits on the entry keyed by its last message',
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(seconds: 1));
+      await settleTranscript(tester, readPos);
+      expect(
+        tester.getRect(marker).top,
+        moreOrLessEquals(markerTop, epsilon: 2),
+        reason: 'the return lands back on the album',
+      );
+
+      await disposeChat(tester);
+    },
+  );
+
+  testWidgets(
+    'a newest-album reply marker returns to the bottom from slightly off-edge',
+    (tester) async {
+      // Origin is the first message of the newest album (398) and the reader
+      // starts slightly off the newest edge, so atBottom is false. The entry's
+      // last id (400) is the newest message; the return must still hand the
+      // window back to the live tail and retire the arrow.
+      seedAlbumImages();
+      final readPos = await pumpChat(tester, _newestAlbum);
+      await settleTranscript(tester, readPos);
+      await tester.drag(
+        find.byType(Scrollable).first,
+        const Offset(0, 100),
+        warnIfMissed: false,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await settleTranscript(tester, readPos);
+      expect(
+        readPos().pixels,
+        lessThan(readPos().maxScrollExtent - 20),
+        reason: 'the reader starts slightly off the newest edge',
+      );
+
+      final marker = find.byKey(const ValueKey('messageAlbumReplyQuote-398'));
+      expect(marker, findsOneWidget);
+      await tester.tap(marker);
+      await tester.pump();
+      await settleTranscript(tester, readPos);
+      expect(
+        find.byKey(const ValueKey('messageTextBubble-300')),
+        findsOneWidget,
+      );
+      expect(find.byKey(_arrowKey), findsOneWidget);
+
+      await tester.tap(find.byKey(_arrowKey));
+      await tester.pump();
+      expect(
+        await pumpUntilGlow(tester),
+        isTrue,
+        reason: 'the return marks the album entry',
+      );
+      expect(glowOn(400), isTrue);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(seconds: 1));
+      await settleTranscript(tester, readPos);
+
+      expect(
+        readPos().pixels,
+        moreOrLessEquals(readPos().maxScrollExtent, epsilon: 12),
+        reason: 'the return lands flush with the newest edge',
+      );
+      expect(
+        find.byKey(_arrowKey),
+        findsNothing,
+        reason: 'standing on the newest edge retires the arrow',
       );
 
       await disposeChat(tester);

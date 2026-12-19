@@ -137,6 +137,8 @@ extension _ChatViewHeaderMenu on _ChatViewState {
   List<AppMenuAction> _chatHeaderMenuActions() {
     final topic = _topicById(widget.forumTopicId);
     final canCallPeer =
+        !isOhosTarget &&
+        !isDesktopTargetPlatform(Theme.of(context).platform) &&
         !_vm.isGroup &&
         !_vm.peerIsBot &&
         !_vm.isSavedMessages &&
@@ -167,7 +169,6 @@ extension _ChatViewHeaderMenu on _ChatViewState {
     final canDeleteChat = !_vm.isGroup && !_vm.isSavedMessages;
     final canCloseTopic =
         topic != null && !topic.isClosed && _vm.canCloseTopic(topic);
-    final callAvailabilityKnown = _vm.canCallPeer || _vm.canVideoCallPeer;
     // A chat the user has not joined has no appearance of its own to set and
     // no history to clear: its menu carries only the commands that read the
     // chat (search, pinned, translation), never the ones that change it.
@@ -269,18 +270,14 @@ extension _ChatViewHeaderMenu on _ChatViewState {
           onSelected: () =>
               unawaited(_openChannelLinkedChat(_vm.directMessagesChatId)),
         ),
-      if (callAvailabilityKnown &&
-          canCallPeer &&
-          !isDesktopTargetPlatform(Theme.of(context).platform))
+      if (canCallPeer)
         AppMenuAction(
           key: 'call',
           label: AppStrings.t(AppStringKeys.composerVoiceCall),
           icon: HeroAppIcons.phone,
           onSelected: () => unawaited(_startCall(false)),
         ),
-      if (callAvailabilityKnown &&
-          canVideoCallPeer &&
-          !isDesktopTargetPlatform(Theme.of(context).platform))
+      if (canVideoCallPeer)
         AppMenuAction(
           key: 'video-call',
           label: AppStrings.t(AppStringKeys.composerVideoCall),

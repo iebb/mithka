@@ -657,10 +657,7 @@ class _MomentsViewState extends State<MomentsView> {
             ),
           Expanded(
             child: ListView(
-              padding: EdgeInsets.only(
-                top: AppSpacing.md,
-                bottom: BottomBarInset.of(context),
-              ),
+              padding: EdgeInsets.only(bottom: BottomBarInset.of(context)),
               children: [
                 StoryShelf(
                   model: _stories,

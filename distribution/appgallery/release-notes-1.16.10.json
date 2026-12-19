@@ -1,0 +1,4 @@
+{
+  "en-US": "Photo Stories now use the same image you preview when you publish, including when you choose Everyone. This reduces memory use for camera photos. HarmonyOS no longer shows unsupported voice and video call buttons.\n\nMithka connects to Telegram’s servers. Messaging and sign-in are unavailable where those servers cannot be reached, including on mainland Chinese networks.",
+  "zh-Hans": "发布照片故事时，应用会直接使用预览中的图片，减少处理相机照片时的内存占用。选择「所有人」可见时也适用。鸿蒙版已隐藏暂不支持的语音和视频通话按钮。\n\nMithka 需要连接 Telegram 服务器。在中国大陆等无法连接这些服务器的网络环境下，无法登录或收发消息。"
+}

@@ -40,6 +40,7 @@ void main() {
     bool reordering = false,
     ValueChanged<List<int>>? onReorder,
     VoidCallback? onReorderDone,
+    bool canCreateTopics = true,
   }) => MaterialApp(
     theme: ThemeData(extensions: [AppColors.light]),
     locale: const Locale('en'),
@@ -59,6 +60,7 @@ void main() {
         reordering: reordering,
         onReorder: onReorder,
         onReorderDone: onReorderDone,
+        canCreateTopics: canCreateTopics,
       ),
     ),
   );
@@ -76,6 +78,7 @@ void main() {
     ValueChanged<int>? onMarkRead,
     Widget? trailing,
     Key? boundaryKey,
+    bool canCreateTopics = true,
   }) => RepaintBoundary(
     key: boundaryKey,
     child: MaterialApp(
@@ -99,6 +102,7 @@ void main() {
                 onLongPress: onLongPress,
                 onTogglePlacement: onTogglePlacement,
                 onMarkRead: onMarkRead,
+                canCreateTopics: canCreateTopics,
               ),
               Expanded(child: trailing ?? const SizedBox()),
             ],
@@ -156,6 +160,58 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('the All tab wears the filled accent rounded rectangle', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(600, 300);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      stripHost(chatId: 1, topics: topics, selectedTopicId: 10),
+    );
+
+    // The All pseudo-tab is a filled accent rounded rectangle (no stroke),
+    // separate from the underline form the topic tabs keep.
+    final allTab = find.byKey(_botChatAllTabKey);
+    expect(allTab, findsOneWidget);
+    final decorations = find
+        .descendant(of: allTab, matching: find.byType(Container))
+        .evaluate()
+        .map((e) => (e.widget as Container).decoration)
+        .whereType<BoxDecoration>()
+        .toList();
+    expect(decorations, isNotEmpty);
+    final tiles = decorations
+        .where((d) => d.color != null && d.border == null)
+        .toList();
+    expect(tiles, isNotEmpty);
+    // The accent box wraps the compose glyph alone: square and small, with
+    // the label riding beside it, like the reference tile.
+    final tileBox = tester.getRect(
+      find.descendant(of: allTab, matching: find.byType(Container)).first,
+    );
+    expect(tileBox.width, closeTo(tileBox.height, 0.5));
+    expect(tileBox.width, lessThan(34));
+    // The topic tabs keep the underline indicator — a thin bar, never a
+    // filled tile wrapping the label.
+    final supportTab = find.byKey(const ValueKey('topic-tab-10'));
+    expect(supportTab, findsOneWidget);
+    final supportTileHeights = find
+        .descendant(of: supportTab, matching: find.byType(Container))
+        .evaluate()
+        .map((e) => e.widget as Container)
+        .where(
+          (w) =>
+              w.constraints is BoxConstraints &&
+              (w.constraints as BoxConstraints).hasBoundedHeight,
+        )
+        .map((w) => (w.constraints as BoxConstraints).maxHeight);
+    // No topic tab carries a boxy filled tile: only the 4px underline bar
+    // is a fixed-height colored box.
+    expect(supportTileHeights.where((h) => h > 8).isEmpty, isTrue);
   });
 
   testWidgets('the side rail paints its unread badge whole', (tester) async {
@@ -822,6 +878,52 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('topic-tabs-reorder-done')));
     expect(done, 1);
+  });
+
+  testWidgets('the All tab drops the compose glyph without topic rights', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(600, 300);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    Finder allTabIcon(AppIconData icon) => find.descendant(
+      of: find.byKey(_botChatAllTabKey),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is AppIcon && identical(widget.icon, icon),
+      ),
+    );
+
+    // With the right to start a topic the All tab keeps the compose tile.
+    await tester.pumpWidget(
+      stripHost(chatId: 1, topics: topics, selectedTopicId: 10),
+    );
+    expect(allTabIcon(HeroAppIcons.penToSquare), findsOneWidget);
+    expect(allTabIcon(HeroAppIcons.inbox), findsNothing);
+
+    // Without it the tile must not promise a create action: the neutral
+    // inbox glyph replaces the compose glyph, in the strip and the rail.
+    await tester.pumpWidget(
+      stripHost(
+        chatId: 1,
+        topics: topics,
+        selectedTopicId: 10,
+        canCreateTopics: false,
+      ),
+    );
+    expect(allTabIcon(HeroAppIcons.penToSquare), findsNothing);
+    expect(allTabIcon(HeroAppIcons.inbox), findsOneWidget);
+
+    await tester.pumpWidget(
+      sideBarHost(
+        chatId: 1,
+        topics: topics,
+        selectedTopicId: 10,
+        canCreateTopics: false,
+      ),
+    );
+    expect(allTabIcon(HeroAppIcons.penToSquare), findsNothing);
+    expect(allTabIcon(HeroAppIcons.inbox), findsOneWidget);
   });
 
   test('the placement store round-trips the side home', () async {

@@ -416,14 +416,11 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     // still installed. Hand the old one back at once: left behind, it keeps
     // decoding (and sounding) with nothing ever disposing it.
     final superseded = _controller;
-    if (superseded != null &&
-        !identical(superseded, c) &&
-        !(_systemPiPHandoff && _systemPiPUsesActivePlayer)) {
+    if (superseded != null && !identical(superseded, c)) {
       superseded.removeListener(_onTick);
       unawaited(
         _releasePlaybackResources(
           controller: superseded,
-          disposeController: true,
           preparedPiPId: null,
           pendingPiPPreparation: null,
           pendingPiPStart: null,
@@ -436,6 +433,11 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       '${_debugTimestamp()}  controller ready  ${_VideoPlayerViewState._fmt(c.value.duration)}',
     );
     _updateState(() => _controller = c);
+    unawaited(
+      c.loadContainerMetadata(() {
+        if (mounted && identical(_controller, c)) _updateState(() {});
+      }),
+    );
     _syncStreamStallRecovery(c.value);
     if (_usesAndroidSystemMediaVolume) {
       unawaited(_syncAndroidSystemVolume(c));
@@ -773,7 +775,6 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     _systemPiPId = null;
     _systemPiPPrepared = false;
     _systemPiPBusy = false;
-    _systemPiPUsesActivePlayer = false;
     _systemPiPPrepareOperation = null;
     _systemPiPStartOperation = null;
     final streamServer = closeStreamServer ? _streamServer : null;
@@ -790,7 +791,6 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     if (oldController != null) await WidgetsBinding.instance.endOfFrame;
     await _releasePlaybackResources(
       controller: oldController,
-      disposeController: true,
       preparedPiPId: preparedPiPId,
       pendingPiPPreparation: pendingPiPPreparation,
       pendingPiPStart: pendingPiPStart,
@@ -1380,7 +1380,6 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
           !_openedCompletedLocalFile && _progress?.isCompleted != true;
       final handlers = _fVideoPictureInPictureSessionHandlers(
         c,
-        id: handoffId,
         server: server,
         shouldCancelOnStop: shouldCancelOnStop,
       );
@@ -1427,12 +1426,10 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       );
       return true;
     }
-    _systemPiPUsesActivePlayer =
-        id != null && FVideoPictureInPicture.usesActivePlayer(id);
     _systemPiPHandoff = true;
     _systemPiPPrepared = false;
     _streamServer = null;
-    if (!_systemPiPUsesActivePlayer) unawaited(c.pause());
+    unawaited(c.pause());
     _close();
     return true;
   }
@@ -1446,7 +1443,6 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
   })
   _fVideoPictureInPictureSessionHandlers(
     VideoPlayerController c, {
-    required String id,
     required TdVideoStreamServer? server,
     required bool shouldCancelOnStop,
   }) {
@@ -1470,9 +1466,6 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
         }
         if (finalPosition != null) {
           await _storeResumePosition(finalPosition, c.value.duration);
-        }
-        if (FVideoPictureInPicture.usesActivePlayer(id)) {
-          await c.dispose();
         }
         await server?.close();
         if (shouldCancelOnStop && !restoreAccepted) {
@@ -1524,7 +1517,6 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     if (sourceRect != null) _lastSystemPiPSourceRect = sourceRect;
     final handlers = _fVideoPictureInPictureSessionHandlers(
       c,
-      id: id,
       server: server,
       shouldCancelOnStop: shouldCancelOnStop,
     );
@@ -1609,24 +1601,19 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
 
   Future<void> _releasePlaybackResources({
     required VideoPlayerController? controller,
-    required bool disposeController,
     required String? preparedPiPId,
     required Future<void>? pendingPiPPreparation,
     required Future<bool>? pendingPiPStart,
     required TdVideoStreamServer? streamServer,
   }) async {
     // Silence the player before the async PiP cleanup so the sound stops at once
-    // even when the platform dispose is delayed. Skip the PiP handoff: that
-    // player keeps playing in the picture-in-picture window.
-    if (disposeController &&
-        controller != null &&
-        controller.value.isInitialized) {
+    // even when platform disposal is delayed. Native PiP owns its own player.
+    if (controller != null && controller.value.isInitialized) {
       try {
         await controller.pause();
       } catch (_) {}
     }
-    // A prepared native PiP session may still retain the player's texture.
-    // Release that platform session before disposing the Flutter controller.
+    // Finish any pending native PiP handoff before releasing the source.
     if (pendingPiPPreparation != null) {
       try {
         await pendingPiPPreparation;
@@ -1640,11 +1627,9 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     if (preparedPiPId != null) {
       await FVideoPictureInPicture.cancelPrepared(preparedPiPId);
     }
-    if (disposeController) {
-      try {
-        await controller?.dispose();
-      } catch (_) {}
-    }
+    try {
+      await controller?.dispose();
+    } catch (_) {}
     try {
       await streamServer?.close();
     } catch (_) {}
