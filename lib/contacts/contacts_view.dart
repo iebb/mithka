@@ -21,6 +21,7 @@ import '../components/app_interactive_surface.dart';
 import '../components/drawer_avatar.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
+import '../platform/adaptive_platform.dart';
 import '../profile/adaptive_profile_launcher.dart';
 import '../profile/profile_detail_view.dart';
 import '../tdlib/chat_membership.dart';
@@ -371,7 +372,12 @@ class _ContactsViewState extends State<ContactsView> {
       color: c.listHeaderTint,
       padding: headerChromePaddingOf(context),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        // The chat list header's metrics (16/10), so the contacts screen's
+        // avatar and buttons sit at the same heights as the home screen's.
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xxl,
+          vertical: AppSpacing.md + AppSpacing.xxs,
+        ),
         child: Row(
           children: [
             if (canPop)
@@ -405,12 +411,15 @@ class _ContactsViewState extends State<ContactsView> {
               semanticLabel: AppStringKeys.addPeopleFindPeople.l10n(context),
               onTap: _showAddMenu,
               borderRadius: BorderRadius.circular(AppRadius.control),
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: AppIcon(
-                  HeroAppIcons.userPlus,
-                  size: 22,
-                  color: c.textPrimary,
+              child: SizedBox(
+                width: AppMetric.chatHeaderHitTarget(),
+                height: AppMetric.chatHeaderHitTarget(),
+                child: Center(
+                  child: AppIcon(
+                    HeroAppIcons.userPlus,
+                    size: AppMetric.chatHeaderAddSize(),
+                    color: c.textPrimary,
+                  ),
                 ),
               ),
             ),
@@ -421,8 +430,20 @@ class _ContactsViewState extends State<ContactsView> {
   }
 
   Widget _searchPill() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+    final c = context.colors;
+    // Exactly the chat list's pill slot: 16pt side insets and the 33pt field
+    // centered in the 47pt slot (7 above and below), so the contacts search
+    // box lands at the same place the home screen's does when no folder tab
+    // strip is showing. The slot paints the header's wash so the search row
+    // reads as one block with the avatar row above it, like the chat list.
+    return Container(
+      color: c.listHeaderTint,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xxl,
+        AppSpacing.sm + 1,
+        AppSpacing.xxl,
+        AppSpacing.sm + 1,
+      ),
       child: _searchField(),
     );
   }
@@ -431,7 +452,7 @@ class _ContactsViewState extends State<ContactsView> {
     final c = context.colors;
     return Padding(
       key: const ValueKey('contacts-desktop-toolbar'),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+      padding: const EdgeInsets.fromLTRB(12, AppSpacing.md, 12, AppSpacing.sm),
       child: Row(
         children: [
           Expanded(child: _searchField()),
@@ -464,50 +485,88 @@ class _ContactsViewState extends State<ContactsView> {
 
   Widget _searchField() {
     final c = context.colors;
+    // The chat list pill's exact visual recipe: its field radius, its fill,
+    // and its 12pt inner side insets (the 16pt inset lives on the slot).
+    final touch = isTouchTargetPlatform();
     return Container(
       key: const ValueKey('contacts-search-field'),
-      height: 36,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      height: AppMetric.chatSearchHeight(),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
       decoration: BoxDecoration(
         color: c.searchFill,
-        borderRadius: BorderRadius.circular(AppRadius.control),
+        // The chat list's pill language: the card radius on touch, the
+        // control radius on pointer/desktop.
+        borderRadius: BorderRadius.circular(
+          touch ? AppRadius.card : AppRadius.control,
+        ),
       ),
-      child: Row(
+      child: Stack(
+        alignment: Alignment.center,
         children: [
-          AppIcon(
-            HeroAppIcons.magnifyingGlass,
-            size: 16,
-            color: c.textTertiary,
-          ),
-          const SizedBox(width: 6),
-          Expanded(
+          // The editable field fills the pill and centers its text, the same
+          // resting look as the chat list's search pill.
+          Positioned.fill(
             child: TextField(
               controller: _searchController,
+              textAlign: TextAlign.center,
+              textAlignVertical: TextAlignVertical.center,
               textInputAction: TextInputAction.search,
               onChanged: _onSearchChanged,
-              style: TextStyle(fontSize: 14, color: c.textPrimary),
-              decoration: InputDecoration(
+              style: TextStyle(
+                fontSize: touch ? 16 : AppTextSize.callout,
+                color: c.textPrimary,
+              ),
+              decoration: const InputDecoration(
                 isCollapsed: true,
                 border: InputBorder.none,
-                hintText: AppStringKeys.topicChatSearch.l10n(context),
-                hintStyle: TextStyle(fontSize: 14, color: c.textTertiary),
               ),
             ),
           ),
+          // Resting placeholder: the glyph and hint centered together as one
+          // group, exactly the chat list pill's look. It hides once the reader
+          // types and never eats taps meant for the field beneath it.
+          if (_searchController.text.isEmpty)
+            IgnorePointer(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  AppIcon(
+                    HeroAppIcons.magnifyingGlass,
+                    size: AppMetric.chatSearchIcon(),
+                    color: c.textTertiary,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Flexible(
+                    child: Text(
+                      AppStringKeys.topicChatSearch.l10n(context),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: touch ? 16 : AppTextSize.callout,
+                        color: c.textTertiary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (_searchController.text.isNotEmpty)
-            AppInteractiveSurface(
-              semanticLabel: AppStringKeys.countryPickerCancel.l10n(context),
-              onTap: () {
-                _searchController.clear();
-                _onSearchChanged('');
-              },
-              borderRadius: BorderRadius.circular(AppRadius.control),
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: AppIcon(
-                  HeroAppIcons.xmark,
-                  size: 14,
-                  color: c.textTertiary,
+            Align(
+              alignment: Alignment.centerRight,
+              child: AppInteractiveSurface(
+                semanticLabel: AppStringKeys.countryPickerCancel.l10n(context),
+                onTap: () {
+                  _searchController.clear();
+                  _onSearchChanged('');
+                },
+                borderRadius: BorderRadius.circular(AppRadius.control),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: AppIcon(
+                    HeroAppIcons.xmark,
+                    size: 14,
+                    color: c.textTertiary,
+                  ),
                 ),
               ),
             ),
@@ -532,7 +591,6 @@ class _ContactsViewState extends State<ContactsView> {
     ];
     return Container(
       key: const ValueKey('contacts-tabs'),
-      margin: const EdgeInsets.only(top: 4),
       decoration: BoxDecoration(
         color: c.card,
         border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),

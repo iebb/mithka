@@ -1119,7 +1119,9 @@
     <string name="chatInputBarUseInlineMode">Utiliser le mode en ligne</string>
     <string name="chatInputResizeMessageInput">Redimensionner la zone de saisie</string>
     <string name="chatJoinChannel">Rejoindre la chaîne</string>
+    <string name="chatJoinDeclined">Demande refusée</string>
     <string name="chatJoinGroup">Rejoindre le groupe</string>
+    <string name="chatJoinGuardBotApprovalRequired">Ce chat nécessite l’approbation de son bot gardien</string>
     <string name="chatJoinRequestPending">Demande envoyée, en attente d’approbation</string>
     <string name="chatJoinRequestSent">Demande envoyée</string>
     <string name="chatLeaveAndDeleteDescription">Quitter « {value1} » et le retirer de votre liste de discussions. Les messages ne seront pas supprimés pour les autres membres.</string>
@@ -4393,4 +4395,7 @@
     <string name="imageShareFailed">Impossible de partager l’image</string>
     <string name="savedTags">Étiquettes</string>
     <string name="savedTagsHint">Réagissez à un message enregistré pour créer une étiquette.</string>
+    <string name="chatUnavailableMessage">Cette discussion est indisponible. Elle a peut-être été supprimée ou vous n'y avez plus accès.</string>
+    <string name="topicChatBotNewThreadTitle">Nouveau fil</string>
+    <string name="topicChatBotNewThreadBody">Saisissez n'importe quel message pour créer un nouveau fil.</string>
 </resources>

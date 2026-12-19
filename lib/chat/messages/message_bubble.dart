@@ -5777,6 +5777,14 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     unicode: true,
   );
 
+  /// The URL branch of [_linkRegExp] on its own: a URL run in the message text
+  /// that may run across an entity boundary, so the whole link is underlined.
+  static final _detectedLinkRegExp = RegExp(
+    r'(?:https?:\/\/|www\.|t\.me\/|tg:\/\/)[^\s]+',
+    caseSensitive: false,
+    unicode: true,
+  );
+
   /// The quoted author's name in ONE solid colour.
   ///
   /// The reference client paints the reply author with the single name colour its
@@ -6068,21 +6076,22 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                   ),
                 ),
               ),
-            ExcludeFromBackSwipe(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-                child: _richText(
-                  text,
-                  base,
-                  link,
-                  start,
-                  end,
-                  false,
-                  false,
-                  entities: entities,
-                  fontSize: codeSize,
-                ),
+            // The code wraps at the bubble width instead of scrolling on one
+            // line, so a long shell run shows every character without a
+            // sideways drag (the reference client's horizontal pre scroll hid
+            // the tail of the command off-screen).
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+              child: _richText(
+                text,
+                base,
+                link,
+                start,
+                end,
+                false,
+                false,
+                entities: entities,
+                fontSize: codeSize,
               ),
             ),
           ],
