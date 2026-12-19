@@ -2735,7 +2735,7 @@ class _ChatListViewState extends State<ChatListView>
                           // badge.
                           FolderUnreadBadge(
                             label: formatBadge(filter.unreadChatCount),
-                            highlight: highlight,
+                            accent: selected,
                           ),
                         ],
                       ],

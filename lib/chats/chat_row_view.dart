@@ -257,14 +257,7 @@ class ChatRowView extends StatelessWidget {
         ],
       ),
     );
-    if (onSelect == null) {
-      // A constant wrapper: returning [row] bare would swap the row's root
-      // widget type between Container and Stack whenever the trailing target
-      // comes and goes (selection mode, a folder swipe arming, an open swipe
-      // row), unmounting every child — which re-created the status emoji and
-      // restarted its animation mid-gesture.
-      return Stack(children: [row]);
-    }
+    if (onSelect == null) return row;
 
     // Keep an edge target even with no metadata. The widgets above also
     // handle taps and holds wherever the visible text and badges land.
