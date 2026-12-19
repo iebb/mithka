@@ -4,6 +4,7 @@ import '../chat/stickers/emoji_store.dart';
 import '../components/app_icons.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
+import '../media/looping_media_playback.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../theme/app_theme.dart';
@@ -249,7 +250,31 @@ class _ProfileIconPickerViewState extends State<ProfileIconPickerView> {
               : null,
         ),
         alignment: Alignment.center,
-        child: CustomEmojiView(id: id, size: 34, color: c.textPrimary),
+        // Preview the icon the way it sits behind the photo — on a tinted
+        // disc — and animate it with the picker-sized decoder budget so the
+        // whole grid plays, not just the first few glyphs.
+        child: Container(
+          width: 44,
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              colors: [
+                AppTheme.brand.withValues(alpha: 0.28),
+                AppTheme.brand.withValues(alpha: 0.10),
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+          child: CustomEmojiView(
+            id: id,
+            size: 30,
+            color: c.textPrimary,
+            pool: stickerPlayerPool,
+          ),
+        ),
       ),
     );
   }

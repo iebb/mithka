@@ -2939,6 +2939,48 @@ abstract final class AppStringKeys {
   static const profileAddAccount = 'profileAddAccount';
   static const profileDayMode = 'profileDayMode';
   static const profileDetailAddFriend = 'profileDetailAddFriend';
+  static const profileCommonGroupsEmpty = 'profileCommonGroupsEmpty';
+  static const profileCommonGroupsLoadFailed = 'profileCommonGroupsLoadFailed';
+  static const profileCommonGroupsRetry = 'profileCommonGroupsRetry';
+  static const profileCommonGroupsTitle = 'profileCommonGroupsTitle';
+  static const profileDetailAddToGroup = 'profileDetailAddToGroup';
+  static const profileDetailAddToGroupFailed = 'profileDetailAddToGroupFailed';
+  static const profileDetailAddedToGroup = 'profileDetailAddedToGroup';
+  static const profileDetailNote = 'profileDetailNote';
+  static const profileDetailOpenApp = 'profileDetailOpenApp';
+  static const profileDetailPersonalChannel = 'profileDetailPersonalChannel';
+  static const profileDetailUnblockFailed = 'profileDetailUnblockFailed';
+  static const editProfileEmojiStatus = 'editProfileEmojiStatus';
+  static const editProfileMusic = 'editProfileMusic';
+  static const editProfileName = 'editProfileName';
+  static const editProfileNameFootnote = 'editProfileNameFootnote';
+  static const editProfilePersonalChannel = 'editProfilePersonalChannel';
+  static const editProfileRemovePersonalChannel =
+      'editProfileRemovePersonalChannel';
+  static const messageActionAddToProfileMusic =
+      'messageActionAddToProfileMusic';
+  static const messageActionAddToProfileMusicFailed =
+      'messageActionAddToProfileMusicFailed';
+  static const messageActionAddedToProfileMusic =
+      'messageActionAddedToProfileMusic';
+  static const profileMusicEmpty = 'profileMusicEmpty';
+  static const profileMusicHint = 'profileMusicHint';
+  static const profileMusicOnProfile = 'profileMusicOnProfile';
+  static const profileUsernameActiveSection = 'profileUsernameActiveSection';
+  static const profileUsernameCollectibleSection =
+      'profileUsernameCollectibleSection';
+  static const profileUsernameDisabledSection =
+      'profileUsernameDisabledSection';
+  static const profileUsernameManagerTitle = 'profileUsernameManagerTitle';
+  static const botInfoBotFatherNote = 'botInfoBotFatherNote';
+  static const botInfoDescription = 'botInfoDescription';
+  static const botInfoDescriptionHint = 'botInfoDescriptionHint';
+  static const botInfoEditTitle = 'botInfoEditTitle';
+  static const botInfoShortDescription = 'botInfoShortDescription';
+  static const botInfoShortDescriptionHint = 'botInfoShortDescriptionHint';
+  static const personalChatPickerEmpty = 'personalChatPickerEmpty';
+  static const profileDetailChannelSubscribers =
+      'profileDetailChannelSubscribers';
   static const profileDetailAddFriendDone = 'profileDetailAddFriendDone';
   static const profileDetailAddFriendFailed = 'profileDetailAddFriendFailed';
   static const profileDetailArchivedPosts = 'profileDetailArchivedPosts';
@@ -2950,6 +2992,12 @@ abstract final class AppStringKeys {
   static const profileDetailCopied = 'profileDetailCopied';
   static const profileDetailCopyFailed = 'profileDetailCopyFailed';
   static const profileDetailCopyLink = 'profileDetailCopyLink';
+  static const profileDetailTelegramId = 'profileDetailTelegramId';
+  static const profileDetailCopyId = 'profileDetailCopyId';
+  static const profileDetailCopyUsername = 'profileDetailCopyUsername';
+  static const profileDetailCopyLinkAndroid = 'profileDetailCopyLinkAndroid';
+  static const profileDetailCopyLinkIos = 'profileDetailCopyLinkIos';
+  static const profileDetailChannel = 'profileDetailChannel';
   static const profileDetailFeaturedPhotos = 'profileDetailFeaturedPhotos';
   static const profileDetailGifts = 'profileDetailGifts';
   static const profileDetailLocation = 'profileDetailLocation';
@@ -5763,6 +5811,24 @@ abstract final class AppStringKeys {
   static const profilePhotoUsePublic = 'profilePhotoUsePublic';
   static const profilePhotoDeleteFromHistory = 'profilePhotoDeleteFromHistory';
   static const storyAreaLink = 'storyAreaLink';
+  static const storyAreaGift = 'storyAreaGift';
+  static const storyAreaLocation = 'storyAreaLocation';
+  static const storyAreaOpen = 'storyAreaOpen';
+  static const storyAreaReact = 'storyAreaReact';
+  static const storyAreaReaction = 'storyAreaReaction';
+  static const storyAreaStoryArea = 'storyAreaStoryArea';
+  static const storyAreaVenue = 'storyAreaVenue';
+  static const storyAreaViewMessage = 'storyAreaViewMessage';
+  static const storyNotifyEnable = 'storyNotifyEnable';
+  static const storyNotifyMute = 'storyNotifyMute';
+  static const storyPublished = 'storyPublished';
+  static const storyPublishedCount = 'storyPublishedCount';
+  static const storyStealthActivate = 'storyStealthActivate';
+  static const storyStealthActive = 'storyStealthActive';
+  static const storyStealthViewsHidden = 'storyStealthViewsHidden';
+
+  /// Counted (`AppStrings.plural`): `{count}` views.
+  static const storyViewCount = 'storyViewCount';
   static const storyAreaMessage = 'storyAreaMessage';
   static const loginSendEmailCode = 'loginSendEmailCode';
   static const loginVerifyEmail = 'loginVerifyEmail';

@@ -201,12 +201,18 @@ class CustomEmojiView extends StatefulWidget {
     this.fallbackText,
     this.showPlaceholder = false,
     this.isolateRepaints = true,
+    this.pool,
   });
   final int id;
   final double size;
   final Color? color; // tint for monochrome (needs_repainting) emoji
   final bool animate;
   final String? fallbackText;
+
+  /// Native-player budget for `.webm` emoji. Inline text emoji share the small
+  /// [inlineEmojiPlayerPool]; a picker grid shows a whole viewport of glyphs at
+  /// once and passes the larger [stickerPlayerPool] so they all animate.
+  final LoopingMediaPlayerPool? pool;
 
   /// Whether the glyph's slot paints a neutral block while its sticker file
   /// is still downloading. Off by default: a custom emoji is either fully
@@ -334,7 +340,7 @@ class _CustomEmojiViewState extends State<CustomEmojiView> {
           // left; a tiny emoji reads the same either way, and a line of them
           // must not take every native player in the process.
           fallback: s.thumb,
-          pool: inlineEmojiPlayerPool,
+          pool: widget.pool ?? inlineEmojiPlayerPool,
           placeholder: placeholder,
         );
         break;
@@ -434,12 +440,14 @@ class StatusEmojiView extends StatelessWidget {
     this.size = 20,
     this.color,
     this.animate,
+    this.pool,
   });
 
   final int id;
   final double size;
   final Color? color;
   final bool? animate;
+  final LoopingMediaPlayerPool? pool;
 
   @override
   Widget build(BuildContext context) {
@@ -456,6 +464,7 @@ class StatusEmojiView extends StatelessWidget {
       size: size,
       color: color,
       animate: shouldAnimate,
+      pool: pool,
     );
   }
 }
