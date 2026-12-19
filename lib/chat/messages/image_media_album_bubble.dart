@@ -115,6 +115,8 @@ class ImageMediaAlbumBubble extends StatelessWidget {
     this.showOriginalTranslationMessageIds = const <int>{},
     this.onAvatarTap,
     this.onAvatarLongPress,
+    this.onAvatarLongPressAt,
+    this.onAvatarSecondaryTap,
     this.onOpenForwarded,
     this.onTapViaBot,
     this.onOpenImage,
@@ -185,6 +187,8 @@ class ImageMediaAlbumBubble extends StatelessWidget {
   final Set<int> showOriginalTranslationMessageIds;
   final ValueChanged<ChatMessage>? onAvatarTap;
   final ValueChanged<ChatMessage>? onAvatarLongPress;
+  final void Function(ChatMessage message, Rect bounds)? onAvatarLongPressAt;
+  final void Function(ChatMessage message, Rect bounds)? onAvatarSecondaryTap;
   final ValueChanged<ChatMessage>? onOpenForwarded;
   final ValueChanged<ChatMessage>? onTapViaBot;
   final ValueChanged<ChatMessage>? onOpenImage;
@@ -247,17 +251,36 @@ class ImageMediaAlbumBubble extends StatelessWidget {
         .where((message) => message.text.trim().isNotEmpty)
         .firstOrNull;
 
-    Widget avatar() => GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => onAvatarTap?.call(first),
-      onLongPress: outgoing ? null : () => onAvatarLongPress?.call(first),
-      child: PhotoAvatar(
-        title: avatarTitle,
-        photo: avatarPhoto,
-        size: 38 * ContentSizeScope.of(context).appScale,
-        isDeleted:
-            !outgoing && (isGroup ? first.senderIsDeleted : peerIsDeleted),
-      ),
+    Widget avatar() => Builder(
+      builder: (avatarContext) {
+        Rect boundsOf() {
+          final box = avatarContext.findRenderObject();
+          if (box is RenderBox && box.hasSize) {
+            return box.localToGlobal(Offset.zero) & box.size;
+          }
+          return Rect.zero;
+        }
+
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onAvatarTap?.call(first),
+          onLongPress: outgoing
+              ? null
+              : onAvatarLongPressAt != null
+              ? () => onAvatarLongPressAt?.call(first, boundsOf())
+              : () => onAvatarLongPress?.call(first),
+          onSecondaryTap: outgoing || onAvatarSecondaryTap == null
+              ? null
+              : () => onAvatarSecondaryTap?.call(first, boundsOf()),
+          child: PhotoAvatar(
+            title: avatarTitle,
+            photo: avatarPhoto,
+            size: 38 * ContentSizeScope.of(context).appScale,
+            isDeleted:
+                !outgoing && (isGroup ? first.senderIsDeleted : peerIsDeleted),
+          ),
+        );
+      },
     );
 
     return LayoutBuilder(

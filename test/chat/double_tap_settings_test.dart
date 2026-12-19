@@ -88,6 +88,21 @@ void main() {
     );
   });
 
+  testWidgets('the avatar preview menu switch is off by default and persists', (
+    tester,
+  ) async {
+    final (theme, prefs) = await _pump(tester);
+    expect(theme.avatarPreviewMenuEnabled, isFalse);
+    final row = find.byKey(const ValueKey('appearance-avatar-preview-menu'));
+    expect(row, findsOneWidget);
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(theme.avatarPreviewMenuEnabled, isTrue);
+    expect(prefs.getBool('avatarPreviewMenu.v1'), isTrue);
+  });
+
   testWidgets('the avatar presence switch is off by default and persists', (
     tester,
   ) async {

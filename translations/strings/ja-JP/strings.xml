@@ -451,6 +451,8 @@
     <string name="appearanceAlwaysShowMessageTime">メッセージ時刻を常に表示</string>
     <string name="appearanceAvatarOnlineStatus">アイコンにオンライン状態を表示</string>
     <string name="appearanceAvatarOnlineStatusNote">プライベートチャットのアイコン右下に色付きの点を表示します。オンラインは緑、最終接続が 15・30・60 分以内なら黄・橙・赤になります。</string>
+    <string name="appearanceAvatarPreviewMenu">ユーザーアバター操作メニュー</string>
+    <string name="appearanceAvatarPreviewMenuDescription">グループメンバーのアバターを長押し（デスクトップでは右クリック）して操作メニューとプレビューを表示</string>
     <string name="doubleTapActionNone">なし</string>
     <string name="doubleTapActionSendReaction">リアクションを送信</string>
     <string name="doubleTapIncoming">受信メッセージをダブルタップ</string>
@@ -612,6 +614,11 @@
     <string name="autoDownloadSettingsWhenConnectedToWiFi">Wi-Fi 接続時</string>
     <string name="autoDownloadSettingsWhenUsingMobileData">モバイルデータ利用時</string>
     <string name="autoDownloadSettingsWhileRoaming">ローミング中</string>
+    <string name="avatarPreviewMention">メンション</string>
+    <string name="avatarPreviewOpenChannel">チャンネルを開く</string>
+    <string name="avatarPreviewOpenGroup">グループを開く</string>
+    <string name="avatarPreviewOpenProfile">プロフィールを開く</string>
+    <string name="avatarPreviewSearchMessages">メッセージを検索</string>
     <string name="blockByCountrySearchHint">国・地域を検索</string>
     <string name="blockByCountryTitle">国・地域でメッセージをブロック</string>
     <string name="blockingBlocklist">ブロックリスト</string>
