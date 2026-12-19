@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/photo_avatar.dart';
+import '../l10n/app_localizations.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_motion.dart';
@@ -60,9 +61,7 @@ Future<void> showAvatarPreviewOverlay(
   required AvatarPreviewData data,
 }) {
   final reduceMotion = AppMotion.isReduced(context);
-  final barrierLabel = MaterialLocalizations.of(
-    context,
-  ).modalBarrierDismissLabel;
+  final barrierLabel = AppStrings.t(AppStringKeys.confirmCancel);
   return Navigator.of(context, rootNavigator: true).push(
     PageRouteBuilder<void>(
       opaque: false,
@@ -129,7 +128,8 @@ class _AvatarPreviewOverlayState extends State<AvatarPreviewOverlay> {
     super.initState();
     _activeSlotAtMount = TdClient.shared.activeSlot;
     _slotSub = TdClient.shared.subscribeActiveSlotChanges().listen((slot) {
-      if (!mounted || slot == _activeSlotAtMount) return;
+      final ownerSlot = widget.data.accountSlot ?? _activeSlotAtMount;
+      if (!mounted || slot == ownerSlot) return;
       Navigator.of(context).maybePop();
     });
   }

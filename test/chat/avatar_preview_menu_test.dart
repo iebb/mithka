@@ -371,4 +371,102 @@ void main() {
       await teardown(tester);
     },
   );
+
+  testWidgets(
+    'an anchored-menu Search action is a no-op after the active account leaves the owner slot',
+    (tester) async {
+      await pumpChat(
+        tester,
+        prefs: const {'avatarPreviewMenu.v1': true},
+        platform: TargetPlatform.linux,
+      );
+      await tester.tap(
+        messageAvatar(),
+        buttons: kSecondaryButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      final searchRow = find.byKey(const ValueKey('app-anchored-menu-search'));
+      expect(searchRow, findsOneWidget);
+
+      // The anchored menu is not dismissed on an account switch. Move the
+      // active account away from the slot that owns this chat, then tap.
+      final searchesBefore = queries
+          .where((q) => q['@type'] == 'searchChatMessages')
+          .length;
+      TdClient.shared.debugSetActiveAccountForTesting(1, 0);
+      addTearDown(() => TdClient.shared.debugSetActiveAccountForTesting(0, 0));
+      await tester.pumpAndSettle();
+      expect(searchRow, findsOneWidget);
+
+      await tester.tap(searchRow);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('chatSearchHeader')),
+        findsNothing,
+        reason: 'search must not open against the now-active account',
+      );
+      expect(
+        queries.where((q) => q['@type'] == 'searchChatMessages').length,
+        searchesBefore,
+        reason: 'no search query may run for the wrong account',
+      );
+      await teardown(tester);
+    },
+  );
+
+  testWidgets(
+    'an anchored-menu Send message action is a no-op after the active account leaves the owner slot',
+    (tester) async {
+      await pumpChat(
+        tester,
+        prefs: const {'avatarPreviewMenu.v1': true},
+        platform: TargetPlatform.linux,
+      );
+      await tester.tap(
+        messageAvatar(),
+        buttons: kSecondaryButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      final messageRow = find.byKey(
+        const ValueKey('app-anchored-menu-message'),
+      );
+      expect(messageRow, findsOneWidget);
+
+      final senderHistoryBefore = queries
+          .where(
+            (q) => q['@type'] == 'getChatHistory' && q['chat_id'] == _senderId,
+          )
+          .length;
+      TdClient.shared.debugSetActiveAccountForTesting(1, 0);
+      addTearDown(() => TdClient.shared.debugSetActiveAccountForTesting(0, 0));
+      await tester.pumpAndSettle();
+      expect(messageRow, findsOneWidget);
+
+      await tester.tap(messageRow);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(ChatView),
+        findsOneWidget,
+        reason:
+            'Send message must not open the sender chat on the wrong account',
+      );
+      expect(
+        queries
+            .where(
+              (q) =>
+                  q['@type'] == 'getChatHistory' && q['chat_id'] == _senderId,
+            )
+            .length,
+        senderHistoryBefore,
+        reason: 'no history query may run for the sender on the wrong account',
+      );
+      await teardown(tester);
+    },
+  );
 }

@@ -103,9 +103,20 @@ void main() {
         reason: 'slot 0 owns this photo even while slot 1 is active',
       );
 
-      // Switching accounts dismisses the preview instead of leaving it
-      // actionable against another account.
+      // Switching TO the owning account keeps the preview mounted: the
+      // dismiss comparison is against the pinned owner, not the slot that
+      // happened to be active when the preview opened.
       TdClient.shared.debugSetActiveAccountForTesting(0, 0);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('avatarPreviewOverlay')),
+        findsOneWidget,
+        reason: 'switching to the owner slot must not dismiss the preview',
+      );
+
+      // Switching AWAY from the owner dismisses the preview instead of
+      // leaving it actionable against another account.
+      TdClient.shared.debugSetActiveAccountForTesting(1, 0);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('avatarPreviewOverlay')), findsNothing);
     },
