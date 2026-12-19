@@ -274,7 +274,7 @@ void main() {
   });
 
   testWidgets(
-    'the strip lane stays tinted through its hit height and the search pill keeps the strip gap',
+    'the hit lane stays transparent below the painted strip and the search pill keeps the strip gap',
     (tester) async {
       await _pumpChatList(tester, updates);
       final lane = tester.getRect(
@@ -285,14 +285,23 @@ void main() {
       );
       expect(lane.height, greaterThanOrEqualTo(44));
       expect(visual.height, lessThan(40));
-      expect(
-        tester
-            .widget<ColoredBox>(
-              find.byKey(const ValueKey('chat-folder-tabs-lane')),
-            )
-            .color,
-        AppColors.light.listHeaderTint,
+      expect(lane.bottom, greaterThan(visual.bottom));
+      // The lane is a plain height box, not a painted surface: only the 38pt
+      // visual strip carries the header wash and its divider, so no tinted
+      // band shows below the hairline above the rows.
+      final laneBox = tester.widget<SizedBox>(
+        find.byKey(const ValueKey('chat-folder-tabs-lane')),
       );
+      expect(laneBox.height, greaterThanOrEqualTo(44));
+      final visualDeco =
+          tester
+              .widget<DecoratedBox>(
+                find.byKey(const ValueKey('chat-folder-tabs-visual')),
+              )
+              .decoration
+              as BoxDecoration;
+      expect(visualDeco.color, AppColors.light.listHeaderTint);
+      expect(visualDeco.border!.bottom.color, AppColors.light.divider);
       final searchHit = tester.getRect(
         find.byKey(const ValueKey('chat-list-search-hit')),
       );

@@ -2573,26 +2573,25 @@ class _ChatListViewState extends State<ChatListView>
     final content = withAddButton
         ? _tabsWithAddButton(tabs, visualHeight)
         : tabs;
+    // Only the visual strip carries the header wash and its divider; the
+    // extra hit height below stays transparent.
     return SizedBox(
+      key: const ValueKey('chat-folder-tabs-lane'),
       height: hitHeight,
-      child: ColoredBox(
-        key: const ValueKey('chat-folder-tabs-lane'),
-        color: c.listHeaderTint,
-        child: Stack(
-          children: [
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              height: visualHeight,
-              child: DecoratedBox(
-                key: const ValueKey('chat-folder-tabs-visual'),
-                decoration: decoration,
-              ),
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: visualHeight,
+            child: DecoratedBox(
+              key: const ValueKey('chat-folder-tabs-visual'),
+              decoration: decoration,
             ),
-            Positioned.fill(child: content),
-          ],
-        ),
+          ),
+          Positioned.fill(child: content),
+        ],
       ),
     );
   }
