@@ -375,6 +375,10 @@ void main() {
   testWidgets(
     'an anchored-menu Search action is a no-op after the active account leaves the owner slot',
     (tester) async {
+      // A previous test may have left another slot active; the menu only
+      // opens while the active account is the chat's owner.
+      TdClient.shared.debugSetActiveAccountForTesting(0, 0);
+      await tester.pump();
       await pumpChat(
         tester,
         prefs: const {'avatarPreviewMenu.v1': true},
@@ -386,6 +390,7 @@ void main() {
         kind: PointerDeviceKind.mouse,
       );
       await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('app-anchored-menu')), findsOneWidget);
       final searchRow = find.byKey(const ValueKey('app-anchored-menu-search'));
       expect(searchRow, findsOneWidget);
 
@@ -420,6 +425,10 @@ void main() {
   testWidgets(
     'an anchored-menu Send message action is a no-op after the active account leaves the owner slot',
     (tester) async {
+      // A previous test may have left another slot active; the menu only
+      // opens while the active account is the chat's owner.
+      TdClient.shared.debugSetActiveAccountForTesting(0, 0);
+      await tester.pump();
       await pumpChat(
         tester,
         prefs: const {'avatarPreviewMenu.v1': true},
@@ -431,6 +440,7 @@ void main() {
         kind: PointerDeviceKind.mouse,
       );
       await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('app-anchored-menu')), findsOneWidget);
       final messageRow = find.byKey(
         const ValueKey('app-anchored-menu-message'),
       );
