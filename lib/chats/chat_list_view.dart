@@ -2080,17 +2080,6 @@ class _ChatListViewState extends State<ChatListView>
     final useFilterMenu =
         theme.chatFolderDisplayMode == ChatFolderDisplayMode.menu;
     final activeFilter = _model.selectedFilter;
-    // The folder tab strip renders directly under this row in the same tint;
-    // its own top inset is the only breathing room the tabs need, so the
-    // header drops its bottom padding instead of stacking a second blank
-    // segment over the strip. On a Duo the row rides beside the corner
-    // cluster and the + moves into the tab row: keep the usual row gap so
-    // the 44pt + target clears the cluster and the avatar row.
-    final tabsFollow =
-        !duoHeader &&
-        !_foldersInSideRail &&
-        theme.chatFolderDisplayMode == ChatFolderDisplayMode.tabs &&
-        _model.filters.length > 1;
     final showFilterTitle = useFilterMenu && !activeFilter.isAll;
     final filterTitle = showFilterTitle
         ? ConstrainedBox(
@@ -2107,11 +2096,9 @@ class _ChatListViewState extends State<ChatListView>
             ),
           )
         : null;
-    final rowPadding = EdgeInsets.only(
-      left: AppSpacing.xxl,
-      right: AppSpacing.xxl,
-      top: AppSpacing.md + AppSpacing.xxs,
-      bottom: tabsFollow ? 0 : AppSpacing.md + AppSpacing.xxs,
+    const rowPadding = EdgeInsets.symmetric(
+      horizontal: AppSpacing.xxl,
+      vertical: AppSpacing.md + AppSpacing.xxs,
     );
     final row = Row(
       children: [

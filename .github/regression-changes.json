@@ -1,9 +1,1 @@
-[
-  {
-    "path": "test/chats_moments/chat_list_header_band_test.dart",
-    "before": "0c4ef2415d091c5ef5bd6ffa809a88a227311fc9",
-    "after": "69c40ad304122b288a40e1e8301fa4b95e0c30f0",
-    "replacement": "test/chats_moments/chat_list_header_band_test.dart",
-    "reason": "The folder tab strip sits flush under the avatar row for standard headers while Duo keeps the usual 10pt row gap so its 44x44 + target clears the corner cluster; the band table follows that header layout."
-  }
-]
+[]

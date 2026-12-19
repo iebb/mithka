@@ -107,7 +107,7 @@ void main() {
         final tabs = tester.getRect(_tabs);
         expect(tabs.left, 0);
         expect(tabs.width, 440);
-        expect(tabs.top, moreOrLessEquals(avatar.bottom));
+        expect(tabs.top, moreOrLessEquals(avatar.bottom + 10));
         expect(
           tester.widget<SingleChildScrollView>(_tabs).padding,
           const EdgeInsets.symmetric(horizontal: 12),
@@ -177,8 +177,6 @@ void main() {
           add.center.dy,
           moreOrLessEquals(tester.getCenter(find.text('Work')).dy, epsilon: 1),
         );
-        // Duo keeps the row gap, so the 44pt target stays below the avatar
-        // row and clear of the corner cluster.
         expect(add.top, greaterThan(tester.getRect(_avatar).bottom));
         expect(tester.getRect(_tabs).right, lessThanOrEqualTo(add.left));
         // The tabs fade out before they reach the +.
@@ -276,7 +274,7 @@ void main() {
         final name = tester.getRect(find.text(_longName));
         expect(name.right, lessThanOrEqualTo(258 + 0.5));
         // The tabs follow the row with its usual 10pt gap, clear of the
-        // camera and the 44pt + target.
+        // camera.
         final tabsTop = tester.getTopLeft(find.byType(ShaderMask)).dy;
         expect(tabsTop, moreOrLessEquals(avatar.bottom + 10 * s, epsilon: 1));
         expect(tabsTop, greaterThanOrEqualTo(66.3));
