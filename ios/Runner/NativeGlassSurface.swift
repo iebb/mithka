@@ -775,9 +775,11 @@ final class NativeTabBarHost: UIView, UITabBarControllerDelegate, UIContextMenuI
       // Retain the session exactly as long as this configuration, even before
       // the first preview callback. Never resolve a later session by numeric ID.
       withExtendedLifetime(session) {}
-      // The reference client closes the folder menu with "Mark all as read": the
-      // folders pick the list, the action under them acts on it.
-      var children: [UIMenuElement] = []
+      var children: [UIMenuElement] = [
+        UIAction(title: actionTitle, image: self?.readActionImage) { _ in
+          request.perform()
+        }
+      ]
       if !folders.isEmpty {
         // One menu dispatches at most one folder, whichever row is chosen.
         let pick = NativeTabFolderRequest { [weak self] folderID in
@@ -793,11 +795,6 @@ final class NativeTabBarHost: UIView, UITabBarControllerDelegate, UIContextMenuI
           }
         ))
       }
-      children.append(
-        UIAction(title: actionTitle, image: self?.readActionImage) { _ in
-          request.perform()
-        }
-      )
       return UIMenu(title: title, children: children)
     }
     session.configuration = configuration
