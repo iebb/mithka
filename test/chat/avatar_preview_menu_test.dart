@@ -375,10 +375,6 @@ void main() {
   testWidgets(
     'an anchored-menu Search action is a no-op after the active account leaves the owner slot',
     (tester) async {
-      // A previous test may have left another slot active; the menu only
-      // opens while the active account is the chat's owner.
-      TdClient.shared.debugSetActiveAccountForTesting(0, 0);
-      await tester.pump();
       await pumpChat(
         tester,
         prefs: const {'avatarPreviewMenu.v1': true},
@@ -399,8 +395,8 @@ void main() {
       final searchesBefore = queries
           .where((q) => q['@type'] == 'searchChatMessages')
           .length;
-      TdClient.shared.debugSetActiveAccountForTesting(1, 0);
-      addTearDown(() => TdClient.shared.debugSetActiveAccountForTesting(0, 0));
+      TdClient.shared.debugSetActiveAccountForTesting(1, 1);
+      addTearDown(() => TdClient.shared.debugSetActiveAccountForTesting(0, 1));
       await tester.pumpAndSettle();
       expect(searchRow, findsOneWidget);
 
@@ -425,10 +421,6 @@ void main() {
   testWidgets(
     'an anchored-menu Send message action is a no-op after the active account leaves the owner slot',
     (tester) async {
-      // A previous test may have left another slot active; the menu only
-      // opens while the active account is the chat's owner.
-      TdClient.shared.debugSetActiveAccountForTesting(0, 0);
-      await tester.pump();
       await pumpChat(
         tester,
         prefs: const {'avatarPreviewMenu.v1': true},
@@ -451,8 +443,8 @@ void main() {
             (q) => q['@type'] == 'getChatHistory' && q['chat_id'] == _senderId,
           )
           .length;
-      TdClient.shared.debugSetActiveAccountForTesting(1, 0);
-      addTearDown(() => TdClient.shared.debugSetActiveAccountForTesting(0, 0));
+      TdClient.shared.debugSetActiveAccountForTesting(1, 1);
+      addTearDown(() => TdClient.shared.debugSetActiveAccountForTesting(0, 1));
       await tester.pumpAndSettle();
       expect(messageRow, findsOneWidget);
 
