@@ -1265,7 +1265,10 @@ abstract final class AppStringKeys {
   static const chatInlineSwitchButtonUnsupported =
       'chatInlineSwitchButtonUnsupported';
   static const chatJoinChannel = 'chatJoinChannel';
+  static const chatJoinDeclined = 'chatJoinDeclined';
   static const chatJoinGroup = 'chatJoinGroup';
+  static const chatJoinGuardBotApprovalRequired =
+      'chatJoinGuardBotApprovalRequired';
   static const chatJoinRequestPending = 'chatJoinRequestPending';
   static const chatJoinRequestSent = 'chatJoinRequestSent';
   static const chatLeaveAndDeleteDescription = 'chatLeaveAndDeleteDescription';
@@ -1373,6 +1376,7 @@ abstract final class AppStringKeys {
       'chatRestrictedTelegramTosMessage';
   static const chatRestrictedTelegramTosMessageChannel =
       'chatRestrictedTelegramTosMessageChannel';
+  static const chatUnavailableMessage = 'chatUnavailableMessage';
   static const chatRestrictedTitle = 'chatRestrictedTitle';
   static const chatSendFailedBlocked = 'chatSendFailedBlocked';
   static const chatSendFailedGeneric = 'chatSendFailedGeneric';
@@ -3674,6 +3678,8 @@ abstract final class AppStringKeys {
   static const topicChatAllTopics = 'topicChatAllTopics';
   static const topicChatAwaitingYourPost = 'topicChatAwaitingYourPost';
   static const topicChatBeKindPrompt = 'topicChatBeKindPrompt';
+  static const topicChatBotNewThreadBody = 'topicChatBotNewThreadBody';
+  static const topicChatBotNewThreadTitle = 'topicChatBotNewThreadTitle';
   static const topicChatBrowseCount = 'topicChatBrowseCount';
   static const topicChatChannelMembers = 'topicChatChannelMembers';
   static const topicChatChannelMessages = 'topicChatChannelMessages';

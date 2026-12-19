@@ -1112,7 +1112,9 @@
     <string name="chatInputBarUseInlineMode">Verwenden Sie den Inline-Modus</string>
     <string name="chatInputResizeMessageInput">Eingabefeld anpassen</string>
     <string name="chatJoinChannel">Kanal beitreten</string>
+    <string name="chatJoinDeclined">Beitritt abgelehnt</string>
     <string name="chatJoinGroup">Gruppe beitreten</string>
+    <string name="chatJoinGuardBotApprovalRequired">Dieser Chat erfordert die Genehmigung seines Guard-Bots</string>
     <string name="chatJoinRequestPending">Beitritt beantragt, wartet auf Prüfung</string>
     <string name="chatJoinRequestSent">Beitritt beantragt</string>
     <string name="chatLeaveAndDeleteDescription">„{value1}“ verlassen und aus deiner Chatliste entfernen. Nachrichten werden nicht für andere Mitglieder gelöscht.</string>
@@ -4402,4 +4404,7 @@
     <string name="storyStealthActive">Stealth-Modus aktiv</string>
     <string name="storyStealthViewsHidden">Stealth-Modus · Aufrufe verborgen</string>
     <string name="storyViewCount">{count} Aufrufe</string>
+    <string name="chatUnavailableMessage">Dieser Chat ist nicht verfügbar. Er wurde möglicherweise gelöscht oder du hast keinen Zugriff mehr.</string>
+    <string name="topicChatBotNewThreadTitle">Neuer Thread</string>
+    <string name="topicChatBotNewThreadBody">Sende eine beliebige Nachricht, um einen neuen Thread zu erstellen.</string>
 </resources>

@@ -245,13 +245,28 @@ Future<void> _dispatchInternalLinkType(
           info.int64('message_id') ??
           message?.int64('id') ??
           type.int64('message_id');
-      await _openChat(
-        nav,
-        chatId,
-        initialMessageId: messageId,
-        sourceChat: sourceChat,
-        query: query,
-      );
+      // getMessageLinkInfo does not throw for an inaccessible chat: TDLib
+      // answers chat_id 0 / message null when the dialog cannot be resolved
+      // (never joined, kicked, or deleted). Opening ChatView for that paints a
+      // blank transcript, so fall back like the public-chat case instead of
+      // navigating to a dead chat.
+      if (chatId == null || chatId == 0) {
+        if (context.mounted) {
+          await _openUnhandledLink(
+            context,
+            fallbackLink,
+            keepTelegramInApp: keepTelegramInApp,
+          );
+        }
+      } else {
+        await _openChat(
+          nav,
+          chatId,
+          initialMessageId: messageId,
+          sourceChat: sourceChat,
+          query: query,
+        );
+      }
     case 'internalLinkTypeUserPhoneNumber':
       final user = await query({
         '@type': 'searchUserByPhoneNumber',
@@ -2901,16 +2916,40 @@ Future<void> _joinInvite(
   );
   if (!ok) return;
   try {
-    final chat = await queryAccount({
+    final result = await queryAccount({
       '@type': 'joinChatByInviteLink',
       'invite_link': url,
     });
-    await _openChat(
-      nav,
-      chat.int64('id'),
-      sourceChat: sourceChat,
-      query: queryAccount,
-    );
+    // TDLib answers with a ChatJoinResult: chatJoinResultSuccess carries the
+    // joined chat's id (older builds returned a plain chat with `id`), a
+    // request-only link answers chatJoinResultRequestSent, a guard-bot chat
+    // answers chatJoinResultGuardBotApprovalRequired, and a rejected join
+    // answers chatJoinResultDeclined.
+    var joinedChatId = result.int64('chat_id') ?? 0;
+    if (joinedChatId == 0) {
+      joinedChatId = result.int64('id') ?? 0;
+    }
+    if (joinedChatId != 0) {
+      await _openChat(
+        nav,
+        joinedChatId,
+        sourceChat: sourceChat,
+        query: queryAccount,
+      );
+      return;
+    }
+    if (!context.mounted) return;
+    switch (result.type) {
+      case 'chatJoinResultRequestSent':
+        showToast(context, AppStrings.t(AppStringKeys.chatJoinRequestSent));
+      case 'chatJoinResultGuardBotApprovalRequired':
+        showToast(
+          context,
+          AppStrings.t(AppStringKeys.chatJoinGuardBotApprovalRequired),
+        );
+      case 'chatJoinResultDeclined':
+        showToast(context, AppStrings.t(AppStringKeys.chatJoinDeclined));
+    }
   } catch (_) {}
 }
 

@@ -10,12 +10,11 @@ void main() {
   setUp(FVideoPictureInPicture.debugClearSessions);
   tearDown(FVideoPictureInPicture.debugClearSessions);
 
-  test('restore snapshot is routed once to its registered backend', () async {
+  test('restore snapshot is routed once to its registered session', () async {
     var restoreCalls = 0;
     FVideoPictureInPictureSnapshot? restoredSnapshot;
     FVideoPictureInPicture.debugRegisterSession(
       id: 'video-1',
-      usesActivePlayer: true,
       onRestoreRequested: (snapshot) {
         restoreCalls++;
         restoredSnapshot = snapshot;
@@ -33,17 +32,13 @@ void main() {
 
     expect(
       await FVideoPictureInPicture.debugHandleNativeCallback(
-        call,
-        fromActivePlayer: false,
+        const MethodCall('restoreRequested', {'id': 'retired-session'}),
       ),
       isFalse,
     );
     expect(restoreCalls, 0);
     expect(
-      await FVideoPictureInPicture.debugHandleNativeCallback(
-        call,
-        fromActivePlayer: true,
-      ),
+      await FVideoPictureInPicture.debugHandleNativeCallback(call),
       isTrue,
     );
     expect(restoreCalls, 1);
@@ -54,10 +49,7 @@ void main() {
     expect(restoredSnapshot?.muted, isTrue);
 
     expect(
-      await FVideoPictureInPicture.debugHandleNativeCallback(
-        call,
-        fromActivePlayer: true,
-      ),
+      await FVideoPictureInPicture.debugHandleNativeCallback(call),
       isFalse,
       reason: 'one native PiP session can restore only one route',
     );
@@ -70,7 +62,6 @@ void main() {
     Duration? stoppedPosition;
     FVideoPictureInPicture.debugRegisterSession(
       id: 'video-2',
-      usesActivePlayer: false,
       onStop: (position) async {
         events.add('cleanup-start');
         stoppedPosition = position;
@@ -81,15 +72,11 @@ void main() {
     const call = MethodCall('didStop', {'id': 'video-2', 'positionMs': 45678});
 
     await FVideoPictureInPicture.debugHandleNativeCallback(
-      call,
-      fromActivePlayer: true,
+      const MethodCall('didStop', {'id': 'retired-session'}),
     );
-    expect(events, isEmpty, reason: 'a callback from another backend is stale');
+    expect(events, isEmpty, reason: 'a callback from another session is stale');
 
-    final stopping = FVideoPictureInPicture.debugHandleNativeCallback(
-      call,
-      fromActivePlayer: false,
-    );
+    final stopping = FVideoPictureInPicture.debugHandleNativeCallback(call);
     await Future<void>.delayed(Duration.zero);
     expect(events, ['cleanup-start']);
     expect(stoppedPosition, const Duration(milliseconds: 45678));
@@ -97,10 +84,7 @@ void main() {
     await stopping;
     expect(events, ['cleanup-start', 'cleanup-end']);
 
-    await FVideoPictureInPicture.debugHandleNativeCallback(
-      call,
-      fromActivePlayer: false,
-    );
+    await FVideoPictureInPicture.debugHandleNativeCallback(call);
     expect(events, ['cleanup-start', 'cleanup-end']);
   });
 

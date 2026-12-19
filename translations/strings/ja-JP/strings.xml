@@ -1111,7 +1111,9 @@
     <string name="chatInputBarUseInlineMode">インラインモードを使用する</string>
     <string name="chatInputResizeMessageInput">入力欄の高さを調整</string>
     <string name="chatJoinChannel">チャンネルに参加</string>
+    <string name="chatJoinDeclined">参加申請が拒否されました</string>
     <string name="chatJoinGroup">グループに参加</string>
+    <string name="chatJoinGuardBotApprovalRequired">このチャットへの参加にはガードボットの承認が必要です</string>
     <string name="chatJoinRequestPending">参加申請済み、承認待ちです</string>
     <string name="chatJoinRequestSent">参加申請を送信しました</string>
     <string name="chatLeaveAndDeleteDescription">「{value1}」から退出し、チャット一覧から削除します。他のメンバーのメッセージは削除されません。</string>
@@ -4384,4 +4386,7 @@
     <string name="storyStealthActive">ステルスモードが有効です</string>
     <string name="storyStealthViewsHidden">ステルスモード · 閲覧者は非表示</string>
     <string name="storyViewCount">{count} 回閲覧</string>
+    <string name="chatUnavailableMessage">このチャットは利用できません。削除されたか、アクセス権がなくなった可能性があります。</string>
+    <string name="topicChatBotNewThreadTitle">新しいスレッド</string>
+    <string name="topicChatBotNewThreadBody">任意のメッセージを送信すると新しいスレッドが作成されます。</string>
 </resources>

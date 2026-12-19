@@ -16,6 +16,7 @@ import 'package:mithka/chat/chat_view.dart';
 import 'package:mithka/chat/composer/chat_input_bar.dart';
 import 'package:mithka/l10n/app_locale_controller.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka/platform/ohos_support.dart';
 import 'package:mithka/settings/ai_translation/translation_controller.dart';
 import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/theme/app_theme.dart';
@@ -103,60 +104,81 @@ void main() {
     await updates.close();
   });
 
+  Future<void> openCallablePeer(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({'communitiesEnabled': false});
+    final prefs = await SharedPreferences.getInstance();
+    final theme = ThemeController(prefs);
+    final accounts = AccountStore(prefs);
+    final auth = AuthManager();
+    final translation = TranslationController(prefs);
+    addTearDown(theme.dispose);
+    addTearDown(accounts.dispose);
+    addTearDown(auth.dispose);
+    addTearDown(translation.dispose);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ThemeController>.value(value: theme),
+          ChangeNotifierProvider<AppLocaleController>.value(
+            value: AppLocaleController(prefs),
+          ),
+          ChangeNotifierProvider<AccountStore>.value(value: accounts),
+          ChangeNotifierProvider<AuthManager>.value(value: auth),
+          ChangeNotifierProvider<TranslationController>.value(
+            value: translation,
+          ),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(
+            brightness: Brightness.light,
+            extensions: [AppColors.light],
+            platform: TargetPlatform.iOS,
+          ),
+          locale: const Locale('en'),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ChatView(chatId: _chatId, title: 'Alice'),
+        ),
+      ),
+    );
+    await tester.pump();
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatInputBar), findsOneWidget);
+  }
+
+  testWidgets('HarmonyOS hides voice and video calls for a callable peer', (
+    tester,
+  ) async {
+    await openCallablePeer(tester);
+    expect(
+      tester.widget<ChatInputBar>(find.byType(ChatInputBar)).showCallAction,
+      !isOhosTarget,
+    );
+    await tester.tap(find.byKey(const ValueKey('chatHeaderMenu')));
+    await tester.pumpAndSettle();
+    for (final action in ['call', 'video-call']) {
+      expect(
+        find.byKey(ValueKey('app-anchored-menu-$action')),
+        isOhosTarget ? findsNothing : findsOneWidget,
+      );
+    }
+  });
+
   testWidgets(
     'a live updateUser that deletes the peer hides chat affordances',
     (tester) async {
-      tester.view.physicalSize = const Size(1170, 2532);
-      tester.view.devicePixelRatio = 3;
-      addTearDown(tester.view.reset);
-      SharedPreferences.setMockInitialValues({'communitiesEnabled': false});
-      final prefs = await SharedPreferences.getInstance();
-      final theme = ThemeController(prefs);
-      final accounts = AccountStore(prefs);
-      final auth = AuthManager();
-      final translation = TranslationController(prefs);
-      addTearDown(theme.dispose);
-      addTearDown(accounts.dispose);
-      addTearDown(auth.dispose);
-      addTearDown(translation.dispose);
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            ChangeNotifierProvider<ThemeController>.value(value: theme),
-            ChangeNotifierProvider<AppLocaleController>.value(
-              value: AppLocaleController(prefs),
-            ),
-            ChangeNotifierProvider<AccountStore>.value(value: accounts),
-            ChangeNotifierProvider<AuthManager>.value(value: auth),
-            ChangeNotifierProvider<TranslationController>.value(
-              value: translation,
-            ),
-          ],
-          child: MaterialApp(
-            theme: ThemeData(
-              brightness: Brightness.light,
-              extensions: [AppColors.light],
-              platform: TargetPlatform.iOS,
-            ),
-            locale: const Locale('en'),
-            localizationsDelegates: const [
-              AppLocalizations.delegate,
-              GlobalMaterialLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-            ],
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const ChatView(chatId: _chatId, title: 'Alice'),
-          ),
-        ),
-      );
-      await tester.pump();
-      for (var i = 0; i < 12; i++) {
-        await tester.pump(const Duration(milliseconds: 200));
-      }
-      await tester.pumpAndSettle();
-      expect(find.byType(ChatInputBar), findsOneWidget);
-
+      await openCallablePeer(tester);
       peerDeleted = true;
       updates.add({'@type': 'updateUser', 'user': _deletedUser()});
       await tester.pump();
