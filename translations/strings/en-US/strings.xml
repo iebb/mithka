@@ -4389,6 +4389,25 @@
     <string name="imageShareFailed">Couldn’t share the image</string>
     <string name="savedTags">Tags</string>
     <string name="savedTagsHint">React to a saved message to create a tag.</string>
+    <string name="storyAreaGift">Gift</string>
+    <string name="storyAreaLocation">Location</string>
+    <string name="storyAreaOpen">Open</string>
+    <string name="storyAreaReact">React</string>
+    <string name="storyAreaReaction">Reaction</string>
+    <string name="storyAreaStoryArea">Story area</string>
+    <string name="storyAreaVenue">Venue</string>
+    <string name="storyAreaViewMessage">View message</string>
+    <string name="storyNotifyEnable">Enable story notifications</string>
+    <string name="storyNotifyMute">Mute story notifications</string>
+    <string name="storyPublished">Story published</string>
+    <string name="storyPublishedCount">{count} stories published</string>
+    <string name="storyStealthActivate">Activate stealth mode</string>
+    <string name="storyStealthActive">Stealth mode active</string>
+    <string name="storyStealthViewsHidden">Stealth mode · views hidden</string>
+    <plurals name="storyViewCount">
+        <item quantity="one">{count} view</item>
+        <item quantity="other">{count} views</item>
+    </plurals>
     <string name="chatUnavailableMessage">This chat is unavailable. It may have been deleted, or you no longer have access to it.</string>
     <string name="topicChatBotNewThreadTitle">New Thread</string>
     <string name="topicChatBotNewThreadBody">Type any message to create a new thread.</string>

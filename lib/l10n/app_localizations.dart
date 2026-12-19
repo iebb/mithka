@@ -5803,6 +5803,24 @@ abstract final class AppStringKeys {
   static const profilePhotoUsePublic = 'profilePhotoUsePublic';
   static const profilePhotoDeleteFromHistory = 'profilePhotoDeleteFromHistory';
   static const storyAreaLink = 'storyAreaLink';
+  static const storyAreaGift = 'storyAreaGift';
+  static const storyAreaLocation = 'storyAreaLocation';
+  static const storyAreaOpen = 'storyAreaOpen';
+  static const storyAreaReact = 'storyAreaReact';
+  static const storyAreaReaction = 'storyAreaReaction';
+  static const storyAreaStoryArea = 'storyAreaStoryArea';
+  static const storyAreaVenue = 'storyAreaVenue';
+  static const storyAreaViewMessage = 'storyAreaViewMessage';
+  static const storyNotifyEnable = 'storyNotifyEnable';
+  static const storyNotifyMute = 'storyNotifyMute';
+  static const storyPublished = 'storyPublished';
+  static const storyPublishedCount = 'storyPublishedCount';
+  static const storyStealthActivate = 'storyStealthActivate';
+  static const storyStealthActive = 'storyStealthActive';
+  static const storyStealthViewsHidden = 'storyStealthViewsHidden';
+
+  /// Counted (`AppStrings.plural`): `{count}` views.
+  static const storyViewCount = 'storyViewCount';
   static const storyAreaMessage = 'storyAreaMessage';
   static const loginSendEmailCode = 'loginSendEmailCode';
   static const loginVerifyEmail = 'loginVerifyEmail';

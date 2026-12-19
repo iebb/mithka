@@ -4389,6 +4389,25 @@
     <string name="imageShareFailed">No se pudo compartir la imagen</string>
     <string name="savedTags">Etiquetas</string>
     <string name="savedTagsHint">Reacciona a un mensaje guardado para crear una etiqueta.</string>
+    <string name="storyAreaGift">Regalo</string>
+    <string name="storyAreaLocation">Ubicación</string>
+    <string name="storyAreaOpen">Abrir</string>
+    <string name="storyAreaReact">Reaccionar</string>
+    <string name="storyAreaReaction">Reacción</string>
+    <string name="storyAreaStoryArea">Zona de story</string>
+    <string name="storyAreaVenue">Lugar</string>
+    <string name="storyAreaViewMessage">Ver mensaje</string>
+    <string name="storyNotifyEnable">Activar notificaciones de stories</string>
+    <string name="storyNotifyMute">Silenciar notificaciones de stories</string>
+    <string name="storyPublished">Story publicada</string>
+    <string name="storyPublishedCount">{count} stories publicadas</string>
+    <string name="storyStealthActivate">Activar modo sigiloso</string>
+    <string name="storyStealthActive">Modo sigiloso activo</string>
+    <string name="storyStealthViewsHidden">Modo sigiloso · visitas ocultas</string>
+    <plurals name="storyViewCount">
+        <item quantity="one">{count} visualización</item>
+        <item quantity="other">{count} visualizaciones</item>
+    </plurals>
     <string name="chatUnavailableMessage">Este chat no está disponible. Puede que se haya eliminado o que ya no tengas acceso.</string>
     <string name="topicChatBotNewThreadTitle">Nuevo hilo</string>
     <string name="topicChatBotNewThreadBody">Escribe cualquier mensaje para crear un nuevo hilo.</string>

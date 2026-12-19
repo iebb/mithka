@@ -4371,6 +4371,24 @@
     <string name="imageShareFailed">无法分享图片</string>
     <string name="savedTags">标签</string>
     <string name="savedTagsHint">给收藏的消息添加表情回应即可创建标签。</string>
+    <string name="storyAreaGift">礼物</string>
+    <string name="storyAreaLocation">位置</string>
+    <string name="storyAreaOpen">打开</string>
+    <string name="storyAreaReact">回应</string>
+    <string name="storyAreaReaction">回应</string>
+    <string name="storyAreaStoryArea">快拍区域</string>
+    <string name="storyAreaVenue">地点</string>
+    <string name="storyAreaViewMessage">查看消息</string>
+    <string name="storyNotifyEnable">开启快拍通知</string>
+    <string name="storyNotifyMute">关闭快拍通知</string>
+    <string name="storyPublished">快拍已发布</string>
+    <string name="storyPublishedCount">已发布 {count} 条快拍</string>
+    <string name="storyStealthActivate">开启隐身模式</string>
+    <string name="storyStealthActive">隐身模式已开启</string>
+    <string name="storyStealthViewsHidden">隐身模式 · 观看记录已隐藏</string>
+    <plurals name="storyViewCount">
+        <item quantity="other">{count} 次观看</item>
+    </plurals>
     <string name="chatUnavailableMessage">无法访问该聊天。它可能已被删除，或你已不在其中。</string>
     <string name="topicChatBotNewThreadTitle">新话题</string>
     <string name="topicChatBotNewThreadBody">发送任意消息即可创建新话题。</string>
