@@ -207,7 +207,19 @@ extension _ChatInputBarPanels on _ChatInputBarState {
     if (_panel == _Panel.voice && next != _Panel.voice) {
       _cancelVoiceRecording();
     }
-    if (next != _Panel.none) _hideDesktopPopovers(rebuild: false);
+    if (next != _Panel.none) {
+      _hideDesktopPopovers(rebuild: false);
+      _dockHoldTimer?.cancel();
+      _dockHold = false;
+    }
+    // A panel handing the dock to another panel is a straight content swap:
+    // the two dock slots would otherwise ease against each other (the old
+    // one closing in 140 ms, the new one opening in 190 ms), so the dock
+    // would be shorter than a panel for a few frames and the input row would
+    // bob back and forth. The keyboard <-> panel slides keep their animation.
+    if (_panel != _Panel.none && next != _Panel.none && next != _panel) {
+      _dockSwap = true;
+    }
     _updateState(() {
       _panel = next;
       _quickReplyContextVisible = false;
@@ -450,6 +462,10 @@ extension _ChatInputBarPanels on _ChatInputBarState {
   }
 
   void _showKeyboardFromSimplePanel() {
+    // Claim the dock's space before the panel closes: the keyboard slides up
+    // after focus lands, and without the hold the slot would already be gone
+    // and the input row would drop to the bottom for the whole slide.
+    _beginDockHold();
     _setPanel(_Panel.none);
     _focus.requestFocus();
   }
@@ -490,42 +506,6 @@ extension _ChatInputBarPanels on _ChatInputBarState {
 
   /// through the panel's own persistence — never through this animation.
 
-  Widget _animatedDockedPanel({
-    required bool visible,
-    required Widget Function() builder,
-  }) {
-    final reduceMotion = AppMotion.isReduced(context);
-    // Collapse runs on the accelerate curve (content leaving gets out of the
-    // way quickly — the drag-dismiss the user called "not clean"), expansion
-    // keeps the standard decelerate. AnimatedSize has no reverseCurve, so the
-    // snappier collapse comes from the shorter reverseDuration alone.
-    return AnimatedSize(
-      duration: reduceMotion
-          ? Duration.zero
-          : AppMotion.duration(context, AppMotion.responsive),
-      reverseDuration: reduceMotion
-          ? Duration.zero
-          : AppMotion.duration(context, AppMotion.quick),
-      curve: AppMotion.standard,
-      alignment: Alignment.topCenter,
-      clipBehavior: Clip.none,
-      child: AnimatedSwitcher(
-        duration: reduceMotion
-            ? Duration.zero
-            : AppMotion.duration(context, AppMotion.quick),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, animation) =>
-            FadeTransition(opacity: animation, child: child),
-        child: visible
-            ? KeyedSubtree(
-                key: const ValueKey('dockedPanelContent'),
-                child: builder(),
-              )
-            : const SizedBox(width: double.infinity),
-      ),
-    );
-  }
   // MARK: Sticker panel
 
   /// The packs the sticker panel lists vertically, in strip order: recents

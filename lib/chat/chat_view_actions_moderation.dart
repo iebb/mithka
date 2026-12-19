@@ -22,6 +22,28 @@ List<ChatMessage> animationGalleryFor(
   return gallery;
 }
 
+/// Writes [music] into the profile music of [accountSlot]'s account. File ids
+/// are account-scoped, so callers pass the account that supplied [fileId]
+/// rather than letting the request follow whichever account is active.
+@visibleForTesting
+Future<void> addMusicTrackToProfileMusic({
+  required MessageMusic music,
+  required int fileId,
+  required int accountSlot,
+}) {
+  return TdClient.shared.queryForSlot({
+    '@type': 'addProfileAudio',
+    'audio': {
+      '@type': 'inputAudio',
+      'audio': {'@type': 'inputFileId', 'id': fileId},
+      'album_cover_thumbnail': null,
+      'duration': music.duration,
+      'title': music.title,
+      'performer': music.performer ?? '',
+    },
+  }, accountSlot);
+}
+
 extension _ChatViewActions on _ChatViewState {
   void _enterSelection(ChatMessage message) {
     _updateState(() {
@@ -438,7 +460,7 @@ extension _ChatViewActions on _ChatViewState {
       context,
       contact,
       showCallAction:
-          !isOhos && Theme.of(context).platform != TargetPlatform.macOS,
+          !isOhosTarget && Theme.of(context).platform != TargetPlatform.macOS,
     );
     if (action == null || !mounted) return;
     switch (action) {
@@ -467,7 +489,7 @@ extension _ChatViewActions on _ChatViewState {
           }
         }
       case SharedContactAction.call:
-        if (contact.userId > 0) {
+        if (!isOhosTarget && contact.userId > 0) {
           final started = context.read<CallManager>().startCall(
             contact.userId,
             false,
@@ -999,6 +1021,37 @@ extension _ChatViewActions on _ChatViewState {
   Future<void> _openLinkFromTranscript(BuildContext context, String url) =>
       openLink(context, url, sourceChat: _internalLinkTarget);
 
+  /// Saves a music message's track to the account's profile music
+  /// (`addProfileAudio`). The first saved track is the one the profile shows.
+  Future<void> _addToProfileMusic(ChatMessage message) async {
+    final music = message.music;
+    final fileId = music?.file?.id;
+    if (music == null || fileId == null) return;
+    try {
+      // A chat pane opened under account A can still be on screen after the
+      // active account switches to B, and file ids are account-scoped. Pin the
+      // write to the account that supplied the id.
+      await addMusicTrackToProfileMusic(
+        music: music,
+        fileId: fileId,
+        accountSlot: _vm.accountSlot,
+      );
+      if (!mounted) return;
+      showToast(
+        context,
+        AppStrings.t(AppStringKeys.messageActionAddedToProfileMusic),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      showToast(
+        context,
+        AppStrings.t(AppStringKeys.messageActionAddToProfileMusicFailed, {
+          'value1': e,
+        }),
+      );
+    }
+  }
+
   Future<void> _pressMessageButton(
     ChatMessage message,
     MessageButton button,
@@ -1170,6 +1223,9 @@ extension _ChatViewActions on _ChatViewState {
       case MessageAction.removeMirror:
         _removeMirrorEntry(message);
       case MessageAction.copy:
+        MessageTextClipboard.remember(_vm.accountSlot, message.text, [
+          for (final entity in message.textEntities) entity.toTdJson(),
+        ]);
         unawaited(Clipboard.setData(ClipboardData(text: message.text)));
       case MessageAction.copyImage:
         await _copyMessageImage(message);
@@ -1271,6 +1327,8 @@ extension _ChatViewActions on _ChatViewState {
         _playVideo(message, muted: true);
       case MessageAction.addToPlaylist:
         unawaited(showMusicPlaylists(context, addMessage: message));
+      case MessageAction.addToProfileMusic:
+        await _addToProfileMusic(message);
       case MessageAction.saveAs:
         if (message.contentType == 'messageDocument') {
           await _saveDocumentAs(message);
@@ -1848,6 +1906,7 @@ extension _ChatViewActions on _ChatViewState {
   }
 
   Future<void> _startCall(bool isVideo) async {
+    if (isOhosTarget) return;
     if (_vm.isGroup) {
       try {
         await context.read<CallManager>().startGroupCall(

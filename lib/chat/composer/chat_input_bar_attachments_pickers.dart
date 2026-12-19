@@ -157,8 +157,18 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
             kind: OutgoingAttachmentKind.photo,
           ),
         );
-        await widget.vm.sendAttachments([attachment], caption: edited.caption);
-        widget.onMessageSent();
+        final sent = await widget.vm.sendAttachments([
+          attachment,
+        ], caption: edited.caption);
+        if (!mounted) return;
+        if (sent != false) {
+          widget.onMessageSent();
+        } else if (edited.caption.isNotEmpty && _controller.text.isEmpty) {
+          _controller.value = TextEditingValue(
+            text: edited.caption,
+            selection: TextSelection.collapsed(offset: edited.caption.length),
+          );
+        }
       }
     } catch (_) {
       _pickFailed(AppStrings.t(AppStringKeys.composerCamera));
@@ -470,11 +480,22 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
     final finalAttachments = await resolveAttachmentListDimensions(
       preview.attachments,
     );
-    await widget.vm.sendAttachments(
+    final sent = await widget.vm.sendAttachments(
       finalAttachments,
       caption: preview.caption,
       sendConfiguration: preview.sendConfiguration,
     );
+    if (!mounted) return;
+    if (sent == false) {
+      final retryCaption = preview.caption.isNotEmpty ? preview.caption : draft;
+      if (retryCaption.isNotEmpty && _controller.text.isEmpty) {
+        _controller.value = TextEditingValue(
+          text: retryCaption,
+          selection: TextSelection.collapsed(offset: retryCaption.length),
+        );
+      }
+      return;
+    }
     widget.onMessageSent();
   }
 
@@ -526,7 +547,9 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
             );
             sentAny = true;
           } else if (segment.attachments.isNotEmpty) {
-            await widget.vm.sendAttachments(segment.attachments);
+            if (await widget.vm.sendAttachments(segment.attachments) == false) {
+              return;
+            }
             sentAny = true;
           }
         }
@@ -800,8 +823,9 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
           )
           .toList();
       if (attachments == null || attachments.isEmpty) return;
-      await widget.vm.sendAttachments(attachments);
-      widget.onMessageSent();
+      final sent = await widget.vm.sendAttachments(attachments);
+      if (!mounted) return;
+      if (sent != false) widget.onMessageSent();
     } catch (_) {
       _pickFailed(AppStrings.t(AppStringKeys.topicPostContentFile));
     }
@@ -924,8 +948,9 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
           )
           .toList();
       if (attachments.isEmpty) return;
-      await widget.vm.sendAttachments(attachments);
-      widget.onMessageSent();
+      final sent = await widget.vm.sendAttachments(attachments);
+      if (!mounted) return;
+      if (sent != false) widget.onMessageSent();
     } catch (_) {
       _pickFailed(AppStrings.t(AppStringKeys.composerAudio));
     }

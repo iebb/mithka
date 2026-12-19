@@ -1453,7 +1453,7 @@ class MainActivity : FlutterFragmentActivity() {
             add("com.llfbandit.app_links.AppLinksPlugin")
             add("com.ryanheise.audio_session.AudioSessionPlugin")
             add("io.flutter.plugins.camerax.CameraAndroidCameraxPlugin")
-            add("com.fluttercavalry.fc_native_video_thumbnail.FcNativeVideoThumbnailPlugin")
+            add("com.iebb.cineplay.CineplayPlugin")
             add("com.mr.flutter.plugin.filepicker.FilePickerPlugin")
             add("io.flutter.plugins.firebase.analytics.FlutterFirebaseAnalyticsPlugin")
             add("io.flutter.plugins.firebase.core.FlutterFirebaseCorePlugin")

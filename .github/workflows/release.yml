@@ -316,12 +316,12 @@ jobs:
         env:
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: |
-          # Recovery may check out a store snapshot predating the retry helper.
-          builder=(flutter build)
-          if [[ -f scripts/android-build.py ]]; then
-            builder=(python3 scripts/android-build.py)
-          fi
-          "${builder[@]}" apk --release --split-per-abi \
+          # Recovery may check out a store snapshot predating the Maven 429
+          # retry helper, so load the helper from this workflow's own commit.
+          helper="$RUNNER_TEMP/android-build.py"
+          git fetch --no-tags --depth=1 origin "$GITHUB_WORKFLOW_SHA"
+          git show FETCH_HEAD:scripts/android-build.py > "$helper"
+          python3 "$helper" apk --release --split-per-abi \
             --dart-define="I_DONT_FUCKING_CARE_ABOUT_TOS=false" \
             --target-platform ${{ matrix.target }} \
             --build-name="${{ needs.prepare.outputs.app_version }}" \

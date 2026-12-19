@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
-import '../chat/chat_picker_view.dart';
 import '../chat/media/image_edit_view.dart';
 import '../components/app_dialog.dart';
 import '../components/app_icons.dart';
@@ -16,6 +15,7 @@ import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
+import 'personal_chat_picker.dart';
 import 'profile_contact_service.dart';
 import 'profile_photo_management_view.dart';
 
@@ -337,21 +337,17 @@ class _ProfileContactManagementViewState
   }
 
   Future<void> _choosePersonalChat() async {
-    final chat = await Navigator.of(context).push<ChatSummary>(
-      MaterialPageRoute(
-        builder: (_) => ChatPickerView(
-          title: context.l10n.t(AppStringKeys.profileToolsChooseProfileChat),
-        ),
-      ),
-    );
-    if (chat == null || !mounted) return;
+    // setPersonalChat only accepts a channel the account administers, so the
+    // list comes from getSuitablePersonalChats, not the whole chat list.
+    final chatId = await showPersonalChatPicker(context);
+    if (chatId == null || !mounted) return;
     await _run(() async {
-      await _service.setPersonalChat(chat.id);
+      await _service.setPersonalChat(chatId);
       _snapshot = ProfileContactSnapshot(
         needPhoneNumberPrivacyException:
             _snapshot.needPhoneNumberPrivacyException,
         note: _snapshot.note,
-        personalChatId: chat.id,
+        personalChatId: chatId,
         personalPhotoId: _snapshot.personalPhotoId,
         currentPhotoId: _snapshot.currentPhotoId,
         publicPhotoId: _snapshot.publicPhotoId,
