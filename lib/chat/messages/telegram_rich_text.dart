@@ -69,6 +69,36 @@ class _TelegramRichTextState extends State<TelegramRichText> {
     unicode: true,
   );
 
+  /// The URL branch of [_linkRegExp] on its own, so a run the entities cut
+  /// through is still one link (the reference client's Linkify pass).
+  static final _detectedLinkRegExp = RegExp(
+    r'(?:https?:\/\/|www\.|t\.me\/|telegram\.me\/|tg:\/\/)[^\s]+',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// Entity kinds that own a run: each carries its own tap target, hides its
+  /// text from linking, or lays out as an inline widget. `Url` is left out —
+  /// a `Url` entity covering part of the URL still lets the run own it all.
+  static const _linkOwnedEntityTypes = {
+    'textEntityTypeTextUrl',
+    'textEntityTypeMention',
+    'textEntityTypeMentionName',
+    'textEntityTypeHashtag',
+    'textEntityTypeCashtag',
+    'textEntityTypeBotCommand',
+    'textEntityTypeEmailAddress',
+    'textEntityTypePhoneNumber',
+    'textEntityTypeBankCardNumber',
+    'textEntityTypeMediaTimestamp',
+    'textEntityTypeDateTime',
+    'textEntityTypeCustomEmoji',
+    'textEntityTypeMathematicalExpression',
+    'textEntityTypeCode',
+    'textEntityTypePre',
+    'textEntityTypePreCode',
+  };
+
   final _recognizers = <GestureRecognizer>[];
   final Set<String> _revealedSpoilers = {};
 
@@ -382,10 +412,15 @@ class _TelegramRichTextState extends State<TelegramRichText> {
       return _autoLinkSpans(context, text, baseStyle, linkColor);
     }
 
+    final detectedUrls = _detectedUrlRanges(text, entities);
     final cuts = <int>{0, text.length};
     for (final entity in entities) {
       cuts.add(entity.offset);
       cuts.add(entity.end);
+    }
+    for (final range in detectedUrls) {
+      cuts.add(range.start);
+      cuts.add(range.end);
     }
     final orderedCuts = cuts.toList()..sort();
     final spans = <InlineSpan>[];
@@ -397,11 +432,55 @@ class _TelegramRichTextState extends State<TelegramRichText> {
       final active = entities
           .where((entity) => entity.offset < end && entity.end > start)
           .toList(growable: false);
+      String? detectedUrl;
+      for (final range in detectedUrls) {
+        if (range.start <= start && range.end >= end) {
+          detectedUrl = range.url;
+          break;
+        }
+      }
       spans.addAll(
-        _entitySpans(context, segment, active, baseStyle, linkColor),
+        _entitySpans(
+          context,
+          segment,
+          active,
+          baseStyle,
+          linkColor,
+          detectedUrl: detectedUrl,
+        ),
       );
     }
     return spans;
+  }
+
+  List<({int start, int end, String url})> _detectedUrlRanges(
+    String text,
+    List<MessageTextEntity> entities,
+  ) {
+    final out = <({int start, int end, String url})>[];
+    for (final match in _detectedLinkRegExp.allMatches(text)) {
+      var owned = false;
+      var rangeEnd = match.end;
+      for (final entity in entities) {
+        if (entity.end <= match.start || entity.offset >= match.end) continue;
+        if (_linkOwnedEntityTypes.contains(entity.type)) {
+          owned = true;
+          break;
+        }
+        if (entity.type == 'textEntityTypeUrl' &&
+            entity.offset <= match.start &&
+            entity.end < rangeEnd) {
+          rangeEnd = entity.end;
+        }
+      }
+      if (owned) continue;
+      out.add((
+        start: match.start,
+        end: rangeEnd,
+        url: text.substring(match.start, rangeEnd),
+      ));
+    }
+    return out;
   }
 
   List<MessageTextEntity> _validEntities(int textLength) {
@@ -419,8 +498,9 @@ class _TelegramRichTextState extends State<TelegramRichText> {
     String segment,
     List<MessageTextEntity> active,
     TextStyle baseStyle,
-    Color linkColor,
-  ) {
+    Color linkColor, {
+    String? detectedUrl,
+  }) {
     final spoilerKey = active.spoilerKey;
     if (spoilerKey != null && !_revealedSpoilers.contains(spoilerKey)) {
       final recognizer = TapGestureRecognizer()
@@ -483,6 +563,20 @@ class _TelegramRichTextState extends State<TelegramRichText> {
       return [TextSpan(text: segment, style: style, recognizer: recognizer)];
     }
 
+    if (detectedUrl != null) {
+      // A piece of a URL run the entities cut through: still one link, the
+      // scheme included, pointing at the whole URL.
+      final recognizer = TapGestureRecognizer()
+        ..onTap = () => openLink(context, detectedUrl);
+      _recognizers.add(recognizer);
+      return [
+        TextSpan(
+          text: segment,
+          style: _autoLinkStyle(style, linkColor),
+          recognizer: recognizer,
+        ),
+      ];
+    }
     final target = _entityTapTarget(segment, effectiveActive);
     if (target == '__bot_command__') {
       final recognizer = TapGestureRecognizer()

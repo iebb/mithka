@@ -355,6 +355,7 @@ extension _ChatViewScrollSession on _ChatViewState {
     _showingFullyVisibleFirstContactHistory = false;
     _maintainSessionScrollAnchor = false;
     _maintainRestoredBottom = false;
+    _pendingReturnHighlightId = null;
     // Do not freeze a thin after-center arm: that parks older history above the
     // center while the open animation / first touch is still settling.
     if (shouldFreezeTranscriptPivot(
@@ -676,9 +677,27 @@ extension _ChatViewScrollSession on _ChatViewState {
       // A center sliver clamps maxScrollExtent to zero even when its short
       // final arm ends above the viewport bottom. Its real latest edge can
       // be negative, with older messages filling the space above it.
+      //
+      // The floating new-topic island rides over the bottom edge in a bot
+      // forum's All view; the resting dock parks the newest message above
+      // the island's footprint plus a small breathing gap, not merely above
+      // the viewport's own edge.
+      final islandInset =
+          (_vm.isBotTopicChat &&
+              !_vm.isForumTopicTranscript &&
+              _vm.canCreateForumTopics)
+          ? _botTopicIslandInset
+          : 0.0;
+      // With the island live its own gap carries the breathing room; the
+      // generic 8pt viewport margin would double it into a wide moat.
+      final viewportBottomMargin = islandInset > 0 ? 0.0 : 8.0;
       return clampScrollOffset(
         position,
-        position.pixels + bottom + 8 - viewport.size.height,
+        position.pixels +
+            bottom +
+            viewportBottomMargin +
+            islandInset -
+            viewport.size.height,
       );
     }
     return position.maxScrollExtent;
@@ -700,14 +719,43 @@ extension _ChatViewScrollSession on _ChatViewState {
           _showingFullyVisibleFirstContactHistory) {
         return;
       }
+      final position = _scroll.position;
       final target = _loadedBottomOffset;
-      if (_scroll.position.pixels <= target + 1) return;
-      // Clamp only the empty trailing area after a resize or finished drag.
-      // Keep the pivot and the current history window; fetching latest here
-      // would discard an unread/search destination.
-      _cancelBottomFollow();
-      _scroll.jumpTo(target);
-      _saveSessionScrollSnapshot();
+      if (position.pixels > target + 1) {
+        // Clamp only the empty trailing area after a resize or finished drag.
+        // Keep the pivot and the current history window; fetching latest here
+        // would discard an unread/search destination.
+        _cancelBottomFollow();
+        _scroll.jumpTo(target);
+        _saveSessionScrollSnapshot();
+        return;
+      }
+      // The reader rests on the newest message, but a center sliver whose
+      // after-center arm is shorter than the viewport clamps maxScrollExtent
+      // ABOVE the resting bottom. The reader could still drag toward newer
+      // into the empty band below the newest row. A reply-jump return parks
+      // the pivot on a near-newest origin and keeps the viewport claimed, so
+      // the ordinary short-arm repair never runs; heal the geometry here so
+      // the scroll range itself stops at the newest message. Only fire when
+      // actually resting on the newest edge, so an older scroll position is
+      // never stolen.
+      if (_vm.historyReachesLatest &&
+          (position.pixels - target).abs() <= 2 &&
+          position.maxScrollExtent > target + 1 &&
+          _transcriptPivot != null &&
+          _isTranscriptShort() &&
+          _vm.messages.any(
+            (message) =>
+                _transcriptOrderId(message) < _transcriptPivot!.cutoffMessageId,
+          )) {
+        _resetTranscriptPivot();
+        _transcriptCache = null;
+        _transcriptCacheMessages = null;
+        _updateState(() {});
+        scheduleChatPostFrame(() {
+          if (mounted && _scroll.hasClients) _scrollToBottom();
+        });
+      }
     });
   }
 
@@ -753,6 +801,7 @@ extension _ChatViewScrollSession on _ChatViewState {
     if (_showJumpDown && _scrollTargetId == null && _isAtNewestEdge()) {
       _showJumpDown = false;
       changed = true;
+      _syncBotTopicFlight();
       // The arrow is gone, so the return target it offered goes with it —
       // The reference client clears `returnToMessageId` in the same place.
       _forgetJumpOrigin();
@@ -936,10 +985,30 @@ extension _ChatViewScrollSession on _ChatViewState {
     if (!mounted || !_scroll.hasClients) {
       return;
     }
+    final entryKey = _transcriptEntryKeyFor(sourceMessageId);
     _jumpOrigin = _ChatJumpOrigin(
       messageId: sourceMessageId,
-      viewportOffset: _transcriptRowTop(sourceMessageId),
+      entryKey: entryKey,
+      viewportOffset: _transcriptRowTop(entryKey),
+      atBottom: _isAtNewestEdge(),
     );
+  }
+
+  /// The transcript entry that holds [messageId], keyed by its last message id
+  /// — the key the mounted-entry and visibility maps use. An album's reply
+  /// marker carries the album's FIRST message id (its interaction owner),
+  /// while the entry is keyed by its last one; looking the raw id up in those
+  /// maps found nothing, so the return fell through to the newest message.
+  int _transcriptEntryKeyFor(int messageId) {
+    final entries = _transcriptCache;
+    if (entries != null) {
+      for (final entry in entries) {
+        if (entry.messages.any((message) => message.id == messageId)) {
+          return entry.last.id;
+        }
+      }
+    }
+    return messageId;
   }
 
   /// The row's top in viewport-local pixels, when the row is mounted. Null
@@ -993,6 +1062,7 @@ extension _ChatViewScrollSession on _ChatViewState {
             (_vm.anchoredHistory || distanceToLatest(_scroll.position) > 120));
     if (show == _showJumpDown) return;
     _updateState(() => _showJumpDown = show);
+    _syncBotTopicFlight();
   }
 
   /// The return target lives as long as the arrow is up: only
@@ -1070,6 +1140,9 @@ extension _ChatViewScrollSession on _ChatViewState {
     _transcriptViewportClaimedByUser = false;
     _scheduleScrollToBottom();
     _markReadAtBottomIfNeeded();
+    final highlightId = _pendingReturnHighlightId;
+    _pendingReturnHighlightId = null;
+    if (highlightId != null) _flashLinkedMessageHighlight(highlightId);
   }
 
   Future<void> _returnToJumpOrigin(_ChatJumpOrigin origin) async {
@@ -1078,13 +1151,36 @@ extension _ChatViewScrollSession on _ChatViewState {
     // and the bottom-follow would read that as "at the newest edge" and cancel
     // the return before it lands.
     _claimTranscriptViewport();
-    await _restoreJumpOrigin(origin);
+    // The reader left from the newest edge: the return is a return to the
+    // bottom, not a restore of the row's old offset. Hand the window back to
+    // the live tail directly — restoring the row first and then re-anchoring
+    // was two motions (a visible flicker), and the re-anchor dropped the
+    // landing mark.
+    if (origin.atBottom) {
+      _returnToLatestEdgeFromJump(origin.messageId);
+      return;
+    }
+    final originKey = origin.entryKey;
+    await _restoreJumpOrigin(origin, originKey);
     if (!mounted) return;
     // Judge the landing by what is on screen, not by which navigation guard
     // survived: a page load or a composer re-layout can retire the target while
     // the row ends up exactly where it was asked to go.
-    if (!_isMessageRowVisible(origin.messageId)) {
+    if (!_isMessageRowVisible(originKey)) {
       _requestReturnToLatest(userInitiated: true);
+      return;
+    }
+    // Returning to the newest message is returning to the latest edge. The
+    // restore re-pivots the window onto the origin row; when that row is the
+    // newest one, the newer arm is empty and its maxScrollExtent sits ABOVE the
+    // resting bottom, leaving a gap the reader can still drag down into. Hand
+    // the window back to the live tail so the bottom is flush and the arrow
+    // retires, exactly like a plain return to the newest message.
+    final originIsNewest =
+        _vm.historyReachesLatest &&
+        !_vm.messages.any((message) => message.id > originKey);
+    if (originIsNewest) {
+      _returnToLatestEdgeFromJump(origin.messageId);
       return;
     }
     // The reference client returns with `select = true`: the row the reader came from is
@@ -1094,7 +1190,17 @@ extension _ChatViewScrollSession on _ChatViewState {
     _refreshJumpDownVisibility(landed: true);
   }
 
-  Future<bool> _restoreJumpOrigin(_ChatJumpOrigin origin) async {
+  /// Drops the pivot and hands the window back to the live tail, marking
+  /// [messageId] once the latest page has loaded and the tail is on screen.
+  void _returnToLatestEdgeFromJump(int messageId) {
+    _resetTranscriptPivot();
+    _transcriptCache = null;
+    _transcriptCacheMessages = null;
+    _pendingReturnHighlightId = messageId;
+    _requestReturnToLatest(userInitiated: true);
+  }
+
+  Future<bool> _restoreJumpOrigin(_ChatJumpOrigin origin, int originKey) async {
     if (!mounted || !_scroll.hasClients) return false;
     // The jump that recorded this origin may have replaced the whole loaded
     // window (moving from a reply near the newest message to a quote far
@@ -1122,10 +1228,7 @@ extension _ChatViewScrollSession on _ChatViewState {
     // the reader left it. Forcing an alignment and then correcting it was
     // motion for nothing.
     if (offset != null) {
-      final alreadyThere = _messageViewportOffsetDelta(
-        origin.messageId,
-        offset,
-      );
+      final alreadyThere = _messageViewportOffsetDelta(originKey, offset);
       if (alreadyThere != null && alreadyThere.abs() <= 2) {
         _saveSessionScrollSnapshot();
         return true;
@@ -1143,13 +1246,13 @@ extension _ChatViewScrollSession on _ChatViewState {
       // is a measurement snap, not a second animation: a row can still grow
       // after the landing (sender, media, preview hydration), and an animated
       // correction chased that growth instead of pinning the frame.
-      _restoreMessageViewportOffset(origin.messageId, offset);
+      _restoreMessageViewportOffset(originKey, offset);
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return false;
-      _restoreMessageViewportOffset(origin.messageId, offset);
+      _restoreMessageViewportOffset(originKey, offset);
     }
     _saveSessionScrollSnapshot();
-    return _isMessageRowVisible(origin.messageId);
+    return _isMessageRowVisible(originKey);
   }
 
   /// How far the row sits from the viewport offset the reader left it at, or
@@ -1193,7 +1296,11 @@ extension _ChatViewScrollSession on _ChatViewState {
     final top = row.localToGlobal(Offset.zero, ancestor: viewport).dy;
     final bottom = top + row.size.height;
     final visible = math.min(bottom, viewport.size.height) - math.max(top, 0.0);
-    return visible > 0 && visible >= row.size.height * 0.5;
+    // A row taller than the viewport can never show half of itself; judge it
+    // against the viewport instead, or a long message's return fell through
+    // to the newest message.
+    final half = math.min(row.size.height, viewport.size.height) * 0.5;
+    return visible > 0 && visible >= half;
   }
 
   void _requestReturnToLatest({bool userInitiated = false}) {
@@ -2193,6 +2300,7 @@ extension _ChatViewScrollSession on _ChatViewState {
     _updateState(() => _initialTranscriptReady = true);
     _saveSessionScrollSnapshot();
     _scheduleShortTranscriptFill();
+    _settleBotTopicIslandForRestingPosition();
   }
 
   Future<void> _restoreSessionScrollPosition() async {

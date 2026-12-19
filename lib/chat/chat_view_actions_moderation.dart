@@ -438,7 +438,7 @@ extension _ChatViewActions on _ChatViewState {
       context,
       contact,
       showCallAction:
-          !isOhos && Theme.of(context).platform != TargetPlatform.macOS,
+          !isOhosTarget && Theme.of(context).platform != TargetPlatform.macOS,
     );
     if (action == null || !mounted) return;
     switch (action) {
@@ -467,7 +467,7 @@ extension _ChatViewActions on _ChatViewState {
           }
         }
       case SharedContactAction.call:
-        if (contact.userId > 0) {
+        if (!isOhosTarget && contact.userId > 0) {
           final started = context.read<CallManager>().startCall(
             contact.userId,
             false,
@@ -1170,6 +1170,9 @@ extension _ChatViewActions on _ChatViewState {
       case MessageAction.removeMirror:
         _removeMirrorEntry(message);
       case MessageAction.copy:
+        MessageTextClipboard.remember(_vm.accountSlot, message.text, [
+          for (final entity in message.textEntities) entity.toTdJson(),
+        ]);
         unawaited(Clipboard.setData(ClipboardData(text: message.text)));
       case MessageAction.copyImage:
         await _copyMessageImage(message);
@@ -1848,6 +1851,7 @@ extension _ChatViewActions on _ChatViewState {
   }
 
   Future<void> _startCall(bool isVideo) async {
+    if (isOhosTarget) return;
     if (_vm.isGroup) {
       try {
         await context.read<CallManager>().startGroupCall(

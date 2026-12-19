@@ -153,8 +153,9 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
     final attachments = List<OutgoingAttachment>.unmodifiable(
       _pendingClipboardAttachments,
     );
+    final dynamic sent;
     try {
-      await vm.sendAttachments(
+      sent = await vm.sendAttachments(
         attachments,
         caption: caption,
         captionEntities: entities,
@@ -164,7 +165,7 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
       if (mounted) showToast(context, '$error');
       return;
     }
-    if (!mounted) return;
+    if (!mounted || sent == false) return;
     _updateState(_pendingClipboardAttachments.clear);
     widget.onPanelGeometryChanged?.call();
     widget.onMessageSent();
@@ -877,7 +878,14 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
     if (!mounted || voiceDraftSending()) return;
     final text = clipboard?.text;
     if (text != null && text.isNotEmpty) {
-      _controller.insertText(text);
+      // A copied message pasted back keeps its formatting: the entities ride
+      // along in memory and are matched by the exact clipboard text.
+      final entities = MessageTextClipboard.entitiesFor(vm.accountSlot, text);
+      if (entities != null) {
+        _controller.insertTextWithEntities(text, entities);
+      } else {
+        _controller.insertText(text);
+      }
     } else {
       pasteItem?.onPressed?.call();
     }

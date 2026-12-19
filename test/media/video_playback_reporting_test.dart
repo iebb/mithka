@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:cineplay/video_player.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/media/video_playback_reporting.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
-import 'package:video_player/video_player.dart';
 
 void main() {
   late List<SentryEvent> events;

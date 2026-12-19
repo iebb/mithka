@@ -150,6 +150,100 @@ class EmojiTextEditingController extends TextEditingController {
     notifyListeners();
   }
 
+  /// Inserts [s] at the selection and re-applies [entities] — TDLib
+  /// `textEntity` JSON over [s]'s UTF-16 offsets — so a copied message pasted
+  /// back into the field keeps its formatting. Custom emoji in the segment are
+  /// mapped to inline placeholders exactly like [setFormattedText].
+  void insertTextWithEntities(String s, List<Map<String, dynamic>> entities) {
+    if (s.isEmpty) {
+      insertText(s);
+      return;
+    }
+    final sel = selection;
+    final start = sel.isValid ? sel.start : text.length;
+    final end = sel.isValid ? sel.end : text.length;
+
+    // Map the segment's custom-emoji entities to private-use placeholders and
+    // record how source offsets translate into the editor text.
+    final customByOffset = <int, Map<String, dynamic>>{};
+    for (final entity in entities) {
+      final type = entity['type'];
+      if (type is! Map || type['@type'] != 'textEntityTypeCustomEmoji') {
+        continue;
+      }
+      final offset = entity['offset'];
+      final length = entity['length'];
+      if (offset is int && length is int && offset >= 0 && length > 0) {
+        customByOffset[offset] = entity;
+      }
+    }
+    final output = StringBuffer();
+    final mappedOffsets = List<int>.filled(s.length + 1, 0);
+    var sourceOffset = 0;
+    while (sourceOffset < s.length) {
+      mappedOffsets[sourceOffset] = output.length;
+      final custom = customByOffset[sourceOffset];
+      final customLength = custom?['length'];
+      final customType = custom?['type'];
+      if (custom != null &&
+          customLength is int &&
+          customType is Map &&
+          sourceOffset + customLength <= s.length) {
+        final rawId = customType['custom_emoji_id'];
+        final id = rawId is int ? rawId : int.tryParse('$rawId');
+        if (id != null) {
+          var code = _codeForId[id];
+          if (code == null) {
+            code = _next++;
+            _codeForId[id] = code;
+            _byCode[code] = (
+              id: id,
+              fallback: s.substring(sourceOffset, sourceOffset + customLength),
+            );
+          }
+          output.writeCharCode(code);
+          for (var i = 1; i <= customLength; i++) {
+            mappedOffsets[sourceOffset + i] = output.length;
+          }
+          sourceOffset += customLength;
+          continue;
+        }
+      }
+      output.writeCharCode(s.codeUnitAt(sourceOffset));
+      sourceOffset++;
+      mappedOffsets[sourceOffset] = output.length;
+    }
+    final segment = output.toString();
+
+    final newText = text.replaceRange(start, end, segment);
+    _replaceEntityRange(start, end, segment.length);
+    for (final entity in entities) {
+      final rawType = entity['type'];
+      final offset = entity['offset'];
+      final length = entity['length'];
+      if (rawType is! Map || offset is! int || length is! int) continue;
+      if (rawType['@type'] == 'textEntityTypeCustomEmoji') continue;
+      final entityEnd = offset + length;
+      if (offset < 0 || length <= 0 || entityEnd > s.length) continue;
+      final mappedStart = mappedOffsets[offset];
+      final mappedEnd = mappedOffsets[entityEnd];
+      if (mappedEnd <= mappedStart) continue;
+      _entities.add(
+        _ComposerTextEntity(
+          offset: start + mappedStart,
+          length: mappedEnd - mappedStart,
+          type: Map<String, dynamic>.from(rawType),
+        ),
+      );
+    }
+    _lastText = newText;
+    super.value = TextEditingValue(
+      text: newText,
+      selection: TextSelection.collapsed(offset: start + segment.length),
+    );
+    notifyListeners();
+  }
+
   bool get hasContent => text.trim().isNotEmpty;
 
   bool get startsWithIdBackedMention => hasMentionAt(0);

@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/channels/topic_list_actions.dart';
 import 'package:mithka/chat/chat_view_model.dart';
+import 'package:mithka/chat/composer/outgoing_attachment.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/tdlib/forum_topic_index.dart';
 import 'package:mithka/tdlib/td_client.dart';
@@ -184,6 +185,185 @@ void main() {
   });
 
   test(
+    'a captioned photo from All starts a topic named after the caption',
+    () async {
+      final vm = model();
+
+      await vm.sendAttachments([
+        const OutgoingAttachment(
+          path: '/tmp/p.jpg',
+          kind: OutgoingAttachmentKind.photo,
+        ),
+      ], caption: 'Sunset photo');
+
+      final create = createRequest();
+      expect(
+        create,
+        isNotNull,
+        reason: 'captioned media must start a topic too',
+      );
+      expect(create!['name'], 'Sunset photo');
+      final message = sends().single;
+      expect(
+        (message['topic_id'] as Map<String, dynamic>)['forum_topic_id'],
+        777,
+      );
+      expect(vm.consumePendingBotTopicOpen(), 777);
+    },
+  );
+
+  test('a captioned file from All starts a topic', () async {
+    final vm = model();
+
+    await vm.sendAttachments([
+      const OutgoingAttachment(
+        path: '/tmp/f.pdf',
+        kind: OutgoingAttachmentKind.document,
+      ),
+    ], caption: 'Report file');
+
+    expect(createRequest(), isNotNull);
+    expect(
+      (sends().single['topic_id'] as Map<String, dynamic>)['forum_topic_id'],
+      777,
+    );
+  });
+
+  test('a caption-less photo from All still starts a topic', () async {
+    final vm = model();
+
+    await vm.sendAttachments([
+      const OutgoingAttachment(
+        path: '/tmp/p.jpg',
+        kind: OutgoingAttachmentKind.photo,
+      ),
+    ]);
+
+    expect(createRequest()!['name'], 'Topic');
+    expect(
+      (sends().single['topic_id'] as Map<String, dynamic>)['forum_topic_id'],
+      777,
+    );
+  });
+
+  test('a photo album from All lands in one started topic', () async {
+    final vm = model();
+
+    await vm.sendAttachments([
+      const OutgoingAttachment(
+        path: '/tmp/a.jpg',
+        kind: OutgoingAttachmentKind.photo,
+      ),
+      const OutgoingAttachment(
+        path: '/tmp/b.jpg',
+        kind: OutgoingAttachmentKind.photo,
+      ),
+    ], caption: 'Album shot');
+
+    expect(
+      requests.where((request) => request['@type'] == 'createForumTopic'),
+      hasLength(1),
+      reason: 'an album is one send burst and shares one topic',
+    );
+    final album = requests.firstWhere(
+      (request) => request['@type'] == 'sendMessageAlbum',
+    );
+    expect((album['topic_id'] as Map<String, dynamic>)['forum_topic_id'], 777);
+  });
+
+  test(
+    'a draft typed while a media send is pending survives success',
+    () async {
+      final sendStarted = Completer<void>();
+      final releaseSend = Completer<void>();
+      handler = (request) async {
+        switch (request['@type']) {
+          case 'createForumTopic':
+            return {
+              '@type': 'forumTopicInfo',
+              'chat_id': _chatId,
+              'forum_topic_id': 777,
+              'name': 'started',
+            };
+          case 'sendMessage' || 'sendMessageAlbum':
+            if (!sendStarted.isCompleted) sendStarted.complete();
+            await releaseSend.future;
+            return {'@type': 'message', 'id': 99};
+          default:
+            return {'@type': 'ok'};
+        }
+      };
+      final vm = model()..setDraft('Sunset');
+
+      final pending = vm.sendAttachments([
+        const OutgoingAttachment(
+          path: '/tmp/p.jpg',
+          kind: OutgoingAttachmentKind.photo,
+        ),
+      ], caption: 'Sunset');
+      await sendStarted.future;
+      // Words typed while the send is in flight must not be wiped when the
+      // response finally arrives.
+      vm.setDraft('typed later');
+      releaseSend.complete();
+
+      expect(await pending, isTrue);
+      expect(vm.draft, 'typed later');
+    },
+  );
+
+  test('an untouched draft is cleared when the media send succeeds', () async {
+    final vm = model()..setDraft('Sunset');
+
+    expect(
+      await vm.sendAttachments([
+        const OutgoingAttachment(
+          path: '/tmp/p.jpg',
+          kind: OutgoingAttachmentKind.photo,
+        ),
+      ], caption: 'Sunset'),
+      isTrue,
+    );
+    expect(vm.draft, '');
+  });
+
+  test('a failed topic creation aborts a captioned media send', () async {
+    handler = (request) async {
+      if (request['@type'] == 'createForumTopic') {
+        throw TimeoutException('TDLib createForumTopic request timed out');
+      }
+      return request['@type'] == 'sendMessage' ||
+              request['@type'] == 'sendMessageAlbum'
+          ? {'@type': 'message', 'id': 99}
+          : {'@type': 'ok'};
+    };
+    final vm = model()..draft = 'No topic';
+
+    expect(
+      await vm.sendAttachments([
+        const OutgoingAttachment(
+          path: '/tmp/p.jpg',
+          kind: OutgoingAttachmentKind.photo,
+        ),
+      ], caption: 'No topic'),
+      isFalse,
+      reason: 'the caller must see the failed send, not success',
+    );
+
+    expect(
+      sends(),
+      isEmpty,
+      reason: 'an unscoped media send would land in the bot private chat',
+    );
+    expect(
+      requests.where((request) => request['@type'] == 'sendMessageAlbum'),
+      isEmpty,
+    );
+    expect(vm.consumePendingBotTopicOpen(), isNull);
+    expect(vm.draft, 'No topic', reason: 'the draft survives for retry');
+  });
+
+  test(
     'a rich message from All starts a topic from its first text run',
     () async {
       final vm = model();
@@ -302,6 +482,51 @@ void main() {
     final message = sends().single;
     expect(message.containsKey('topic_id'), isFalse);
     expect(message.containsKey('reply_to'), isTrue);
+  });
+
+  test('reply attachment batches stay in the replied-to topic', () async {
+    final vm = model()
+      ..setReply(
+        ChatMessage(
+          id: 31,
+          chatId: _chatId,
+          forumTopicId: 20,
+          isOutgoing: false,
+          text: 'earlier',
+          date: 5,
+          contentType: 'messageText',
+        ),
+      );
+
+    expect(
+      await vm.sendAttachments([
+        const OutgoingAttachment(
+          path: '/tmp/p.jpg',
+          kind: OutgoingAttachmentKind.photo,
+        ),
+        const OutgoingAttachment(
+          path: '/tmp/f.pdf',
+          kind: OutgoingAttachmentKind.document,
+        ),
+      ], caption: 'Two batches'),
+      isTrue,
+    );
+
+    expect(
+      createRequest(),
+      isNull,
+      reason: 'a reply must not start a fresh topic for its second batch',
+    );
+    final batches = sends();
+    expect(batches, hasLength(2));
+    for (final batch in batches) {
+      expect(
+        (batch['topic_id'] as Map<String, dynamic>)['forum_topic_id'],
+        20,
+        reason: 'every batch carries the replied-to topic',
+      );
+    }
+    expect(batches.first.containsKey('reply_to'), isTrue);
   });
 
   test(
