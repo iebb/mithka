@@ -51,9 +51,9 @@
   {
     "path": "test/scheduled_deletion_test.dart",
     "before": "ebe84fc7771b82566efae52673d2041fd536f3d3",
-    "after": "f271fa110dabb3abe5178316bb65d9768110b440",
+    "after": "ac12676408f20671c7f4ea3bf30cd147dd73ec00",
     "replacement": "test/scheduled_deletion_test.dart",
-    "reason": "The scheduled deletion page moved to auto_delete_view.dart (ScheduledDeletionSettingsView removed); the test drives the merged auto-delete page."
+    "reason": "The scheduled deletion page moved to auto_delete_view.dart (ScheduledDeletionSettingsView removed); the test drives the merged auto-delete page, pins the explicit enable switch, that picking a delay only stores the duration, and the original deleted-for-everyone / cancel-on-off warning."
   },
   {
     "path": "test/settings/settings_structure_test.dart",
