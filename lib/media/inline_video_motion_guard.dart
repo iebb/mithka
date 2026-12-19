@@ -1,6 +1,6 @@
+import 'package:cineplay/video_player.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:video_player/video_player.dart';
 
 /// Keeps Android's separate native video layer out of moving inline content.
 ///

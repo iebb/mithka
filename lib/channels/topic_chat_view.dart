@@ -7,6 +7,7 @@
 //
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -46,6 +47,7 @@ import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../theme/date_text.dart';
 import '../theme/theme_controller.dart';
+import 'bot_topic_prompt.dart';
 import 'forum_topic_fields.dart';
 import 'topic_list_actions.dart';
 import 'topic_list_host.dart';
@@ -53,6 +55,8 @@ import 'topic_list_row.dart';
 import 'topic_navigation.dart';
 import 'topic_post_content.dart';
 import 'topic_tabs_placement.dart';
+
+export 'bot_topic_prompt.dart';
 
 export 'topic_list_actions.dart'
     show
@@ -417,6 +421,12 @@ class _TopicChatViewState extends State<TopicChatView> {
             'updateDeleteMessages',
           ])
           .listen(_applyTopicUpdate);
+    }
+    if (widget.chat.isBotTopicChat) {
+      // A bot forum has no admin ladder for starting threads: its user may
+      // always create one, which is exactly what the All view's first send
+      // does. The new-thread prompt and the create island ride on that right.
+      _canCreateTopics = true;
     }
     _loadTopics();
   }
@@ -1948,10 +1958,37 @@ class _TopicChatViewState extends State<TopicChatView> {
         )
         ? _bottomComposer()
         : null;
+    final content = _content();
     final transcript = Column(
       children: [
         ?pinned,
-        Expanded(child: _content()),
+        Expanded(
+          child:
+              showsBotTopicNewThreadPrompt(
+                chat: widget.chat,
+                canCreateTopics: _canCreateTopics,
+                selectedThreadId: _selectedThreadId,
+              )
+              ? Stack(
+                  children: [
+                    Positioned.fill(child: content),
+                    // The reference client floats a "new topic" island over
+                    // the bottom of the All feed; it opens the same create
+                    // dialog the forum header's plus button uses.
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: AppSpacing.lg,
+                      child: Center(
+                        child: BotTopicNewTopicButton(
+                          onTap: _openCreateTopicDialog,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : content,
+        ),
       ],
     );
     final body = _topicListOverlaid
@@ -1986,6 +2023,89 @@ class _TopicChatViewState extends State<TopicChatView> {
         children: [
           _header(),
           Expanded(child: body),
+        ],
+      ),
+    );
+  }
+
+  /// The header's title + subtitle stack, aligned to the avatar's centerline.
+  ///
+  /// A plain centered stack parks the title line box above the middle (its
+  /// center sits at `center - subtitle/2`), and the platform's loose line
+  /// metrics for CJK glyphs read as the title floating high next to the
+  /// avatar. Here the title's line box is centered on the toolbar's own
+  /// midline — the avatar's centerline — and the subtitle fills the space
+  /// under it, which is the balance the reference client shows.
+  /// The subtitle line is meaningful when a topic count exists; a plain
+  /// group chat or a bot chat without topics keeps the header to its title
+  /// line only.
+  bool get _showsHeaderSubtitle =>
+      widget.chat.isBotTopicChat ? _topics.isNotEmpty : true;
+
+  Widget _headerTitleBlock(String title) {
+    final c = context.colors;
+    const titleLine = 20.0; // 16pt text on a tight 1.25 strut.
+    const subtitleLine = 14.0; // 12pt text on a 1.15 strut.
+    final subtitle = _topics.isEmpty
+        ? AppStrings.t(
+            widget.chat.isBotTopicChat
+                ? AppStringKeys.topicChatAllTopics
+                : AppStringKeys.topicChatGroupChatTitle,
+          )
+        : AppStrings.t(AppStringKeys.topicChatTopicCount, {
+            'value1': _topics.length,
+          });
+    // Center the title line on the toolbar's midline — the avatar's center.
+    // The subtitle rides under it; a toolbar too short to hold both lines
+    // after that anchoring falls back to plain centering so nothing can
+    // overflow. Without a subtitle the block is one line tall, and plain
+    // centering already puts that line on the midline.
+    final hasSubtitle = _showsHeaderSubtitle;
+    final centered = (widget.headerHeight - titleLine - subtitleLine) / 2;
+    final anchored = (widget.headerHeight - titleLine) / 2;
+    final top = !hasSubtitle
+        ? math.max(0.0, anchored)
+        : anchored + subtitleLine > widget.headerHeight
+        ? math.max(0.0, centered)
+        : anchored;
+    return Padding(
+      padding: EdgeInsets.only(top: top),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: titleLine,
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              strutStyle: const StrutStyle(
+                fontSize: 16,
+                height: 1.25,
+                forceStrutHeight: true,
+              ),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+                color: c.textPrimary,
+              ),
+            ),
+          ),
+          if (hasSubtitle)
+            SizedBox(
+              height: subtitleLine,
+              child: Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                strutStyle: const StrutStyle(
+                  fontSize: 12,
+                  height: 14 / 12,
+                  forceStrutHeight: true,
+                ),
+                style: TextStyle(fontSize: 12, color: c.textSecondary),
+              ),
+            ),
         ],
       ),
     );
@@ -2055,41 +2175,7 @@ class _TopicChatViewState extends State<TopicChatView> {
                         square: widget.chat.usesSquareAvatar,
                       ),
                       const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w500,
-                                color: c.textPrimary,
-                              ),
-                            ),
-                            Text(
-                              _topics.isEmpty
-                                  ? AppStrings.t(
-                                      widget.chat.isBotTopicChat
-                                          ? AppStringKeys.topicChatAllTopics
-                                          : AppStringKeys
-                                                .topicChatGroupChatTitle,
-                                    )
-                                  : AppStrings.t(
-                                      AppStringKeys.topicChatTopicCount,
-                                      {'value1': _topics.length},
-                                    ),
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: c.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      Expanded(child: _headerTitleBlock(title)),
                       GestureDetector(
                         key: const ValueKey('topic-header-search'),
                         behavior: HitTestBehavior.opaque,
@@ -2213,6 +2299,25 @@ class _TopicChatViewState extends State<TopicChatView> {
   }
 
   Widget _content() {
+    final list = _postList();
+    if (!showsBotTopicNewThreadPrompt(
+      chat: widget.chat,
+      canCreateTopics: _canCreateTopics,
+      selectedThreadId: _selectedThreadId,
+    )) {
+      return list;
+    }
+    // The reference client pins its "start a new thread" guidance to the top
+    // of the bot forum's All feed; the posts scroll beneath it.
+    return Column(
+      children: [
+        const BotTopicNewThreadPrompt(),
+        Expanded(child: list),
+      ],
+    );
+  }
+
+  Widget _postList() {
     final posts = _posts;
     if (_loading && posts.isEmpty) {
       return const Center(child: CircularProgressIndicator());

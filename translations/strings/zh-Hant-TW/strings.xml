@@ -1111,7 +1111,9 @@
     <string name="chatInputBarUseInlineMode">使用內聯模式</string>
     <string name="chatInputResizeMessageInput">調整輸入框高度</string>
     <string name="chatJoinChannel">加入頻道</string>
+    <string name="chatJoinDeclined">加入申請被拒絕</string>
     <string name="chatJoinGroup">加入群組</string>
+    <string name="chatJoinGuardBotApprovalRequired">此聊天需要其守護機器人的核准</string>
     <string name="chatJoinRequestPending">已申請加入，等待審核</string>
     <string name="chatJoinRequestSent">已申請加入</string>
     <string name="chatLeaveAndDeleteDescription">離開「{value1}」，並將其從你的聊天列表中移除。不會為其他成員刪除訊息。</string>
@@ -4368,4 +4370,7 @@
     <string name="imageShareFailed">無法分享圖片</string>
     <string name="savedTags">標籤</string>
     <string name="savedTagsHint">對已儲存的訊息加上表情回應即可建立標籤。</string>
+    <string name="chatUnavailableMessage">無法存取該聊天。它可能已被刪除，或你已不在其中。</string>
+    <string name="topicChatBotNewThreadTitle">新話題</string>
+    <string name="topicChatBotNewThreadBody">傳送任意訊息即可建立新話題。</string>
 </resources>

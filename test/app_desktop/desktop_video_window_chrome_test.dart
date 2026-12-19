@@ -1,12 +1,12 @@
 import 'dart:typed_data';
 
 import 'package:cineplay/cineplay.dart';
+import 'package:cineplay/video_player.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/media/video_player_view.dart';
 import 'package:mithka/components/app_icons.dart';
 import 'package:mithka/l10n/app_localizations.dart';
-import 'package:video_player/video_player.dart';
 
 class _NoopVideoActions implements FVideoActions {
   @override
