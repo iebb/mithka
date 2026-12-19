@@ -20,6 +20,7 @@ import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_motion.dart';
+import '../../theme/app_theme.dart';
 import 'ghost_mode_controller.dart';
 
 class GhostModeSettingsView extends StatelessWidget {
@@ -63,22 +64,41 @@ class GhostModeSettingsView extends StatelessWidget {
           onBack: () => Navigator.of(context).pop(),
           child: SettingsListView(
             children: [
-              SettingsSwitchRow(
-                key: const ValueKey('ghost-mode-master'),
-                title: AppStringKeys.ghostModeEnable.l10n(context),
-                value: controller.globalEnabled,
-                leading: const SettingsLeadingIcon(icon: HeroAppIcons.eyeSlash),
-                onChanged: (value) =>
-                    unawaited(controller.setGlobalEnabled(value)),
+              // Every control lives in a card — the master and the sidebar
+              // shortcut used to sit bare on the page background.
+              SettingsCard.rows(
+                rows: [
+                  SettingsSwitchRow(
+                    key: const ValueKey('ghost-mode-master'),
+                    title: AppStringKeys.ghostModeEnable.l10n(context),
+                    value: controller.globalEnabled,
+                    leading: const SettingsLeadingIcon(
+                      icon: HeroAppIcons.eyeSlash,
+                    ),
+                    onChanged: (value) =>
+                        unawaited(controller.setGlobalEnabled(value)),
+                  ),
+                ],
               ),
               const SettingsNote(text: AppStringKeys.ghostModeDescription),
-              SettingsSwitchRow(
-                key: const ValueKey('ghost-mode-sidebar-entry'),
-                title: AppStringKeys.ghostModeShowSidebarEntry.l10n(context),
-                value: controller.showSidebarEntry,
-                leading: const SettingsLeadingIcon(icon: HeroAppIcons.eyeSlash),
-                onChanged: (value) =>
-                    unawaited(controller.setShowSidebarEntry(value)),
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.lg),
+                child: SettingsCard.rows(
+                  rows: [
+                    SettingsSwitchRow(
+                      key: const ValueKey('ghost-mode-sidebar-entry'),
+                      title: AppStringKeys.ghostModeShowSidebarEntry.l10n(
+                        context,
+                      ),
+                      value: controller.showSidebarEntry,
+                      leading: const SettingsLeadingIcon(
+                        icon: HeroAppIcons.eyeSlash,
+                      ),
+                      onChanged: (value) =>
+                          unawaited(controller.setShowSidebarEntry(value)),
+                    ),
+                  ],
+                ),
               ),
               SettingsSection(
                 titleKey: AppStringKeys.ghostModeTitle,

@@ -300,9 +300,9 @@ class EmojiFontCatalog {
   }
 
   /// Deletes a pack's cached font file (the picker's swipe-to-delete). Safe
-  /// for any key: missing files are a no-op, the running family registration
-  /// is only in-memory and dies with the process. Returns whether a file was
-  /// removed.
+  /// for any key: missing files are a no-op. Returns whether a file was
+  /// removed — a false answer must reach the reader as a failure, not as a
+  /// silent no-op that leaves the row claiming 已下载.
   Future<bool> deleteCachedFont(String key) async {
     if (key == EmojiFontChoice.system.key) return false;
     final file = await _cachedFontFileForKey(key);
@@ -312,6 +312,9 @@ class EmojiFontCatalog {
     } catch (_) {
       return false;
     }
+    // The in-memory registration goes with the file: a family that still
+    // claims to be loaded would skip the re-download on the next selection.
+    _loadedFamilies.remove(EmojiFontChoice.runtimeFamilyForKey(key));
     final sizes = await _readSizeIndex();
     if (sizes.containsKey(key)) {
       sizes.remove(key);
@@ -577,12 +580,20 @@ class EmojiFontCatalog {
   Future<File?> _cachedFontFileForKey(String key) async {
     final dir = await _cacheDir();
     if (!await dir.exists()) return null;
+    File? match;
     await for (final entity in dir.list()) {
-      if (entity is File && entity.uri.pathSegments.last.startsWith('$key.')) {
-        return entity;
+      if (entity is! File) continue;
+      final name = entity.uri.pathSegments.last;
+      if (!name.startsWith('$key.')) continue;
+      // Leftover download temporaries are not the pack: deleting one must
+      // not report the pack removed while the real font file survives.
+      if (name.endsWith('.tmp') || name.endsWith('.zip')) continue;
+      final matchName = match?.uri.pathSegments.last;
+      if (matchName == null || name.length < matchName.length) {
+        match = entity;
       }
     }
-    return null;
+    return match;
   }
 
   /// The downloaded font files live under the app-support directory in this

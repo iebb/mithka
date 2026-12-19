@@ -130,6 +130,7 @@ ProxyIndicator proxyIndicatorFor({
 class ProxyStatusSnapshot {
   const ProxyStatusSnapshot({
     required this.indicator,
+    this.known = false,
     this.server = '',
     this.port = 0,
     this.savedCount = 0,
@@ -137,6 +138,12 @@ class ProxyStatusSnapshot {
 
   /// Nothing has been read yet, so nothing is claimed.
   static const unknown = ProxyStatusSnapshot(indicator: ProxyIndicator.none);
+
+  /// Whether a successful reading of the current account produced this
+  /// snapshot. An unknown snapshot is NOT "no proxy": a failed first read or
+  /// an account switch leaves the state unknown, and a surface that dials
+  /// around the proxy must stay closed until a reading lands.
+  final bool known;
 
   final ProxyIndicator indicator;
 
@@ -159,13 +166,14 @@ class ProxyStatusSnapshot {
   @override
   bool operator ==(Object other) =>
       other is ProxyStatusSnapshot &&
+      other.known == known &&
       other.indicator == indicator &&
       other.server == server &&
       other.port == port &&
       other.savedCount == savedCount;
 
   @override
-  int get hashCode => Object.hash(indicator, server, port, savedCount);
+  int get hashCode => Object.hash(known, indicator, server, port, savedCount);
 }
 
 /// One saved proxy, reduced to what a status indicator may hold.
@@ -274,6 +282,11 @@ class ProxyStatusController extends ChangeNotifier {
   ProxyStatusSnapshot get snapshot => _snapshot;
 
   List<ProxyReading> _proxies = const [];
+  // Only a successful getProxies read for the active slot makes the list
+  // known. A connection update / proxy mutation may arrive before the fresh
+  // list does, and a probe gate must not read that stale or empty state as
+  // "no proxy".
+  bool _proxiesKnown = false;
   String? _connectionState;
   int _generation = 0;
   bool _tracking = false;
@@ -311,7 +324,10 @@ class ProxyStatusController extends ChangeNotifier {
     // A failed read keeps the last one: claiming "no proxy" because a query
     // timed out would be a lie the indicator cannot take back.
     if (readings == null && connectionState == null) return;
-    if (readings != null) _proxies = readings;
+    if (readings != null) {
+      _proxies = readings;
+      _proxiesKnown = true;
+    }
     if (connectionState != null) _connectionState = connectionState;
     _recompute();
   }
@@ -320,6 +336,10 @@ class ProxyStatusController extends ChangeNotifier {
   /// proxy, so the indicator does not wait for the reconnect to catch up.
   void proxiesChanged() {
     if (!_tracking) return;
+    // The enabled proxy may be switching before the refreshed list arrives;
+    // keep the state unknown (and any probe gate closed) until it does.
+    _proxiesKnown = false;
+    _recompute();
     unawaited(refresh());
   }
 
@@ -327,6 +347,9 @@ class ProxyStatusController extends ChangeNotifier {
     final state = update.obj('state')?.type;
     if (state == null || state == _connectionState) return;
     _connectionState = state;
+    // Enabling or disabling a proxy triggers this push, so the list may have
+    // moved even before the read below answers.
+    _proxiesKnown = false;
     _recompute();
     // The list may have moved too — an enable or a disable is what forced this
     // state change in the first place.
@@ -351,12 +374,14 @@ class ProxyStatusController extends ChangeNotifier {
     }
     // A login in progress replaces the account behind the slot; only the new
     // account's own list says whether it has a proxy.
+    _drop();
     unawaited(refresh());
   }
 
   void _drop() {
     _generation++;
     _proxies = const [];
+    _proxiesKnown = false;
     _connectionState = null;
     _apply(ProxyStatusSnapshot.unknown);
   }
@@ -384,6 +409,7 @@ class ProxyStatusController extends ChangeNotifier {
     }
     _apply(
       ProxyStatusSnapshot(
+        known: _proxiesKnown,
         indicator: proxyIndicatorFor(
           configured: _proxies.isNotEmpty,
           enabled: active != null,
@@ -412,6 +438,14 @@ class ProxyStatusController extends ChangeNotifier {
   @visibleForTesting
   void debugReset() => _drop();
 
+  /// Seeds a reading without TDLib. Test-only: a page that mounts the
+  /// datacenter view on the shared controller needs a KNOWN proxy state
+  /// before the probe gate opens, and the test engine has no client to read.
+  @visibleForTesting
+  void debugSeedSnapshot(ProxyStatusSnapshot snapshot) {
+    _apply(snapshot);
+  }
+
   /// The shared instance lives as long as the app, so this only runs for a
   /// controller a test built itself.
   @override
@@ -420,6 +454,7 @@ class ProxyStatusController extends ChangeNotifier {
     _generation++;
     _tracking = false;
     _proxies = const [];
+    _proxiesKnown = false;
     _connectionState = null;
     _snapshot = ProxyStatusSnapshot.unknown;
     unawaited(_connectionSub?.cancel());

@@ -1,38 +1,5 @@
 part of 'appearance_view.dart';
 
-class ChannelBottomBarSettingsView extends StatelessWidget {
-  const ChannelBottomBarSettingsView({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.watch<ThemeController>();
-    const appearance = AppearanceView();
-    return SettingsPageScaffold(
-      key: const ValueKey('channel-bottom-bar-settings-page'),
-      title: AppStrings.t(AppStringKeys.channelBottomBar),
-      onBack: () => Navigator.of(context).pop(),
-      child: SettingsListView(
-        children: [
-          appearance._card(context, [
-            for (final mode in ChannelBottomBarMode.values)
-              KeyedSubtree(
-                key: ValueKey('channel-bottom-bar-${mode.name}'),
-                child: appearance._choiceRow(
-                  context,
-                  mode.icon.data,
-                  AppStrings.t(mode.label),
-                  theme.channelBottomBarMode == mode,
-                  () => theme.channelBottomBarMode = mode,
-                ),
-              ),
-          ]),
-          SettingsNote(text: AppStrings.t(AppStringKeys.channelBottomBarNote)),
-        ],
-      ),
-    );
-  }
-}
-
 class FontSettingsView extends StatelessWidget {
   const FontSettingsView({super.key});
 
@@ -1422,7 +1389,25 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
       onSwipeDelete: downloadedBytes == null
           ? null
           : () async {
-              await EmojiFontCatalog.shared.deleteCachedFont(entry.key);
+              final theme = context.read<ThemeController>();
+              final wasSelected = theme.emojiFontChoice.key == entry.key;
+              // A pack in use goes back to the system face first: the
+              // selection must not point at a file that is about to go.
+              if (wasSelected) theme.useSystemEmojiFont();
+              final deleted = await theme.emojiFontCatalog.deleteCachedFont(
+                entry.key,
+              );
+              if (!deleted) {
+                if (context.mounted) {
+                  showToast(
+                    context,
+                    AppStrings.t(AppStringKeys.emojiFontDeleteFailed),
+                  );
+                }
+                // The file survived the delete: give the reader their pack
+                // back instead of leaving them on the system face.
+                if (wasSelected) unawaited(theme.setEmojiFont(entry));
+              }
               await _refreshDownloadedSizes();
             },
     );
@@ -1472,9 +1457,7 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
                 SizedBox(
                   width: 30,
                   child: Semantics(
-                    label: AppStringKeys.emojiPreviewFaceWithTearsOfJoy.l10n(
-                      context,
-                    ),
+                    label: AppStringKeys.emojiPreviewPenguin.l10n(context),
                     image: true,
                     child: ExcludeSemantics(child: preview),
                   ),

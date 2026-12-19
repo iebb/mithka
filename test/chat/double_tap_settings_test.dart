@@ -1,8 +1,9 @@
 //
 //  double_tap_settings_test.dart
 //
-//  The chat-view settings carry the exteraless double-tap choices (incoming /
-//  outgoing) and the avatar presence switch, which must be off by default.
+//  The double-tap choices (incoming / outgoing) live in chat behavior as
+//  selection rows — a sheet, not a pushed page — and the avatar presence
+//  switch stays in the chat-view appearance with its default off.
 //
 
 import 'package:flutter/material.dart';
@@ -13,11 +14,15 @@ import 'package:mithka/chat/messages/message_double_tap_action.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/settings/appearance/app_icon_controller.dart';
 import 'package:mithka/settings/appearance/appearance_view.dart';
+import 'package:mithka/settings/general_settings_view.dart';
 import 'package:mithka/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Future<(ThemeController, SharedPreferences)> _pump(WidgetTester tester) async {
+Future<(ThemeController, SharedPreferences)> _pump(
+  WidgetTester tester,
+  Widget home,
+) async {
   SharedPreferences.setMockInitialValues(const {});
   final prefs = await SharedPreferences.getInstance();
   final theme = ThemeController(prefs);
@@ -36,16 +41,16 @@ Future<(ThemeController, SharedPreferences)> _pump(WidgetTester tester) async {
         ChangeNotifierProvider<AppIconController>.value(value: icons),
         ChangeNotifierProvider<AccountStore>.value(value: accounts),
       ],
-      child: const MaterialApp(
-        locale: Locale('en'),
-        localizationsDelegates: [
+      child: MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: const [
           AppLocalizations.delegate,
           GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
         supportedLocales: AppLocalizations.supportedLocales,
-        home: ChatViewAppearanceSettingsView(),
+        home: home,
       ),
     ),
   );
@@ -59,7 +64,7 @@ void main() {
   testWidgets('double-tap actions default to sending a reaction', (
     tester,
   ) async {
-    final (theme, _) = await _pump(tester);
+    final (theme, _) = await _pump(tester, const ChatBehaviorSettingsView());
     expect(theme.doubleTapIncoming, MessageDoubleTapAction.sendReaction);
     expect(theme.doubleTapOutgoing, MessageDoubleTapAction.sendReaction);
   });
@@ -67,16 +72,23 @@ void main() {
   testWidgets('the incoming action row picks and persists an action', (
     tester,
   ) async {
-    final (theme, prefs) = await _pump(tester);
-    final row = find.text('Double-tap incoming messages');
+    final (theme, prefs) = await _pump(
+      tester,
+      const ChatBehaviorSettingsView(),
+    );
+    final row = find.byKey(const ValueKey('double-tap-incoming-row'));
     expect(row, findsOneWidget);
     await tester.ensureVisible(row);
     await tester.pumpAndSettle();
     await tester.tap(row);
     await tester.pumpAndSettle();
 
-    expect(find.byType(DoubleTapActionSettingsView), findsOneWidget);
-    await tester.tap(find.text('Reply'));
+    // A selection sheet, not a pushed page.
+    expect(
+      find.byKey(const ValueKey('double-tap-incoming-menu')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('double-tap-in-reply')));
     await tester.pumpAndSettle();
 
     expect(theme.doubleTapIncoming, MessageDoubleTapAction.reply);
@@ -88,10 +100,30 @@ void main() {
     );
   });
 
+  testWidgets('the outgoing action row picks independently', (tester) async {
+    final (theme, prefs) = await _pump(
+      tester,
+      const ChatBehaviorSettingsView(),
+    );
+    final row = find.byKey(const ValueKey('double-tap-outgoing-row'));
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('double-tap-out-translate')));
+    await tester.pumpAndSettle();
+    expect(theme.doubleTapOutgoing, MessageDoubleTapAction.translate);
+    expect(prefs.getString('doubleTapAction.outgoing.v1'), 'translate');
+    expect(theme.doubleTapIncoming, MessageDoubleTapAction.sendReaction);
+  });
+
   testWidgets('the avatar presence switch is off by default and persists', (
     tester,
   ) async {
-    final (theme, prefs) = await _pump(tester);
+    final (theme, prefs) = await _pump(
+      tester,
+      const ChatViewAppearanceSettingsView(),
+    );
     expect(theme.showAvatarOnlineStatus, isFalse);
     final row = find.text('Online status on avatars');
     expect(row, findsOneWidget);

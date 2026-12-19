@@ -1310,7 +1310,12 @@ class _NotificationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SettingsCard(children: children);
+    // The exceptions card follows the options card with no header between;
+    // a bottom margin keeps the two groups from touching.
+    return SettingsCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.lg),
+      children: children,
+    );
   }
 }
 

@@ -126,12 +126,33 @@ class SettingsPageScaffold extends StatelessWidget {
   }
 }
 
+/// Carries the title of a setting that a freshly opened settings page should
+/// scroll to. The settings search wraps a destination in this so the page
+/// reveals the matched row; [SettingsListView] reads it and scrolls the row
+/// into view. Inert when absent, so ordinary pages are unaffected.
+class SettingsRevealTarget extends InheritedWidget {
+  const SettingsRevealTarget({
+    super.key,
+    required this.title,
+    required super.child,
+  });
+
+  final String title;
+
+  static SettingsRevealTarget? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettingsRevealTarget>();
+
+  @override
+  bool updateShouldNotify(SettingsRevealTarget oldWidget) =>
+      title != oldWidget.title;
+}
+
 /// Canonical scrolling body for settings pages on every platform.
 ///
 /// Page inset is intentionally not adaptive: mobile and desktop destinations
 /// share the same 12 / 14 / 12 / 24 outer rhythm. Desktop adaptation happens
 /// at the content-lane level in [SettingsPageScaffold].
-class SettingsListView extends StatelessWidget {
+class SettingsListView extends StatefulWidget {
   const SettingsListView({
     super.key,
     required this.children,
@@ -148,20 +169,90 @@ class SettingsListView extends StatelessWidget {
   final ScrollViewKeyboardDismissBehavior keyboardDismissBehavior;
 
   @override
+  State<SettingsListView> createState() => _SettingsListViewState();
+}
+
+class _SettingsListViewState extends State<SettingsListView> {
+  ScrollController? _revealController;
+  String? _revealTitle;
+  int _revealGeneration = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final target = SettingsRevealTarget.of(context)?.title;
+    if (target != null && target != _revealTitle) {
+      _revealTitle = target;
+      _revealController ??= ScrollController();
+      final generation = ++_revealGeneration;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _reveal(target, generation),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _revealController?.dispose();
+    super.dispose();
+  }
+
+  /// Scrolls the row whose title is [title] into view. The list is lazy, so a
+  /// row below the fold is not mounted yet: step down a viewport at a time
+  /// until the title appears, then settle it near the top third.
+  Future<void> _reveal(String title, int generation) async {
+    final controller = widget.controller ?? _revealController;
+    if (controller == null) return;
+    for (var attempt = 0; attempt < 80; attempt++) {
+      if (!mounted || generation != _revealGeneration) return;
+      final element = _findTitleElement(context as Element, title);
+      if (element != null) {
+        await Scrollable.ensureVisible(
+          element,
+          duration: const Duration(milliseconds: 220),
+          alignment: 0.3,
+        );
+        return;
+      }
+      if (controller.hasClients) {
+        final position = controller.position;
+        if (position.pixels >= position.maxScrollExtent) return;
+        controller.jumpTo(
+          (position.pixels + position.viewportDimension * 0.85).clamp(
+            0.0,
+            position.maxScrollExtent,
+          ),
+        );
+      }
+      await Future.delayed(const Duration(milliseconds: 24));
+    }
+  }
+
+  static Element? _findTitleElement(Element root, String title) {
+    final widget = root.widget;
+    if (widget is Text && widget.data == title) return root;
+    Element? found;
+    root.visitChildElements((child) {
+      found ??= _findTitleElement(child, title);
+    });
+    return found;
+  }
+
+  @override
   Widget build(BuildContext context) => LayoutBuilder(
     // The lane lives in the padding, not around the list — see
     // [desktopContentLaneInset]. Nested inside a pane that is already laned,
     // the inset resolves to zero and this is a plain ListView.
     builder: (context, constraints) => ListView(
-      controller: controller,
-      physics: physics,
-      padding: padding.add(
+      controller: widget.controller ?? _revealController,
+      physics: widget.physics,
+      padding: widget.padding.add(
         EdgeInsets.symmetric(
           horizontal: desktopContentLaneInset(constraints.maxWidth),
         ),
       ),
-      keyboardDismissBehavior: keyboardDismissBehavior,
-      children: children,
+      keyboardDismissBehavior: widget.keyboardDismissBehavior,
+      children: widget.children,
     ),
   );
 }
