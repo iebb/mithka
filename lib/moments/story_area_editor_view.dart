@@ -316,14 +316,18 @@ class _StoryAreaEditorViewState extends State<StoryAreaEditorView> {
 }
 
 String storyAreaDraftLabel(StoryAreaDraft area) => switch (area.type['@type']) {
-  'inputStoryAreaTypeLink' => area.type['url'] as String? ?? 'Link',
+  'inputStoryAreaTypeLink' =>
+    area.type['url'] as String? ?? AppStrings.t(AppStringKeys.storyAreaLink),
   'inputStoryAreaTypeSuggestedReaction' =>
-    ((area.type['reaction_type'] as Map?)?['emoji'] as String?) ?? 'Reaction',
-  'inputStoryAreaTypeMessage' => 'Message',
-  'inputStoryAreaTypeLocation' => 'Location',
-  'inputStoryAreaTypePreviousVenue' => 'Venue',
+    ((area.type['reaction_type'] as Map?)?['emoji'] as String?) ??
+        AppStrings.t(AppStringKeys.storyAreaReaction),
+  'inputStoryAreaTypeMessage' => AppStrings.t(AppStringKeys.storyAreaMessage),
+  'inputStoryAreaTypeLocation' => AppStrings.t(AppStringKeys.storyAreaLocation),
+  'inputStoryAreaTypePreviousVenue' => AppStrings.t(
+    AppStringKeys.storyAreaVenue,
+  ),
   'inputStoryAreaTypeWeather' =>
     '${area.type['emoji'] ?? '☀️'} ${area.type['temperature'] ?? ''}°',
-  'inputStoryAreaTypeUpgradedGift' => 'Gift',
-  _ => 'Story area',
+  'inputStoryAreaTypeUpgradedGift' => AppStrings.t(AppStringKeys.storyAreaGift),
+  _ => AppStrings.t(AppStringKeys.storyAreaStoryArea),
 };

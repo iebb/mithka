@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/settings/privacy_security/blocked_user_service.dart';
+import 'package:mithka/settings/privacy_security/keyword_blocker.dart';
 import 'package:mithka/settings/privacy_security/sensitive_content_controller.dart';
 import 'package:mithka/tdlib/td_client.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, dynamic> _blockedResponse(Iterable<int> userIds) => {
   '@type': 'messageSenders',
@@ -151,4 +153,26 @@ void main() {
       expect(controller.enabled, isTrue);
     },
   );
+
+  test('unblocking a user clears the local sender filter', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    KeywordBlocker.shared.initialize(prefs);
+    KeywordBlocker.shared.addBlockedSender(42);
+    addTearDown(() => KeywordBlocker.shared.removeBlockedSender(42));
+    expect(KeywordBlocker.shared.isSenderBlocked(42), isTrue);
+    final service = BlockedUserService.forTesting(
+      activeSlot: () => 1,
+      queryForSlot: (request, slot) async => {'@type': 'ok'},
+    );
+    addTearDown(service.dispose);
+
+    await service.unblockUser(42);
+
+    expect(
+      KeywordBlocker.shared.isSenderBlocked(42),
+      isFalse,
+      reason: 'the profile unblock must clear the local hide marker too',
+    );
+  });
 }

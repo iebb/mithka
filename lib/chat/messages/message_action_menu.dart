@@ -48,6 +48,10 @@ enum MessageAction {
   hideSender(HeroAppIcons.eyeSlash, AppStringKeys.messageActionHideSender),
   playMuted(HeroAppIcons.volumeXmark, AppStringKeys.messageActionPlayMuted),
   addToPlaylist(HeroAppIcons.music, AppStringKeys.musicPlayerAddToPlaylist),
+  addToProfileMusic(
+    HeroAppIcons.circlePlus,
+    AppStringKeys.messageActionAddToProfileMusic,
+  ),
   saveToPhotos(HeroAppIcons.download, AppStringKeys.messageActionSaveToPhotos),
   saveAs(HeroAppIcons.download, AppStringKeys.messageActionSaveAs),
   multiSelect(HeroAppIcons.circleCheck, AppStringKeys.messageActionMultiSelect),
@@ -902,6 +906,9 @@ class MessageActionMenu extends StatelessWidget {
     }
     if (allowForwarding && message.music?.file != null) {
       result.add(MessageAction.addToPlaylist);
+      if (EmojiStore.shared.isPremium) {
+        result.add(MessageAction.addToProfileMusic);
+      }
     }
     if (message.contentType == 'messageDocument') {
       if (isDesktop &&
