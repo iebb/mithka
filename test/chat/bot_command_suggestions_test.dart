@@ -5,7 +5,7 @@
 //  command (avatar and name), a tap sends the command and clears the
 //  half-typed `/query` from the field, and a long press drops the command in
 //  the field without sending. The bot menu behind the leading button does the
-//  same: tap sends, long press fills the field.
+//  same: tap sends, long press inserts the command without eating the draft.
 //
 
 import 'dart:async';
@@ -388,6 +388,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(sent, isEmpty);
     expect(fieldText(tester), '/status ');
+    final field = tester.widget<TextField>(find.byType(TextField).first);
+    expect(
+      field.controller!.selection,
+      const TextSelection.collapsed(offset: 8),
+      reason: 'the cursor lands right after the inserted command',
+    );
 
     // Clear the field, open the menu again and tap a command: it is sent and
     // the field is left empty.
@@ -418,6 +424,46 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(sent, ['/start']);
     expect(fieldText(tester), 'unfinished notes');
+    await teardownChat(tester);
+  });
+
+  testWidgets('a command long-press in the bot menu keeps an unrelated draft', (
+    tester,
+  ) async {
+    await pumpChat(tester, chatId: _chatId);
+    await typeQuery(tester, 'unfinished notes');
+    final menuButton = find.byIcon(HeroAppIcons.bot.data).first;
+    await tester.tap(menuButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.longPress(find.text('/start'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(sent, isEmpty, reason: 'long press only fills the field');
+    expect(fieldText(tester), '/start unfinished notes');
+    final field = tester.widget<TextField>(find.byType(TextField).first);
+    expect(
+      field.controller!.selection,
+      const TextSelection.collapsed(offset: 7),
+      reason: 'the cursor lands right after the inserted command',
+    );
+    await teardownChat(tester);
+  });
+
+  testWidgets('a menu long-press replaces only the half-typed query', (
+    tester,
+  ) async {
+    await pumpChat(tester, chatId: _chatId);
+    await typeQuery(tester, '/sta');
+    final menuButton = find.byIcon(HeroAppIcons.bot.data).first;
+    await tester.tap(menuButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.longPress(find.text('/start'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(sent, isEmpty);
+    expect(fieldText(tester), '/start ');
     await teardownChat(tester);
   });
 

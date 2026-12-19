@@ -671,14 +671,11 @@ extension _ChatInputBarBots on _ChatInputBarState {
   }
 
   /// Puts a command from the bot menu into the field without sending it,
-  /// replacing whatever was typed (the reference client's long-press).
+  /// inserting it exactly like the inline long-press: a half-typed `/query`
+  /// is replaced by the whole command plus a space, and an unrelated draft
+  /// is kept with the command prepended (the reference client's long-press).
   void _insertBotCommand(BotCommandOption command) {
-    final text = '${_botCommandTarget(command)} ';
-    _controller.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
-    _focus.requestFocus();
+    _insertBotCommandHint(command);
   }
 
   Future<void> _showBotTools() async {
