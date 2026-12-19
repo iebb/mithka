@@ -530,6 +530,10 @@ class ChatViewModel extends ChangeNotifier {
 
   String _draftFormattedText = '';
 
+  /// Bumped on each composer edit so a delayed send clears only the draft
+  /// revision it submitted, never words typed while it was in flight.
+  int _draftRevision = 0;
+
   List<Map<String, dynamic>> _draftFormattedEntities = const [];
 
   final List<_DraftMention> _draftMentions = [];
@@ -806,6 +810,12 @@ class ChatViewModel extends ChangeNotifier {
   bool isPeerPornographicRestricted = false;
 
   String peerRestrictionText = '';
+
+  // The chat itself cannot be opened (deleted, never joined, or the user was
+  // removed and TDLib refuses history). Distinct from isPeerRestricted, which
+  // is a content restriction on a chat that still loads. Drives an error page
+  // instead of a blank transcript.
+  bool isChatUnavailable = false;
 
   bool hasProtectedContent = false;
 
@@ -1907,6 +1917,7 @@ class ChatViewModel extends ChangeNotifier {
     String? formattedText,
     List<Map<String, dynamic>> entities = const [],
   }) {
+    _draftRevision++;
     draft = value;
     _draftFormattedText = formattedText ?? value;
     _draftFormattedEntities = entities;
@@ -2162,17 +2173,37 @@ class ChatViewModel extends ChangeNotifier {
     entities: entities,
   );
 
-  Future<void> sendAttachments(
+  // Returns whether the send was accepted (false when topic creation aborted
+  // it). The return type stays dynamic so older subclass overrides declared
+  // Future<void> keep compiling; a void override yields null, which callers
+  // treat as accepted.
+  Future<dynamic> sendAttachments(
     List<OutgoingAttachment> attachments, {
     String caption = '',
     List<Map<String, dynamic>> captionEntities = const [],
     MessageSendConfiguration sendConfiguration =
         const MessageSendConfiguration(),
   }) async {
-    if (attachments.isEmpty) return;
-    // Capture the reply before re-encoding can yield to a reply change.
+    if (attachments.isEmpty) return false;
+    // Capture the reply and the composed draft before re-encoding can yield to
+    // a reply change or to words typed while the send is pending.
     final replyRevision = _replyRevision;
-    final replyTo = replyToInput;
+    final draftRevision = _draftRevision;
+    final submittedDraft = draft;
+    final replyTarget = replyTo;
+    final replyToBody = replyToInput;
+    // A reply in a bot-topic All view resolves into the replied-to message's
+    // topic. Only the first batch carries reply_to, so every batch also needs
+    // that topic ref; otherwise later batches look like fresh All-view sends
+    // and start another topic, splitting one picker operation in two.
+    final replyTopicId = _replyToChatId == null
+        ? replyTarget?.forumTopicId
+        : null;
+    final sendTopicRef =
+        _forumTopicRef ??
+        (replyTopicId == null
+            ? null
+            : {'@type': 'messageTopicForum', 'forum_topic_id': replyTopicId});
     // The picker hands over measured originals, so composers that skip
     // resolveAttachmentDimensions still need Telegram's photo limits applied.
     attachments = await Future.wait(attachments.map(fitPhotoToTelegramLimits));
@@ -2183,17 +2214,28 @@ class ChatViewModel extends ChangeNotifier {
     ];
     final requests = buildAttachmentSendRequests(
       chatId: chatId,
-      topicId: _forumTopicRef,
+      topicId: sendTopicRef,
       attachments: attachments,
       caption: spaced.text,
       captionEntities: allEntities,
-      replyTo: replyTo,
+      replyTo: replyToBody,
       sendConfiguration: sendConfiguration,
     );
-    _clearDraft();
-    notifyListeners();
     try {
       for (final request in requests) {
+        // The composer's captioned photo/file path used to query TDLib
+        // directly with the (null) "All"-view topic ref, so media never
+        // started a topic the way a text send does. Scope every batch through
+        // the same new-topic logic; a burst shares one created topic.
+        final startedBotTopicId = await _scopeSendToNewBotTopic(request);
+        if (_startsBotTopicFor(request)) {
+          // Topic creation failed: abort instead of sending unscoped into the
+          // bot's private chat (TDLib accepts and queues it even offline).
+          // The draft and reply anchor stay put so the caption survives for a
+          // retry and the caller sees a failed send instead of success.
+          _publishBotTopicCreateFailure();
+          return false;
+        }
         await _client.query(
           _withPaidMessageOptions(
             request,
@@ -2201,8 +2243,14 @@ class ChatViewModel extends ChangeNotifier {
             consumePendingConfiguration: false,
           ),
         );
+        _announceStartedBotTopic(startedBotTopicId);
       }
       _consumeReplyAnchorIfCurrent(replyRevision);
+      if (_draftRevision == draftRevision && draft == submittedDraft) {
+        _clearDraft();
+      }
+      notifyListeners();
+      return true;
     } catch (error) {
       _publishSendFailure(
         ChatSendFailure.fromError(

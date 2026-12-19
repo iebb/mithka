@@ -8,7 +8,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     try {
       chat = await _client.query({'@type': 'getChat', 'chat_id': chatId});
     } catch (error) {
-      if (_markPeerRestricted(error)) {
+      if (_markPeerRestricted(error) || _markChatUnavailable(error)) {
         notifyListeners();
       }
       return;
@@ -1450,6 +1450,23 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       });
       final info = full.obj('bot_info');
       if (info == null) return;
+      // The bot's own identity travels with every command: the suggestion
+      // list shows its avatar next to the command, the same way a group's
+      // member bots do, and the row knows which bot it belongs to.
+      Map<String, dynamic>? user;
+      try {
+        user = await _client.query({'@type': 'getUser', 'user_id': userId});
+      } catch (_) {}
+      final username = user == null ? '' : ChatViewModel._primaryUsername(user);
+      final parsedName = user == null ? '' : TDParse.userName(user).trim();
+      final botName = parsedName.isNotEmpty
+          ? parsedName
+          : username.isNotEmpty
+          ? username
+          : 'Bot';
+      final photo = user == null
+          ? null
+          : TDParse.smallPhoto(user.obj('profile_photo'));
       final menu = _parseBotMenu(info.obj('menu_button'));
       final commands =
           (info.objects('commands') ?? const <Map<String, dynamic>>[])
@@ -1457,6 +1474,10 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
                 (c) => BotCommandOption(
                   command: c.str('command') ?? '',
                   description: c.str('description') ?? '',
+                  botUserId: userId,
+                  botName: botName,
+                  botUsername: username,
+                  botPhoto: photo,
                 ),
               )
               .where((c) => c.command.trim().isNotEmpty)

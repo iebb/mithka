@@ -9,11 +9,11 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'package:cineplay/video_player.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
-import 'package:video_player/video_player.dart';
 import '../app/performance_metrics.dart';
 import '../l10n/app_localizations.dart';
 import '../media/looping_media_playback.dart';

@@ -103,12 +103,17 @@ class ImageEditView extends StatefulWidget {
     this.avatar = false,
     this.initialCaption = '',
     this.showCaption = true,
+    this.jpegOutputSize,
   });
 
   final String sourcePath;
   final bool avatar;
   final String initialCaption;
   final bool showCaption;
+
+  /// Render a centered cover crop directly to the requested JPEG dimensions.
+  /// Normal chat edits retain the source resolution and PNG support.
+  final ({int width, int height})? jpegOutputSize;
 
   @override
   State<ImageEditView> createState() => _ImageEditViewState();
@@ -174,8 +179,31 @@ class _ImageEditViewState extends State<ImageEditView> {
     final ui.Image image;
     try {
       final bytes = await File(widget.sourcePath).readAsBytes();
-      _lossless = !widget.avatar && image_lib.PngDecoder().isValidFile(bytes);
-      image = await decodeImageFromList(bytes);
+      final target = widget.jpegOutputSize;
+      if (target == null) {
+        _lossless = !widget.avatar && image_lib.PngDecoder().isValidFile(bytes);
+        image = await decodeImageFromList(bytes);
+      } else {
+        // Retain enough detail for a 4:3 camera frame in either orientation
+        // without keeping a full sensor-sized bitmap alive during export.
+        final maxEdge = (math.max(target.width, target.height) * 4 / 3).ceil();
+        final codec = await ui.instantiateImageCodecWithSize(
+          await ui.ImmutableBuffer.fromUint8List(bytes),
+          getTargetSize: (width, height) {
+            if (math.max(width, height) <= maxEdge) {
+              return const ui.TargetImageSize();
+            }
+            return width > height
+                ? ui.TargetImageSize(width: maxEdge)
+                : ui.TargetImageSize(height: maxEdge);
+          },
+        );
+        try {
+          image = (await codec.getNextFrame()).image;
+        } finally {
+          codec.dispose();
+        }
+      }
     } catch (_) {
       if (mounted) setState(() => _loadFailed = true);
       return;
@@ -640,13 +668,21 @@ class _ImageEditViewState extends State<ImageEditView> {
     try {
       final width = math.max(1, crop.width.round());
       final height = math.max(1, crop.height.round());
-      final outW = _quarterTurns.isOdd ? height : width;
-      final outH = _quarterTurns.isOdd ? width : height;
+      final target = widget.jpegOutputSize;
+      final outW = target?.width ?? (_quarterTurns.isOdd ? height : width);
+      final outH = target?.height ?? (_quarterTurns.isOdd ? width : height);
+      final cover = math.max(
+        outW / (_quarterTurns.isOdd ? crop.height : crop.width),
+        outH / (_quarterTurns.isOdd ? crop.width : crop.height),
+      );
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder)
         ..translate(outW / 2, outH / 2)
         ..rotate(_quarterTurns * math.pi / 2)
-        ..scale(width / crop.width, height / crop.height)
+        ..scale(
+          target == null ? width / crop.width : cover,
+          target == null ? height / crop.height : cover,
+        )
         ..translate(-crop.center.dx, -crop.center.dy);
       _paintPhoto(canvas, image, _marks);
       final picture = recorder.endRecording();
@@ -677,7 +713,7 @@ class _ImageEditViewState extends State<ImageEditView> {
               data: data,
               width: outW,
               height: outH,
-              quality: widget.avatar ? 90 : 88,
+              quality: widget.avatar || target != null ? 90 : 88,
             ));
       await file.writeAsBytes(encoded, flush: true);
       if (!mounted || ModalRoute.of(context)?.isCurrent == false) {

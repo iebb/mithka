@@ -15,6 +15,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../platform/ohos_support.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
@@ -138,6 +139,9 @@ class CallManager extends ChangeNotifier {
     if (_started) return;
     _started = true;
     groups.start();
+    // A signaling-only call would show an incoming screen that can't answer.
+    // Leave call history intact and let other signed-in devices ring.
+    if (isOhosTarget && !supportsMediaCalls) return;
     // A call must not be created/accepted until this resolves. Otherwise a fast
     // tap can send the stale fallback protocol while the native engine is still
     // reporting its actual versions, leaving the peers unable to bring up media.

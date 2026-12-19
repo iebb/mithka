@@ -44,4 +44,26 @@ void main() {
     expect(source, contains('_profileMusicMessage'));
     expect(source, contains('MusicPlayerController.shared'));
   });
+
+  test(
+    'playing the bar walks the whole saved list, not just the top track',
+    () {
+      // The full list is loaded and handed to the player as the queue.
+      expect(source, contains('getUserProfileAudios'));
+      expect(source, contains('_profileAudios'));
+      expect(
+        source,
+        contains('visibleQueue: tracks.map(_profileMusicMessage).toList()'),
+      );
+    },
+  );
+
+  test('a pinned player sits above the action bar while the profile plays', () {
+    expect(source, contains('GlobalMusicPlayerBar'));
+    expect(source, contains('_profileMusicActive'));
+  });
+
+  test('the music row shows the track cover', () {
+    expect(source, contains('TDImage(photo: music!.cover)'));
+  });
 }

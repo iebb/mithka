@@ -350,6 +350,71 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
     });
   }
 
+  /// Entity kinds that keep a run from being re-styled as a plain URL: each
+  /// carries its own tap target, hides its text from linking, or is laid out
+  /// as an inline widget. `textEntityTypeUrl` is deliberately absent — a
+  /// `Url` entity that covers only part of the URL still lets the detected
+  /// run own the whole link.
+  static const _linkOwnedEntityTypes = {
+    'textEntityTypeTextUrl',
+    'textEntityTypeMention',
+    'textEntityTypeMentionName',
+    'textEntityTypeHashtag',
+    'textEntityTypeCashtag',
+    'textEntityTypeBotCommand',
+    'textEntityTypeEmailAddress',
+    'textEntityTypePhoneNumber',
+    'textEntityTypeBankCardNumber',
+    'textEntityTypeMediaTimestamp',
+    'textEntityTypeDateTime',
+    'textEntityTypeCustomEmoji',
+    'textEntityTypeMathematicalExpression',
+    'textEntityTypeCode',
+    'textEntityTypePre',
+    'textEntityTypePreCode',
+  };
+
+  /// The URL runs in [text] wholly inside [start]..[end] that are not owned by
+  /// a link entity, addressed the way the reference client's Linkify pass
+  /// addresses them: the whole `https://…` run, scheme included, regardless of
+  /// where an entity boundary falls inside it.
+  List<({int start, int end, String url})> _detectedUrlRanges(
+    String text,
+    List<MessageTextEntity> sourceEntities,
+    int start,
+    int end,
+  ) {
+    final out = <({int start, int end, String url})>[];
+    for (final match in _MessageBubbleState._detectedLinkRegExp.allMatches(
+      text,
+    )) {
+      if (match.start < start || match.end > end) continue;
+      var owned = false;
+      var rangeEnd = match.end;
+      for (final entity in sourceEntities) {
+        if (entity.end <= match.start || entity.offset >= match.end) continue;
+        if (_linkOwnedEntityTypes.contains(entity.type)) {
+          owned = true;
+          break;
+        }
+        // A `Url` entity that starts with the run bounds it: the pattern would
+        // swallow trailing CJK the entity deliberately leaves out.
+        if (entity.type == 'textEntityTypeUrl' &&
+            entity.offset <= match.start &&
+            entity.end < rangeEnd) {
+          rangeEnd = entity.end;
+        }
+      }
+      if (owned) continue;
+      out.add((
+        start: match.start,
+        end: rangeEnd,
+        url: text.substring(match.start, rangeEnd),
+      ));
+    }
+    return out;
+  }
+
   List<InlineSpan> _entitySpans(
     String text,
     int start,
@@ -367,6 +432,7 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
             .where((e) => !e.isBlockQuote && e.offset < end && e.end > start)
             .toList()
           ..sort((a, b) => a.offset.compareTo(b.offset));
+    final detectedUrls = _detectedUrlRanges(text, sourceEntities, start, end);
     final spans = <InlineSpan>[];
     var cursor = start;
     while (cursor < end) {
@@ -376,6 +442,14 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
         final eEnd = e.end.clamp(start, end).toInt();
         if (eStart > cursor) next = math.min(next, eStart);
         if (eStart <= cursor && eEnd > cursor) next = math.min(next, eEnd);
+      }
+      // A detected URL is one run even when an entity boundary falls inside
+      // it, so its pieces can each carry the full link.
+      for (final range in detectedUrls) {
+        if (range.start > cursor) next = math.min(next, range.start);
+        if (range.start <= cursor && range.end > cursor) {
+          next = math.min(next, range.end);
+        }
       }
       if (next <= cursor) next = cursor + 1;
       final active = entities
@@ -387,6 +461,13 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
         cursor = next;
         continue;
       }
+      String? detectedUrl;
+      for (final range in detectedUrls) {
+        if (range.start <= cursor && range.end >= next) {
+          detectedUrl = range.url;
+          break;
+        }
+      }
       spans.addAll(
         _textSegmentSpans(
           segment,
@@ -397,6 +478,7 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
           outgoing,
           textOnly: textOnly,
           batchEmojiRepaints: batchEmojiRepaints,
+          detectedUrl: detectedUrl,
         ),
       );
       cursor = next;
@@ -420,6 +502,7 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
     bool outgoing, {
     bool textOnly = false,
     bool batchEmojiRepaints = false,
+    String? detectedUrl,
   }) {
     final spoilerKey = active.spoilerKey;
     final spoilerHidden =
@@ -495,6 +578,29 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
         };
       _linkRecognizers.add(recognizer);
       return [TextSpan(text: segment, style: style, recognizer: recognizer)];
+    }
+    if (detectedUrl != null) {
+      // A piece of a URL run the reference client's Linkify pass would have
+      // covered as one link: every piece — the scheme included — points at
+      // the whole URL.
+      final recognizer = _MessageLinkRecognizer(
+        kind: MessageLinkKind.url,
+        copyValue: detectedUrl,
+        qrValue: _linkQrValueFor(detectedUrl),
+        onOpen: () => openLink(context, detectedUrl),
+      )..onTap = () => openLink(context, detectedUrl);
+      _linkRecognizers.add(recognizer);
+      return [
+        TextSpan(
+          text: segment,
+          style: _pressedLinkStyle(
+            _autoLinkStyle(style, link),
+            detectedUrl,
+            link,
+          ),
+          recognizer: recognizer,
+        ),
+      ];
     }
     final target = _entityTapTarget(segment, effectiveActive);
     if (target == '__bot_command__') {
@@ -686,8 +792,13 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
         case 'textEntityTypeUrl':
           return segment;
         case 'textEntityTypeMention':
+          // A mention resolves in-app through TDLib like any tg:// link. The
+          // tg:// spelling also keeps a FAILED resolution out of the web
+          // browser: _openUnhandledLink offers tg:// to other Telegram apps
+          // (or reports it), while an https://t.me fallback opens a browser
+          // tab — the reported "tap @name, land in the browser".
           return segment.startsWith('@')
-              ? 'https://t.me/${segment.substring(1)}'
+              ? 'tg://resolve?domain=${segment.substring(1)}'
               : null;
         case 'textEntityTypeHashtag':
           return '__hashtag__';
@@ -726,7 +837,7 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
       final isMention = m.group(2) != null;
       final isHashtag = m.group(3) != null;
       final target = isMention
-          ? 'https://t.me/${matched.substring(1)}'
+          ? 'tg://resolve?domain=${matched.substring(1)}'
           : matched;
       if (isHashtag && widget.bubble.onHashtagTap == null) {
         spans.add(
@@ -789,15 +900,18 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
   }
 
   /// A URL copies as itself; a mail or phone run copies the readable value,
-  /// the way the reference client's CopyLink/CopyMail items do.
+  /// the way the reference client's CopyLink/CopyMail items do. A mention
+  /// copies the visible @name, not its tg:// resolve target.
   String _linkCopyValueFor(String target, String visible) {
     final lower = target.toLowerCase();
     if (lower.startsWith('mailto:')) return target.substring(7);
     if (lower.startsWith('tel:')) return visible;
+    if (lower.startsWith('tg://resolve?domain=')) return visible;
     return target;
   }
 
-  /// Only a real web address can be shared as a QR code.
+  /// Only a real web address can be shared as a QR code. A mention's QR is
+  /// its t.me spelling — the scannable form of the same destination.
   String? _linkQrValueFor(String target) {
     final lower = target.toLowerCase();
     if (lower.startsWith('http://') || lower.startsWith('https://')) {
@@ -805,6 +919,10 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
     }
     if (lower.startsWith('www.')) return 'https://$target';
     if (lower.startsWith('t.me/')) return 'https://$target';
+    const resolvePrefix = 'tg://resolve?domain=';
+    if (lower.startsWith(resolvePrefix)) {
+      return 'https://t.me/${target.substring(resolvePrefix.length)}';
+    }
     return null;
   }
 

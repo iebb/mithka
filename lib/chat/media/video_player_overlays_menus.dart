@@ -112,14 +112,6 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
     );
   }
 
-  List<FVideoChapter> _resolvedChapters(VideoPlayerController controller) {
-    final duration = controller.value.duration;
-    return FVideoChapter.parseFromText(
-      widget.title,
-      maxDuration: duration > Duration.zero ? duration : null,
-    );
-  }
-
   void _handleReusablePositionChanged(Duration position) {
     if (_nextVideoPrewarmed) return;
     if (_completionAction != VideoCompletionAction.autoplayNext) return;

@@ -222,8 +222,13 @@ class AppChatPageRoute<T> extends PageRoute<T>
       // and tab strip are painted by both pages at the same coordinates, so a
       // plain fade reads as if only the conversation changed. Leaving one
       // (a back swipe to the chat list) keeps the ordinary slide.
+      //
+      // Symmetric curve: `AppMotion.standard` is front-loaded, so the entering
+      // page was already ~90% opaque after two frames and everything on the
+      // outgoing page (the new-topic card above all) disappeared in a cut
+      // instead of dissolving.
       return FadeTransition(
-        opacity: CurvedAnimation(parent: animation, curve: AppMotion.standard),
+        opacity: CurvedAnimation(parent: animation, curve: Curves.easeInOut),
         child: child,
       );
     }

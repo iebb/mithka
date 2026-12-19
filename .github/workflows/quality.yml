@@ -183,6 +183,7 @@ jobs:
           test/chat/plus_menu_search_test.dart
           test/chat/ohos_message_qr_test.dart
           test/chat/composer_clipboard_edit_test.dart
+          test/chats_moments/deleted_account_live_update_test.dart
           test/chats_moments/story_authoring_permission_test.dart
           test/chat/telegram_mini_app_platform_test.dart
           test/settings/settings_structure_test.dart
