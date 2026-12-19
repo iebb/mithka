@@ -4403,7 +4403,10 @@
     <string name="storyStealthActivate">Activar modo sigiloso</string>
     <string name="storyStealthActive">Modo sigiloso activo</string>
     <string name="storyStealthViewsHidden">Modo sigiloso · visitas ocultas</string>
-    <string name="storyViewCount">{count} visualizaciones</string>
+    <plurals name="storyViewCount">
+        <item quantity="one">{count} visualización</item>
+        <item quantity="other">{count} visualizaciones</item>
+    </plurals>
     <string name="chatUnavailableMessage">Este chat no está disponible. Puede que se haya eliminado o que ya no tengas acceso.</string>
     <string name="topicChatBotNewThreadTitle">Nuevo hilo</string>
     <string name="topicChatBotNewThreadBody">Escribe cualquier mensaje para crear un nuevo hilo.</string>

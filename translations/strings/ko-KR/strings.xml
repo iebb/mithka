@@ -4385,7 +4385,9 @@
     <string name="storyStealthActivate">스텔스 모드 켜기</string>
     <string name="storyStealthActive">스텔스 모드가 켜져 있습니다</string>
     <string name="storyStealthViewsHidden">스텔스 모드 · 조회수 숨김</string>
-    <string name="storyViewCount">조회 {count}회</string>
+    <plurals name="storyViewCount">
+        <item quantity="other">조회 {count}회</item>
+    </plurals>
     <string name="chatUnavailableMessage">이 채팅을 사용할 수 없습니다. 삭제되었거나 더 이상 접근할 수 없을 수 있습니다.</string>
     <string name="topicChatBotNewThreadTitle">새 스레드</string>
     <string name="topicChatBotNewThreadBody">아무 메시지나 입력하면 새 스레드가 만들어집니다.</string>

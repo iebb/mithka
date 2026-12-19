@@ -5770,6 +5770,8 @@ abstract final class AppStringKeys {
   static const storyStealthActivate = 'storyStealthActivate';
   static const storyStealthActive = 'storyStealthActive';
   static const storyStealthViewsHidden = 'storyStealthViewsHidden';
+
+  /// Counted (`AppStrings.plural`): `{count}` views.
   static const storyViewCount = 'storyViewCount';
   static const storyAreaMessage = 'storyAreaMessage';
   static const loginSendEmailCode = 'loginSendEmailCode';

@@ -4403,7 +4403,10 @@
     <string name="storyStealthActivate">Activer le mode furtif</string>
     <string name="storyStealthActive">Mode furtif actif</string>
     <string name="storyStealthViewsHidden">Mode furtif · vues masquées</string>
-    <string name="storyViewCount">{count} vues</string>
+    <plurals name="storyViewCount">
+        <item quantity="one">{count} vue</item>
+        <item quantity="other">{count} vues</item>
+    </plurals>
     <string name="chatUnavailableMessage">Cette discussion est indisponible. Elle a peut-être été supprimée ou vous n'y avez plus accès.</string>
     <string name="topicChatBotNewThreadTitle">Nouveau fil</string>
     <string name="topicChatBotNewThreadBody">Saisissez n'importe quel message pour créer un nouveau fil.</string>

@@ -696,9 +696,10 @@ class _StoryViewerViewState extends State<StoryViewerView>
                                   ? AppStrings.t(
                                       AppStringKeys.storyStealthViewsHidden,
                                     )
-                                  : AppStrings.t(AppStringKeys.storyViewCount, {
-                                      'count': _current?.viewCount ?? 0,
-                                    }),
+                                  : AppStrings.plural(
+                                      AppStringKeys.storyViewCount,
+                                      _current?.viewCount ?? 0,
+                                    ),
                               style: TextStyle(
                                 fontSize: 11,
                                 color: Colors.white.withValues(alpha: 0.75),

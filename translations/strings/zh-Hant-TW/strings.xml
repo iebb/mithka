@@ -4385,7 +4385,9 @@
     <string name="storyStealthActivate">開啟隱身模式</string>
     <string name="storyStealthActive">隱身模式已開啟</string>
     <string name="storyStealthViewsHidden">隱身模式 · 觀看記錄已隱藏</string>
-    <string name="storyViewCount">{count} 次觀看</string>
+    <plurals name="storyViewCount">
+        <item quantity="other">{count} 次觀看</item>
+    </plurals>
     <string name="chatUnavailableMessage">無法存取該聊天。它可能已被刪除，或你已不在其中。</string>
     <string name="topicChatBotNewThreadTitle">新話題</string>
     <string name="topicChatBotNewThreadBody">傳送任意訊息即可建立新話題。</string>

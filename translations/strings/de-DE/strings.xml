@@ -4403,7 +4403,10 @@
     <string name="storyStealthActivate">Stealth-Modus aktivieren</string>
     <string name="storyStealthActive">Stealth-Modus aktiv</string>
     <string name="storyStealthViewsHidden">Stealth-Modus · Aufrufe verborgen</string>
-    <string name="storyViewCount">{count} Aufrufe</string>
+    <plurals name="storyViewCount">
+        <item quantity="one">{count} Aufruf</item>
+        <item quantity="other">{count} Aufrufe</item>
+    </plurals>
     <string name="chatUnavailableMessage">Dieser Chat ist nicht verfügbar. Er wurde möglicherweise gelöscht oder du hast keinen Zugriff mehr.</string>
     <string name="topicChatBotNewThreadTitle">Neuer Thread</string>
     <string name="topicChatBotNewThreadBody">Sende eine beliebige Nachricht, um einen neuen Thread zu erstellen.</string>

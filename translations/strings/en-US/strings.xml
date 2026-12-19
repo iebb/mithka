@@ -4403,7 +4403,10 @@
     <string name="storyStealthActivate">Activate stealth mode</string>
     <string name="storyStealthActive">Stealth mode active</string>
     <string name="storyStealthViewsHidden">Stealth mode · views hidden</string>
-    <string name="storyViewCount">{count} views</string>
+    <plurals name="storyViewCount">
+        <item quantity="one">{count} view</item>
+        <item quantity="other">{count} views</item>
+    </plurals>
     <string name="chatUnavailableMessage">This chat is unavailable. It may have been deleted, or you no longer have access to it.</string>
     <string name="topicChatBotNewThreadTitle">New Thread</string>
     <string name="topicChatBotNewThreadBody">Type any message to create a new thread.</string>

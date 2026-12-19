@@ -4384,8 +4384,10 @@
     <string name="storyPublishedCount">{count} 件のストーリーを公開しました</string>
     <string name="storyStealthActivate">ステルスモードを有効にする</string>
     <string name="storyStealthActive">ステルスモードが有効です</string>
-    <string name="storyStealthViewsHidden">ステルスモード · 閲覧者は非表示</string>
-    <string name="storyViewCount">{count} 回閲覧</string>
+    <string name="storyStealthViewsHidden">ステルスモード · 閲覧数は非表示</string>
+    <plurals name="storyViewCount">
+        <item quantity="other">{count} 回閲覧</item>
+    </plurals>
     <string name="chatUnavailableMessage">このチャットは利用できません。削除されたか、アクセス権がなくなった可能性があります。</string>
     <string name="topicChatBotNewThreadTitle">新しいスレッド</string>
     <string name="topicChatBotNewThreadBody">任意のメッセージを送信すると新しいスレッドが作成されます。</string>
