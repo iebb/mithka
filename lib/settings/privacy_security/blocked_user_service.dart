@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
+import 'keyword_blocker.dart';
 
 typedef BlockedUserQueryForSlot =
     Future<Map<String, dynamic>> Function(
@@ -179,6 +180,28 @@ class BlockedUserService extends ChangeNotifier {
     if (!_loadedSlots.contains(slot)) {
       await loadBlockedUsers(accountSlot: slot);
     }
+  }
+
+  /// Removes a user from the main block list (`block_list: null` is TDLib's
+  /// unblock). The local pending-block marker goes too, or the next reload
+  /// would fold the id straight back into the snapshot.
+  Future<void> unblockUser(int userId) async {
+    if (userId <= 0) return;
+    _ensureStarted();
+    final slot = _activeSlot();
+    await _queryForSlot({
+      '@type': 'setMessageSenderBlockList',
+      'sender_id': {'@type': 'messageSenderUser', 'user_id': userId},
+      'block_list': null,
+    }, slot);
+    final next = <int>{...?_blockedUserIdsBySlot[slot]}..remove(userId);
+    _locallyBlockedBySlot[slot]?.remove(userId);
+    _blockedUserIdsBySlot[slot] = Set<int>.unmodifiable(next);
+    // A block performed through a message action also persisted the sender in
+    // the local keyword/spam filter; without clearing it ChatViewModel keeps
+    // hiding that sender's messages even after the server unblock.
+    KeywordBlocker.shared.removeBlockedSender(userId);
+    if (slot == _activeSlot()) notifyListeners();
   }
 
   @override

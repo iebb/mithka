@@ -495,6 +495,7 @@ class HeroAppIcons {
   static const camera = AppIconData(HeroiconsOutline.camera);
   static const check = AppIconData(HeroiconsOutline.check);
   static const checkDouble = AppIconData(HeroiconsOutline.check);
+  static const checkBadge = AppIconData(HeroiconsOutline.checkBadge);
   static const chevronDown = AppIconData(HeroiconsOutline.chevronDown);
   static const chevronLeft = AppIconData(HeroiconsOutline.chevronLeft);
   static const chevronRight = AppIconData(HeroiconsOutline.chevronRight);
@@ -607,6 +608,7 @@ class HeroAppIcons {
   static const play = AppIconData(HeroiconsOutline.play);
   static const plus = AppIconData(HeroiconsOutline.plus);
   static const qrcode = AppIconData(HeroiconsOutline.qrCode);
+  static const rocketLaunch = AppIconData(HeroiconsOutline.rocketLaunch);
   static const questionCircle = AppIconData(
     HeroiconsOutline.questionMarkCircle,
   );

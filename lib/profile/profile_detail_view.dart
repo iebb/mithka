@@ -24,15 +24,18 @@ import '../app/primary_chat_launcher.dart';
 import '../call/call_manager.dart';
 import '../chat/appearance/chat_wallpaper.dart';
 import '../chat/chat_first_contact_info.dart';
+import '../chat/chat_picker_view.dart';
 import '../chat/links_search/chat_search_view.dart';
 import '../chat/links_search/link_handler.dart';
 import '../chat/media/full_image_viewer.dart';
 import '../chat/media/music_player_controller.dart';
 import '../chat/messages/telegram_rich_text.dart';
+import '../chat/mini_apps/telegram_mini_app_view.dart';
 import '../chat/secret_chat_service.dart';
 import '../chat/stickers/custom_emoji.dart';
 import '../chat/stickers/sticker_item.dart';
 import '../chat/stickers/sticker_preview.dart';
+import '../components/app_anchored_menu.dart';
 import '../components/app_confirm_dialog.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
@@ -47,6 +50,7 @@ import '../platform/adaptive_platform.dart';
 import '../platform/ohos_support.dart';
 import '../settings/local_premium.dart';
 import '../settings/privacy_security/blocked_user_service.dart';
+import '../settings/profile_account/edit_field_view.dart';
 import '../settings/profile_account/edit_profile_view.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
@@ -54,6 +58,8 @@ import '../tdlib/td_models.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_controller.dart';
+import 'bot_info_edit_view.dart';
+import 'profile_common_groups_view.dart';
 import 'profile_contact_management_view.dart';
 import 'profile_contact_service.dart';
 import 'profile_gifts.dart';
@@ -99,6 +105,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   String _bio = '';
   List<MessageTextEntity> _bioEntities = const [];
   TdFileRef? _photo;
+  int _dc = 0;
+  Offset? _idMenuTapPos;
   bool _isOnline = false;
   bool _isPremium = false;
   int _emojiStatusId = 0;
@@ -112,6 +120,22 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   String _birthday = '';
   String _location = '';
   String _businessHours = '';
+  int _commonGroupCount = 0;
+  String _note = '';
+  int _personalChatId = 0;
+  String _personalChatTitle = '';
+  TdFileRef? _personalChatPhoto;
+  int _personalChatMemberCount = 0;
+  String _personalChatLastMessage = '';
+  List<MessageTextEntity> _personalChatLastEntities = const [];
+  int _personalChatLastDate = 0;
+  int _communityId = 0;
+  String _communityTitle = '';
+  bool _isVerified = false;
+  bool _canBeCalled = true;
+  bool _botHasMainWebApp = false;
+  bool _botCanJoinGroups = false;
+  bool _botCanBeEdited = false;
   int _giftCount = 0;
   List<StickerItem> _gifts = const [];
   List<int> _postStoryIds = const [];
@@ -119,6 +143,10 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
 
   /// The profile's saved track (`userFullInfo.first_profile_audio`).
   MessageMusic? _music;
+
+  /// Every saved track on the profile, in order. The bar shows the first;
+  /// playing it walks the whole list, not just the top track.
+  List<MessageMusic> _profileAudios = const [];
   bool _musicPressed = false;
   bool _hideIdentity = false;
   bool _isMe = false;
@@ -200,6 +228,15 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           _rawPhone = user.str('phone_number') ?? '';
           _phone = TDParse.formatPhone(_rawPhone);
           _photo = TDParse.smallPhoto(user.obj('profile_photo'));
+          _dc =
+              dcIdFromRemoteFileId(
+                user
+                    .obj('profile_photo')
+                    ?.obj('small')
+                    ?.obj('remote')
+                    ?.str('id'),
+              ) ??
+              0;
           _isOnline = TDParse.isUserOnline(user);
           // Our own profile overlays the self-build local-premium switch;
           // other users keep the raw server value.
@@ -209,9 +246,16 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                 )
               : user.boolean('is_premium') ?? false;
           _isContact = _isMe || (user.boolean('is_contact') ?? false);
-          _isBot = user.obj('type')?.type == 'userTypeBot';
+          _isBot = TDParse.isBotUser(user);
           _isDeleted = TDParse.isDeletedUser(user);
           _isRegularUser = user.obj('type')?.type == 'userTypeRegular';
+          _isVerified =
+              user.obj('verification_status')?.boolean('is_verified') ?? false;
+          _botHasMainWebApp =
+              user.obj('type')?.boolean('has_main_web_app') ?? false;
+          _botCanJoinGroups =
+              user.obj('type')?.boolean('can_join_groups') ?? false;
+          _botCanBeEdited = user.obj('type')?.boolean('can_be_edited') ?? false;
           _hasLoadedUser = true;
           _statusText = TDParse.userStatus(user);
         });
@@ -235,12 +279,27 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                 business?.obj('opening_hours'),
           );
           _giftCount = giftCount;
+          _commonGroupCount = full.integer('group_in_common_count') ?? 0;
+          _note = full.obj('note')?.str('text') ?? '';
+          _personalChatId = full.int64('personal_chat_id') ?? 0;
+          _communityId = full.int64('community_id') ?? 0;
+          // TDLib reports the block state on the full info itself; the
+          // service snapshot is only a fallback for the action's own result.
+          _isBlocked = full.obj('block_list')?.type == 'blockListMain';
+          _canBeCalled = full.boolean('can_be_called') ?? true;
           // Telegram keeps the saved track here for every account, our own
           // included: `music` / `business_info.music` are free-text fields,
           // not the track, and carry nothing playable.
           _music = TDParse.musicFromAudio(full.obj('first_profile_audio'));
         });
+        if (_personalChatId != 0) {
+          unawaited(_resolveChatTitle(_personalChatId, isPersonal: true));
+        }
+        if (_communityId != 0) {
+          unawaited(_resolveChatTitle(_communityId, isPersonal: false));
+        }
         if (giftCount > 0) unawaited(_loadGifts());
+        if (_music != null) unawaited(_loadProfileAudios());
       }
     } catch (_) {}
     try {
@@ -296,6 +355,120 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       if (chatId == null) return;
       unawaited(_wallpaperController.load(chatId));
       unawaited(_loadStoryCollections(chatId));
+    } catch (_) {}
+  }
+
+  Future<void> _resolveChatTitle(int chatId, {required bool isPersonal}) async {
+    try {
+      final chat = await TdClient.shared.query({
+        '@type': 'getChat',
+        'chat_id': chatId,
+      });
+      if (!mounted) return;
+      final title = chat.str('title') ?? '';
+      final photo = TDParse.smallPhoto(chat.obj('photo'));
+      setState(() {
+        if (isPersonal) {
+          if (_personalChatId == chatId) {
+            _personalChatTitle = title;
+            _personalChatPhoto = photo;
+          }
+        } else {
+          if (_communityId == chatId) _communityTitle = title;
+        }
+      });
+      // The personal-channel card shows the subscriber count. There is no
+      // `getChatFullInfo` in TDLib's scheme — `member_count` lives on
+      // supergroupFullInfo, so the chat's supergroup id feeds
+      // getSupergroupFullInfo.
+      if (isPersonal) {
+        final supergroupId = chat.obj('type')?.int64('supergroup_id');
+        if (supergroupId != null && supergroupId > 0) {
+          try {
+            final full = await TdClient.shared.query({
+              '@type': 'getSupergroupFullInfo',
+              'supergroup_id': supergroupId,
+            });
+            if (!mounted) return;
+            setState(() {
+              if (_personalChatId == chatId) {
+                _personalChatMemberCount = full.integer('member_count') ?? 0;
+              }
+            });
+          } catch (_) {}
+        }
+        unawaited(_loadPersonalChannelLastMessage(chatId));
+      }
+    } catch (_) {}
+  }
+
+  /// The personal-channel card previews the channel's latest message like the
+  /// reference client's profile channel cell. Only a text message carries a
+  /// preview here; other content leaves the title row uncluttered.
+  Future<void> _loadPersonalChannelLastMessage(int chatId) async {
+    try {
+      final res = await TdClient.shared.query({
+        '@type': 'getChatHistory',
+        'chat_id': chatId,
+        'from_message_id': 0,
+        'offset': 0,
+        'limit': 1,
+        'only_local': false,
+      });
+      if (!mounted) return;
+      final messages =
+          res.objects('messages') ?? const <Map<String, dynamic>>[];
+      if (messages.isEmpty) return;
+      final msg = messages.first;
+      final content = msg.obj('content') ?? const <String, dynamic>{};
+      final parsed = TDParse.message(msg, isChannel: true);
+      final date = msg.integer('date') ?? 0;
+      // Read the content directly: a messageRichMessage keeps its text in
+      // blocks (message.text is empty), so messagePreviewText would lose it to
+      // the generic "[消息]" label. TDParse.messageText / messageTextEntities
+      // flatten rich messages and keep their formatting.
+      final isAlbum = parsed != null && parsed.mediaAlbumId != 0;
+      final String preview;
+      if (parsed == null) {
+        preview = '';
+      } else if (isAlbum) {
+        final caption =
+            TDParse.formattedTextForContent(content)?.str('text')?.trim() ?? '';
+        preview = caption.isEmpty
+            ? AppStrings.t(AppStringKeys.chatInfoAlbum)
+            : '${AppStrings.t(AppStringKeys.chatInfoAlbum)} · $caption';
+      } else {
+        preview = TDParse.messageText(content, isChannel: true).trim();
+      }
+      setState(() {
+        if (_personalChatId == chatId) {
+          _personalChatLastEntities = isAlbum
+              ? const []
+              : TDParse.messageTextEntities(content);
+          _personalChatLastMessage = preview;
+          _personalChatLastDate = date;
+        }
+      });
+    } catch (_) {}
+  }
+
+  /// Loads every saved track so the music bar can play the whole list, not
+  /// just the first track shown on the profile.
+  Future<void> _loadProfileAudios() async {
+    try {
+      final res = await TdClient.shared.query({
+        '@type': 'getUserProfileAudios',
+        'user_id': widget.userId,
+        'offset': 0,
+        'limit': 100,
+      });
+      final audios = <MessageMusic>[];
+      for (final a in res.objects('audios') ?? const <Map<String, dynamic>>[]) {
+        final music = TDParse.musicFromAudio(a);
+        if (music != null) audios.add(music);
+      }
+      if (!mounted) return;
+      setState(() => _profileAudios = audios);
     } catch (_) {}
   }
 
@@ -394,6 +567,75 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           child: Text(AppStrings.t(AppStringKeys.countryPickerCancel)),
         ),
       ),
+    );
+  }
+
+  /// The Telegram ID menu, modelled on the reference client: copy the bare ID
+  /// or one of three link forms — the universal `tg://user` link, the Android
+  /// `openmessage` deep link and the iOS `t.me/@id` link. The title carries the
+  /// bare ID.
+  void _showIdMenu() {
+    final id = widget.userId;
+    if (id <= 0) return;
+    final pos = _idMenuTapPos;
+    showAppAnchoredMenu(
+      context: context,
+      anchor: pos == null ? Rect.zero : Rect.fromLTWH(pos.dx, pos.dy, 1, 1),
+      header: '$id',
+      actions: [
+        AppMenuAction(
+          key: 'copy-id',
+          label: AppStrings.t(AppStringKeys.profileDetailCopyId),
+          icon: HeroAppIcons.clipboard,
+          onSelected: () => unawaited(_copyValue('$id')),
+        ),
+        AppMenuAction(
+          key: 'copy-link',
+          label: AppStrings.t(AppStringKeys.profileDetailCopyLink),
+          icon: HeroAppIcons.link,
+          onSelected: () => unawaited(_copyValue('tg://user?id=$id')),
+        ),
+        AppMenuAction(
+          key: 'copy-link-android',
+          label: AppStrings.t(AppStringKeys.profileDetailCopyLinkAndroid),
+          icon: HeroAppIcons.link,
+          onSelected: () =>
+              unawaited(_copyValue('tg://openmessage?user_id=$id')),
+        ),
+        AppMenuAction(
+          key: 'copy-link-ios',
+          label: AppStrings.t(AppStringKeys.profileDetailCopyLinkIos),
+          icon: HeroAppIcons.link,
+          onSelected: () => unawaited(_copyValue('https://t.me/@id$id')),
+        ),
+      ],
+    );
+  }
+
+  /// The username menu, mirroring the ID menu: the title is the @username and
+  /// the actions copy the bare name or the public link.
+  void _showUsernameMenu(String username) {
+    final name = username.trim().replaceFirst(RegExp(r'^@+'), '');
+    if (name.isEmpty) return;
+    final pos = _idMenuTapPos;
+    showAppAnchoredMenu(
+      context: context,
+      anchor: pos == null ? Rect.zero : Rect.fromLTWH(pos.dx, pos.dy, 1, 1),
+      header: '@$name',
+      actions: [
+        AppMenuAction(
+          key: 'copy-username',
+          label: AppStrings.t(AppStringKeys.profileDetailCopyUsername),
+          icon: HeroAppIcons.clipboard,
+          onSelected: () => unawaited(_copyValue('@$name')),
+        ),
+        AppMenuAction(
+          key: 'copy-link',
+          label: AppStrings.t(AppStringKeys.profileDetailCopyLink),
+          icon: HeroAppIcons.link,
+          onSelected: () => unawaited(_copyValue('https://t.me/$name')),
+        ),
+      ],
     );
   }
 
@@ -543,7 +785,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       backgroundColor: Colors.transparent,
       builder: (_) => _ProfileContextMenu(
         showManage: !_isDeleted,
-        showBlock: !_isMe && !_isBlocked && !_isDeleted,
+        showBlock: !_isMe && !_isDeleted,
+        blocked: _isBlocked,
         manageLabel: _isMe
             ? context.l10n.t(AppStringKeys.profileToolsTitle)
             : context.l10n.t(AppStringKeys.profileContactManagementTitle),
@@ -565,6 +808,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         _copyProfileLink();
       case _ProfileContextAction.blockUser:
         await _blockUser();
+      case _ProfileContextAction.unblockUser:
+        await _unblockUser();
     }
   }
 
@@ -584,6 +829,132 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       showToast(
         context,
         AppStrings.t(AppStringKeys.chatBlockUserFailed, {'value1': e}),
+      );
+    }
+  }
+
+  Future<void> _unblockUser() async {
+    try {
+      await BlockedUserService.shared.unblockUser(widget.userId);
+      if (mounted) setState(() => _isBlocked = false);
+    } catch (e) {
+      if (!mounted) return;
+      showToast(
+        context,
+        AppStrings.t(AppStringKeys.profileDetailUnblockFailed, {'value1': e}),
+      );
+    }
+  }
+
+  /// The contact note is editable right here — no trip through the contact
+  /// management page. TDLib only accepts notes for contacts, never for self.
+  Future<void> _editNote() async {
+    final value = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => EditFieldView(
+          title: AppStrings.t(AppStringKeys.profileDetailNote),
+          initial: _note,
+          hint: AppStrings.t(
+            AppStringKeys.profileContactManagementOnlyYouCanSeeIt,
+          ),
+          multiline: true,
+        ),
+      ),
+    );
+    if (value == null || !mounted) return;
+    try {
+      await TdClient.shared.query(setUserNoteRequest(widget.userId, value));
+      if (mounted) setState(() => _note = value.trim());
+    } catch (_) {
+      if (!mounted) return;
+      showToast(context, AppStrings.t(AppStringKeys.editProfileSaveFailed));
+    }
+  }
+
+  void _openCommonGroups() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            ProfileCommonGroupsView(userId: widget.userId, name: _name),
+      ),
+    );
+  }
+
+  void _openPersonalChat() {
+    final id = _personalChatId;
+    if (id == 0) return;
+    unawaited(
+      openChatFromCurrentWindow(context, chatId: id, title: _personalChatTitle),
+    );
+  }
+
+  void _openCommunity() {
+    final id = _communityId;
+    if (id == 0) return;
+    unawaited(
+      openChatFromCurrentWindow(context, chatId: id, title: _communityTitle),
+    );
+  }
+
+  Future<void> _openBotApp() async {
+    final opened = await openTelegramMiniApp(
+      context,
+      chatId: _chatId ?? 0,
+      botUserId: widget.userId,
+      url: '',
+      title: _name,
+      mainWebApp: true,
+    );
+    if (!opened && mounted) {
+      showToast(context, AppStrings.t(AppStringKeys.miniAppCannotStart));
+    }
+  }
+
+  /// The owner of a bot (`userTypeBot.can_be_edited`) edits its info here;
+  /// the profile re-reads afterwards so the new name / about show at once.
+  Future<void> _openBotEdit() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => BotInfoEditView(botUserId: widget.userId, name: _name),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
+  /// A bot that can join groups (`can_join_groups` true) is added through the
+  /// ordinary chat picker, then the group opens so the result is visible.
+  Future<void> _addBotToGroup() async {
+    final chat = await Navigator.of(context).push<ChatSummary>(
+      MaterialPageRoute(
+        builder: (_) => const ChatPickerView(
+          title: AppStringKeys.profileDetailAddToGroup,
+          allowedKinds: {ChatKind.group},
+          allowChannels: false,
+          allowContacts: false,
+        ),
+      ),
+    );
+    if (chat == null || !mounted) return;
+    try {
+      await TdClient.shared.query({
+        '@type': 'addChatMember',
+        'chat_id': chat.id,
+        'user_id': widget.userId,
+      });
+      if (!mounted) return;
+      showToast(context, AppStrings.t(AppStringKeys.profileDetailAddedToGroup));
+      await openChatFromCurrentWindow(
+        context,
+        chatId: chat.id,
+        title: chat.title,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      showToast(
+        context,
+        AppStrings.t(AppStringKeys.profileDetailAddToGroupFailed, {
+          'value1': e,
+        }),
       );
     }
   }
@@ -679,13 +1050,21 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                     padding: EdgeInsets.zero,
                     children: [
                       _header(),
-                      if (_photos.isNotEmpty) ...[
+                      // A lone profile photo is already the avatar; the featured
+                      // strip only earns its card once there is a second photo.
+                      if (_photos.length > 1) ...[
                         _profileGap(wallpaper != null),
                         _photosCard(),
                       ],
-                      if (_gifts.isNotEmpty) ...[
+                      // The saved-track strip plays the whole profile playlist.
+                      if (_music != null) ...[
                         _profileGap(wallpaper != null),
-                        _giftsCard(),
+                        _profileMusicBar(),
+                      ],
+                      // The personal channel: avatar, title, subscriber count.
+                      if (_personalChatId != 0) ...[
+                        _profileGap(wallpaper != null),
+                        _personalChannelCard(),
                       ],
                       if (_hasProfileCollections) ...[
                         _profileGap(wallpaper != null),
@@ -697,9 +1076,23 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                         _profileGap(wallpaper != null),
                         _infoCard(),
                       ],
+                      if (_gifts.isNotEmpty) ...[
+                        _profileGap(wallpaper != null),
+                        _giftsCard(),
+                      ],
                       const SizedBox(height: 24),
                     ],
                   ),
+                ),
+                // The profile playlist pins a player above the action bar so it
+                // stays on screen while the list scrolls, showing the current
+                // track (cover, progress, controls) as the queue auto-advances.
+                AnimatedBuilder(
+                  animation: MusicPlayerController.shared,
+                  builder: (context, _) {
+                    if (!_profileMusicActive) return const SizedBox.shrink();
+                    return const GlobalMusicPlayerBar();
+                  },
                 ),
                 if (!_isDeleted) _bottomBar(),
               ],
@@ -738,24 +1131,87 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     child: const SizedBox(height: 12),
   );
 
-  List<(String, String)> get _infoRows {
+  List<_ProfileInfoRow> get _infoRows {
     final registration = _registrationText;
     return [
-      // The bio lives in the header (and only there), so it never needs a
-      // second, truncated-looking home among the detail rows.
-      if (_birthday.isNotEmpty)
-        (AppStrings.t(AppStringKeys.profileDetailBirthday), _birthday),
+      // Identity leads: Telegram ID, phone, registration, birthday. The bio
+      // lives in the header only, so it never needs a second home here.
+      if (widget.userId > 0)
+        (
+          label: AppStrings.t(AppStringKeys.profileDetailTelegramId),
+          value: '${widget.userId}',
+          copyValue: '${widget.userId}',
+          onTap: _showIdMenu,
+          copyable: true,
+        ),
+      // The eye toggle hides the number: the row (with its long-press copy
+      // affordance) goes absent, the same semantics the header's hidePhone
+      // uses in fullProfileIdentityLines.
+      if (_phone.isNotEmpty && !_hideIdentity)
+        (
+          label: AppStrings.t(AppStringKeys.editProfilePhone),
+          value: _phone,
+          copyValue: null,
+          onTap: null,
+          copyable: true,
+        ),
       if (registration.isNotEmpty)
         (
-          AppStrings.t(AppStringKeys.chatFirstContactRegistration),
-          registration,
+          label: AppStrings.t(AppStringKeys.chatFirstContactRegistration),
+          value: registration,
+          copyValue: null,
+          onTap: null,
+          copyable: false,
+        ),
+      if (_birthday.isNotEmpty)
+        (
+          label: AppStrings.t(AppStringKeys.profileDetailBirthday),
+          value: _birthday,
+          copyValue: null,
+          onTap: null,
+          copyable: false,
+        ),
+      if (_commonGroupCount > 0 && !_isMe)
+        (
+          label: AppStrings.t(AppStringKeys.profileCommonGroupsTitle),
+          value: _commonGroupCount.toString(),
+          copyValue: null,
+          onTap: _openCommonGroups,
+          copyable: false,
+        ),
+      if (_communityId != 0)
+        (
+          label: AppStrings.t(AppStringKeys.communityTitle),
+          value: _communityTitle.isEmpty
+              ? _communityId.toString()
+              : _communityTitle,
+          copyValue: null,
+          onTap: _openCommunity,
+          copyable: false,
+        ),
+      if (_note.isNotEmpty)
+        (
+          label: AppStrings.t(AppStringKeys.profileDetailNote),
+          value: _note,
+          copyValue: null,
+          onTap: _isContact && !_isMe ? _editNote : null,
+          copyable: true,
         ),
       if (_location.isNotEmpty)
-        (AppStrings.t(AppStringKeys.profileDetailLocation), _location),
+        (
+          label: AppStrings.t(AppStringKeys.profileDetailLocation),
+          value: _location,
+          copyValue: null,
+          onTap: null,
+          copyable: true,
+        ),
       if (_businessHours.isNotEmpty)
         (
-          AppStrings.t(AppStringKeys.profileDetailBusinessHours),
-          _businessHours,
+          label: AppStrings.t(AppStringKeys.profileDetailBusinessHours),
+          value: _businessHours,
+          copyValue: null,
+          onTap: null,
+          copyable: true,
         ),
     ];
   }
@@ -875,10 +1331,37 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   /// name/username/status.
   Widget _header() {
     final top = topChromeInsetOf(context);
-    final bannerH = top + 232;
-    final status = _isOnline
-        ? AppStrings.t(AppStringKeys.presenceOnline)
-        : _statusText;
+    // The cover band hugs the bio instead of jumping to a fixed tall band:
+    // measure the bio at the width it actually renders, so a one-line bio adds
+    // only its own line and no bio leaves just the base band — no blank stretch
+    // above the avatar either way.
+    double bioBand = 0;
+    if (_bio.isNotEmpty) {
+      final bioWidth =
+          MediaQuery.of(context).size.width - 40 - (_isMe ? 25 : 0);
+      final painter = TextPainter(
+        text: TextSpan(
+          text: _bio,
+          style: const TextStyle(fontSize: 15, height: 1.3),
+        ),
+        textDirection: Directionality.of(context),
+      )..layout(maxWidth: bioWidth > 0 ? bioWidth : 100);
+      bioBand = painter.height + 20;
+      painter.dispose();
+    }
+    // The identity panel used to overlap the cover by 34px via a transform,
+    // which still reserved those 34px of layout height below the cover — a
+    // blank stripe on every profile, bio or not. Paint the overlap with the
+    // Stack instead: the cover sits behind at its full height, the panel is
+    // laid out where the overlap ends, and nothing reserves dead space.
+    final bannerH = top + 100 + bioBand;
+    // Bots carry no presence: never paint them "online" (or last-seen) here,
+    // matching the chat header subtitle which also drops a bot's status.
+    final status = _isBot
+        ? ''
+        : (_isOnline
+              ? AppStrings.t(AppStringKeys.presenceOnline)
+              : _statusText);
     // A window that draws its own caption buttons floats them over this
     // cover, where a bare glyph disappears; the page's own corner actions then
     // move to the bar that keeps those buttons readable.
@@ -886,7 +1369,17 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Column(children: [_cover(bannerH.toDouble()), _identityPanel(status)]),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: bannerH.toDouble(),
+          child: _cover(bannerH.toDouble()),
+        ),
+        Padding(
+          padding: EdgeInsets.only(top: (bannerH - 34).toDouble()),
+          child: _identityPanel(status),
+        ),
         if (widget.showBackButton)
           Positioned(
             top: top + 4,
@@ -1045,9 +1538,11 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       usernames: _usernames,
       userId: widget.userId,
       hidePhone: _hideIdentity,
+      // The phone number lives in the info card, not beside the avatar.
+      showPhone: false,
+      dc: _dc,
     );
     return Container(
-      transform: Matrix4.translationValues(0, -34, 0),
       decoration: BoxDecoration(
         color: c.card,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
@@ -1061,7 +1556,11 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
             children: [
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: _isMe ? _changeAvatar : null,
+                onTap: _isMe
+                    ? _changeAvatar
+                    : (_isBot && _botCanBeEdited
+                          ? () => unawaited(_openBotEdit())
+                          : null),
                 child: Container(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
@@ -1212,12 +1711,18 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       padding: EdgeInsets.only(top: isUsername ? 3 : 0),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onTapDown: (d) => _idMenuTapPos = d.globalPosition,
         onLongPress: () => _copyValue(line.copyText),
+        onTap: line.kind == ProfileIdentityKind.telegramId
+            ? _showIdMenu
+            : line.kind == ProfileIdentityKind.username
+            ? () => _showUsernameMenu(line.text)
+            : null,
         child: isUsername
             ? ProfileUsernamePill(
                 username: line.text,
-                onTap: (username) =>
-                    unawaited(openLink(context, 'https://t.me/$username')),
+                // The pill carries no tap of its own: the enclosing row's
+                // tap opens the @username copy menu.
               )
             : Text(
                 line.text,
@@ -1239,18 +1744,31 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     return Row(
       children: [
         Expanded(
-          child: Text(
-            _name.isEmpty ? '?' : _name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 24,
-              height: 1.08,
-              fontWeight: usePremiumWeight,
-              color: c.textPrimary,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onLongPress: () => _copyValue(_name),
+            child: Text(
+              _name.isEmpty ? '?' : _name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 24,
+                height: 1.08,
+                fontWeight: usePremiumWeight,
+                color: c.textPrimary,
+              ),
             ),
           ),
         ),
+        if (_isVerified) ...[
+          const SizedBox(width: 5),
+          AppIcon(
+            HeroAppIcons.checkBadge,
+            key: const ValueKey('profileVerifiedBadge'),
+            size: 19,
+            color: AppTheme.brand,
+          ),
+        ],
         if (_emojiStatusId != 0) ...[
           const SizedBox(width: 6),
           StatusEmojiView(id: _emojiStatusId, size: 24),
@@ -1308,25 +1826,61 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   }
 
   Widget _profileToolsCard() {
+    final rows = <Widget>[];
+    void addRow(Widget row) {
+      if (rows.isNotEmpty) rows.add(const InsetDivider(leadingInset: 56));
+      rows.add(row);
+    }
+
+    // The saved-track bar lives under the bio and the personal channel under
+    // the featured photos, so neither is repeated among the tool rows.
+    addRow(
+      _profileRow(
+        HeroAppIcons.magnifyingGlass.data,
+        AppStrings.t(AppStringKeys.chatInfoSearchHistory),
+        trailing: AppStrings.t(AppStringKeys.profileDetailMediaFiles),
+        onTap: _openSearch,
+      ),
+    );
+    if (_isBot && _botCanBeEdited) {
+      addRow(
+        _profileRow(
+          HeroAppIcons.penToSquare.data,
+          AppStrings.t(AppStringKeys.botInfoEditTitle),
+          onTap: () => unawaited(_openBotEdit()),
+        ),
+      );
+    }
+    if (_isBot && _botHasMainWebApp) {
+      addRow(
+        _profileRow(
+          HeroAppIcons.rocketLaunch.data,
+          AppStrings.t(AppStringKeys.profileDetailOpenApp),
+          onTap: () => unawaited(_openBotApp()),
+        ),
+      );
+    }
+    if (_isBot && _botCanJoinGroups) {
+      addRow(
+        _profileRow(
+          HeroAppIcons.userPlus.data,
+          AppStrings.t(AppStringKeys.profileDetailAddToGroup),
+          onTap: () => unawaited(_addBotToGroup()),
+        ),
+      );
+    }
+    if (_isBlocked && !_isMe) {
+      addRow(
+        _profileRow(
+          HeroAppIcons.shieldHalved.data,
+          AppStrings.t(AppStringKeys.privacyUnblock),
+          onTap: () => unawaited(_unblockUser()),
+        ),
+      );
+    }
     return Container(
       color: context.colors.card,
-      child: Column(
-        children: [
-          // The reference client hides the saved-music block entirely when
-          // the account has no track; an empty "Music — not set" row with no
-          // action is not a control.
-          if (_music != null) ...[
-            _musicRow(),
-            const InsetDivider(leadingInset: 56),
-          ],
-          _profileRow(
-            HeroAppIcons.magnifyingGlass.data,
-            AppStrings.t(AppStringKeys.chatInfoSearchHistory),
-            trailing: AppStrings.t(AppStringKeys.profileDetailMediaFiles),
-            onTap: _openSearch,
-          ),
-        ],
-      ),
+      child: Column(children: rows),
     );
   }
 
@@ -1373,21 +1927,45 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     );
   }
 
-  Widget _musicRow() {
+  /// Whether the shared player is currently playing one of this profile's
+  /// saved tracks — the gate for the pinned player above the action bar.
+  bool get _profileMusicActive {
+    final controller = MusicPlayerController.shared;
+    final currentFile = controller.current?.music?.file;
+    if (currentFile == null || controller.hidden || controller.collapsed) {
+      return false;
+    }
+    final ids = <int>{
+      if (_music?.file != null) _music!.file!.id,
+      for (final m in _profileAudios)
+        if (m.file != null) m.file!.id,
+    };
+    return ids.contains(currentFile.id);
+  }
+
+  /// The saved-track strip under the bio: a full-width bar that shows the
+  /// track name in full and plays the whole profile playlist, not just the
+  /// top track. The reference client presents the saved music the same way.
+  Widget _profileMusicBar() {
     final c = context.colors;
     final controller = MusicPlayerController.shared;
     final music = _music;
     final title = (music?.title ?? '').trim();
+    final performer = (music?.performer ?? '').trim();
     final musicFile = music?.file;
     final canPlay = musicFile != null;
     void toggle() {
       // Route through the shared player so the track joins the global queue,
-      // the mini bar and the system media controls. The saved track has no
-      // message around it, hence the synthetic one.
+      // the mini bar and the system media controls. The whole saved list is
+      // handed over as the queue so playback walks every track.
       if (controller.isActive(musicFile)) {
         controller.toggleCurrent();
       } else if (music != null) {
-        controller.play(_profileMusicMessage(music));
+        final tracks = _profileAudios.isNotEmpty ? _profileAudios : [music];
+        controller.play(
+          _profileMusicMessage(music),
+          visibleQueue: tracks.map(_profileMusicMessage).toList(),
+        );
       }
     }
 
@@ -1409,36 +1987,55 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           onTapDown: (_) => setState(() => _musicPressed = true),
           onTapCancel: () => setState(() => _musicPressed = false),
           onTapUp: (_) => setState(() => _musicPressed = false),
-          child: SizedBox(
-            height: active || loading ? 66 : 56,
+          child: Container(
+            color: c.card,
+            padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 90),
               curve: Curves.easeOut,
               color: _musicPressed
                   ? c.textPrimary.withValues(alpha: 0.06)
                   : Colors.transparent,
-              padding: const EdgeInsets.fromLTRB(20, 0, 16, 0),
               child: Row(
                 children: [
-                  AppIcon(HeroAppIcons.music, size: 22, color: c.textPrimary),
-                  const SizedBox(width: 16),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                    child: SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: music?.cover != null
+                          ? TDImage(photo: music!.cover)
+                          : Container(
+                              alignment: Alignment.center,
+                              color: AppTheme.brand.withValues(alpha: 0.12),
+                              child: AppIcon(
+                                HeroAppIcons.music,
+                                size: 20,
+                                color: AppTheme.brand,
+                              ),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          AppStrings.t(AppStringKeys.profileDetailMusic),
+                          title.isEmpty
+                              ? AppStrings.t(AppStringKeys.profileDetailMusic)
+                              : title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
                             color: c.textPrimary,
                           ),
                         ),
                         if (active || loading) ...[
-                          const SizedBox(height: 3),
+                          const SizedBox(height: 4),
                           _musicProgressLine(
                             value: value.toDouble(),
                             position: position,
@@ -1446,32 +2043,30 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                             onChanged: controller.seekFraction,
                             onChangeEnd: controller.seekFraction,
                           ),
+                        ] else if (performer.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            performer,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: c.textTertiary,
+                            ),
+                          ),
                         ],
                       ],
                     ),
                   ),
                   const SizedBox(width: 12),
                   SizedBox(
-                    width: MediaQuery.sizeOf(context).width * 0.34,
-                    child: Text(
-                      title.isEmpty
-                          ? AppStrings.t(AppStringKeys.groupManagementNotSet)
-                          : title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.right,
-                      style: TextStyle(fontSize: 13, color: c.textTertiary),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 24,
-                    height: 24,
+                    width: 28,
+                    height: 28,
                     child: Center(
                       child: loading
                           ? const SizedBox(
-                              width: 18,
-                              height: 18,
+                              width: 20,
+                              height: 20,
                               child: CircularProgressIndicator.adaptive(
                                 strokeWidth: 2,
                               ),
@@ -1484,7 +2079,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                                 playing
                                     ? HeroAppIcons.pause
                                     : HeroAppIcons.play,
-                                size: 18,
+                                size: 22,
                                 color: AppTheme.brand,
                               ),
                             )
@@ -1502,6 +2097,157 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         );
       },
     );
+  }
+
+  /// The personal channel as a reference-client-style card under the featured photos:
+  /// the channel avatar, its title and subscriber count, opening the channel.
+  Widget _personalChannelCard() {
+    final c = context.colors;
+    final title = _personalChatTitle.isEmpty
+        ? _personalChatId.toString()
+        : _personalChatTitle;
+    final members = _personalChatMemberCount;
+    final preview = _personalChatLastMessage;
+    final locale = AppLocalizations.intlLocaleFor(
+      Localizations.localeOf(context),
+    );
+    String? dateText;
+    if (_personalChatLastDate > 0) {
+      try {
+        dateText = DateFormat.MMMd(locale).format(
+          DateTime.fromMillisecondsSinceEpoch(_personalChatLastDate * 1000),
+        );
+      } catch (_) {
+        dateText = null;
+      }
+    }
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _openPersonalChat,
+      child: Container(
+        color: c.card,
+        padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // The reference client's profile channel cell: a "Channel" header with the
+            // subscriber count in a pill beside it, then the channel as a
+            // chat-list row previewing its latest message. The header reads
+            // like every other section title (primary ink, no brand accent).
+            Row(
+              children: [
+                Text(
+                  AppStrings.t(AppStringKeys.profileDetailChannel),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: c.textPrimary,
+                  ),
+                ),
+                if (members > 0) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.groupedBackground,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Text(
+                      AppStrings.t(
+                        AppStringKeys.profileDetailChannelSubscribers,
+                        {'value1': _compactCount(members)},
+                      ),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: c.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                PhotoAvatar(title: title, photo: _personalChatPhoto, size: 46),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: c.textPrimary,
+                        ),
+                      ),
+                      if (preview.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        // Rich-text messages keep their formatting; media and
+                        // album messages fall back to the one-line summary.
+                        _personalChatLastEntities.isNotEmpty
+                            ? TelegramRichText(
+                                text: preview,
+                                entities: _personalChatLastEntities,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: c.textSecondary,
+                                ),
+                              )
+                            : Text(
+                                preview,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (dateText != null) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    dateText,
+                    style: TextStyle(fontSize: 12, color: c.textTertiary),
+                  ),
+                ],
+                const SizedBox(width: 6),
+                AppIcon(
+                  HeroAppIcons.chevronRight,
+                  size: 16,
+                  color: c.textTertiary,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// A subscriber count abbreviated the way the reference client's pill shows
+  /// it: 1200 → 1.2K, 1000 → 1K.
+  String _compactCount(int n) {
+    if (n >= 1000000) {
+      return '${(n / 1000000).toStringAsFixed(n % 1000000 == 0 ? 0 : 1)}M';
+    }
+    if (n >= 1000) {
+      return '${(n / 1000).toStringAsFixed(n % 1000 == 0 ? 0 : 1)}K';
+    }
+    return '$n';
   }
 
   Widget _musicProgressLine({
@@ -1618,9 +2364,17 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
 
   Widget _bottomBar() {
     final c = context.colors;
+    // Bots can't be added as contacts and nobody calls themselves, so neither
+    // gets the leading action. A contact who cannot be called (privacy
+    // settings, no calls support) gets no call button either — the reference
+    // client gates it on can_be_called.
     final showLeadingAction =
-        !_isContact ||
-        (!isOhosTarget && Theme.of(context).platform != TargetPlatform.macOS);
+        !_isMe &&
+        !_isBot &&
+        (!_isContact ||
+            (_canBeCalled &&
+                !isOhosTarget &&
+                Theme.of(context).platform != TargetPlatform.macOS));
     return Container(
       decoration: BoxDecoration(
         color: c.navBar,
@@ -2013,7 +2767,11 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           for (var i = 0; i < rows.length; i++) ...[
             GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onLongPress: () => _copyValue(rows[i].$2),
+              onTapDown: (d) => _idMenuTapPos = d.globalPosition,
+              onTap: rows[i].onTap,
+              onLongPress: rows[i].copyable
+                  ? () => _copyValue(rows[i].copyValue ?? rows[i].value)
+                  : null,
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
@@ -2023,17 +2781,28 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      rows[i].$1,
+                      rows[i].label,
                       style: TextStyle(fontSize: 16, color: c.textPrimary),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
                       child: Text(
-                        rows[i].$2,
+                        rows[i].value,
                         textAlign: TextAlign.right,
                         style: TextStyle(fontSize: 15, color: c.textSecondary),
                       ),
                     ),
+                    if (rows[i].onTap != null) ...[
+                      const SizedBox(width: 6),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: AppIcon(
+                          HeroAppIcons.chevronRight,
+                          size: 14,
+                          color: c.textTertiary,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -2045,6 +2814,18 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     );
   }
 }
+
+/// One detail row: a label and its value. [onTap] non-null makes the row a
+/// door (common groups, a linked chat, the editable note); a chevron closes
+/// the row. The value stays secondary ink either way — the tools area carries
+/// no brand accent.
+typedef _ProfileInfoRow = ({
+  String label,
+  String value,
+  String? copyValue,
+  VoidCallback? onTap,
+  bool copyable,
+});
 
 class _FeaturedProfilePhoto {
   const _FeaturedProfilePhoto({
@@ -2203,18 +2984,20 @@ class _FeaturedPhotoMenu extends StatelessWidget {
   );
 }
 
-enum _ProfileContextAction { manage, copyLink, blockUser }
+enum _ProfileContextAction { manage, copyLink, blockUser, unblockUser }
 
 class _ProfileContextMenu extends StatelessWidget {
   const _ProfileContextMenu({
     required this.showManage,
     required this.showBlock,
     required this.manageLabel,
+    this.blocked = false,
   });
 
   final bool showManage;
   final bool showBlock;
   final String manageLabel;
+  final bool blocked;
 
   @override
   Widget build(BuildContext context) {
@@ -2263,10 +3046,17 @@ class _ProfileContextMenu extends StatelessWidget {
                 context,
                 key: const ValueKey('profile-context-block-user'),
                 icon: HeroAppIcons.shieldHalved,
-                label: AppStrings.t(AppStringKeys.chatBlockUserConfirm),
-                destructive: true,
-                onTap: () =>
-                    Navigator.of(context).pop(_ProfileContextAction.blockUser),
+                label: AppStrings.t(
+                  blocked
+                      ? AppStringKeys.privacyUnblock
+                      : AppStringKeys.chatBlockUserConfirm,
+                ),
+                destructive: !blocked,
+                onTap: () => Navigator.of(context).pop(
+                  blocked
+                      ? _ProfileContextAction.unblockUser
+                      : _ProfileContextAction.blockUser,
+                ),
               ),
             ],
           ],
