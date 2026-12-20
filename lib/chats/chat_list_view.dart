@@ -2726,15 +2726,13 @@ class _ChatListViewState extends State<ChatListView>
                             !filter.isAll &&
                             filter.unreadChatCount > 0) ...[
                           const SizedBox(width: 5),
-                          // The reference client colours a tab's unread badge
-                          // by selection, not by mute state: the selected
-                          // folder's badge wears the accent, every other
-                          // folder's stays grey. A mute-based colour left
-                          // all-mute folders grey forever, reading as a locked
-                          // badge.
+                          // The badge takes the accent only when the folder
+                          // holds an unmuted unread chat; an all-muted folder
+                          // stays grey whether selected or not, matching
+                          // Telegram's inactive folder badges.
                           FolderUnreadBadge(
                             label: formatBadge(filter.unreadChatCount),
-                            accent: selected,
+                            accent: filter.hasUnmutedUnread,
                           ),
                         ],
                       ],

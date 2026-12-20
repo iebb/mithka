@@ -2,8 +2,8 @@
 // icon and label (the reference client's tab selector), not an underline bar.
 // The pill is 28dp tall with a 14dp corner radius, the accent at ~20% alpha
 // (50/255) and a 1dp accent stroke; fill and stroke follow the same highlight
-// a folder swipe animates. The unread badge is coloured by selection (accent
-// on the selected folder, grey elsewhere), not by mute state.
+// a folder swipe animates. The unread badge is coloured by mute state (accent
+// only when the folder holds an unmuted unread chat), not by selection.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -106,13 +106,14 @@ Future<void> _pumpChatList(
       'chat': {
         ..._chat(200 + i),
         'title': 'Folder chat $i',
-        // A muted unread chat: the badge must still take the accent when its
-        // folder is selected (selection, not mute, drives the colour).
         'unread_count': 3,
+        // Folder 1 holds an UNMUTED unread chat (accent badge); folders 2
+        // and 3 hold MUTED unread chats (grey badges), regardless of which
+        // folder is selected.
         'notification_settings': {
           '@type': 'chatNotificationSettings',
           'use_default_mute_for': false,
-          'mute_for': 2147483647,
+          'mute_for': i == 1 ? 0 : 2147483647,
         },
         'positions': [
           {
@@ -237,14 +238,14 @@ void main() {
         .color!;
   }
 
-  testWidgets('the unread badge is coloured by selection, not mute', (
+  testWidgets('the unread badge is coloured by mute state, not selection', (
     tester,
   ) async {
     await _pumpChatList(tester, updates);
     final grey = AppColors.light.textTertiary;
 
-    // Every folder holds a MUTED unread chat. The old mute-based colour left
-    // all of them grey forever; the badge must follow the selected folder.
+    // Folder 1 holds an unmuted unread chat, folder 2 a muted one. The badge
+    // colour follows mute state and must not change when selection moves.
     await tester.tap(find.text('Folder 1'));
     await tester.pumpAndSettle();
     expect(badgeColor(tester, '1'), AppTheme.brand);
@@ -252,8 +253,8 @@ void main() {
 
     await tester.tap(find.text('Folder 2'));
     await tester.pumpAndSettle();
-    expect(badgeColor(tester, '2'), AppTheme.brand);
-    expect(badgeColor(tester, '1'), grey);
+    expect(badgeColor(tester, '1'), AppTheme.brand);
+    expect(badgeColor(tester, '2'), grey);
 
     await _dispose(tester);
   });
