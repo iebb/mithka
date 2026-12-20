@@ -53,6 +53,7 @@ import 'call/call_overlay_host.dart';
 import 'chat/admin/group_remark_controller.dart';
 import 'chat/chat_view.dart';
 import 'chat/chat_view_model.dart';
+import 'chat/composer/composer_panel_metrics.dart';
 import 'chat/favorite_sticker_store.dart';
 import 'chat/group_scheduled_deletion.dart';
 import 'chat/links_search/link_preview_fixer.dart';
@@ -324,6 +325,7 @@ Future<void> _bootstrapAndRunApp() async {
     ThemeController.preloadCachedEmojiFont(prefs),
     videoViewTypeReady,
   ]);
+  ComposerPanelKeyboardMetrics.instance.initialize(prefs);
   DesktopHotkeyController.initializeShared(prefs, replace: true);
   KeywordBlocker.shared.initialize(prefs);
   LinkPreviewFixer.shared.initialize(prefs);

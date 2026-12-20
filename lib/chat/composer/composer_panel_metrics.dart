@@ -11,7 +11,10 @@
 //  contents lay themselves out against that height.
 //
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class ComposerPanelKeyboardMetrics {
   ComposerPanelKeyboardMetrics._();
@@ -29,11 +32,28 @@ class ComposerPanelKeyboardMetrics {
   /// A panel never takes more than this share of the screen height.
   static const double maxPanelScreenFraction = 0.62;
 
+  SharedPreferences? _prefs;
+  Timer? _saveTimer;
   final Map<Orientation, double> _heights = {};
   final Map<Orientation, double> _restingBottomInsets = {};
   Orientation? _orientation;
   double? _previousInset;
   bool _closing = false;
+
+  static String _key(Orientation orientation) =>
+      'composer.keyboardHeight.v1.${orientation.name}';
+
+  /// Restore the raw logical inset before the first chat can open. The safe
+  /// area and available panel space are measured again in the current window.
+  void initialize(SharedPreferences prefs) {
+    _prefs = prefs;
+    for (final orientation in Orientation.values) {
+      final saved = prefs.get(_key(orientation));
+      if (saved is double && saved.isFinite && saved >= minKeyboardHeight) {
+        _heights[orientation] ??= saved;
+      }
+    }
+  }
 
   /// Feeds the current bottom view inset (and the bottom padding the layout
   /// sees) into the record. Call on every MediaQuery change.
@@ -47,6 +67,7 @@ class ComposerPanelKeyboardMetrics {
   /// every switch. While the keyboard closes (or is dragged down) the stored
   /// height stays as it was.
   void observe(double inset, Orientation orientation, {double? bottomPadding}) {
+    if (!inset.isFinite) return;
     if (orientation != _orientation) {
       _orientation = orientation;
       _previousInset = null;
@@ -54,6 +75,7 @@ class ComposerPanelKeyboardMetrics {
     }
     final previous = _previousInset;
     _previousInset = inset;
+    if (inset != previous) _saveTimer?.cancel();
     if (inset <= 0) {
       _closing = false;
       // With the keyboard away the layout's bottom padding is the resting
@@ -74,6 +96,20 @@ class ComposerPanelKeyboardMetrics {
     }
     if (inset < minKeyboardHeight) return;
     _heights[orientation] = inset;
+
+    // Follow each opening frame in memory, but persist only a stable inset.
+    // A closing animation or rotation cancels an unfinished measurement.
+    final prefs = _prefs;
+    if (prefs == null || inset == previous) return;
+    final key = _key(orientation);
+    if (prefs.get(key) == inset) return;
+    _saveTimer = Timer(const Duration(milliseconds: 200), () async {
+      try {
+        await prefs.setDouble(key, inset);
+      } on Object {
+        // The in-memory measurement still works if storage is unavailable.
+      }
+    });
   }
 
   /// The last keyboard height seen in [orientation], or null when none has
@@ -109,6 +145,9 @@ class ComposerPanelKeyboardMetrics {
 
   @visibleForTesting
   void resetForTesting() {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    _prefs = null;
     _heights.clear();
     _restingBottomInsets.clear();
     _orientation = null;
