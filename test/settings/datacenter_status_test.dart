@@ -646,6 +646,97 @@ void main() {
       },
     );
 
+    testWidgets(
+      'a superseded page read resumes when the newer read lands a successful empty list',
+      (tester) async {
+        // The page's initState read is superseded by a newer refresh, so it
+        // returns false and the page waits for the controller's listener.
+        // The newer read lands a SUCCESSFUL EMPTY list whose snapshot equals
+        // the cached "off": the controller must still notify, or the page
+        // never opens its probe gate and stays stuck at zero probes.
+        final probe = RecordingProbe();
+        final controller = DatacenterStatusController(
+          tester: DatacenterLatencyTester(probe: probe.call),
+        );
+        addTearDown(controller.dispose);
+        var phase = 0;
+        final pageRead = Completer<Map<String, dynamic>>();
+        final newerRead = Completer<Map<String, dynamic>>();
+        addTearDown(() {
+          // No held read may leak past the test.
+          if (!pageRead.isCompleted) {
+            pageRead.complete({'@type': 'proxies', 'proxies': []});
+          }
+          if (!newerRead.isCompleted) {
+            newerRead.complete({'@type': 'proxies', 'proxies': []});
+          }
+        });
+        final proxy = ProxyStatusController.forTesting(
+          queryForSlot: (request, slot) {
+            if (request['@type'] == 'getProxies') {
+              return switch (phase) {
+                1 => pageRead.future,
+                2 => newerRead.future,
+                _ => Future.value({'@type': 'proxies', 'proxies': []}),
+              };
+            }
+            return Future.value({
+              '@type': 'connectionState',
+              'state': {'@type': 'connectionStateReady'},
+            });
+          },
+          activeSlot: () => 0,
+        );
+        addTearDown(proxy.dispose);
+
+        // Seed a successful empty reading: the display cache knows "off".
+        await proxy.refresh();
+
+        phase = 1;
+        await pumpView(tester, controller, proxyStatus: proxy);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          probe.calls,
+          isEmpty,
+          reason: 'the pending page read has not landed yet',
+        );
+
+        phase = 2;
+        final newer = proxy.refresh();
+        await tester.pump();
+
+        // The page's held read resolves superseded: it returns false and
+        // the page waits for the controller's listener instead.
+        pageRead.complete({'@type': 'proxies', 'proxies': []});
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          probe.calls,
+          isEmpty,
+          reason: 'the newer read is still pending, so the gate stays closed',
+        );
+
+        // The newer read lands a successful empty list — the same display
+        // value as the cache. The notification must still fire.
+        newerRead.complete({'@type': 'proxies', 'proxies': []});
+        await newer;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          probe.calls.length,
+          5 * DatacenterLatencyTester.sampleCount,
+          reason:
+              'a successful current read opens the gate even when unchanged',
+        );
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is AppIcon && w.icon == HeroAppIcons.arrowsRotate,
+          ),
+          findsOneWidget,
+          reason: 'the header refresh appears with the probe permission',
+        );
+      },
+    );
+
     testWidgets('enabling the proxy mid-batch stops further samples', (
       tester,
     ) async {

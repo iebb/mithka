@@ -334,7 +334,11 @@ class ProxyStatusController extends ChangeNotifier {
       _proxiesKnown = false;
     }
     if (connectionState != null) _connectionState = connectionState;
-    _recompute();
+    // A successful current read must notify even when the snapshot is
+    // unchanged: a surface whose own refresh was superseded waits for this
+    // notification to learn the reading landed, and display-equality
+    // suppression would leave it waiting forever.
+    _recompute(force: readings != null);
     return readings != null;
   }
 
@@ -404,7 +408,7 @@ class ProxyStatusController extends ChangeNotifier {
     }
   }
 
-  void _recompute() {
+  void _recompute({bool force = false}) {
     ProxyReading? active;
     for (final proxy in _proxies) {
       if (proxy.isEnabled) {
@@ -425,11 +429,12 @@ class ProxyStatusController extends ChangeNotifier {
         port: active?.port ?? 0,
         savedCount: _proxies.length,
       ),
+      force: force,
     );
   }
 
-  void _apply(ProxyStatusSnapshot snapshot) {
-    if (_disposed || snapshot == _snapshot) return;
+  void _apply(ProxyStatusSnapshot snapshot, {bool force = false}) {
+    if (_disposed || (!force && snapshot == _snapshot)) return;
     _snapshot = snapshot;
     notifyListeners();
   }
