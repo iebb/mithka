@@ -68,7 +68,8 @@ Self-builds can point the updater at another public GitHub repository. Set
 `MITHKA_UPDATE_REPOSITORY=owner/repo` in the build environment and pass
 `--dart-define="MITHKA_UPDATE_REPOSITORY=$MITHKA_UPDATE_REPOSITORY"` to
 `flutter build`. The AppImage and Windows installer use the same environment
-variable. The default is `iebb/mithka`.
+variable. GitHub release builds read the `MITHKA_UPDATE_REPOSITORY` Actions
+variable from the repository running the workflow. The default is `iebb/mithka`.
 
 To test the checkout, run `flutter analyze` and `flutter test`.
 

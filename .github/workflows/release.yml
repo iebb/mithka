@@ -55,6 +55,7 @@ permissions:
   actions: read
 
 env:
+  MITHKA_UPDATE_REPOSITORY: ${{ vars.MITHKA_UPDATE_REPOSITORY || 'iebb/mithka' }}
   FLUTTER_VERSION: '3.44.2'
   SOURCE_COMMIT: ${{ inputs.source_commit || github.sha }}
   CI_COMMIT: ${{ inputs.source_commit || github.sha }}
@@ -363,6 +364,7 @@ jobs:
           git show FETCH_HEAD:scripts/android-build.py > "$helper"
           python3 "$helper" apk --release --split-per-abi \
             --dart-define="I_DONT_FUCKING_CARE_ABOUT_TOS=false" \
+            --dart-define="MITHKA_UPDATE_REPOSITORY=$MITHKA_UPDATE_REPOSITORY" \
             --target-platform ${{ matrix.target }} \
             --build-name="${{ needs.prepare.outputs.app_version }}" \
             --build-number="${{ needs.prepare.outputs.android_version_code }}" \
@@ -568,6 +570,7 @@ jobs:
         run: |
           flutter build linux --release \
             --dart-define="I_DONT_FUCKING_CARE_ABOUT_TOS=false" \
+            --dart-define="MITHKA_UPDATE_REPOSITORY=$MITHKA_UPDATE_REPOSITORY" \
             --target-platform="linux-${{ matrix.architecture }}" \
             --build-name="${{ needs.prepare.outputs.app_version }}" \
             --build-number="${{ needs.prepare.outputs.build_stamp }}" \
@@ -582,6 +585,7 @@ jobs:
         run: |
           flutter build macos --release \
             --dart-define="I_DONT_FUCKING_CARE_ABOUT_TOS=false" \
+            --dart-define="MITHKA_UPDATE_REPOSITORY=$MITHKA_UPDATE_REPOSITORY" \
             --build-name="${{ needs.prepare.outputs.app_version }}" \
             --build-number="${{ needs.prepare.outputs.build_stamp }}" \
             --dart-define="GIT_COMMIT=${{ needs.prepare.outputs.short_sha }}" \
@@ -622,6 +626,7 @@ jobs:
           # settled on; the dependencies step above already fetched them.
           flutter build windows --release --no-pub `
             --dart-define="I_DONT_FUCKING_CARE_ABOUT_TOS=false" `
+            --dart-define="MITHKA_UPDATE_REPOSITORY=$env:MITHKA_UPDATE_REPOSITORY" `
             --build-name="${{ needs.prepare.outputs.app_version }}" `
             --build-number="${{ needs.prepare.outputs.build_stamp }}" `
             --dart-define="GIT_COMMIT=${{ needs.prepare.outputs.short_sha }}" `
@@ -1271,6 +1276,7 @@ jobs:
             --build-name="${{ needs.prepare.outputs.app_version }}" \
             --build-number="${{ needs.prepare.outputs.version_code }}" \
             --dart-define="I_DONT_FUCKING_CARE_ABOUT_TOS=false" \
+            --dart-define="MITHKA_UPDATE_REPOSITORY=$MITHKA_UPDATE_REPOSITORY" \
             --dart-define="GIT_COMMIT=${{ needs.prepare.outputs.short_sha }}" \
             --dart-define="CI_BUILD_STAMP=${{ needs.prepare.outputs.build_stamp }}" \
             --dart-define="SENTRY_DSN=$SENTRY_DSN" 2>&1 | tee "$log" || status=$?
