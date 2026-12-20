@@ -452,7 +452,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            clang cmake libcurl4-openssl-dev libgtk-3-dev liblzma-dev \
+            clang cmake libcurl4-openssl-dev libgtk-3-dev liblzma-dev zsync \
             libkeybinder-3.0-dev libsecret-1-dev libpulse0 \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good gstreamer1.0-libav \
             libgirepository1.0-dev librsvg2-dev patchelf \
@@ -727,7 +727,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: appimage-linux-${{ matrix.architecture }}-${{ needs.prepare.outputs.release_date }}
-          path: dist/mithka-${{ needs.prepare.outputs.artifact_label }}-linux-${{ matrix.architecture }}.AppImage
+          path: |
+            dist/mithka-${{ needs.prepare.outputs.artifact_label }}-linux-${{ matrix.architecture }}.AppImage
+            dist/mithka-${{ needs.prepare.outputs.artifact_label }}-linux-${{ matrix.architecture }}.AppImage.zsync
           if-no-files-found: error
 
   build-ohos:
@@ -1287,7 +1289,9 @@ jobs:
             '*-linux-x64.tar.gz' \
             '*-linux-arm64.tar.gz' \
             '*-linux-x64.AppImage' \
-            '*-linux-arm64.AppImage'; do
+            '*-linux-arm64.AppImage' \
+            '*-linux-x64.AppImage.zsync' \
+            '*-linux-arm64.AppImage.zsync'; do
             desktop_asset_count="$(
               find release-assets -maxdepth 1 -type f -name "$desktop_asset" \
                 | wc -l \
@@ -1386,7 +1390,7 @@ jobs:
             exit 0
           fi
           gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' \
-            | grep -E '^mithka-.*\.(apk|exe|zip|tar\.gz|AppImage|hap)$' \
+            | grep -E '^mithka-.*\.(apk|exe|zip|tar\.gz|AppImage(\.zsync)?|hap)$' \
             | while read -r asset; do
                 gh release delete-asset "$RELEASE_TAG" "$asset" --yes
               done
