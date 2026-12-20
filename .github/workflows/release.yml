@@ -796,7 +796,8 @@ jobs:
 
       - name: Install host tools for the native codec build
         run: |
-          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          # The container's root user differs from the workspace owner.
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$SOURCE_COMMIT"
           # FFmpeg configure builds host utilities as well as cross-compiling
           # target code with the HarmonyOS SDK.
           apt-get update -qq
