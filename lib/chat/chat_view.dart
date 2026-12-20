@@ -115,6 +115,7 @@ import 'ai_translation/unread_chat_summary_service.dart';
 import 'ai_translation/unread_chat_summary_view.dart';
 import 'appearance/chat_appearance_message_preview.dart';
 import 'appearance/chat_wallpaper.dart';
+import 'avatar_preview_overlay.dart';
 import 'channel_bottom_panel.dart';
 import 'chat_auto_scroll_policy.dart';
 import 'chat_first_contact_card.dart';
@@ -2367,11 +2368,8 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
             ),
       onReply: _beginSwipeReply,
       onAvatarTap: _openSenderProfile,
-      onAvatarLongPress: (m) {
-        if (_vm.isGroup && (m.senderName?.isNotEmpty ?? false)) {
-          _vm.insertMention(m);
-        }
-      },
+      onAvatarLongPressAt: _handleAvatarLongPressAt,
+      onAvatarSecondaryTap: _handleAvatarSecondaryTap,
       onOpenReply: _openReplyMessage,
       onOpenReplyInChat: _openReplyInOtherChat,
       onOpenForwarded: _openForwardedMessage,
@@ -5768,6 +5766,10 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
         showChannelPostStats:
             _vm.isChannel &&
             context.read<ThemeController>().showChannelPostStats,
+        showAvatarOnlineStatus: context
+            .read<ThemeController>()
+            .showAvatarOnlineStatus,
+        peerPresence: _vm.peerPresence,
         peerIsDeleted: _vm.peerIsDeleted,
         isChannelPost: _vm.isChannel,
         channelShowsAuthors: _vm.channelSignsMessages,
@@ -5781,11 +5783,8 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
         translationDisplayStyle: _translation.displayStyle,
         showOriginalTranslationMessageIds: _showOriginalTranslationMessageIds,
         onAvatarTap: _openSenderProfile,
-        onAvatarLongPress: (message) {
-          if (_vm.isGroup && (message.senderName?.isNotEmpty ?? false)) {
-            _vm.insertMention(message);
-          }
-        },
+        onAvatarLongPressAt: _handleAvatarLongPressAt,
+        onAvatarSecondaryTap: _handleAvatarSecondaryTap,
         onOpenForwarded: _openForwardedMessage,
         onTapViaBot: (message) => unawaited(_activateMessageViaBot(message)),
         onOpenImage: _openImage,

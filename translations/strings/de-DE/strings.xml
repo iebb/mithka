@@ -451,6 +451,8 @@
     <string name="appearanceAlwaysShowMessageTime">Nachrichtenzeit immer anzeigen</string>
     <string name="appearanceAvatarOnlineStatus">Online-Status auf Avataren</string>
     <string name="appearanceAvatarOnlineStatusNote">Zeigt einen farbigen Punkt unten rechts am Avatar privater Chats: grün im Online-Zustand, danach gelb, orange und rot für zuletzt online vor 15, 30 und 60 Minuten.</string>
+    <string name="appearanceAvatarPreviewMenu">Aktionsmenü für Benutzeravatare</string>
+    <string name="appearanceAvatarPreviewMenuDescription">Avatar eines Gruppenmitglieds lange drücken (Desktop: Rechtsklick), um Aktionen und Vorschau anzuzeigen</string>
     <string name="doubleTapActionNone">Keine</string>
     <string name="doubleTapActionSendReaction">Reaktion senden</string>
     <string name="doubleTapIncoming">Doppeltippen auf empfangene Nachrichten</string>
@@ -612,6 +614,11 @@
     <string name="autoDownloadSettingsWhenConnectedToWiFi">Bei WLAN-Verbindung</string>
     <string name="autoDownloadSettingsWhenUsingMobileData">Bei mobilen Daten</string>
     <string name="autoDownloadSettingsWhileRoaming">Beim Roaming</string>
+    <string name="avatarPreviewMention">Erwähnen</string>
+    <string name="avatarPreviewOpenChannel">Kanal öffnen</string>
+    <string name="avatarPreviewOpenGroup">Gruppe öffnen</string>
+    <string name="avatarPreviewOpenProfile">Profil öffnen</string>
+    <string name="avatarPreviewSearchMessages">Nachrichten durchsuchen</string>
     <string name="blockByCountrySearchHint">Länder suchen</string>
     <string name="blockByCountryTitle">Nachrichten nach Land blockieren</string>
     <string name="blockingBlocklist">Blockierliste</string>

@@ -3348,6 +3348,26 @@ abstract final class TDParse {
     );
   }
 
+  /// The largest stored profile photo for a full-size preview, with the
+  /// stripped minithumbnail kept as the initial placeholder. Falls back to the
+  /// small file when a photo only carries one size.
+  static TdFileRef? previewPhoto(Map<String, dynamic>? photoInfo) {
+    if (photoInfo == null) return null;
+    final thumb = decodeMiniThumb(photoInfo.obj('minithumbnail'));
+    final big = fileRef(photoInfo.obj('big'), miniThumb: thumb);
+    if (big == null) return smallPhoto(photoInfo);
+    final small = smallPhoto(photoInfo);
+    return TdFileRef(
+      id: big.id,
+      localPath: big.localPath,
+      size: big.size,
+      miniThumb: big.miniThumb ?? small?.miniThumb,
+      thumbnail: big.thumbnail ?? (small?.id == big.id ? null : small),
+      hasAnimation: photoInfo.boolean('has_animation') ?? false,
+      photoId: photoInfo.int64('id'),
+    );
+  }
+
   static TdFileRef? fileRef(
     Map<String, dynamic>? file, {
     String? fileName,

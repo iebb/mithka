@@ -68,6 +68,7 @@ class ChatListSearchPill extends StatelessWidget {
     this.placeholderKey = AppStringKeys.topicChatSearch,
     this.keyPrefix = 'chat-list',
     this.desktopSidebar = false,
+    this.topOverlap = 0,
   });
 
   final VoidCallback onTap;
@@ -81,6 +82,10 @@ class ChatListSearchPill extends StatelessWidget {
   final String keyPrefix;
 
   final bool desktopSidebar;
+
+  /// How much of the search slot tucks under the folder strip's transparent
+  /// hit lane; the pill keeps the same visual gap under the painted strip.
+  final double topOverlap;
 
   @override
   Widget build(BuildContext context) {
@@ -141,13 +146,29 @@ class ChatListSearchPill extends StatelessWidget {
               AppSpacing.sm,
             ),
       child: isTouchTargetPlatform() && !desktopSidebar
-          ? SizedBox(
-              height: ChatListSearchMetrics.slotExtent(
-                context,
-                desktopSidebar: desktopSidebar,
-                placeholderKey: placeholderKey,
-              ),
-              child: Center(child: hit),
+          ? Builder(
+              builder: (context) {
+                final slot = ChatListSearchMetrics.slotExtent(
+                  context,
+                  desktopSidebar: desktopSidebar,
+                  placeholderKey: placeholderKey,
+                );
+                final pill = ChatListSearchMetrics.visualHeight(
+                  context,
+                  placeholderKey,
+                );
+                final top = math.max(0.0, (slot - pill) / 2 - topOverlap);
+                return SizedBox(
+                  height: math.max(pill, slot - topOverlap),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: Padding(
+                      padding: EdgeInsets.only(top: top),
+                      child: hit,
+                    ),
+                  ),
+                );
+              },
             )
           : hit,
     );
