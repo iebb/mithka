@@ -69,26 +69,34 @@ void main() {
 
     final merged = File('${scratch.path}/pubspec.yaml').readAsStringSync();
     expect(merged, isNot(pristinePubspec));
-    final revision = RegExp(
-      r'ref: ([0-9a-f]{40})\s+path: packages/cineplay\s',
+    // Core and PiP share a pub.dev release. Only the two unpublished
+    // backends must resolve to the same Git revision.
+    final release = RegExp(
+      r'^  cineplay: (\d+\.\d+\.\d+)$',
+      multiLine: true,
     ).firstMatch(pristinePubspec)!.group(1)!;
-    const playerPackages = [
-      'cineplay',
-      'cineplay_pip',
-      'cineplay_linux',
-      'cineplay_codecs',
-    ];
-    for (final name in playerPackages) {
-      final entry = pristineLock
-          .split('\n  $name:\n')
-          .last
-          .split(RegExp(r'\n  \S'))
-          .first;
+    final revision = RegExp(
+      r'ref: ([0-9a-f]{40})\s+path: packages/cineplay_codecs\s',
+    ).firstMatch(pristinePubspec)!.group(1)!;
+    String locked(String name) =>
+        pristineLock.split('\n  $name:\n').last.split(RegExp(r'\n  \S')).first;
+
+    for (final name in ['cineplay', 'cineplay_pip']) {
+      final entry = locked(name);
+      expect(entry, contains('source: hosted'));
+      expect(entry, contains('name: $name\n'));
+      expect(entry, contains('url: "https://pub.dev"'));
+      expect(entry, contains('version: "$release"'));
+      for (final spec in [pristinePubspec, merged]) {
+        expect(spec, contains('  $name: $release\n'));
+      }
+    }
+    for (final name in ['cineplay_linux', 'cineplay_codecs']) {
+      final entry = locked(name);
+      expect(entry, contains('source: git'));
       expect(entry, contains('path: "packages/$name"'));
       expect(entry, matches(RegExp('resolved-ref: "?$revision"?\\s')));
-    }
-    for (final spec in [pristinePubspec, merged]) {
-      for (final name in playerPackages) {
+      for (final spec in [pristinePubspec, merged]) {
         expect(
           spec,
           contains('''
@@ -100,6 +108,8 @@ void main() {
 '''),
         );
       }
+    }
+    for (final spec in [pristinePubspec, merged]) {
       expect(spec, isNot(contains('fc_native_video_thumbnail')));
     }
     // Keep the Apple range-loader override alongside HarmonyOS dependencies.

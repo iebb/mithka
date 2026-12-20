@@ -94,17 +94,9 @@ dependencies:
   latlong2: ^0.10.1
   apple_maps_flutter: ^1.4.0
 
-  # One reviewed revision for the player, PiP and software codec bridge.
-  cineplay:
-    git:
-      url: https://github.com/iebb/cineplay.git
-      ref: 11e55d37264b6438b3f81b6eb7083da404c9938e
-      path: packages/cineplay
-  cineplay_pip:
-    git:
-      url: https://github.com/iebb/cineplay.git
-      ref: 11e55d37264b6438b3f81b6eb7083da404c9938e
-      path: packages/cineplay_pip
+  cineplay: 1.0.0
+  cineplay_pip: 1.0.0
+  # These backends are Git-only. HarmonyOS patches this exact codec revision.
   cineplay_linux:
     git:
       url: https://github.com/iebb/cineplay.git
