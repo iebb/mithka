@@ -1015,6 +1015,14 @@ def verify_github_packages(release, manifest, plan):
         "linux-arm64.AppImage",
     ]
 
+    # Older snapshots predate delta updates. Require both matching files
+    # whenever a snapshot includes update metadata.
+    if any(name.endswith(".zsync") for name in files):
+        for name in files:
+            if name.endswith(".AppImage") and name + ".zsync" not in files:
+                raise Error("missing AppImage update metadata")
+        common.extend(["linux-x64.AppImage.zsync", "linux-arm64.AppImage.zsync"])
+
     def count(suffix):
         return sum(
             name.startswith(f"mithka-{plan['version']}-") and name.endswith(suffix)

@@ -101,6 +101,8 @@ class ImageMediaAlbumBubble extends StatelessWidget {
     this.showCommentAttachment = false,
     this.channelHasLinkedDiscussion = false,
     this.showChannelPostStats = false,
+    this.showAvatarOnlineStatus = false,
+    this.peerPresence = AvatarPresence.none,
     this.peerIsDeleted = false,
     this.isChannelPost = false,
     this.channelShowsAuthors = false,
@@ -161,6 +163,8 @@ class ImageMediaAlbumBubble extends StatelessWidget {
   /// Whether this channel album carries its interaction owner's view and
   /// forward counts in the band under the card.
   final bool showChannelPostStats;
+  final bool showAvatarOnlineStatus;
+  final AvatarPresence peerPresence;
 
   /// The private-chat peer is a deleted account (see MessageBubble).
   final bool peerIsDeleted;
@@ -257,6 +261,9 @@ class ImageMediaAlbumBubble extends StatelessWidget {
         size: 38 * ContentSizeScope.of(context).appScale,
         isDeleted:
             !outgoing && (isGroup ? first.senderIsDeleted : peerIsDeleted),
+        onlinePresence: showAvatarOnlineStatus && !outgoing
+            ? (isGroup ? first.senderPresence : peerPresence)
+            : AvatarPresence.none,
       ),
     );
 

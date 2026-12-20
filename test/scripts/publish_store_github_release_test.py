@@ -258,6 +258,8 @@ class StorePublicationTest(unittest.TestCase):
             root = Path(directory)
             for suffix in PUBLISHER.SUFFIXES:
                 (root / f"mithka-1.8.8-20261027-{suffix}").write_bytes(suffix.encode())
+            for image in root.glob("*.AppImage"):
+                image.with_suffix(".AppImage.zsync").write_bytes(b"metadata")
             remote = None
             mutations = []
             uploads = []
@@ -314,14 +316,14 @@ class StorePublicationTest(unittest.TestCase):
                 ),
             ):
                 PUBLISHER.publish(PLAN, 9, root, 88)
-                self.assertEqual(len(uploads), 13)
+                self.assertEqual(len(uploads), 15)
                 self.assertFalse(remote["draft"])
                 self.assertEqual(tags.call_count, 3)
                 manifest = json.loads((root / "release-manifest.json").read_text())
                 self.assertEqual(manifest["source_sha"], SOURCE)
                 self.assertEqual(manifest["workflow_run_id"], "9")
                 self.assertEqual(manifest["publication_workflow_run_id"], "88")
-                self.assertEqual(len(manifest["files"]), 12)
+                self.assertEqual(len(manifest["files"]), 14)
                 # A retry with the same provenance and immutable packages is read-only.
                 (root / "release-manifest.json").unlink()
                 mutations.clear()
