@@ -1,5 +1,12 @@
 [
   {
+    "path": "test/about_view_test.dart",
+    "before": "b7576f170bd030fd5ea5870fe2381e38cdf08444",
+    "after": "29ce4d3aee3ac72023273cae516b9d4a425637f3",
+    "replacement": "test/about_view_test.dart",
+    "reason": "The datacenter probe gate now requires a successful current-slot proxy read and closes on a failed refresh; the datacenter case configures a successful TDLib proxy transport (empty getProxies) instead of seeding a known snapshot that a failing refresh would override."
+  },
+  {
     "path": "test/appearance_emoji_entry_test.dart",
     "before": "22915f10efd123de8b896f2abee0c6e878a3caf1",
     "after": "917b136c35caf861a61e8f34a8c8ea12f5514c0e",
@@ -15,10 +22,10 @@
   },
   {
     "path": "test/chat/double_tap_settings_test.dart",
-    "before": "aa2fd58e42013b071f5e572cbf27322f1e505a7c",
-    "after": "87fda307106861223cca37941d7822f4a8d789b6",
+    "before": "9a51e1d05d2ecb4a87fe8b0894ca4974a92e612a",
+    "after": "a27c37e02cbd0c87d76b95db581f9a7824f8c6eb",
     "replacement": "test/chat/double_tap_settings_test.dart",
-    "reason": "The double-tap choices moved to chat behavior as selection rows (DoubleTapActionSettingsView removed); the test drives the rows there."
+    "reason": "The double-tap choices moved to chat behavior as selection rows (DoubleTapActionSettingsView removed); the test drives the rows there. The master merge adds upstream's avatar-preview-menu switch test, preserved whole alongside the outgoing-action test."
   },
   {
     "path": "test/chats_moments/appearance_launch_toggles_test.dart",
