@@ -164,20 +164,18 @@ packages:
   cineplay_codecs:
     dependency: "direct main"
     description:
-      path: "packages/cineplay_codecs"
-      ref: "11e55d37264b6438b3f81b6eb7083da404c9938e"
-      resolved-ref: "11e55d37264b6438b3f81b6eb7083da404c9938e"
-      url: "https://github.com/iebb/cineplay.git"
-    source: git
+      name: cineplay_codecs
+      sha256: cbbd7a946243e5652d437d3d07790b0639fcbf94f1dd588b0b551b81d3110cb3
+      url: "https://pub.dev"
+    source: hosted
     version: "0.1.0"
   cineplay_linux:
     dependency: "direct main"
     description:
-      path: "packages/cineplay_linux"
-      ref: "11e55d37264b6438b3f81b6eb7083da404c9938e"
-      resolved-ref: "11e55d37264b6438b3f81b6eb7083da404c9938e"
-      url: "https://github.com/iebb/cineplay.git"
-    source: git
+      name: cineplay_linux
+      sha256: "35349238e85283f3a4273449aaa8f461c52903ccc02bb8c502351d7466f0fed0"
+      url: "https://pub.dev"
+    source: hosted
     version: "0.1.0"
   cineplay_pip:
     dependency: "direct main"
