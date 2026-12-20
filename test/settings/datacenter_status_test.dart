@@ -483,6 +483,81 @@ void main() {
       expect(probe.calls.length, 5 * DatacenterLatencyTester.sampleCount);
     });
 
+    testWidgets(
+      'a cached off reading then a failed refresh keeps the probe closed',
+      (tester) async {
+        // A successful "no proxy" reading opens the gate, but a later FAILED
+        // refresh must close it again: the cached "off" is a display value,
+        // not permission to keep dialing direct handshakes around a proxy
+        // whose current state is unknown.
+        final probe = RecordingProbe();
+        final controller = DatacenterStatusController(
+          tester: DatacenterLatencyTester(probe: probe.call),
+        );
+        addTearDown(controller.dispose);
+        var readable = true;
+        final proxy = ProxyStatusController.forTesting(
+          queryForSlot: (request, slot) async {
+            if (!readable) throw StateError('TDLib is not ready');
+            if (request['@type'] == 'getProxies') {
+              return {'@type': 'proxies', 'proxies': []};
+            }
+            return {
+              '@type': 'connectionState',
+              'state': {'@type': 'connectionStateReady'},
+            };
+          },
+          activeSlot: () => 0,
+        );
+        addTearDown(proxy.dispose);
+        await pumpView(tester, controller, proxyStatus: proxy);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(probe.calls.length, 5 * DatacenterLatencyTester.sampleCount);
+
+        // The next read fails: the stale "off" must not keep the gate open.
+        readable = false;
+        await proxy.refresh();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          probe.calls.length,
+          5 * DatacenterLatencyTester.sampleCount,
+          reason: 'a failed refresh adds no direct handshake',
+        );
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is AppIcon && w.icon == HeroAppIcons.arrowsRotate,
+          ),
+          findsNothing,
+          reason: 'the header refresh closes with the probe permission',
+        );
+        await tester.tap(find.byKey(const ValueKey('datacenter-status-2')));
+        await tester.pump();
+        expect(
+          probe.calls.length,
+          5 * DatacenterLatencyTester.sampleCount,
+          reason: 'a row tap cannot dial on the stale cached reading',
+        );
+
+        // A successful read reopens the gate and the probe measures again.
+        readable = true;
+        await proxy.refresh();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        final refresh = find.byWidgetPredicate(
+          (w) => w is AppIcon && w.icon == HeroAppIcons.arrowsRotate,
+        );
+        expect(refresh, findsOneWidget);
+        await tester.tap(refresh);
+        await tester.pump();
+        expect(
+          probe.calls.length,
+          10 * DatacenterLatencyTester.sampleCount,
+          reason: 'recovery reopens the gate and a forced check measures',
+        );
+      },
+    );
+
     testWidgets('enabling the proxy mid-batch stops further samples', (
       tester,
     ) async {

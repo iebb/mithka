@@ -321,12 +321,15 @@ class ProxyStatusController extends ChangeNotifier {
     if (generation != _generation || _activeSlotOf() != slot) return;
     final readings = proxyReadingsFrom(results[0]);
     final connectionState = results[1]?.type;
-    // A failed read keeps the last one: claiming "no proxy" because a query
-    // timed out would be a lie the indicator cannot take back.
-    if (readings == null && connectionState == null) return;
     if (readings != null) {
       _proxies = readings;
       _proxiesKnown = true;
+    } else {
+      // A failed proxy-list read closes the probe permission. The indicator
+      // keeps the last cached reading (display), but a surface that dials
+      // around the proxy must not treat a stale "off" as a successful
+      // current read.
+      _proxiesKnown = false;
     }
     if (connectionState != null) _connectionState = connectionState;
     _recompute();
