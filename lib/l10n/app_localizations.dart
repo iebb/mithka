@@ -704,6 +704,9 @@ abstract final class AppStringKeys {
   static const appearanceAvatarOnlineStatus = 'appearanceAvatarOnlineStatus';
   static const appearanceAvatarOnlineStatusNote =
       'appearanceAvatarOnlineStatusNote';
+  static const appearanceAvatarPreviewMenu = 'appearanceAvatarPreviewMenu';
+  static const appearanceAvatarPreviewMenuDescription =
+      'appearanceAvatarPreviewMenuDescription';
   static const doubleTapActionNone = 'doubleTapActionNone';
   static const doubleTapActionSendReaction = 'doubleTapActionSendReaction';
   static const doubleTapIncoming = 'doubleTapIncoming';
@@ -5320,6 +5323,11 @@ abstract final class AppStringKeys {
       'autoDownloadSettingsWhenConnectedToWiFi';
   static const autoDownloadSettingsWhileRoaming =
       'autoDownloadSettingsWhileRoaming';
+  static const avatarPreviewMention = 'avatarPreviewMention';
+  static const avatarPreviewOpenChannel = 'avatarPreviewOpenChannel';
+  static const avatarPreviewOpenGroup = 'avatarPreviewOpenGroup';
+  static const avatarPreviewOpenProfile = 'avatarPreviewOpenProfile';
+  static const avatarPreviewSearchMessages = 'avatarPreviewSearchMessages';
   static const autoDownloadSettingsWhenUsingMobileData =
       'autoDownloadSettingsWhenUsingMobileData';
   static const notificationChannelMessagesName =

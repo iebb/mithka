@@ -39,12 +39,17 @@ class AvatarSurface extends SingleChildRenderObjectWidget {
     required Widget super.child,
     required this.size,
     this.square = false,
+    this.cornerRadius,
     this.background,
     this.centerChild = false,
   });
 
   final double size;
   final bool square;
+
+  /// Overrides the square corner radius. Group avatars use a size-relative
+  /// radius; a full-size preview pins its own fixed radius.
+  final double? cornerRadius;
 
   /// Painted behind the child, inside the clip.
   final Color? background;
@@ -66,6 +71,7 @@ class AvatarSurface extends SingleChildRenderObjectWidget {
       renderObject
         ..avatarSize = size
         ..square = square
+        ..cornerRadius = cornerRadius
         ..background = background
         ..centerChild = centerChild;
 }
@@ -88,6 +94,15 @@ class RenderAvatarSurface extends RenderShiftedBox {
   set square(bool value) {
     if (_square == value) return;
     _square = value;
+    markNeedsPaint();
+  }
+
+  double? _cornerRadius;
+  double? get cornerRadius => _cornerRadius;
+  set cornerRadius(double? value) {
+    if (_cornerRadius == value) return;
+    _cornerRadius = value;
+    _shapeBounds = null;
     markNeedsPaint();
   }
 
@@ -125,7 +140,9 @@ class RenderAvatarSurface extends RenderShiftedBox {
     _ovalShape = Path()..addOval(bounds);
     _roundedShape = RRect.fromRectAndRadius(
       bounds,
-      Radius.circular(_avatarSize * AppTheme.groupAvatarCornerRatio),
+      Radius.circular(
+        _cornerRadius ?? _avatarSize * AppTheme.groupAvatarCornerRatio,
+      ),
     );
   }
 
@@ -290,16 +307,22 @@ class PhotoAvatar extends StatefulWidget {
     this.photo,
     this.size = 50,
     this.square = false,
+    this.cornerRadius,
     this.showOnlineDot = false,
     this.onlinePresence = AvatarPresence.none,
     this.allowAnimation = true,
     this.isDeleted = false,
+    this.accountSlot,
   });
 
   final String title;
   final TdFileRef? photo;
   final double size;
   final bool square;
+
+  /// Fixed corner radius for a square avatar preview; defaults to the
+  /// size-relative group radius.
+  final double? cornerRadius;
   final bool showOnlineDot;
 
   /// The reference client's presence dot: online is green, then yellow / orange / red
@@ -316,11 +339,17 @@ class PhotoAvatar extends StatefulWidget {
   /// silhouette in the monogram's own fill and foreground instead.
   final bool isDeleted;
 
+  /// The account that owns [photo]. File ids are per-account, so a pinned
+  /// surface resolves them from this slot instead of the active account.
+  final int? accountSlot;
+
   @override
   State<PhotoAvatar> createState() => _PhotoAvatarState();
 }
 
 class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
+  int get _accountSlot => widget.accountSlot ?? TdClient.shared.activeSlot;
+
   File? _file;
   VideoPlayerController? _animationController;
   _AvatarPlayerLease? _animationLease;
@@ -354,7 +383,8 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
         oldWidget.photo?.photoId != widget.photo?.photoId ||
         oldWidget.allowAnimation != widget.allowAnimation ||
         oldWidget.isDeleted != widget.isDeleted ||
-        _animationSlot != TdClient.shared.activeSlot) {
+        oldWidget.accountSlot != widget.accountSlot ||
+        _animationSlot != _accountSlot) {
       _updateAnimationEligibility(forceReload: true);
     }
   }
@@ -395,7 +425,7 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
         !_animationLoadPending &&
         (photo == null || !photo.hasAnimation)) {
       _animateAvatars = enabled;
-      _animationSlot = TdClient.shared.activeSlot;
+      _animationSlot = _accountSlot;
       return;
     }
     if (!forceReload && _animateAvatars == enabled) {
@@ -454,7 +484,7 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
       oldLease?.release();
     }
     final photo = widget.photo;
-    final slot = TdClient.shared.activeSlot;
+    final slot = _accountSlot;
     _animationSlot = slot;
     if (!_animateAvatars || photo == null || !photo.hasAnimation) return;
 
@@ -487,7 +517,7 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
         // disposal may have invalidated this load while it was in flight.
         if (!mounted ||
             generation != _animationGeneration ||
-            slot != TdClient.shared.activeSlot) {
+            slot != _accountSlot) {
           await controller.dispose();
           return;
         }
@@ -498,7 +528,7 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
       }
       if (!mounted ||
           generation != _animationGeneration ||
-          slot != TdClient.shared.activeSlot) {
+          slot != _accountSlot) {
         await controller.dispose();
         return;
       }
@@ -521,7 +551,7 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
       return;
     }
     final ref = widget.photo;
-    final slot = TdClient.shared.activeSlot;
+    final slot = _accountSlot;
     if (ref == null) {
       if (_file != null) setState(() => _file = null);
       _loadedId = null;
@@ -576,11 +606,17 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
         ? AvatarSurface(
             size: size,
             square: widget.square,
+            cornerRadius: widget.cornerRadius,
             background: AppTheme.avatarColor(widget.title),
             centerChild: true,
             child: _monogram(),
           )
-        : AvatarSurface(size: size, square: widget.square, child: _content());
+        : AvatarSurface(
+            size: size,
+            square: widget.square,
+            cornerRadius: widget.cornerRadius,
+            child: _content(),
+          );
     return _withOnlineDot(avatar);
   }
 
@@ -590,6 +626,7 @@ class _PhotoAvatarState extends State<PhotoAvatar> with WidgetsBindingObserver {
     key: ghostAvatarKey,
     size: size,
     square: widget.square,
+    cornerRadius: widget.cornerRadius,
     background: AppTheme.avatarColor(widget.title),
     centerChild: true,
     child: AppIcon(HeroAppIcons.user, size: size * 0.56, color: Colors.white),
