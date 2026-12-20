@@ -61,6 +61,35 @@ test -f "$3.zsync"
                     ).is_file()
                 )
 
+    def test_appimage_update_repository(self):
+        script = (ROOT / "scripts/build-linux-appimage.sh").read_text()
+        metadata = script[
+            script.index("update_repository=") : script.index("export ARCH=")
+        ]
+        for override in ("", "another-owner/other-app"):
+            repo = override or "iebb/mithka"
+            result = subprocess.run(
+                ["bash", "-euc", metadata + 'echo "$LDAI_UPDATE_INFORMATION"'],
+                env=dict(
+                    os.environ,
+                    MITHKA_UPDATE_REPOSITORY=override,
+                    desktop="/dev/stdout",
+                    version="1.2.3",
+                    architecture="x64",
+                    appimage_arch="x86_64",
+                ),
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertIn(
+                f"X-AppImage-UpdateURL=https://github.com/{repo}\n", result.stdout
+            )
+            self.assertIn(
+                f"gh-releases-zsync|{repo.replace('/', '|')}|latest|mithka-*-linux-x64.AppImage.zsync",
+                result.stdout,
+            )
+
     def test_linux_builder_keeps_and_validates_relative_zsync_output(self):
         script = (ROOT / "scripts/build-linux-appimage.sh").read_text()
         deploy = script[
@@ -87,6 +116,7 @@ echo "Filename: $prefix$name" > "$name.zsync"
                 for prefix in ("", "wrong-"):
                     env = dict(
                         os.environ,
+                        update_repository="iebb/mithka",
                         tool=str(tool),
                         output=str(output),
                         prefix=prefix,

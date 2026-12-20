@@ -76,14 +76,19 @@ version="$(sed -nE 's/^version: +([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "$repository_r
 test -n "$version"
 desktop="$work/ad.neko.mithka.desktop"
 cp "$repository_root/linux/appimage/ad.neko.mithka.desktop" "$desktop"
+update_repository="${MITHKA_UPDATE_REPOSITORY:-iebb/mithka}"
+if [[ ! "$update_repository" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ ]]; then
+  echo "Expected MITHKA_UPDATE_REPOSITORY in owner/repo format" >&2
+  exit 1
+fi
 cat >> "$desktop" <<EOF
 X-AppImage-Homepage=https://github.com/iebb/mithka
 X-AppImage-Name=Mithka
 X-AppImage-Version=$version
 X-AppImage-Arch=$appimage_arch
-X-AppImage-UpdateURL=https://github.com/iebb/mithka
+X-AppImage-UpdateURL=https://github.com/$update_repository
 EOF
-export LDAI_UPDATE_INFORMATION="gh-releases-zsync|iebb|mithka|latest|mithka-*-linux-$architecture.AppImage.zsync"
+export LDAI_UPDATE_INFORMATION="gh-releases-zsync|${update_repository%/*}|${update_repository#*/}|latest|mithka-*-linux-$architecture.AppImage.zsync"
 export ARCH="$appimage_arch" LDAI_OUTPUT="$output" APPIMAGE_EXTRACT_AND_RUN=1
 export DEPLOY_GTK_VERSION=3
 # Some FFI libraries have no peer-library

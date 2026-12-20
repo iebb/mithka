@@ -25,6 +25,12 @@
 
 #define AppId "6B5C51B6-9551-4E46-A685-10B2A974AD6A"
 
+#if GetEnv("MITHKA_UPDATE_REPOSITORY") == ""
+  #define UpdateRepository "iebb/mithka"
+#else
+  #define UpdateRepository GetEnv("MITHKA_UPDATE_REPOSITORY")
+#endif
+
 [Setup]
 AppId={{{#AppId}}
 AppName=Mithka
@@ -33,7 +39,7 @@ AppVerName=Mithka {#AppVersion}
 AppPublisher=iebb
 AppPublisherURL=https://github.com/iebb/mithka
 AppSupportURL=https://github.com/iebb/mithka/issues
-AppUpdatesURL=https://github.com/iebb/mithka/releases/latest
+AppUpdatesURL=https://github.com/{#UpdateRepository}/releases/latest
 DefaultDirName={localappdata}\Programs\Mithka
 DefaultGroupName=Mithka
 DisableProgramGroupPage=yes
