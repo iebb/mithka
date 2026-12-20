@@ -19,6 +19,8 @@ on:
       - '.github/workflows/quality.yml'
       - '.github/workflows/release.yml'
       - 'scripts/*store*'
+      - 'scripts/github_packages.py'
+      - 'test/scripts/github_packages_test.py'
       - 'scripts/check_google_play_credentials.py'
       - 'scripts/verify-store-source.sh'
       - 'scripts/record_play_marker.py'
@@ -41,6 +43,8 @@ on:
       - '.github/workflows/quality.yml'
       - '.github/workflows/release.yml'
       - 'scripts/*store*'
+      - 'scripts/github_packages.py'
+      - 'test/scripts/github_packages_test.py'
       - 'scripts/check_google_play_credentials.py'
       - 'scripts/verify-store-source.sh'
       - 'scripts/record_play_marker.py'
@@ -79,6 +83,7 @@ jobs:
           python -m unittest discover -s test/scripts -p 'weekly_store_release_test.py' -v
           python -m unittest discover -s test/scripts -p 'quality_release_source_test.py' -v
           python -m unittest discover -s test/scripts -p 'release_snapshot_workflow_test.py' -v
+          python -m unittest discover -s test/scripts -p 'github_packages_test.py' -v
           python -m unittest discover -s test/scripts -p 'publish_store_github_release_test.py' -v
           python -m unittest discover -s test/scripts -p 'appgallery_store_release_test.py' -v
       - name: Validate the store workflows

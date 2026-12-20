@@ -6,8 +6,8 @@ name: 🚀 Multi-platform Releases
 # (arm64-v8a, armeabi-v7a) builds in its OWN parallel matrix job and downloads
 # the pinned prebuilt native TDLib (tdjson) asset from iebb/mithka-tdjson. Each
 # desktop job downloads the matching pinned prebuilt asset for its host OS.
-# A final job creates the version tag from pubspec.yaml and publishes every
-# package: nightly creates a dated pre-release, release creates a stable release.
+# The coordinator opens the release as soon as it pins the source. Each
+# platform appends its own files. Finalization verifies the complete set.
 # Each Android ABI publishes one standard APK using the tracked Android release
 # code, matching the Google Play artifact built from the same release commit.
 #
@@ -71,6 +71,7 @@ jobs:
     needs: quality
     runs-on: ubuntu-latest
     outputs:
+      release_id: ${{ steps.open.outputs.release_id }}
       app_version: ${{ steps.version.outputs.app_version }}
       version_code: ${{ steps.version.outputs.version_code }}
       android_version_code: ${{ steps.version.outputs.android_version_code }}
@@ -146,6 +147,9 @@ jobs:
           else
             case "$branch_name" in
             nightly)
+              # Anchor the tag to the sync commit even across UTC midnight.
+              release_title_date="$(TZ=UTC git show -s --format=%cd --date=format-local:%Y-%m-%d HEAD)"
+              release_date="${release_title_date//-/}"
               release_tag="v${app_version}-nightly.${release_date}.${short_sha}"
               release_name="v${app_version} Nightly ${release_title_date} (${short_sha})"
               release_channel="nightly pre-release"
@@ -201,6 +205,42 @@ jobs:
           echo "Android version code: $android_version_code"
           echo "GMT build stamp: $build_stamp"
           echo "Release date: $release_date"
+
+      - name: Create release tag
+        if: ${{ !inputs.desktop_test_only && !inputs.ohos_test_only }}
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
+          STORE_SOURCE_COMMIT: ${{ inputs.source_commit }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" >/dev/null 2>&1; then
+            git fetch origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+            test "$(git rev-parse "$RELEASE_TAG^{commit}")" = "$SOURCE_COMMIT"
+            exit 0
+          fi
+          if [ -n "$STORE_SOURCE_COMMIT" ]; then
+            echo 'The store snapshot must already have its canonical version tag.' >&2
+            exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "$RELEASE_TAG" "$SOURCE_COMMIT" -m "Mithka $RELEASE_TAG"
+          git push origin "refs/tags/$RELEASE_TAG"
+
+      - name: Open or verify the public release
+        id: open
+        if: ${{ !inputs.desktop_test_only && !inputs.ohos_test_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
+        run: |
+          # A pinned store checkout can predate the publishing helper.
+          if ! git cat-file -e "$GITHUB_WORKFLOW_SHA:scripts/github_packages.py" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$GITHUB_WORKFLOW_SHA"
+          fi
+          git show "$GITHUB_WORKFLOW_SHA:scripts/github_packages.py" > "$RUNNER_TEMP/github_packages.py"
+          python="$(command -v python3 || command -v python)"
+          "$python" "$RUNNER_TEMP/github_packages.py" open "$RELEASE_TAG" "$SOURCE_COMMIT"
 
   build:
     name: Build ${{ matrix.abi }} APK
@@ -404,6 +444,24 @@ jobs:
           name: apk-${{ needs.prepare.outputs.artifact_label }}-${{ matrix.abi }}
           path: dist/mithka-${{ needs.prepare.outputs.artifact_label }}-android-${{ matrix.abi }}.apk
           if-no-files-found: error
+
+      - name: Publish this platform's verified packages
+        if: needs.prepare.outputs.release_id != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+          ARTIFACT_LABEL: ${{ needs.prepare.outputs.artifact_label }}
+          PACKAGE_GROUP: android-${{ matrix.abi }}
+        run: |
+          # A pinned store checkout can predate the publishing helper.
+          if ! git cat-file -e "$GITHUB_WORKFLOW_SHA:scripts/github_packages.py" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$GITHUB_WORKFLOW_SHA"
+          fi
+          git show "$GITHUB_WORKFLOW_SHA:scripts/github_packages.py" > "$RUNNER_TEMP/github_packages.py"
+          python="$(command -v python3 || command -v python)"
+          "$python" "$RUNNER_TEMP/github_packages.py" upload "$RELEASE_TAG" "$SOURCE_COMMIT" "$PACKAGE_GROUP"
 
   build-desktop:
     name: Build ${{ matrix.label }}
@@ -735,7 +793,27 @@ jobs:
             dist/mithka-${{ needs.prepare.outputs.artifact_label }}-linux-${{ matrix.architecture }}.AppImage.zsync
           if-no-files-found: error
 
+      - name: Publish this platform's verified packages
+        if: needs.prepare.outputs.release_id != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+          ARTIFACT_LABEL: ${{ needs.prepare.outputs.artifact_label }}
+          PACKAGE_GROUP: ${{ matrix.platform }}-${{ matrix.architecture }}
+        run: |
+          # A pinned store checkout can predate the publishing helper.
+          if ! git cat-file -e "$GITHUB_WORKFLOW_SHA:scripts/github_packages.py" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$GITHUB_WORKFLOW_SHA"
+          fi
+          git show "$GITHUB_WORKFLOW_SHA:scripts/github_packages.py" > "$RUNNER_TEMP/github_packages.py"
+          python="$(command -v python3 || command -v python)"
+          "$python" "$RUNNER_TEMP/github_packages.py" upload "$RELEASE_TAG" "$SOURCE_COMMIT" "$PACKAGE_GROUP"
+
   build-ohos:
+    outputs:
+      hap_id: ${{ steps.hap.outputs.artifact-id }}
     name: Build HarmonyOS hap
     if: ${{ github.event_name != 'workflow_dispatch' || (!inputs.desktop_test_only && !inputs.macos_only) }}
     needs: prepare
@@ -1234,18 +1312,42 @@ jobs:
           ls -lh dist
 
       - name: Upload the ohos hap artifact
+        id: hap
         uses: actions/upload-artifact@v7
         with:
           name: hap-ohos-arm64-${{ needs.prepare.outputs.release_date }}
           path: dist/mithka-${{ needs.prepare.outputs.artifact_label }}-ohos-arm64.hap
           if-no-files-found: error
 
+  publish-ohos:
+    name: Attach verified HarmonyOS package
+    needs: [prepare, build-ohos]
+    if: ${{ !cancelled() && needs.prepare.outputs.release_id != '' && needs.build-ohos.result == 'success' && needs.build-ohos.outputs.hap_id != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      # Keep write credentials out of the third-party toolchain container.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build-ohos.outputs.hap_id }}
+          merge-multiple: true
+          path: dist
+      - name: Publish the HarmonyOS package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+          ARTIFACT_LABEL: ${{ needs.prepare.outputs.artifact_label }}
+        run: python3 scripts/github_packages.py upload "$RELEASE_TAG" "$SOURCE_COMMIT" ohos-arm64
+
   release:
     name: Publish GitHub Release
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.build-desktop.result == 'success' && (needs.build.result == 'success' || (inputs.macos_only && needs.build.result == 'skipped')) && (github.event_name != 'workflow_dispatch' || (!inputs.desktop_test_only && !inputs.ohos_test_only)) }}
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.publish-ohos.result != 'failure' && needs.build-desktop.result == 'success' && (needs.build.result == 'success' || (inputs.macos_only && needs.build.result == 'skipped')) && (github.event_name != 'workflow_dispatch' || (!inputs.desktop_test_only && !inputs.ohos_test_only)) }}
     # Wait for the optional HAP upload before listing artifacts. Its result
     # stays outside the success condition above.
-    needs: [prepare, build, build-desktop, build-ohos]
+    needs: [prepare, build, build-desktop, build-ohos, publish-ohos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1325,26 +1427,6 @@ jobs:
           fi
           echo "APKs: $apk_count"
 
-      - name: Create release tag
-        env:
-          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
-          STORE_SOURCE_COMMIT: ${{ inputs.source_commit }}
-        run: |
-          set -euo pipefail
-          if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" >/dev/null 2>&1; then
-            git fetch origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
-            test "$(git rev-parse "$RELEASE_TAG^{commit}")" = "$SOURCE_COMMIT"
-            exit 0
-          fi
-          if [ -n "$STORE_SOURCE_COMMIT" ]; then
-            echo 'The store snapshot must already have its canonical version tag.' >&2
-            exit 1
-          fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git tag -a "$RELEASE_TAG" "$SOURCE_COMMIT" -m "Mithka $RELEASE_TAG"
-          git push origin "refs/tags/$RELEASE_TAG"
-
       - name: Set up Node.js for release notes
         if: needs.prepare.outputs.prerelease == 'true'
         uses: actions/setup-node@v7
@@ -1391,21 +1473,6 @@ jobs:
               node .github/scripts/release-notes.mjs
           fi
 
-      - name: Remove old Mithka package assets
-        if: inputs.source_commit == ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
-        run: |
-          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            exit 0
-          fi
-          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' \
-            | grep -E '^mithka-.*\.(apk|exe|zip|tar\.gz|AppImage(\.zsync)?|hap)$' \
-            | while read -r asset; do
-                gh release delete-asset "$RELEASE_TAG" "$asset" --yes
-              done
-
       - name: Record store package provenance
         if: inputs.source_commit != ''
         env:
@@ -1426,48 +1493,22 @@ jobs:
           }, indent=2) + '\n')
           PY
 
-      - name: Publish to GitHub Release
-        id: github_release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ needs.prepare.outputs.release_tag }}
-          name: ${{ needs.prepare.outputs.release_name }}
-          # The store tag was already verified above. This API field cannot
-          # move that tag; using master avoids requesting workflow-write
-          # permission merely to release an older submitted source.
-          target_commitish: ${{ inputs.source_commit != '' && 'master' || github.sha }}
-          draft: ${{ inputs.source_commit != '' }}
-          overwrite_files: ${{ inputs.source_commit == '' }}
-          prerelease: ${{ needs.prepare.outputs.prerelease }}
-          make_latest: ${{ inputs.source_commit != '' && 'false' || needs.prepare.outputs.make_latest }}
-          body_path: release-notes.md
-          files: release-assets/*
-          fail_on_unmatched_files: true
-
-      - name: Verify and publish the store GitHub release
-        if: inputs.source_commit != ''
+      - name: Verify and finalize the public release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
-          RELEASE_ID: ${{ steps.github_release.outputs.id }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+          ARTIFACT_LABEL: ${{ needs.prepare.outputs.artifact_label }}
+          RELEASE_NAME: ${{ needs.prepare.outputs.release_name }}
+          MACOS_ONLY: ${{ inputs.macos_only }}
         run: |
-          python3 - <<'PY'
-          import json, os, subprocess
-          from pathlib import Path
-          tag = os.environ['RELEASE_TAG']
-          release_id = os.environ['RELEASE_ID']
-          assert release_id.isdigit()
-          release = json.loads(subprocess.check_output(['gh', 'api', f'repos/iebb/mithka/releases/{release_id}'], text=True))
-          assert release['tag_name'] == tag
-          assets = {asset['name']: asset for asset in release['assets']}
-          manifest = json.loads(Path('release-assets/release-manifest.json').read_text())
-          for name, expected in manifest['files'].items():
-              actual = assets[name]
-              assert actual['size'] == expected['size'] and actual.get('digest') == 'sha256:' + expected['sha256'], name
-          subprocess.run(['gh', 'api', '--method', 'PATCH', f'repos/iebb/mithka/releases/{release_id}', '--input', '-'],
-                         input=json.dumps({'target_commitish': 'master', 'draft': False, 'prerelease': False, 'make_latest': 'true'}), text=True,
-                         check=True, stdout=subprocess.DEVNULL)
-          PY
+          # A pinned store checkout can predate the publishing helper.
+          if ! git cat-file -e "$GITHUB_WORKFLOW_SHA:scripts/github_packages.py" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$GITHUB_WORKFLOW_SHA"
+          fi
+          git show "$GITHUB_WORKFLOW_SHA:scripts/github_packages.py" > "$RUNNER_TEMP/github_packages.py"
+          python="$(command -v python3 || command -v python)"
+          "$python" "$RUNNER_TEMP/github_packages.py" finish "$RELEASE_TAG" "$SOURCE_COMMIT"
 
       - name: Notify Telegram channel
         if: inputs.source_commit == ''

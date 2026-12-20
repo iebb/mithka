@@ -930,8 +930,20 @@ def package_intent(
     if failed_build is not None:
         if sha != os.environ["GITHUB_SHA"]:
             raise Error("master advanced before recording the build retry")
-        if github_release(f"v{plan['version']}") is not None:
+    if publication_run is None:
+        # Open before recording dispatch intent. A failed release API call
+        # cannot leave an ambiguous build attempt. Only an empty page with
+        # our exact source marker can be reused before a new dispatch.
+        existing = github_release(f"v{plan['version']}")
+        if existing is not None and existing.get("assets") != []:
             raise Error("a release already exists for this version")
+        command(
+            sys.executable,
+            "scripts/github_packages.py",
+            "open",
+            f"v{plan['version']}",
+            plan["source_sha"],
+        )
     if retry_controller is not None and sha != retry_controller:
         raise Error("master advanced before recording the publication retry")
     data = {
@@ -1109,6 +1121,13 @@ def optional_package_failure_only(run_id):
     )
 
 
+def start_github_packages(plan):
+    # Dispatch once as soon as the source is pinned. The coordinator waits
+    # for this same run and verifies its manifest after the store submissions.
+    intent, new = package_intent(plan)
+    package_run(plan, intent, new)
+
+
 def package_run(plan, intent, new_intent):
     candidates = [
         run
@@ -1120,7 +1139,7 @@ def package_run(plan, intent, new_intent):
         raise Error("multiple GitHub package builds need reconciliation")
     if candidates:
         run = candidates[0]
-    elif new_intent and github_release(f"v{plan['version']}") is None:
+    elif new_intent:
         if api("git/ref/heads/master")["object"]["sha"] != intent["workflow_sha"]:
             raise Error("master advanced before GitHub package dispatch")
         run = dispatch(
@@ -1262,6 +1281,7 @@ def main():
         )
     print(json.dumps(plan, indent=2), flush=True)
     if args.operation == "release":
+        start_github_packages(plan)
         result = submit(plan)
         advance_development_version(plan)
         request_immediate_update()

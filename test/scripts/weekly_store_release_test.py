@@ -63,6 +63,10 @@ class WeeklyReleaseTest(unittest.TestCase):
             marker.assert_not_called()
             release.return_value = None
             data, new = RELEASE.package_intent(plan, failed_build=9)
+            git.assert_called_with(
+                RELEASE.sys.executable, "scripts/github_packages.py", "open",
+                "v1.16.11", plan["source_sha"],
+            )
             self.assertTrue(new)
             self.assertEqual(data["failed_build"], 9)
             self.assertEqual(data["workflow_sha"], controller)
@@ -385,6 +389,11 @@ class WeeklyReleaseTest(unittest.TestCase):
                 patch.object(RELEASE, "asc_state", return_value={}),
                 patch.object(RELEASE, "prepare", return_value=plan),
                 patch.object(
+                    RELEASE, "start_github_packages",
+                    side_effect=lambda _plan: events.append("open"),
+                ),
+                patch.object(RELEASE, "request_appgallery_submission", return_value=True),
+                patch.object(
                     RELEASE, "submit",
                     side_effect=lambda _plan: events.append("stores") or result,
                 ),
@@ -408,7 +417,7 @@ class WeeklyReleaseTest(unittest.TestCase):
                 self.assertEqual(RELEASE.main(), 0)
                 complete.assert_called_once_with(plan, result)
                 self.assertEqual(
-                    events, ["stores", "development", "immediate", "github", "complete"]
+                    events, ["open", "stores", "development", "immediate", "github", "complete"]
                 )
                 summary = Path(directory, "summary").read_text()
                 self.assertIn("Play production verified", summary)
