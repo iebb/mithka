@@ -308,8 +308,10 @@ class ProxyStatusController extends ChangeNotifier {
 
   /// Re-reads the proxy list of the account that was active when the call
   /// started. Cheap enough to call whenever a surface becomes visible again.
-  Future<void> refresh() async {
-    if (_disposed) return;
+  /// Returns whether THIS call landed a successful current-generation read;
+  /// a superseded or failed refresh returns false without claiming knowledge.
+  Future<bool> refresh() async {
+    if (_disposed) return false;
     final generation = ++_generation;
     final slot = _activeSlotOf();
     final results = await Future.wait([
@@ -318,7 +320,7 @@ class ProxyStatusController extends ChangeNotifier {
     ]);
     // A newer refresh or an account switch owns the state now. Painting this
     // answer would show one account's proxy on another account's sidebar.
-    if (generation != _generation || _activeSlotOf() != slot) return;
+    if (generation != _generation || _activeSlotOf() != slot) return false;
     final readings = proxyReadingsFrom(results[0]);
     final connectionState = results[1]?.type;
     if (readings != null) {
@@ -333,6 +335,7 @@ class ProxyStatusController extends ChangeNotifier {
     }
     if (connectionState != null) _connectionState = connectionState;
     _recompute();
+    return readings != null;
   }
 
   /// Called by every path that adds, edits, enables, disables or removes a

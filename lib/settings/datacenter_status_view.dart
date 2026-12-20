@@ -150,8 +150,11 @@ class _DatacenterStatusViewState extends State<DatacenterStatusView> {
   }
 
   Future<void> _checkWhenProxyKnown() async {
-    await _proxyStatus.refresh();
-    if (!mounted) return;
+    final landed = await _proxyStatus.refresh();
+    // A superseded or failed read claims nothing: resuming on the cached
+    // snapshot could open the gate on a stale "off" while a newer reading
+    // is still in flight. The listener applies the state when that one lands.
+    if (!mounted || !landed) return;
     _applyProxyState();
   }
 

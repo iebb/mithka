@@ -558,6 +558,94 @@ void main() {
       },
     );
 
+    testWidgets(
+      'a superseded page read does not open the probe on the cached off',
+      (tester) async {
+        // Two refreshes overlap on one controller: the page's initState read
+        // is held, a newer refresh starts, then the page's read FAILS while
+        // the newer one is still pending. The superseded failure must not
+        // resume the page onto the cached known-"off" snapshot and dial 15
+        // direct handshakes before the newer reading lands.
+        final probe = RecordingProbe();
+        final controller = DatacenterStatusController(
+          tester: DatacenterLatencyTester(probe: probe.call),
+        );
+        addTearDown(controller.dispose);
+        var phase = 0;
+        final pageRead = Completer<Map<String, dynamic>>();
+        final newerRead = Completer<Map<String, dynamic>>();
+        addTearDown(() {
+          // No held read may leak past the test.
+          if (!pageRead.isCompleted) {
+            pageRead.complete({'@type': 'proxies', 'proxies': []});
+          }
+          if (!newerRead.isCompleted) {
+            newerRead.complete({'@type': 'proxies', 'proxies': []});
+          }
+        });
+        final proxy = ProxyStatusController.forTesting(
+          queryForSlot: (request, slot) {
+            if (request['@type'] == 'getProxies') {
+              return switch (phase) {
+                1 => pageRead.future,
+                2 => newerRead.future,
+                _ => Future.value({'@type': 'proxies', 'proxies': []}),
+              };
+            }
+            return Future.value({
+              '@type': 'connectionState',
+              'state': {'@type': 'connectionStateReady'},
+            });
+          },
+          activeSlot: () => 0,
+        );
+        addTearDown(proxy.dispose);
+
+        // Seed a successful empty reading: the display cache knows "off".
+        await proxy.refresh();
+
+        phase = 1;
+        await pumpView(tester, controller, proxyStatus: proxy);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          probe.calls,
+          isEmpty,
+          reason: 'the pending page read has not landed yet',
+        );
+
+        phase = 2;
+        final newer = proxy.refresh();
+        await tester.pump();
+
+        // The leak window: the page's held read fails while the newer
+        // response is still open. The cached "off" is not a fresh reading.
+        pageRead.completeError(StateError('TDLib read failed'));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          probe.calls,
+          isEmpty,
+          reason: 'a superseded failed read must not open the gate',
+        );
+
+        // The newer reading lands with an enabled proxy: the gate stays
+        // closed and the page shows the pause banner.
+        newerRead.complete({
+          '@type': 'proxies',
+          'proxies': [
+            {
+              '@type': 'addedProxy',
+              'is_enabled': true,
+              'proxy': {'@type': 'proxy', 'server': '127.0.0.1', 'port': 1080},
+            },
+          ],
+        });
+        await newer;
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(probe.calls, isEmpty);
+        expect(find.text('代理已开启，直连探针已暂停。关闭代理后即可测量延迟。'), findsOneWidget);
+      },
+    );
+
     testWidgets('enabling the proxy mid-batch stops further samples', (
       tester,
     ) async {
