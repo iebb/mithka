@@ -114,10 +114,20 @@ echo "Filename: $prefix$name" > "$name.zsync"
     def test_hap_uses_the_pinned_source_and_finishes_before_publication(self):
         hap = WORKFLOW.split("\n  build-ohos:")[1].split("\n  release:")[0]
         self.assertIn("ref: ${{ inputs.source_commit || github.sha }}", hap)
-        self.assertIn(
-            'test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$SOURCE_COMMIT"',
-            hap,
-        )
+        check = program("Install host tools for the native codec build").split(
+            "apt-get"
+        )[0]
+        with tempfile.TemporaryDirectory() as directory:
+            git = Path(directory) / ".git"
+            git.mkdir()
+            for sha in (SOURCE, CONTROLLER):
+                (git / "HEAD").write_text(sha + "\n")
+                result = subprocess.run(
+                    ["bash", "-ec", check],
+                    cwd=directory,
+                    env=dict(os.environ, SOURCE_COMMIT=SOURCE),
+                )
+                self.assertEqual(result.returncode == 0, sha == SOURCE)
         self.assertIn(
             "needs: [prepare, build, build-desktop, build-ohos]",
             WORKFLOW.split("\n  release:")[1],
