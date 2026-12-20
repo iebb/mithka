@@ -27,6 +27,99 @@ def program(name):
 
 
 class ReleaseSnapshotWorkflowTest(unittest.TestCase):
+
+    def test_linux_snapshot_runs_old_builders_in_output_directory(self):
+        step = WORKFLOW.split("      - name: Build Linux AppImage\n")[1].split(
+            "        run:"
+        )[0]
+        self.assertIn("working-directory: dist", step)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "dist").mkdir()
+            (root / "scripts").mkdir()
+            builder = root / "scripts/build-linux-appimage.sh"
+            builder.write_text(
+                """#!/usr/bin/env bash
+set -eu
+test -d "$2"
+touch "$3" "$(basename "$3").zsync"
+test -f "$3.zsync"
+"""
+            )
+            builder.chmod(0o700)
+            for arch in ("x64", "arm64"):
+                (root / f"build/linux/{arch}/release/bundle").mkdir(parents=True)
+                script = (
+                    program("Build Linux AppImage")
+                    .replace("${{ matrix.architecture }}", arch)
+                    .replace("${{ needs.prepare.outputs.artifact_label }}", "1.16.11")
+                )
+                subprocess.run(["bash", "-ec", script], cwd=root / "dist", check=True)
+                self.assertTrue(
+                    (
+                        root / f"dist/mithka-1.16.11-linux-{arch}.AppImage.zsync"
+                    ).is_file()
+                )
+
+    def test_linux_builder_keeps_and_validates_relative_zsync_output(self):
+        script = (ROOT / "scripts/build-linux-appimage.sh").read_text()
+        deploy = script[
+            script.index("export LDAI_UPDATE_INFORMATION=") : script.index(
+                'if find "$appdir"'
+            )
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "output directory").mkdir()
+            tool = root / "linuxdeploy"
+            tool.write_text(
+                r"""#!/usr/bin/env bash
+set -eu
+image="${LDAI_OUTPUT:-$OUTPUT}"
+printf '#!/bin/sh\necho "%s"\n' "$LDAI_UPDATE_INFORMATION" > "$image"
+name="$(basename "$image")"
+echo "Filename: $prefix$name" > "$name.zsync"
+"""
+            )
+            tool.chmod(0o700)
+            for arch, machine in (("x64", "x86_64"), ("arm64", "aarch64")):
+                output = root / f"output directory/test-{arch}.AppImage"
+                for prefix in ("", "wrong-"):
+                    env = dict(
+                        os.environ,
+                        tool=str(tool),
+                        output=str(output),
+                        prefix=prefix,
+                        appdir=directory,
+                        work=directory,
+                        desktop="test.desktop",
+                        repository_root=str(ROOT),
+                        architecture=arch,
+                        appimage_arch=machine,
+                    )
+                    result = subprocess.run(
+                        ["bash", "-ec", "libraries=()\n" + deploy],
+                        cwd=root,
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                    )
+                    if prefix:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn("different AppImage", result.stderr)
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertTrue(Path(str(output) + ".zsync").is_file())
+
+    def test_hap_uses_the_pinned_source_and_finishes_before_publication(self):
+        hap = WORKFLOW.split("\n  build-ohos:")[1].split("\n  release:")[0]
+        self.assertIn("ref: ${{ inputs.source_commit || github.sha }}", hap)
+        self.assertIn('test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"', hap)
+        self.assertIn(
+            "needs: [prepare, build, build-desktop, build-ohos]",
+            WORKFLOW.split("\n  release:")[1],
+        )
+
     def test_draft_verification_uses_the_action_release_id_not_published_tag_lookup(
         self,
     ):
