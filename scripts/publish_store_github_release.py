@@ -270,10 +270,13 @@ def publish(plan, run_id, directory, publication_run_id):
         f"mithka-{plan['version']}-{plan['date']}-{suffix}" for suffix in SUFFIXES
     }
     paths = list(root.iterdir())
+    # Recovery can also publish artifacts from runs before zsync support.
+    if any(p.suffix == ".zsync" for p in paths):
+        expected |= {name + ".zsync" for name in expected if name.endswith(".AppImage")}
     if {p.name for p in paths} != expected or any(
         not p.is_file() or p.is_symlink() for p in paths
     ):
-        raise Error("downloaded files do not match the twelve verified packages")
+        raise Error("downloaded files do not match the verified package set")
     files = {
         p.name: {
             "size": p.stat().st_size,
@@ -394,7 +397,7 @@ def publish(plan, run_id, directory, publication_run_id):
         raise Error("release was not published as stable")
     verify_assets(release, files)
     verify_source(plan["source_sha"], command("git", "rev-parse", "HEAD"))
-    print(f"Published {tag}: twelve verified packages from {plan['source_sha']}.")
+    print(f"Published {tag}: {len(paths)} verified files from {plan['source_sha']}.")
 
 
 def main():

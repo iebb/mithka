@@ -278,6 +278,8 @@ class WeeklyReleaseTest(unittest.TestCase):
             "linux-arm64.tar.gz",
             "linux-x64.AppImage",
             "linux-arm64.AppImage",
+            "linux-x64.AppImage.zsync",
+            "linux-arm64.AppImage.zsync",
         ]
         files = {
             f"mithka-1.8.8-20261027-{suffix}": {"sha256": "c" * 64, "size": 100}
@@ -298,6 +300,11 @@ class WeeklyReleaseTest(unittest.TestCase):
             ],
         }
         RELEASE.verify_github_packages(release, manifest, plan)
+        partial = dict(manifest, files=dict(list(files.items())[:-1]))
+        with self.assertRaisesRegex(RELEASE.Error, "missing AppImage"):
+            RELEASE.verify_github_packages(
+                dict(release, assets=release["assets"][:-1]), partial, plan
+            )
         release["assets"][0]["digest"] = "sha256:" + "d" * 64
         with self.assertRaises(RELEASE.Error):
             RELEASE.verify_github_packages(release, manifest, plan)
