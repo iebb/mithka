@@ -84,22 +84,33 @@ X-AppImage-Arch=$appimage_arch
 X-AppImage-UpdateURL=https://github.com/iebb/mithka
 EOF
 export LDAI_UPDATE_INFORMATION="gh-releases-zsync|iebb|mithka|latest|mithka-*-linux-$architecture.AppImage.zsync"
-export ARCH="$appimage_arch" OUTPUT="$output" APPIMAGE_EXTRACT_AND_RUN=1
+export ARCH="$appimage_arch" LDAI_OUTPUT="$output" APPIMAGE_EXTRACT_AND_RUN=1
 export DEPLOY_GTK_VERSION=3
 # Some FFI libraries have no peer-library
 # RUNPATH. Resolve those from the bundle while linuxdeploy scans dependencies.
 export LD_LIBRARY_PATH="$appdir/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-"$tool" --appdir "$appdir" --executable "$appdir/usr/bin/mithka" \
-  "${libraries[@]}" --plugin gtk \
-  --desktop-file "$desktop" \
-  --icon-file "$work/ad.neko.mithka.png" \
-  --custom-apprun "$repository_root/linux/appimage/AppRun" --output appimage
-test -s "$output"
+# appimagetool passes an absolute image path to zsyncmake, which writes
+# <basename>.zsync in its working directory. Keep the pair together.
+(
+  cd "$(dirname -- "$output")"
+  "$tool" --appdir "$appdir" --executable "$appdir/usr/bin/mithka" \
+    "${libraries[@]}" --plugin gtk \
+    --desktop-file "$desktop" \
+    --icon-file "$work/ad.neko.mithka.png" \
+    --custom-apprun "$repository_root/linux/appimage/AppRun" --output appimage
+)
+test -s "$output" || { echo "Missing AppImage: $output" >&2; exit 1; }
 unset APPIMAGE_EXTRACT_AND_RUN
 chmod 0755 "$output"
-test -s "$output.zsync"
-test "$("$output" --appimage-updateinformation)" = "$LDAI_UPDATE_INFORMATION"
-grep -aFxq "Filename: $(basename "$output")" "$output.zsync"
+test -s "$output.zsync" || { echo "Missing zsync metadata: $output.zsync" >&2; exit 1; }
+test "$("$output" --appimage-updateinformation)" = "$LDAI_UPDATE_INFORMATION" || {
+  echo 'AppImage update information does not match its architecture' >&2
+  exit 1
+}
+grep -aFxq "Filename: $(basename "$output")" "$output.zsync" || {
+  echo 'zsync metadata names a different AppImage' >&2
+  exit 1
+}
 if find "$appdir" -name 'libjvm.so*' -print | grep -q .; then
   echo 'The AppImage must not bundle a JVM; package:jni is Android-only' >&2
   exit 1
