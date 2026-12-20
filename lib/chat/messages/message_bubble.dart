@@ -194,6 +194,8 @@ class MessageBubble extends StatelessWidget {
     this.onReply,
     this.onAvatarTap,
     this.onAvatarLongPress,
+    this.onAvatarLongPressAt,
+    this.onAvatarSecondaryTap,
     this.onOpenReply,
     this.onOpenReplyInChat,
     this.onOpenForwarded,
@@ -303,6 +305,14 @@ class MessageBubble extends StatelessWidget {
   final ValueChanged<ChatMessage>? onReply;
   final ValueChanged<ChatMessage>? onAvatarTap;
   final ValueChanged<ChatMessage>? onAvatarLongPress;
+
+  /// Long-press on the avatar with the avatar's screen rect, so a menu can be
+  /// anchored to the pressed face.
+  final void Function(ChatMessage message, Rect bounds)? onAvatarLongPressAt;
+
+  /// Desktop right-click on the avatar; the action menu opens without a
+  /// preview.
+  final void Function(ChatMessage message, Rect bounds)? onAvatarSecondaryTap;
   final MessageReplyJump? onOpenReply;
 
   /// Opens a quoted message that lives in ANOTHER chat. TDLib's reply header
@@ -2044,12 +2054,42 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   Widget _avatarTapTarget(Widget avatar, {required bool withLongPress}) {
     final onTap = widget.bubble.onAvatarTap;
     final onLongPress = withLongPress ? widget.bubble.onAvatarLongPress : null;
-    if (onTap == null && onLongPress == null) return avatar;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap == null ? null : () => onTap(message),
-      onLongPress: onLongPress == null ? null : () => onLongPress(message),
-      child: avatar,
+    final onLongPressAt = withLongPress
+        ? widget.bubble.onAvatarLongPressAt
+        : null;
+    final onSecondaryTap = withLongPress
+        ? widget.bubble.onAvatarSecondaryTap
+        : null;
+    if (onTap == null &&
+        onLongPress == null &&
+        onLongPressAt == null &&
+        onSecondaryTap == null) {
+      return avatar;
+    }
+    return Builder(
+      builder: (avatarContext) {
+        Rect boundsOf() {
+          final box = avatarContext.findRenderObject();
+          if (box is RenderBox && box.hasSize) {
+            return box.localToGlobal(Offset.zero) & box.size;
+          }
+          return Rect.zero;
+        }
+
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap == null ? null : () => onTap(message),
+          onLongPress: onLongPressAt != null
+              ? () => onLongPressAt(message, boundsOf())
+              : onLongPress == null
+              ? null
+              : () => onLongPress(message),
+          onSecondaryTap: onSecondaryTap == null
+              ? null
+              : () => onSecondaryTap(message, boundsOf()),
+          child: avatar,
+        );
+      },
     );
   }
 

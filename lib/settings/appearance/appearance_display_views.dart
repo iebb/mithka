@@ -92,6 +92,16 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
       theme.showAvatarOnlineStatus,
       (value) => theme.showAvatarOnlineStatus = value,
     );
+    final avatarPreviewMenu = SettingsSwitchRow(
+      key: const ValueKey('appearance-avatar-preview-menu'),
+      title: AppStrings.t(AppStringKeys.appearanceAvatarPreviewMenu),
+      subtitle: AppStrings.t(
+        AppStringKeys.appearanceAvatarPreviewMenuDescription,
+      ),
+      value: theme.avatarPreviewMenuEnabled,
+      leading: const SettingsLeadingIcon(icon: HeroAppIcons.circleUser),
+      onChanged: (value) => theme.avatarPreviewMenuEnabled = value,
+    );
     final channelBar = appearance._navigationRow(
       context,
       AppStrings.t(AppStringKeys.channelBottomBar),
@@ -189,6 +199,7 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
             readability,
             nameColors,
             avatarOnline,
+            avatarPreviewMenu,
           ]),
           appearance._label(
             context,
