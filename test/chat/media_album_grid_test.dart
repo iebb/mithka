@@ -125,12 +125,11 @@ void main() {
     const pngBase64 =
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
     final messages = [for (var id = 1; id <= 10; id++) _photo(id)];
+    final dir = Directory.systemTemp.createTempSync('mithka-album-grid');
+    addTearDown(() => dir.deleteSync(recursive: true));
     for (final message in messages) {
-      final file = File('/tmp/mithka-album-grid-${message.id}.png')
+      final file = File('${dir.path}/${message.id}.png')
         ..writeAsBytesSync(base64Decode(pngBase64));
-      addTearDown(() {
-        if (file.existsSync()) file.deleteSync();
-      });
       TdFileCenter.shared.rememberForTest(0, _fileId(message.id), file.path);
     }
     final channel = ChatSummary(
