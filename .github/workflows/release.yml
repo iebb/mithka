@@ -1189,6 +1189,33 @@ jobs:
             echo "scripts/enable-ohos-plugins.sh not present; skipping overlay"
           fi
 
+      - name: Link the pinned codecs with the HarmonyOS ARM64 SDK
+        run: |
+          # The OHOS SDK supplies atomic operations via Clang and has no
+          # standalone libatomic. Adjust only the reviewed hook in this
+          # disposable container. Require all symbols to resolve at link time.
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          from urllib.parse import unquote, urljoin, urlparse
+          config = Path(".dart_tool/package_config.json").resolve()
+          packages = json.loads(config.read_text())["packages"]
+          entry, = [p for p in packages if p["name"] == "cineplay_codecs"]
+          root = urlparse(urljoin(config.as_uri(), entry["rootUri"]))
+          hook = Path(unquote(root.path)) / "hook/compile.sh"
+          pinned = "cineplay-11e55d37264b6438b3f81b6eb7083da404c9938e"
+          if pinned not in hook.parts:
+              print("No compatibility patch needed for this codec revision")
+          else:
+              data = hook.read_bytes()
+              if hashlib.sha256(data).hexdigest() != "1af36e4ae330a2752088d33111b823b80b361d47b53a38ce7086a1d932a3c0b7":
+                  raise SystemExit("Unexpected codec hook for pinned revision")
+              old = b'libs="-lm -ldl -latomic"'
+              if data.count(old) != 1:
+                  raise SystemExit("Expected one OHOS linker setting")
+              hook.write_bytes(data.replace(old, b'libs="-lm -ldl -Wl,-z,defs"'))
+          PY
+
       - name: Write secrets.dart
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
