@@ -79,6 +79,16 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
       theme.showAvatarOnlineStatus,
       (value) => theme.showAvatarOnlineStatus = value,
     );
+    final avatarPreviewMenu = SettingsSwitchRow(
+      key: const ValueKey('appearance-avatar-preview-menu'),
+      title: AppStrings.t(AppStringKeys.appearanceAvatarPreviewMenu),
+      subtitle: AppStrings.t(
+        AppStringKeys.appearanceAvatarPreviewMenuDescription,
+      ),
+      value: theme.avatarPreviewMenuEnabled,
+      leading: const SettingsLeadingIcon(icon: HeroAppIcons.circleUser),
+      onChanged: (value) => theme.avatarPreviewMenuEnabled = value,
+    );
     final wideChannelPosts = SettingsSwitchRow(
       key: const ValueKey('appearance-wide-channel-posts'),
       title: AppStrings.t(AppStringKeys.generalWideChannelPosts),
@@ -125,6 +135,7 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
             const _NameColorAudienceRow(surface: NameColorSettingsSurface.chat),
             const _StatusEmojiRow(surface: NameColorSettingsSurface.chat),
             avatarOnline,
+            avatarPreviewMenu,
           ]),
           appearance._label(
             context,
