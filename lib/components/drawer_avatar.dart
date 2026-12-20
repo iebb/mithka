@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
+import '../platform/adaptive_platform.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
@@ -19,6 +20,10 @@ class DrawerAvatar extends StatefulWidget {
 }
 
 class _DrawerAvatarState extends State<DrawerAvatar> {
+  // Contacts keeps the pre-resize 34pt artwork inside the shared 44pt hit
+  // target; desktop keeps its own header metric.
+  static const double _contactsAvatarSize = 34;
+
   String _meName = AppStringKeys.chatMeLabel;
   TdFileRef? _mePhoto;
 
@@ -45,6 +50,7 @@ class _DrawerAvatarState extends State<DrawerAvatar> {
     title: _meName.l10n(context),
     photo: _mePhoto,
     semanticLabel: _meName.l10n(context),
+    avatarSize: isTouchTargetPlatform() ? _contactsAvatarSize : null,
     onTap: () => context.read<DrawerController>().open(),
   );
 }

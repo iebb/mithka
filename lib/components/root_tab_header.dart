@@ -56,6 +56,7 @@ class RootTabAvatar extends StatelessWidget {
     this.photo,
     required this.onTap,
     this.semanticLabel,
+    this.avatarSize,
   });
 
   final String title;
@@ -63,9 +64,12 @@ class RootTabAvatar extends StatelessWidget {
   final VoidCallback onTap;
   final String? semanticLabel;
 
+  /// Optional artwork size; the hit target stays the shared header metric.
+  final double? avatarSize;
+
   @override
   Widget build(BuildContext context) {
-    final size = AppMetric.chatHeaderAvatarSize();
+    final size = avatarSize ?? AppMetric.chatHeaderAvatarSize();
     final hit = AppMetric.chatHeaderHitTarget();
     return AppInteractiveSurface(
       semanticLabel: semanticLabel,
