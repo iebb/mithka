@@ -598,11 +598,14 @@ jobs:
 
       - name: Build Linux AppImage
         if: matrix.platform == 'linux'
+        # Pinned store snapshots can predate the builder's own chdir.
+        # zsyncmake writes the sidecar in the caller's working directory.
+        working-directory: dist
         run: |
-          scripts/build-linux-appimage.sh \
+          ../scripts/build-linux-appimage.sh \
             "${{ matrix.architecture }}" \
-            "build/linux/${{ matrix.architecture }}/release/bundle" \
-            "dist/mithka-${{ needs.prepare.outputs.artifact_label }}-linux-${{ matrix.architecture }}.AppImage"
+            "../build/linux/${{ matrix.architecture }}/release/bundle" \
+            "mithka-${{ needs.prepare.outputs.artifact_label }}-linux-${{ matrix.architecture }}.AppImage"
 
       - name: Verify Linux AppImage launch
         if: matrix.platform == 'linux'
@@ -789,13 +792,17 @@ jobs:
           # never leave repository credentials where its scripts can read
           # them.
           persist-credentials: false
+          ref: ${{ inputs.source_commit || github.sha }}
 
-      - name: Install python3
+      - name: Install host tools for the native codec build
         run: |
-          # The image has no python3; the tdjson installer and the HAR patch
-          # below need it.
+          # The container's root user differs from the workspace owner.
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$SOURCE_COMMIT"
+          # FFmpeg configure builds host utilities as well as cross-compiling
+          # target code with the HarmonyOS SDK.
           apt-get update -qq
-          apt-get install -y -qq python3-minimal >/dev/null
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            python3-minimal build-essential xz-utils pkg-config file >/dev/null
           python3 --version
 
       - name: Cache the ohos Flutter SDK
@@ -1201,6 +1208,11 @@ jobs:
             signing_failure=1
           fi
           if [ "$signing_failure" -ne 1 ]; then
+            # configure redirects its failure reason to a private build log.
+            find .dart_tool -path '*/cineplay_codecs/*/configure-summary' \
+              -type f -exec tail -n 12 {} \;
+            find .dart_tool -path '*/cineplay_codecs/*/ffbuild/config.log' \
+              -type f -exec tail -n 24 {} \;
             echo "::error::flutter build hap exited $status without a verified signing-only failure" >&2
             exit "$status"
           fi
@@ -1229,12 +1241,9 @@ jobs:
   release:
     name: Publish GitHub Release
     if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.build-desktop.result == 'success' && (needs.build.result == 'success' || (inputs.macos_only && needs.build.result == 'skipped')) && (github.event_name != 'workflow_dispatch' || (!inputs.desktop_test_only && !inputs.ohos_test_only)) }}
-    # build-ohos is deliberately NOT a hard dependency yet: its assembled
-    # path is still being validated, and a failure there must not block the
-    # established platforms' releases. The ohos hap artifact is simply absent
-    # from the release until the job goes green; flip this to a hard need
-    # once the validation evidence lands.
-    needs: [prepare, build, build-desktop]
+    # Wait for the optional HAP upload before listing artifacts. Its result
+    # stays outside the success condition above.
+    needs: [prepare, build, build-desktop, build-ohos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

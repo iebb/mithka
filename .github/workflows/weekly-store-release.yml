@@ -8,12 +8,12 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Read-only plan, or build and submit both Apple platforms and Play
+        description: Plan, release to stores, or recover packages for an already submitted snapshot
         type: choice
-        options: [plan, release]
+        options: [plan, release, packages]
         default: plan
       release_key:
-        description: Optional YYYY-MM-DD snapshot to resume (empty means today in Tokyo)
+        description: YYYY-MM-DD snapshot to resume (required for packages)
         type: string
 
 permissions:
