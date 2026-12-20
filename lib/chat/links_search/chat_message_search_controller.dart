@@ -315,6 +315,39 @@ class ChatMessageSearchController extends ChangeNotifier {
     focusNode.requestFocus();
   }
 
+  /// Opens the search with a sender filter already committed, without a
+  /// query and without raising the keyboard: the hits are the sender's
+  /// messages in this chat.
+  void openFromSender({
+    required int senderId,
+    required String name,
+    bool isChat = false,
+  }) {
+    if (_disposed) return;
+    if (_active) close();
+    if (_disposed) return;
+    _active = true;
+    _sessionId++;
+    _query = '';
+    _tokens = const ChatSearchTokens(text: '');
+    _filter = ChatSearchFilter.all;
+    _senderFilter = null;
+    _activeToken = null;
+    _committedSender = _SearchSenderFilter(
+      query: name,
+      userId: senderId,
+      name: name,
+      isChat: isChat,
+    );
+    _suggestions = const [];
+    _suggestDebounce?.cancel();
+    _suggestDebounce = null;
+    _suggestRunId++;
+    textController.clear();
+    notifyListeners();
+    _restart();
+  }
+
   void close() {
     if (_disposed || !_active) return;
     _cancelRun();
@@ -821,7 +854,7 @@ class ChatMessageSearchController extends ChangeNotifier {
   }
 
   Future<_SearchPage?> _fetchPage(String query, {required int from}) async {
-    final userId = senderUserId;
+    final sender = _committedSender ?? _senderFilter;
     final dates = MessageDateQuery.parse(query);
     final tdFilter = filter.tdlibFilter;
     final run = _runId;
@@ -840,9 +873,14 @@ class ChatMessageSearchController extends ChangeNotifier {
         '@type': 'searchChatMessages',
         'chat_id': chatId,
         'query': dates.text,
-        'sender_id': userId == null
+        'sender_id': sender == null
             ? null
-            : {'@type': 'messageSenderUser', 'user_id': userId},
+            : {
+                '@type': sender.isChat
+                    ? 'messageSenderChat'
+                    : 'messageSenderUser',
+                sender.isChat ? 'chat_id' : 'user_id': sender.userId,
+              },
         'from_message_id': from,
         'offset': 0,
         'limit': _pageSize,
@@ -1012,12 +1050,14 @@ class _SearchSenderFilter {
     required this.query,
     required this.userId,
     required this.name,
+    this.isChat = false,
   });
 
   /// The token text this was resolved from, so a retyped name re-resolves.
   final String query;
   final int userId;
   final String name;
+  final bool isChat;
 }
 
 class _SearchPage {
