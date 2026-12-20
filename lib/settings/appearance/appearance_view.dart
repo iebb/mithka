@@ -24,15 +24,12 @@ import '../../chat/appearance/chat_appearance_preview.dart';
 import '../../chat/appearance/chat_wallpaper.dart';
 import '../../chat/appearance/chat_wallpaper_view.dart';
 import '../../chat/messages/image_media_album_bubble.dart';
-import '../../chat/messages/message_action_menu.dart';
 import '../../chat/messages/message_bubble.dart';
 import '../../chat/messages/message_bubble_chat_preview.dart';
-import '../../chat/messages/message_double_tap_action.dart';
-import '../../chat/messages/quick_reaction_choice.dart';
-import '../../chat/stickers/emoji_store.dart';
 import '../../chats/playlist_folder_visibility.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/settings_selection_row.dart';
 import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -51,7 +48,6 @@ import '../../theme/platform_font_defaults.dart';
 import '../../theme/system_font_catalog.dart';
 import '../../theme/theme_controller.dart';
 import '../hide_bottom_bar_switch.dart';
-import '../quick_reaction_settings_view.dart';
 import './app_icon_controller.dart';
 import './content_size_settings_view.dart';
 import './interface_scale_control.dart';
@@ -83,25 +79,10 @@ class AppearanceView extends StatelessWidget {
       onBack: () => Navigator.of(context).pop(),
       child: SettingsListView(
         children: [
-          // What the app looks like as a whole. No heading: it is the
-          // first card, and a "Theme" heading over a "Theme" row only
-          // says it twice. 主题 opens the theme hub (mode, palette,
-          // wallpaper); the app icon sits beside it as the other
-          // whole-app identity control.
-          _card(context, [
-            _navigationRow(
-              context,
-              AppStrings.t(AppStringKeys.appearanceTheme),
-              theme.cloudTheme?.displayTitle ??
-                  AppStrings.t(AppStringKeys.globalThemeDefault),
-              () => Navigator.of(context).push(
-                AppPageRoute<void>(
-                  pageBuilder: (_, _, _) => const ThemeSettingsView(),
-                ),
-              ),
-              icon: HeroAppIcons.palette.data,
-            ),
-            if (showAppIconPicker)
+          // The app icon is the whole-app identity control — it leads the
+          // page, ahead of the theme block.
+          if (showAppIconPicker)
+            _card(context, [
               _navigationRow(
                 context,
                 AppStrings.t(AppStringKeys.appIconTitle),
@@ -113,7 +94,7 @@ class AppearanceView extends StatelessWidget {
                 ),
                 preview: currentIcon == null
                     ? null
-                    // Plated icons (motifs and the app's own marks) preview
+                    // Plated icons (motifs and the fork's own marks) preview
                     // their real background, as in the picker; sticker icons
                     // keep their background-free art.
                     : currentIcon.isStandard
@@ -135,6 +116,108 @@ class AppearanceView extends StatelessWidget {
                             ? FilterQuality.none
                             : FilterQuality.medium,
                       ),
+              ),
+            ]),
+          // Everything the old 主题 submenu held lives here inline: the
+          // toggles, the live preview, the theme and wallpaper pickers and
+          // the mode choice — one screen, no jump to change a theme.
+          _card(context, [
+            _toggleRow(
+              context,
+              HeroAppIcons.wandMagicSparkles.data,
+              AppStrings.t(AppStringKeys.appearanceEnableTheming),
+              theme.themingEnabled,
+              (value) => theme.themingEnabled = value,
+            ),
+            _toggleRow(
+              context,
+              HeroAppIcons.users.data,
+              AppStrings.t(AppStringKeys.appearancePerAccountTheming),
+              theme.usePerAccountTheming,
+              (value) => theme.usePerAccountTheming = value,
+            ),
+          ]),
+          if (theme.themingEnabled) ...[
+            // Theme and background are judged together, so they preview
+            // together — the chat preview sits between the toggles and the
+            // pickers rather than each hiding behind its own screen.
+            AnimatedBuilder(
+              animation: ChatWallpaperController.shared,
+              builder: (context, _) {
+                final dark = Theme.of(context).brightness == Brightness.dark;
+                final bubbles = context.watch<ThemeController>();
+                final wallpaperController = ChatWallpaperController.shared;
+                final selectedWallpaper = selectGlobalChatWallpaper(
+                  defaultWallpaper: wallpaperController.defaultWallpaper(
+                    dark: dark,
+                  ),
+                  cloudThemeWallpaper: bubbles
+                      .cloudThemeFor(dark ? Brightness.dark : Brightness.light)
+                      ?.wallpaper,
+                  globalThemeWallpaper: wallpaperController
+                      .globalThemeWallpaperFor(dark: dark),
+                );
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+                  child: MessageBubbleChatPreview(
+                    incomingBackground: bubbles
+                        .effectiveMessageBubbleBackgroundSpecFor(
+                          outgoing: false,
+                        ),
+                    outgoingBackground: bubbles
+                        .effectiveMessageBubbleBackgroundSpecFor(
+                          outgoing: true,
+                        ),
+                    wallpaper: selectedWallpaper == null
+                        ? null
+                        : wallpaperController.resolvedWallpaper(
+                            selectedWallpaper,
+                          ),
+                  ),
+                );
+              },
+            ),
+            _card(context, [
+              _navigationRow(
+                context,
+                AppStrings.t(AppStringKeys.appearanceTheme),
+                theme.cloudTheme?.displayTitle ??
+                    AppStrings.t(AppStringKeys.globalThemeDefault),
+                () => Navigator.of(context).push(
+                  AppPageRoute<void>(
+                    pageBuilder: (_, _, _) => const GlobalThemeView(),
+                  ),
+                ),
+                icon: HeroAppIcons.palette.data,
+              ),
+              _navigationRow(
+                context,
+                AppStrings.t(AppStringKeys.groupAppearanceWallpaper),
+                null,
+                () => Navigator.of(context).push(
+                  AppPageRoute<void>(
+                    pageBuilder: (_, _, _) => ChatWallpaperView.global(
+                      chatTitle: AppStrings.t(
+                        AppStringKeys.chatWallpaperGlobalPreview,
+                      ),
+                      forDarkTheme:
+                          Theme.of(context).brightness == Brightness.dark,
+                    ),
+                  ),
+                ),
+                icon: HeroAppIcons.image.data,
+              ),
+            ]),
+          ],
+          _label(context, AppStrings.t(AppStringKeys.appearanceMode)),
+          _card(context, [
+            for (final mode in AppearanceMode.values)
+              _choiceRow(
+                context,
+                mode.icon,
+                mode.label,
+                theme.mode == mode,
+                () => theme.mode = mode,
               ),
           ]),
           SettingsSection(
@@ -211,17 +294,6 @@ class AppearanceView extends StatelessWidget {
           // Message Bubbles used to sit alone in an unlabelled card;
           // it belongs with the rest of what a conversation looks like.
           _card(context, [
-            // Simple mode only reshapes the phone composer; the desktop
-            // composer never changes, so the switch would do nothing there.
-            if (!isDesktopTargetPlatform(Theme.of(context).platform))
-              SettingsSwitchRow(
-                key: const ValueKey('settings-simple-mode'),
-                title: AppStringKeys.appearanceSimpleMode,
-                subtitle: AppStringKeys.appearanceSimpleModeDescription,
-                value: theme.simpleMode,
-                leading: const SettingsLeadingIcon(icon: HeroAppIcons.comment),
-                onChanged: (value) => theme.simpleMode = value,
-              ),
             _chatViewNavigationRow(context),
             KeyedSubtree(
               key: const ValueKey('appearance-message-bubbles-row'),
@@ -248,131 +320,6 @@ class AppearanceView extends StatelessWidget {
             AppStrings.t(AppStringKeys.appearanceAvatarsAndSidebar),
           ),
           _avatarsAndSidebarControls(context),
-        ],
-      ),
-    );
-  }
-}
-
-class ThemeSettingsView extends StatelessWidget {
-  const ThemeSettingsView({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.watch<ThemeController>();
-    const appearance = AppearanceView();
-    return SettingsPageScaffold(
-      title: AppStrings.t(AppStringKeys.appearanceTheme),
-      onBack: () => Navigator.of(context).pop(),
-      child: SettingsListView(
-        children: [
-          appearance._card(context, [
-            appearance._toggleRow(
-              context,
-              HeroAppIcons.wandMagicSparkles.data,
-              AppStrings.t(AppStringKeys.appearanceEnableTheming),
-              theme.themingEnabled,
-              (value) => theme.themingEnabled = value,
-            ),
-            appearance._toggleRow(
-              context,
-              HeroAppIcons.users.data,
-              AppStrings.t(AppStringKeys.appearancePerAccountTheming),
-              theme.usePerAccountTheming,
-              (value) => theme.usePerAccountTheming = value,
-            ),
-          ]),
-          if (theme.themingEnabled) ...[
-            appearance._label(
-              context,
-              AppStrings.t(AppStringKeys.appearanceTheme),
-            ),
-            // Theme and background are judged together, so they preview
-            // together — the same call Telegram makes, where the chat
-            // preview sits between the theme picker and the background
-            // row rather than each hiding behind its own screen.
-            AnimatedBuilder(
-              animation: ChatWallpaperController.shared,
-              builder: (context, _) {
-                final dark = Theme.of(context).brightness == Brightness.dark;
-                final bubbles = context.watch<ThemeController>();
-                final wallpaperController = ChatWallpaperController.shared;
-                final selectedWallpaper = selectGlobalChatWallpaper(
-                  defaultWallpaper: wallpaperController.defaultWallpaper(
-                    dark: dark,
-                  ),
-                  cloudThemeWallpaper: bubbles
-                      .cloudThemeFor(dark ? Brightness.dark : Brightness.light)
-                      ?.wallpaper,
-                  globalThemeWallpaper: wallpaperController
-                      .globalThemeWallpaperFor(dark: dark),
-                );
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-                  child: MessageBubbleChatPreview(
-                    incomingBackground: bubbles
-                        .effectiveMessageBubbleBackgroundSpecFor(
-                          outgoing: false,
-                        ),
-                    outgoingBackground: bubbles
-                        .effectiveMessageBubbleBackgroundSpecFor(
-                          outgoing: true,
-                        ),
-                    wallpaper: selectedWallpaper == null
-                        ? null
-                        : wallpaperController.resolvedWallpaper(
-                            selectedWallpaper,
-                          ),
-                  ),
-                );
-              },
-            ),
-            appearance._card(context, [
-              appearance._navigationRow(
-                context,
-                AppStrings.t(AppStringKeys.appearanceTheme),
-                theme.cloudTheme?.displayTitle ??
-                    AppStrings.t(AppStringKeys.globalThemeDefault),
-                () => Navigator.of(context).push(
-                  AppPageRoute<void>(
-                    pageBuilder: (_, _, _) => const GlobalThemeView(),
-                  ),
-                ),
-                icon: HeroAppIcons.palette.data,
-              ),
-              appearance._navigationRow(
-                context,
-                AppStrings.t(AppStringKeys.groupAppearanceWallpaper),
-                null,
-                () => Navigator.of(context).push(
-                  AppPageRoute<void>(
-                    pageBuilder: (_, _, _) => ChatWallpaperView.global(
-                      chatTitle: AppStrings.t(
-                        AppStringKeys.chatWallpaperGlobalPreview,
-                      ),
-                      forDarkTheme:
-                          Theme.of(context).brightness == Brightness.dark,
-                    ),
-                  ),
-                ),
-                icon: HeroAppIcons.image.data,
-              ),
-            ]),
-          ],
-          appearance._label(
-            context,
-            AppStrings.t(AppStringKeys.appearanceMode),
-          ),
-          appearance._card(context, [
-            for (final mode in AppearanceMode.values)
-              appearance._choiceRow(
-                context,
-                mode.icon,
-                mode.label,
-                theme.mode == mode,
-                () => theme.mode = mode,
-              ),
-          ]),
         ],
       ),
     );
@@ -613,89 +560,6 @@ class _SenderNameReadabilityPreview extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-class MobileMessageActionMenuSettingsView extends StatelessWidget {
-  const MobileMessageActionMenuSettingsView({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.watch<ThemeController>();
-    const appearance = AppearanceView();
-    return SettingsPageScaffold(
-      key: const ValueKey('mobile-message-action-menu-style-page'),
-      title: AppStrings.t(AppStringKeys.appearanceMessageActionMenu),
-      onBack: () => Navigator.of(context).pop(),
-      child: SettingsListView(
-        children: [
-          appearance._card(context, [
-            for (final style in MobileMessageActionMenuStyle.values)
-              KeyedSubtree(
-                key: ValueKey('mobile-message-action-menu-style-${style.name}'),
-                child: appearance._choiceRow(
-                  context,
-                  style.icon.data,
-                  AppStrings.t(style.label),
-                  theme.mobileMessageActionMenuStyle == style,
-                  () => theme.mobileMessageActionMenuStyle = style,
-                ),
-              ),
-          ]),
-        ],
-      ),
-    );
-  }
-}
-
-/// Incoming / outgoing double-tap action picker (the reference client `DoubleTapIncoming`
-/// / `DoubleTapOutgoing`).
-class DoubleTapActionSettingsView extends StatelessWidget {
-  const DoubleTapActionSettingsView({super.key, required this.outgoing});
-
-  final bool outgoing;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.watch<ThemeController>();
-    const appearance = AppearanceView();
-    final selected = outgoing
-        ? theme.doubleTapOutgoing
-        : theme.doubleTapIncoming;
-    return SettingsPageScaffold(
-      key: ValueKey('double-tap-action-page-${outgoing ? 'out' : 'in'}'),
-      title: AppStrings.t(
-        outgoing
-            ? AppStringKeys.doubleTapOutgoing
-            : AppStringKeys.doubleTapIncoming,
-      ),
-      onBack: () => Navigator.of(context).pop(),
-      child: SettingsListView(
-        children: [
-          appearance._card(context, [
-            for (final action in MessageDoubleTapAction.values)
-              KeyedSubtree(
-                key: ValueKey(
-                  'double-tap-${outgoing ? 'out' : 'in'}-${action.name}',
-                ),
-                child: appearance._choiceRow(
-                  context,
-                  action.icon,
-                  AppStrings.t(action.label),
-                  selected == action,
-                  () {
-                    if (outgoing) {
-                      theme.doubleTapOutgoing = action;
-                    } else {
-                      theme.doubleTapIncoming = action;
-                    }
-                  },
-                ),
-              ),
-          ]),
-        ],
-      ),
     );
   }
 }

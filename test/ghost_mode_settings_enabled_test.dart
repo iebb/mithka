@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mithka/components/ui_components.dart';
 import 'package:mithka/config/build_flags.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/settings/privacy_security/ghost_mode_controller.dart';
@@ -150,6 +151,22 @@ void main() {
     await tester.pump();
 
     expect(find.byKey(const ValueKey('ghost-mode-master')), findsOneWidget);
+    // The master and sidebar switches live in cards, not bare on the page
+    // background (design language).
+    expect(
+      find.ancestor(
+        of: find.byKey(const ValueKey('ghost-mode-master')),
+        matching: find.byType(SettingsCard),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.byKey(const ValueKey('ghost-mode-sidebar-entry')),
+        matching: find.byType(SettingsCard),
+      ),
+      findsOneWidget,
+    );
     expect(
       find.byKey(const ValueKey('ghost-mode-add-exception')),
       findsOneWidget,

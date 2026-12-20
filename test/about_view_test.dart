@@ -12,7 +12,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/components/brand_mark.dart';
 import 'package:mithka/components/ui_components.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka/platform/datacenter_latency.dart';
 import 'package:mithka/settings/about_view.dart';
+import 'package:mithka/settings/datacenter_status_view.dart';
+import 'package:mithka/settings/network_proxy/proxy_status.dart';
+import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
 import 'package:mithka/update/update_checker.dart';
@@ -121,6 +125,44 @@ void main() {
     expect(find.textContaining('t.me/'), findsNothing);
     expect(find.textContaining('github.com/'), findsNothing);
     expect(find.text('GitHub'), findsOneWidget);
+  });
+
+  testWidgets('the datacenter status row opens the latency page', (
+    tester,
+  ) async {
+    // The shared controller must dial the fake probe, never a real socket.
+    DatacenterStatusController.debugSetTester(
+      DatacenterLatencyTester(probe: (address, port) async => 42),
+    );
+    addTearDown(() => DatacenterStatusController.debugSetTester(null));
+    // The probe gate only opens on a successful CURRENT proxy read: the
+    // view's refresh on the shared controller must succeed, so give it a
+    // TDLib proxy transport that reads "no proxy" instead of throwing.
+    TdClient.shared.configureProxy(
+      TdClientProxyTransport(
+        accountSlot: 0,
+        query: (request) async => switch (request['@type']) {
+          'getProxies' => {'@type': 'proxies', 'proxies': <dynamic>[]},
+          'getConnectionState' => {
+            '@type': 'connectionState',
+            'state': {'@type': 'connectionStateReady'},
+          },
+          _ => {'@type': 'ok'},
+        },
+        send: (_) async {},
+        updates: const Stream.empty(),
+      ),
+    );
+    addTearDown(TdClient.shared.closeProxy);
+    addTearDown(ProxyStatusController.shared.debugReset);
+    await pumpAbout(tester, Brightness.light);
+    final row = find.byKey(const ValueKey('about-datacenter-status'));
+    expect(row, findsOneWidget);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.byType(DatacenterStatusView), findsOneWidget);
+    expect(find.text('DC1 · Pluto · 迈阿密'), findsOneWidget);
+    expect(find.text('可用 · 42 ms'), findsNWidgets(5));
   });
 
   testWidgets('the button card sits one lane gap under the version line', (

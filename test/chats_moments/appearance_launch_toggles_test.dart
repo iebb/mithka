@@ -1,8 +1,8 @@
 //
 //  appearance_launch_toggles_test.dart
 //
-//  The two new switches are live: the folder page's launch restore and the
-//  unread badge page's number rounding answer their own taps.
+//  The two switches are live: the chat-list page's launch restore and its
+//  unread badge number rounding answer their own taps.
 //
 
 import 'package:flutter/material.dart';
@@ -54,9 +54,10 @@ void main() {
   testWidgets('open-last-folder is off until the reader turns it on', (
     tester,
   ) async {
-    final theme = await _pump(tester, const ChatFolderSettingsView());
+    final theme = await _pump(tester, const ChatListAppearanceSettingsView());
     final row = find.text('Open Last Folder on Launch');
-    await tester.scrollUntilVisible(row, 200);
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
     expect(theme.restoreLastFolderOnLaunch, isFalse);
 
     await tester.tap(row);
@@ -70,7 +71,8 @@ void main() {
   ) async {
     final theme = await _pump(tester, const ChatListAppearanceSettingsView());
     final row = find.text('Round Unread Numbers');
-    await tester.scrollUntilVisible(row, 200);
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
     expect(theme.roundUnreadCounts, isTrue);
 
     await tester.tap(row);

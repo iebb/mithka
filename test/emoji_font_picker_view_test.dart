@@ -87,7 +87,7 @@ void main() {
     ),
   ];
 
-  Future<void> pumpPicker(WidgetTester tester) async {
+  Future<ThemeController> pumpPicker(WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final theme = ThemeController(prefs, emojiFontCatalog: pickerCatalog);
@@ -113,6 +113,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(seconds: 1));
+    return theme;
   }
 
   testWidgets('row order: system, apple, then alphabetical', (tester) async {
@@ -192,6 +193,140 @@ void main() {
       }),
       findsNothing,
     );
+  });
+
+  test('deleting a pack unregisters its loaded family', () async {
+    final channel = _FakeChannelSource({23: List.filled(63, 1)});
+    final catalog = EmojiFontCatalog.forTesting()..debugChannelSource = channel;
+    const entry = EmojiFontManifestEntry(
+      key: 'apple',
+      label: 'Apple Color Emoji',
+      license: 'Apple',
+      chatId: -100,
+      channelMessageId: 23,
+      sizeBytes: 63,
+    );
+    await catalog.downloadAndLoad(entry);
+    expect(catalog.loadedFamilyForKey('apple'), isNotNull);
+
+    expect(await catalog.deleteCachedFont('apple'), isTrue);
+    expect(
+      catalog.loadedFamilyForKey('apple'),
+      isNull,
+      reason: 'a deleted pack must not claim to be loaded in this process',
+    );
+    expect(await catalog.cachedFontSize('apple'), isNull);
+  });
+
+  test('a leftover download temporary is not a downloaded pack', () async {
+    final catalog = EmojiFontCatalog.forTesting();
+    final dir = Directory(
+      '${temporary.path}/${EmojiFontCatalog.cacheDirectoryName}',
+    );
+    await dir.create(recursive: true);
+    await File('${dir.path}/apple.ttf.tmp').writeAsBytes(List.filled(63, 1));
+
+    expect(await catalog.cachedFontSize('apple'), isNull);
+    expect(
+      await catalog.deleteCachedFont('apple'),
+      isFalse,
+      reason: 'deleting a stray temporary must not report the pack removed',
+    );
+  });
+
+  testWidgets('swipe-delete of the selected pack returns to the system face', (
+    tester,
+  ) async {
+    channel = _FakeChannelSource({23: List.filled(63, 1)});
+    pickerCatalog = EmojiFontCatalog.forTesting()..debugChannelSource = channel;
+    final theme = await pumpPicker(tester);
+    await tester.tapAt(tester.getCenter(find.text('Apple Color Emoji')));
+    for (var attempt = 0; attempt < 100; attempt++) {
+      if (find.text('Downloaded · 63 B').evaluate().isNotEmpty) break;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(theme.emojiFontChoice.key, 'apple');
+
+    await tester.drag(find.text('Apple Color Emoji'), const Offset(-120, 0));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Delete'));
+    for (var attempt = 0; attempt < 100; attempt++) {
+      if (find.text('Downloaded · 63 B').evaluate().isEmpty) break;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+
+    expect(find.text('Downloaded · 63 B'), findsNothing);
+    expect(
+      theme.emojiFontChoice.isSystem,
+      isTrue,
+      reason: 'the selection must not point at a deleted pack',
+    );
+    expect(pickerCatalog.loadedFamilyForKey('apple'), isNull);
+  });
+
+  testWidgets('a failed delete reports itself and keeps the pack', (
+    tester,
+  ) async {
+    channel = _FakeChannelSource({23: List.filled(63, 1)});
+    pickerCatalog = EmojiFontCatalog.forTesting()..debugChannelSource = channel;
+    final theme = await pumpPicker(tester);
+    await tester.tapAt(tester.getCenter(find.text('Apple Color Emoji')));
+    for (var attempt = 0; attempt < 100; attempt++) {
+      if (find.text('Downloaded · 63 B').evaluate().isNotEmpty) break;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(theme.emojiFontChoice.key, 'apple');
+
+    // The file disappears behind the picker's back (a locked or vanished
+    // file reads the same): the delete fails, and the failure must surface.
+    await tester.runAsync(() async {
+      await File(
+        '${temporary.path}/${EmojiFontCatalog.cacheDirectoryName}/apple.ttf',
+      ).delete();
+    });
+    await tester.drag(find.text('Apple Color Emoji'), const Offset(-120, 0));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Delete'));
+    // The delete's file IO runs on the real event loop: pump it through
+    // runAsync until the failure toast lands.
+    var sawToast = false;
+    for (var attempt = 0; attempt < 100; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+      if (find.text('Couldn’t delete the font file').evaluate().isNotEmpty) {
+        sawToast = true;
+        break;
+      }
+    }
+    expect(sawToast, isTrue, reason: 'a failed delete must surface as a toast');
+
+    // The pack is restored: the file was still downloadable, so the reader
+    // keeps their selection instead of being left on the system face. Wait
+    // on the selection itself — the caption only refreshes on the next
+    // size pass, which the restore does not trigger.
+    for (var attempt = 0; attempt < 200; attempt++) {
+      if (theme.emojiFontChoice.key == 'apple') break;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(theme.emojiFontChoice.key, 'apple');
+    // Let the failure toast's dismiss timer run out before the tree is
+    // disposed (the binding fails the test on a pending timer).
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 1));
   });
 }
 

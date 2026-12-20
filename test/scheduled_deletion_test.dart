@@ -5,9 +5,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/group_scheduled_deletion.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka/settings/privacy_security/auto_delete_view.dart';
 import 'package:mithka/settings/privacy_security/privacy_security_view.dart';
 import 'package:mithka/settings/privacy_security/sensitive_content_controller.dart';
-import 'package:mithka/settings/scheduled_deletion_view.dart';
 import 'package:mithka/tdlib/json_helpers.dart';
 import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/theme/theme_controller.dart';
@@ -779,12 +779,22 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('settings page persists the switch and delay', (tester) async {
+  testWidgets('settings page keeps the explicit enable switch and delay rows', (
+    tester,
+  ) async {
+    // No TDLib proxy here: the default-timer load fails harmlessly without a
+    // client (the page catches it), and the file's privacy test owns the
+    // single configureProxy call.
     GroupScheduledDeletionController.shared.resetForTesting();
     GroupScheduledDeletionController.shared.initialize(prefs);
     addTearDown(GroupScheduledDeletionController.shared.resetForTesting);
     final theme = ThemeController(prefs);
     addTearDown(theme.dispose);
+
+    tester.view.physicalSize = const Size(900, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
       ChangeNotifierProvider<ThemeController>.value(
@@ -798,17 +808,53 @@ void main() {
             GlobalCupertinoLocalizations.delegate,
           ],
           supportedLocales: AppLocalizations.supportedLocales,
-          home: ScheduledDeletionSettingsView(),
+          home: AutoDeleteView(),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
+    // One menu, two modes: server-side (the new-chat default) and client-side
+    // (this account's group messages) with an explicit enable switch.
+    expect(find.text('Auto-delete messages'), findsOneWidget);
+    expect(find.text('Server-side deletion'), findsOneWidget);
     expect(find.text('Scheduled deletion'), findsOneWidget);
-    expect(find.text('Auto-delete my group messages'), findsOneWidget);
     expect(find.text('1 hour'), findsOneWidget);
-    expect(find.text('1 month'), findsOneWidget);
+    // '1 month' is both a server default and a client delay; 'Off' is a
+    // radio option only in the server section.
+    expect(find.text('1 month'), findsNWidgets(2));
+    expect(find.text('Off'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('scheduled-delete-master')),
+      findsOneWidget,
+    );
+    // The destructive warning keeps "deleted for everyone" and the
+    // cancel-on-off promise.
+    expect(
+      find.text(
+        "Messages you send in those groups are deleted for everyone after "
+        "the selected time. Turning this off cancels deletions that haven't "
+        "happened yet.",
+      ),
+      findsOneWidget,
+    );
 
+    // Picking a client delay only stores the delay; it must not turn the
+    // scheduler on with one tap.
+    await tester.tap(find.byKey(const ValueKey('scheduled-delete-3600')));
+    await tester.pump();
+    expect(GroupScheduledDeletionController.shared.enabled, isFalse);
+    expect(GroupScheduledDeletionController.shared.durationSeconds, 3600);
+    expect(
+      prefs.getBool(GroupScheduledDeletionController.enabledPreferenceKey),
+      isNot(isTrue),
+    );
+    expect(
+      prefs.getInt(GroupScheduledDeletionController.durationPreferenceKey),
+      3600,
+    );
+
+    // The master switch is the only way to enable the scheduler.
     await tester.tap(find.byKey(const ValueKey('scheduled-delete-master')));
     await tester.pump();
     expect(GroupScheduledDeletionController.shared.enabled, isTrue);
@@ -817,12 +863,13 @@ void main() {
       isTrue,
     );
 
-    await tester.tap(find.byKey(const ValueKey('scheduled-delete-3600')));
+    // Turning the switch off disables it again.
+    await tester.tap(find.byKey(const ValueKey('scheduled-delete-master')));
     await tester.pump();
-    expect(GroupScheduledDeletionController.shared.durationSeconds, 3600);
+    expect(GroupScheduledDeletionController.shared.enabled, isFalse);
     expect(
-      prefs.getInt(GroupScheduledDeletionController.durationPreferenceKey),
-      3600,
+      prefs.getBool(GroupScheduledDeletionController.enabledPreferenceKey),
+      isFalse,
     );
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -878,7 +925,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Scheduled deletion'), findsOneWidget);
+    // The merged row carries the auto-delete title; the scheduled delay is
+    // its trailing value while the group timer is on.
+    expect(find.text('Auto-delete messages'), findsOneWidget);
+    expect(find.text('Scheduled deletion'), findsNothing);
     expect(find.text('1 hour'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());

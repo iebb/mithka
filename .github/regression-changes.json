@@ -1,0 +1,72 @@
+[
+  {
+    "path": "test/about_view_test.dart",
+    "before": "b7576f170bd030fd5ea5870fe2381e38cdf08444",
+    "after": "29ce4d3aee3ac72023273cae516b9d4a425637f3",
+    "replacement": "test/about_view_test.dart",
+    "reason": "The datacenter probe gate now requires a successful current-slot proxy read and closes on a failed refresh; the datacenter case configures a successful TDLib proxy transport (empty getProxies) instead of seeding a known snapshot that a failing refresh would override."
+  },
+  {
+    "path": "test/appearance_emoji_entry_test.dart",
+    "before": "22915f10efd123de8b896f2abee0c6e878a3caf1",
+    "after": "917b136c35caf861a61e8f34a8c8ea12f5514c0e",
+    "replacement": "test/appearance_emoji_entry_test.dart",
+    "reason": "The appearance page is longer after the settings flattening, so the test mounts the whole page on a tall surface and uses ensureVisible instead of scrollUntilVisible. The emoji-font row stays absent and the font entry stays reachable."
+  },
+  {
+    "path": "test/channel_bottom_panel_test.dart",
+    "before": "d6e0603ea3dc1715fec16f63438a7a70d8145cb1",
+    "after": "74576b575eb894cb8f42d13d704573b80e621937",
+    "replacement": "test/channel_bottom_panel_test.dart",
+    "reason": "The channel bottom bar settings page was folded into the chat-view appearance page (ChannelBottomBarSettingsView removed); the test drives the channel-bottom-bar-row selection row there."
+  },
+  {
+    "path": "test/chat/double_tap_settings_test.dart",
+    "before": "9a51e1d05d2ecb4a87fe8b0894ca4974a92e612a",
+    "after": "a27c37e02cbd0c87d76b95db581f9a7824f8c6eb",
+    "replacement": "test/chat/double_tap_settings_test.dart",
+    "reason": "The double-tap choices moved to chat behavior as selection rows (DoubleTapActionSettingsView removed); the test drives the rows there. The master merge adds upstream's avatar-preview-menu switch test, preserved whole alongside the outgoing-action test."
+  },
+  {
+    "path": "test/chats_moments/appearance_launch_toggles_test.dart",
+    "before": "de84385ec9f416b2fe1cf8149ea0a4187dc52d34",
+    "after": "01ad97550802456f616ecbb3feff02ed615e2941",
+    "replacement": "test/chats_moments/appearance_launch_toggles_test.dart",
+    "reason": "ChatFolderSettingsView stays as the folder-only surface; the shared unread switches moved to the chat-list appearance page and the test drives them there."
+  },
+  {
+    "path": "test/chats_moments/channel_bottom_panel_test.dart",
+    "before": "d6e0603ea3dc1715fec16f63438a7a70d8145cb1",
+    "after": "74576b575eb894cb8f42d13d704573b80e621937",
+    "replacement": "test/chats_moments/channel_bottom_panel_test.dart",
+    "reason": "The channel bottom bar settings page was folded into the chat-view appearance page (ChannelBottomBarSettingsView removed); the test drives the channel-bottom-bar-row selection row there."
+  },
+  {
+    "path": "test/chats_moments/playlist_folder_visibility_test.dart",
+    "before": "53dab3bb38a9924b06423dd808333802352e096a",
+    "after": "9ee89a6a1c58ba6738458deb15cbfddcf13c4428",
+    "replacement": "test/chats_moments/playlist_folder_visibility_test.dart",
+    "reason": "ChatFolderSettingsView stays as the folder-only surface; the shared unread row moved to the chat-list appearance page and the test drives it there."
+  },
+  {
+    "path": "test/liquid_glass_bottom_bar_test.dart",
+    "before": "5fb6bf85a5104cef1b56d4014ae63cb06da6489f",
+    "after": "42496122c31ed5d9ffbf2ae772670a2d5b78b044",
+    "replacement": "test/liquid_glass_bottom_bar_test.dart",
+    "reason": "The appearance page is longer after the settings flattening; the test mounts the switch on a tall surface."
+  },
+  {
+    "path": "test/scheduled_deletion_test.dart",
+    "before": "ebe84fc7771b82566efae52673d2041fd536f3d3",
+    "after": "ac12676408f20671c7f4ea3bf30cd147dd73ec00",
+    "replacement": "test/scheduled_deletion_test.dart",
+    "reason": "The scheduled deletion page moved to auto_delete_view.dart (ScheduledDeletionSettingsView removed); the test drives the merged auto-delete page, pins the explicit enable switch, that picking a delay only stores the duration, and the original deleted-for-everyone / cancel-on-off warning."
+  },
+  {
+    "path": "test/settings/settings_structure_test.dart",
+    "before": "e333057bf78ca9a44fb37846c631042f8547b2f5",
+    "after": "cb0bfba94ef07e34d060c38b40b5124085aeb3a8",
+    "replacement": "test/settings/settings_structure_test.dart",
+    "reason": "The settings menu was flattened: the structure test pins the new layout, ChatFolderSettingsView stays as the folder-only surface, and channel post counts stay always on with the original no-toggle assertion."
+  }
+]

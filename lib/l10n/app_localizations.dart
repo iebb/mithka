@@ -732,6 +732,7 @@ abstract final class AppStringKeys {
   static const appearanceRoundUnreadCountsHint =
       'appearanceRoundUnreadCountsHint';
   static const appearanceChatFolders = 'appearanceChatFolders';
+  static const chatFolderDisplayModeTitle = 'chatFolderDisplayModeTitle';
   static const appearanceChatFoldersHidden = 'appearanceChatFoldersHidden';
   static const appearanceChatFoldersMenu = 'appearanceChatFoldersMenu';
   static const appearanceChatFoldersTabs = 'appearanceChatFoldersTabs';
@@ -748,6 +749,7 @@ abstract final class AppStringKeys {
   static const chatBehaviorLinks = 'chatBehaviorLinks';
   static const chatBehaviorMedia = 'chatBehaviorMedia';
   static const chatBehaviorOpen = 'chatBehaviorOpen';
+  static const chatBehaviorPinsAndFavorites = 'chatBehaviorPinsAndFavorites';
   static const chatBehaviorSend = 'chatBehaviorSend';
   static const appearanceSimpleMode = 'appearanceSimpleMode';
   static const appearanceSimpleModeDescription =
@@ -2057,9 +2059,9 @@ abstract final class AppStringKeys {
   static const emojiFontCatalogSystemDefault = 'emojiFontCatalogSystemDefault';
   static const emojiFontDownloaded = 'emojiFontDownloaded';
   static const emojiFontNotDownloaded = 'emojiFontNotDownloaded';
+  static const emojiFontDeleteFailed = 'emojiFontDeleteFailed';
   static const emojiPanelPreview = 'emojiPanelPreview';
-  static const emojiPreviewFaceWithTearsOfJoy =
-      'emojiPreviewFaceWithTearsOfJoy';
+  static const emojiPreviewPenguin = 'emojiPreviewPenguin';
   static const emojiRecentsSection = 'emojiRecentsSection';
   static const emojiStatusClear = 'emojiStatusClear';
   static const emojiStatusNoAvailableStatuses =
@@ -5340,6 +5342,9 @@ abstract final class AppStringKeys {
   static const appearancePreviewAlbumSenderTitle =
       'appearancePreviewAlbumSenderTitle';
   static const appearancePreviewAlbumCaption = 'appearancePreviewAlbumCaption';
+  static const appearancePreviewReplySenderName =
+      'appearancePreviewReplySenderName';
+  static const appearancePreviewReplyQuote = 'appearancePreviewReplyQuote';
   static const appearancePreviewGroupTitle = 'appearancePreviewGroupTitle';
   static const messageBubblePreviewRepositoryLong =
       'messageBubblePreviewRepositoryLong';
@@ -5867,6 +5872,21 @@ abstract final class AppStringKeys {
   static const memberListOwnershipUnavailable =
       'memberListOwnershipUnavailable';
   static const videoNotePreparing = 'videoNotePreparing';
+  static const datacenterStatus = 'datacenterStatus';
+  static const datacenterRowTitle = 'datacenterRowTitle';
+  static const datacenterStatusDetail = 'datacenterStatusDetail';
+  static const datacenterStatusIntro = 'datacenterStatusIntro';
+  static const datacenterChecking = 'datacenterChecking';
+  static const datacenterAvailable = 'datacenterAvailable';
+  static const datacenterSlow = 'datacenterSlow';
+  static const datacenterUnavailable = 'datacenterUnavailable';
+  static const datacenterPing = 'datacenterPing';
+  static const datacenterMiami = 'datacenterMiami';
+  static const datacenterAmsterdam = 'datacenterAmsterdam';
+  static const datacenterSingapore = 'datacenterSingapore';
+  static const datacenterDocs = 'datacenterDocs';
+  static const datacenterDirectNote = 'datacenterDirectNote';
+  static const datacenterProxyPaused = 'datacenterProxyPaused';
 
   static const supporterIconAccess = 'supporterIconAccess';
   static const vipBadgeLabel = 'vipBadgeLabel';
@@ -5902,6 +5922,7 @@ abstract final class AppStringKeys {
   static const deleteTopic = 'deleteTopic';
   static const readAllFailed = 'readAllFailed';
   static const scheduledDeleteTitle = 'scheduledDeleteTitle';
+  static const autoDeleteNewChatsSection = 'autoDeleteNewChatsSection';
   static const scheduledDeleteEnable = 'scheduledDeleteEnable';
   static const scheduledDeleteDescription = 'scheduledDeleteDescription';
   static const scheduledDeleteDuration = 'scheduledDeleteDuration';

@@ -1389,6 +1389,11 @@ class ThemeController extends ChangeNotifier {
 
   final SharedPreferences _prefs;
   final EmojiFontCatalog _emojiFontCatalog;
+
+  /// The catalog this controller downloads and registers through. The picker
+  /// deletes through the same instance, so a delete unregisters the family
+  /// that the selection actually loaded.
+  EmojiFontCatalog get emojiFontCatalog => _emojiFontCatalog;
   int _activeAccountSlot;
   int? _activeAccountUserId;
   late bool _usePerAccountTheming;
