@@ -81,4 +81,68 @@ void main() {
     expect(rootObserver.pushes, rootBefore + 1);
     expect(tabObserver.pushes, tabBefore);
   });
+
+  testWidgets('the reorder sheet sits above the classic bottom bar', (
+    tester,
+  ) async {
+    final service = ChatFolderService(
+      query: (request) async => <String, dynamic>{'@type': 'ok'},
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: BottomBarLayout(
+          overlay: false,
+          body: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showChatFolderReorderSheet(
+                    context: context,
+                    folders: const [],
+                    mainListPosition: 0,
+                    service: service,
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+          footer: const SizedBox(
+            key: ValueKey('classic-bottom-bar'),
+            height: 96,
+            child: ColoredBox(color: Color(0xFF102030)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    // The sheet's own box carries the bottom margin, so measure the visible
+    // card inside it.
+    final card = tester.getRect(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('chat-folder-reorder-sheet')),
+            matching: find.byType(DecoratedBox),
+          )
+          .first,
+    );
+    final footer = tester.getRect(
+      find.byKey(const ValueKey('classic-bottom-bar')),
+    );
+    expect(
+      card.bottom,
+      lessThanOrEqualTo(footer.top + 0.5),
+      reason: 'the sheet sits above the classic bottom bar, not over it',
+    );
+  });
 }
