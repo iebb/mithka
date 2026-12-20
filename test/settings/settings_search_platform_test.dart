@@ -5,12 +5,17 @@
 //  on this platform. A result that opens a page without the matching row
 //  cannot be revealed and silently fails.
 //
+//  CI runs this file once per define state (false, true+EXPECT_TOS_VIOLATIONS,
+//  invalid). The guarded leg asserts the kept-messages hit is absent when the
+//  flag is off and present when it is on.
+//
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/auth/account_store.dart';
 import 'package:mithka/auth/auth_manager.dart';
+import 'package:mithka/config/build_flags.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/pro/mithka_pro_service.dart';
 import 'package:mithka/settings/appearance/app_icon_controller.dart';
@@ -20,6 +25,9 @@ import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+const enabled = allowTelegramTosViolations;
+const expectedEnabled = bool.fromEnvironment('EXPECT_TOS_VIOLATIONS');
 
 Future<void> _pump(WidgetTester tester, TargetPlatform platform) async {
   SharedPreferences.setMockInitialValues({});
@@ -79,6 +87,10 @@ Finder _hit(String destination, String key) => find.byWidgetPredicate(
 );
 
 void main() {
+  test('build flag matches the expected variant', () {
+    expect(enabled, expectedEnabled);
+  });
+
   testWidgets('android-only and mobile-only hits stay off desktop', (
     tester,
   ) async {
@@ -123,11 +135,21 @@ void main() {
     expect(_hit('notifications', 'notificationInAppVibrate'), findsOneWidget);
   });
 
-  testWidgets('guarded settings stay out of search in the default build', (
-    tester,
-  ) async {
-    await _pump(tester, TargetPlatform.android);
-    await _search(tester, 'kept messages');
-    expect(_hit('mithka-advanced', 'keptSettingsTitle'), findsNothing);
-  });
+  if (!enabled) {
+    testWidgets('guarded settings stay out of search when the flag is off', (
+      tester,
+    ) async {
+      await _pump(tester, TargetPlatform.android);
+      await _search(tester, 'kept messages');
+      expect(_hit('mithka-advanced', 'keptSettingsTitle'), findsNothing);
+    });
+  } else {
+    testWidgets('guarded settings appear in search when the flag is on', (
+      tester,
+    ) async {
+      await _pump(tester, TargetPlatform.android);
+      await _search(tester, 'kept messages');
+      expect(_hit('mithka-advanced', 'keptSettingsTitle'), findsOneWidget);
+    });
+  }
 }
