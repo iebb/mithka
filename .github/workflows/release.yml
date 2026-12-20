@@ -803,8 +803,9 @@ jobs:
           # target code with the HarmonyOS SDK.
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            python3-minimal build-essential xz-utils pkg-config file >/dev/null
-          python3 --version
+            python3 build-essential xz-utils pkg-config file >/dev/null
+          # The embedding patches and tdjson installer import the full stdlib.
+          python3 -c 'import pathlib, zipfile, hashlib, json'
 
       - name: Cache the ohos Flutter SDK
         uses: actions/cache@v6
