@@ -16,6 +16,7 @@ import 'package:mithka/platform/datacenter_latency.dart';
 import 'package:mithka/settings/about_view.dart';
 import 'package:mithka/settings/datacenter_status_view.dart';
 import 'package:mithka/settings/network_proxy/proxy_status.dart';
+import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
 import 'package:mithka/update/update_checker.dart';
@@ -134,11 +135,25 @@ void main() {
       DatacenterLatencyTester(probe: (address, port) async => 42),
     );
     addTearDown(() => DatacenterStatusController.debugSetTester(null));
-    // The probe gate only opens on a KNOWN proxy state; this test engine has
-    // no TDLib client to read one, so seed "read, no proxy" directly.
-    ProxyStatusController.shared.debugSeedSnapshot(
-      const ProxyStatusSnapshot(known: true, indicator: ProxyIndicator.none),
+    // The probe gate only opens on a successful CURRENT proxy read: the
+    // view's refresh on the shared controller must succeed, so give it a
+    // TDLib proxy transport that reads "no proxy" instead of throwing.
+    TdClient.shared.configureProxy(
+      TdClientProxyTransport(
+        accountSlot: 0,
+        query: (request) async => switch (request['@type']) {
+          'getProxies' => {'@type': 'proxies', 'proxies': <dynamic>[]},
+          'getConnectionState' => {
+            '@type': 'connectionState',
+            'state': {'@type': 'connectionStateReady'},
+          },
+          _ => {'@type': 'ok'},
+        },
+        send: (_) async {},
+        updates: const Stream.empty(),
+      ),
     );
+    addTearDown(TdClient.shared.closeProxy);
     addTearDown(ProxyStatusController.shared.debugReset);
     await pumpAbout(tester, Brightness.light);
     final row = find.byKey(const ValueKey('about-datacenter-status'));
