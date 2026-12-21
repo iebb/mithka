@@ -157,6 +157,7 @@ import 'message_navigation_glow.dart';
 import 'message_text_clipboard.dart';
 import 'messages/blocked_message_runs.dart';
 import 'messages/chat_community_service_card.dart';
+import 'messages/expanded_reaction_picker.dart';
 import 'messages/forward_markdown.dart';
 import 'messages/forward_options.dart';
 import 'messages/hide_sender_dialog.dart';
@@ -960,7 +961,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
 
   bool _reactionExpanded = false; // full reaction picker vs. quick bar
 
-  String _reactionTab = 'standard'; // 'standard' or a custom-emoji pack id
   MessageReactionAvailability? _actionReactionAvailability;
 
   // The message a reaction from the open menu lands on: the album's
@@ -5889,8 +5889,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     final bottomSafe = screenH - safeArea.bottom - 8;
     final outgoing = target.isOutgoing;
     final rect = _actionRect;
-    final expandedReactions = _reactionExpanded;
-    final showActionMenu = !expandedReactions;
     final desktopMenu = isDesktopTargetPlatform(Theme.of(context).platform);
     final mobileDropdown =
         !desktopMenu &&
@@ -5898,13 +5896,34 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
             MobileMessageActionMenuStyle.dropdown;
     final verticalMenu = desktopMenu || mobileDropdown;
     final reactionAvailability = _actionReactionAvailability;
-    final expandedReactionSize = reactionAvailability == null
-        ? Size.zero
-        : _expandedReactionSize(reactionAvailability);
     final showReactions = messageActionShowsReactionControls(
       isCall: target.isCall,
       availability: reactionAvailability,
     );
+    if (_reactionExpanded && showReactions) {
+      final insets = EdgeInsets.fromLTRB(
+        bandLeft + 10,
+        topSafe,
+        bandInsetRight + 10,
+        safeArea.bottom + 8,
+      );
+      return Padding(
+        padding: insets,
+        child: AnimatedBuilder(
+          animation: EmojiStore.shared,
+          builder: (context, _) => ExpandedReactionPicker(
+            key: ValueKey(target.id),
+            availability: reactionAvailability!,
+            packs: EmojiStore.shared.customPacks,
+            anchor: rect?.topLeft.translate(-insets.left, -insets.top),
+            desktop: desktopMenu,
+            outgoing: outgoing,
+            onReaction: _reactQuick,
+            onSettings: _openQuickReactionSettings,
+          ),
+        ),
+      );
+    }
     final actionMenu = MessageActionMenu(
       message: target,
       isPinned: _vm.pinnedMessage?.id == target.id,
@@ -5951,7 +5970,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     // does not jump out from under a settled pointer when the answer lands.
     final desktopStrip =
         desktopMenu &&
-        !_reactionExpanded &&
         !target.isCall &&
         (reactionAvailability == null || reactionAvailability.canAdd);
     final desktopStripH = desktopStrip
@@ -5959,20 +5977,16 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
         : 0.0;
     final reactionH = !showReactions
         ? 0.0
-        : _reactionExpanded
-        ? expandedReactionSize.height
         : QuickReactionBar.heightFor(context);
     final preferredMenuH = actionMenu.preferredHeightFor(context);
     double reactionTop, menuTop, menuH;
     if (desktopMenu) {
       // The pair travels as one block, placed by desktopOrigin below: the
       // strip is the menu's upper storey, so it never covers the menu.
-      menuH = showActionMenu
-          ? math.min(
-              preferredMenuH,
-              math.max(0.0, bottomSafe - topSafe - desktopStripH),
-            )
-          : 0.0;
+      menuH = math.min(
+        preferredMenuH,
+        math.max(0.0, bottomSafe - topSafe - desktopStripH),
+      );
       reactionTop = 0;
       menuTop = 0;
     } else {
@@ -5990,7 +6004,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
       );
       reactionTop = placement.stripTop;
       menuTop = placement.menuTop;
-      menuH = showActionMenu ? placement.menuHeight : 0.0;
+      menuH = placement.menuHeight;
     }
     final align = outgoing ? Alignment.centerRight : Alignment.centerLeft;
     final verticalMenuWidth = math.min(
@@ -6004,9 +6018,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
         ? MessageActionMenu.verticalOriginForPointer(
             pointer: rect?.topLeft ?? Offset(10, topSafe),
             viewport: screenSize,
-            menuSize: _reactionExpanded
-                ? expandedReactionSize
-                : Size(verticalMenuWidth, desktopStripH + menuH),
+            menuSize: Size(verticalMenuWidth, desktopStripH + menuH),
             topSafe: topSafe,
             bottomSafe: bottomSafe,
           )
@@ -6034,15 +6046,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
               animation: EmojiStore.shared,
               builder: (context, _) {
                 final availability = reactionAvailability!;
-                if (expandedReactions) {
-                  final picker = _expandedReactionPicker(
-                    availability,
-                    expandedReactionSize,
-                  );
-                  return desktopMenu
-                      ? picker
-                      : Align(alignment: align, child: picker);
-                }
                 // One row that already holds every reaction the message
                 // allows needs no expand button: the picker would only
                 // reopen the same set.
@@ -6078,15 +6081,14 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
               },
             ),
           ),
-        if (showActionMenu)
-          Positioned(
-            top: desktopMenu ? desktopOrigin.dy + desktopStripH : menuTop,
-            left: desktopMenu ? desktopDx : bandLeft + 10,
-            right: desktopMenu ? null : bandInsetRight + 10,
-            child: desktopMenu
-                ? boundedActionMenu
-                : Align(alignment: align, child: boundedActionMenu),
-          ),
+        Positioned(
+          top: desktopMenu ? desktopOrigin.dy + desktopStripH : menuTop,
+          left: desktopMenu ? desktopDx : bandLeft + 10,
+          right: desktopMenu ? null : bandInsetRight + 10,
+          child: desktopMenu
+              ? boundedActionMenu
+              : Align(alignment: align, child: boundedActionMenu),
+        ),
       ],
     );
   }
@@ -6097,220 +6099,16 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
 
   static const _menuReactionGap = 4.0;
 
-  /// The expanded picker is a 7-column grid that hugs the emoji it actually
-  /// has: a message whose availability lists two reactions used to open a
-  /// 300pt card with two emoji in one corner. Cell size and padding mirror the
-  /// grid below, and the tab strip keeps its fixed height.
-  static const double _reactionCellExtent = 40;
-  static const double _reactionGridPadding = 10;
-  static const double _reactionTabStripHeight = 46;
-  static const int _reactionGridColumns = 7;
-
-  /// The emoji shown on the active tab of the expanded picker (the standard
-  /// set, or the selected custom pack).
-  int _expandedReactionCount(
-    MessageReactionAvailability availability,
-    List<CustomEmojiPack> packs,
-  ) {
-    if (_reactionTab == 'standard') return availability.choices.length;
-    final id = int.tryParse(_reactionTab);
-    for (final pack in packs) {
-      if (pack.id != id) continue;
-      return pack.emoji.where((item) => item.customEmojiId != 0).length;
-    }
-    return availability.choices.length;
-  }
-
-  Size _expandedReactionSize(MessageReactionAvailability availability) {
-    final packs = availability.allowArbitraryCustom
-        ? EmojiStore.shared.customPacks
-        : const <CustomEmojiPack>[];
-    final count = _expandedReactionCount(availability, packs);
-    final columns = math.min(_reactionGridColumns, math.max(1, count));
-    final rows = math.max(1, (count / columns).ceil());
-    return Size(
-      _reactionGridPadding * 2 + columns * _reactionCellExtent,
-      _reactionGridPadding * 2 +
-          rows * _reactionCellExtent +
-          _reactionTabStripHeight,
-    );
-  }
-
-  Widget _expandedReactionPicker(
-    MessageReactionAvailability availability,
-    Size size,
-  ) {
-    final store = EmojiStore.shared;
-    final palette = MessageActionPalette.of(context);
-    final packs = availability.allowArbitraryCustom
-        ? store.customPacks
-        : const <CustomEmojiPack>[];
-    final count = _expandedReactionCount(availability, packs);
-    final columns = math.min(_reactionGridColumns, math.max(1, count));
-    return Container(
-      width: size.width,
-      height: size.height,
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        boxShadow: [BoxShadow(color: palette.shadow, blurRadius: 12)],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          Expanded(
-            child: _reactionContent(packs, availability, palette, columns),
-          ),
-          _reactionTabStrip(packs, palette),
-        ],
-      ),
-    );
-  }
-
-  Widget _reactionContent(
-    List<CustomEmojiPack> packs,
-    MessageReactionAvailability availability,
-    MessageActionPalette palette,
-    int columns,
-  ) {
-    const reactionEmojiSize = 26.0;
-    if (_reactionTab != 'standard') {
-      final id = int.tryParse(_reactionTab);
-      CustomEmojiPack? pack;
-      for (final p in packs) {
-        if (p.id == id) {
-          pack = p;
-          break;
-        }
-      }
-      if (pack != null) {
-        return GridView.count(
-          crossAxisCount: columns,
-          padding: const EdgeInsets.all(_reactionGridPadding),
-          children: [
-            for (final item in pack.emoji)
-              if (item.customEmojiId != 0)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _reactCustom(item.customEmojiId),
-                  child: Center(
-                    child: CustomEmojiView(
-                      id: item.customEmojiId,
-                      size: reactionEmojiSize,
-                      color: palette.foreground,
-                    ),
-                  ),
-                ),
-          ],
-        );
-      }
-    }
-    return GridView.count(
-      crossAxisCount: columns,
-      padding: const EdgeInsets.all(_reactionGridPadding),
-      children: [
-        for (final reaction in availability.choices)
-          GestureDetector(
-            key: ValueKey('expanded-reaction-${reaction.storageValue}'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _reactQuick(reaction),
-            child: Center(
-              child: reaction.isCustom
-                  ? CustomEmojiView(
-                      id: reaction.customEmojiId,
-                      size: reactionEmojiSize,
-                      color: palette.foreground,
-                    )
-                  : Text(
-                      reaction.emoji,
-                      style: const TextStyle(fontSize: reactionEmojiSize),
-                    ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _reactionTabStrip(List packs, MessageActionPalette palette) {
-    return Container(
-      height: 46,
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: palette.divider, width: 0.5)),
-      ),
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-        children: [
-          _reactionTab2(
-            'standard',
-            AppIcon(
-              HeroAppIcons.faceSmile,
-              size: 22,
-              color: palette.foreground.withValues(alpha: 0.7),
-            ),
-          ),
-          for (final pack in packs)
-            _reactionTab2(
-              pack.id.toString(),
-              pack.emoji.isNotEmpty && pack.emoji.first.customEmojiId != 0
-                  ? CustomEmojiView(
-                      id: pack.emoji.first.customEmojiId,
-                      size: 26,
-                      color: palette.foreground,
-                    )
-                  : AppIcon(
-                      HeroAppIcons.objectGroup,
-                      size: 20,
-                      color: palette.foreground.withValues(alpha: 0.7),
-                    ),
-            ),
-          GestureDetector(
-            key: const ValueKey('quick-reaction-settings'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              setState(() {
-                _actionTarget = null;
-                _actionRect = null;
-                _clearMobileTextSelectionState();
-                _reactionExpanded = false;
-              });
-              Navigator.of(context).push(
-                AppPageRoute<void>(
-                  pageBuilder: (_, _, _) => const QuickReactionSettingsView(),
-                ),
-              );
-            },
-            child: SizedBox(
-              width: 40,
-              height: 36,
-              child: Center(
-                child: AppIcon(
-                  HeroAppIcons.gear,
-                  size: 21,
-                  color: palette.foreground.withValues(alpha: 0.7),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _reactionTab2(String key, Widget child) {
-    final selected = _reactionTab == key;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() => _reactionTab = key),
-      child: Container(
-        width: 40,
-        margin: const EdgeInsets.symmetric(horizontal: 2),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected ? const Color(0xFF4A4A4E) : Colors.transparent,
-          borderRadius: BorderRadius.circular(AppRadius.control),
-        ),
-        child: SizedBox(width: 28, height: 28, child: Center(child: child)),
+  void _openQuickReactionSettings() {
+    setState(() {
+      _actionTarget = null;
+      _actionRect = null;
+      _clearMobileTextSelectionState();
+      _reactionExpanded = false;
+    });
+    Navigator.of(context).push(
+      AppPageRoute<void>(
+        pageBuilder: (_, _, _) => const QuickReactionSettingsView(),
       ),
     );
   }
