@@ -36,7 +36,7 @@ void main() {
       late FVideoActions actions;
       Widget player(VideoPlayerController? controller) => Directionality(
         textDirection: TextDirection.ltr,
-        child: FVideoPlayer(
+        child: Cineplay(
           source: source,
           controller: controller,
           autoplay: controller == null,
@@ -280,9 +280,7 @@ void main() {
         expect(platform.createdPlayerIds, [1]);
         expect(platform.playCalls, 1);
 
-        final firstPlayer = tester.widget<FVideoPlayer>(
-          find.byType(FVideoPlayer),
-        );
+        final firstPlayer = tester.widget<Cineplay>(find.byType(Cineplay));
         final firstController = firstPlayer.controller!;
         const resumePosition = Duration(seconds: 37);
         await firstController.seekTo(resumePosition);
@@ -327,8 +325,8 @@ void main() {
           platform.creationOptions[0].dataSource.uri,
         );
 
-        final replacementPlayer = tester.widget<FVideoPlayer>(
-          find.byType(FVideoPlayer),
+        final replacementPlayer = tester.widget<Cineplay>(
+          find.byType(Cineplay),
         );
         final replacementController = replacementPlayer.controller!;
         expect(replacementController, isNot(same(firstController)));
@@ -372,8 +370,8 @@ void main() {
           hasLength(1),
         );
 
-        final completedFilePlayer = tester.widget<FVideoPlayer>(
-          find.byType(FVideoPlayer),
+        final completedFilePlayer = tester.widget<Cineplay>(
+          find.byType(Cineplay),
         );
         expect(completedFilePlayer.controller?.value.position, resumePosition);
         expect(completedFilePlayer.controller?.value.isPlaying, isTrue);
@@ -431,9 +429,7 @@ void main() {
 
       expect(platform.seekPositions, [const Duration(seconds: 37)]);
       expect(platform.playCalls, 0);
-      final restoredPlayer = tester.widget<FVideoPlayer>(
-        find.byType(FVideoPlayer),
-      );
+      final restoredPlayer = tester.widget<Cineplay>(find.byType(Cineplay));
       expect(restoredPlayer.controller?.value.playbackSpeed, 1.5);
       expect(restoredPlayer.controller?.value.volume, 0.0);
 
@@ -611,7 +607,7 @@ Future<void> _pumpUntilPlayerReady(WidgetTester tester) async {
   );
   for (
     var attempt = 0;
-    attempt < 40 && find.byType(FVideoPlayer).evaluate().isEmpty;
+    attempt < 40 && find.byType(Cineplay).evaluate().isEmpty;
     attempt++
   ) {
     await tester.runAsync(
@@ -649,12 +645,12 @@ Future<void> _pumpUntilReplacementPlayerReady(
       () => Future<void>.delayed(const Duration(milliseconds: 5)),
     );
     await tester.pump(const Duration(milliseconds: 10));
-    final players = find.byType(FVideoPlayer).evaluate();
+    final players = find.byType(Cineplay).evaluate();
     if (platform.createCalls == expectedCalls &&
         platform.initializedEvents == expectedCalls &&
         players.length == 1 &&
         !identical(
-          (players.single.widget as FVideoPlayer).controller,
+          (players.single.widget as Cineplay).controller,
           previousController,
         )) {
       return;

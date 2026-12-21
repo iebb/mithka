@@ -69,37 +69,38 @@ void main() {
 
     final merged = File('${scratch.path}/pubspec.yaml').readAsStringSync();
     expect(merged, isNot(pristinePubspec));
-    final revision = RegExp(
-      r'ref: ([0-9a-f]{40})\s+path: packages/cineplay\s',
-    ).firstMatch(pristinePubspec)!.group(1)!;
+    // The HarmonyOS overlay must keep the same hosted player packages as
+    // the standard build, including the Linux backend and the codec hook.
+    expect(pristineLock, isNot(contains('source: git')));
     const playerPackages = [
       'cineplay',
       'cineplay_pip',
       'cineplay_linux',
       'cineplay_codecs',
     ];
+    final versions = <String, String>{};
     for (final name in playerPackages) {
       final entry = pristineLock
           .split('\n  $name:\n')
           .last
           .split(RegExp(r'\n  \S'))
           .first;
-      expect(entry, contains('path: "packages/$name"'));
-      expect(entry, matches(RegExp('resolved-ref: "?$revision"?\\s')));
-    }
-    for (final spec in [pristinePubspec, merged]) {
-      for (final name in playerPackages) {
-        expect(
-          spec,
-          contains('''
-  $name:
-    git:
-      url: https://github.com/iebb/cineplay.git
-      ref: $revision
-      path: packages/$name
-'''),
-        );
+      expect(entry, contains('dependency: "direct main"'));
+      expect(entry, contains('source: hosted'));
+      expect(entry, contains('name: $name\n'));
+      expect(entry, contains('url: "https://pub.dev"'));
+      expect(entry, matches(RegExp(r'sha256: "?[0-9a-f]{64}"?\s')));
+      final version = RegExp(
+        r'version: "(\d+\.\d+\.\d+)"',
+      ).firstMatch(entry)!.group(1)!;
+      versions[name] = version;
+      for (final spec in [pristinePubspec, merged]) {
+        expect(spec, contains('  $name: $version\n'));
       }
+    }
+    expect(versions['cineplay_pip'], versions['cineplay']);
+    for (final spec in [pristinePubspec, merged]) {
+      expect(spec, isNot(matches(RegExp(r'^\s+git:', multiLine: true))));
       expect(spec, isNot(contains('fc_native_video_thumbnail')));
     }
     // Keep the Apple range-loader override alongside HarmonyOS dependencies.

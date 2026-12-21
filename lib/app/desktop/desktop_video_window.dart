@@ -553,7 +553,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
   }
 
   void _handlePlaybackError(FVideoPlayerError error) {
-    // FVideoPlayer also calls onError for harmless command failures (volume,
+    // Cineplay also calls onError for harmless command failures (volume,
     // PiP, etc.). A fatal error changes its state BEFORE invoking onError.
     if (!mounted || _playbackState != FVideoPlaybackState.failed) return;
     _playbackDiagnostics.recordFailure(
@@ -713,7 +713,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
 
   Widget _player(bool fullscreen) {
     final aspectRatio = _videoAspectRatio();
-    return FVideoPlayer(
+    return Cineplay(
       source: FVideoSource.uri(arguments.uri),
       width: arguments.width,
       height: arguments.height,

@@ -381,7 +381,7 @@ def validate_plan(plan, key):
     return plan
 
 
-def prepare(key, state, play, apply=False, base_validator=None):
+def prepare(key, state, play, apply=False, base_validator=None, *, existing_only=False):
     if key is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", key):
         raise Error("release key must be YYYY-MM-DD")
     if command("git", "branch", "--show-current") != "master" or command(
@@ -399,6 +399,8 @@ def prepare(key, state, play, apply=False, base_validator=None):
     key = release_key(key, tags, today)
     dt.date.fromisoformat(key)
     day_tag = f"store-{key}"
+    if existing_only and (day_tag not in tags or f"store-complete-{key}" in tags):
+        raise Error("package recovery needs an unfinished, pinned store snapshot")
     if day_tag in tags:
         if command("git", "cat-file", "-t", f"refs/tags/{day_tag}") != "tag":
             raise Error("release marker must be an annotated immutable tag")
@@ -632,6 +634,10 @@ def submit(plan):
                 },
             )
             wait_run(run, master, "app-store-submit.yml")
+    return verify_submissions(plan, builds, platforms, deferred)
+
+
+def verify_submissions(plan, builds, platforms, deferred):
     state = asc_state(plan["apple_build_number"])
     for platform in platforms:
         build = builds[platform]
@@ -664,6 +670,21 @@ def submit(plan):
         flush=True,
     )
     return result
+
+
+def submitted_snapshot(plan):
+    """Recheck the existing submissions without invoking any store publisher."""
+    if not plan.get("source_sha") or plan.get("deferred_apple_platforms"):
+        raise Error("package recovery requires an existing, fully submitted snapshot")
+    pubspec = command("git", "show", "origin/master:pubspec.yaml")
+    current = re.search(r"^version:[ \t]*(\d+\.\d+\.\d+)\+\d+\s*$", pubspec, re.M)
+    if not current or development_target(current[1], plan["version"]) is not None:
+        raise Error("finish the development bump before recovering packages")
+    play_state(plan["android_version_code"])
+    builds = exact_builds(asc_state(plan["apple_build_number"]), plan)
+    if not builds:
+        raise Error("both original Apple builds must be available")
+    return verify_submissions(plan, builds, list(APPLE_WORKFLOWS), [])
 
 
 def record_marker(tag, source_sha, metadata, branch="master"):
@@ -866,11 +887,22 @@ def request_appgallery_submission(plan):
     return True
 
 
-def package_intent(plan, publication_run=None, retry_controller=None):
+def package_intent(
+    plan,
+    publication_run=None,
+    retry_controller=None,
+    *,
+    failed_build=None,
+    allow_create=True,
+):
     kind = (
         "github_packages" if publication_run is None else "github_package_publication"
     )
     tag = f"github-package-{'build' if publication_run is None else 'publication'}-v{plan['version']}"
+    if failed_build is not None:
+        if publication_run is not None or not str(failed_build).isdigit():
+            raise Error("invalid failed package build")
+        tag += f"-retry-{failed_build}"
     if retry_controller is not None:
         if publication_run is None or not SHA.fullmatch(retry_controller):
             raise Error("publication retry requires an exact controller")
@@ -883,6 +915,7 @@ def package_intent(plan, publication_run=None, retry_controller=None):
         if (
             data.get("kind") != kind
             or data.get("source_sha") != plan["source_sha"]
+            or data.get("failed_build") != failed_build
             or not SHA.fullmatch(data.get("workflow_sha", ""))
             or publication_run is not None
             and data.get("package_run_id") != str(publication_run)
@@ -891,7 +924,26 @@ def package_intent(plan, publication_run=None, retry_controller=None):
         ):
             raise Error("GitHub package intent belongs to another source")
         return data, False
+    if not allow_create:
+        raise Error("no existing package build intent")
     sha = api("git/ref/heads/master")["object"]["sha"]
+    if failed_build is not None:
+        if sha != os.environ["GITHUB_SHA"]:
+            raise Error("master advanced before recording the build retry")
+    if publication_run is None:
+        # Open before recording dispatch intent. A failed release API call
+        # cannot leave an ambiguous build attempt. Only an empty page with
+        # our exact source marker can be reused before a new dispatch.
+        existing = github_release(f"v{plan['version']}")
+        if existing is not None and existing.get("assets") != []:
+            raise Error("a release already exists for this version")
+        command(
+            sys.executable,
+            "scripts/github_packages.py",
+            "open",
+            f"v{plan['version']}",
+            plan["source_sha"],
+        )
     if retry_controller is not None and sha != retry_controller:
         raise Error("master advanced before recording the publication retry")
     data = {
@@ -903,6 +955,8 @@ def package_intent(plan, publication_run=None, retry_controller=None):
     }
     if publication_run is not None:
         data["package_run_id"] = str(publication_run)
+    if failed_build is not None:
+        data["failed_build"] = failed_build
     record_marker(tag, plan["source_sha"], data)
     return dict(data, source_sha=plan["source_sha"]), True
 
@@ -1067,13 +1121,14 @@ def optional_package_failure_only(run_id):
     )
 
 
-def publish_github_release(plan):
-    tag = f"v{plan['version']}"
-    command("git", "fetch", "origin", "--tags")
-    if command("git", "rev-parse", f"{tag}^{{commit}}") != plan["source_sha"]:
-        raise Error("canonical GitHub release tag points to another source")
-    release = github_release(tag)
-    intent, new_intent = package_intent(plan)
+def start_github_packages(plan):
+    # Dispatch once as soon as the source is pinned. The coordinator waits
+    # for this same run and verifies its manifest after the store submissions.
+    intent, new = package_intent(plan)
+    package_run(plan, intent, new)
+
+
+def package_run(plan, intent, new_intent):
     candidates = [
         run
         for run in runs("release.yml", intent["workflow_sha"])
@@ -1084,7 +1139,7 @@ def publish_github_release(plan):
         raise Error("multiple GitHub package builds need reconciliation")
     if candidates:
         run = candidates[0]
-    elif new_intent and release is None:
+    elif new_intent:
         if api("git/ref/heads/master")["object"]["sha"] != intent["workflow_sha"]:
             raise Error("master advanced before GitHub package dispatch")
         run = dispatch(
@@ -1097,14 +1152,77 @@ def publish_github_release(plan):
         raise Error(
             "GitHub package dispatch is unknown; reconcile it instead of repeating it"
         )
-    try:
-        wait_run(run, intent["workflow_sha"], "release.yml")
-    except Error:
-        failed = api(f"actions/runs/{run['id']}")
-        if failed["status"] != "completed" or failed["conclusion"] != "failure":
-            raise
-        if not optional_package_failure_only(run["id"]):
-            recover_github_publication(plan, run, intent["workflow_sha"])
+    return run
+
+
+def failed_native_build(plan, run, controller):
+    """Only a known pre-publication failure may start a fresh set of builds."""
+    if (
+        run.get("repository", {}).get("full_name") != REPO
+        or run.get("head_sha") != controller
+        or run.get("head_branch") != "master"
+        or run.get("event") != "workflow_dispatch"
+        or run.get("path") != ".github/workflows/release.yml"
+        or run.get("status") != "completed"
+        or run.get("conclusion") != "failure"
+    ):
+        raise Error("previous package build identity or failure does not match")
+    response = api(f"actions/runs/{run['id']}/jobs?per_page=100")
+    jobs = {job["name"]: job["conclusion"] for job in response["jobs"]}
+    if len(jobs) != response["total_count"]:
+        raise Error("incomplete or ambiguous package job evidence")
+    quality = (
+        f"Required quality gate / Analyze and test release source {plan['source_sha']}"
+    )
+    if jobs.get(quality) != "success" or jobs.get("Read pubspec version") != "success":
+        raise Error("original build did not verify the pinned source")
+    return jobs.get("Publish GitHub Release") == "skipped" and any(
+        name.startswith("Build ") and result == "failure"
+        for name, result in jobs.items()
+    )
+
+
+def publish_github_release(plan, *, retry_build=False):
+    tag = f"v{plan['version']}"
+    command("git", "fetch", "origin", "--tags")
+    if command("git", "rev-parse", f"{tag}^{{commit}}") != plan["source_sha"]:
+        raise Error("canonical GitHub release tag points to another source")
+    intent, new_intent = package_intent(plan, allow_create=not retry_build)
+    seen = set()
+    while True:
+        run = package_run(plan, intent, new_intent)
+        if run["id"] in seen:
+            raise Error("duplicate package build in retry history")
+        seen.add(run["id"])
+        controller = intent["workflow_sha"]
+        try:
+            wait_run(run, controller, "release.yml")
+        except Error:
+            failed = api(f"actions/runs/{run['id']}")
+            if failed["status"] != "completed" or failed["conclusion"] != "failure":
+                raise
+            if optional_package_failure_only(run["id"]):
+                break
+            if retry_build and failed_native_build(plan, failed, controller):
+                # One immutable successor per failed run. A resumed dispatch
+                # follows this chain and never replaces an unknown attempt.
+                current = os.environ["GITHUB_SHA"]
+                if not SHA.fullmatch(current) or not command(
+                    "git",
+                    "diff",
+                    "--name-only",
+                    controller,
+                    current,
+                    "--",
+                    ".github/workflows/release.yml",
+                ):
+                    raise Error(
+                        "a native build retry needs a corrected package workflow"
+                    )
+                intent, new_intent = package_intent(plan, failed_build=run["id"])
+                continue
+            recover_github_publication(plan, run, controller)
+        break
     release = github_release(tag)
     if release is None:
         raise Error("completed package workflow did not publish its GitHub release")
@@ -1134,27 +1252,44 @@ def publish_github_release(plan):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--operation", choices=["plan", "release"], default="plan")
+    parser.add_argument(
+        "--operation", choices=["plan", "release", "packages"], default="plan"
+    )
     parser.add_argument(
         "--release-key",
         default=None,
     )
     args = parser.parse_args()
     assert_context(os.environ)
-    play = play_state()
-    plan = prepare(
-        args.release_key,
-        asc_state(),
-        play,
-        apply=args.operation == "release",
-        base_validator=validate_release_base,
-    )
+    if args.operation == "packages":
+        if (
+            not args.release_key
+            or os.environ["GITHUB_EVENT_NAME"] != "workflow_dispatch"
+        ):
+            raise Error(
+                "package recovery requires an explicit release key and dispatch"
+            )
+        plan = prepare(args.release_key, None, None, existing_only=True)
+    else:
+        play = play_state()
+        plan = prepare(
+            args.release_key,
+            asc_state(),
+            play,
+            apply=args.operation == "release",
+            base_validator=validate_release_base,
+        )
     print(json.dumps(plan, indent=2), flush=True)
     if args.operation == "release":
+        start_github_packages(plan)
         result = submit(plan)
         advance_development_version(plan)
         request_immediate_update()
         publish_github_release(plan)
+    if args.operation == "packages":
+        result = submitted_snapshot(plan)
+        publish_github_release(plan, retry_build=True)
+    if args.operation in ("release", "packages"):
         try:
             appgallery = request_appgallery_submission(plan)
         except Error as error:
@@ -1167,7 +1302,7 @@ def main():
             output.write(
                 f"Store {args.operation}: **{plan['version']}** ({plan.get('source_sha', 'not published')}).\n"
             )
-            if args.operation == "release":
+            if args.operation in ("release", "packages"):
                 output.write(
                     "Play production verified. Apple submitted: "
                     + ", ".join(result["apple_platforms_verified"])

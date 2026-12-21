@@ -27,53 +27,167 @@ def program(name):
 
 
 class ReleaseSnapshotWorkflowTest(unittest.TestCase):
-    def test_draft_verification_uses_the_action_release_id_not_published_tag_lookup(
-        self,
-    ):
+
+    def test_linux_snapshot_runs_old_builders_in_output_directory(self):
+        step = WORKFLOW.split("      - name: Build Linux AppImage\n")[1].split(
+            "        run:"
+        )[0]
+        self.assertIn("working-directory: dist", step)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "release-assets").mkdir()
-            (root / "release-assets/release-manifest.json").write_text(
-                '{"files":{"artifact.zip":{"size":100,"sha256":"' + "c" * 64 + '"}}}'
+            (root / "dist").mkdir()
+            (root / "scripts").mkdir()
+            builder = root / "scripts/build-linux-appimage.sh"
+            builder.write_text(
+                """#!/usr/bin/env bash
+set -eu
+test -d "$2"
+touch "$3" "$(basename "$3").zsync"
+test -f "$3.zsync"
+"""
             )
-            (root / "bin").mkdir()
-            gh = root / "bin/gh"
-            gh.write_text("""#!/usr/bin/env python3
-import json, os, sys
-args = sys.argv[1:]
-with open(os.environ["CALLS"], "a") as output:
-    output.write(json.dumps(args) + "\\n")
-if any("releases/tags/" in value for value in args):
-    sys.exit(4) # GitHub's tag endpoint cannot see an unpublished draft.
-assert "repos/iebb/mithka/releases/7" in args
-if "PATCH" in args:
-    payload = json.load(sys.stdin)
-    assert payload == {"target_commitish":"master","draft":False,"prerelease":False,"make_latest":"true"}
-    print("{}")
-else:
-    print(json.dumps({"id":7,"tag_name":"v1.8.8","draft":True,"assets":[{"name":"artifact.zip","size":100,"digest":"sha256:"+"c"*64}]}))
-""")
-            gh.chmod(0o700)
-            env = dict(
-                os.environ,
-                PATH=f"{root / 'bin'}:{os.environ['PATH']}",
-                RELEASE_TAG="v1.8.8",
-                RELEASE_ID="7",
-                CALLS=str(root / "calls"),
-            )
+            builder.chmod(0o700)
+            for arch in ("x64", "arm64"):
+                (root / f"build/linux/{arch}/release/bundle").mkdir(parents=True)
+                script = (
+                    program("Build Linux AppImage")
+                    .replace("${{ matrix.architecture }}", arch)
+                    .replace("${{ needs.prepare.outputs.artifact_label }}", "1.16.11")
+                )
+                subprocess.run(["bash", "-ec", script], cwd=root / "dist", check=True)
+                self.assertTrue(
+                    (
+                        root / f"dist/mithka-1.16.11-linux-{arch}.AppImage.zsync"
+                    ).is_file()
+                )
+
+    def test_appimage_update_repository(self):
+        script = (ROOT / "scripts/build-linux-appimage.sh").read_text()
+        metadata = script[
+            script.index("update_repository=") : script.index("export ARCH=")
+        ]
+        for override in ("", "another-owner/other-app"):
+            repo = override or "iebb/mithka"
             result = subprocess.run(
-                ["bash", "-c", program("Verify and publish the store GitHub release")],
-                cwd=root,
-                env=env,
+                ["bash", "-euc", metadata + 'echo "$LDAI_UPDATE_INFORMATION"'],
+                env=dict(
+                    os.environ,
+                    MITHKA_UPDATE_REPOSITORY=override,
+                    desktop="/dev/stdout",
+                    version="1.2.3",
+                    architecture="x64",
+                    appimage_arch="x86_64",
+                ),
                 capture_output=True,
                 text=True,
+                check=True,
             )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            calls = [
-                json.loads(line) for line in (root / "calls").read_text().splitlines()
-            ]
-            self.assertEqual(len(calls), 2)
-            self.assertIn("PATCH", calls[1])
+            self.assertIn(
+                f"X-AppImage-UpdateURL=https://github.com/{repo}\n", result.stdout
+            )
+            self.assertIn(
+                f"gh-releases-zsync|{repo.replace('/', '|')}|latest|mithka-*-linux-x64.AppImage.zsync",
+                result.stdout,
+            )
+
+    def test_linux_builder_keeps_and_validates_relative_zsync_output(self):
+        script = (ROOT / "scripts/build-linux-appimage.sh").read_text()
+        deploy = script[
+            script.index("export LDAI_UPDATE_INFORMATION=") : script.index(
+                'if find "$appdir"'
+            )
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "output directory").mkdir()
+            tool = root / "linuxdeploy"
+            tool.write_text(
+                r"""#!/usr/bin/env bash
+set -eu
+image="${LDAI_OUTPUT:-$OUTPUT}"
+printf '#!/bin/sh\necho "%s"\n' "$LDAI_UPDATE_INFORMATION" > "$image"
+name="$(basename "$image")"
+echo "Filename: $prefix$name" > "$name.zsync"
+"""
+            )
+            tool.chmod(0o700)
+            for arch, machine in (("x64", "x86_64"), ("arm64", "aarch64")):
+                output = root / f"output directory/test-{arch}.AppImage"
+                for prefix in ("", "wrong-"):
+                    env = dict(
+                        os.environ,
+                        update_repository="iebb/mithka",
+                        tool=str(tool),
+                        output=str(output),
+                        prefix=prefix,
+                        appdir=directory,
+                        work=directory,
+                        desktop="test.desktop",
+                        repository_root=str(ROOT),
+                        architecture=arch,
+                        appimage_arch=machine,
+                    )
+                    result = subprocess.run(
+                        ["bash", "-ec", "libraries=()\n" + deploy],
+                        cwd=root,
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                    )
+                    if prefix:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn("different AppImage", result.stderr)
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertTrue(Path(str(output) + ".zsync").is_file())
+
+    def test_hap_uses_the_pinned_source_and_finishes_before_publication(self):
+        hap = WORKFLOW.split("\n  build-ohos:")[1].split("\n  release:")[0]
+        self.assertIn("ref: ${{ inputs.source_commit || github.sha }}", hap)
+        check = program("Install host tools for the native codec build").split(
+            "apt-get"
+        )[0]
+        with tempfile.TemporaryDirectory() as directory:
+            git = Path(directory) / ".git"
+            git.mkdir()
+            for sha in (SOURCE, CONTROLLER):
+                (git / "HEAD").write_text(sha + "\n")
+                result = subprocess.run(
+                    ["bash", "-ec", check],
+                    cwd=directory,
+                    env=dict(os.environ, SOURCE_COMMIT=SOURCE),
+                )
+                self.assertEqual(result.returncode == 0, sha == SOURCE)
+        self.assertIn(
+            "needs: [prepare, build, build-desktop, build-ohos, publish-ohos]",
+            WORKFLOW.split("\n  release:")[1],
+        )
+
+    def test_each_matrix_publishes_before_finalization_and_tests_are_private(self):
+        prepare, jobs = WORKFLOW.split("\n  build:\n")
+        self.assertIn("!inputs.desktop_test_only && !inputs.ohos_test_only", prepare)
+        self.assertIn("release_id: ${{ steps.open.outputs.release_id }}", prepare)
+        android, rest = jobs.split("\n  build-desktop:\n")
+        desktop, rest = rest.split("\n  build-ohos:\n")
+        container, rest = rest.split("\n  publish-ohos:\n")
+        publisher, final = rest.split("\n  release:\n")
+        for matrix in (android, desktop):
+            self.assertIn("if: needs.prepare.outputs.release_id != ''", matrix)
+            self.assertIn(
+                'upload "$RELEASE_TAG" "$SOURCE_COMMIT" "$PACKAGE_GROUP"', matrix
+            )
+        self.assertIn("contents: read", container)
+        self.assertNotIn("GH_TOKEN:", container)
+        self.assertIn("artifact-ids: ${{ needs.build-ohos.outputs.hap_id }}", publisher)
+        self.assertIn('upload "$RELEASE_TAG" "$SOURCE_COMMIT" ohos-arm64', publisher)
+        self.assertIn('finish "$RELEASE_TAG" "$SOURCE_COMMIT"', final)
+        self.assertNotIn("delete-asset", WORKFLOW)
+        sync = (ROOT / ".github/workflows/sync-nightly.yml").read_text()
+        opening = sync.split("Open the dated prerelease")[1].split(
+            "Dispatch nightly releases"
+        )[0]
+        self.assertIn("if: steps.sync.outputs.changed == 'true'", opening)
+        self.assertIn('github_packages.py open "$tag" "$SOURCE_COMMIT"', opening)
 
     def run_program(self, name, overrides=None):
         with tempfile.TemporaryDirectory() as directory:
@@ -92,6 +206,7 @@ printf '%s\\n' "$*" >> "$CALLS"
 case "$1" in
  rev-parse)
    if [ "$2" = 'HEAD' ]; then printf '%s\\n' "$FAKE_HEAD"; else printf '%s\\n' "$FAKE_TAG_TARGET"; fi ;;
+ show) echo '2026-12-20' ;;
  ls-remote) exit "$FAKE_TAG_MISSING" ;;
  fetch|config|tag|push) exit 0 ;;
  *) exit 1 ;;
@@ -156,7 +271,7 @@ esac
             },
         )
         self.assertEqual(code, 0)
-        self.assertTrue(output["release_tag"].startswith("v1.8.8-nightly."))
+        self.assertEqual(output["release_tag"], "v1.8.8-nightly.20261220.bbbbbbb")
         self.assertEqual(output["prerelease"], "true")
         self.assertEqual(output["short_sha"], CONTROLLER[:7])
 

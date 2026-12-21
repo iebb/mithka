@@ -125,7 +125,7 @@ Future<bool> restoreVideoPlaybackFromPictureInPicture({
 /// Whether the host should add its configurable touch-style pan gestures.
 ///
 /// Desktop interaction stays package-owned: keyboard shortcuts, pointer-wheel
-/// volume, taps, and fullscreen requests are all handled by [FVideoPlayer].
+/// volume, taps, and fullscreen requests are all handled by [Cineplay].
 @visibleForTesting
 bool videoPlaybackSurfaceUsesPanGestures({
   required VideoPlayerPresentation presentation,
@@ -1241,7 +1241,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   }
 
   Widget _reusablePlayer(VideoPlayerController controller) {
-    final player = FVideoPlayer(
+    final player = Cineplay(
       key: ValueKey('video-${widget.video.id}-${widget.presentation.name}'),
       source: _reusablePlayerSource(),
       controller: controller,

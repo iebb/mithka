@@ -45,6 +45,212 @@ class WeeklyReleaseTest(unittest.TestCase):
         with patch.object(RELEASE, "api", return_value=required_failed):
             self.assertFalse(RELEASE.optional_package_failure_only(9))
 
+    def test_package_retry_records_only_one_successor_on_current_master(self):
+        plan = {"source_sha": "a" * 40, "version": "1.16.11"}
+        controller = "b" * 40
+        with (
+            patch.dict(os.environ, {"GITHUB_SHA": controller}),
+            patch.object(RELEASE, "command", return_value="") as git,
+            patch.object(RELEASE, "api", return_value={"object": {"sha": controller}}),
+            patch.object(RELEASE, "github_release", return_value=None) as release,
+            patch.object(RELEASE, "record_marker") as marker,
+        ):
+            with self.assertRaisesRegex(RELEASE.Error, "no existing"):
+                RELEASE.package_intent(plan, allow_create=False)
+            release.return_value = {"id": 1}
+            with self.assertRaisesRegex(RELEASE.Error, "already exists"):
+                RELEASE.package_intent(plan, failed_build=9)
+            marker.assert_not_called()
+            release.return_value = None
+            data, new = RELEASE.package_intent(plan, failed_build=9)
+            git.assert_called_with(
+                RELEASE.sys.executable, "scripts/github_packages.py", "open",
+                "v1.16.11", plan["source_sha"],
+            )
+            self.assertTrue(new)
+            self.assertEqual(data["failed_build"], 9)
+            self.assertEqual(data["workflow_sha"], controller)
+            self.assertEqual(
+                marker.call_args.args[:2],
+                ("github-package-build-v1.16.11-retry-9", plan["source_sha"]),
+            )
+            git.return_value = json.dumps(data)
+            self.assertEqual(
+                RELEASE.package_intent(plan, failed_build=9), (data, False)
+            )
+            with self.assertRaisesRegex(RELEASE.Error, "another source"):
+                RELEASE.package_intent(plan, failed_build=10)
+            marker.assert_called_once()
+
+    def test_package_only_recovery_never_submits_or_advances_the_stores(self):
+        plan = {"version": "1.16.11", "source_sha": "a" * 40}
+        result = {
+            "apple_platforms_verified": ["IOS", "MAC_OS"],
+            "apple_platforms_deferred": [],
+        }
+        with (
+            patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch"}),
+            patch.object(RELEASE, "assert_context"),
+            patch.object(
+                RELEASE.argparse.ArgumentParser,
+                "parse_args",
+                return_value=argparse.Namespace(
+                    operation="packages", release_key="2026-12-20"
+                ),
+            ),
+            patch.object(RELEASE, "prepare", return_value=plan) as prepare,
+            patch.object(RELEASE, "submitted_snapshot", return_value=result) as verify,
+            patch.object(RELEASE, "submit") as submit,
+            patch.object(RELEASE, "advance_development_version") as advance,
+            patch.object(RELEASE, "request_immediate_update") as sync,
+            patch.object(RELEASE, "publish_github_release") as publish,
+            patch.object(RELEASE, "request_appgallery_submission") as gallery,
+            patch.object(RELEASE, "record_completion") as complete,
+        ):
+            self.assertEqual(RELEASE.main(), 0)
+            prepare.assert_called_once_with(
+                "2026-12-20", None, None, existing_only=True
+            )
+            verify.assert_called_once_with(plan)
+            publish.assert_called_once_with(plan, retry_build=True)
+            gallery.assert_called_once_with(plan)
+            complete.assert_called_once_with(plan, result)
+            submit.assert_not_called()
+            advance.assert_not_called()
+            sync.assert_not_called()
+
+    def test_package_only_rechecks_play_and_both_exact_apple_builds(self):
+        plan = dict(
+            version="1.16.11",
+            source_sha="a" * 40,
+            apple_build_number="2298",
+            android_version_code=123,
+        )
+        builds = [
+            dict(
+                id=p,
+                platform=p,
+                marketing_version="1.16.11",
+                version="2298",
+                processingState="VALID",
+                expired=False,
+                buildAudienceType="APP_STORE_ELIGIBLE",
+            )
+            for p in RELEASE.APPLE_WORKFLOWS
+        ]
+        versions = [
+            dict(platform=p, build_id=p, version="1.16.11", state="WAITING_FOR_REVIEW")
+            for p in RELEASE.APPLE_WORKFLOWS
+        ]
+        with (
+            patch.object(RELEASE, "command", return_value="version: 1.17.0+315"),
+            patch.object(RELEASE, "play_state") as play,
+            patch.object(
+                RELEASE,
+                "asc_state",
+                return_value=dict(builds=builds, versions=versions),
+            ),
+        ):
+            result = RELEASE.submitted_snapshot(plan)
+            self.assertEqual(result["apple_platforms_verified"], ["IOS", "MAC_OS"])
+            play.assert_called_once_with(123)
+            versions[0]["build_id"] = "another build"
+            with self.assertRaisesRegex(RELEASE.Error, "did not match"):
+                RELEASE.submitted_snapshot(plan)
+
+    def test_build_retry_requires_verified_source_and_skipped_publication(self):
+        source = "a" * 40
+        controller = "b" * 40
+        run = dict(
+            id=9,
+            repository={"full_name": RELEASE.REPO},
+            path=".github/workflows/release.yml",
+            head_branch="master",
+            event="workflow_dispatch",
+            head_sha=controller,
+            status="completed",
+            conclusion="failure",
+        )
+        jobs = [
+            dict(
+                name=f"Required quality gate / Analyze and test release source {source}",
+                conclusion="success",
+            ),
+            dict(name="Read pubspec version", conclusion="success"),
+            dict(name="Build Linux x64", conclusion="failure"),
+            dict(name="Publish GitHub Release", conclusion="skipped"),
+        ]
+
+        def eligible():
+            return RELEASE.failed_native_build({"source_sha": source}, run, controller)
+
+        with patch.object(
+            RELEASE, "api", return_value=dict(jobs=jobs, total_count=len(jobs))
+        ):
+            self.assertTrue(eligible())
+            jobs[-1]["conclusion"] = "failure"
+            self.assertFalse(eligible())
+            jobs[0]["conclusion"] = "failure"
+            with self.assertRaisesRegex(RELEASE.Error, "pinned source"):
+                eligible()
+            run["head_sha"] = "c" * 40
+            with self.assertRaisesRegex(RELEASE.Error, "identity"):
+                eligible()
+
+    def test_build_retry_reuses_the_same_source_and_refuses_unknown_dispatch(self):
+        plan = {"source_sha": "a" * 40, "version": "1.16.11"}
+        initial = {
+            "workflow_sha": "b" * 40,
+            "started_after": "2026-12-20T00:00:00+00:00",
+        }
+        retry = dict(initial, workflow_sha="c" * 40)
+        failed = dict(
+            id=9,
+            status="completed",
+            conclusion="failure",
+            created_at="2026-12-20T00:01:00Z",
+        )
+        for new in (True, False):
+            with (
+                self.subTest(new=new),
+                patch.dict(os.environ, {"GITHUB_SHA": retry["workflow_sha"]}),
+                patch.object(RELEASE, "command", return_value=plan["source_sha"]),
+                patch.object(
+                    RELEASE,
+                    "package_intent",
+                    side_effect=[(initial, False), (retry, new)],
+                ) as markers,
+                patch.object(RELEASE, "runs", side_effect=[[failed], []]),
+                patch.object(
+                    RELEASE,
+                    "api",
+                    side_effect=[failed, {"object": {"sha": retry["workflow_sha"]}}],
+                ),
+                patch.object(RELEASE, "wait_run", side_effect=RELEASE.Error("failed")),
+                patch.object(
+                    RELEASE, "optional_package_failure_only", return_value=False
+                ),
+                patch.object(RELEASE, "failed_native_build", return_value=True),
+                patch.object(RELEASE, "github_release", return_value=None),
+                patch.object(
+                    RELEASE, "dispatch", side_effect=RELEASE.Error("dispatched")
+                ) as dispatch,
+                self.assertRaisesRegex(
+                    RELEASE.Error, "dispatched" if new else "unknown"
+                ),
+            ):
+                RELEASE.publish_github_release(plan, retry_build=True)
+            markers.assert_called_with(plan, failed_build=9)
+            if new:
+                dispatch.assert_called_once_with(
+                    "release.yml",
+                    "master",
+                    retry["workflow_sha"],
+                    {"source_commit": plan["source_sha"], "desktop_test_only": "false"},
+                )
+            else:
+                dispatch.assert_not_called()
+
     def test_package_recovery_reuses_its_recorded_dispatch_and_never_rebuilds(self):
         plan = {"version": "1.8.8", "source_sha": "a" * 40}
         original = {"id": 9}
@@ -183,6 +389,11 @@ class WeeklyReleaseTest(unittest.TestCase):
                 patch.object(RELEASE, "asc_state", return_value={}),
                 patch.object(RELEASE, "prepare", return_value=plan),
                 patch.object(
+                    RELEASE, "start_github_packages",
+                    side_effect=lambda _plan: events.append("open"),
+                ),
+                patch.object(RELEASE, "request_appgallery_submission", return_value=True),
+                patch.object(
                     RELEASE, "submit",
                     side_effect=lambda _plan: events.append("stores") or result,
                 ),
@@ -206,7 +417,7 @@ class WeeklyReleaseTest(unittest.TestCase):
                 self.assertEqual(RELEASE.main(), 0)
                 complete.assert_called_once_with(plan, result)
                 self.assertEqual(
-                    events, ["stores", "development", "immediate", "github", "complete"]
+                    events, ["open", "stores", "development", "immediate", "github", "complete"]
                 )
                 summary = Path(directory, "summary").read_text()
                 self.assertIn("Play production verified", summary)

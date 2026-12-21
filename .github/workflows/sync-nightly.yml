@@ -180,6 +180,21 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "nightly now contains master at app version $nightly_raw; Android version code $android_version_code"
 
+      - name: Open the dated prerelease for this sync
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_COMMIT: ${{ steps.sync.outputs.nightly_commit }}
+          VERSION: ${{ steps.sync.outputs.nightly_version }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          day="$(TZ=UTC git show -s --format=%cd --date=format-local:%Y%m%d HEAD)"
+          tag="v$VERSION-nightly.$day.${SOURCE_COMMIT::7}"
+          git tag -a "$tag" "$SOURCE_COMMIT" -m "Mithka $tag"
+          git push origin "refs/tags/$tag"
+          python3 scripts/github_packages.py open "$tag" "$SOURCE_COMMIT"
+
       - name: Dispatch nightly releases
         if: steps.sync.outputs.changed == 'true'
         env:

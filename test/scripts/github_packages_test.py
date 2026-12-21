@@ -1,0 +1,151 @@
+"""Check incremental publication against an in-memory GitHub release."""
+
+import importlib.util
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+SPEC = importlib.util.spec_from_file_location(
+    "packages", Path(__file__).resolve().parents[2] / "scripts/github_packages.py"
+)
+PACK = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(PACK)
+SOURCE = "a" * 40
+TAG = "v1.16.11"
+LABEL = "1.16.11-20261220"
+
+
+class GithubPackagesTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.release = None
+        self.calls = []
+        self.env = patch.dict(
+            os.environ,
+            GITHUB_REPOSITORY=PACK.REPO,
+            RELEASE_ID="7",
+            RELEASE_NAME="Mithka",
+            ARTIFACT_LABEL=LABEL,
+            MACOS_ONLY="false",
+        )
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        for mock in (
+            patch.object(PACK, "api", side_effect=self.api),
+            patch.object(PACK, "verify_tag"),
+            patch.object(subprocess, "run", side_effect=self.upload),
+        ):
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    def api(self, path, payload=None, missing_ok=False):
+        self.calls.append((path, payload))
+        if path == "":
+            self.assertIsNone(self.release)
+            self.release = dict(id=7, assets=[], **payload)
+        elif payload:
+            self.assertEqual(path, "7")
+            self.release.update(payload)
+        return self.release
+
+    def upload(self, argv):
+        self.assertEqual(
+            argv[:4], ["gh", "release", "upload", self.release["tag_name"]]
+        )
+        self.assertNotIn("--clobber", argv)
+        path = Path(argv[4])
+        size, digest = PACK.metadata(path)
+        self.release["assets"].append(dict(name=path.name, size=size, digest=digest))
+        return subprocess.CompletedProcess(argv, 0)
+
+    def read(self):
+        return PACK.check(PACK.api("7"), self.release["tag_name"], SOURCE, "7")
+
+    def group(self, name):
+        for suffix in PACK.GROUPS[name]:
+            (self.root / f"mithka-{LABEL}-{suffix}").write_bytes(b"binary")
+        PACK.publish_group(self.release["tag_name"], LABEL, name, self.root, self.read)
+
+    def test_open_both_public_channels_without_moving_latest(self):
+        for tag, nightly in [(TAG, False), (TAG + "-nightly.20261220.aaaaaaa", True)]:
+            self.release = None
+            self.assertEqual(PACK.open_release(tag, SOURCE), 7)
+            self.assertEqual(PACK.open_release(tag, SOURCE), 7)
+            self.assertFalse(self.release["draft"])
+            self.assertEqual(self.release["prerelease"], nightly)
+            self.assertEqual(self.release["make_latest"], "false")
+            self.assertEqual(self.release["assets"], [])
+            for key, value in (
+                ("draft", True),
+                ("id", 8),
+                ("prerelease", not nightly),
+                ("body", "existing release"),
+                ("tag_name", "different"),
+            ):
+                with self.assertRaises(ValueError):
+                    PACK.check({**self.release, key: value}, tag, SOURCE, "7")
+
+    def test_files_appear_by_platform_without_clobbering_earlier_assets(self):
+        PACK.open_release(TAG, SOURCE)
+        self.group("linux-arm64")
+        self.assertEqual(len(self.release["assets"]), 3)
+        self.group("android-arm64-v8a")
+        self.group("linux-arm64")
+        self.assertEqual(len(self.release["assets"]), 4)
+        self.release["assets"][0]["digest"] = "wrong"
+        with self.assertRaisesRegex(ValueError, "different asset"):
+            self.group("linux-arm64")
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            PACK.publish_group(TAG, LABEL, "windows-x64", self.root, self.read)
+        self.assertEqual(len(self.release["assets"]), 4)
+
+    def test_upload_requires_the_matching_version_and_nightly_commit(self):
+        tag = TAG + "-nightly.20261220.aaaaaaa"
+        with patch.object(PACK, "publish_group") as publish:
+            for invalid in (tag, "v1.16.12"):
+                with self.assertRaises(ValueError):
+                    PACK.main("upload", invalid, SOURCE, "linux-arm64")
+            publish.assert_not_called()
+            with patch.dict(
+                os.environ, ARTIFACT_LABEL="1.16.11-nightly-20261220-aaaaaaa"
+            ):
+                PACK.main("upload", tag, SOURCE, "linux-arm64")
+            publish.assert_called_once()
+
+    def test_finalization_uses_original_id_and_only_promotes_verified_stable(self):
+        for tag, nightly in [(TAG, False), (TAG + "-nightly.20261220.aaaaaaa", True)]:
+            self.release = None
+            PACK.open_release(tag, SOURCE)
+            self.calls.clear()
+            for group in PACK.GROUPS:
+                self.group(group)
+            if not nightly:
+                (self.root / "release-manifest.json").write_text("{}")
+
+            def finish():
+                PACK.finish(
+                    tag, SOURCE, "7", LABEL, self.root, "release notes", self.read
+                )
+
+            missing = self.release["assets"].pop()
+            with self.assertRaisesRegex(ValueError, "missing uploaded"):
+                finish()
+            self.assertFalse(any(payload for _, payload in self.calls))
+            self.release["assets"].append(missing)
+            self.release["body"] += "\nOwner's edit"
+            finish()
+            self.assertTrue(all(path == "7" for path, _ in self.calls))
+            self.assertEqual(self.release["body"], "release notes\nOwner's edit")
+            self.assertEqual(
+                self.release["make_latest"], "false" if nightly else "true"
+            )
+            if not nightly:
+                self.assertEqual(
+                    self.release["assets"][-1]["name"], "release-manifest.json"
+                )
+                (self.root / "release-manifest.json").unlink()

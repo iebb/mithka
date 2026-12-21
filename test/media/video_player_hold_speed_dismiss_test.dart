@@ -1099,7 +1099,7 @@ Future<void> _pumpUntilPlayerReady(WidgetTester tester) async {
   );
   for (
     var attempt = 0;
-    attempt < 40 && find.byType(FVideoPlayer).evaluate().isEmpty;
+    attempt < 40 && find.byType(Cineplay).evaluate().isEmpty;
     attempt++
   ) {
     await tester.runAsync(

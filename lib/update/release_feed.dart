@@ -14,12 +14,18 @@ import 'dart:io';
 /// GitHub rejects requests without a User-Agent.
 const releaseFeedUserAgent = 'mithka-update-checker';
 
-const _owner = 'iebb';
-const _repo = 'mithka';
+/// GitHub owner/repository for updates. Self-builds can select their own
+/// release stream at compile time without changing the project's source links.
+const updateRepository = String.fromEnvironment(
+  'MITHKA_UPDATE_REPOSITORY',
+  defaultValue: 'iebb/mithka',
+);
+const releasesApiUrl =
+    'https://api.github.com/repos/$updateRepository/releases?per_page=10';
 
 /// Where a user is sent when an in-place update is not something this install
 /// can do for them.
-const releasesPageUrl = 'https://github.com/$_owner/$_repo/releases';
+const releasesPageUrl = 'https://github.com/$updateRepository/releases';
 
 /// One downloadable file attached to a release.
 class ReleaseAsset {
@@ -87,17 +93,11 @@ String? desktopPackageSuffix([Abi? abi, bool? appImage]) =>
 /// About switch's default, so an install that never touched the setting only
 /// follows official releases.
 Future<ReleaseInfo?> fetchLatestRelease({
-  String owner = _owner,
-  String repo = _repo,
   bool includePrereleases = false,
 }) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
   try {
-    final request = await client.getUrl(
-      Uri.parse(
-        'https://api.github.com/repos/$owner/$repo/releases?per_page=10',
-      ),
-    );
+    final request = await client.getUrl(Uri.parse(releasesApiUrl));
     request.headers.set(HttpHeaders.userAgentHeader, releaseFeedUserAgent);
     request.headers.set(
       HttpHeaders.acceptHeader,
