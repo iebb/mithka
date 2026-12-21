@@ -414,10 +414,16 @@ class TdClient {
   final Map<int, Map<String, dynamic>> _latestTextCompositionStylesByClient =
       {};
 
-  /// Last `updateUnreadChatCount` per client. TDLib pushes it only when the
-  /// counts change and there is no request that returns them again, so an
-  /// account whose only update arrived before a listener attached would look
-  /// like it had no unread chats at all.
+  /// Last main-list `updateUnreadChatCount` per client. TDLib pushes it only
+  /// when the counts change and there is no request that returns them again,
+  /// so an account whose only update arrived before a listener attached would
+  /// look like it had no unread chats at all.
+  ///
+  /// Every chat list (archive, folders) shares this update type, and a folder
+  /// update landing after the main list's used to displace it — a seed then
+  /// read the folder's counters and treated the account as having no main-list
+  /// total. Only the main list is kept for that reason; other lists are
+  /// delivered live but never cached here.
   final Map<int, Map<String, dynamic>> _latestUnreadChatCountByClient = {};
   final Map<int, Map<int, Map<String, dynamic>>> _latestCommunitiesByClient =
       {};
@@ -541,6 +547,18 @@ class TdClient {
       _latestConnectionStateByClient[clientId];
   Map<String, dynamic>? latestUnreadChatCountUpdateForClient(int clientId) =>
       _latestUnreadChatCountByClient[clientId];
+
+  /// Keeps the cached unread total on the main chat list only: archive and
+  /// folder updates carry the same `@type`, and letting one of those overwrite
+  /// the entry leaves a late seed with no main-list total at all.
+  void _cacheMainListUnreadChatCount(
+    Map<String, dynamic> object,
+    int clientId,
+  ) {
+    if (object.obj('chat_list')?.type != 'chatListMain') return;
+    _latestUnreadChatCountByClient[clientId] = object;
+  }
+
   Map<String, dynamic>? get latestTextCompositionStylesUpdate =>
       _latestTextCompositionStylesByClient[_activeClientId];
   Map<String, dynamic>? latestTextCompositionStylesUpdateForClient(
@@ -601,7 +619,7 @@ class TdClient {
       _latestConnectionStateByClient[_activeClientId] = object;
     }
     if (object.type == 'updateUnreadChatCount') {
-      _latestUnreadChatCountByClient[_activeClientId] = object;
+      _cacheMainListUnreadChatCount(object, _activeClientId);
     }
     if (object.type == 'updateTextCompositionStyles') {
       _latestTextCompositionStylesByClient[_activeClientId] = object;
@@ -2442,7 +2460,7 @@ class TdClient {
       _latestConnectionStateByClient[clientId] = object;
     }
     if (object.type == 'updateUnreadChatCount') {
-      _latestUnreadChatCountByClient[clientId] = object;
+      _cacheMainListUnreadChatCount(object, clientId);
     }
     if (object.type == 'updateTextCompositionStyles') {
       _latestTextCompositionStylesByClient[clientId] = object;

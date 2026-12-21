@@ -97,6 +97,106 @@ enum NotificationAccountStore {
   }
 }
 
+/// The app-icon badge as the notification service extension can know it.
+///
+/// Only the app can read the real unread-chat count (TDLib reports it), so
+/// each `setBadge` call mirrors that number and its account here and drops the
+/// pushes it already accounts for. While the app is suspended a push is the
+/// only code that runs, so the extension adds one per distinct chat of that
+/// account that has pushed since that count and sets it as `content.badge` —
+/// the value iOS applies to the icon when it delivers the notification.
+///
+/// The state lives in a file in the app group container rather than in
+/// `UserDefaults`: both processes read-modify-write it (the app publishes, the
+/// extension appends), and only file coordination makes that atomic across
+/// processes.
+enum NotificationBadgeStore {
+  private struct State: Codable {
+    var count = 0
+    var accountSlot = 0
+    var pendingChats: [String] = []
+  }
+
+  private static let fileName = "appIconBadgeState.json"
+
+  private static var stateURL: URL? {
+    FileManager.default
+      .containerURL(forSecurityApplicationGroupIdentifier: mithkaNotificationAppGroup)?
+      .appendingPathComponent(fileName)
+  }
+
+  /// Records the account the badge follows. Called before the count is
+  /// published, so the file always names the account the count belongs to.
+  static func setAccountSlot(_ slot: Int) {
+    guard let url = stateURL else { return }
+    coordinate(on: url) {
+      var state = load(url)
+      guard state.accountSlot != slot else { return }
+      state.accountSlot = slot
+      state.pendingChats = []
+      save(state, to: url)
+    }
+  }
+
+  /// Records the count the app just wrote to the icon for the account set by
+  /// [setAccountSlot], dropping the pushes it now accounts for.
+  static func publish(_ count: Int) {
+    guard let url = stateURL else { return }
+    coordinate(on: url) {
+      var state = load(url)
+      state.count = max(0, count)
+      state.pendingChats = []
+      save(state, to: url)
+    }
+  }
+
+  /// The badge for a push delivered for [chatId] on [accountSlot], or nil when
+  /// the badge follows a different account and should not move.
+  static func count(afterPushFor chatId: Int64, accountSlot: Int) -> Int? {
+    guard let url = stateURL else { return nil }
+    var badge: Int?
+    coordinate(on: url) {
+      var state = load(url)
+      guard accountSlot != 0, state.accountSlot == accountSlot else { return }
+      let chat = String(chatId)
+      if !state.pendingChats.contains(chat) {
+        state.pendingChats.append(chat)
+        save(state, to: url)
+      }
+      badge = state.count + state.pendingChats.count
+    }
+    return badge
+  }
+
+  /// Runs a read-modify-write under file coordination, which serializes it
+  /// against the other process touching the same file.
+  private static func coordinate(on url: URL, _ body: () -> Void) {
+    var coordinationError: NSError?
+    NSFileCoordinator().coordinate(
+      writingItemAt: url,
+      options: [],
+      error: &coordinationError
+    ) { _ in
+      body()
+    }
+  }
+
+  private static func load(_ url: URL) -> State {
+    guard
+      let data = try? Data(contentsOf: url),
+      let state = try? JSONDecoder().decode(State.self, from: data)
+    else {
+      return State()
+    }
+    return state
+  }
+
+  private static func save(_ state: State, to url: URL) {
+    guard let data = try? JSONEncoder().encode(state) else { return }
+    try? data.write(to: url)
+  }
+}
+
 enum NotificationAvatarStore {
   private static let directoryName = "NotificationAvatars"
   private static let maximumAvatarCount = 256

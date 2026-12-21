@@ -158,7 +158,8 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
   /// mirrors the active account's number so it matches what the tab bar
   /// already shows.
   final Map<int, int> _unreadChatCountByClient = {};
-  int? _lastPublishedBadge;
+  (int, int)? _lastPublishedBadge;
+  int? _lastPublishedBadgeSlot;
   StreamSubscription<int>? _activeSlotSub;
 
   /// The number the iOS app-icon badge should currently show: the active
@@ -300,7 +301,14 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
     if (state != AppLifecycleState.resumed) dismissInAppBanner();
     // Coming back to the foreground is when a stale badge is most visible,
     // and reading a chat in-app only delivers a read update, not a badge one.
-    if (state == AppLifecycleState.resumed) unawaited(_syncAppIconBadge());
+    // A push delivered while the app was suspended moved the icon through the
+    // notification service extension, so the total is published again even
+    // when the unread count itself did not change — that is what clears the
+    // extension's extra counts and reasserts the authoritative number.
+    if (state == AppLifecycleState.resumed) {
+      _lastPublishedBadge = null;
+      unawaited(_syncAppIconBadge());
+    }
   }
 
   Future<void> _handle(Map<String, dynamic> update) async {
@@ -848,10 +856,15 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
   Future<void> _syncAppIconBadge() async {
     if (!_isAppIconBadgePlatform) return;
     final count = appIconBadgeCount;
-    if (_lastPublishedBadge == count) return;
+    final slot = _client.activeSlot;
+    if (_lastPublishedBadge == (slot, count)) return;
     try {
+      if (_lastPublishedBadgeSlot != slot) {
+        await _iosCommunicationNotifications.setBadgeAccountSlot(slot);
+        _lastPublishedBadgeSlot = slot;
+      }
       await _iosCommunicationNotifications.setBadge(count);
-      _lastPublishedBadge = count;
+      _lastPublishedBadge = (slot, count);
     } on MissingPluginException {
       // The native bridge is absent in widget tests and on platforms whose
       // build has no communication notification channel.
@@ -1052,6 +1065,7 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
     _syncedClients.clear();
     _unreadChatCountByClient.clear();
     _lastPublishedBadge = null;
+    _lastPublishedBadgeSlot = null;
   }
 
   Future<Map<String, dynamic>?> _chat(

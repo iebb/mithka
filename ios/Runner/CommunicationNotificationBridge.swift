@@ -96,6 +96,12 @@ enum CommunicationNotificationBadge {
     let arguments = arguments as? [String: Any] ?? [:]
     return max(0, (arguments["count"] as? NSNumber)?.intValue ?? 0)
   }
+
+  /// The account the count belongs to, or 0 when the caller named none.
+  static func accountSlot(from arguments: Any?) -> Int {
+    let arguments = arguments as? [String: Any] ?? [:]
+    return (arguments["account_slot"] as? NSNumber)?.intValue ?? 0
+  }
 }
 
 @MainActor
@@ -151,11 +157,21 @@ final class CommunicationNotificationBridge {
       result(true)
       return
     }
+    if call.method == "setBadgeAccountSlot" {
+      let slot = CommunicationNotificationBadge.accountSlot(from: call.arguments)
+      NotificationBadgeStore.setAccountSlot(slot)
+      result(true)
+      return
+    }
     if call.method == "setBadge" {
       // App-wide unread total, written whenever the chat list's unread
       // counters move, including the zero that clears the badge once every
       // chat has been read.
       let count = CommunicationNotificationBadge.count(from: call.arguments)
+      // Mirror it for the service extension: this call is the authoritative
+      // total, so any chats whose pushes the extension counted into the badge
+      // since the last one are now covered.
+      NotificationBadgeStore.publish(count)
       guard #available(iOS 16.0, *) else {
         DispatchQueue.main.async {
           UIApplication.shared.applicationIconBadgeNumber = count
