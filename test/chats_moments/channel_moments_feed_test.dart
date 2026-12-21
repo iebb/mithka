@@ -83,6 +83,9 @@ void main() {
       requests.where((r) => r['@type'] == 'readMithkaNewsFeed');
   Future<Map<String, dynamic>> Function(Map<String, dynamic>, int)? news;
   Future<Map<String, dynamic>> Function(int)? lookup;
+  Future<Map<String, dynamic>> Function(Map<String, dynamic>, int)?
+  historyOverride;
+  Future<Map<String, dynamic>> Function(int)? recommendedOverride;
 
   setUpAll(() async {
     final visibility = VisibilityDetectorController.instance;
@@ -113,6 +116,9 @@ void main() {
                   'messages': [],
                   'next_offset': '',
                 });
+          case 'getRecommendedChats':
+            return recommendedOverride?.call(clientId) ??
+                Future.value({'@type': 'chats', 'chat_ids': const <int>[]});
           case 'getChat':
             if (lookup != null) return lookup!(request['chat_id'] as int);
             return {
@@ -122,6 +128,9 @@ void main() {
               'type': {'@type': 'chatTypeSupergroup', 'is_channel': true},
             };
           case 'getChatHistory':
+            if (historyOverride != null) {
+              return historyOverride!(request, clientId);
+            }
             final from = request['from_message_id'] as int;
             final newestFirst = history.reversed.toList();
             // An uncached channel: TDLib's first page is the last message.
@@ -165,6 +174,8 @@ void main() {
     lookup = null;
     news = null;
     report = null;
+    historyOverride = null;
+    recommendedOverride = null;
     me = {'@type': 'user', 'id': 42, 'first_name': 'Me'};
     firstPageServed = false;
     history = [
@@ -1115,6 +1126,264 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 30));
+  });
+
+  test(
+    'isNativeMomentsFeedUnavailable matches only server access/method denials',
+    () {
+      TdError tdError(int code, String message) =>
+          TdError({'@type': 'error', 'code': code, 'message': message});
+
+      expect(
+        isNativeMomentsFeedUnavailable(tdError(403, 'ACCESS_DENIED')),
+        isTrue,
+      );
+      expect(
+        isNativeMomentsFeedUnavailable(
+          tdError(400, 'PREMIUM_ACCOUNT_REQUIRED'),
+        ),
+        isTrue,
+      );
+      expect(
+        isNativeMomentsFeedUnavailable(tdError(400, 'METHOD_INVALID')),
+        isTrue,
+      );
+      expect(
+        isNativeMomentsFeedUnavailable(
+          tdError(400, 'Unknown class "getMithkaNewsFeed"'),
+        ),
+        isTrue,
+      );
+      expect(isNativeMomentsFeedUnavailable(tdError(500, 'INTERNAL')), isFalse);
+      expect(
+        isNativeMomentsFeedUnavailable(tdError(429, 'TOO_MANY_REQUESTS')),
+        isFalse,
+      );
+      expect(
+        isNativeMomentsFeedUnavailable(TimeoutException('offline')),
+        isFalse,
+      );
+      expect(
+        isNativeMomentsFeedUnavailable(const FormatException('bad payload')),
+        isFalse,
+      );
+    },
+  );
+
+  testWidgets(
+    'Following falls back to joined channel history on 403 ACCESS_DENIED',
+    (tester) async {
+      const channelA = _channelId - 10;
+      const channelB = _channelId - 11;
+      const brokenChannel = _channelId - 12;
+      final storage = PageStorageBucket();
+      var refreshed = false;
+      var brokenAttempts = 0;
+
+      news = (_, _) async => {
+        '@type': 'error',
+        'code': 403,
+        'message': 'ACCESS_DENIED',
+      };
+      historyOverride = (request, _) async {
+        final chatId = request['chat_id'] as int;
+        final from = request['from_message_id'] as int;
+        if (chatId == brokenChannel) {
+          brokenAttempts++;
+          return {'@type': 'error', 'code': 400, 'message': 'CHANNEL_PRIVATE'};
+        }
+        final items = switch (chatId) {
+          channelA => [
+            if (refreshed)
+              {
+                ..._text(30, 3000, 'Fresh from A'),
+                'chat_id': channelA,
+                'sender_id': {
+                  '@type': 'messageSenderChat',
+                  'chat_id': channelA,
+                },
+              },
+            {
+              ..._text(20, 2000, 'Post A'),
+              'chat_id': channelA,
+              'sender_id': {'@type': 'messageSenderChat', 'chat_id': channelA},
+            },
+          ],
+          channelB => [
+            {
+              ..._text(25, 2500, 'Post B'),
+              'chat_id': channelB,
+              'sender_id': {'@type': 'messageSenderChat', 'chat_id': channelB},
+            },
+          ],
+          _ => const <Map<String, dynamic>>[],
+        };
+        return {
+          '@type': 'messages',
+          'messages': items
+              .where((m) => from == 0 || (m['id'] as int) < from)
+              .take(request['limit'] as int)
+              .toList(),
+        };
+      };
+
+      await openFeed(tester, forYou: false, storage: storage);
+      // Channels arrive asynchronously from ChatListViewModel after the 403.
+      final client = TdClient.shared;
+      for (final (id, title, date) in [
+        (channelA, 'Alpha Channel', 2000),
+        (channelB, 'Beta Channel', 2500),
+        (brokenChannel, 'Broken Channel', 2400),
+      ]) {
+        client.routeUpdateForTesting({
+          '@type': 'updateNewChat',
+          '@client_id': client.activeClientId,
+          'chat': {
+            '@type': 'chat',
+            'id': id,
+            'title': title,
+            'type': {'@type': 'chatTypeSupergroup', 'is_channel': true},
+            'positions': [
+              {
+                '@type': 'chatPosition',
+                'list': {'@type': 'chatListMain'},
+                'order': date,
+              },
+            ],
+            'last_message': {
+              ..._text(1, date, 'Last'),
+              'chat_id': id,
+              'sender_id': {'@type': 'messageSenderChat', 'chat_id': id},
+            },
+          },
+        });
+      }
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+
+      // Sorted by date descending across channels; broken channel does not block feed
+      // and is not repeatedly retried by automatic pagination.
+      expect(shown(tester), [25, 20]);
+      expect(brokenAttempts, 1);
+      expect(find.textContaining('Retry'), findsNothing);
+      expect(reads(), isEmpty);
+
+      // Refresh picks up newer posts without hitting getMithkaNewsFeed again.
+      final nativeCallsBeforeRefresh = requests
+          .where((r) => r['@type'] == 'getMithkaNewsFeed')
+          .length;
+      expect(nativeCallsBeforeRefresh, 1);
+      refreshed = true;
+      await tester.tap(find.byKey(const ValueKey('moments-refresh-latest')));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(shown(tester), [30, 25, 20]);
+      expect(brokenAttempts, 2);
+      expect(
+        requests.where((r) => r['@type'] == 'getMithkaNewsFeed'),
+        hasLength(1),
+      );
+      expect(reads(), isEmpty);
+
+      // Reopening with the same PageStorageBucket preserves fallback mode.
+      await tester.pumpWidget(const SizedBox());
+      await openFeed(tester, forYou: false, storage: storage);
+      expect(shown(tester), [30, 25, 20]);
+      expect(
+        requests.where((r) => r['@type'] == 'getMithkaNewsFeed'),
+        hasLength(1),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 5));
+    },
+  );
+
+  testWidgets(
+    'For You falls back to recommended channel history on 403 ACCESS_DENIED',
+    (tester) async {
+      const recA = _channelId - 20;
+      const recB = _channelId - 21;
+      final storage = PageStorageBucket();
+      news = (_, _) async => {
+        '@type': 'error',
+        'code': 403,
+        'message': 'ACCESS_DENIED',
+      };
+      recommendedOverride = (_) async => {
+        '@type': 'chats',
+        'chat_ids': [recA, recB],
+      };
+      lookup = (id) async => chat(id);
+      historyOverride = (request, _) async {
+        final chatId = request['chat_id'] as int;
+        final from = request['from_message_id'] as int;
+        final items = switch (chatId) {
+          recA => [
+            {
+              ..._text(40, 4000, 'Recommended A'),
+              'chat_id': recA,
+              'sender_id': {'@type': 'messageSenderChat', 'chat_id': recA},
+            },
+          ],
+          recB => [
+            {
+              ..._text(45, 4500, 'Recommended B'),
+              'chat_id': recB,
+              'sender_id': {'@type': 'messageSenderChat', 'chat_id': recB},
+            },
+          ],
+          _ => const <Map<String, dynamic>>[],
+        };
+        return {
+          '@type': 'messages',
+          'messages': items
+              .where((m) => from == 0 || (m['id'] as int) < from)
+              .take(request['limit'] as int)
+              .toList(),
+        };
+      };
+
+      await openFeed(tester, forYou: true, storage: storage);
+      expect(shown(tester), [45, 40]);
+      expect(find.textContaining('Retry'), findsNothing);
+      expect(
+        requests.where((r) => r['@type'] == 'getRecommendedChats'),
+        hasLength(1),
+      );
+      expect(reads(), isEmpty);
+
+      // Reopening with the same storage stays on the fallback feed without hitting 403 again.
+      await tester.pumpWidget(const SizedBox());
+      await openFeed(tester, forYou: true, storage: storage);
+      expect(shown(tester), [45, 40]);
+      expect(
+        requests.where((r) => r['@type'] == 'getMithkaNewsFeed'),
+        hasLength(1),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 5));
+    },
+  );
+
+  testWidgets('For You shows retry when recommended fallback fails after 403', (
+    tester,
+  ) async {
+    news = (_, _) async => {
+      '@type': 'error',
+      'code': 403,
+      'message': 'ACCESS_DENIED',
+    };
+    recommendedOverride = (_) => throw TimeoutException('offline');
+    await openFeed(tester, forYou: true);
+    expect(shown(tester), isEmpty);
+    expect(find.textContaining('Retry'), findsOneWidget);
+    expect(reads(), isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 5));
   });
 }
 
