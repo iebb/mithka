@@ -4336,6 +4336,7 @@ abstract final class AppStringKeys {
   static const downloadsPauseAllDownloads = 'downloadsPauseAllDownloads';
   static const downloadsPause = 'downloadsPause';
   static const downloadsResume = 'downloadsResume';
+  static const downloadSpeedLimited = 'downloadSpeedLimited';
   static const downloadsPausedProgress = 'downloadsPausedProgress';
   static const downloadsRefreshDownloads = 'downloadsRefreshDownloads';
   static const downloadsRemoveAndDeleteFile = 'downloadsRemoveAndDeleteFile';

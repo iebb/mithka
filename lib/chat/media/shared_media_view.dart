@@ -27,6 +27,7 @@ import '../../components/ui_components.dart';
 import '../../media/media_metadata.dart';
 import '../../settings/downloads_storage/data_storage_service.dart';
 import '../../settings/downloads_storage/desktop_document_download.dart';
+import '../../settings/downloads_storage/download_speed_notice.dart';
 import '../../settings/downloads_storage/downloads_view.dart';
 import '../../settings/downloads_storage/retain_download_button.dart';
 import '../../tdlib/json_helpers.dart';
@@ -252,14 +253,23 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     _accountSlot = widget.accountSlot ?? _client.activeSlot;
     if (!widget.embeddedInDownloads) unawaited(_loadMinVideoDuration());
     _fileSub = _client
-        .subscribeAll()
+        .updatesOfAny(const [
+          'updateFile',
+          'updateSpeedLimitNotification',
+        ], allAccounts: true)
         .where((update) {
-          if (update.type != 'updateFile') return false;
           final clientId = update.integer('@client_id');
           return clientId != null &&
               _client.slotForClient(clientId) == _accountSlot;
         })
         .listen((update) {
+          if (update.type == 'updateSpeedLimitNotification') {
+            if (mounted &&
+                _watchedFiles.any((id) => _files[id]?.active == true)) {
+              showDownloadSpeedNotice(context, update);
+            }
+            return;
+          }
           final file = update.obj('file');
           if (file != null) _applyFile(file);
         });

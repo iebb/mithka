@@ -19,6 +19,7 @@ import '../../theme/app_theme.dart';
 import 'data_storage_service.dart';
 import 'desktop_document_download.dart';
 import 'desktop_download_folder.dart';
+import 'download_speed_notice.dart';
 import 'message_download_saver.dart';
 import 'retain_download_button.dart';
 import 'retained_downloads_panel.dart';
@@ -281,7 +282,14 @@ class _DownloadsViewState extends State<DownloadsView> {
   }
 
   void _handleUpdate(Map<String, dynamic> update) {
-    if (update.type == 'updateFile') {
+    if (update.type == 'updateSpeedLimitNotification') {
+      if (_section == _DownloadsSection.tasks &&
+          _items.any(
+            (item) => item.active && !item.isPaused && !item.completed,
+          )) {
+        showDownloadSpeedNotice(context, update);
+      }
+    } else if (update.type == 'updateFile') {
       final file = update.obj('file');
       final fileId = file?.integer('id');
       if (fileId == null) return;

@@ -1615,6 +1615,7 @@
     <string name="downloadsNoDownloadsFound">No downloads found.</string>
     <string name="downloadsPause">Pause download</string>
     <string name="downloadsPauseAllDownloads">Pause all downloads</string>
+    <string name="downloadSpeedLimited">Telegram has temporarily limited your download speed.</string>
     <string name="downloadsPausedProgress">Paused · {value1} / {value2}</string>
     <string name="downloadsRefreshDownloads">Refresh downloads</string>
     <string name="downloadsRemoveAndDeleteFile">Remove and delete file</string>

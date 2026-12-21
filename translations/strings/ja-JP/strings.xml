@@ -1608,6 +1608,7 @@
     <string name="downloadsNoDownloadsFound">ダウンロードが見つかりませんでした。</string>
     <string name="downloadsPause">ダウンロードを一時停止</string>
     <string name="downloadsPauseAllDownloads">すべてのダウンロードを一時停止</string>
+    <string name="downloadSpeedLimited">Telegram がダウンロード速度を一時的に制限しています。</string>
     <string name="downloadsPausedProgress">一時停止中 · {value1} / {value2}</string>
     <string name="downloadsRefreshDownloads">ダウンロードを更新する</string>
     <string name="downloadsRemoveAndDeleteFile">ファイルの削除と削除</string>
