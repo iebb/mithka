@@ -5,5 +5,12 @@
     "after": "0e1d30f56991d7a7bb920299373208551b702055",
     "replacement": "test/chat/contacts_view_alignment_test.dart",
     "reason": "The uniform root-tab header resize (34 -> 38 on mobile) is shared by all four root headers (root_tab_header_parity_test.dart), so the Contacts alignment test now expects AppMetric.chatHeaderAvatarSize() inside the unchanged 44pt hit target, with a new macOS-variant case pinning the desktop 36pt artwork in the 36pt hit target and the original search-pill alignment check kept."
+  },
+  {
+    "path": "test/chats_moments/channel_moments_feed_test.dart",
+    "before": "9215e2f1c890fc3f6c2aa8a1d2ae2c9ec6d38f17",
+    "after": "befa6f985f817d96264f5cd2843d53f8778dddec",
+    "replacement": "test/chats_moments/channel_moments_feed_test.dart",
+    "reason": "Albums now render every member instead of hiding the tenth behind a +N cover, so Following reports the tenth (message_id 10<<20) as the newest visible album tile; the updated test pins that expectation and the new media_album_grid_test covers the full-tile rendering."
   }
 ]
