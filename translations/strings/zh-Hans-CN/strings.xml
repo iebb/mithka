@@ -846,6 +846,7 @@
     <string name="channelDirectMessagesUnknownSender">未知发送者</string>
     <string name="channelDirectMessagesUnpinAll">取消置顶所有消息</string>
     <string name="channelsFileAttachment">[文件]</string>
+    <string name="channelsFilterUnmuted">筛选未静音的频道</string>
     <string name="channelsLoading">加载频道…</string>
     <string name="channelsNoTopicChannels">暂无话题频道</string>
     <string name="chatActionChoosingContact">正在选择联系人…</string>
@@ -1608,6 +1609,7 @@
     <string name="downloadsNoDownloadsFound">没有找到下载。</string>
     <string name="downloadsPause">暂停下载</string>
     <string name="downloadsPauseAllDownloads">暂停所有下载</string>
+    <string name="downloadSpeedLimited">Telegram 暂时限制了你的下载速度。</string>
     <string name="downloadsPausedProgress">已暂停 · {value1} / {value2}</string>
     <string name="downloadsRefreshDownloads">刷新下载</string>
     <string name="downloadsRemoveAndDeleteFile">移除并删除文件</string>

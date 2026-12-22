@@ -214,6 +214,18 @@ void main() {
         updates.add({'@type': 'updateFile', 'file': backend.files[501]});
         await tester.pump();
         expect(find.textContaining('37 B / 100 B'), findsOneWidget);
+        updates.add({
+          '@type': 'updateSpeedLimitNotification',
+          'is_upload': false,
+        });
+        await tester.pump();
+        expect(
+          find.text(AppStrings.t(AppStringKeys.downloadSpeedLimited)),
+          findsOneWidget,
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pump(const Duration(milliseconds: 300));
         await tester.tap(toggle);
         await tester.pumpAndSettle();
         expect(
@@ -359,6 +371,117 @@ void main() {
       expect(find.byType(FileDetailView), findsNothing);
       expect(tester.takeException(), isNull);
     },
+  );
+
+  testWidgets(
+    'file detail keeps progress through rate limits and resumes only a paused task on tap',
+    (tester) async {
+      const mb = 1 << 20;
+      final pending = Completer<Map<String, dynamic>>();
+      backend.addResult = pending;
+      final doc = TDParse.message(
+        _message(501, _file(501, size: 310 * mb), video: false),
+      )!.document!;
+      await tester.pumpWidget(
+        _app(FileDetailView(doc: doc, chatId: 101, messageId: 501)),
+      );
+      await tester.pump();
+      void progress(int bytes, {bool active = true, bool done = false}) {
+        updates.add({
+          '@type': 'updateFile',
+          'file': _file(
+            501,
+            bytes: bytes,
+            size: 310 * mb,
+            active: active,
+            done: done,
+          ),
+        });
+      }
+
+      final resume = find.byKey(const ValueKey('file-detail-resume'));
+      final notice = find.text(
+        AppStrings.t(AppStringKeys.downloadSpeedLimited),
+      );
+      progress(100 * mb);
+      TdClient.shared.routeUpdateForTesting({
+        '@type': 'updateSpeedLimitNotification',
+        '@client_id': 99,
+        'is_upload': false,
+      });
+      TdClient.shared.routeUpdateForTesting({
+        '@type': 'updateFileDownload',
+        '@client_id': 99,
+        'file_id': 501,
+        'is_paused': true,
+      });
+      updates.add({'@type': 'updateSpeedLimitNotification', 'is_upload': true});
+      updates.add({
+        '@type': 'updateFileDownload',
+        'file_id': 502,
+        'is_paused': true,
+      });
+      await tester.pump();
+      expect(notice, findsNothing);
+      expect(resume, findsNothing);
+      updates.add({
+        '@type': 'updateSpeedLimitNotification',
+        'is_upload': false,
+      });
+      await tester.pump();
+      expect(notice, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      expect(notice, findsNothing);
+      expect(resume, findsNothing);
+      progress(200 * mb);
+      updates.add({
+        '@type': 'updateFileDownload',
+        'file_id': 501,
+        'is_paused': true,
+      });
+      await tester.pump();
+      expect(resume, findsOneWidget);
+      expect(find.textContaining('200.00MB'), findsOneWidget);
+      expect(backend.calls('toggleDownloadIsPaused'), isEmpty);
+      await tester.tap(resume);
+      await tester.pump();
+      expect(backend.calls('toggleDownloadIsPaused'), isEmpty);
+      // Registration's stale initial state must not erase the pause.
+      pending.complete(_file(501, size: 310 * mb, active: true));
+      await tester.pump();
+      expect(find.textContaining('200.00MB'), findsOneWidget);
+      expect(backend.calls('toggleDownloadIsPaused').single, {
+        '@type': 'toggleDownloadIsPaused',
+        'file_id': 501,
+        'is_paused': false,
+      });
+      updates.add({
+        '@type': 'updateFileDownload',
+        'file_id': 501,
+        'is_paused': false,
+      });
+      progress(300 * mb);
+      await tester.pump();
+      expect(resume, findsNothing);
+      expect(find.textContaining('300.00MB'), findsOneWidget);
+      // File-only updates are all TDLib emits before the task list is opened.
+      progress(300 * mb, active: false);
+      await tester.pump();
+      expect(resume, findsOneWidget);
+      expect(backend.calls('toggleDownloadIsPaused'), hasLength(1));
+      progress(310 * mb, active: false, done: true);
+      await tester.pump();
+      expect(
+        find.text(AppStrings.t(AppStringKeys.fileDetailOpen)),
+        findsOneWidget,
+      );
+      expect(backend.calls('addFileToDownloads'), hasLength(1));
+      expect(backend.calls('cancelDownloadFile'), isEmpty);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
   testWidgets('opening a complete document does not restart its task', (

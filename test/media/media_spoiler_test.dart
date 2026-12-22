@@ -89,6 +89,15 @@ void main() {
     expect(canPreviewMediaAlongside(sameIdElsewhere, selected), isFalse);
   });
 
+  test('masked album members still need their own reveal', () {
+    final selected = _message(1)..mediaAlbumId = 77;
+    final sibling = _message(2)..mediaAlbumId = 77;
+    final public = _message(3, spoiler: false)..mediaAlbumId = 77;
+    expect(canPreviewMediaAlongside(sibling, selected), isFalse);
+    expect(canPreviewMediaAlongside(selected, sibling), isFalse);
+    expect(canPreviewMediaAlongside(public, selected), isTrue);
+  });
+
   test('non-interactive quote and search previews omit spoiler images', () {
     final hidden = _message(1);
     expect(hidden.previewImage, isNull);

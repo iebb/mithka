@@ -846,6 +846,7 @@
     <string name="channelDirectMessagesUnknownSender">不明な送信者</string>
     <string name="channelDirectMessagesUnpinAll">すべてのメッセージのピン留めを解除</string>
     <string name="channelsFileAttachment">[ファイル]</string>
+    <string name="channelsFilterUnmuted">ミュートされていないチャンネルのみ表示</string>
     <string name="channelsLoading">チャンネルを読み込み中…</string>
     <string name="channelsNoTopicChannels">トピックチャンネルはありません</string>
     <string name="chatActionChoosingContact">連絡先を選択中…</string>
@@ -1608,6 +1609,7 @@
     <string name="downloadsNoDownloadsFound">ダウンロードが見つかりませんでした。</string>
     <string name="downloadsPause">ダウンロードを一時停止</string>
     <string name="downloadsPauseAllDownloads">すべてのダウンロードを一時停止</string>
+    <string name="downloadSpeedLimited">Telegram がダウンロード速度を一時的に制限しています。</string>
     <string name="downloadsPausedProgress">一時停止中 · {value1} / {value2}</string>
     <string name="downloadsRefreshDownloads">ダウンロードを更新する</string>
     <string name="downloadsRemoveAndDeleteFile">ファイルの削除と削除</string>

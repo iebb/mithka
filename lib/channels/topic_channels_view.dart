@@ -18,6 +18,7 @@ import '../chats/chat_list_view_model.dart';
 import '../components/app_icons.dart';
 import '../components/drawer_avatar.dart';
 import '../components/photo_avatar.dart';
+import '../components/root_tab_header.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/chat_membership.dart';
@@ -400,12 +401,22 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
               ),
             )
           else
-            NavHeader(
-              title: AppStrings.t(AppStringKeys.tabChannels),
+            RootTabHeader(
+              key: const ValueKey('channels-root-header'),
               leading: context.watch<ThemeController>().hideBottomBar
                   ? const DrawerAvatar()
                   : null,
-              trailing: _channelFilterAction(c),
+              title: AppStrings.t(AppStringKeys.tabChannels),
+              trailing: RootTabHeaderAction(
+                semanticLabel: AppStrings.t(
+                  AppStringKeys.channelsFilterUnmuted,
+                ),
+                icon: _nonMutedOnly
+                    ? HeroAppIcons.solidBell
+                    : HeroAppIcons.bellSlash,
+                color: _nonMutedOnly ? AppTheme.brand : c.textPrimary,
+                onTap: _toggleNonMutedOnly,
+              ),
             ),
           Expanded(
             child: posts.isEmpty
@@ -429,15 +440,19 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
   }
 
   Widget _channelFilterAction(AppColors c) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _toggleNonMutedOnly,
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: AppIcon(
-          _nonMutedOnly ? HeroAppIcons.solidBell : HeroAppIcons.bellSlash,
-          size: 22,
-          color: _nonMutedOnly ? AppTheme.brand : c.textPrimary,
+    return Semantics(
+      button: true,
+      label: AppStrings.t(AppStringKeys.channelsFilterUnmuted),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _toggleNonMutedOnly,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: AppIcon(
+            _nonMutedOnly ? HeroAppIcons.solidBell : HeroAppIcons.bellSlash,
+            size: 22,
+            color: _nonMutedOnly ? AppTheme.brand : c.textPrimary,
+          ),
         ),
       ),
     );

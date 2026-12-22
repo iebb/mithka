@@ -18,6 +18,7 @@ import '../../components/toast.dart';
 import '../../settings/downloads_storage/data_storage_service.dart';
 import '../../settings/downloads_storage/desktop_document_download.dart';
 import '../../settings/downloads_storage/desktop_download_folder.dart';
+import '../../settings/downloads_storage/download_speed_notice.dart';
 import '../../settings/downloads_storage/message_download_saver.dart';
 import '../../settings/downloads_storage/retain_download_button.dart';
 import '../../tdlib/json_helpers.dart';
@@ -54,11 +55,15 @@ class _FileDetailViewState extends State<FileDetailView> {
   bool _done = false;
   String? _path;
   late final int _accountSlot;
+  late final int? _owner;
   Completer<void> _registered = Completer<void>();
   bool _exporting = false;
   bool _external = false;
   String? _error;
   bool _canceling = false;
+  bool _resuming = false;
+  bool _paused = false;
+  bool _active = false;
   OverlayState? _feedbackOverlay;
 
   @override
@@ -74,12 +79,16 @@ class _FileDetailViewState extends State<FileDetailView> {
     }
   }
 
+  bool get _ownsClient =>
+      _owner != null && TdClient.shared.clientId(_accountSlot) == _owner;
+
   int get _fileId => widget.doc.file?.id ?? 0;
 
   @override
   void initState() {
     super.initState();
     _accountSlot = widget.accountSlot ?? TdClient.shared.activeSlot;
+    _owner = TdClient.shared.clientId(_accountSlot);
     _total = widget.doc.size;
     unawaited(_start());
   }
@@ -93,7 +102,7 @@ class _FileDetailViewState extends State<FileDetailView> {
       _registered = Completer<void>();
       _error = null;
       _path = null;
-      _done = _external = false;
+      _done = _external = _active = _paused = false;
       _downloaded = 0;
     });
     unawaited(_start());
@@ -108,17 +117,40 @@ class _FileDetailViewState extends State<FileDetailView> {
         chatId != null && chatId != 0 && messageId != null && messageId > 0;
     _exporting =
         managed && widget.ordinaryDocument && MediaDownloadService.isSupported;
-    _sub = TdClient.shared
-        .subscribeAll()
-        .where(
-          (u) =>
-              u.type == 'updateFile' &&
-              TdClient.shared.slotForClient(u.integer('@client_id') ?? -1) ==
-                  _accountSlot,
-        )
+    final client = TdClient.shared;
+    // A file update can precede the reply to getFile or addFileToDownloads.
+    // Never let an older reply overwrite a newer pause or progress event.
+    var revision = 0;
+    _sub = client
+        .updatesOfAny(const [
+          'updateFile',
+          'updateFileDownload',
+          'updateSpeedLimitNotification',
+        ], allAccounts: true)
         .listen((u) {
-          final f = u.obj('file');
-          if (f != null && f.integer('id') == id) _apply(f);
+          if (!mounted || !_ownsClient || u.integer('@client_id') != _owner) {
+            return;
+          }
+          if (u.type == 'updateSpeedLimitNotification') {
+            if (_active && !_paused && !_canceling && !_done) {
+              showDownloadSpeedNotice(context, u);
+            }
+          } else if (u.type == 'updateFileDownload') {
+            if (!managed || u.integer('file_id') != id || _done || _canceling) {
+              return;
+            }
+            final paused = u.boolean('is_paused');
+            if (paused != null && paused != _paused) {
+              revision++;
+              setState(() => _paused = paused);
+            }
+          } else {
+            final f = u.obj('file');
+            if (f != null && f.integer('id') == id) {
+              revision++;
+              _apply(f, managed: managed);
+            }
+          }
         });
     try {
       if (managed && _exporting) {
@@ -146,14 +178,20 @@ class _FileDetailViewState extends State<FileDetailView> {
         }
         _exporting = false;
       }
+      if (!_ownsClient) return;
+      final readRevision = revision;
       final existing = await TdClient.shared.queryForSlot({
         '@type': 'getFile',
         'file_id': id,
       }, _accountSlot);
-      _apply(existing);
-      if (existing.obj('local')?.boolean('is_downloading_completed') == true) {
+      if (!_ownsClient) return;
+      if (readRevision == revision) _apply(existing);
+      if (_done ||
+          _paused ||
+          existing.obj('local')?.boolean('is_downloading_completed') == true) {
         return;
       }
+      final startRevision = revision;
       final resp = managed
           ? await DataStorageService(
               TdClient.shared,
@@ -163,7 +201,9 @@ class _FileDetailViewState extends State<FileDetailView> {
               id,
               accountSlot: _accountSlot,
             );
-      if (resp != null) _apply(resp);
+      if (_ownsClient && resp != null && revision == startRevision) {
+        _apply(resp);
+      }
     } catch (error) {
       if (mounted) showToast(context, error.toString());
     } finally {
@@ -171,7 +211,7 @@ class _FileDetailViewState extends State<FileDetailView> {
     }
   }
 
-  void _apply(Map<String, dynamic> file) {
+  void _apply(Map<String, dynamic> file, {bool managed = false}) {
     if (!mounted || _external) return;
     final local = file.obj('local');
     final size = file.int64('size') ?? 0;
@@ -181,6 +221,15 @@ class _FileDetailViewState extends State<FileDetailView> {
     final path = local?.str('path');
     setState(() {
       if (exp > 0) _total = exp;
+      // Before the downloads list is initialized, TDLib may only send
+      // updateFile. A gap in progress alone never means a task was paused.
+      final active = local?.boolean('is_downloading_active');
+      if (done || active == true) {
+        _paused = false;
+      } else if (_active && active == false && !_canceling && managed) {
+        _paused = true;
+      }
+      _active = !done && active == true;
       _downloaded = dl;
       _done = !_exporting && done && path != null && path.isNotEmpty;
       _path = _done ? path : null;
@@ -188,6 +237,26 @@ class _FileDetailViewState extends State<FileDetailView> {
         _downloaded = _total;
       }
     });
+  }
+
+  Future<void> _resume() async {
+    if (_resuming || _canceling || !_paused) return;
+    setState(() => _resuming = true);
+    try {
+      await _registered.future;
+      final client = TdClient.shared;
+      if (!mounted || !_paused || _done || !_ownsClient) return;
+      // Keep the existing task and cached bytes. The next TDLib update
+      // decides whether the task is actually running again.
+      await DataStorageService(
+        client,
+        _accountSlot,
+      ).toggleDownload(_fileId, paused: false);
+    } catch (_) {
+      if (mounted) showToast(context, AppStringKeys.appearanceDownloadFailed);
+    } finally {
+      if (mounted) setState(() => _resuming = false);
+    }
   }
 
   Future<void> _cancel() async {
@@ -198,7 +267,7 @@ class _FileDetailViewState extends State<FileDetailView> {
       // A fast cancel must not race the addFileToDownloads response and leave
       // a newly registered task running after this page closes.
       await _registered.future;
-      if (id != 0 && !_external && _error == null) {
+      if (_ownsClient && id != 0 && !_external && _error == null) {
         await DataStorageService(
           TdClient.shared,
           _accountSlot,
@@ -439,10 +508,12 @@ class _FileDetailViewState extends State<FileDetailView> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          AppStrings.t(AppStringKeys.fileDetailDownloadProgress, {
-            'value1': _bytes(_downloaded),
-            'value2': _bytes(_total),
-          }),
+          AppStrings.t(
+            _paused
+                ? AppStringKeys.downloadsPausedProgress
+                : AppStringKeys.fileDetailDownloadProgress,
+            {'value1': _bytes(_downloaded), 'value2': _bytes(_total)},
+          ),
           style: TextStyle(fontSize: 13, color: c.textSecondary),
         ),
         const SizedBox(height: 14),
@@ -452,7 +523,7 @@ class _FileDetailViewState extends State<FileDetailView> {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(3),
                 child: LinearProgressIndicator(
-                  value: _downloaded > 0 ? p : null,
+                  value: _paused || _downloaded > 0 ? p : null,
                   minHeight: 6,
                   backgroundColor: c.divider,
                   valueColor: const AlwaysStoppedAnimation(Color(0xFF8BC34A)),
@@ -460,24 +531,41 @@ class _FileDetailViewState extends State<FileDetailView> {
               ),
             ),
             const SizedBox(width: 18),
-            GestureDetector(
-              key: const ValueKey('file-detail-pause'),
-              onTap: _canceling ? null : _cancel,
-              child: Container(
-                width: 34,
-                height: 34,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Color(0xFFFF3B30),
+            if (_paused)
+              AppInteractiveSurface(
+                key: const ValueKey('file-detail-resume'),
+                semanticLabel: AppStrings.t(AppStringKeys.downloadsResume),
+                onTap: _resuming ? null : _resume,
+                child: SizedBox.square(
+                  dimension: 44,
+                  child: Center(
+                    child: AppIcon(
+                      HeroAppIcons.play,
+                      size: 22,
+                      color: c.linkBlue,
+                    ),
+                  ),
                 ),
-                child: const AppIcon(
-                  HeroAppIcons.xmark,
-                  size: 20,
-                  color: Colors.white,
+              )
+            else
+              GestureDetector(
+                key: const ValueKey('file-detail-pause'),
+                onTap: _canceling ? null : _cancel,
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Color(0xFFFF3B30),
+                  ),
+                  child: const AppIcon(
+                    HeroAppIcons.xmark,
+                    size: 20,
+                    color: Colors.white,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ],

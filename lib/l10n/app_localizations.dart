@@ -1081,6 +1081,7 @@ abstract final class AppStringKeys {
   static const callsUnavailableOnDesktop = 'callsUnavailableOnDesktop';
   static const callsUnknownConversation = 'callsUnknownConversation';
   static const channelsFileAttachment = 'channelsFileAttachment';
+  static const channelsFilterUnmuted = 'channelsFilterUnmuted';
   static const channelsLoading = 'channelsLoading';
   static const channelsNoTopicChannels = 'channelsNoTopicChannels';
   static const chatActionChoosingContact = 'chatActionChoosingContact';
@@ -4336,6 +4337,7 @@ abstract final class AppStringKeys {
   static const downloadsPauseAllDownloads = 'downloadsPauseAllDownloads';
   static const downloadsPause = 'downloadsPause';
   static const downloadsResume = 'downloadsResume';
+  static const downloadSpeedLimited = 'downloadSpeedLimited';
   static const downloadsPausedProgress = 'downloadsPausedProgress';
   static const downloadsRefreshDownloads = 'downloadsRefreshDownloads';
   static const downloadsRemoveAndDeleteFile = 'downloadsRemoveAndDeleteFile';

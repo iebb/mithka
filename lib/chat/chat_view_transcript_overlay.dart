@@ -392,7 +392,6 @@ extension _ChatViewTranscript on _ChatViewState {
       _actionBandLeft = bandLeft;
       _actionBandRight = bandRight;
       _reactionExpanded = false;
-      _reactionTab = 'standard';
       _actionReactionAvailability = null;
       _actionMessageLinkAvailable = null;
       _actionCanReply = null;

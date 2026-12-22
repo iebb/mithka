@@ -846,6 +846,7 @@
     <string name="channelDirectMessagesUnknownSender">Unknown sender</string>
     <string name="channelDirectMessagesUnpinAll">Unpin all messages</string>
     <string name="channelsFileAttachment">[File]</string>
+    <string name="channelsFilterUnmuted">Filter unmuted channels</string>
     <string name="channelsLoading">Loading channels…</string>
     <string name="channelsNoTopicChannels">No topic channels yet</string>
     <string name="chatActionChoosingContact">choosing a contact…</string>
@@ -1615,6 +1616,7 @@
     <string name="downloadsNoDownloadsFound">No downloads found.</string>
     <string name="downloadsPause">Pause download</string>
     <string name="downloadsPauseAllDownloads">Pause all downloads</string>
+    <string name="downloadSpeedLimited">Telegram has temporarily limited your download speed.</string>
     <string name="downloadsPausedProgress">Paused · {value1} / {value2}</string>
     <string name="downloadsRefreshDownloads">Refresh downloads</string>
     <string name="downloadsRemoveAndDeleteFile">Remove and delete file</string>

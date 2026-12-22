@@ -5,12 +5,12 @@ import '../l10n/app_localizations.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
-import '../theme/theme_controller.dart';
-import 'app_interactive_surface.dart';
 import 'drawer_controller.dart';
-import 'photo_avatar.dart';
+import 'root_tab_header.dart';
 
-/// Avatar shortcut shared by the secondary tab headers.
+/// Avatar shortcut shared by the secondary tab headers. It uses the exact
+/// same [RootTabAvatar] footprint as the home header, so the top bar stays
+/// put when a reader switches tabs.
 class DrawerAvatar extends StatefulWidget {
   const DrawerAvatar({super.key});
 
@@ -41,15 +41,10 @@ class _DrawerAvatarState extends State<DrawerAvatar> {
   }
 
   @override
-  Widget build(BuildContext context) => AppInteractiveSurface(
+  Widget build(BuildContext context) => RootTabAvatar(
+    title: _meName.l10n(context),
+    photo: _mePhoto,
     semanticLabel: _meName.l10n(context),
     onTap: () => context.read<DrawerController>().open(),
-    borderRadius: BorderRadius.circular(17),
-    child: Padding(
-      padding: EdgeInsets.all(
-        context.watch<ThemeController>().hideBottomBar ? 5 : 0,
-      ),
-      child: PhotoAvatar(title: _meName, photo: _mePhoto, size: 34),
-    ),
   );
 }
