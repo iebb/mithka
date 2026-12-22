@@ -10,6 +10,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/components/app_icons.dart';
+import 'package:mithka/components/app_interactive_surface.dart';
 import 'package:mithka/components/drawer_controller.dart' as dc;
 import 'package:mithka/components/photo_avatar.dart';
 import 'package:mithka/contacts/contacts_view.dart';
@@ -108,10 +109,25 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    // The shared DrawerAvatar keeps its 34pt avatar.
+    // The uniform root-tab header resize (34 -> 38 on mobile) is shared by
+    // all four root headers, so the shared DrawerAvatar now draws the same
+    // 38pt artwork as the chat list header, measured inside the unchanged
+    // 44pt hit target. Desktop keeps its own header metric (covered below).
     final avatar = find.byType(PhotoAvatar).first;
     final avatarRect = tester.getRect(avatar);
-    expect(avatarRect.height, 34);
+    expect(avatarRect.height, AppMetric.chatHeaderAvatarSize());
+
+    // The artwork sits inside the shared hit target, hugging its leading
+    // edge and vertically centered, so the visual left inset stays put.
+    final hitRect = tester.getRect(
+      find
+          .ancestor(of: avatar, matching: find.byType(AppInteractiveSurface))
+          .first,
+    );
+    expect(hitRect.width, AppMetric.chatHeaderHitTarget());
+    expect(hitRect.height, AppMetric.chatHeaderHitTarget());
+    expect(avatarRect.left, hitRect.left);
+    expect(avatarRect.center.dy, hitRect.center.dy);
 
     // The user-plus action rides the chat list's 44pt hit target with the
     // same 29pt icon the home screen's plus button uses.
@@ -119,4 +135,39 @@ void main() {
     expect(plus.width, greaterThan(0));
     while (tester.takeException() != null) {}
   });
+
+  testWidgets(
+    'the header avatar keeps the desktop header metric',
+    (tester) async {
+      tester.view.physicalSize = const Size(780, 1600);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues(const {});
+      final theme = ThemeController(await SharedPreferences.getInstance());
+      addTearDown(theme.dispose);
+      await tester.pumpWidget(host(theme));
+      await tester.pump();
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      // Desktop is untouched by the mobile resize: the artwork keeps the
+      // desktop headerAvatarSize (36) inside the desktop hit target (36).
+      final avatar = find.byType(PhotoAvatar).first;
+      final avatarRect = tester.getRect(avatar);
+      expect(avatarRect.height, AppMetric.chatHeaderAvatarSize());
+      expect(avatarRect.height, AppMetric.headerAvatarSize);
+      final hitRect = tester.getRect(
+        find
+            .ancestor(of: avatar, matching: find.byType(AppInteractiveSurface))
+            .first,
+      );
+      expect(hitRect.width, AppMetric.chatHeaderHitTarget());
+      expect(hitRect.height, AppMetric.chatHeaderHitTarget());
+      expect(hitRect.height, AppMetric.hitTarget);
+      expect(avatarRect.left, hitRect.left);
+      while (tester.takeException() != null) {}
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
 }

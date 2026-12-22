@@ -846,6 +846,7 @@
     <string name="channelDirectMessagesUnknownSender">Remitente desconocido</string>
     <string name="channelDirectMessagesUnpinAll">Desfijar todos los mensajes</string>
     <string name="channelsFileAttachment">[Archivo]</string>
+    <string name="channelsFilterUnmuted">Filtrar canales sin silenciar</string>
     <string name="channelsLoading">Cargando canales…</string>
     <string name="channelsNoTopicChannels">No hay canales de temas</string>
     <string name="chatActionChoosingContact">eligiendo un contacto…</string>

@@ -1,0 +1,9 @@
+[
+  {
+    "path": "test/chat/contacts_view_alignment_test.dart",
+    "before": "36173ed0a042e92fb72c617e2939c451e2acbdb4",
+    "after": "0e1d30f56991d7a7bb920299373208551b702055",
+    "replacement": "test/chat/contacts_view_alignment_test.dart",
+    "reason": "The uniform root-tab header resize (34 -> 38 on mobile) is shared by all four root headers (root_tab_header_parity_test.dart), so the Contacts alignment test now expects AppMetric.chatHeaderAvatarSize() inside the unchanged 44pt hit target, with a new macOS-variant case pinning the desktop 36pt artwork in the 36pt hit target and the original search-pill alignment check kept."
+  }
+]

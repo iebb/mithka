@@ -846,6 +846,7 @@
     <string name="channelDirectMessagesUnknownSender">未知傳送者</string>
     <string name="channelDirectMessagesUnpinAll">取消置頂所有訊息</string>
     <string name="channelsFileAttachment">[檔案]</string>
+    <string name="channelsFilterUnmuted">篩選未設為靜音的頻道</string>
     <string name="channelsLoading">載入頻道中…</string>
     <string name="channelsNoTopicChannels">尚無話題頻道</string>
     <string name="chatActionChoosingContact">正在選擇聯絡人…</string>
