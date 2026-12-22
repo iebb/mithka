@@ -4018,6 +4018,7 @@
     <string name="updateOpenReleasePage">릴리스 페이지 열기</string>
     <string name="updateProgressOfTotal">{value1} / {value2}</string>
     <string name="updateDownloadRetrying">연결이 끊어졌습니다. 다시 시도 중({value1})…</string>
+    <string name="updateReady">업데이트 준비 완료</string>
     <string name="updateStageDownloading">다운로드 중…</string>
     <string name="updateStageExtracting">압축 푸는 중…</string>
     <string name="updateStageStaging">재시작 준비 중…</string>

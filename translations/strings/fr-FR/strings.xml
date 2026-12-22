@@ -4031,6 +4031,7 @@
     <string name="updateOpenReleasePage">Ouvrir les versions</string>
     <string name="updateProgressOfTotal">{value1} sur {value2}</string>
     <string name="updateDownloadRetrying">Connexion interrompue — nouvelle tentative ({value1})…</string>
+    <string name="updateReady">Mise à jour prête</string>
     <string name="updateStageDownloading">Téléchargement…</string>
     <string name="updateStageExtracting">Décompression…</string>
     <string name="updateStageStaging">Préparation du redémarrage…</string>

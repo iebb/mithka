@@ -5,8 +5,8 @@
 //
 //  The launch check used to hand the APK's URL to the browser, which meant the
 //  update happened outside the app (and often stalled in a WebView). This
-//  downloads the release asset into the app's own cache with a determinate
-//  progress sheet, verifies the published SHA-256 while the bytes are on disk,
+//  downloads the release asset into the app's cache in the background,
+//  verifies the published SHA-256 while the bytes are on disk,
 //  then hands the file to Android's package installer through the same
 //  FileProvider + "install unknown apps" gate every other APK in the app uses.
 //
@@ -20,39 +20,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../chat/media/file_opener.dart';
-import '../components/app_dialog.dart';
-import '../components/ui_components.dart';
-import '../l10n/app_localizations.dart';
 import '../platform/app_exit.dart';
-import '../theme/app_motion.dart';
-import '../theme/app_theme.dart';
 import 'release_feed.dart';
-
-/// Why an in-app APK update did not reach the installer.
-enum AndroidUpdateResultKind {
-  /// The system package installer was handed a verified APK.
-  installerOpened,
-
-  /// The user backed out while the APK was downloading.
-  cancelled,
-
-  /// The download, the integrity check, or the installer hand-off failed.
-  failed,
-}
-
-class AndroidUpdateResult {
-  const AndroidUpdateResult(this.kind, {this.path});
-
-  final AndroidUpdateResultKind kind;
-
-  /// The verified APK handed to the installer, present only for
-  /// [AndroidUpdateResultKind.installerOpened].
-  final String? path;
-}
 
 class AndroidUpdateException implements Exception {
   const AndroidUpdateException(this.message, {this.retryable = false});
@@ -427,7 +400,6 @@ typedef UpdateInstallerHandoff =
 /// a moment to actually come up.
 const updateInstallerHandoffGrace = Duration(milliseconds: 600);
 
-@visibleForTesting
 Future<bool> handOffUpdateToInstaller(
   BuildContext context,
   String path, {
@@ -439,170 +411,6 @@ Future<bool> handOffUpdateToInstaller(
   await Future<void>.delayed(updateInstallerHandoffGrace);
   await quit();
   return true;
-}
-
-/// Runs the download behind a progress sheet, then opens the installer.
-///
-/// Returns [AndroidUpdateResultKind.cancelled] when the user backed out, and
-/// [AndroidUpdateResultKind.failed] only when the download cannot recover on
-/// its own (a missing asset, an unreadable cache) — the caller then offers the
-/// release page. A network interruption keeps the sheet open and retries.
-Future<AndroidUpdateResult> runAndroidUpdate(
-  BuildContext context, {
-  required ReleaseAsset asset,
-  required String sha256Hex,
-  required String version,
-}) async {
-  final result = await showGeneralDialog<AndroidUpdateResult>(
-    context: context,
-    barrierLabel: AppStrings.t(AppStringKeys.updateDownloadingTitle),
-    barrierColor: Colors.black.withValues(alpha: 0.52),
-    transitionDuration: AppMotion.duration(context, AppMotion.responsive),
-    transitionBuilder: AppMotion.dialogTransition,
-    pageBuilder: (_, _, _) => _AndroidUpdateSheet(
-      asset: asset,
-      sha256Hex: sha256Hex,
-      version: version,
-    ),
-  );
-  final outcome =
-      result ?? const AndroidUpdateResult(AndroidUpdateResultKind.cancelled);
-  if (outcome.kind == AndroidUpdateResultKind.installerOpened &&
-      context.mounted) {
-    // The permission gate ("install unknown apps") and the package installer
-    // both live in the shared downloaded-file opener; the handoff also ends
-    // the process so the new build is not launched into this one's dying task.
-    await handOffUpdateToInstaller(context, outcome.path!);
-  }
-  return outcome;
-}
-
-class _AndroidUpdateSheet extends StatefulWidget {
-  const _AndroidUpdateSheet({
-    required this.asset,
-    required this.sha256Hex,
-    required this.version,
-  });
-
-  final ReleaseAsset asset;
-  final String sha256Hex;
-  final String version;
-
-  @override
-  State<_AndroidUpdateSheet> createState() => _AndroidUpdateSheetState();
-}
-
-class _AndroidUpdateSheetState extends State<_AndroidUpdateSheet> {
-  final _cancellation = AndroidUpdateCancellation();
-  int _received = 0;
-  int _total = 0;
-  int _retryAttempt = 0;
-  bool _settled = false;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_run());
-  }
-
-  @override
-  void dispose() {
-    // A route popped without the cancel button (system back) must stop the
-    // retry loop too, otherwise the download keeps running with no UI.
-    _cancellation.cancel();
-    super.dispose();
-  }
-
-  void _settle(AndroidUpdateResultKind kind, {String? path}) {
-    if (_settled || !mounted) return;
-    _settled = true;
-    Navigator.of(context).pop(AndroidUpdateResult(kind, path: path));
-  }
-
-  Future<void> _run() async {
-    try {
-      final file = await downloadReleaseApk(
-        asset: widget.asset,
-        sha256Hex: widget.sha256Hex,
-        cancellation: _cancellation,
-        onProgress: (received, total) {
-          if (!mounted) return;
-          setState(() {
-            _received = received;
-            _total = total;
-            // Bytes are flowing again: the retry note has done its job.
-            _retryAttempt = 0;
-          });
-        },
-        onRetry: (event) {
-          if (!mounted) return;
-          setState(() => _retryAttempt = event.attempt);
-        },
-      );
-      if (_settled || !mounted) return;
-      _settle(AndroidUpdateResultKind.installerOpened, path: file.path);
-    } on AndroidUpdateCancellationException {
-      _settle(AndroidUpdateResultKind.cancelled);
-    } catch (_) {
-      _settle(AndroidUpdateResultKind.failed);
-    }
-  }
-
-  void _cancel() {
-    _cancellation.cancel();
-    _settle(AndroidUpdateResultKind.cancelled);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final fraction = _total > 0 ? (_received / _total).clamp(0.0, 1.0) : null;
-    return AppDialogSurface(
-      title: AppStrings.t(AppStringKeys.updateDownloadingTitle),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            _retryAttempt > 0
-                ? AppStrings.t(AppStringKeys.updateDownloadRetrying, {
-                    'value1': '$_retryAttempt',
-                  })
-                : AppStrings.t(AppStringKeys.updateStageDownloading),
-            textAlign: TextAlign.center,
-            style: AppTextStyle.body(c.dialogText),
-          ),
-          const SizedBox(height: 16),
-          AppProgressBar(value: fraction ?? 0, height: 4),
-          const SizedBox(height: 10),
-          Text(
-            _total > 0
-                ? AppStrings.t(AppStringKeys.updateProgressOfTotal, {
-                    'value1': _formatBytes(_received),
-                    'value2': _formatBytes(_total),
-                  })
-                : widget.version,
-            textAlign: TextAlign.center,
-            style: AppTextStyle.footnote(c.textSecondary),
-          ),
-        ],
-      ),
-      actions: [
-        AppDialogAction(
-          label: AppStrings.t(AppStringKeys.confirmCancel),
-          onTap: _cancel,
-        ),
-      ],
-    );
-  }
-}
-
-String _formatBytes(int bytes) {
-  if (bytes < 1024) return '$bytes B';
-  final kb = bytes / 1024;
-  if (kb < 1024) return '${kb.toStringAsFixed(kb < 10 ? 1 : 0)} KB';
-  final mb = kb / 1024;
-  return '${mb.toStringAsFixed(mb < 10 ? 1 : 0)} MB';
 }
 
 /// Fetches the release's `SHA256SUMS` and returns the digest for [name].

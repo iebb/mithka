@@ -1083,6 +1083,15 @@ def verify_github_packages(release, manifest, plan):
             for name in files
         )
 
+    if any(name.endswith(".xml") for name in files):
+        for arch in ("arm64", "x64"):
+            feed = f"macos-{arch}.xml"
+            if count(feed) != 1 or any(
+                name.endswith(feed) and name[:-4] + ".zip" not in files for name in files
+            ):
+                raise Error("missing macOS ZIP or signed update feed")
+            common.append(feed)
+
     # Releases packaged before the macOS download split carry one universal
     # archive; a resumed store snapshot must still verify against its own set.
     # The HarmonyOS package is optional and appears at most once.

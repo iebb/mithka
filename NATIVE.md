@@ -65,6 +65,19 @@ executable (or under `Mithka.app/Contents/Frameworks` on macOS). Local builds
 need the same final copy in the built bundle before the app starts. The macOS
 app archive is ad-hoc signed and is not notarized.
 
+### Standalone macOS updates
+
+Only GitHub ZIP builds embed Sparkle. The Mac App Store target keeps its original
+entitlements and contains no installer. The first ZIP with the updater must be
+installed manually. Subsequent releases use the architecture-specific signed
+XML feed next to the ZIP. The About screen controls prerelease eligibility.
+
+The release workflow uses the repository variable `MITHKA_SPARKLE_PUBLIC_KEY`
+and the Actions secret `MITHKA_SPARKLE_PRIVATE_KEY` from the same dedicated
+Sparkle key pair. Keep a recoverable backup in Keychain. Existing installs pin
+the public key. Without the variable the workflow builds ordinary ZIPs, and
+with it a missing or mismatched signing secret stops publication.
+
 ## 5. Disk cleanup
 
 Only the installed runtime library for the platform being built is an active

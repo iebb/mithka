@@ -18,6 +18,7 @@ import '../components/brand_mark.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../theme/app_theme.dart';
+import '../update/background_update.dart';
 import '../update/update_checker.dart';
 import 'developer_mode_controller.dart';
 import 'feedback_report_view.dart';
@@ -61,7 +62,11 @@ class _AboutViewState extends State<AboutView> {
   }
 
   Future<void> _setIncludePrereleases(bool value) async {
-    setState(() => _includePrereleases = value);
+    setState(() {
+      _includePrereleases = value;
+      _updateOutcome = null;
+    });
+    await UpdateChecker.channelChanged();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(UpdateChecker.includePrereleasesKey, value);
   }
@@ -75,11 +80,49 @@ class _AboutViewState extends State<AboutView> {
       UpdateCheckOutcome.unavailable => AppStrings.t(
         AppStringKeys.aboutUpdateCheckFailed,
       ),
-      // checkNow already offered the download; the row just records it.
-      UpdateCheckOutcome.updateAvailable => AppStrings.t(
-        AppStringKeys.aboutDownloadUpdate,
-      ),
+      UpdateCheckOutcome.updateAvailable => '',
     };
+  }
+
+  Widget _updateRow() {
+    final job = UpdateChecker.download;
+    final ready = job.phase == UpdatePhase.ready;
+    final status = switch (job.phase) {
+      UpdatePhase.idle => _updateStatusLabel(),
+      UpdatePhase.downloading =>
+        job.retry > 0
+            ? AppStrings.t(AppStringKeys.updateDownloadRetrying, {
+                'value1': '${job.retry}',
+              })
+            : job.percent == null
+            ? AppStrings.t(AppStringKeys.updateStageDownloading)
+            : '${job.percent}%',
+      UpdatePhase.verifying => AppStrings.t(AppStringKeys.updateStageVerifying),
+      UpdatePhase.extracting => AppStrings.t(
+        AppStringKeys.updateStageExtracting,
+      ),
+      UpdatePhase.ready => job.version,
+      UpdatePhase.installing => AppStrings.t(AppStringKeys.updateStageStaging),
+      UpdatePhase.failed => AppStrings.t(AppStringKeys.aboutUpdateCheckFailed),
+    };
+    return SettingsRow(
+      leading: const SettingsLeadingIcon(icon: HeroAppIcons.download),
+      title: ready
+          ? UpdateChecker.installLabel
+          : job.canCancel
+          ? AppStrings.t(AppStringKeys.updateDownloadingTitle)
+          : AppStrings.t(AppStringKeys.aboutCheckForUpdates),
+      subtitle: job.canCancel ? status : null,
+      value: job.canCancel ? AppStrings.t(AppStringKeys.confirmCancel) : status,
+      showChevron: !job.canCancel,
+      onTap: ready
+          ? () => unawaited(job.install(context))
+          : job.canCancel
+          ? () => unawaited(job.cancel())
+          : _checking || !job.canStart
+          ? null
+          : () => unawaited(_checkForUpdates()),
+    );
   }
 
   Future<void> _checkForUpdates() async {
@@ -193,13 +236,9 @@ class _AboutViewState extends State<AboutView> {
                   onTap: () =>
                       unawaited(_setIncludePrereleases(!_includePrereleases)),
                 ),
-                SettingsRow(
-                  leading: const SettingsLeadingIcon(
-                    icon: HeroAppIcons.download,
-                  ),
-                  title: AppStrings.t(AppStringKeys.aboutCheckForUpdates),
-                  value: _updateStatusLabel(),
-                  onTap: _checking ? null : () => unawaited(_checkForUpdates()),
+                ListenableBuilder(
+                  listenable: UpdateChecker.download,
+                  builder: (context, _) => _updateRow(),
                 ),
               ],
               if (sentryEnabled) ...[

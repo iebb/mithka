@@ -131,8 +131,17 @@ def upload(tag, path, read):
             time.sleep(2**attempt)
 
 
-def publish_group(tag, label, group, root, read):
+def package_paths(group, label, root):
     paths = [root / f"mithka-{label}-{suffix}" for suffix in GROUPS[group]]
+    if group == "macos-universal":
+        feeds = [p.with_suffix(".xml") for p in paths]
+        if any(feed.exists() for feed in feeds):
+            paths.extend(feeds)
+    return paths
+
+
+def publish_group(tag, label, group, root, read):
+    paths = package_paths(group, label, root)
     for path in paths:
         if not path.is_file() or path.is_symlink() or not path.stat().st_size:
             raise ValueError(f"incomplete {group} package")
@@ -148,7 +157,7 @@ def finish(tag, source, release_id, label, root, notes, read):
         groups = {"macos-universal"}
     elif f"mithka-{label}-ohos-arm64.hap" not in files:
         groups.remove("ohos-arm64")
-    expected = {f"mithka-{label}-{s}" for group in groups for s in GROUPS[group]}
+    expected = {p.name for group in groups for p in package_paths(group, label, root)}
     if files.keys() != expected:
         raise ValueError("unexpected package set")
     release = read()

@@ -3870,6 +3870,7 @@ abstract final class AppStringKeys {
   static const updateNewVersionFound = 'updateNewVersionFound';
   static const updateOpenReleasePage = 'updateOpenReleasePage';
   static const updateProgressOfTotal = 'updateProgressOfTotal';
+  static const updateReady = 'updateReady';
   static const updateStageDownloading = 'updateStageDownloading';
   static const updateStageExtracting = 'updateStageExtracting';
   static const updateStageStaging = 'updateStageStaging';

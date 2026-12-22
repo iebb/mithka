@@ -583,7 +583,9 @@ class WeeklyReleaseTest(unittest.TestCase):
 
         verify(["macos-universal.zip"])
         verify(["macos-arm64.zip", "macos-x64.zip"])
+        verify(["macos-arm64.zip", "macos-x64.zip", "macos-arm64.xml", "macos-x64.xml"])
         for incomplete in (
+            ["macos-arm64.zip", "macos-x64.zip", "macos-arm64.xml"],
             [],
             ["macos-arm64.zip"],
             ["macos-universal.zip", "macos-arm64.zip"],

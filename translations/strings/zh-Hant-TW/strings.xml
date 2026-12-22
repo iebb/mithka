@@ -4042,6 +4042,7 @@
     <string name="updateOpenReleasePage">開啟發布頁</string>
     <string name="updateProgressOfTotal">{value1} / {value2}</string>
     <string name="updateDownloadRetrying">網路中斷，正在重試（{value1}）…</string>
+    <string name="updateReady">更新已就緒</string>
     <string name="updateStageDownloading">正在下載…</string>
     <string name="updateStageExtracting">正在解壓縮…</string>
     <string name="updateStageStaging">準備重新啟動…</string>
