@@ -101,22 +101,45 @@ void main() {
     },
   );
 
-  test('other chat lists do not move the badge', () async {
-    controller.applyUnreadChatCountUpdateForTesting(unreadChatCount(count: 3));
-    await Future<void>.delayed(Duration.zero);
-    final afterMainList = calls.length;
+  test(
+    'the badge sums every chat list the way Telegram counts unread chats',
+    () async {
+      controller.applyUnreadChatCountUpdateForTesting(
+        unreadChatCount(count: 3),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.appIconBadgeCount, 3);
 
-    controller.applyUnreadChatCountUpdateForTesting(
-      unreadChatCount(count: 9, chatList: 'chatListArchive'),
-    );
-    controller.applyUnreadChatCountUpdateForTesting(
-      unreadChatCount(count: 9, chatList: 'chatListFolder:2'),
-    );
-    await Future<void>.delayed(Duration.zero);
+      controller.applyUnreadChatCountUpdateForTesting(
+        unreadChatCount(count: 4, chatList: 'chatListArchive'),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.appIconBadgeCount, 7);
+      expect(calls.last.method, 'setBadge');
+      expect(calls.last.arguments, {'count': 7});
 
-    expect(controller.appIconBadgeCount, 3);
-    expect(calls.length, afterMainList);
-  });
+      controller.applyUnreadChatCountUpdateForTesting({
+        '@type': 'updateUnreadChatCount',
+        '@client_id': clientId,
+        'chat_list': {'@type': 'chatListFolder', 'chat_folder_id': 2},
+        'total_count': 5,
+        'unread_count': 5,
+        'unread_unmuted_count': 5,
+        'marked_as_unread_count': 0,
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.appIconBadgeCount, 12);
+      expect(calls.last.arguments, {'count': 12});
+
+      // Each list only replaces its own slice: a later main-list update must
+      // not drop the archive and folder contributions.
+      controller.applyUnreadChatCountUpdateForTesting(
+        unreadChatCount(count: 1),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.appIconBadgeCount, 10);
+    },
+  );
 
   test('an account with no reported count shows no badge', () {
     // A fresh login slot, or the last account having been removed: there is
@@ -125,10 +148,9 @@ void main() {
   });
 
   test('a folder update does not displace the cached main-list total', () {
-    // Archive and folder totals share the update type. When one of those
-    // landed last, the seed read a chat list the icon does not follow and
-    // dropped the main-list total, leaving the badge at zero until the next
-    // main-list change.
+    // Archive and folder totals share the update type and each list only
+    // carries its own counters. A single per-account cache entry let a folder
+    // update displace the main list's; the per-list cache keeps both.
     final client = TdClient.shared;
     client.routeUpdateForTesting({
       '@type': 'updateUnreadChatCount',
@@ -142,17 +164,23 @@ void main() {
     client.routeUpdateForTesting({
       '@type': 'updateUnreadChatCount',
       '@client_id': clientId,
-      'chat_list': {'@type': 'chatListFolder:2'},
+      'chat_list': {'@type': 'chatListFolder', 'chat_folder_id': 2},
       'total_count': 9,
       'unread_count': 9,
       'unread_unmuted_count': 9,
       'marked_as_unread_count': 0,
     });
 
-    final cached = client.latestUnreadChatCountUpdateForClient(clientId);
-    expect(cached, isNotNull);
-    final update = cached!;
-    expect(update.obj('chat_list')?.type, 'chatListMain');
-    expect(update.integer('unread_unmuted_count'), 3);
+    final mainList = client.latestUnreadChatCountUpdateForClient(clientId);
+    expect(mainList, isNotNull);
+    expect(mainList!.obj('chat_list')?.type, 'chatListMain');
+    expect(mainList.integer('unread_unmuted_count'), 3);
+
+    final folder = client.latestUnreadChatCountUpdateForList(
+      clientId,
+      'chatListFolder:2',
+    );
+    expect(folder, isNotNull);
+    expect(folder!.integer('unread_unmuted_count'), 9);
   });
 }

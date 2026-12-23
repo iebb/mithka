@@ -414,17 +414,20 @@ class TdClient {
   final Map<int, Map<String, dynamic>> _latestTextCompositionStylesByClient =
       {};
 
-  /// Last main-list `updateUnreadChatCount` per client. TDLib pushes it only
-  /// when the counts change and there is no request that returns them again,
-  /// so an account whose only update arrived before a listener attached would
-  /// look like it had no unread chats at all.
+  /// Last `updateUnreadChatCount` per client, keyed by chat list so every list
+  /// keeps its own counters. TDLib pushes it only when the counts change and
+  /// there is no request that returns them again, so an account whose only
+  /// update arrived before a listener attached would look like it had no
+  /// unread chats at all.
   ///
-  /// Every chat list (archive, folders) shares this update type, and a folder
-  /// update landing after the main list's used to displace it — a seed then
-  /// read the folder's counters and treated the account as having no main-list
-  /// total. Only the main list is kept for that reason; other lists are
-  /// delivered live but never cached here.
-  final Map<int, Map<String, dynamic>> _latestUnreadChatCountByClient = {};
+  /// Every chat list (main, archive, folders) shares this update type and
+  /// each carries only its own totals. A single entry per account used to let
+  /// a folder or archive update displace the main list's — a seed then read
+  /// the folder's counters and treated the account as having no main-list
+  /// total. The icon follows the sum over every list, so all of them are
+  /// kept here and updated one list at a time.
+  final Map<int, Map<String, Map<String, dynamic>>> _unreadChatCountsByClient =
+      {};
   final Map<int, Map<int, Map<String, dynamic>>> _latestCommunitiesByClient =
       {};
 
@@ -546,17 +549,40 @@ class TdClient {
   Map<String, dynamic>? latestConnectionStateUpdateForClient(int clientId) =>
       _latestConnectionStateByClient[clientId];
   Map<String, dynamic>? latestUnreadChatCountUpdateForClient(int clientId) =>
-      _latestUnreadChatCountByClient[clientId];
+      _unreadChatCountsByClient[clientId]?['chatListMain'];
 
-  /// Keeps the cached unread total on the main chat list only: archive and
-  /// folder updates carry the same `@type`, and letting one of those overwrite
-  /// the entry leaves a late seed with no main-list total at all.
-  void _cacheMainListUnreadChatCount(
-    Map<String, dynamic> object,
+  /// The cached `updateUnreadChatCount` of one chat list for [clientId]: the
+  /// main list, the archive, or a folder (`chatListFolder:<id>`).
+  Map<String, dynamic>? latestUnreadChatCountUpdateForList(
     int clientId,
-  ) {
-    if (object.obj('chat_list')?.type != 'chatListMain') return;
-    _latestUnreadChatCountByClient[clientId] = object;
+    String chatListKey,
+  ) => _unreadChatCountsByClient[clientId]?[chatListKey];
+
+  /// Every chat list's last unread total for [clientId], by stable list key
+  /// (`chatListMain`, `chatListArchive`, `chatListFolder:<id>`).
+  Map<String, Map<String, dynamic>> latestUnreadChatCountUpdatesForClient(
+    int clientId,
+  ) => _unreadChatCountsByClient[clientId] ?? const {};
+
+  /// Keeps the cached unread total of the chat list the update names. TDLib
+  /// sends one update per list with only that list's counters, so they are
+  /// stored side by side instead of overwriting one another.
+  void _cacheUnreadChatCount(Map<String, dynamic> object, int clientId) {
+    final key = _unreadChatListKey(object.obj('chat_list'));
+    if (key == null) return;
+    _unreadChatCountsByClient.putIfAbsent(clientId, () => {})[key] = object;
+  }
+
+  /// Stable cache key for a TDLib `chatList` object: the main list, the
+  /// archive, or a folder by its id.
+  static String? _unreadChatListKey(Map<String, dynamic>? chatList) {
+    return switch (chatList?.type) {
+      'chatListMain' => 'chatListMain',
+      'chatListArchive' => 'chatListArchive',
+      'chatListFolder' =>
+        'chatListFolder:${chatList?.integer('chat_folder_id') ?? 0}',
+      _ => null,
+    };
   }
 
   Map<String, dynamic>? get latestTextCompositionStylesUpdate =>
@@ -619,7 +645,7 @@ class TdClient {
       _latestConnectionStateByClient[_activeClientId] = object;
     }
     if (object.type == 'updateUnreadChatCount') {
-      _cacheMainListUnreadChatCount(object, _activeClientId);
+      _cacheUnreadChatCount(object, _activeClientId);
     }
     if (object.type == 'updateTextCompositionStyles') {
       _latestTextCompositionStylesByClient[_activeClientId] = object;
@@ -1400,7 +1426,7 @@ class TdClient {
     _latestAccentColorsByClient.remove(oldClientId);
     _latestProfileAccentColorsByClient.remove(oldClientId);
     _latestConnectionStateByClient.remove(oldClientId);
-    _latestUnreadChatCountByClient.remove(oldClientId);
+    _unreadChatCountsByClient.remove(oldClientId);
     _latestCommunitiesByClient.remove(oldClientId);
     _proxyAppliedClients.remove(oldClientId);
     await deleteSlotData(slot);
@@ -2272,7 +2298,7 @@ class TdClient {
       _latestAccentColorsByClient.remove(cid);
       _latestProfileAccentColorsByClient.remove(cid);
       _latestConnectionStateByClient.remove(cid);
-      _latestUnreadChatCountByClient.remove(cid);
+      _unreadChatCountsByClient.remove(cid);
       _latestTextCompositionStylesByClient.remove(cid);
       _latestCommunitiesByClient.remove(cid);
       _proxyAppliedClients.remove(cid);
@@ -2306,7 +2332,7 @@ class TdClient {
       _latestAccentColorsByClient.remove(cid);
       _latestProfileAccentColorsByClient.remove(cid);
       _latestConnectionStateByClient.remove(cid);
-      _latestUnreadChatCountByClient.remove(cid);
+      _unreadChatCountsByClient.remove(cid);
       _latestTextCompositionStylesByClient.remove(cid);
       _latestCommunitiesByClient.remove(cid);
       _proxyAppliedClients.remove(cid);
@@ -2460,7 +2486,7 @@ class TdClient {
       _latestConnectionStateByClient[clientId] = object;
     }
     if (object.type == 'updateUnreadChatCount') {
-      _cacheMainListUnreadChatCount(object, clientId);
+      _cacheUnreadChatCount(object, clientId);
     }
     if (object.type == 'updateTextCompositionStyles') {
       _latestTextCompositionStylesByClient[clientId] = object;
