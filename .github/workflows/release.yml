@@ -578,12 +578,24 @@ jobs:
             --dart-define="CI_BUILD_STAMP=${{ needs.prepare.outputs.build_stamp }}" \
             --dart-define="SENTRY_DSN=$SENTRY_DSN"
 
+      - name: Prepare signed update support for GitHub ZIPs
+        if: matrix.platform == 'macos' && github.repository == 'iebb/mithka' && env.MITHKA_UPDATE_REPOSITORY == 'iebb/mithka'
+        env:
+          UPDATE_KEY: ${{ vars.MITHKA_SPARKLE_PUBLIC_KEY }}
+        run: |
+          # Older immutable recovery snapshots predate the ZIP updater.
+          if [[ -f scripts/sparkle-zip.sh && -n "$UPDATE_KEY" ]]; then
+            scripts/sparkle-zip.sh fetch
+            echo "MITHKA_MACOS_ZIP=true" >> "$GITHUB_ENV"
+          fi
+
       - name: Build macOS release
         if: matrix.platform == 'macos'
         env:
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: |
           flutter build macos --release \
+            --dart-define="MITHKA_MACOS_ZIP=${MITHKA_MACOS_ZIP:-false}" \
             --dart-define="I_DONT_FUCKING_CARE_ABOUT_TOS=false" \
             --dart-define="MITHKA_UPDATE_REPOSITORY=$MITHKA_UPDATE_REPOSITORY" \
             --build-name="${{ needs.prepare.outputs.app_version }}" \
@@ -678,6 +690,8 @@ jobs:
 
       - name: Package macOS release
         if: matrix.platform == 'macos'
+        env:
+          MITHKA_SPARKLE_PUBLIC_KEY: ${{ vars.MITHKA_SPARKLE_PUBLIC_KEY }}
         run: |
           app="build/macos/Build/Products/Release/Mithka.app"
           frameworks="$app/Contents/Frameworks"
@@ -701,10 +715,21 @@ jobs:
             arch="${pair%%:*}"
             label="${pair##*:}"
             scripts/thin-macos-app.sh "$app" "$arch" "thin/$label/Mithka.app"
+            if [[ "${MITHKA_MACOS_ZIP:-}" == true ]]; then
+              scripts/sparkle-zip.sh embed "thin/$label/Mithka.app" "$arch"
+            fi
             python3 scripts/verify-macos-media-bundle.py "thin/$label/Mithka.app"
             ditto -c -k --keepParent "thin/$label/Mithka.app" \
               "dist/mithka-${{ needs.prepare.outputs.artifact_label }}-macos-$label.zip"
           done
+
+      - name: Sign macOS ZIPs and update feeds
+        if: matrix.platform == 'macos' && env.MITHKA_MACOS_ZIP == 'true' && needs.prepare.outputs.release_id != '' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/nightly' || github.ref == 'refs/heads/release')
+        env:
+          MITHKA_SPARKLE_PRIVATE_KEY: ${{ secrets.MITHKA_SPARKLE_PRIVATE_KEY }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          ARTIFACT_LABEL: ${{ needs.prepare.outputs.artifact_label }}
+        run: scripts/sparkle-zip.sh sign
 
       - name: Package Windows release
         if: matrix.platform == 'windows'
@@ -769,7 +794,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: desktop-macos-arm64-${{ needs.prepare.outputs.release_date }}
-          path: dist/mithka-${{ needs.prepare.outputs.artifact_label }}-macos-arm64.zip
+          path: |
+            dist/mithka-${{ needs.prepare.outputs.artifact_label }}-macos-arm64.zip
+            dist/mithka-${{ needs.prepare.outputs.artifact_label }}-macos-arm64.xml
           if-no-files-found: error
 
       - name: Upload macOS x64 artifact
@@ -777,7 +804,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: desktop-macos-x64-${{ needs.prepare.outputs.release_date }}
-          path: dist/mithka-${{ needs.prepare.outputs.artifact_label }}-macos-x64.zip
+          path: |
+            dist/mithka-${{ needs.prepare.outputs.artifact_label }}-macos-x64.zip
+            dist/mithka-${{ needs.prepare.outputs.artifact_label }}-macos-x64.xml
           if-no-files-found: error
 
       - name: Upload Windows installer artifact
@@ -1375,7 +1404,12 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${MACOS_ONLY:-false}" = true ]; then
-            test "$(find release-assets -maxdepth 1 -type f | wc -l | tr -d ' ')" = 2
+            count=2
+            if [[ -e "release-assets/mithka-${ARTIFACT_LABEL}-macos-arm64.xml" ]]; then
+              test -s "release-assets/mithka-${ARTIFACT_LABEL}-macos-x64.xml"
+              count=4
+            fi
+            test "$(find release-assets -maxdepth 1 -type f | wc -l | tr -d ' ')" = "$count"
             test -f "release-assets/mithka-${ARTIFACT_LABEL}-macos-arm64.zip"
             test -f "release-assets/mithka-${ARTIFACT_LABEL}-macos-x64.zip"
             echo 'Verified exactly the two affected macOS packages'

@@ -6,11 +6,11 @@
 //  tag (semver) and assets, compares the tag to the installed version, and
 //  offers whatever that platform can act on:
 //
-//    Android — the APK for this device's ABI, handed to the browser.
+//    Android — the verified APK, handed to the system installer.
 //    Windows / Linux — the portable package for this architecture, installed
 //      in place by DesktopUpdater without leaving the app.
 //
-//  macOS updates through its own signed channel and Google Play builds update
+//  macOS ZIPs use a signed Sparkle feed. Mac App Store and Google Play builds update
 //  through the store, so neither is offered a package from GitHub Releases.
 //  The repo is public, so the releases API needs no auth, and the launch check
 //  fails silently (offline / rate-limited).
@@ -18,17 +18,20 @@
 
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../app/app_version.dart';
 import '../tdlib/td_client.dart';
 import 'android_apk_installer.dart';
+import 'background_update.dart';
 import 'desktop_updater.dart';
+import 'macos_zip_update.dart';
 import 'release_feed.dart';
-import 'update_progress_dialog.dart';
 import 'update_prompt_dialog.dart';
 
 /// What a manual check from About found.
@@ -48,6 +51,17 @@ class UpdateChecker {
   static const includePrereleasesKey = 'update.includePrereleases.v1';
   static const _channel = MethodChannel('mithka/app_info');
   static bool _checkedThisLaunch = false;
+  static final download = BackgroundUpdate();
+  static bool _checking = false;
+  static int _channelEpoch = 0;
+
+  static Future<void> channelChanged() async {
+    _channelEpoch++;
+    await download.cancel();
+  }
+
+  static String? get _suffix =>
+      Platform.isMacOS ? MacOSZipUpdate.feedSuffix() : desktopPackageSuffix();
 
   /// Google Play builds update through the store and must not offer APKs from
   /// GitHub Releases. The optional argument keeps the distribution rule easy
@@ -84,7 +98,7 @@ class UpdateChecker {
       automaticChecksEnabled() &&
       platformSelfDistributes(
         isAndroid: Platform.isAndroid,
-        packageSuffix: desktopPackageSuffix(),
+        packageSuffix: _suffix,
       );
 
   /// Runs a check the user asked for and reports what happened.
@@ -105,27 +119,39 @@ class UpdateChecker {
     BuildContext context, {
     required bool unasked,
   }) async {
-    // A check is the one moment nothing is downloading, so it is also where
-    // the previous build's installer package (and any abandoned partial) is
-    // cleared out of the cache. Fire and forget: a cache sweep must never
-    // delay or fail the check.
-    if (Platform.isAndroid) unawaited(pruneDownloadedUpdates());
-    final current = await _installedVersion();
-    if (current.isEmpty) return UpdateCheckOutcome.unavailable;
-
-    final release = await fetchLatestRelease(
-      includePrereleases: await _includePrereleases(),
-    );
-    if (release == null) return UpdateCheckOutcome.unavailable;
-    if (compareReleaseVersions(release.version, current) <= 0) {
-      return UpdateCheckOutcome.upToDate;
+    if (_checking || !download.canStart) {
+      return UpdateCheckOutcome.updateAvailable;
     }
-
-    if (!context.mounted) return UpdateCheckOutcome.updateAvailable;
-    if (Platform.isAndroid) {
-      return _offerAndroidApk(context, release, current);
+    _checking = true;
+    final epoch = _channelEpoch;
+    try {
+      // The root overlay survives closing About or switching chats.
+      final root = Navigator.of(context, rootNavigator: true).overlay!;
+      if (Platform.isAndroid) await pruneDownloadedUpdates();
+      final current = await _installedVersion();
+      if (current.isEmpty) return UpdateCheckOutcome.unavailable;
+      final release = await fetchLatestRelease(
+        includePrereleases: await _includePrereleases(),
+      );
+      if (release == null || epoch != _channelEpoch) {
+        return UpdateCheckOutcome.unavailable;
+      }
+      if (compareReleaseVersions(release.version, current) <= 0) {
+        return UpdateCheckOutcome.upToDate;
+      }
+      if (!root.mounted) return UpdateCheckOutcome.unavailable;
+      if (Platform.isAndroid) {
+        return await _offerAndroidApk(root.context, release, current, epoch);
+      }
+      return await _offerDesktopPackage(
+        root.context,
+        release,
+        current,
+        unasked: unasked,
+      );
+    } finally {
+      _checking = false;
     }
-    return _offerDesktopPackage(context, release, current, unasked: unasked);
   }
 
   static Future<bool> _includePrereleases() async {
@@ -155,6 +181,7 @@ class UpdateChecker {
     BuildContext context,
     ReleaseInfo release,
     String current,
+    int epoch,
   ) async {
     final abis = await _deviceAbis();
     if (abis.isEmpty) return UpdateCheckOutcome.unavailable;
@@ -165,99 +192,143 @@ class UpdateChecker {
     // An APK that cannot be verified is never handed to the installer.
     final digest =
         asset.sha256 ?? await fetchPublishedDigest(release, asset.name);
-    if (!context.mounted) return UpdateCheckOutcome.updateAvailable;
+    if (!context.mounted || epoch != _channelEpoch) {
+      return UpdateCheckOutcome.unavailable;
+    }
     if (digest == null) {
       await _offerManualDownload(context, release, current, null);
       return UpdateCheckOutcome.updateAvailable;
     }
 
+    // APKs can be large and the connection may be metered.
     final ok = await showUpdatePromptDialog(
       context,
       title: AppStrings.t(AppStringKeys.updateNewVersionFound),
       current: current,
       latest: release.version,
-      confirmText: AppStrings.t(AppStringKeys.updateInstallAction),
+      confirmText: AppStrings.t(AppStringKeys.aboutDownloadUpdate),
       releaseText: AppStrings.t(AppStringKeys.updateOpenReleasePage),
       onReleasePage: _openReleasesPage,
     );
-    if (!ok || !context.mounted) return UpdateCheckOutcome.updateAvailable;
-
-    final result = await runAndroidUpdate(
-      context,
-      asset: asset,
-      sha256Hex: digest,
-      version: release.version,
-    );
-    if (result.kind == AndroidUpdateResultKind.failed && context.mounted) {
-      // The verified download could not be produced (offline, truncated,
-      // unreadable cache): the release page is the actionable fallback.
-      await _offerManualDownload(context, release, current, null);
+    if (!ok || !context.mounted || epoch != _channelEpoch) {
+      return UpdateCheckOutcome.updateAvailable;
     }
+    final token = AndroidUpdateCancellation();
+    stageUpdate(context, current, release.version, token.cancel, () async {
+      final file = await downloadReleaseApk(
+        asset: asset,
+        sha256Hex: digest,
+        cancellation: token,
+        onProgress: (received, total) => download.progress(
+          UpdatePhase.downloading,
+          received: received,
+          total: total,
+        ),
+        onRetry: (event) =>
+            download.progress(UpdatePhase.downloading, attempt: event.attempt),
+      );
+      return StagedUpdate(
+        discard: pruneDownloadedUpdates,
+        install: (context) async {
+          if (!await handOffUpdateToInstaller(context, file.path)) {
+            throw const AndroidUpdateException('Installer unavailable');
+          }
+        },
+      );
+    });
     return UpdateCheckOutcome.updateAvailable;
   }
 
-  /// Offers the desktop package for this architecture, installed in place.
-  ///
-  /// An install this app does not own — a distro package, Flatpak, Snap,
-  /// or a directory it cannot write — is never swapped underneath its
-  /// real updater. A check the user pressed says so and points at the releases
-  /// page; the launch check stays quiet, because repeating a message nobody can
-  /// act on from inside the app is just nagging.
   static Future<UpdateCheckOutcome> _offerDesktopPackage(
     BuildContext context,
     ReleaseInfo release,
     String current, {
     required bool unasked,
   }) async {
-    final suffix = desktopPackageSuffix();
+    final suffix = _suffix;
     final asset = suffix == null ? null : release.assetEndingWith(suffix);
-    if (asset == null) return UpdateCheckOutcome.unavailable;
-
-    final block = DesktopUpdater.inspectInstall();
-    // Without a published digest there is nothing to verify the package
-    // against, and an unverified archive must never replace the install.
-    if (block != null || asset.sha256 == null) {
-      if (unasked) return UpdateCheckOutcome.updateAvailable;
-      await _offerManualDownload(context, release, current, block);
+    final block = Platform.isMacOS ? null : DesktopUpdater.inspectInstall();
+    if (asset == null || asset.sha256 == null || block != null) {
+      if (!unasked) {
+        await _offerManualDownload(context, release, current, block);
+      }
       return UpdateCheckOutcome.updateAvailable;
     }
-
-    final ok = await showUpdatePromptDialog(
-      context,
-      title: AppStrings.t(AppStringKeys.updateNewVersionFound),
-      current: current,
-      latest: release.version,
-      confirmText: AppStrings.t(AppStringKeys.updateInstallAction),
-      releaseText: AppStrings.t(AppStringKeys.updateOpenReleasePage),
-      onReleasePage: _openReleasesPage,
-    );
-    if (!ok || !context.mounted) return UpdateCheckOutcome.updateAvailable;
-
-    final result = await runDesktopUpdate(
-      context,
-      asset: asset,
-      version: release.version,
-    );
-    switch (result.kind) {
-      case DesktopUpdateResultKind.cancelled:
-        return UpdateCheckOutcome.updateAvailable;
-      case DesktopUpdateResultKind.failed:
-        if (context.mounted) {
-          await _offerManualDownload(context, release, current, null);
-        }
-        return UpdateCheckOutcome.updateAvailable;
-      case DesktopUpdateResultKind.ready:
-        // Never returns: the process is replaced by the updated build.
-        return _restartInto(result.update!);
+    if (Platform.isMacOS) {
+      final mac = MacOSZipUpdate();
+      stageUpdate(
+        context,
+        current,
+        release.version,
+        mac.cancel,
+        () => mac.prepare(asset, release, download.progress),
+      );
+    } else {
+      final token = DesktopUpdateCancellation();
+      stageUpdate(context, current, release.version, token.cancel, () async {
+        final prepared = await DesktopUpdater.prepare(
+          asset,
+          version: release.version,
+          cancellation: token,
+          onProgress: (event) => download.progress(
+            switch (event.stage) {
+              DesktopUpdateStage.downloading => UpdatePhase.downloading,
+              DesktopUpdateStage.verifying => UpdatePhase.verifying,
+              DesktopUpdateStage.extracting ||
+              DesktopUpdateStage.staging => UpdatePhase.extracting,
+            },
+            received: event.receivedBytes,
+            total: event.totalBytes,
+          ),
+        );
+        return StagedUpdate(
+          discard: prepared.discard,
+          install: (_) => prepared.apply(drain: TdClient.shared.shutdown),
+        );
+      });
     }
+    return UpdateCheckOutcome.updateAvailable;
   }
 
-  /// Hands the swap to the detached helper, drains TDLib, and leaves.
-  ///
-  /// Nothing after this runs: the helper is waiting on this process to exit
-  /// before it can replace the directory the app is running from.
-  static Future<Never> _restartInto(PreparedDesktopUpdate update) =>
-      update.apply(drain: TdClient.shared.shutdown);
+  @visibleForTesting
+  static void stageUpdate(
+    BuildContext context,
+    String current,
+    String version,
+    VoidCallback cancel,
+    Future<StagedUpdate> Function() prepare,
+  ) {
+    final epoch = _channelEpoch;
+    if (!download.canStart) return;
+    Future<void> run() async {
+      await download.start(version: version, cancel: cancel, prepare: prepare);
+      if (!context.mounted ||
+          epoch != _channelEpoch ||
+          download.phase != UpdatePhase.ready) {
+        return;
+      }
+      final ok = await showUpdatePromptDialog(
+        context,
+        title: AppStrings.t(AppStringKeys.updateReady),
+        current: current,
+        latest: version,
+        confirmText: installLabel,
+        releaseText: AppStrings.t(AppStringKeys.updateOpenReleasePage),
+        onReleasePage: _openReleasesPage,
+      );
+      if (ok && context.mounted && epoch == _channelEpoch) {
+        await download.install(context);
+      }
+    }
+
+    unawaited(run());
+  }
+
+  static String get installLabel => AppStrings.t(
+    Platform.isAndroid
+        ? AppStringKeys.updateAction
+        : AppStringKeys.updateInstallAction,
+  );
 
   static void _openReleasesPage() {
     unawaited(

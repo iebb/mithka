@@ -104,6 +104,18 @@ class GithubPackagesTest(unittest.TestCase):
             PACK.publish_group(TAG, LABEL, "windows-x64", self.root, self.read)
         self.assertEqual(len(self.release["assets"]), 4)
 
+    def test_signed_macos_metadata_must_ship_as_a_pair_with_the_zips(self):
+        PACK.open_release(TAG, SOURCE)
+        (self.root / f"mithka-{LABEL}-macos-arm64.xml").write_bytes(b"arm")
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            self.group("macos-universal")
+        self.assertFalse(self.release["assets"])
+        (self.root / f"mithka-{LABEL}-macos-x64.xml").write_bytes(b"intel")
+        self.group("macos-universal")
+        self.assertEqual(len(self.release["assets"]), 4)
+        with patch.dict(os.environ, MACOS_ONLY="true"):
+            PACK.finish(TAG, SOURCE, "7", LABEL, self.root, "notes", self.read)
+
     def test_upload_requires_the_matching_version_and_nightly_commit(self):
         tag = TAG + "-nightly.20261220.aaaaaaa"
         with patch.object(PACK, "publish_group") as publish:

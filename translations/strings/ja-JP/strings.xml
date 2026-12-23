@@ -4018,6 +4018,7 @@
     <string name="updateOpenReleasePage">リリースページを開く</string>
     <string name="updateProgressOfTotal">{value1} / {value2}</string>
     <string name="updateDownloadRetrying">接続が切断されました。再試行中（{value1}）…</string>
+    <string name="updateReady">アップデートの準備ができました</string>
     <string name="updateStageDownloading">ダウンロード中…</string>
     <string name="updateStageExtracting">展開中…</string>
     <string name="updateStageStaging">再起動の準備中…</string>

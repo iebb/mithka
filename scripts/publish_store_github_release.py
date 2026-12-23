@@ -273,6 +273,8 @@ def publish(plan, run_id, directory, publication_run_id):
     # Recovery can also publish artifacts from runs before zsync support.
     if any(p.suffix == ".zsync" for p in paths):
         expected |= {name + ".zsync" for name in expected if name.endswith(".AppImage")}
+    if any(p.suffix == ".xml" for p in paths):
+        expected |= {name[:-4] + ".xml" for name in expected if "-macos-" in name}
     if {p.name for p in paths} != expected or any(
         not p.is_file() or p.is_symlink() for p in paths
     ):
