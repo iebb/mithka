@@ -874,7 +874,7 @@ class _PreviewToolbar extends StatelessWidget {
                 _PreviewToolbarDivider(color: divider),
                 _PreviewToolbarButton(
                   key: const ValueKey('desktop-image-preview-rotate'),
-                  icon: HeroAppIcons.rotateRight,
+                  icon: HeroAppIcons.arrowsRotate,
                   label: AppStrings.t(AppStringKeys.imageEditRotate),
                   foreground: foreground,
                   disabled: disabled,
@@ -1026,7 +1026,7 @@ class _PreviewTextButton extends StatelessWidget {
           style: TextStyle(
             color: foreground,
             fontSize: 12,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
             decoration: TextDecoration.none,
           ),
         ),

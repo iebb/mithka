@@ -9,6 +9,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -26,6 +27,7 @@ import '../../auth/account_store.dart';
 import '../../chats/qr_scanner_view.dart';
 import '../../components/app_confirm_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/error_toast.dart';
 import '../../components/toast.dart';
 import '../../moments/story_authoring_view.dart';
 import '../../platform/ohos_support.dart';
@@ -1345,7 +1347,7 @@ class _TelegramMiniAppViewState extends State<TelegramMiniAppView>
         ),
       );
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       _storySharePending = false;
     }
@@ -2352,7 +2354,7 @@ class _MiniAppNativeDialogAction extends StatelessWidget {
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: AppTextStyle.bodyLarge(color, weight: AppTextWeight.semibold),
+          style: AppTextStyle.bodyLarge(color, weight: AppTextWeight.medium),
         ),
       ),
     ),
@@ -2588,7 +2590,7 @@ class _MiniAppBottomButton extends StatelessWidget {
                               ? foreground.withValues(alpha: 0.72)
                               : foreground,
                           fontSize: 16,
-                          fontWeight: context.appFontWeight(FontWeight.w600),
+                          fontWeight: context.appFontWeight(FontWeight.w500),
                         ),
                       ),
                     ),

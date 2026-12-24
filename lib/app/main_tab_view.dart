@@ -17,6 +17,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../auth/account_store.dart';
 import '../auth/auth_manager.dart';
+import '../auth/log_out_confirmation.dart';
 import '../channels/topic_channels_view.dart';
 import '../channels/topic_list_host.dart';
 import '../chat/admin/chat_info_view.dart';
@@ -72,6 +73,7 @@ import 'chat_deep_link_controller.dart';
 import 'chat_pane.dart';
 import 'desktop/desktop_chat_window.dart';
 import 'desktop/desktop_navigation_rail.dart';
+import 'desktop/desktop_panel_dialog.dart';
 import 'desktop/desktop_utility_window.dart';
 import 'detail_content_reveal.dart';
 import 'horizontal_safe_viewport.dart';
@@ -721,22 +723,20 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
     ];
   }
 
-  /// Ghost-mode settings straight from the desktop rail. The view reads
-  /// GhostModeController.shared, whose prefs the primary engine already
-  /// initialized; a plain route keeps it inside the main window (the
-  /// controller is not wired through the TD-proxy child engines).
+  /// Proxy settings straight from the desktop rail, as a panel so the chat
+  /// stays in view while a connection problem is being fixed.
   Future<void> _openDesktopProxySettings() async {
-    await Navigator.of(context, rootNavigator: true).push<void>(
-      AppPageRoute<void>(pageBuilder: (_, _, _) => const ProxyView()),
-    );
+    await showDesktopPanel(context, builder: (_) => const ProxyView());
     unawaited(ProxyStatusController.shared.refresh());
   }
 
+  /// Ghost-mode settings straight from the desktop rail. The view reads
+  /// GhostModeController.shared, whose prefs the primary engine already
+  /// initialized; the panel keeps it inside the main window (the controller
+  /// is not wired through the TD-proxy child engines).
   void _openDesktopGhostMode() {
-    Navigator.of(context, rootNavigator: true).push<void>(
-      AppPageRoute<void>(
-        pageBuilder: (_, _, _) => const GhostModeSettingsView(),
-      ),
+    unawaited(
+      showDesktopPanel(context, builder: (_) => const GhostModeSettingsView()),
     );
   }
 
@@ -763,6 +763,16 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
         ),
       ),
     );
+  }
+
+  Future<void> _confirmDesktopLogOut() async {
+    final accounts = context.read<AccountStore>();
+    final auth = context.read<AuthManager>();
+    final slot = accounts.activeSlot;
+    if (!await confirmLogOut(context, accounts.activeSummary)) return;
+    // The dialog can outlive an account switch; log out only what it named.
+    if (!mounted || accounts.activeSlot != slot) return;
+    await accounts.logOutAccount(slot, auth);
   }
 
   Future<void> _openDesktopSavedMessages() async {
@@ -1080,7 +1090,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
           icon: tab.icon,
         ),
     ];
-    final fileLabel = AppStrings.t(AppStringKeys.topicPostContentFile);
+    final fileLabel = AppStrings.t(AppStringKeys.searchTabFiles);
     final stickerFinderLabel = AppStrings.t(
       AppStringKeys.chatStickerPacksFinderTitle,
     );
@@ -1155,6 +1165,15 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
           DesktopUtilityWindowKind.settings,
           AppStrings.t(AppStringKeys.profileSettings),
         ),
+      ),
+      // The Settings window runs in its own engine and may not touch the
+      // account database, so the main window is where a desktop logs out.
+      DesktopNavigationAction(
+        id: 'log-out',
+        label: AppStrings.t(AppStringKeys.settingsLogOut),
+        icon: HeroAppIcons.rightFromBracket,
+        destructive: true,
+        onTap: () => unawaited(_confirmDesktopLogOut()),
       ),
     ];
     final selectedLocaleKey = AppLocalizations.localeKeyFor(
@@ -1810,7 +1829,11 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
     final chat = selected.chat;
     const headerHeight =
         AppMetric.headerAvatarSize + (AppSpacing.md + AppSpacing.xxs) * 2;
-    final headerColor = context.colors.chatBackground;
+    // In the light theme the header continues the conversation's own grey. The
+    // dark canvas is black, which left a black strip between two grey bars.
+    final headerColor = Theme.of(context).brightness == Brightness.dark
+        ? context.colors.navBar
+        : context.colors.chatBackground;
     return KeyedSubtree(
       key: ValueKey(
         'message-detail-${selected.chatId}-${selected.supportsTopics}-'
@@ -1858,11 +1881,10 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
   }
 
   Future<void> _openDesktopChatMembers(ChatListSelection selected) async {
-    await Navigator.of(context, rootNavigator: true).push<void>(
-      AppPageRoute<void>(
-        pageBuilder: (_, _, _) =>
-            ChatMembersView(chatId: selected.chatId, title: selected.title),
-      ),
+    await showDesktopPanel<void>(
+      context,
+      builder: (_) =>
+          ChatMembersView(chatId: selected.chatId, title: selected.title),
     );
   }
 
@@ -2024,7 +2046,12 @@ class _SplitResizeHandleState extends State<_SplitResizeHandle> {
                 duration: AppMotion.duration(context, AppMotion.quick),
                 curve: AppMotion.standard,
                 width: _hovered ? 2 : 1,
-                color: dividerColor,
+                // Not animated: after a switch to dark mode the light divider
+                // faded out as a bright line down the window.
+                child: ColoredBox(
+                  color: dividerColor,
+                  child: const SizedBox.expand(),
+                ),
               ),
             ),
           ),
@@ -2591,7 +2618,7 @@ class _MainTabNavigation extends StatelessWidget {
           text: item.label.l10n(context),
           style: const TextStyle(
             fontSize: _labelSize,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
           ),
         ),
         textDirection: Directionality.of(context),
@@ -2945,7 +2972,7 @@ class _MainTabNavigation extends StatelessWidget {
                           style: TextStyle(
                             fontSize: _labelSize,
                             fontWeight: selection == i
-                                ? FontWeight.w600
+                                ? FontWeight.w500
                                 : FontWeight.w400,
                           ),
                           child: Text(

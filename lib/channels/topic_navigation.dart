@@ -347,7 +347,7 @@ class _TopicNavigation extends StatelessWidget {
               height: 44,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
-                color: vertical && selected ? c.searchFill : null,
+                color: vertical && selected ? c.insetFill : null,
                 borderRadius: vertical
                     ? BorderRadius.circular(AppRadius.control)
                     : null,
@@ -373,8 +373,8 @@ class _TopicNavigation extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w500,
+                            ? FontWeight.w500
+                            : FontWeight.w400,
                         color: selected ? AppTheme.brand : c.textPrimary,
                       ),
                     ),
@@ -428,7 +428,7 @@ class _RailHeader extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: c.textSecondary,
                 ),
               ),
@@ -1097,7 +1097,7 @@ class _SideTopicTab extends StatelessWidget {
                     style: TextStyle(
                       fontSize: AppTextSize.tiny,
                       height: 1.15,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
                       color: selected ? AppTheme.brand : c.textSecondary,
                     ),
                   ),
@@ -1204,7 +1204,7 @@ class _TopicTabsReorderDoneButton extends StatelessWidget {
                   AppStringKeys.topicTabsDone.l10n(context),
                   style: TextStyle(
                     fontSize: AppTextSize.callout,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: AppTheme.brand,
                   ),
                 ),
@@ -1311,8 +1311,8 @@ class _TopicTab extends StatelessWidget {
                           style: TextStyle(
                             fontSize: AppTextSize.callout,
                             fontWeight: selected
-                                ? FontWeight.w600
-                                : FontWeight.w500,
+                                ? FontWeight.w500
+                                : FontWeight.w400,
                             color: c.textPrimary,
                           ),
                         ),
@@ -1388,7 +1388,7 @@ class _TopicTab extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: AppTextSize.callout,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
               color: selected ? c.textPrimary : c.textSecondary,
             ),
           ),

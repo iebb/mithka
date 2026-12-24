@@ -1,9 +1,11 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../../components/app_icons.dart';
 import '../../components/ui_components.dart';
+import '../../l10n/currency_text.dart';
 import '../../theme/app_theme.dart';
 import 'telegram_payment_service.dart';
 
@@ -25,51 +27,36 @@ class TelegramStorePurchaseProgressView extends StatefulWidget {
 }
 
 class _TelegramStorePurchaseProgressViewState
-    extends State<TelegramStorePurchaseProgressView>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _rotation;
+    extends State<TelegramStorePurchaseProgressView> {
   _StoreProgressState _state = _StoreProgressState.processing;
-  String _message = 'Waiting for the App Store…';
+  String _message = '';
 
   @override
   void initState() {
     super.initState();
-    _rotation = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1100),
-    )..repeat();
     _run();
   }
 
-  @override
-  void dispose() {
-    _rotation.dispose();
-    super.dispose();
-  }
-
   Future<void> _run() async {
-    unawaited(_rotation.repeat());
     if (mounted) {
       setState(() {
         _state = _StoreProgressState.processing;
-        _message = 'Waiting for the App Store…';
+        _message = AppStrings.t(AppStringKeys.storePurchaseWaiting);
       });
     }
     try {
       await widget.purchase();
       if (!mounted) return;
-      _rotation.stop();
       setState(() {
         _state = _StoreProgressState.complete;
-        _message = 'Telegram accepted the verified App Store receipt.';
+        _message = AppStrings.t(AppStringKeys.storePurchaseComplete);
       });
     } catch (error) {
       if (!mounted) return;
-      _rotation.stop();
       setState(() {
         _state = _StoreProgressState.failed;
         _message =
-            '${_storeError(error)} If the store already completed the transaction, Retry only resends the same receipt and does not start another purchase.';
+            '${_storeError(error)}\n${AppStrings.t(AppStringKeys.storePurchaseRetryNote)}';
       });
     }
   }
@@ -80,7 +67,7 @@ class _TelegramStorePurchaseProgressViewState
     final color = switch (_state) {
       _StoreProgressState.processing => c.linkBlue,
       _StoreProgressState.complete => const Color(0xFF28A36A),
-      _StoreProgressState.failed => const Color(0xFFD94444),
+      _StoreProgressState.failed => AppTheme.tagRed,
     };
     final icon = switch (_state) {
       _StoreProgressState.processing => HeroAppIcons.arrowsRotate,
@@ -131,12 +118,9 @@ class _TelegramStorePurchaseProgressViewState
                             color: color.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(AppRadius.xl),
                           ),
-                          child: RotationTransition(
-                            turns: _state == _StoreProgressState.processing
-                                ? _rotation
-                                : const AlwaysStoppedAnimation(0),
-                            child: AppIcon(icon, size: 34, color: color),
-                          ),
+                          child: _state == _StoreProgressState.processing
+                              ? AppActivityIndicator(size: 34, color: color)
+                              : AppIcon(icon, size: 34, color: color),
                         ),
                         const SizedBox(height: 18),
                         Text(
@@ -144,7 +128,7 @@ class _TelegramStorePurchaseProgressViewState
                           textAlign: TextAlign.center,
                           style: AppTextStyle.title(
                             c.textPrimary,
-                            weight: AppTextWeight.bold,
+                            weight: AppTextWeight.semibold,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -158,17 +142,19 @@ class _TelegramStorePurchaseProgressViewState
                         if (_state != _StoreProgressState.processing) ...[
                           const SizedBox(height: 22),
                           if (_state == _StoreProgressState.failed) ...[
-                            _OwnedStoreAction(
-                              label: AppStrings.t(
-                                AppStringKeys.telegramStorePurchaseRetry,
-                              ),
+                            SettingsButton(
+                              label: AppStringKeys.callsRetry,
                               onTap: _run,
                             ),
                             const SizedBox(height: 9),
                           ],
-                          _OwnedStoreAction(
-                            label: AppStrings.t(AppStringKeys.addMembersDone),
-                            secondary: _state == _StoreProgressState.failed,
+                          SettingsButton(
+                            label: _state == _StoreProgressState.failed
+                                ? AppStringKeys.musicPlayerClose
+                                : AppStringKeys.addMembersDone,
+                            kind: _state == _StoreProgressState.failed
+                                ? SettingsButtonKind.secondary
+                                : SettingsButtonKind.primary,
                             onTap: () => Navigator.of(
                               context,
                             ).pop(_state == _StoreProgressState.complete),
@@ -189,52 +175,9 @@ class _TelegramStorePurchaseProgressViewState
 
 enum _StoreProgressState { processing, complete, failed }
 
-class _OwnedStoreAction extends StatelessWidget {
-  const _OwnedStoreAction({
-    required this.label,
-    required this.onTap,
-    this.secondary = false,
-  });
-
-  final String label;
-  final VoidCallback onTap;
-  final bool secondary;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: label,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        height: 46,
-        width: double.infinity,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: secondary
-              ? context.colors.groupedBackground
-              : context.colors.linkBlue,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: secondary ? Border.all(color: context.colors.divider) : null,
-        ),
-        child: Text(
-          label,
-          style: AppTextStyle.body(
-            secondary ? context.colors.textPrimary : context.colors.onAccent,
-            weight: AppTextWeight.bold,
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 String _storeError(Object error) {
-  if (error is TelegramPaymentException) {
-    return error.message ?? 'The App Store purchase could not be completed.';
-  }
-  return 'The App Store purchase could not be completed.';
+  final message = error is TelegramPaymentException ? error.message : null;
+  return message ?? AppStrings.t(AppStringKeys.storePurchaseFailed);
 }
 
 class TelegramStoreProductPickerView extends StatelessWidget {
@@ -382,7 +325,8 @@ class _StoreProductRow extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: meetsRequest,
-      label: '${product.label}, ${_formatStoreAmount(product)}',
+      label:
+          '${product.label}, ${formatMinorCurrency(product.currency, product.amount)}',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: meetsRequest ? onTap : null,
@@ -413,7 +357,7 @@ class _StoreProductRow extends StatelessWidget {
                       product.label,
                       style: AppTextStyle.body(
                         meetsRequest ? c.textPrimary : c.textTertiary,
-                        weight: AppTextWeight.semibold,
+                        weight: AppTextWeight.medium,
                       ),
                     ),
                     if (product.starCount > 0 && !meetsRequest)
@@ -430,10 +374,10 @@ class _StoreProductRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                _formatStoreAmount(product),
+                formatMinorCurrency(product.currency, product.amount),
                 style: AppTextStyle.body(
                   meetsRequest ? c.linkBlue : c.textTertiary,
-                  weight: AppTextWeight.bold,
+                  weight: AppTextWeight.medium,
                 ),
               ),
               const SizedBox(width: 5),
@@ -447,18 +391,5 @@ class _StoreProductRow extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-String _formatStoreAmount(TelegramStoreProduct product) {
-  try {
-    final formatter = NumberFormat.simpleCurrency(name: product.currency);
-    var divisor = 1;
-    for (var i = 0; i < formatter.maximumFractionDigits; i++) {
-      divisor *= 10;
-    }
-    return formatter.format(product.amount / divisor);
-  } catch (_) {
-    return '${product.currency} ${product.amount}';
   }
 }

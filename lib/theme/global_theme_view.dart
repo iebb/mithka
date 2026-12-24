@@ -272,7 +272,7 @@ class _GlobalThemeViewState extends State<GlobalThemeView> {
                     maxLines: 1,
                     style: TextStyle(
                       fontSize: 14,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
                       color: selected ? c.linkBlue : c.textSecondary,
                     ),
                   ),
@@ -289,11 +289,7 @@ class _GlobalThemeViewState extends State<GlobalThemeView> {
     final c = _pageColors;
     return Text(
       key.l10n(context),
-      style: TextStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
-        color: c.textSecondary,
-      ),
+      style: AppTextStyle.footnote(c.textSecondary),
     );
   }
 
@@ -463,7 +459,7 @@ class _GlobalThemeViewState extends State<GlobalThemeView> {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
                 color: selected ? c.linkBlue : c.textSecondary,
               ),
             ),
@@ -480,10 +476,10 @@ class _GlobalThemeViewState extends State<GlobalThemeView> {
     final c = _pageColors;
     final colors = theme?.uiColors;
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(SettingsMetrics.inset),
       decoration: BoxDecoration(
         color: c.card,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -497,11 +493,7 @@ class _GlobalThemeViewState extends State<GlobalThemeView> {
                     Text(
                       theme?.displayTitle ??
                           AppStringKeys.globalThemeDefault.l10n(context),
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                        color: c.textPrimary,
-                      ),
+                      style: SettingsMetrics.title(c.textPrimary),
                     ),
                     if (theme != null) ...[
                       const SizedBox(height: 3),

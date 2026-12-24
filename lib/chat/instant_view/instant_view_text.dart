@@ -506,7 +506,7 @@ class _IvInlineButton extends StatelessWidget {
               label,
               style: AppTextStyle.caption(
                 c.textPrimary,
-              ).copyWith(fontWeight: FontWeight.w600),
+              ).copyWith(fontWeight: FontWeight.w500),
             ),
           ),
         ),

@@ -397,7 +397,7 @@ class _LongMessagePromptAction extends StatelessWidget {
         height: 44,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: primary ? AppTheme.brand : c.searchFill,
+          color: primary ? AppTheme.brand : c.insetFill,
           borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Text(
@@ -406,7 +406,7 @@ class _LongMessagePromptAction extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 14,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
             color: primary ? Colors.white : c.textPrimary,
             decoration: TextDecoration.none,
           ),
@@ -591,7 +591,7 @@ class _ComposerLinkDialogState extends State<_ComposerLinkDialog> {
             const SizedBox(height: 14),
             Container(
               decoration: BoxDecoration(
-                color: c.searchFill,
+                color: c.insetFill,
                 borderRadius: BorderRadius.circular(AppRadius.control),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -652,7 +652,7 @@ class _ComposerLinkDialogState extends State<_ComposerLinkDialog> {
           label.l10n(context),
           style: TextStyle(
             fontSize: 15,
-            fontWeight: primary ? FontWeight.w600 : FontWeight.w400,
+            fontWeight: primary ? FontWeight.w500 : FontWeight.w400,
             color: primary ? AppTheme.brand : context.colors.textSecondary,
             decoration: TextDecoration.none,
           ),

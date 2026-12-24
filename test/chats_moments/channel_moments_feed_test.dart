@@ -701,7 +701,7 @@ void main() {
         'messages': [_text(1, 1, 'Mutable channel')],
       };
       await openFeed(tester, forYou: false);
-      await tester.tap(find.byIcon(HeroAppIcons.bellSlash.data));
+      await tester.tap(find.byIcon(HeroAppIcons.bell.data));
       await tester.pump();
       expect(find.text('Mutable channel', findRichText: true), findsOneWidget);
       final client = TdClient.shared;

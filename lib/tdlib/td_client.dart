@@ -2598,9 +2598,11 @@ class TdClient {
         'api_hash': useCustomApi ? api.apiHash.trim() : Secrets.apiHash,
         'system_language_code': _safeSystemLanguageCode(),
         'device_model': api.resolvedDeviceModel(
-          Platform.isIOS ? 'iPhone' : 'Android',
+          apiCredentialsDeviceModelHint(defaultTargetPlatform),
         ),
-        'system_version': api.resolvedSystemVersion(_safeSystemVersion()),
+        'system_version': api.resolvedSystemVersion(
+          apiCredentialsSystemVersionHint(),
+        ),
         'application_version': api.resolvedApplicationVersion(
           _applicationVersion(),
         ),
@@ -2619,6 +2621,9 @@ class TdClient {
   /// idempotent for development hot restart, where Dart state restarts while
   /// tdjson can still be waiting on the bootstrap request.
   void sendParametersForActiveClient() {
+    // A separate window talks to the main window's client, which already has
+    // them. Building them here threw and ended that window's startup early.
+    if (_proxyTransport != null) return;
     final clientId = _activeClientId;
     if (clientId == 0) return;
     _sendParameters(clientId);
@@ -3112,15 +3117,6 @@ class TdClient {
       return code.isEmpty ? 'en' : code;
     } catch (_) {
       return 'en';
-    }
-  }
-
-  String _safeSystemVersion() {
-    try {
-      final version = Platform.operatingSystemVersion.trim();
-      return version.isEmpty ? Platform.operatingSystem : version;
-    } catch (_) {
-      return Platform.operatingSystem;
     }
   }
 }

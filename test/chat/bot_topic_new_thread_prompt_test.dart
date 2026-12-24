@@ -255,7 +255,7 @@ void main() {
     expect(find.byKey(_buttonKey), findsOneWidget);
     // The guidance bubble and the island card share the same title/body copy
     // now that the island carries the full card layout.
-    expect(find.text('New Thread'), findsNWidgets(2));
+    expect(find.text('New thread'), findsNWidgets(2));
     expect(
       find.text('Type any message to create a new thread.'),
       findsNWidgets(2),
@@ -333,7 +333,7 @@ void main() {
 
       expect(find.byKey(_promptKey), findsOneWidget);
       expect(find.byKey(_buttonKey), findsOneWidget);
-      expect(find.text('New Thread'), findsNWidgets(2));
+      expect(find.text('New thread'), findsNWidgets(2));
     },
   );
 
@@ -353,7 +353,7 @@ void main() {
 
     expect(find.byKey(_promptKey), findsNothing);
     expect(find.byKey(_buttonKey), findsNothing);
-    expect(find.text('New Thread'), findsNothing);
+    expect(find.text('New thread'), findsNothing);
   });
 
   testWidgets('a forum supergroup never draws the bot prompt', (tester) async {

@@ -194,7 +194,7 @@ class _LocationDetailViewState extends State<LocationDetailView> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           color: c.textPrimary,
                         ),
                       ),

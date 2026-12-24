@@ -21,6 +21,7 @@ import '../chats/search_view.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/brand_mark.dart';
+import '../components/ui_components.dart';
 import '../components/vip_badge.dart';
 import '../l10n/app_localizations.dart';
 import '../platform/adaptive_platform.dart';
@@ -500,7 +501,7 @@ class _DesktopPrimaryWindowFrameState extends State<DesktopPrimaryWindowFrame> {
                                                         .colors
                                                         .textPrimary,
                                                     fontSize: 14,
-                                                    fontWeight: FontWeight.w600,
+                                                    fontWeight: FontWeight.w500,
                                                     decoration:
                                                         TextDecoration.none,
                                                   ),
@@ -758,9 +759,9 @@ class _MacosTitleBarAvatar extends StatelessWidget {
       child: Text(
         trimmedName.characters.first.toUpperCase(),
         style: TextStyle(
-          color: Colors.white,
+          color: AppTheme.onBrand,
           fontSize: size * 0.4,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w500,
           decoration: TextDecoration.none,
         ),
       ),
@@ -848,7 +849,7 @@ class _DesktopTitleBarProfilePopup extends StatelessWidget {
                       style: TextStyle(
                         color: c.textPrimary,
                         fontSize: 15,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         decoration: TextDecoration.none,
                       ),
                     ),
@@ -914,7 +915,7 @@ class _DesktopTitleBarProfilePopup extends StatelessWidget {
         height: 32,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: c.searchFill,
+          color: c.insetFill,
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
         child: Row(
@@ -985,13 +986,9 @@ class SplashView extends StatelessWidget {
             // box (the box itself is transparent), hugging the ink.
             BrandMark(size: AppMetric.splashMarkSize),
             SizedBox(height: AppSpacing.lg + AppSpacing.sm),
-            SizedBox(
-              width: AppMetric.splashSpinnerSize,
-              height: AppMetric.splashSpinnerSize,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.5,
-                valueColor: AlwaysStoppedAnimation(Colors.white),
-              ),
+            AppActivityIndicator(
+              size: AppMetric.splashSpinnerSize,
+              color: Colors.white,
             ),
           ],
         ),
@@ -1035,13 +1032,9 @@ class SplashView extends StatelessWidget {
           children: [
             KeyedSubtree(key: ValueKey('splash-icon-${icon.key}'), child: art),
             const SizedBox(height: AppSpacing.lg + AppSpacing.sm),
-            SizedBox(
-              width: AppMetric.splashSpinnerSize,
-              height: AppMetric.splashSpinnerSize,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.5,
-                valueColor: AlwaysStoppedAnimation(c.textTertiary),
-              ),
+            AppActivityIndicator(
+              size: AppMetric.splashSpinnerSize,
+              color: c.textTertiary,
             ),
           ],
         ),

@@ -87,32 +87,33 @@ void main() {
     expect(bubble.width, lessThan(200));
   });
 
-  testWidgets('the author is bold and the preview one step below the body', (
-    tester,
-  ) async {
-    await _pump(tester, preview: 'yes');
-    final texts = tester.widgetList<RichText>(
-      find.descendant(
-        of: find.byKey(const ValueKey('messageReplyQuote')),
-        matching: find.byType(RichText),
-      ),
-    );
-    TextSpan? sender;
-    for (final text in texts) {
-      final root = text.text;
-      if (root is! TextSpan) continue;
-      for (final child in root.children ?? const <InlineSpan>[]) {
-        if (child is TextSpan && (child.text ?? '').contains('Ada')) {
-          sender = child;
+  testWidgets(
+    'the author is medium weight and the preview one step below the body',
+    (tester) async {
+      await _pump(tester, preview: 'yes');
+      final texts = tester.widgetList<RichText>(
+        find.descendant(
+          of: find.byKey(const ValueKey('messageReplyQuote')),
+          matching: find.byType(RichText),
+        ),
+      );
+      TextSpan? sender;
+      for (final text in texts) {
+        final root = text.text;
+        if (root is! TextSpan) continue;
+        for (final child in root.children ?? const <InlineSpan>[]) {
+          if (child is TextSpan && (child.text ?? '').contains('Ada')) {
+            sender = child;
+          }
         }
       }
-    }
-    expect(sender?.style?.fontWeight, FontWeight.w700);
-    final preview = texts.firstWhere(
-      (text) => text.text.toPlainText().contains('yes'),
-    );
-    expect(preview.text.style?.fontSize, 14);
-  });
+      expect(sender?.style?.fontWeight, FontWeight.w500);
+      final preview = texts.firstWhere(
+        (text) => text.text.toPlainText().contains('yes'),
+      );
+      expect(preview.text.style?.fontSize, 14);
+    },
+  );
 
   testWidgets('the quoted photo is a 34pt square', (tester) async {
     await _pump(

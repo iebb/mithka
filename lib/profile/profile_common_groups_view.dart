@@ -194,7 +194,7 @@ class _ProfileCommonGroupsViewState extends State<ProfileCommonGroupsView> {
                         AppStrings.t(AppStringKeys.profileCommonGroupsRetry),
                         style: TextStyle(
                           fontSize: 15,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           color: AppTheme.brand,
                         ),
                       ),

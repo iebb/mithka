@@ -445,8 +445,8 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
               style: TextStyle(
                 fontSize: dense ? AppTextSize.caption : AppTextSize.footnote,
                 fontWeight: selected
-                    ? AppTextWeight.semibold
-                    : AppTextWeight.medium,
+                    ? AppTextWeight.medium
+                    : AppTextWeight.regular,
                 color: foreground,
               ),
             ),
@@ -518,7 +518,7 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
                       '${AppStrings.t(AppStringKeys.chatStickerPacksAddAll)} ($missing)',
                       style: TextStyle(
                         fontSize: fontSize,
-                        fontWeight: AppTextWeight.semibold,
+                        fontWeight: AppTextWeight.medium,
                         color: _addingAll ? c.textTertiary : c.linkBlue,
                       ),
                     ),
@@ -663,7 +663,7 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
             AppStrings.t(AppStringKeys.chatStickerPacksResumeScan),
             style: TextStyle(
               fontSize: fontSize,
-              fontWeight: AppTextWeight.semibold,
+              fontWeight: AppTextWeight.medium,
               color: c.linkBlue,
             ),
           ),
@@ -829,7 +829,7 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
         padding: EdgeInsets.symmetric(horizontal: dense ? 10 : 12),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: working ? c.searchFill : c.linkBlue,
+          color: working ? c.insetFill : AppTheme.brand,
           borderRadius: BorderRadius.circular(height / 2),
         ),
         child: working
@@ -841,7 +841,7 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
                 label,
                 style: TextStyle(
                   fontSize: fontSize,
-                  fontWeight: AppTextWeight.semibold,
+                  fontWeight: AppTextWeight.medium,
                   color: c.onAccent,
                 ),
               ),

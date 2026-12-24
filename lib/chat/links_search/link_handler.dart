@@ -7,9 +7,11 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
+
 import '../../app/primary_chat_launcher.dart';
 import '../../call/call_manager.dart';
 import '../../call/calls_view.dart';
@@ -20,6 +22,8 @@ import '../../components/toast.dart';
 import '../../contacts/add_people_view.dart';
 import '../../contacts/contacts_view.dart';
 import '../../contacts/create_group_view.dart';
+import '../../l10n/currency_text.dart';
+import '../../l10n/error_text.dart';
 import '../../moments/story_authoring_view.dart';
 import '../../moments/story_viewer_view.dart';
 import '../../profile/profile_view.dart';
@@ -733,7 +737,7 @@ class _EnableThemingDialog extends StatelessWidget {
                       AppStringKeys.themeEnablePromptTitle.l10n(context),
                       style: AppTextStyle.title(
                         c.textPrimary,
-                        weight: AppTextWeight.bold,
+                        weight: AppTextWeight.semibold,
                       ),
                     ),
                   ),
@@ -797,7 +801,7 @@ class _ThemeDialogAction extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: AppTextStyle.callout(foreground, weight: AppTextWeight.semibold),
+        style: AppTextStyle.callout(foreground, weight: AppTextWeight.medium),
       ),
     ),
   );
@@ -1550,10 +1554,10 @@ Future<void> _openChatBoost(
                 ),
                 child: Text(
                   AppStrings.t(AppStringKeys.linkHandlerOpenChat),
-                  style: const TextStyle(
-                    color: Color(0xFFFFFFFF),
+                  style: TextStyle(
+                    color: AppTheme.onBrand,
                     fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -2384,19 +2388,6 @@ Future<void> _showStoreDependency(
         {'value1': operation},
       ),
       details: [
-        TelegramLinkDetail(
-          AppStrings.t(AppStringKeys.linkHandlerDetailChargeState),
-          AppStrings.t(AppStringKeys.linkHandlerNoStoreChargeStarted),
-        ),
-        TelegramLinkDetail(
-          AppStrings.t(AppStringKeys.linkHandlerDetailAuthorization),
-          'Telegram canPurchaseFromStore required',
-        ),
-        const TelegramLinkDetail('iOS', 'StoreKit 2 receipt assignment'),
-        const TelegramLinkDetail(
-          'Android',
-          'Google Play Billing adapter required',
-        ),
         if (serverError.isNotEmpty)
           TelegramLinkDetail(
             AppStrings.t(AppStringKeys.linkHandlerDetailTelegramResponse),
@@ -2502,7 +2493,7 @@ Future<void> _openUnboundGroupCall(
                     if (pageContext.mounted) Navigator.of(pageContext).pop();
                   } catch (error) {
                     if (pageContext.mounted) {
-                      showToast(pageContext, error.toString());
+                      showToast(pageContext, friendlyErrorText(error));
                     }
                   }
                 },
@@ -2516,10 +2507,10 @@ Future<void> _openUnboundGroupCall(
                   ),
                   child: Text(
                     AppStrings.t(AppStringKeys.linkHandlerJoinCall),
-                    style: const TextStyle(
-                      color: Color(0xFFFFFFFF),
+                    style: TextStyle(
+                      color: AppTheme.onBrand,
                       fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
@@ -2642,7 +2633,7 @@ Future<void> _openUpgradedGift(
             if (valueCurrency.isNotEmpty && valueAmount > 0)
               TelegramLinkDetail(
                 AppStrings.t(AppStringKeys.linkHandlerDetailEstimatedValue),
-                _formatCurrency(valueCurrency, valueAmount),
+                formatMinorCurrency(valueCurrency, valueAmount),
               ),
           ],
         ),
@@ -2751,37 +2742,6 @@ String _giftLabel(Map<String, dynamic> received) {
   }
   final stars = gift?.int64('star_count') ?? 0;
   return stars > 0 ? '⭐ $stars' : AppStrings.t(AppStringKeys.tdMessageGift);
-}
-
-String _formatCurrency(String currency, int amount) {
-  const zeroDecimal = {
-    'BIF',
-    'CLP',
-    'DJF',
-    'GNF',
-    'ISK',
-    'JPY',
-    'KRW',
-    'PYG',
-    'RWF',
-    'UGX',
-    'VND',
-    'VUV',
-    'XAF',
-    'XOF',
-    'XPF',
-  };
-  const threeDecimal = {'BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND'};
-  final decimals = zeroDecimal.contains(currency)
-      ? 0
-      : threeDecimal.contains(currency)
-      ? 3
-      : 2;
-  if (decimals == 0) return '$currency $amount';
-  final negative = amount < 0;
-  final absolute = amount.abs().toString().padLeft(decimals + 1, '0');
-  final split = absolute.length - decimals;
-  return '$currency ${negative ? '-' : ''}${absolute.substring(0, split)}.${absolute.substring(split)}';
 }
 
 Future<void> _confirmQrAuthentication(

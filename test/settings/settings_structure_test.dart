@@ -244,20 +244,17 @@ void main() {
     ) async {
       await _pump(tester, const ChatListAppearanceSettingsView());
       expect(
-        find.text(AppStrings.t(AppStringKeys.appearanceRoundUnreadCounts)),
+        find.text(AppStrings.t(AppStringKeys.appearanceLargeUnreadCounts)),
         findsOneWidget,
       );
       await tester.pumpWidget(const SizedBox.shrink());
 
       await _pump(tester, const ChatFolderSettingsView());
       expect(
-        find.text(AppStrings.t(AppStringKeys.appearanceRoundUnreadCounts)),
+        find.text(AppStrings.t(AppStringKeys.appearanceLargeUnreadCounts)),
         findsNothing,
       );
-      expect(
-        find.text(AppStrings.t(AppStringKeys.appearanceCapUnreadCountAt99)),
-        findsNothing,
-      );
+      expect(find.byKey(const ValueKey('large-unread-counts')), findsNothing);
       // The folder-specific toggle stays.
       expect(
         find.text(AppStrings.t(AppStringKeys.appearanceShowFolderBadges)),

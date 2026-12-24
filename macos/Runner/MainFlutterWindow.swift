@@ -56,6 +56,10 @@ class MainFlutterWindow: NSWindow {
     HandoffBridge.shared.register(
       messenger: flutterViewController.engine.binaryMessenger
     )
+    // Primary window only: a child engine never touches an account's session.
+    AccountBackupPlugin.register(
+      with: flutterViewController.registrar(forPlugin: "AccountBackupPlugin")
+    )
     DesktopClipboardImagesPlugin.register(
       with: flutterViewController.registrar(forPlugin: "DesktopClipboardImagesPlugin")
     )

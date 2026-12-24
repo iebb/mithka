@@ -543,7 +543,7 @@ class _ChatLeading extends StatelessWidget {
         maxLines: 1,
         style: AppTextStyle.footnote(
           dead ? c.textTertiary : c.textSecondary,
-        ).copyWith(fontWeight: FontWeight.w600),
+        ).copyWith(fontWeight: FontWeight.w500),
       ),
     );
   }

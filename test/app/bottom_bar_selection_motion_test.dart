@@ -96,7 +96,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 60));
         // Weight follows the new selection from the first frame, so the label
         // never reflows halfway through the colour fade.
-        expect(labelStyle(2).fontWeight, FontWeight.w600);
+        expect(labelStyle(2).fontWeight, FontWeight.w500);
         expect(labelStyle(0).fontWeight, FontWeight.w400);
         final midColor = iconColor(2);
         expect(midColor, isNot(AppTheme.brand));

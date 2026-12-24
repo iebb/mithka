@@ -1,11 +1,16 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
+
 import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
 import '../../components/confirm_dialog.dart';
+import '../../components/empty_state.dart';
 import '../../components/ui_components.dart';
+import '../../l10n/error_text.dart';
+import '../../platform/adaptive_platform.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -98,7 +103,7 @@ class _ScheduledMessagesViewState extends State<ScheduledMessagesView> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = error.toString();
+        _error = friendlyErrorText(error);
       });
     }
   }
@@ -147,7 +152,7 @@ class _ScheduledMessagesViewState extends State<ScheduledMessagesView> {
       }
       await _load();
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = friendlyErrorText(error));
     }
   }
 
@@ -174,7 +179,7 @@ class _ScheduledMessagesViewState extends State<ScheduledMessagesView> {
       });
       await _load();
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = friendlyErrorText(error));
     }
   }
 
@@ -188,7 +193,7 @@ class _ScheduledMessagesViewState extends State<ScheduledMessagesView> {
       });
       await _load();
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = friendlyErrorText(error));
     }
   }
 
@@ -212,7 +217,7 @@ class _ScheduledMessagesViewState extends State<ScheduledMessagesView> {
       });
       await _load();
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = friendlyErrorText(error));
     }
   }
 
@@ -310,7 +315,7 @@ class _ScheduledMessagesViewState extends State<ScheduledMessagesView> {
                   style: TextStyle(
                     color: AppTheme.brand,
                     fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -398,37 +403,12 @@ class _ScheduledMessagesViewState extends State<ScheduledMessagesView> {
     ),
   );
 
-  Widget _empty() => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(34),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIcon(
-            HeroAppIcons.clock,
-            size: 42,
-            color: context.colors.textTertiary,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            AppStrings.t(AppStringKeys.scheduledMessagesNoScheduledMessages),
-            style: TextStyle(
-              color: context.colors.textPrimary,
-              fontSize: 17,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            AppStrings.t(
-              AppStringKeys.scheduledMessagesLongPressTheSendButtonToScheduleA,
-            ),
-            textAlign: TextAlign.center,
-            style: TextStyle(color: context.colors.textSecondary, fontSize: 13),
-          ),
-        ],
-      ),
-    ),
+  Widget _empty() => AppEmptyState(
+    icon: HeroAppIcons.clock,
+    title: AppStringKeys.scheduledMessagesNoScheduledMessages,
+    message: isDesktopTargetPlatform()
+        ? AppStringKeys.scheduledMessagesDesktopHint
+        : AppStringKeys.scheduledMessagesLongPressTheSendButtonToScheduleA,
   );
 
   String _scheduleLabel(_ScheduledMessage entry) {

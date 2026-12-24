@@ -1029,7 +1029,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.82),
                         fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -1090,7 +1090,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 12,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
@@ -1256,6 +1256,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
     behavior: HitTestBehavior.opaque,
     onTap: onTap,
     onLongPress: onLongPress,
+    onSecondaryTap: onLongPress,
     child: Container(
       width: 44,
       height: 44,
@@ -1651,7 +1652,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
                     style: TextStyle(
                       color: colors.textPrimary,
                       fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
@@ -1738,14 +1739,14 @@ class _StoryViewerViewState extends State<StoryViewerView>
             AppIcon(
               icon,
               size: 20,
-              color: destructive ? const Color(0xFFFF6961) : Colors.white,
+              color: destructive ? AppTheme.tagRed : Colors.white,
             ),
             const SizedBox(width: 13),
             Text(
               label.l10n(context),
               style: TextStyle(
                 fontSize: 15,
-                color: destructive ? const Color(0xFFFF6961) : Colors.white,
+                color: destructive ? AppTheme.tagRed : Colors.white,
               ),
             ),
           ],
@@ -1847,9 +1848,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
     final story = _current;
     if (story == null) {
       return const Center(
-        child: CircularProgressIndicator(
-          valueColor: AlwaysStoppedAnimation(Colors.white),
-        ),
+        child: AppActivityIndicator(size: 24, color: Colors.white),
       );
     }
     final vc = _videoController;

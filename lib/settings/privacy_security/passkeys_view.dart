@@ -7,8 +7,10 @@ import '../../auth/telegram_passkey_service.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
+import '../../components/empty_state.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
+import '../../l10n/error_text.dart';
 import '../../tdlib/td_client.dart';
 import '../../theme/app_theme.dart';
 
@@ -25,6 +27,8 @@ class _PasskeysViewState extends State<PasskeysView> {
   late final int _clientId = TdClient.shared.activeClientId;
   List<TelegramLoginPasskey> _items = const [];
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
   bool _working = false;
 
   @override
@@ -38,11 +42,26 @@ class _PasskeysViewState extends State<PasskeysView> {
     try {
       final values = await _passkeys.list(clientId: _clientId);
       if (mounted) setState(() => _items = values);
+      _everLoaded = true;
     } catch (error) {
-      if (mounted) showToast(context, _messageFor(error));
+      if (mounted) {
+        if (!_everLoaded) {
+          setState(() => _loadFailed = true);
+          return;
+        }
+        showToast(context, _messageFor(error));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   Future<void> _add() async {
@@ -99,7 +118,7 @@ class _PasskeysViewState extends State<PasskeysView> {
   }
 
   String _messageFor(Object error) {
-    if (error is! TelegramPasskeyException) return error.toString();
+    if (error is! TelegramPasskeyException) return friendlyErrorText(error);
     return switch (error.code) {
       'passkey_empty' => AppStrings.t(AppStringKeys.passkeysErrorNoCredential),
       'passkey_not_allowed' => AppStrings.t(
@@ -134,6 +153,8 @@ class _PasskeysViewState extends State<PasskeysView> {
       ),
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))
+          : _loadFailed
+          ? AppEmptyState.failed(onRetry: _retryLoad)
           : SettingsListView(
               children: [
                 SettingsNote(
@@ -157,10 +178,7 @@ class _PasskeysViewState extends State<PasskeysView> {
                         Text(
                           AppStrings.t(AppStringKeys.passkeysEmpty),
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 15,
-                            color: c.textSecondary,
-                          ),
+                          style: SettingsMetrics.title(c.textSecondary),
                         ),
                       ],
                     ),

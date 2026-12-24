@@ -162,16 +162,15 @@ class _AdvancedSettingsViewState extends State<AdvancedSettingsView> {
           // Device-only pins beyond the server cap: everything stays in this
           // app's own preference store, and the store is inert while the
           // switch is off (the default).
-          const SettingsSectionHeader(AppStringKeys.chatListLocalPinEnabled),
+          const SettingsSectionHeader(AppStringKeys.advancedLimitsSection),
           SettingsCard.rows(
             rows: [
               SettingsSwitchRow(
                 key: const ValueKey('local-pins-unlimited'),
                 title: AppStrings.t(AppStringKeys.chatListLocalPinEnabled),
-                subtitle: AppStrings.t(
-                  AppStringKeys.chatListLocalPinLimitReached,
-                  {'value1': '$_serverPinLimit'},
-                ),
+                subtitle: AppStrings.t(AppStringKeys.chatListLocalPinAbout, {
+                  'value1': '$_serverPinLimit',
+                }),
                 value: LocalPinStore.shared.unlimitedEnabled,
                 onChanged: (value) => unawaited(_setUnlimitedLocalPins(value)),
               ),

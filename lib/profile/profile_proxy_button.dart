@@ -43,7 +43,7 @@ class ProfileProxyButton extends StatefulWidget {
     required this.onTap,
     this.onLongPress,
     this.onSecondaryTap,
-    this.icon = HeroAppIcons.globe,
+    this.icon = HeroAppIcons.networkWired,
     this.extent = 48,
     this.iconSize = 24,
     this.iconColor,

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../components/app_icons.dart';
 import '../components/brand_mark.dart';
+import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
@@ -126,7 +128,7 @@ class _TermsSheet extends StatelessWidget {
                         vertical: 13,
                       ),
                       decoration: BoxDecoration(
-                        color: c.searchFill,
+                        color: c.insetFill,
                         borderRadius: BorderRadius.circular(AppRadius.card),
                       ),
                       child: Row(
@@ -144,7 +146,7 @@ class _TermsSheet extends StatelessWidget {
                               ),
                               style: TextStyle(
                                 fontSize: 15,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
                                 color: c.textPrimary,
                               ),
                             ),
@@ -205,14 +207,7 @@ class _TermsAcceptButtonState extends State<_TermsAcceptButton> {
           onTap: _working ? null : _submit,
           child: Center(
             child: _working
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.2,
-                      valueColor: AlwaysStoppedAnimation(Color(0xFFFFFFFF)),
-                    ),
-                  )
+                ? AppActivityIndicator(size: 20, color: AppTheme.onBrand)
                 : Text(
                     // Telegram's BotWebAppDisclaimerCheck string contains
                     // Markdown emphasis markers in several language packs.
@@ -222,7 +217,7 @@ class _TermsAcceptButtonState extends State<_TermsAcceptButton> {
                     style: const TextStyle(
                       color: Color(0xFFFFFFFF),
                       fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
           ),

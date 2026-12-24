@@ -208,7 +208,7 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
       });
       if (mounted) setState(() => _profileColorId = option.id);
     } catch (_) {
-      if (mounted) showToast(context, AppStringKeys.groupManagementSetFailed);
+      if (mounted) showToast(context, AppStringKeys.errorSaveSetting);
     }
   }
 
@@ -241,7 +241,7 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
       });
     } catch (_) {
       if (mounted) {
-        showToast(context, AppStringKeys.groupManagementSetFailed);
+        showToast(context, AppStringKeys.errorSaveSetting);
       }
     }
   }
@@ -280,7 +280,7 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
       setState(() => _emojiStatusId = id);
     } catch (_) {
       if (mounted) {
-        showToast(context, AppStringKeys.groupManagementSetFailed);
+        showToast(context, AppStringKeys.errorSaveSetting);
       }
     }
   }
@@ -323,7 +323,7 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
       });
     } catch (_) {
       if (mounted) {
-        showToast(context, AppStringKeys.groupManagementSetFailed);
+        showToast(context, AppStringKeys.errorSaveSetting);
       }
     }
   }
@@ -344,7 +344,7 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _automaticTranslation = !value);
-      showToast(context, AppStringKeys.groupManagementSetFailed);
+      showToast(context, AppStringKeys.errorSaveSetting);
     }
   }
 
@@ -388,8 +388,7 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
           Expanded(
             child: _loading
                 ? const Center(child: _GroupAppearanceSpinner())
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
+                : SettingsListView(
                     children: [
                       _boostCard(),
                       const SizedBox(height: 14),
@@ -407,10 +406,10 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
   Widget _boostCard() {
     final c = context.colors;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: c.card,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Row(
         children: [
@@ -421,7 +420,7 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
               context.l10n.t(AppStringKeys.groupAppearanceBoostLevel, {
                 'value1': _boostLevel,
               }),
-              style: TextStyle(fontSize: 15, color: c.textPrimary),
+              style: SettingsMetrics.title(c.textPrimary),
             ),
           ),
         ],
@@ -432,21 +431,17 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
   Widget _profileColorCard() {
     final c = context.colors;
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: c.card,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             AppStringKeys.editProfileProfileColor.l10n(context),
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: c.textPrimary,
-            ),
+            style: SettingsMetrics.title(c.textPrimary),
           ),
           const SizedBox(height: 14),
           Row(
@@ -504,7 +499,6 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
   }
 
   Widget _settingsCard() {
-    final c = context.colors;
     final rows = <Widget>[
       _row(
         AppStringKeys.groupAppearanceProfileIcon,
@@ -537,21 +531,7 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
           onChanged: _setAutomaticTranslation,
         ),
     ];
-    return Container(
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          for (var i = 0; i < rows.length; i++) ...[
-            if (i != 0) const InsetDivider(leadingInset: 14),
-            rows[i],
-          ],
-        ],
-      ),
-    );
+    return SettingsCard.rows(rows: rows);
   }
 
   Widget _row(
@@ -562,71 +542,23 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
   }) {
     final c = context.colors;
     final locked = !_canUse(requiredLevel);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return SettingsRow(
+      title: key,
+      titleColor: locked ? c.textTertiary : null,
       onTap: onTap,
-      child: SizedBox(
-        height: 56,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  key.l10n(context),
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: locked ? c.textTertiary : c.textPrimary,
-                  ),
-                ),
-              ),
-              if (emojiId != 0) ...[
-                StatusEmojiView(id: emojiId, size: 24, color: c.textPrimary),
-                const SizedBox(width: 8),
+      trailing: emojiId == 0 && !locked
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (emojiId != 0)
+                  StatusEmojiView(id: emojiId, size: 24, color: c.textPrimary),
+                if (locked && requiredLevel > 0) ...[
+                  if (emojiId != 0) const SizedBox(width: 8),
+                  _BoostLevelBadge(level: requiredLevel),
+                ],
               ],
-              if (locked && requiredLevel > 0) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF8B5CF6),
-                    borderRadius: BorderRadius.circular(AppRadius.control),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const AppIcon(
-                        HeroAppIcons.lock,
-                        size: 11,
-                        color: Color(0xFFFFFFFF),
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        context.l10n.t(AppStringKeys.chatWallpaperBoostLevel, {
-                          'value1': requiredLevel,
-                        }),
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFFFFFFFF),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-              AppIcon(
-                HeroAppIcons.chevronRight,
-                size: 14,
-                color: c.textTertiary,
-              ),
-            ],
-          ),
-        ),
-      ),
+            ),
     );
   }
 
@@ -635,45 +567,17 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
     required bool value,
     required int requiredLevel,
     required ValueChanged<bool> onChanged,
-  }) {
-    final c = context.colors;
-    final locked = !_canUse(requiredLevel);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => onChanged(!value),
-      child: SizedBox(
-        height: 56,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: locked ? c.textTertiary : c.textPrimary,
-                  ),
-                ),
-              ),
-              if (locked && requiredLevel > 0) ...[
-                Text(
-                  AppStrings.t(AppStringKeys.chatWallpaperBoostLevel, {
-                    'value1': requiredLevel,
-                  }),
-                  style: TextStyle(fontSize: 12, color: c.textTertiary),
-                ),
-                const SizedBox(width: 8),
-              ],
-              IgnorePointer(
-                child: AppSwitch(value: value, onChanged: onChanged),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  }) => SettingsSwitchRow(
+    title: title,
+    titleColor: _canUse(requiredLevel) ? null : context.colors.textTertiary,
+    subtitle: _canUse(requiredLevel) || requiredLevel == 0
+        ? null
+        : AppStrings.t(AppStringKeys.chatWallpaperBoostLevel, {
+            'value1': requiredLevel,
+          }),
+    value: value,
+    onChanged: onChanged,
+  );
 }
 
 class _ProfileColorOption {
@@ -716,6 +620,39 @@ class _GroupAppearanceSpinnerState extends State<_GroupAppearanceSpinner>
       HeroAppIcons.rotate,
       size: 24,
       color: context.colors.textTertiary,
+    ),
+  );
+}
+
+/// The boost level a locked option needs.
+class _BoostLevelBadge extends StatelessWidget {
+  const _BoostLevelBadge({required this.level});
+
+  final int level;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+    decoration: BoxDecoration(
+      color: const Color(0xFF8B5CF6),
+      borderRadius: BorderRadius.circular(AppRadius.control),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const AppIcon(HeroAppIcons.lock, size: 11, color: Color(0xFFFFFFFF)),
+        const SizedBox(width: 3),
+        Text(
+          context.l10n.t(AppStringKeys.chatWallpaperBoostLevel, {
+            'value1': level,
+          }),
+          style: const TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w500,
+            color: Color(0xFFFFFFFF),
+          ),
+        ),
+      ],
     ),
   );
 }

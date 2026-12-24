@@ -4,6 +4,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 import '../../components/app_icons.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/ui_components.dart';
+import '../../l10n/error_text.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -68,13 +69,14 @@ class _PollResultsViewState extends State<PollResultsView> {
         'message_id': widget.message.id,
       });
       if (properties.boolean('can_get_poll_vote_statistics') != true) return;
+      if (!mounted) return;
+      // The app's own appearance, which can differ from the system's.
+      final isDark = Theme.of(context).brightness == Brightness.dark;
       final result = await _client.query({
         '@type': 'getPollVoteStatistics',
         'chat_id': widget.chatId,
         'message_id': widget.message.id,
-        'is_dark':
-            WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-            Brightness.dark,
+        'is_dark': isDark,
       });
       if (mounted) setState(() => _statistics = result);
     } catch (_) {
@@ -105,7 +107,7 @@ class _PollResultsViewState extends State<PollResultsView> {
         _error = null;
       });
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = friendlyErrorText(error));
     } finally {
       if (mounted) setState(() => _loading.remove(index));
     }
@@ -254,7 +256,7 @@ class _PollResultsViewState extends State<PollResultsView> {
                       height: 38,
                       padding: const EdgeInsets.symmetric(horizontal: 11),
                       decoration: BoxDecoration(
-                        color: colors.searchFill,
+                        color: colors.insetFill,
                         borderRadius: BorderRadius.circular(9),
                       ),
                       child: Row(

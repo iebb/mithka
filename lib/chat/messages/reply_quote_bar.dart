@@ -55,7 +55,7 @@ class ReplyQuoteBar extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 14,
                         height: 1.2,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w500,
                         color: line,
                       ),
                     ),

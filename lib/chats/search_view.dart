@@ -29,6 +29,7 @@ import '../components/photo_avatar.dart';
 import '../components/settings_window_chrome.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
+import '../l10n/byte_text.dart';
 import '../media/media_metadata.dart';
 import '../platform/adaptive_platform.dart' show isTouchTargetPlatform;
 import '../platform/keyboard_modifiers.dart';
@@ -38,6 +39,7 @@ import '../tdlib/td_models.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../theme/date_text.dart';
+import '../theme/saved_messages_identity.dart';
 import 'chat_row_view.dart';
 import 'mini_apps_page.dart';
 import 'public_discovery_view.dart';
@@ -662,7 +664,7 @@ class DesktopInlineSearchField extends StatelessWidget {
             height: height,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
-              color: c.searchFill,
+              color: c.insetFill,
               borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(
                 color: controller.focusNode.hasFocus
@@ -753,7 +755,7 @@ class DesktopInlineSearchField extends StatelessWidget {
                     onTap: controller.clear,
                     borderRadius: BorderRadius.circular(AppRadius.control),
                     child: SizedBox.square(
-                      dimension: 18,
+                      dimension: 24,
                       child: Center(
                         child: AppIcon(
                           HeroAppIcons.xmark,
@@ -835,7 +837,7 @@ class _DesktopInlineSearchTokenChip extends StatelessWidget {
             onTap: onRemove,
             borderRadius: BorderRadius.circular(AppRadius.sm),
             child: SizedBox.square(
-              dimension: 16,
+              dimension: 24,
               child: Center(
                 child: AppIcon(
                   HeroAppIcons.xmark,
@@ -1005,10 +1007,10 @@ class DesktopInlineSearchPanel extends StatelessWidget {
                           color: AppTheme.brand,
                           shape: BoxShape.circle,
                         ),
-                        child: const AppIcon(
+                        child: AppIcon(
                           HeroAppIcons.magnifyingGlass,
                           size: 17,
-                          color: Color(0xFFFFFFFF),
+                          color: AppTheme.onBrand,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -1485,15 +1487,21 @@ class _DesktopCompactSearchThumb extends StatelessWidget {
   final _SearchHit hit;
 
   @override
-  Widget build(BuildContext context) => SearchHitLeadingImage(
-    title: hit.avatarTitle,
-    isPeer: hit.isPeerResult,
-    size: 40,
-    photo: hit.photo,
-    media: hit.media,
-    icon: hit.icon,
-    tint: hit.tint,
-  );
+  Widget build(BuildContext context) =>
+      SavedMessagesIdentity.shownFor(
+        context,
+        isOwnChat: hit.chat?.isSavedMessages ?? false,
+      )
+      ? const SavedMessagesAvatar(size: 40)
+      : SearchHitLeadingImage(
+          title: hit.avatarTitle,
+          isPeer: hit.isPeerResult,
+          size: 40,
+          photo: hit.photo,
+          media: hit.media,
+          icon: hit.icon,
+          tint: hit.tint,
+        );
 }
 
 /// Which chat list this search belongs to.
@@ -1700,8 +1708,10 @@ class _SearchViewState extends State<SearchView> {
 
   Future<ChatSummary?> _fetchRecentChat(int id) async {
     try {
-      return TDParse.chat(
-        await TdClient.shared.query({'@type': 'getChat', 'chat_id': id}),
+      return await flagOwnChat(
+        TDParse.chat(
+          await TdClient.shared.query({'@type': 'getChat', 'chat_id': id}),
+        ),
       );
     } catch (_) {
       return null;
@@ -1717,7 +1727,8 @@ class _SearchViewState extends State<SearchView> {
     if (query.isEmpty) return _recentChats;
     final out = <ChatSummary>[];
     for (final chat in _recentChats) {
-      if (_recentMatches(chat.title, query)) {
+      if (_recentMatches(chat.title, query) ||
+          _recentMatches(chat.visibleTitle, query)) {
         out.add(chat);
         if (out.length >= 5) break;
       }
@@ -1751,7 +1762,7 @@ class _SearchViewState extends State<SearchView> {
       context,
       title: AppStringKeys.searchHistoryRemoveTitle,
       message: AppStrings.t(AppStringKeys.searchHistoryRemoveMessage, {
-        'value1': chat.title,
+        'value1': chat.visibleTitle,
       }),
       confirmText: AppStringKeys.searchHistoryRemoveAction,
       destructive: true,
@@ -2200,6 +2211,7 @@ class _SearchViewState extends State<SearchView> {
       behavior: HitTestBehavior.opaque,
       onTap: () => unawaited(_openRecent(chat)),
       onLongPress: () => unawaited(_confirmRemoveRecent(chat)),
+      onSecondaryTap: () => unawaited(_confirmRemoveRecent(chat)),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -2567,8 +2579,36 @@ class _SearchViewModel extends ChangeNotifier {
 
   Future<ChatSummary?> _fetchChat(int id) async {
     try {
-      return TDParse.chat(
-        await TdClient.shared.query({'@type': 'getChat', 'chat_id': id}),
+      return await flagOwnChat(
+        TDParse.chat(
+          await TdClient.shared.query({'@type': 'getChat', 'chat_id': id}),
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The account's own chat, when it goes by Saved Messages and [query] starts
+  /// that name or one of its words.
+  Future<ChatSummary?> _ownChatNamed(String query) async {
+    if (!SavedMessagesIdentity.enabled) return null;
+    final name = AppStrings.t(AppStringKeys.savedMessages).toLowerCase();
+    final typed = query.toLowerCase();
+    if (!name.startsWith(typed) &&
+        !name.split(' ').any((word) => word.startsWith(typed))) {
+      return null;
+    }
+    try {
+      final me = await TdClient.shared.query({'@type': 'getMe'});
+      return await flagOwnChat(
+        TDParse.chat(
+          await TdClient.shared.query({
+            '@type': 'createPrivateChat',
+            'user_id': me.int64('id'),
+            'force': false,
+          }),
+        ),
       );
     } catch (_) {
       return null;
@@ -2597,7 +2637,7 @@ class _SearchViewModel extends ChangeNotifier {
             '@type': 'getChat',
             'chat_id': id,
           });
-          final s = TDParse.chat(chat);
+          final s = await flagOwnChat(TDParse.chat(chat));
           if (s == null || !_inScope(s)) return;
           out.add(_SearchHit.chat(s, subtitle: subtitle));
           final uid = s.peerUserId;
@@ -2623,8 +2663,12 @@ class _SearchViewModel extends ChangeNotifier {
           if (seenChats.add(id)) id,
       ];
       final localChats = await Future.wait(localIds.map(_fetchChat));
+      final ownChat = await _ownChatNamed(trimmed);
       if (!_isCurrent(tab, runId, trimmed)) return;
-      for (final s in localChats) {
+      // Telegram only knows this chat by the user's own name. Without it here,
+      // a search for Saved Messages lists nothing but strangers' channels.
+      final ownFirst = ownChat != null && seenChats.add(ownChat.id);
+      for (final s in [if (ownFirst) ownChat, ...localChats]) {
         if (s == null || out.length >= resultLimit) continue;
         // The reference client's local search filters by folder_id: the archive searches
         // only archived chats, the main list only the rest.
@@ -2978,11 +3022,12 @@ class _SearchViewModel extends ChangeNotifier {
         '@type': 'getChat',
         'chat_id': chatId,
       });
+      final summary = await flagOwnChat(TDParse.chat(chat));
       return _SearchSource(
-        title: chat.str('title') ?? '',
+        title: summary?.visibleTitle ?? chat.str('title') ?? '',
         photo: TDParse.smallPhoto(chat.obj('photo')),
         isChannel: TDParse.chatKind(chat) == ChatKind.channel,
-        archived: (TDParse.chat(chat)?.archiveOrder ?? 0) > 0,
+        archived: (summary?.archiveOrder ?? 0) > 0,
       );
     } catch (_) {
       return const _SearchSource(title: '', photo: null);
@@ -3134,7 +3179,7 @@ class _SearchHit {
   }) : icon = icon ?? HeroAppIcons.message;
 
   factory _SearchHit.chat(ChatSummary chat, {String? subtitle}) => _SearchHit(
-    title: chat.title,
+    title: chat.visibleTitle,
     subtitle: subtitle ?? _chatSubtitle(chat),
     photo: chat.photo,
     chat: chat,
@@ -3277,7 +3322,7 @@ class _SearchHit {
     final pieces = <String>[];
     final document = message.document;
     if (document != null && document.size > 0) {
-      pieces.add(_fileSize(document.size));
+      pieces.add(formatByteSize(document.size));
     }
     final music = message.music;
     if (music?.performer?.isNotEmpty == true) pieces.add(music!.performer!);
@@ -3327,12 +3372,6 @@ class _SearchHit {
     if (message.video != null) return const Color(0xFF7B61FF);
     if (message.image != null) return const Color(0xFF15A7F7);
     return AppTheme.brand;
-  }
-
-  static String _fileSize(int bytes) {
-    if (bytes >= 1 << 20) return '${(bytes / (1 << 20)).toStringAsFixed(1)} MB';
-    if (bytes >= 1 << 10) return '${(bytes / (1 << 10)).toStringAsFixed(0)} KB';
-    return '$bytes B';
   }
 }
 

@@ -263,6 +263,11 @@ class _LoginViewState extends State<LoginView> {
             await AccountBackupService.shared.isLocalStorageSupported;
         if (!mounted || !supported) return;
         setState(() => _deviceBackupSupported = true);
+      } else if (AccountBackupService.isMac &&
+          !await AccountBackupService.shared.isSupported) {
+        // Reading the login keychain can make macOS ask for permission, so it
+        // waits until the user opens the restore page.
+        return;
       }
       final backups = await AccountBackupService.shared.listRestorableBackups();
       if (mounted) setState(() => _restorableBackupCount = backups.length);
@@ -457,7 +462,7 @@ class _LoginViewState extends State<LoginView> {
                         'Mithka',
                         style: AppTextStyle.body(
                           c.textPrimary,
-                          weight: AppTextWeight.semibold,
+                          weight: AppTextWeight.medium,
                         ),
                       ),
                     ),
@@ -838,7 +843,7 @@ class _LoginViewState extends State<LoginView> {
               overflow: TextOverflow.ellipsis,
               style: AppTextStyle.body(
                 c.textPrimary,
-                weight: AppTextWeight.semibold,
+                weight: AppTextWeight.medium,
               ),
             ),
           ),
@@ -877,8 +882,7 @@ class _LoginViewState extends State<LoginView> {
             wrap: duo,
           ),
         const Spacer(),
-        if (!_desktop &&
-            AccountBackupService.supportsAccountBackup &&
+        if (AccountBackupService.supportsAccountBackup &&
             (!isOhosTarget || _canRestoreAccountBackup))
           _sidebarRow(
             key: const ValueKey('login-restore'),
@@ -1013,7 +1017,7 @@ class _LoginViewState extends State<LoginView> {
                 style: AppTextStyle.footnote(
                   tint ?? ink,
                   weight: selected
-                      ? AppTextWeight.semibold
+                      ? AppTextWeight.medium
                       : AppTextWeight.regular,
                 ),
               ),
@@ -1183,7 +1187,7 @@ class _LoginViewState extends State<LoginView> {
 
   Widget _backupConsentRow() {
     final c = context.colors;
-    final label = Platform.isIOS
+    final label = Platform.isIOS || AccountBackupService.isMac
         ? AppStringKeys.accountBackupLoginICloud
         : AppStringKeys.accountBackupLoginAndroid;
     return AppInteractiveSurface(
@@ -1812,11 +1816,15 @@ class _LoginViewState extends State<LoginView> {
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.done,
                   autocorrect: false,
-                  style: TextStyle(fontSize: 16, color: c.textPrimary),
+                  style: TextStyle(
+                    fontSize: _desktop ? AppTextSize.body : 16,
+                    color: c.textPrimary,
+                  ),
                   decoration: InputDecoration(
                     border: InputBorder.none,
                     isCollapsed: _desktop,
                     hintText: AppStrings.t(AppStringKeys.loginEmailAddress),
+                    hintStyle: TextStyle(color: c.textTertiary),
                   ),
                   onChanged: (_) => setState(() {}),
                   onSubmitted: (_) {
@@ -1894,13 +1902,17 @@ class _LoginViewState extends State<LoginView> {
                   focusNode: _emailFocus,
                   keyboardType: TextInputType.text,
                   autocorrect: false,
-                  style: TextStyle(fontSize: 18, color: c.textPrimary),
+                  style: TextStyle(
+                    fontSize: _desktop ? AppTextSize.body : 18,
+                    color: c.textPrimary,
+                  ),
                   decoration: InputDecoration(
                     border: InputBorder.none,
                     isCollapsed: _desktop,
                     hintText: AppStrings.t(
                       AppStringKeys.loginEmailVerificationCode,
                     ),
+                    hintStyle: TextStyle(color: c.textTertiary),
                   ),
                   onChanged: (_) => setState(() {}),
                   onSubmitted: (_) {
@@ -1933,7 +1945,7 @@ class _LoginViewState extends State<LoginView> {
               textAlign: _align,
               style: TextStyle(
                 fontSize: 14,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 color: AppTheme.brand,
               ),
             ),
@@ -2026,7 +2038,7 @@ class _LoginViewState extends State<LoginView> {
                 textAlign: _align,
                 style: TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: AppTheme.brand,
                 ),
               ),
@@ -2104,7 +2116,7 @@ class _LoginViewState extends State<LoginView> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: c.textPrimary,
                   ),
                 ),
@@ -2165,7 +2177,7 @@ class _LoginViewState extends State<LoginView> {
                       style: const TextStyle(
                         color: Color(0xFFFFFFFF),
                         fontSize: 10,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         height: 1,
                         decoration: TextDecoration.none,
                       ),
@@ -2205,7 +2217,6 @@ class _LoginViewState extends State<LoginView> {
 
   Widget _proxyIconButton() => ProfileProxyButton(
     key: const ValueKey('login-proxy'),
-    icon: HeroAppIcons.networkWired,
     extent: _TouchLoginMetrics.controlHeight,
     onTap: _openProxySettings,
     onLongPress: _disableProxy,
@@ -2301,21 +2312,20 @@ class _LoginViewState extends State<LoginView> {
           const SizedBox(height: 20),
         ],
         if (desktop)
-          // The refresh action sits beside the code it replaces, so the page
-          // keeps one compact block instead of a second full-width bar.
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          // The refresh action sits beside the code it replaces, or under it
+          // where the column is too narrow for the whole label.
+          Wrap(
+            spacing: AppSpacing.xxl,
+            runSpacing: AppSpacing.lg,
+            crossAxisAlignment: WrapCrossAlignment.end,
             children: [
               plate,
-              const SizedBox(width: AppSpacing.xxl),
-              Flexible(
-                child: _secondaryButton(
-                  label: AppStrings.t(AppStringKeys.loginRefreshQrCode),
-                  icon: HeroAppIcons.arrowsRotate,
-                  enabled: !auth.isWorking,
-                  onTap: auth.requestQrLogin,
-                  hug: true,
-                ),
+              _secondaryButton(
+                label: AppStrings.t(AppStringKeys.loginRefreshQrCode),
+                icon: HeroAppIcons.arrowsRotate,
+                enabled: !auth.isWorking,
+                onTap: auth.requestQrLogin,
+                hug: true,
               ),
             ],
           )
@@ -2354,7 +2364,7 @@ class _LoginViewState extends State<LoginView> {
           textAlign: _align,
           style: TextStyle(
             fontSize: 16,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
             color: c.textPrimary,
           ),
         ),
@@ -2711,7 +2721,7 @@ class _LoginViewState extends State<LoginView> {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: desktop ? AppTextSize.callout : 16,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: c.onAccent,
                   ),
                 ),
@@ -2770,7 +2780,7 @@ class _LoginViewState extends State<LoginView> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: desktop ? AppTextSize.callout : 15,
-                    fontWeight: desktop ? FontWeight.w500 : FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: ink,
                   ),
                 ),
@@ -2949,7 +2959,7 @@ class _VerificationCodeInputState extends State<_VerificationCodeInput> {
                       style: TextStyle(
                         color: c.textTertiary,
                         fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         decoration: TextDecoration.none,
                       ),
                     ),
@@ -3230,7 +3240,7 @@ BoxDecoration _desktopUnderline(AppColors c, {required bool focused}) {
 enum _LoginMethod {
   phoneNumber(AppStringKeys.loginMethodPhoneNumber, HeroAppIcons.phone),
   qrCode(AppStringKeys.loginMethodQrCode, HeroAppIcons.qrcode),
-  botToken(AppStringKeys.loginBotToken, HeroAppIcons.code);
+  botToken(AppStringKeys.loginBotToken, HeroAppIcons.bot);
 
   const _LoginMethod(this.label, this.icon);
 

@@ -64,7 +64,6 @@ class _DesktopHotkeySettingsViewState extends State<DesktopHotkeySettingsView> {
   }
 
   Widget _content(BuildContext context, DesktopHotkeyController controller) {
-    final c = context.colors;
     final desktopDense = !kIsWeb && controller.available;
     final theme = context.watch<ThemeController>();
     return SettingsPageScaffold(
@@ -76,14 +75,7 @@ class _DesktopHotkeySettingsViewState extends State<DesktopHotkeySettingsView> {
         animation: controller,
         builder: (context, _) => SettingsListView(
           children: [
-            Text(
-              AppStringKeys.desktopHotkeysDescription.l10n(context),
-              style: TextStyle(
-                color: c.textSecondary,
-                fontSize: desktopDense ? 13 : 15,
-                height: 1.35,
-              ),
-            ),
+            const SettingsNote(text: AppStringKeys.desktopHotkeysDescription),
             SizedBox(height: desktopDense ? 10 : 16),
             SettingsCard.rows(
               rows: [
@@ -97,23 +89,11 @@ class _DesktopHotkeySettingsViewState extends State<DesktopHotkeySettingsView> {
               ],
             ),
             SizedBox(height: desktopDense ? 10 : 16),
-            SettingsCard(
-              children: [
-                _resetRow(context, controller, desktopDense: desktopDense),
-              ],
-            ),
-            SizedBox(height: desktopDense ? 18 : 26),
-            _sectionLabel(
-              context,
+            SettingsCard(children: [_resetRow(context, controller)]),
+            const SettingsSectionHeader(
               AppStringKeys.desktopHotkeysSendSection,
-              desktopDense: desktopDense,
             ),
-            SizedBox(height: desktopDense ? 6 : 9),
-            SettingsCard(
-              children: [
-                _enterToSendRow(context, theme, desktopDense: desktopDense),
-              ],
-            ),
+            SettingsCard(children: [_enterToSendRow(context, theme)]),
           ],
         ),
       ),
@@ -126,179 +106,54 @@ class _DesktopHotkeySettingsViewState extends State<DesktopHotkeySettingsView> {
     DesktopHotkeyAction action, {
     required bool desktopDense,
   }) {
-    final c = context.colors;
     final gesture = controller.bindingFor(action);
-    final titleKey = _actionTitleKey(action);
-    return AppInteractiveSurface(
+    return SettingsRow(
       key: ValueKey('desktop-hotkey-${action.name}'),
-      semanticLabel:
-          '${titleKey.l10n(context)}: ${gesture.label(platform: controller.platform)}',
+      title: _actionTitleKey(action),
+      leading: SettingsLeadingIcon(icon: _actionIcon(action)),
+      showChevron: false,
       onTap: () => unawaited(_record(context, controller, action)),
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: desktopDense ? 40 : 54),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: desktopDense ? 12 : 16,
-            vertical: desktopDense ? 7 : 10,
-          ),
-          child: Row(
-            children: [
-              AppIcon(
-                _actionIcon(action),
-                size: desktopDense ? 17 : 21,
-                color: c.textSecondary,
-              ),
-              SizedBox(width: desktopDense ? 10 : 14),
-              Expanded(
-                child: Text(
-                  titleKey.l10n(context),
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: desktopDense ? 14 : 16,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              SizedBox(width: desktopDense ? 10 : 14),
-              _shortcutPill(
-                context,
-                gesture.label(platform: controller.platform),
-                desktopDense: desktopDense,
-              ),
-            ],
-          ),
-        ),
+      trailing: _shortcutPill(
+        context,
+        gesture.label(platform: controller.platform),
+        desktopDense: desktopDense,
       ),
     );
   }
 
-  Widget _resetRow(
-    BuildContext context,
-    DesktopHotkeyController controller, {
-    required bool desktopDense,
-  }) {
-    final c = context.colors;
-    return AppInteractiveSurface(
-      key: const ValueKey('desktop-hotkeys-reset'),
-      semanticLabel: AppStringKeys.desktopHotkeysResetDefaults.l10n(context),
-      onTap: controller.resetDefaults,
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: desktopDense ? 40 : 54),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: desktopDense ? 12 : 16,
-            vertical: desktopDense ? 7 : 10,
-          ),
-          child: Row(
-            children: [
-              AppIcon(
-                HeroAppIcons.restore,
-                size: desktopDense ? 17 : 21,
-                color: c.linkBlue,
-              ),
-              SizedBox(width: desktopDense ? 10 : 14),
-              Text(
-                AppStringKeys.desktopHotkeysResetDefaults.l10n(context),
-                style: TextStyle(
-                  color: c.linkBlue,
-                  fontSize: desktopDense ? 14 : 16,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _resetRow(BuildContext context, DesktopHotkeyController controller) =>
+      SettingsRow(
+        key: const ValueKey('desktop-hotkeys-reset'),
+        title: AppStringKeys.desktopHotkeysResetDefaults,
+        titleColor: AppTheme.brand,
+        leading: const SettingsLeadingIcon(icon: HeroAppIcons.restore),
+        showChevron: false,
+        onTap: controller.resetDefaults,
+      );
 
-  Widget _enterToSendRow(
-    BuildContext context,
-    ThemeController theme, {
-    required bool desktopDense,
-  }) {
-    final c = context.colors;
-    return AppInteractiveSurface(
+  Widget _enterToSendRow(BuildContext context, ThemeController theme) {
+    return SettingsSwitchRow(
       key: const ValueKey('desktop-hotkeys-enter-to-send'),
-      toggled: theme.enterToSend,
-      onTap: () => theme.enterToSend = !theme.enterToSend,
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: desktopDense ? 48 : 64),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: desktopDense ? 12 : 16,
-            vertical: desktopDense ? 7 : 10,
-          ),
-          child: Row(
-            children: [
-              AppIcon(
-                HeroAppIcons.reply,
-                size: desktopDense ? 17 : 21,
-                color: c.textSecondary,
-              ),
-              SizedBox(width: desktopDense ? 10 : 14),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      AppStringKeys.generalSendMessageWithEnter.l10n(context),
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: desktopDense ? 14 : 16,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      (theme.enterToSend
-                              ? AppStringKeys.desktopHotkeysEnterSendDetail
-                              : AppStringKeys.desktopHotkeysControlEnterDetail)
-                          .l10n(context),
-                      style: TextStyle(
-                        color: c.textTertiary,
-                        fontSize: desktopDense ? 12 : 13,
-                        height: 1.25,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(width: desktopDense ? 10 : 14),
-              ExcludeFocus(
-                child: IgnorePointer(
-                  child: AppSwitch(
-                    value: theme.enterToSend,
-                    onChanged: (value) => theme.enterToSend = value,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+      title: AppStringKeys.generalSendMessageWithEnter,
+      subtitle: AppStrings.t(
+        theme.enterToSend
+            ? AppStringKeys.desktopHotkeysEnterSendDetail
+            : AppStringKeys.desktopHotkeysControlEnterDetail,
+        {
+          'value1':
+              // Command+Enter always sends on a Mac, so it names sending and
+              // never the line break.
+              !theme.enterToSend &&
+                  defaultTargetPlatform == TargetPlatform.macOS
+              ? '⌘'
+              : 'Ctrl',
+        },
       ),
+      value: theme.enterToSend,
+      leading: const SettingsLeadingIcon(icon: HeroAppIcons.reply),
+      onChanged: (value) => theme.enterToSend = value,
     );
   }
-
-  Widget _sectionLabel(
-    BuildContext context,
-    String key, {
-    required bool desktopDense,
-  }) => Padding(
-    padding: const EdgeInsetsDirectional.only(start: 4),
-    child: Text(
-      key.l10n(context),
-      style: TextStyle(
-        color: context.colors.textSecondary,
-        fontSize: desktopDense ? 13 : 14,
-        fontWeight: FontWeight.w600,
-      ),
-    ),
-  );
 
   Widget _shortcutPill(
     BuildContext context,
@@ -311,7 +166,7 @@ class _DesktopHotkeySettingsViewState extends State<DesktopHotkeySettingsView> {
       vertical: desktopDense ? 3 : 5,
     ),
     decoration: BoxDecoration(
-      color: context.colors.searchFill,
+      color: context.colors.insetFill,
       borderRadius: BorderRadius.circular(AppRadius.md),
       border: Border.all(color: context.colors.divider),
     ),
@@ -320,7 +175,7 @@ class _DesktopHotkeySettingsViewState extends State<DesktopHotkeySettingsView> {
       style: TextStyle(
         color: context.colors.textSecondary,
         fontSize: desktopDense ? 12 : 13,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w500,
         letterSpacing: 0.15,
       ),
     ),
@@ -479,12 +334,10 @@ class _DesktopHotkeyRecorderDialogState
                     constraints: const BoxConstraints(minHeight: 72),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: c.searchFill,
+                      color: c.insetFill,
                       borderRadius: BorderRadius.circular(AppRadius.control),
                       border: Border.all(
-                        color: _errorKey == null
-                            ? c.divider
-                            : const Color(0xFFFF3B30),
+                        color: _errorKey == null ? c.divider : AppTheme.tagRed,
                       ),
                     ),
                     child: Text(
@@ -498,7 +351,7 @@ class _DesktopHotkeyRecorderDialogState
                         fontSize: candidate == null ? 14 : 18,
                         fontWeight: candidate == null
                             ? FontWeight.w400
-                            : FontWeight.w600,
+                            : FontWeight.w500,
                       ),
                     ),
                   ),
@@ -530,7 +383,7 @@ class _DesktopHotkeyRecorderDialogState
                           style: TextStyle(
                             color: c.linkBlue,
                             fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),

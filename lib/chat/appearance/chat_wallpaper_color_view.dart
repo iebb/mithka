@@ -203,25 +203,9 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
         AppSpacing.xl,
         AppSpacing.md + AppSpacing.xxs,
       ),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: SettingsButton(
+        label: AppStringKeys.accentColorPickerSave,
         onTap: () => Navigator.of(context).pop(_result),
-        child: Container(
-          height: 48,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: colors.linkBlue,
-            borderRadius: BorderRadius.circular(AppRadius.card),
-          ),
-          child: Text(
-            AppStringKeys.accentColorPickerSave.l10n(context),
-            style: TextStyle(
-              color: colors.onAccent,
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
       ),
     ),
   );
@@ -230,7 +214,7 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
     key.l10n(context),
     style: TextStyle(
       fontSize: 14,
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w500,
       color: context.colors.textSecondary,
     ),
   );

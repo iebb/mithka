@@ -85,9 +85,7 @@ class ProfileUsernamePill extends StatelessWidget {
                         color: palette.capInk,
                         fontSize: 13,
                         height: 1.15,
-                        fontWeight: context.appFontWeight(
-                          AppTextWeight.semibold,
-                        ),
+                        fontWeight: context.appFontWeight(AppTextWeight.medium),
                       ),
                     ),
                   ),

@@ -203,7 +203,7 @@ class ComposerReplyOptionsSheetState extends State<ComposerReplyOptionsSheet> {
                         : AppStringKeys.composerReplyOptionsTitle.l10n(context),
                     style: AppTextStyle.title(
                       colors.textPrimary,
-                      weight: AppTextWeight.bold,
+                      weight: AppTextWeight.semibold,
                     ),
                   ),
                   if (quoteSelectable) ...[
@@ -303,15 +303,7 @@ class ComposerReplyOptionsSheetState extends State<ComposerReplyOptionsSheet> {
               color: AppTheme.tagRed,
               onTap: () => _popWith(const ComposerReplyOptionsRemove()),
             ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Center(
-                child: Text(
-                  AppStringKeys.composerReplyOptionsHint.l10n(context),
-                  style: AppTextStyle.body(colors.textTertiary),
-                ),
-              ),
-            ),
+            const SizedBox(height: AppSpacing.md),
           ],
         ),
       ),

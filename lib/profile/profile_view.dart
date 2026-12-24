@@ -17,6 +17,7 @@ import '../app/ipad_window_chrome.dart';
 import '../app/primary_chat_launcher.dart';
 import '../auth/account_store.dart';
 import '../auth/auth_manager.dart';
+import '../auth/log_out_confirmation.dart';
 import '../call/calls_view.dart';
 import '../chat/appearance/chat_wallpaper.dart';
 import '../chat/links_search/link_handler.dart';
@@ -525,15 +526,15 @@ class _ProfileViewState extends State<ProfileView> {
           _row(
             HeroAppIcons.folder,
             const Color(0xFF3C8CF0),
-            AppStrings.t(AppStringKeys.topicPostContentFile),
+            AppStrings.t(AppStringKeys.searchTabFiles),
             () {
               _root.push(
                 MaterialPageRoute(
                   builder: (_) => SharedMediaView(
                     chatId: 0,
-                    title: AppStrings.t(AppStringKeys.topicPostContentFile),
+                    title: AppStrings.t(AppStringKeys.searchTabFiles),
                     initialTab: 1,
-                    displayTitle: AppStringKeys.topicPostContentFile,
+                    displayTitle: AppStringKeys.searchTabFiles,
                   ),
                 ),
               );
@@ -704,15 +705,7 @@ class _ProfileViewState extends State<ProfileView> {
     AccountStore accounts,
     AccountSummary s,
   ) async {
-    final ok = await confirmDialog(
-      context,
-      title: AppStrings.t(AppStringKeys.profileLogOutAccount),
-      message: AppStrings.t(AppStringKeys.profileLogOutAccountConfirm, {
-        'value1': _accountLabel(s),
-      }),
-      confirmText: AppStrings.t(AppStringKeys.settingsLogOut),
-      destructive: true,
-    );
+    final ok = await confirmLogOut(context, s);
     if (!ok || !mounted) return;
     await accounts.logOutAccount(s.slot, context.read<AuthManager>());
   }
@@ -1101,7 +1094,7 @@ class _SwipeActionButton extends StatelessWidget {
           style: TextStyle(
             color: readableForeground(color),
             fontSize: 13,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ),

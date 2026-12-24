@@ -549,7 +549,17 @@ abstract final class AppTheme {
   /// never to [readableForeground]: maximising raw contrast against a
   /// saturated mid-tone flips to near-black, which is how azure came out with
   /// dark ink on its own bubble where every other client draws white.
-  static void applyBrand(Color base, {Color? onAccent}) {
+  ///
+  /// [brightness] picks the danger red: one red cannot be read as text on both
+  /// a white and a near-black card.
+  static void applyBrand(
+    Color base, {
+    Color? onAccent,
+    Brightness? brightness,
+  }) {
+    if (brightness != null) {
+      tagRed = brightness == Brightness.dark ? _dangerOnDark : _dangerOnLight;
+    }
     brand = base;
     onBrand = onAccent ?? accentForeground(base);
     bubbleOutgoing = base;
@@ -573,8 +583,13 @@ abstract final class AppTheme {
   static Color bubbleOutgoingText = const Color(0xFFFFFFFF);
 
   // MARK: Accents (constant)
-  static final Color unreadBadge = _hex(0xFF4D4F);
-  static final Color tagRed = _hex(0xFA5151);
+  /// Carries white digits in both modes.
+  static final Color unreadBadge = _hex(0xD93636);
+  static final Color _dangerOnLight = _hex(0xD32F2F);
+  static final Color _dangerOnDark = _hex(0xFA5151);
+
+  /// Destructive actions and errors. Follows the brightness, see [applyBrand].
+  static Color tagRed = _dangerOnLight;
   static final Color onlineDot = _hex(0x1AC81A);
   static final Color cloverGreen = _hex(0x2DBE60);
 
@@ -676,6 +691,15 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color accentButton;
   final Color accentButtonText;
 
+  /// Fill of a field, chip, tile or nested block that rests on a white
+  /// surface: [background], [card] or [navBar].
+  ///
+  /// [searchFill] is made for the grey page. In light mode it is the card
+  /// colour itself, so on a card it would draw nothing at all.
+  Color get insetFill => searchFill == card || searchFill == background
+      ? groupedBackground
+      : searchFill;
+
   static final AppColors light = AppColors(
     background: _hex(0xFFFFFF),
     pinnedRow: _hex(0xF3F4F7),
@@ -691,16 +715,16 @@ class AppColors extends ThemeExtension<AppColors> {
     bubbleIncomingText: _hex(0x1A1A1A),
     bubbleOutgoingText: _hex(0xFFFFFF),
     textPrimary: _hex(0x1A1A1A),
-    textSecondary: _hex(0x8A8A8F),
-    textTertiary: _hex(0xB0B3B8),
+    textSecondary: _hex(0x636369),
+    textTertiary: _hex(0x737379),
     divider: _hex(0xECECEC),
-    linkBlue: _hex(0x4B8DEE),
+    linkBlue: _hex(0x2A72D4),
     onAccent: _hex(0xFFFFFF),
-    dialogButton: _hex(0x4B8DEE),
+    dialogButton: _hex(0x2A72D4),
     dialogText: _hex(0x1A1D21),
-    badgeBackground: _hex(0x4B8DEE),
+    badgeBackground: _hex(0x2A72D4),
     badgeText: _hex(0xFFFFFF),
-    accentButton: _hex(0x4B8DEE),
+    accentButton: _hex(0x2A72D4),
     accentButtonText: _hex(0xFFFFFF),
   );
 
@@ -720,15 +744,15 @@ class AppColors extends ThemeExtension<AppColors> {
     bubbleOutgoingText: _hex(0xFFFFFF),
     textPrimary: _hex(0xEDEDED),
     textSecondary: _hex(0x9A9A9A),
-    textTertiary: _hex(0x707276),
+    textTertiary: _hex(0x85878C),
     divider: _hex(0x303234),
     linkBlue: _hex(0x5EA0FF),
     onAccent: _hex(0xFFFFFF),
     dialogButton: _hex(0x5EA0FF),
     dialogText: _hex(0xEDEDED),
-    badgeBackground: _hex(0x5EA0FF),
+    badgeBackground: _hex(0x2A72D4),
     badgeText: _hex(0xFFFFFF),
-    accentButton: _hex(0x5EA0FF),
+    accentButton: _hex(0x2A72D4),
     accentButtonText: _hex(0xFFFFFF),
   );
 

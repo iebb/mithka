@@ -1,10 +1,13 @@
 import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:provider/provider.dart';
+
 import '../../components/app_icons.dart';
 import '../../components/photo_avatar.dart';
+import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
 import '../../platform/adaptive_platform.dart';
 import '../../settings/ai_translation/translation_controller.dart';
@@ -1110,7 +1113,7 @@ class ImageMediaAlbumBubble extends StatelessWidget {
           decoration: BoxDecoration(
             color: outgoing
                 ? baseTextColor.withValues(alpha: 0.10)
-                : colors.searchFill.withValues(alpha: 0.80),
+                : colors.insetFill.withValues(alpha: 0.80),
             borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border(left: BorderSide(color: secondary, width: 2.5)),
           ),
@@ -1118,14 +1121,7 @@ class ImageMediaAlbumBubble extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SizedBox(
-                width: 13,
-                height: 13,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation(secondary),
-                ),
-              ),
+              AppActivityIndicator(size: 13, color: secondary),
               const SizedBox(width: 8),
               Text(
                 AppStringKeys.messageBubbleTranslating.l10n(context),
@@ -1166,7 +1162,7 @@ class ImageMediaAlbumBubble extends StatelessWidget {
       decoration: BoxDecoration(
         color: outgoing
             ? baseTextColor.withValues(alpha: 0.10)
-            : colors.searchFill.withValues(alpha: 0.80),
+            : colors.insetFill.withValues(alpha: 0.80),
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border(left: BorderSide(color: secondary, width: 2.5)),
       ),
@@ -1180,7 +1176,7 @@ class ImageMediaAlbumBubble extends StatelessWidget {
               AppStringKeys.messageActionTranslate.l10n(context),
               style: TextStyle(
                 fontSize: 12,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 color: secondary,
               ),
             ),
@@ -1367,7 +1363,7 @@ class ImageMediaAlbumBubble extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: foreground,
                 ),
               ),

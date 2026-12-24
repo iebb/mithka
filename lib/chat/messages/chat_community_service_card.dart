@@ -68,7 +68,7 @@ class ChatCommunityServiceCard extends StatelessWidget {
                   color: colors.bubbleIncomingText,
                   fontSize: AppTextSize.body,
                   height: 1.35,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
               if (view != null) ...[
@@ -96,7 +96,7 @@ class ChatCommunityServiceCard extends StatelessWidget {
                       style: TextStyle(
                         color: colors.accentButtonText,
                         fontSize: AppTextSize.body,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),

@@ -2500,6 +2500,21 @@ class CoverSizedFileImage extends ImageProvider<CoverSizedFileImage> {
   String toString() => 'CoverSizedFileImage("${file.path}", $width×$height)';
 }
 
+/// Tells what is drawn straight on the wallpaper how light or dark it is.
+class ChatBackdropTone extends InheritedWidget {
+  const ChatBackdropTone({super.key, this.color, required super.child});
+
+  /// Null on the plain chat background and on photos.
+  final Color? color;
+
+  static Color? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ChatBackdropTone>()?.color;
+
+  @override
+  bool updateShouldNotify(ChatBackdropTone oldWidget) =>
+      oldWidget.color != color;
+}
+
 class ChatWallpaperBackground extends StatelessWidget {
   const ChatWallpaperBackground({
     super.key,
@@ -2516,8 +2531,34 @@ class ChatWallpaperBackground extends StatelessWidget {
   final Widget? child;
   final Color imageScrim;
 
+  /// The colour behind the messages, when the wallpaper is made of colours.
+  /// A photo has no single one.
+  Color? get _tone {
+    final value = wallpaper;
+    if (value == null) return null;
+    if (value.kind == ChatWallpaperKind.preset) {
+      final preset = chatWallpaperPreset(value.presetId ?? '');
+      return preset == null
+          ? null
+          : _representativeFillColor([
+              for (final color in preset.colors) color.toARGB32(),
+            ]);
+    }
+    if (value.kind != ChatWallpaperKind.telegram ||
+        value.remoteType == 'wallpaper' ||
+        value.colors.isEmpty) {
+      return null;
+    }
+    return value.remoteType == 'pattern' && value.isInverted
+        ? const Color(0xFF000000)
+        : _representativeFillColor(value.colors);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ChatBackdropTone(color: _tone, child: _backdrop(context));
+
+  Widget _backdrop(BuildContext context) {
     final value = wallpaper;
     if (value == null || value.kind == ChatWallpaperKind.theme) {
       return ColoredBox(color: fallbackColor, child: child);

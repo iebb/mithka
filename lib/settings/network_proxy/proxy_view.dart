@@ -24,6 +24,7 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
@@ -960,10 +961,7 @@ class _ProxyCheckChip extends StatelessWidget {
         children: [
           marker,
           const SizedBox(width: AppSpacing.xs + 1),
-          Text(
-            label,
-            style: AppTextStyle.caption(color, weight: AppTextWeight.medium),
-          ),
+          Text(label, style: AppTextStyle.caption(c.textPrimary)),
         ],
       ),
     );
@@ -1079,27 +1077,11 @@ class _ProxyEditViewState extends State<ProxyEditView> {
     return SettingsPageScaffold(
       title: AppStrings.t(AppStringKeys.proxyAddProxy),
       onBack: () => Navigator.of(context).pop(),
-      trailing: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      trailing: SettingsHeaderAction(
+        label: AppStringKeys.accentColorPickerSave,
+        enabled: _valid,
+        working: _saving,
         onTap: _save,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: _saving
-              ? SizedBox.square(
-                  dimension: 20,
-                  child: AppActivityIndicator(size: 18, color: AppTheme.brand),
-                )
-              : Text(
-                  AppStrings.t(AppStringKeys.accentColorPickerSave),
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: _valid
-                        ? AppTheme.brand
-                        : AppTheme.brand.withValues(alpha: 0.4),
-                  ),
-                ),
-        ),
       ),
       child: SettingsListView(
         children: [
@@ -1172,9 +1154,9 @@ class _ProxyEditViewState extends State<ProxyEditView> {
       rows: [
         SettingsSelectionRow<String>(
           key: const ValueKey('proxy-type-selector'),
-          title: AppStrings.t(AppStringKeys.proxyTitle),
+          title: AppStrings.t(AppStringKeys.mediaMetadataType),
           value: selectedLabel,
-          menuTitle: AppStrings.t(AppStringKeys.proxyTitle),
+          menuTitle: AppStrings.t(AppStringKeys.mediaMetadataType),
           menuKey: const ValueKey('proxy-type-menu'),
           options: [
             for (final type in types)
@@ -1206,41 +1188,25 @@ class _ProxyEditViewState extends State<ProxyEditView> {
     bool secure = false,
   }) {
     final c = context.colors;
-    return SizedBox(
-      height: 52,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 72,
-              child: Text(
-                label,
-                style: TextStyle(fontSize: 16, color: c.textPrimary),
-              ),
-            ),
-            Expanded(
-              child: TextField(
-                controller: controller,
-                obscureText: secure,
-                keyboardType: number ? TextInputType.number : null,
-                inputFormatters: number
-                    ? [FilteringTextInputFormatter.digitsOnly]
-                    : null,
-                autocorrect: false,
-                enableSuggestions: false,
-                textAlign: TextAlign.right,
-                style: TextStyle(fontSize: 16, color: c.textPrimary),
-                cursorColor: AppTheme.brand,
-                decoration: InputDecoration(
-                  isCollapsed: true,
-                  border: InputBorder.none,
-                  hintText: hint,
-                  hintStyle: TextStyle(color: c.textTertiary),
-                ),
-              ),
-            ),
-          ],
+    return SettingsFieldRow(
+      label: label,
+      field: TextField(
+        controller: controller,
+        obscureText: secure,
+        keyboardType: number ? TextInputType.number : null,
+        inputFormatters: number
+            ? [FilteringTextInputFormatter.digitsOnly]
+            : null,
+        autocorrect: false,
+        enableSuggestions: false,
+        textAlign: TextAlign.right,
+        style: SettingsMetrics.title(c.textPrimary),
+        cursorColor: AppTheme.brand,
+        decoration: InputDecoration(
+          isCollapsed: true,
+          border: InputBorder.none,
+          hintText: hint,
+          hintStyle: SettingsMetrics.title(c.textTertiary),
         ),
       ),
     );

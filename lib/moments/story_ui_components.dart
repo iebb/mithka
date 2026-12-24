@@ -67,7 +67,7 @@ Future<String?> showStoryTextEntry(
                         constraints: const BoxConstraints(minHeight: 48),
                         padding: const EdgeInsets.symmetric(horizontal: 13),
                         decoration: BoxDecoration(
-                          color: c.searchFill,
+                          color: c.insetFill,
                           borderRadius: BorderRadius.circular(AppRadius.card),
                           border: Border.all(color: c.divider),
                         ),
@@ -138,7 +138,7 @@ class StoryDialogAction extends StatelessWidget {
         ? AppTheme.tagRed
         : primary
         ? AppTheme.brand
-        : c.searchFill;
+        : c.insetFill;
     final foreground = primary || destructive ? Colors.white : c.textPrimary;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -157,7 +157,7 @@ class StoryDialogAction extends StatelessWidget {
           style: TextStyle(
             color: foreground,
             fontSize: 14,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ),

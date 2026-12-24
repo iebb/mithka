@@ -294,7 +294,7 @@ class _LocationPickerViewState extends State<LocationPickerView> {
                     AppStrings.t(AppStringKeys.composerSend),
                     style: const TextStyle(
                       fontSize: 14,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       color: Colors.white,
                     ),
                   ),

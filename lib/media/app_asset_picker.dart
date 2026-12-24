@@ -426,7 +426,7 @@ abstract final class AppAssetPicker {
         iconTheme: IconThemeData(color: colors.textPrimary),
         titleTextStyle: textTheme.titleMedium?.copyWith(
           color: colors.textPrimary,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w500,
         ),
       ),
       colorScheme: base.colorScheme.copyWith(
@@ -980,7 +980,7 @@ class AppAssetPickerBuilderDelegate
                                     '${context.read<DefaultAssetPickerProvider>().selectedAssets.indexOf(asset) + 1}',
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontWeight: FontWeight.w600,
+                                      fontWeight: FontWeight.w500,
                                       decoration: TextDecoration.none,
                                     ),
                                   ),

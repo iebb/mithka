@@ -8,6 +8,7 @@
 
 import 'dart:async';
 import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -38,6 +39,7 @@ import '../chat/stickers/sticker_preview.dart';
 import '../components/app_anchored_menu.dart';
 import '../components/app_confirm_dialog.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/confirm_dialog.dart';
 import '../components/photo_avatar.dart';
 import '../components/settings_window_chrome.dart';
@@ -1660,6 +1662,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onLongPress: () => _copyValue(_bio),
+                    onSecondaryTap: () => _copyValue(_bio),
                     child: TelegramRichText(
                       key: const ValueKey('profileBio'),
                       text: _bio,
@@ -1713,6 +1716,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         behavior: HitTestBehavior.opaque,
         onTapDown: (d) => _idMenuTapPos = d.globalPosition,
         onLongPress: () => _copyValue(line.copyText),
+        onSecondaryTap: () => _copyValue(line.copyText),
         onTap: line.kind == ProfileIdentityKind.telegramId
             ? _showIdMenu
             : line.kind == ProfileIdentityKind.username
@@ -1740,13 +1744,13 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
 
   Widget _nameLine() {
     final c = context.colors;
-    final usePremiumWeight = _isPremium ? FontWeight.w600 : FontWeight.w600;
     return Row(
       children: [
         Expanded(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onLongPress: () => _copyValue(_name),
+            onSecondaryTap: () => _copyValue(_name),
             child: Text(
               _name.isEmpty ? '?' : _name,
               maxLines: 1,
@@ -1754,7 +1758,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
               style: TextStyle(
                 fontSize: 24,
                 height: 1.08,
-                fontWeight: usePremiumWeight,
+                fontWeight: FontWeight.w600,
                 color: c.textPrimary,
               ),
             ),
@@ -1842,6 +1846,19 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         onTap: _openSearch,
       ),
     );
+    // It could only be started by holding "Send message".
+    if (_hasLoadedUser && !_isMe && !_isBot && !_isDeleted) {
+      addRow(
+        _profileRow(
+          HeroAppIcons.lock.data,
+          AppStrings.t(AppStringKeys.profileDetailStartSecretChat),
+          showChevron: false,
+          onTap: _isCreatingSecretChat
+              ? null
+              : () => unawaited(_startSecretChat()),
+        ),
+      );
+    }
     if (_isBot && _botCanBeEdited) {
       addRow(
         _profileRow(
@@ -2030,7 +2047,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 15,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                             color: c.textPrimary,
                           ),
                         ),
@@ -2064,13 +2081,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                     height: 28,
                     child: Center(
                       child: loading
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator.adaptive(
-                                strokeWidth: 2,
-                              ),
-                            )
+                          ? const AppActivityIndicator(size: 20)
                           : canPlay
                           ? GestureDetector(
                               behavior: HitTestBehavior.opaque,
@@ -2162,7 +2173,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                       ),
                       style: TextStyle(
                         fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         color: c.textSecondary,
                       ),
                     ),
@@ -2185,7 +2196,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           color: c.textPrimary,
                         ),
                       ),
@@ -2300,8 +2311,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     bool showChevron = true,
   }) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       child: SizedBox(
         height: 56,
@@ -2316,11 +2326,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: context.appFontWeight(AppTextWeight.medium),
-                    color: c.textPrimary,
-                  ),
+                  style: TextStyle(fontSize: 16, color: c.textPrimary),
                 ),
               ),
               if (trailing != null) ...[
@@ -2445,7 +2451,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
               label,
               style: TextStyle(
                 fontSize: 15,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 color: primary ? AppTheme.onBrand : AppTheme.brand,
               ),
             ),
@@ -2460,10 +2466,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     final c = context.colors;
     final count = _photos.length;
     return Container(
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
+      // Square like the sections above and below it.
+      color: c.card,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2619,7 +2623,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         showToast(
           previewContext,
           AppStrings.t(AppStringKeys.editProfileAvatarUpdateFailed, {
-            'value1': '$error',
+            'value1': error,
           }),
         );
       }
@@ -2688,7 +2692,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         showToast(
           previewContext,
           AppStrings.t(AppStringKeys.profilePhotoDeleteFailed, {
-            'value1': '$error',
+            'value1': error,
           }),
         );
       }
@@ -2770,6 +2774,9 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
               onTapDown: (d) => _idMenuTapPos = d.globalPosition,
               onTap: rows[i].onTap,
               onLongPress: rows[i].copyable
+                  ? () => _copyValue(rows[i].copyValue ?? rows[i].value)
+                  : null,
+              onSecondaryTap: rows[i].copyable
                   ? () => _copyValue(rows[i].copyValue ?? rows[i].value)
                   : null,
               child: Padding(
@@ -2972,7 +2979,7 @@ class _FeaturedPhotoMenu extends StatelessWidget {
                 label,
                 style: TextStyle(
                   fontSize: 16,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: color,
                 ),
               ),

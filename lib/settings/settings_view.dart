@@ -21,6 +21,7 @@ import '../app/top_corner_cluster.dart';
 import '../auth/account_backup_service.dart';
 import '../auth/account_store.dart';
 import '../auth/auth_manager.dart';
+import '../auth/log_out_confirmation.dart';
 import '../chat/stickers/chat_sticker_packs_view.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
@@ -51,6 +52,7 @@ import 'ohos_support_view.dart';
 import 'privacy_security/blocking_settings_view.dart';
 import 'privacy_security/privacy_detail_views.dart';
 import 'privacy_security/privacy_security_view.dart';
+import 'profile_account/account_backup_gateway.dart';
 import 'profile_account/account_backup_view.dart';
 
 class SettingsView extends StatefulWidget {
@@ -486,7 +488,12 @@ class _SettingsViewState extends State<SettingsView> {
           _sidebarRow(
             context,
             key: ValueKey('settings-child-${destination.id}'),
-            label: destination.titleKey.l10n(context),
+            // A screen named after its own category reads as a stutter.
+            label:
+                (destination.titleKey == category.titleKey
+                        ? AppStringKeys.generalTitle
+                        : destination.titleKey)
+                    .l10n(context),
             icon: destination.icon,
             selected: _selectedDestinationId == destination.id,
             indented: true,
@@ -623,7 +630,9 @@ class _SettingsViewState extends State<SettingsView> {
                     fontSize: desktopDense
                         ? AppTextSize.body
                         : AppTextSize.bodyLarge,
-                    fontWeight: AppTextWeight.semibold,
+                    fontWeight: selected
+                        ? AppTextWeight.medium
+                        : AppTextWeight.regular,
                   ),
                 ),
               ),
@@ -647,6 +656,18 @@ class _SettingsViewState extends State<SettingsView> {
     );
   }
 
+  Future<void> _confirmLogOut({bool closeSettings = false}) async {
+    final accounts = context.read<AccountStore>();
+    final auth = context.read<AuthManager>();
+    final confirmed = await confirmLogOut(context, accounts.activeSummary);
+    if (!confirmed || !mounted) return;
+    if (closeSettings) {
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) navigator.pop();
+    }
+    await accounts.logOutActive(auth);
+  }
+
   Widget _sidebarLogOut(BuildContext context) {
     final c = context.colors;
     final desktopDense = !kIsWeb && isDesktopTargetPlatform();
@@ -665,11 +686,7 @@ class _SettingsViewState extends State<SettingsView> {
           AppInteractiveSurface(
             key: const ValueKey('settings-log-out'),
             semanticLabel: AppStrings.t(AppStringKeys.settingsLogOut),
-            onTap: () => unawaited(
-              context.read<AccountStore>().logOutActive(
-                context.read<AuthManager>(),
-              ),
-            ),
+            onTap: () => unawaited(_confirmLogOut()),
             borderRadius: BorderRadius.circular(desktopDense ? 7 : 9),
             child: Container(
               constraints: BoxConstraints(minHeight: desktopDense ? 34 : 42),
@@ -693,7 +710,7 @@ class _SettingsViewState extends State<SettingsView> {
                       style: TextStyle(
                         color: AppTheme.tagRed,
                         fontSize: desktopDense ? 13.5 : AppTextSize.body,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ),
@@ -721,12 +738,16 @@ class _SettingsViewState extends State<SettingsView> {
   }
 
   void _toggleCategory(_SettingsCategory category) {
-    setState(() {
-      if (!_expandedCategoryIds.remove(category.id)) {
-        _expandedCategoryIds.add(category.id);
-      }
-      _selectedCategoryId = category.id;
-    });
+    // Expanding opens the group's first screen; collapsing only folds the rows
+    // and leaves whatever is on show alone. Neither ends on an empty pane.
+    if (_expandedCategoryIds.contains(category.id)) {
+      setState(() => _expandedCategoryIds.remove(category.id));
+      return;
+    }
+    // One open group at a time: with several open the tree ran past the bottom
+    // of the window and hid the last categories.
+    _expandedCategoryIds.clear();
+    _selectDestination(category, category.destinations.first);
   }
 
   void _selectDestination(
@@ -810,7 +831,7 @@ class _SettingsViewState extends State<SettingsView> {
           child: Text(
             messageKey.l10n(context),
             textAlign: TextAlign.center,
-            style: AppTextStyle.body(c.textSecondary),
+            style: SettingsMetrics.title(c.textSecondary),
           ),
         ),
       ),
@@ -887,7 +908,7 @@ class _SettingsViewState extends State<SettingsView> {
         owner: _SettingsOwner.telegram,
         group: 2,
         order: 10,
-        titleKey: AppStringKeys.blockingBlocklist,
+        titleKey: AppStringKeys.privacyBlockedUsers,
         icon: HeroAppIcons.ban,
         destination: () => const BlockedUsersView(),
         searchTerms: const ['blocked users', 'blocklist', 'unblock'],
@@ -925,7 +946,7 @@ class _SettingsViewState extends State<SettingsView> {
         group: 3,
         order: 0,
         titleKey: AppStringKeys.appearanceTitle,
-        icon: HeroAppIcons.wandMagicSparkles,
+        icon: HeroAppIcons.palette,
         destination: () => const AppearanceView(),
         searchTerms: const [
           'theme',
@@ -1008,7 +1029,9 @@ class _SettingsViewState extends State<SettingsView> {
           'auto download',
         ],
       ),
-      if (widget.allowSessionLifecycleActions && _backupAvailable)
+      if (widget.allowSessionLifecycleActions
+          ? _backupAvailable
+          : AccountBackupService.supportsAccountBackup)
         _SettingsDestination(
           id: 'mithka-account-backup',
           owner: _SettingsOwner.mithka,
@@ -1018,7 +1041,11 @@ class _SettingsViewState extends State<SettingsView> {
           icon: isOhosTarget
               ? HeroAppIcons.mobileScreenButton
               : HeroAppIcons.cloudArrowDown,
-          destination: () => const AccountBackupView(),
+          destination: () => AccountBackupView(
+            gateway: widget.allowSessionLifecycleActions
+                ? const LocalAccountBackupGateway()
+                : const RemoteAccountBackupGateway(),
+          ),
           searchTerms: [
             'backup',
             'restore',
@@ -1049,7 +1076,7 @@ class _SettingsViewState extends State<SettingsView> {
         group: 6,
         order: 10,
         titleKey: AppStringKeys.translationSettingsTitle,
-        icon: HeroAppIcons.comment,
+        icon: HeroAppIcons.language,
         destination: () => const TranslationSettingsView(),
         searchTerms: const ['translate', 'languages', 'automatic translation'],
       ),
@@ -1059,7 +1086,7 @@ class _SettingsViewState extends State<SettingsView> {
         group: 7,
         order: 0,
         titleKey: AppStringKeys.featureTitle,
-        icon: HeroAppIcons.grip,
+        icon: HeroAppIcons.puzzle,
         destination: () => const FeatureSettingsView(),
         searchTerms: const [
           'tabs',
@@ -1092,7 +1119,7 @@ class _SettingsViewState extends State<SettingsView> {
         group: 7,
         order: 20,
         titleKey: AppStringKeys.proxyTitle,
-        icon: HeroAppIcons.globe,
+        icon: HeroAppIcons.networkWired,
         destination: () => const ProxyView(),
         searchTerms: const ['proxy', 'socks5', 'http', 'mtproto', 'connection'],
       ),
@@ -1119,7 +1146,7 @@ class _SettingsViewState extends State<SettingsView> {
           group: 7,
           order: 40,
           titleKey: AppStringKeys.desktopHotkeysTitle,
-          icon: HeroAppIcons.key,
+          icon: HeroAppIcons.keyboard,
           destination: () => const DesktopHotkeySettingsView(),
           splitDestination: () =>
               const DesktopHotkeySettingsView(showBackButton: false),
@@ -1251,7 +1278,7 @@ class _SettingsViewState extends State<SettingsView> {
               Text(
                 AppStringKeys.settingsNoResults.l10n(context),
                 textAlign: TextAlign.center,
-                style: AppTextStyle.body(context.colors.textSecondary),
+                style: SettingsMetrics.title(context.colors.textSecondary),
               ),
             ],
           ),
@@ -1336,15 +1363,7 @@ class _SettingsViewState extends State<SettingsView> {
     return AppInteractiveSurface(
       key: const ValueKey('settings-log-out'),
       semanticLabel: AppStrings.t(AppStringKeys.settingsLogOut),
-      onTap: () {
-        final navigator = Navigator.of(context);
-        if (navigator.canPop()) navigator.pop();
-        unawaited(
-          context.read<AccountStore>().logOutActive(
-            context.read<AuthManager>(),
-          ),
-        );
-      },
+      onTap: () => unawaited(_confirmLogOut(closeSettings: true)),
       borderRadius: BorderRadius.circular(AppRadius.card),
       child: SettingsPanel(
         padding: const EdgeInsets.symmetric(
@@ -1354,7 +1373,7 @@ class _SettingsViewState extends State<SettingsView> {
         child: Text(
           AppStrings.t(AppStringKeys.settingsLogOut),
           textAlign: TextAlign.center,
-          style: AppTextStyle.body(AppTheme.tagRed),
+          style: SettingsMetrics.title(AppTheme.tagRed),
         ),
       ),
     );
@@ -1424,8 +1443,8 @@ const _settingsCategoryDefinitions = <_SettingsCategoryDefinition>[
   _SettingsCategoryDefinition(
     id: 'appearance',
     titleKey: AppStringKeys.appearanceTitle,
-    icon: HeroAppIcons.wandMagicSparkles,
-    selectedIcon: HeroAppIcons.solidWandMagicSparkles,
+    icon: HeroAppIcons.palette,
+    selectedIcon: HeroAppIcons.palette,
     destinationIds: ['mithka-appearance'],
   ),
   _SettingsCategoryDefinition(

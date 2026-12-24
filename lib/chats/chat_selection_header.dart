@@ -150,7 +150,7 @@ class ChatSelectionHeaderState extends State<ChatSelectionHeader> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: AppTextSize.bodyLarge,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       color: c.textPrimary,
                       decoration: TextDecoration.none,
                     ),

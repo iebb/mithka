@@ -296,7 +296,7 @@ void main() {
       )
       .data!;
 
-  testWidgets('tapping hide-sender flips the action label immediately', (
+  testWidgets('tapping hide-sender turns its switch on, the label stays', (
     tester,
   ) async {
     final forward = pendingForwardFromHandoff(
@@ -322,7 +322,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       rowLabel(tester, const ValueKey('composerForwardOptionSender')),
-      'Show sender',
+      'Remove sender',
     );
     expect(forward.removeSender, isTrue);
   });
@@ -358,11 +358,11 @@ void main() {
     expect(forward.removeSender, isTrue);
     expect(
       rowLabel(tester, const ValueKey('composerForwardOptionSender')),
-      'Show sender',
+      'Remove sender',
     );
     expect(
       rowLabel(tester, const ValueKey('composerForwardOptionCaption')),
-      'Show caption',
+      'Remove caption',
     );
   });
 

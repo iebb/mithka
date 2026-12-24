@@ -210,7 +210,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('search-archive-tag')), findsOneWidget);
     expect(
-      find.text('Mini Apps'),
+      find.text('Mini apps'),
       findsOneWidget,
       reason: 'the archive search has the same sections the main one does',
     );
@@ -223,7 +223,7 @@ void main() {
     await pumpSearch(tester, scope: ChatSearchScope.main);
 
     expect(find.byKey(const ValueKey('search-archive-tag')), findsNothing);
-    expect(find.text('Mini Apps'), findsOneWidget);
+    expect(find.text('Mini apps'), findsOneWidget);
   });
 
   testWidgets('holding the archive tag turns the page into the normal search', (

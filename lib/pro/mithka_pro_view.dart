@@ -220,6 +220,41 @@ class _MithkaProViewState extends State<MithkaProView> {
     return normalized.contains('cancel') || normalized == 'user_cancelled';
   }
 
+  List<Widget> _shop(MithkaProService service) => [
+    if (service.loading)
+      _notice(AppStringKeys.supporterPlansLoading)
+    else if (service.products.isEmpty) ...[
+      _notice(AppStringKeys.supporterPlansUnavailable),
+      _retryButton(service),
+    ] else
+      SettingsPanel(
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            _productCard(
+              service,
+              id: mithkaProMonthlyProductId,
+              titleKey: AppStringKeys.mithkaProMonthly,
+              periodKey: AppStringKeys.mithkaProPerMonth,
+            ),
+            const InsetDivider(leadingInset: 16),
+            _productCard(
+              service,
+              id: mithkaProYearlyProductId,
+              titleKey: AppStringKeys.mithkaProYearly,
+              periodKey: AppStringKeys.mithkaProPerYear,
+            ),
+          ],
+        ),
+      ),
+    const SizedBox(height: 14),
+    _purchaseButton(service),
+    const SizedBox(height: 6),
+    _accountButton(service),
+    if (!service.isPro && service.canManageSubscriptions)
+      _accountButton(service, manage: true),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final service = _service(context);
@@ -245,38 +280,12 @@ class _MithkaProViewState extends State<MithkaProView> {
             ),
           ),
           const SizedBox(height: 14),
-          if (service.loading)
-            _notice(AppStringKeys.supporterPlansLoading)
-          else if (service.products.isEmpty) ...[
-            _notice(AppStringKeys.supporterPlansUnavailable),
-            _retryButton(service),
-          ] else
-            SettingsPanel(
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  _productCard(
-                    service,
-                    id: mithkaProMonthlyProductId,
-                    titleKey: AppStringKeys.mithkaProMonthly,
-                    periodKey: AppStringKeys.mithkaProPerMonth,
-                  ),
-                  const InsetDivider(leadingInset: 16),
-                  _productCard(
-                    service,
-                    id: mithkaProYearlyProductId,
-                    titleKey: AppStringKeys.mithkaProYearly,
-                    periodKey: AppStringKeys.mithkaProPerYear,
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 14),
-          _purchaseButton(service),
-          const SizedBox(height: 6),
-          _accountButton(service),
-          if (!service.isPro && service.canManageSubscriptions)
-            _accountButton(service, manage: true),
+          // The stores only sell to phones. A computer used to show a dead
+          // button and the Google Play terms.
+          if (!service.mobileSupporterAvailable)
+            _notice(AppStringKeys.supporterBuyOnPhone)
+          else
+            ..._shop(service),
           if (_statusKey != null) _notice(_statusKey!),
           if (service.working)
             _notice(
@@ -298,16 +307,22 @@ class _MithkaProViewState extends State<MithkaProView> {
           ],
           const SizedBox(height: 10),
           _notice(AppStringKeys.supporterIconAccess),
-          _notice(AppStringKeys.supporterCancellation),
-          Text(
-            AppStrings.t(
-              service.isAppleStore
-                  ? AppStringKeys.mithkaProBillingNotice
-                  : AppStringKeys.supporterBillingNoticeGoogle,
+          if (service.mobileSupporterAvailable) ...[
+            _notice(AppStringKeys.supporterCancellation),
+            Text(
+              AppStrings.t(
+                service.isAppleStore
+                    ? AppStringKeys.mithkaProBillingNotice
+                    : AppStringKeys.supporterBillingNoticeGoogle,
+              ),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.35,
+                color: c.textTertiary,
+              ),
             ),
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, height: 1.35, color: c.textTertiary),
-          ),
+          ],
           const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -366,7 +381,7 @@ class _MithkaProViewState extends State<MithkaProView> {
           style: TextStyle(
             fontSize: 14,
             color: AppTheme.brand,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ),
@@ -386,7 +401,7 @@ class _MithkaProViewState extends State<MithkaProView> {
             style: TextStyle(
               color: AppTheme.brand,
               fontSize: 12,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               decoration: TextDecoration.underline,
             ),
           ),
@@ -478,7 +493,7 @@ class _MithkaProViewState extends State<MithkaProView> {
                   AppStrings.t(titleKey),
                   style: TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: c.textPrimary,
                   ),
                 ),
@@ -539,7 +554,7 @@ class _MithkaProViewState extends State<MithkaProView> {
                             AppStrings.t(titleKey),
                             style: TextStyle(
                               fontSize: 15,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                               color: selected ? AppTheme.brand : c.textPrimary,
                             ),
                           ),
@@ -561,7 +576,7 @@ class _MithkaProViewState extends State<MithkaProView> {
                               AppStrings.t(badgeKey),
                               style: TextStyle(
                                 fontSize: 9,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
                                 color: AppTheme.brand,
                               ),
                             ),
@@ -634,7 +649,7 @@ class _MithkaProViewState extends State<MithkaProView> {
                     ),
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       color: AppTheme.onBrand,
                     ),
                   ),
@@ -672,7 +687,7 @@ class _MithkaProViewState extends State<MithkaProView> {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 14,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               color: enabled ? AppTheme.brand : c.textTertiary,
             ),
           ),

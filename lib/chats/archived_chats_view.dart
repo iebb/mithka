@@ -80,7 +80,7 @@ class ArchivedChatsRow extends StatelessWidget {
           shape: BoxShape.circle,
         ),
         child: const AppIcon(
-          HeroAppIcons.message,
+          HeroAppIcons.archiveBox,
           size: 48 * 0.46,
           color: Colors.white,
         ),
@@ -515,7 +515,7 @@ class _ArchivedChatsViewState extends State<ArchivedChatsView> {
                 ? AppStringKeys.channelDirectMessagesMarkRead
                 : AppStringKeys.chatListMarkUnread,
           ),
-          icon: anyUnread ? HeroAppIcons.circleCheck : HeroAppIcons.eyeSlash,
+          icon: anyUnread ? HeroAppIcons.circleCheck : HeroAppIcons.envelope,
           onTap: () {
             toggleChatSelectionRead(widget.model, chats);
             _exitSelection();
@@ -672,11 +672,11 @@ class _ArchivedChatSwipeRowState extends State<_ArchivedChatSwipeRow> {
                       action();
                       setState(() => _offset = 0);
                     },
-                    child: const Center(
+                    child: Center(
                       child: AppIcon(
                         HeroAppIcons.inbox,
                         size: 22,
-                        color: Colors.white,
+                        color: AppTheme.onBrand,
                       ),
                     ),
                   ),

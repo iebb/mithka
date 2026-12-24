@@ -92,7 +92,7 @@ class SearchTokenHints extends StatelessWidget {
             AppStringKeys.searchTokenHintsTitle.l10n(context),
             style: AppTextStyle.footnote(
               c.textTertiary,
-              weight: AppTextWeight.semibold,
+              weight: AppTextWeight.medium,
             ),
           ),
         ),
@@ -135,7 +135,7 @@ class SearchTokenHints extends StatelessWidget {
                                 text: hint.token,
                                 style: AppTextStyle.caption(
                                   AppTheme.brand,
-                                  weight: AppTextWeight.semibold,
+                                  weight: AppTextWeight.medium,
                                 ),
                               ),
                               if (hint == searchTokenDateHint)
@@ -229,7 +229,7 @@ class SearchTokenSuggestionList extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyle.callout(
                             c.textPrimary,
-                            weight: AppTextWeight.semibold,
+                            weight: AppTextWeight.medium,
                           ),
                         ),
                         if (suggestion.subtitle case final subtitle?) ...[

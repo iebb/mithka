@@ -137,7 +137,7 @@ class _QRCodeViewState extends State<QRCodeView> {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [const Color(0xFFE6F2FF), c.groupedBackground],
+            colors: [c.listHeaderTint, c.groupedBackground],
           ),
         ),
         child: Column(
@@ -274,11 +274,7 @@ class _QRCodeViewState extends State<QRCodeView> {
                   AppStringKeys.qrCodeNoGroupQrCode.l10n(context),
                   style: TextStyle(fontSize: 14, color: c.textSecondary),
                 )
-              : const SizedBox(
-                  width: 28,
-                  height: 28,
-                  child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                ),
+              : const AppActivityIndicator(size: 28),
         ),
       );
     }

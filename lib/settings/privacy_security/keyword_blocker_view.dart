@@ -113,7 +113,7 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
               controller: _controller,
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => _add(),
-              style: TextStyle(fontSize: 16, color: c.textPrimary),
+              style: SettingsMetrics.title(c.textPrimary),
               decoration: InputDecoration(
                 border: InputBorder.none,
                 isCollapsed: true,
@@ -141,7 +141,7 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
                 style: TextStyle(
                   fontSize: 14,
                   color: AppTheme.onBrand,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
@@ -165,7 +165,7 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
               keyboardType: TextInputType.url,
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => _refreshing ? null : _refreshUrl(),
-              style: TextStyle(fontSize: 15, color: c.textPrimary),
+              style: SettingsMetrics.title(c.textPrimary),
               decoration: InputDecoration(
                 border: InputBorder.none,
                 isCollapsed: true,
@@ -183,21 +183,17 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: _refreshing ? c.searchFill : AppTheme.brand,
+                color: _refreshing ? c.insetFill : AppTheme.brand,
                 borderRadius: BorderRadius.circular(AppRadius.lg),
               ),
               child: _refreshing
-                  ? const SizedBox(
-                      width: 15,
-                      height: 15,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
+                  ? const AppActivityIndicator(size: 15)
                   : Text(
                       AppStrings.t(AppStringKeys.keywordBlockerDownload),
                       style: TextStyle(
                         fontSize: 14,
                         color: AppTheme.onBrand,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
             ),

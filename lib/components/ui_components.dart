@@ -8,10 +8,12 @@
 
 import 'dart:async';
 import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../app/ipad_window_chrome.dart';
 import '../app/top_corner_cluster.dart';
 import '../l10n/app_localizations.dart';
@@ -24,6 +26,7 @@ import '../theme/date_text.dart';
 import '../theme/theme_controller.dart';
 import 'app_icons.dart';
 import 'app_interactive_surface.dart';
+import 'desktop_affordances.dart';
 import 'desktop_content_constraint.dart';
 import 'settings_window_chrome.dart';
 
@@ -180,6 +183,7 @@ class SettingsSearchField extends StatelessWidget {
     this.onSubmitted,
     this.textInputAction = TextInputAction.search,
     this.compact = false,
+    this.onWhite = false,
   });
 
   final String hintText;
@@ -189,6 +193,9 @@ class SettingsSearchField extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final TextInputAction textInputAction;
   final bool compact;
+
+  /// The field rests on a white page rather than the grey settings one.
+  final bool onWhite;
 
   @override
   Widget build(BuildContext context) {
@@ -208,7 +215,7 @@ class SettingsSearchField extends StatelessWidget {
         horizontal: compact ? AppSpacing.md : AppSpacing.lg,
       ),
       decoration: BoxDecoration(
-        color: c.searchFill,
+        color: onWhite ? c.insetFill : c.searchFill,
         borderRadius: BorderRadius.circular(AppRadius.control),
       ),
       child: Row(
@@ -301,7 +308,7 @@ class SettingsHeaderAction extends StatelessWidget {
                 label.l10n(context),
                 style: AppTextStyle.body(
                   enabled ? AppTheme.brand : c.textTertiary,
-                  weight: AppTextWeight.semibold,
+                  weight: AppTextWeight.medium,
                 ),
               ),
       ),
@@ -363,7 +370,7 @@ class NavHeader extends StatelessWidget {
         style: pointerDense
             ? AppTextStyle.bodyLarge(
                 c.textPrimary,
-                weight: AppTextWeight.medium,
+                weight: AppTextWeight.semibold,
               )
             : AppTextStyle.title(c.textPrimary),
       ),
@@ -459,11 +466,18 @@ class NavHeader extends StatelessWidget {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: systemUiOverlayStyleForSurface(c.navBar),
-      // Only the root page of a two-column settings split shares the corner
-      // cluster's line for now; every other page keeps its header as is.
-      child: SettingsSplitPaneScope.isRootRoute(context)
-          ? TopClusterRowBeside(builder: (context, slot) => header(slot))
-          : header(null),
+      child: EscapeToDismiss(
+        // With a mouse and keyboard Esc is the back arrow, except while
+        // something is being typed.
+        enabled: pointerDense && effectiveOnBack != null,
+        whileTyping: false,
+        onDismiss: effectiveOnBack ?? () {},
+        // Only the root page of a two-column settings split shares the corner
+        // cluster's line for now; every other page keeps its header as is.
+        child: SettingsSplitPaneScope.isRootRoute(context)
+            ? TopClusterRowBeside(builder: (context, slot) => header(slot))
+            : header(null),
+      ),
     );
   }
 }
@@ -743,7 +757,7 @@ class _UnreadBadgeState extends State<UnreadBadge> {
     final style = DefaultTextStyle.of(context).style.merge(
       AppTextStyle.caption(
         context.colors.badgeText,
-        weight: AppTextWeight.semibold,
+        weight: AppTextWeight.medium,
       ),
     );
     final painter = TextPainter(
@@ -877,7 +891,7 @@ class _UnreadBadgeBody extends StatelessWidget {
             // (chats_unreadCounterText), so a theme can darken it for a pale
             // badge instead of being stuck with white.
             context.colors.badgeText,
-            weight: AppTextWeight.semibold,
+            weight: AppTextWeight.medium,
           ),
         ),
       ),
@@ -974,8 +988,10 @@ class RoleTag extends StatelessWidget {
     return switch (role) {
       MemberRole.owner => AppStrings.t(AppStringKeys.commonUiGroupOwner),
       MemberRole.admin => AppStrings.t(AppStringKeys.groupManagementLogAdmin),
-      MemberRole.member => AppStrings.t(AppStringKeys.groupManagementMembers),
-      MemberRole.channel => AppStrings.t(AppStringKeys.tabChannels),
+      MemberRole.member => AppStrings.t(AppStringKeys.roleBadgeMember),
+      MemberRole.channel => AppStrings.t(
+        AppStringKeys.appearanceChatViewChannel,
+      ),
     };
   }
 
@@ -1012,7 +1028,8 @@ class RoleTag extends StatelessWidget {
       child: Text(
         _label.l10n(context),
         style: AppTextStyle.tiny(
-          Colors.white,
+          // White was 1.8:1 on the owner's yellow.
+          readableForeground(_color),
           weight: AppTextWeight.medium,
         ).copyWith(fontSize: fontSize),
       ),
@@ -1052,6 +1069,40 @@ class InsetDivider extends StatelessWidget {
 /// Use [SettingsDivider.text] for a text-only selection list. Keeping these
 /// two alignments named prevents pages from inventing nearly-identical magic
 /// numbers such as 47, 48, 52, 54, 58, or 62.
+/// The one set of measurements every settings page is drawn with.
+///
+/// Rows, headings, notes, dividers, choices, fields and buttons all read these,
+/// so their left edges and text sizes agree on a pointer-driven desktop as well
+/// as on touch. A page that needs a row of its own should start from here too.
+abstract final class SettingsMetrics {
+  static bool get _dense => isDesktopTargetPlatform();
+
+  /// Left edge shared by row text, section headings and notes.
+  static double get inset => _dense ? AppSpacing.lg : AppSpacing.xxl;
+
+  static double get gap => _dense ? AppSpacing.md : AppSpacing.lg;
+
+  /// Where a row's title starts when it has a leading icon.
+  static double get iconTextInset => inset + AppIconSize.xl + gap;
+
+  static double get rowHeight => SettingsRow.resolveHeight();
+
+  static double get buttonHeight => _dense ? 38 : 48;
+
+  static TextStyle title(Color color) =>
+      _dense ? AppTextStyle.callout(color) : AppTextStyle.body(color);
+
+  static TextStyle value(Color color) =>
+      _dense ? AppTextStyle.caption(color) : AppTextStyle.footnote(color);
+
+  /// Maps the two named divider insets to where the titles really start.
+  static double divider(double named) => switch (named) {
+    AppMetric.settingsIconDividerInset when _dense => iconTextInset,
+    AppMetric.settingsTextDividerInset => inset,
+    _ => named,
+  };
+}
+
 class SettingsDivider extends StatelessWidget {
   const SettingsDivider({super.key})
     : leadingInset = AppMetric.settingsIconDividerInset;
@@ -1063,7 +1114,7 @@ class SettingsDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      InsetDivider(leadingInset: leadingInset);
+      InsetDivider(leadingInset: SettingsMetrics.divider(leadingInset));
 }
 
 /// Standard grouped settings card. Use this for left-label/right-value rows
@@ -1092,10 +1143,10 @@ class SettingsSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
+        SettingsMetrics.inset,
         AppSpacing.xxl,
-        AppSpacing.lg,
-        AppSpacing.xxl,
+        SettingsMetrics.inset,
         AppSpacing.sm,
       ),
       child: Align(
@@ -1104,7 +1155,7 @@ class SettingsSectionHeader extends StatelessWidget {
           text ?? AppStrings.t(titleKey!),
           style: TextStyle(
             fontSize: AppTextSize.footnote,
-            color: color ?? context.colors.textTertiary,
+            color: color ?? context.colors.textSecondary,
           ),
         ),
       ),
@@ -1135,17 +1186,36 @@ class SettingsCard extends StatelessWidget {
   final bool addDividers;
   final double dividerInset;
 
+  /// A row without an icon starts at the card's own inset, and so must the
+  /// line above it, whatever the card asked for.
+  static bool _hasNoLeading(Widget row) => switch (row) {
+    SettingsRow(:final leading) => leading == null,
+    SettingsSwitchRow(:final leading) => leading == null,
+    SettingsChoiceRow(:final leading) => leading == null,
+    SettingsFieldRow(:final leading) => leading == null,
+    _ => false,
+  };
+
   @override
   Widget build(BuildContext context) {
     final effectiveChildren = addDividers && children.length > 1
         ? <Widget>[
             for (var index = 0; index < children.length; index++) ...[
-              if (index > 0) InsetDivider(leadingInset: dividerInset),
+              if (index > 0)
+                InsetDivider(
+                  leadingInset: SettingsMetrics.divider(
+                    _hasNoLeading(children[index])
+                        ? AppMetric.settingsTextDividerInset
+                        : dividerInset,
+                  ),
+                ),
               children[index],
             ],
           ]
         : children;
     final card = Container(
+      // A card holding one short line is as wide as the ones around it.
+      width: double.infinity,
       decoration: BoxDecoration(
         color: context.colors.card,
         borderRadius: BorderRadius.circular(AppRadius.card),
@@ -1202,16 +1272,16 @@ class SettingsNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.fromSTEB(
-      AppSpacing.xs,
+    padding: EdgeInsetsDirectional.fromSTEB(
+      SettingsMetrics.inset,
       AppSpacing.sm,
-      AppSpacing.xs,
+      SettingsMetrics.inset,
       0,
     ),
     child: Text(
       text.l10n(context),
       style: AppTextStyle.footnote(
-        context.colors.textTertiary,
+        context.colors.textSecondary,
       ).copyWith(height: 1.35),
     ),
   );
@@ -1373,6 +1443,9 @@ class SettingsRow extends StatelessWidget {
     return AppInteractiveSurface(
       enabled: enabled,
       onTap: enabled ? onTap : null,
+      // The neutral hover grey is nearly the page colour, which made a card
+      // holding one row look as if it had vanished.
+      hoverColor: AppTheme.brand.withValues(alpha: 0.07),
       toggled: onTap == null ? null : trailingSwitch?.value,
       borderRadius: BorderRadius.circular(AppRadius.sm),
       child: ConstrainedBox(
@@ -1470,6 +1543,174 @@ class SettingsRow extends StatelessWidget {
   }
 }
 
+/// One option of a pick-one list: the whole row selects, a tick marks the
+/// current choice. Settings pages used five different marks for this.
+class SettingsChoiceRow extends StatelessWidget {
+  const SettingsChoiceRow({
+    super.key,
+    required this.title,
+    required this.selected,
+    required this.onTap,
+    this.subtitle,
+    this.leading,
+    this.enabled = true,
+  });
+
+  final String title;
+  final bool selected;
+  final VoidCallback? onTap;
+  final String? subtitle;
+  final Widget? leading;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    inMutuallyExclusiveGroup: true,
+    checked: selected,
+    child: SettingsRow(
+      title: title,
+      subtitle: subtitle,
+      subtitleMaxLines: null,
+      leading: leading,
+      enabled: enabled,
+      showChevron: false,
+      onTap: onTap,
+      // The tick keeps its width when absent, so titles never re-wrap.
+      trailing: SizedBox.square(
+        dimension: AppIconSize.lg,
+        child: selected
+            ? AppIcon(
+                HeroAppIcons.check,
+                size: AppIconSize.lg,
+                color: AppTheme.brand,
+              )
+            : null,
+      ),
+    ),
+  );
+}
+
+/// A labelled text field drawn as a settings row.
+class SettingsFieldRow extends StatelessWidget {
+  const SettingsFieldRow({
+    super.key,
+    required this.label,
+    required this.field,
+    this.leading,
+  });
+
+  final String label;
+
+  /// Usually a collapsed, right-aligned [TextField] styled with
+  /// [SettingsMetrics.title].
+  final Widget field;
+  final Widget? leading;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(minHeight: SettingsMetrics.rowHeight),
+    child: Padding(
+      padding: EdgeInsets.symmetric(horizontal: SettingsMetrics.inset),
+      child: Row(
+        children: [
+          if (leading != null) ...[
+            leading!,
+            SizedBox(width: SettingsMetrics.gap),
+          ],
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 72, maxWidth: 220),
+            child: Text(
+              label.l10n(context),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: SettingsMetrics.title(context.colors.textPrimary),
+            ),
+          ),
+          SizedBox(width: SettingsMetrics.gap),
+          Expanded(child: field),
+        ],
+      ),
+    ),
+  );
+}
+
+enum SettingsButtonKind { primary, secondary, destructive }
+
+/// The full-width button under a settings form.
+class SettingsButton extends StatelessWidget {
+  const SettingsButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.kind = SettingsButtonKind.primary,
+    this.busy = false,
+    this.icon,
+  });
+
+  final String label;
+
+  /// Null draws the button dimmed and inert.
+  final VoidCallback? onTap;
+  final SettingsButtonKind kind;
+  final bool busy;
+  final AppIconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final (fill, ink) = switch (kind) {
+      SettingsButtonKind.primary => (AppTheme.brand, AppTheme.onBrand),
+      SettingsButtonKind.secondary => (context.colors.card, AppTheme.brand),
+      SettingsButtonKind.destructive => (context.colors.card, AppTheme.tagRed),
+    };
+    final enabled = onTap != null && !busy;
+    return Opacity(
+      opacity: enabled || busy ? 1 : 0.4,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
+        child: AppInteractiveSurface(
+          semanticLabel: label.l10n(context),
+          enabled: enabled,
+          onTap: enabled ? onTap : null,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: SettingsMetrics.buttonHeight,
+              minWidth: double.infinity,
+            ),
+            child: Center(
+              // Without it a bar at the bottom of a page grows to fill it.
+              heightFactor: 1,
+              child: busy
+                  ? AppActivityIndicator(size: AppIconSize.lg, color: ink)
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (icon != null) ...[
+                          AppIcon(icon!, size: AppIconSize.lg, color: ink),
+                          const SizedBox(width: AppSpacing.md),
+                        ],
+                        Flexible(
+                          child: Text(
+                            label.l10n(context),
+                            textAlign: TextAlign.center,
+                            style: SettingsMetrics.title(
+                              ink,
+                            ).copyWith(fontWeight: AppTextWeight.medium),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Project-native switch used instead of Material/Cupertino controls.
 class AppSwitch extends StatelessWidget {
   const AppSwitch({
@@ -1493,7 +1734,9 @@ class AppSwitch extends StatelessWidget {
     final height = pointerDense ? 22.0 : 30.0;
     final padding = pointerDense ? 2.0 : 2.0;
     final handleSize = pointerDense ? 18.0 : 26.0;
-    final trackColor = value ? c.linkBlue : c.textTertiary;
+    final trackColor = value
+        ? AppTheme.brand
+        : c.textTertiary.withValues(alpha: 0.5);
     // The active handle sits on the accent, so it follows the theme's own
     // on-accent token rather than the page brightness — a light accent needs a
     // dark handle whatever the rest of the theme is doing. Off, the handle
@@ -1649,7 +1892,7 @@ class SettingsFilterChip extends StatelessWidget {
       style: TextStyle(
         color: foreground,
         fontSize: dense ? AppTextSize.footnote : AppTextSize.callout,
-        fontWeight: selected ? AppTextWeight.semibold : AppTextWeight.medium,
+        fontWeight: selected ? AppTextWeight.medium : AppTextWeight.regular,
       ),
     );
     return AppInteractiveSurface(
@@ -1843,14 +2086,45 @@ class _AppActivityIndicatorState extends State<AppActivityIndicator>
           angle: _controller.value * math.pi * 2,
           child: child,
         ),
-        child: AppIcon(
-          HeroAppIcons.arrowsRotate,
-          size: widget.size,
-          color: widget.color ?? context.colors.linkBlue,
+        child: CustomPaint(
+          size: Size.square(widget.size),
+          painter: _ActivityRingPainter(
+            widget.color ?? context.colors.linkBlue,
+          ),
         ),
       ),
     ),
   );
+}
+
+/// A bright arc over a faint full ring. The spinner used to be the
+/// refresh icon turning, which reads as a button.
+class _ActivityRingPainter extends CustomPainter {
+  const _ActivityRingPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = (size.shortestSide / 11).clamp(1.5, 3.0);
+    final rect = (Offset.zero & size).deflate(stroke / 2);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      rect,
+      0,
+      math.pi * 2,
+      false,
+      paint..color = color.withValues(alpha: color.a * 0.18),
+    );
+    canvas.drawArc(rect, 0, math.pi * 0.75, false, paint..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_ActivityRingPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 /// Project-owned determinate progress track.
@@ -1988,7 +2262,7 @@ class AppValueScrubber extends StatelessWidget {
                     child: Container(
                       height: compact ? 3 : 4,
                       decoration: BoxDecoration(
-                        color: context.colors.linkBlue,
+                        color: AppTheme.brand,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -1999,7 +2273,7 @@ class AppValueScrubber extends StatelessWidget {
                       width: compact ? 12 : 18,
                       height: compact ? 12 : 18,
                       decoration: BoxDecoration(
-                        color: context.colors.linkBlue,
+                        color: AppTheme.brand,
                         shape: BoxShape.circle,
                         border: Border.all(
                           color: context.colors.card,
@@ -2134,7 +2408,7 @@ class _AppRangeScrubberState extends State<AppRangeScrubber> {
                 Positioned(
                   left: 22 + trackWidth * start,
                   width: trackWidth * (end - start),
-                  child: Container(height: 4, color: context.colors.linkBlue),
+                  child: Container(height: 4, color: AppTheme.brand),
                 ),
                 for (final thumb in [(true, start), (false, end)])
                   Positioned(
@@ -2172,7 +2446,7 @@ class _AppRangeScrubberState extends State<AppRangeScrubber> {
                               width: 18,
                               height: 18,
                               decoration: BoxDecoration(
-                                color: context.colors.linkBlue,
+                                color: AppTheme.brand,
                                 shape: BoxShape.circle,
                                 border: Border.all(
                                   color: context.colors.card,

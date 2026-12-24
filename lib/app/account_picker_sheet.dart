@@ -151,7 +151,7 @@ class _AccountPickerRow extends StatelessWidget {
           decoration: BoxDecoration(
             color: selected
                 ? AppTheme.brand.withValues(alpha: 0.12)
-                : c.searchFill,
+                : c.insetFill,
             borderRadius: BorderRadius.circular(AppRadius.md),
           ),
           child: Row(
@@ -171,8 +171,8 @@ class _AccountPickerRow extends StatelessWidget {
                         color: c.textPrimary,
                         fontSize: 13,
                         fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w500,
+                            ? FontWeight.w500
+                            : FontWeight.w400,
                       ),
                     ),
                     // The same hide-phone policy the other account
@@ -208,7 +208,7 @@ class _AccountPickerRow extends StatelessWidget {
                       style: TextStyle(
                         color: AppTheme.brand,
                         fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
@@ -242,9 +242,9 @@ class _AccountPickerAvatar extends StatelessWidget {
           : Text(
               name.characters.first.toUpperCase(),
               style: TextStyle(
-                color: Colors.white,
+                color: AppTheme.onBrand,
                 fontSize: size * 0.4,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
     );

@@ -1,7 +1,11 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/confirm_dialog.dart';
+import '../../components/empty_state.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/ui_components.dart';
 import '../../contacts/contact_users.dart';
@@ -30,6 +34,8 @@ class _ContactSharePickerViewState extends State<ContactSharePickerView> {
   final _search = TextEditingController();
   List<_ShareContact> _contacts = const [];
   bool _loading = true;
+  bool _failed = false;
+  bool _asking = false;
 
   @override
   void initState() {
@@ -59,7 +65,23 @@ class _ContactSharePickerViewState extends State<ContactSharePickerView> {
     Navigator.of(context).pop();
   }
 
-  void _select(MessageContactCard contact) {
+  /// A shared contact hands over someone's phone number, so one click on a
+  /// list row is not enough to send it.
+  Future<void> _select(MessageContactCard contact) async {
+    if (_asking) return;
+    _asking = true;
+    final confirmed = await confirmDialog(
+      context,
+      title: AppStrings.t(AppStringKeys.contactShareConfirmTitle, {
+        'value1': contact.displayName,
+      }),
+      message: AppStrings.t(AppStringKeys.contactShareConfirmMessage, {
+        'value1': TDParse.formatPhone(contact.phoneNumber),
+      }),
+      confirmText: AppStrings.t(AppStringKeys.contactShareConfirmAction),
+    );
+    _asking = false;
+    if (!confirmed || !mounted) return;
     final callback = widget.onSelect;
     if (callback != null) {
       unawaited(Future<void>.sync(() => callback(contact)));
@@ -70,6 +92,13 @@ class _ContactSharePickerViewState extends State<ContactSharePickerView> {
 
   Future<void> _load() async {
     final loaded = <_ShareContact>[];
+    if (_failed) {
+      setState(() {
+        _loading = true;
+        _failed = false;
+      });
+    }
+    var failed = false;
     try {
       for (final (id, user) in await fetchContactUsers(TdClient.shared)) {
         final phone = user.str('phone_number') ?? '';
@@ -92,10 +121,14 @@ class _ContactSharePickerViewState extends State<ContactSharePickerView> {
           b.card.displayName.toLowerCase(),
         ),
       );
-    } catch (_) {}
+    } catch (error) {
+      debugPrint('Loading contacts failed: $error');
+      failed = true;
+    }
     if (!mounted) return;
     setState(() {
       _contacts = loaded;
+      _failed = failed;
       _loading = false;
     });
   }
@@ -159,6 +192,8 @@ class _ContactSharePickerViewState extends State<ContactSharePickerView> {
           Expanded(
             child: _loading
                 ? const Center(child: AppActivityIndicator(size: 24))
+                : _failed
+                ? AppEmptyState.failed(onRetry: _load)
                 : visible.isEmpty
                 ? Center(
                     child: Text(
@@ -173,6 +208,9 @@ class _ContactSharePickerViewState extends State<ContactSharePickerView> {
                         const InsetDivider(leadingInset: 70),
                     itemBuilder: (context, index) {
                       final contact = visible[index];
+                      final phone = TDParse.formatPhone(
+                        contact.card.phoneNumber,
+                      );
                       return GestureDetector(
                         key: ValueKey('shareContact-${contact.card.userId}'),
                         behavior: HitTestBehavior.opaque,
@@ -204,16 +242,20 @@ class _ContactSharePickerViewState extends State<ContactSharePickerView> {
                                         color: c.textPrimary,
                                       ),
                                     ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      contact.card.phoneNumber,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: c.textSecondary,
+                                    // A contact saved without a name is
+                                    // already titled by its number.
+                                    if (phone != contact.card.displayName) ...[
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        phone,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: c.textSecondary,
+                                        ),
                                       ),
-                                    ),
+                                    ],
                                   ],
                                 ),
                               ),

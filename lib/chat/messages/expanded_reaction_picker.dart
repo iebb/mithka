@@ -233,7 +233,7 @@ class _ExpandedReactionPickerState extends State<ExpandedReactionPicker> {
         margin: const EdgeInsets.symmetric(horizontal: 2),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF4A4A4E) : null,
+          color: selected ? AppTheme.brand.withValues(alpha: 0.18) : null,
           borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: SizedBox(width: 28, height: 28, child: Center(child: child)),

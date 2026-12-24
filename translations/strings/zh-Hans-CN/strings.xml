@@ -31,12 +31,12 @@
     <string name="accountBackupFreshSessionCreate">创建新会话</string>
     <string name="accountBackupFreshSessionInteractive">继续登录步骤以完成新会话创建。</string>
     <string name="accountBackupFreshSessionMessage">已成功恢复会话。为避免在多个设备上使用同一个 Telegram 会话，Mithka 可以基于该会话通过二维码登录创建一个新会话。Telegram 可能会要求输入两步验证密码。</string>
-    <string name="accountBackupFreshSessionReady">已在槽位 {value1} 创建新会话</string>
+    <string name="accountBackupFreshSessionReady">已为本设备创建新的登录</string>
     <string name="accountBackupFreshSessionTitle">创建新会话？</string>
     <string name="accountBackupFreshSessionUseRestored">使用已恢复的会话</string>
     <string name="accountBackupFreshSessionWaiting">正在创建新会话...</string>
     <string name="accountBackupIOSOnly">账号备份仅支持 iOS。</string>
-    <string name="accountBackupImported">已导入到账号槽位 {value1}</string>
+    <string name="accountBackupImported">账号已添加</string>
     <string name="accountBackupInvalidImportedMessage">此会话字符串已失效，或可能已被撤销。请从仍登录的设备重新导出会话。</string>
     <string name="accountBackupInvalidMessage">{value1} 的已保存会话已失效，或可能已被撤销。要从云备份删除吗？</string>
     <string name="accountBackupInvalidTitle">会话已失效</string>
@@ -52,13 +52,15 @@
     <string name="accountBackupNotice">只会将 TDLib 会话文件保存到设备的钥匙串。消息数据库、媒体、日志和缓存不会被备份。若要把这个钥匙串项迁移到新设备，请从加密的设备备份恢复。</string>
     <string name="accountBackupNoticeAndroid">Android 备份仅保存 TDLib 授权会话，不会备份消息、媒体、日志或缓存。</string>
     <string name="accountBackupNoticeDeviceOnly">仅在本机保存 Telegram 登录会话，不会同步。移除账号或卸载 Mithka 时，备份也会删除。</string>
-    <string name="accountBackupNoticeICloud">iCloud 钥匙串仅保存 TDLib 授权会话，不会备份消息、媒体、日志或缓存。</string>
+    <string name="accountBackupNoticeICloud">仅保存登录状态，不包含消息和媒体。开启 iCloud 钥匙串后，也会同步到你的其他 Apple 设备。保存在本机的备份不会离开本机。</string>
+    <string name="accountBackupNoticeMac">仅将登录状态保存到这台 Mac 的钥匙串，不包含消息和媒体。从 Mithka 移除账号会同时删除备份。iCloud 同步需要 App Store 或 TestFlight 版本的 Mithka。</string>
     <string name="accountBackupNoticeWithLocal">云备份可随加密的设备备份迁移。保存在此设备上的备份会单独存放且永不同步。只保存 TDLib 授权会话；不会备份消息、媒体、日志或缓存。</string>
+    <string name="accountBackupNow">立即备份</string>
     <string name="accountBackupRestore">恢复</string>
     <string name="accountBackupRestoreAccount">恢复已保存账号</string>
     <string name="accountBackupRestoreMessage">这会把已保存的会话导入为一个新账号。该会话必须仍在 Telegram 服务器上有效。</string>
     <string name="accountBackupRestoreTitle">恢复已保存的会话？</string>
-    <string name="accountBackupRestored">已恢复到账号槽位 {value1}</string>
+    <string name="accountBackupRestored">账号已恢复</string>
     <string name="accountBackupSaveOnDevice">在此设备上保存备份</string>
     <string name="accountBackupSaved">会话已保存（{value1}）</string>
     <string name="accountBackupSessions">已保存会话</string>
@@ -141,6 +143,7 @@
     <string name="addPeopleNoUsersFound">没有找到用户</string>
     <string name="addPeopleUsernameOrPhonePlaceholder">用户名/手机号</string>
     <string name="advancedInput">输入</string>
+    <string name="advancedLimitsSection">突破 Telegram 上限</string>
     <string name="advancedNetwork">网络</string>
     <string name="advancedTitle">高级</string>
     <string name="aiAddModel">添加模型</string>
@@ -272,7 +275,6 @@
     <string name="aiSummaryTechnicalDetails">技术详情</string>
     <string name="aiSummaryThinking">思考中…</string>
     <string name="aiSummaryTitle">AI 总结</string>
-    <string name="aiSummaryTopicTime">时间</string>
     <string name="aiSummaryTopics">热聊话题</string>
     <string name="aiSummaryUnavailable">AI 请求失败。请重试；如果问题持续，请检查 AI 设置。</string>
     <string name="aiSummaryUncertainties">不确定信息</string>
@@ -286,11 +288,11 @@
     <string name="aiTranslatePrompts">翻译提示词</string>
     <string name="aiTranslateUsing">翻译使用</string>
     <string name="aiUnreadSummary">未读聊天总结</string>
-    <string name="aiUnreadSummaryDescription">在未读消息数量旁显示相连的圆形 AI 按钮。</string>
+    <string name="aiUnreadSummaryDescription">在未读数旁显示 AI 按钮，摘要使用消息本身的语言。</string>
     <string name="apiCredentialsCustomClientApi">自定义客户端 API</string>
     <string name="apiCredentialsDescription">使用你自己的 Telegram 客户端 API 凭据，并可覆盖 TDLib 上报的设备、系统和应用版本信息。更改将在下次启动或重新登录时生效。</string>
     <string name="apiCredentialsTitle">自定义 API 凭据</string>
-    <string name="apiCredentialsUserAgent">TDLib 用户代理</string>
+    <string name="apiCredentialsUserAgent">向 Telegram 显示的设备</string>
     <string name="appDialogRequiredField">必填</string>
     <string name="appIconAstronaut">宇航员</string>
     <string name="appIconAurora">极光 M</string>
@@ -393,7 +395,7 @@
     <string name="appLocaleUkrainian">Українська</string>
     <string name="appLocaleVietnamese">Tiếng Việt</string>
     <string name="appLockAutoLock">自动锁定</string>
-    <string name="appLockAutoLockDescription">离开 Mithka 一段时间后需要重新输入锁定密码。</string>
+    <string name="appLockAutoLockDescription">离开一段时间后锁定 Mithka。</string>
     <string name="appLockAutoLockDisabled">停用</string>
     <string name="appLockAutoLockFiveHours">离开 5 小时后</string>
     <string name="appLockAutoLockFiveMinutes">离开 5 分钟后</string>
@@ -416,9 +418,9 @@
     <string name="appLockCreateGesture">连接至少 4 个点以创建手势</string>
     <string name="appLockCreatePin">创建 4 位 PIN</string>
     <string name="appLockDescription">Mithka 启动或离开应用达到所选时间后，需要使用 PIN 或手势解锁。</string>
-    <string name="appLockDisable">关闭锁定密码</string>
+    <string name="appLockDisable">关闭应用锁</string>
     <string name="appLockDrawGesture">请输入手势密码</string>
-    <string name="appLockEnabled">开启应用锁</string>
+    <string name="appLockEnabled">使用应用锁</string>
     <string name="appLockEnterPin">输入 4 位 PIN</string>
     <string name="appLockFaceId">面容 ID</string>
     <string name="appLockFaceUnlock">面容解锁</string>
@@ -453,6 +455,33 @@
     <string name="appearanceAvatarOnlineStatusNote">在私聊头像右下角显示状态点：在线为绿色，离线后 15、30、60 分钟内依次为黄、橙、红色。</string>
     <string name="appearanceAvatarPreviewMenu">用户头像操作菜单</string>
     <string name="appearanceAvatarPreviewMenuDescription">长按群成员头像（桌面端右键）显示操作菜单和头像预览</string>
+    <string name="appearanceAvatarPreviewMenuDescriptionDesktop">右键点击群成员头像以显示操作和头像预览</string>
+    <string name="appearanceLargeUnreadCounts">较大未读数的显示</string>
+    <string name="avatarCropDesktopHint">拖动可移动，滚动可缩放</string>
+    <string name="avatarCropHint">拖动可移动，双指可缩放</string>
+    <string name="callIncomingVideo">视频来电</string>
+    <string name="callIncomingVoice">语音来电</string>
+    <string name="chatAdministratorManageTopics">管理话题</string>
+    <string name="chatClearHistoryFailed">无法清空聊天记录，请重试。</string>
+    <string name="chatDeleteChat">删除聊天</string>
+    <string name="chatDeleteForEveryoneNote">将为此聊天中的所有人删除。</string>
+    <string name="chatDeleteOptionForEveryone">同时为 {value1} 删除</string>
+    <string name="chatDeleteSelectedForEveryone">为所有人删除选中的 {value1} 条消息？</string>
+    <string name="chatForwardOptionCancel">不转发</string>
+    <string name="chatLeaveFinalQuestion">退出“{value1}”？</string>
+    <string name="chatListLocalPinAbout">置顶超过 Telegram 上限（{value1} 个）的聊天，多出的部分只保存在本设备，不会同步。</string>
+    <string name="checklistComposerPremiumRequired">发送清单需要 Telegram Premium，此账号尚未开通。</string>
+    <string name="confirmApproveAllMessage">将批准全部 {value1} 位等待者。</string>
+    <string name="confirmDeclineAllMessage">将拒绝全部 {value1} 位等待者。</string>
+    <string name="contactShareConfirmAction">分享</string>
+    <string name="contactShareConfirmMessage">对方的姓名和手机号（{value1}）将发送到此聊天。</string>
+    <string name="contactShareConfirmTitle">分享 {value1} 的名片？</string>
+    <string name="discardDraftConfirm">放弃</string>
+    <string name="discardDraftKeep">继续编辑</string>
+    <string name="discardDraftMessage">已输入或添加的内容将会丢失。</string>
+    <string name="discardDraftTitle">放弃这份草稿？</string>
+    <string name="doubleClickIncoming">双击收到的消息</string>
+    <string name="doubleClickOutgoing">双击发送的消息</string>
     <string name="doubleTapActionNone">无</string>
     <string name="doubleTapActionSendReaction">发送回应</string>
     <string name="doubleTapIncoming">双击收到的消息</string>
@@ -461,7 +490,7 @@
     <string name="appearanceAnimateStatusEmoji">播放动态状态表情</string>
     <string name="appearanceArchivedChats">归档的聊天</string>
     <string name="appearanceArchivedChatsDesktopHint">在桌面端，下拉显示的已归档聊天会保持在顶部，以便使用鼠标访问。已保存的选择仍会应用于移动端。</string>
-    <string name="appearanceArchivedChatsHidden">不显示</string>
+    <string name="appearanceArchivedChatsHidden">隐藏</string>
     <string name="appearanceArchivedChatsPullDown">下拉时显示</string>
     <string name="appearanceAvatarsAndSidebar">头像与侧边栏</string>
     <string name="appearanceCacheCleaned">已清理</string>
@@ -473,7 +502,7 @@
     <string name="appearanceRoundUnreadCounts">未读数字舍入</string>
     <string name="appearanceRoundUnreadCountsHint">将 4777 显示为 4K</string>
     <string name="appearanceChatFolders">聊天分组</string>
-    <string name="appearanceChatFoldersHidden">不显示</string>
+    <string name="appearanceChatFoldersHidden">隐藏</string>
     <string name="appearanceChatFoldersMenu">右上角文件夹</string>
     <string name="appearanceChatFoldersTabs">顶部标签页</string>
     <string name="appearanceChatList">聊天列表</string>
@@ -510,7 +539,7 @@
     <string name="appearanceLocalFonts">本机字体</string>
     <string name="appearanceLocalFontsDescription">已安装在本机系统中的字体，无需网络下载，可直接渲染。</string>
     <string name="appearanceManage">管理</string>
-    <string name="appearanceMergeConsecutiveImages">合并显示媒体相册</string>
+    <string name="appearanceMergeConsecutiveImages">将连续的图片合并为相册</string>
     <string name="appearanceMessageActionMenu">消息操作菜单</string>
     <string name="appearanceMessageActionMenuDropdown">下拉菜单</string>
     <string name="appearanceMessageActionMenuGrid">网格</string>
@@ -557,9 +586,9 @@
     <string name="appearanceShowMessageBubbles">显示消息气泡</string>
     <string name="appearanceShowMessageBubblesDescription">关闭后将不使用自定义气泡图片，消息改用主题自带的气泡。已选的样式会保留。</string>
     <string name="appearanceShowNameColors">名字颜色</string>
-    <string name="appearanceShowPlainMemberRoleTags">显示普通成员标签</string>
+    <string name="appearanceShowPlainMemberRoleTags">为普通成员显示标签</string>
     <string name="appearanceShowPremiumStatusEmoji">Premium 状态表情</string>
-    <string name="appearanceShowUnreadChatCount">未读会话数</string>
+    <string name="appearanceShowUnreadChatCount">按聊天数而非消息数统计</string>
     <string name="appearanceSize">界面</string>
     <string name="appearanceStatusAnimated">动态</string>
     <string name="appearanceStatusDisplay">显示状态</string>
@@ -743,7 +772,7 @@
     <string name="businessToolsExistingChats">现有聊天</string>
     <string name="businessToolsGreetingMessage">问候消息</string>
     <string name="businessToolsGreetingSticker">问候贴纸</string>
-    <string name="businessToolsInvertSelectedChats">反转选定的聊天记录</string>
+    <string name="businessToolsInvertSelectedChats">除选定聊天外的所有人</string>
     <string name="businessToolsMessage">消息</string>
     <string name="businessToolsMessageCount">{value1} 消息</string>
     <string name="businessToolsMessages">消息</string>
@@ -899,7 +928,7 @@
     <string name="chatAutoDeleteCountdown">消息将在{value1}后自动删除</string>
     <string name="chatBlockUserConfirm">屏蔽用户</string>
     <string name="chatBlockUserDone">已屏蔽用户并发送举报</string>
-    <string name="chatBlockUserFailed">无法屏蔽用户：{value1}</string>
+    <string name="chatBlockUserFailed">无法屏蔽此用户，请重试。</string>
     <string name="chatBlockUserMessage">屏蔽此发送者、举报此消息以供审核，并立即从此聊天中移除该发送者的消息？</string>
     <string name="chatBlockUserTitle">屏蔽滥用用户？</string>
     <string name="chatBusinessBotCanReply">商务机器人可在此聊天中回复</string>
@@ -934,7 +963,7 @@
     <string name="chatDeleteUnavailable">无法删除此聊天。</string>
     <string name="chatDeletedAccountName">已注销账号</string>
     <string name="chatEditMessageTitle">编辑消息</string>
-    <string name="chatGoToMessage">前往消息</string>
+    <string name="chatGoToMessage">跳转到消息 ID</string>
     <string name="chatGoToMessageHint">输入消息 ID</string>
     <string name="chatReplyInAnotherChatTitle">回复到</string>
     <string name="chatEditPlainText">普通文本</string>
@@ -997,7 +1026,7 @@
     <string name="chatFolderManagementSelectAtLeastOneGroupOrChannel">至少选择一组或频道</string>
     <string name="chatFolderManagementShowFolderTagsInChatList">在聊天列表中显示文件夹标签</string>
     <string name="chatFolderManagementThisFolderHasNoChatsThatCanBe">该文件夹没有可以共享的聊天记录</string>
-    <string name="chatFolderManagementValue1ChatsTapToCopy">{value1} 聊天记录 · 点击复制</string>
+    <string name="chatFolderManagementValue1ChatsTapToCopy">{value1} 个聊天 · 复制链接</string>
     <string name="chatForwardFailed">转发失败：{value1}</string>
     <string name="chatForwardProtected">该消息受保护，无法转发</string>
     <string name="chatForwardPending">转发消息</string>
@@ -1007,8 +1036,6 @@
     <string name="chatForwardChangeRecipient">更换收件人</string>
     <string name="chatForwardRemoveCaption">移除说明</string>
     <string name="chatForwardRemoveSender">隐藏发送者</string>
-    <string name="chatForwardShowSender">显示发送者</string>
-    <string name="chatForwardShowCaption">显示说明</string>
     <string name="chatForwardRenderMarkdown">转发时渲染 Markdown</string>
     <string name="chatForwardRenderMarkdownPremium">转发时渲染 Markdown 需要 Telegram Premium</string>
     <string name="chatForwardToTitle">转发到</string>
@@ -1031,7 +1058,7 @@
     <string name="chatInfoCreate">创建</string>
     <string name="chatInfoCreateFolderFailed">无法创建聊天分组</string>
     <string name="chatInfoCreateFolderTitle">新建聊天分组</string>
-    <string name="chatInfoDisableExplicitFolderWarning">关闭显式分组会将此聊天移出；如果自动分组规则仍会命中，则会加入排除列表。</string>
+    <string name="chatInfoDisableExplicitFolderWarning">关闭某个文件夹会将此聊天移出。如果仍符合该文件夹的规则，则会加入其排除列表。</string>
     <string name="chatInfoFolderName">分组 {value1}</string>
     <string name="chatInfoFolderNameLabel">分组名称</string>
     <string name="chatInfoChannelAlbum">频道相册</string>
@@ -1040,8 +1067,8 @@
     <string name="chatInfoGroupAnnouncement">群公告</string>
     <string name="chatInfoChannelAnnouncementEmpty">暂无频道公告</string>
     <string name="chatInfoGroupAnnouncementEmpty">暂无群公告</string>
-    <string name="chatInfoChannelApps">频道应用</string>
-    <string name="chatInfoGroupApps">群应用</string>
+    <string name="chatInfoChannelApps">媒体与文件</string>
+    <string name="chatInfoGroupApps">媒体与文件</string>
     <string name="chatInfoChannelChat">频道</string>
     <string name="chatInfoGroupChat">群聊</string>
     <string name="chatInfoChannelFiles">频道文件</string>
@@ -1171,8 +1198,8 @@
     <string name="chatMembersPromote">设为管理员</string>
     <string name="chatMembersPromoteFirst">请先将该成员设为管理员，再设置管理员头衔。</string>
     <string name="chatMembersRemoveFailedPermission">移除失败，可能没有权限</string>
-    <string name="chatMembersRemoveMemberConfirmation">将 {value1} 移出群聊？</string>
-    <string name="chatMembersRemoveMemberConfirmationChannel">将 {value1} 移出频道？</string>
+    <string name="chatMembersRemoveMemberConfirmation">将 {value1} 移出群组？在你将其从已移除用户列表中解除之前，对方无法重新加入。</string>
+    <string name="chatMembersRemoveMemberConfirmationChannel">将 {value1} 移出频道？在你将其从已移除用户列表中解除之前，对方无法重新加入。</string>
     <string name="chatMembersRemoveMemberTitle">移除成员</string>
     <string name="chatMembersRemovedTitle">黑名单</string>
     <string name="chatMembersSearchHint">搜索成员</string>
@@ -1185,8 +1212,8 @@
     <string name="chatMembersSetTitle">设置名牌</string>
     <string name="chatMembersSubscribersTitleWithCount">订阅者 ({value1})</string>
     <string name="chatMembersTitleWithCount">群成员 ({value1})</string>
-    <string name="chatMembersUnban">解除封禁</string>
-    <string name="chatMembersUnbanConfirmation">将 {value1} 移出黑名单？</string>
+    <string name="chatMembersUnban">允许重新加入</string>
+    <string name="chatMembersUnbanConfirmation">允许 {value1} 重新加入？对方不会被自动加回。</string>
     <string name="chatMembersUnrestrict">取消限制</string>
     <string name="chatMembersUpdateFailed">无法修改该成员。</string>
     <string name="chatMenu">菜单</string>
@@ -1267,7 +1294,7 @@
     <string name="chatSendFailedRateLimited">Telegram 暂时限制了消息发送，请稍后重试。</string>
     <string name="chatSendFailedTitle">消息未发送</string>
     <string name="chatSendFailedUnavailable">此账号或聊天已不可用。</string>
-    <string name="chatStickerAddSuccess">已添加到表情</string>
+    <string name="chatStickerAddSuccess">已添加到收藏</string>
     <string name="chatStickerPacksAddAll">全部添加</string>
     <string name="chatStickerPacksAddCount">添加 ({value1})</string>
     <string name="chatStickerPacksAdded">已添加</string>
@@ -1415,7 +1442,7 @@
     <string name="communityEditSection">信息</string>
     <string name="communityEditTitle">编辑社群</string>
     <string name="communityEditUnsupported">内置 TDLib 暂不支持此操作</string>
-<string name="communityNoChats">没有符合搜索条件的社群聊天</string>
+    <string name="communityNoChats">此社群中还没有聊天</string>
     <string name="communityShowAsOneChat">显示为一个聊天</string>
     <string name="communityShowAsOneChatDescription">在聊天列表中将此社群收纳为一个可展开的项目。</string>
     <string name="communityTitle">社群</string>
@@ -1476,10 +1503,10 @@
     <string name="composerReplyOptionQuote">引用部分消息</string>
     <string name="composerReplyOptionAnotherChat">在另一个聊天中回复</string>
     <string name="composerReplyOptionClearQuote">清除引用</string>
-    <string name="composerReplyOptionApply">应用更改</string>
+    <string name="composerReplyOptionApply">完成</string>
     <string name="composerReplyOptionCancel">取消回复</string>
     <string name="composerReplyOptionsHint">回复选项</string>
-    <string name="composerReplyTapHint">点击此处查看回复选项</string>
+    <string name="composerReplyTapHint">回复选项</string>
     <string name="composerMediaSearch">搜索表情、贴纸或 GIF</string>
     <string name="composerMediaSearchEmpty">无结果</string>
     <string name="composerMediaSelectionLimit">最多选择 {value1} 张照片或视频。</string>
@@ -1563,9 +1590,9 @@
     <string name="desktopHotkeyNewChat">新建聊天</string>
     <string name="desktopHotkeyOpenSettings">打开设置</string>
     <string name="desktopHotkeysConflict">该快捷键已被占用。</string>
-    <string name="desktopHotkeysControlEnterDetail">Ctrl+Enter 发送消息；Enter 换行。</string>
+    <string name="desktopHotkeysControlEnterDetail">{value1}+Enter 发送消息；Enter 换行。</string>
     <string name="desktopHotkeysDescription">自定义桌面版快捷键。更改会立即应用到主窗口。</string>
-    <string name="desktopHotkeysEnterSendDetail">Enter 发送消息；Ctrl+Enter 换行。</string>
+    <string name="desktopHotkeysEnterSendDetail">Enter 发送消息；{value1}+Enter 换行。</string>
     <string name="desktopHotkeysRecordHint">请组合 Ctrl、Alt 或 Command 与按键。F1–F12 可单独使用。</string>
     <string name="desktopHotkeysRecordPrompt">按下新的快捷键</string>
     <string name="desktopHotkeysRequiresModifier">请为此按键添加修饰键，或选择 F1–F12。</string>
@@ -1682,6 +1709,10 @@
     <string name="emojiStatusNoAvailableStatusesPremiumRequired">暂无可用状态（需要 Premium）</string>
     <string name="emojiStatusSetRequiresPremiumFailed">设置状态失败（需要 Premium）</string>
     <string name="emojiStatusSetTitle">设置状态</string>
+    <string name="errorConnection">无法连接，请检查网络后重试。</string>
+    <string name="errorGeneric">出了点问题，请重试。</string>
+    <string name="errorRateLimited">操作过于频繁，请稍后重试。</string>
+    <string name="errorSaveSetting">无法保存更改，请重试。</string>
     <string name="featureBottomTabs">底部标签</string>
     <string name="featureHideBottomBar">隐藏底部栏</string>
     <string name="featureHideBottomBarHint">点击头像，在侧边栏切换标签。</string>
@@ -1693,6 +1724,8 @@
     <string name="featureLiquidGlassBottomBar">液态玻璃底栏</string>
     <string name="featureLiquidGlassBottomBarHint">在手机和平板上使用半透明圆角底栏。</string>
     <string name="featureSafety">安全</string>
+    <string name="featureShowSafetyNotice">显示安全提示</string>
+    <string name="featureSidebarTabs">侧边栏</string>
     <string name="featureTitle">功能</string>
     <string name="feedbackReportDescription">请描述发生了什么。报告会附带应用版本、设备信息、最近的页面切换和 TDLib 操作名称。</string>
     <string name="feedbackReportFailed">报告发送失败，请稍后重试。</string>
@@ -1709,6 +1742,8 @@
     <string name="fileDetailDownloadProgress">文件下载中…({value1}/{value2})</string>
     <string name="fileDetailNoAppCanOpenFile">没有可打开此文件的应用</string>
     <string name="fileDetailOpen">打开</string>
+    <string name="fileDetailTitle">文件</string>
+    <string name="filteredChatsEmpty">没有已过滤的聊天</string>
     <string name="gallerySendLiveAsVideo">以视频发送</string>
     <string name="gallerySendOriginal">原图</string>
     <string name="generalAdvancedAutomaticDownload">高级自动下载</string>
@@ -1725,7 +1760,7 @@
     <string name="generalDownloads">下载</string>
     <string name="generalNetworkUsage">网络使用情况</string>
     <string name="generalOpenChatAtLatestMessage">打开聊天显示最新消息</string>
-    <string name="generalRepeatPreserveSender">+1 时保留发送者</string>
+    <string name="generalRepeatPreserveSender">复读时显示原发送者</string>
     <string name="generalFixLinkPreviews">修复链接预览</string>
     <string name="generalFixLinkPreviewsHint">x.com、Instagram 等站点的链接改由社区镜像生成预览，消息里的链接保持不变；请求镜像前会去掉链接的查询参数和片段。</string>
     <string name="generalForwardRichMarkdown">转发时渲染 Markdown</string>
@@ -1784,7 +1819,7 @@
     <string name="globalThemeWallpaperPrompt">同时使用此主题的壁纸吗？</string>
     <string name="globalWallpaperTitle">全局壁纸</string>
     <string name="groupAdminAddPhoto">添加照片</string>
-    <string name="groupAdminAdvancedTitle">高级管理</string>
+    <string name="groupAdminAdvancedTitle">高级控制</string>
     <string name="groupAdminAggressiveAntiSpam">强力反垃圾</string>
     <string name="groupAdminAllReactions">所有回应</string>
     <string name="groupAdminAutomaticTranslation">自动翻译</string>
@@ -1868,7 +1903,7 @@
     <string name="groupAdministrationExpiration">到期日</string>
     <string name="groupAdministrationExpirationNever">永不</string>
     <string name="groupAdministrationForumTopics">论坛主题</string>
-    <string name="groupAdministrationGiveawayEntryPoints">赠品入口点</string>
+    <string name="groupAdministrationGiveawayEntryPoints">抽奖赠送</string>
     <string name="groupAdministrationIconColor">图标颜色</string>
     <string name="groupAdministrationInviteLinkAnalytics">邀请链接分析</string>
     <string name="groupAdministrationInviteLinkCopied">邀请链接已复制</string>
@@ -1896,7 +1931,7 @@
     <string name="groupAdministrationPinnedTopicsDragToReorder">固定主题·拖动即可重新排序</string>
     <string name="groupAdministrationPremiumGiveaways">优质赠品</string>
     <string name="groupAdministrationPrepaidGiveaways">预付抽奖活动</string>
-    <string name="groupAdministrationPurchasesAreCompletedByThePlatformPaymentFlow">购买通过平台支付流程完成。现有的预付费赠品可以在选择 Telegram 付款记录后启动。</string>
+    <string name="groupAdministrationPurchasesAreCompletedByThePlatformPaymentFlow">无法在 Mithka 中发起抽奖赠送。请使用 Telegram 官方应用购买或发起。</string>
     <string name="groupAdministrationRequestAdministratorApproval">请求管理员批准</string>
     <string name="groupAdministrationRevoke">废除</string>
     <string name="groupAdministrationRevokeThisInviteLink">撤销此邀请链接吗？</string>
@@ -2178,7 +2213,7 @@
     <string name="keywordBlockerRulesAdded">已添加 {value1} 条规则</string>
     <string name="keywordBlockerRulesUpToDate">规则已是最新</string>
     <string name="keywordBlockerTitle">关键词屏蔽</string>
-    <string name="languageMithkaLanguage">语言</string>
+    <string name="languageMithkaLanguage">应用语言</string>
     <string name="languageTitle">语言</string>
     <string name="linkBrowserAddress">网站地址</string>
     <string name="linkBrowserAskEveryTime">每次询问</string>
@@ -2261,7 +2296,7 @@
     <string name="linkHandlerStarsPickerSubtitleValue1">请选择一个至少包含 {value1} Stars 的套餐。</string>
     <string name="linkHandlerStarsPickerSubtitleWithPurposeValue1Value2">请选择一个至少包含 {value1} Stars 的套餐，用于{value2}。</string>
     <string name="linkHandlerStarsPurchaseUnavailable">明星无法购买</string>
-    <string name="linkHandlerStoreDependencySubtitleValue1">除非 Telegram 授权此应用并返回其开发者账号名下的 App Store 商品，否则{value1}会在打开 StoreKit 前中止。Android 还需要 Google Play Billing 购买令牌适配器，而此版本未包含该适配器。</string>
+    <string name="linkHandlerStoreDependencySubtitleValue1">Mithka 不支持{value1}。未产生任何费用，请改用 Telegram 官方应用。</string>
     <string name="linkHandlerTelegramLogin">Telegram 登录</string>
     <string name="linkHandlerTelegramPassportRequest">Telegram 护照请求</string>
     <string name="linkHandlerTelegramPremium">Telegram Premium</string>
@@ -2320,7 +2355,7 @@
     <string name="loginLastNameOptional">姓氏（可选）</string>
     <string name="loginMethodPhoneNumber">手机号</string>
     <string name="loginMethodQrCode">二维码</string>
-    <string name="loginNewAccountNicknamePrompt">这是一个新账号，请填写昵称</string>
+    <string name="loginNewAccountNicknamePrompt">此号码还没有 Telegram 账号。请填写姓名以创建账号。</string>
     <string name="loginPasswordHint">密码提示：{value1}</string>
     <string name="loginPhoneNumberWithCountryCode">手机号（含国家区号）</string>
     <string name="loginPurchaseSupportValue1">购买支持：{value1}</string>
@@ -2358,7 +2393,7 @@
     <string name="mediaMetadataCodec">编码</string>
     <string name="mediaMetadataDuration">时长</string>
     <string name="mediaMetadataFrameRate">帧率</string>
-    <string name="mediaMetadataMime">MIME 类型</string>
+    <string name="mediaMetadataMime">格式</string>
     <string name="mediaMetadataName">名称</string>
     <string name="mediaMetadataResolution">分辨率</string>
     <string name="mediaMetadataSize">大小</string>
@@ -2393,7 +2428,7 @@
     <string name="messageActionDisplayOriginal">显示原文</string>
     <string name="messageActionDisplayTranslation">显示译文</string>
     <string name="messageActionEdit">编辑</string>
-    <string name="messageActionFavorite">收藏</string>
+    <string name="messageActionFavorite">保存到收藏夹</string>
     <string name="messageActionForward">转发</string>
     <string name="messageActionHideSender">隐藏此人</string>
     <string name="messageActionMultiSelect">多选</string>
@@ -2402,6 +2437,7 @@
     <string name="messageActionRepeat">复读</string>
     <string name="messageActionReplies">查看回复</string>
     <string name="messageActionReport">举报</string>
+    <string name="messageActionResend">重新发送</string>
     <string name="messageActionSaveAs">另存为…</string>
     <string name="imageViewerSaveAlbumTitle">保存媒体</string>
     <string name="imageViewerSaveAlbumMessage">这是一个包含 {value1} 个媒体的相册。要保存当前这个，还是保存相册里的全部媒体？</string>
@@ -2410,7 +2446,7 @@
     <string name="messageActionSaveToPhotos">保存到相册</string>
     <string name="messageActionSelectText">选择文字</string>
     <string name="messageActionSetTodo">置顶</string>
-    <string name="messageActionSticker">表情包</string>
+    <string name="messageActionSticker">查看贴纸包</string>
     <string name="messageActionTranslate">翻译</string>
     <string name="messageActionViewEdits">编辑历史</string>
     <string name="messageActionUnsetTodo">取消置顶</string>
@@ -2443,6 +2479,7 @@
     <string name="messageBubbleExperimentalNotice">消息气泡样式属于实验性功能，可能随时发生变化。</string>
     <string name="messageBubbleForestFamiliar">森林小精灵</string>
     <string name="messageBubbleForwardedFrom">转发自 {value1}</string>
+    <string name="messageBubbleRepoEmpty">还没有气泡图片</string>
     <string name="messageBubbleViaBot">通过 {value1}</string>
     <string name="messageBubbleGenreAbstract">抽象</string>
     <string name="messageBubbleGenreCelestial">星空</string>
@@ -2464,9 +2501,9 @@
     <string name="messageBubbleNoirDetective">黑色侦探</string>
     <string name="messageBubblePastryPal">甜点伙伴</string>
     <string name="messageBubblePixelCadet">像素学员</string>
-    <string name="messageBubblePreviewCenterStretch">消息越长，中间部分就越长。</string>
+    <string name="messageBubblePreviewCenterStretch">对，七点。我在正门等你。</string>
     <string name="messageBubblePreviewLong">消息有多长，气泡就会自然延伸到合适的大小。</string>
-    <string name="messageBubblePreviewRepositoryLong">更长消息的气泡预览。</string>
+    <string name="messageBubblePreviewRepositoryLong">今晚还是在车站见面吗？</string>
     <string name="messageBubblePreviewShort">你好！</string>
     <string name="messageBubbleRepoApplied">气泡已应用。</string>
     <string name="messageBubbleRepoDownloadFailed">无法下载该气泡。</string>
@@ -2488,12 +2525,26 @@
     <string name="messageChecklistNewTask">新建清单任务</string>
     <string name="messageChecklistProgress">已完成 {value1}/{value2}</string>
     <string name="messageChecklistTaskHint">任务描述</string>
+    <plurals name="messageGiveawayPremiumMonths">
+        <item quantity="other">{count} 个月会员</item>
+    </plurals>
+    <plurals name="messageGiveawayStars">
+        <item quantity="other">{count} 星星</item>
+    </plurals>
+    <string name="messageGiveawayTitle">抽奖赠送</string>
+    <plurals name="messageGiveawayWinners">
+        <item quantity="other">{count} 位中奖者</item>
+    </plurals>
     <string name="messageLeaveAComment">发表评论</string>
     <string name="messageLinkCopied">链接已复制</string>
     <string name="messageLinkCopyEmail">复制邮箱</string>
     <string name="messageLinkCopyHashtag">复制标签</string>
     <string name="messageLinkCopyUsername">复制用户名</string>
     <string name="messageLinkShareQr">分享二维码</string>
+    <plurals name="messagePaidMediaItems">
+        <item quantity="other">{count} 项</item>
+    </plurals>
+    <string name="messagePaidMediaTitle">付费媒体</string>
     <string name="messagePollClosed">已关闭</string>
     <string name="messagePollStop">关闭投票</string>
     <string name="messagePollStopConfirm">关闭该投票后将无法继续投票。</string>
@@ -2503,6 +2554,7 @@
     <string name="messageRepliesEmpty">暂无回复</string>
     <string name="messageRepliesTitle">回复</string>
     <string name="messageRepliesUnavailable">这条消息暂不能查看回复</string>
+    <string name="messageSendFailedLabel">未发送</string>
     <string name="messageSendOptionsCaptionAboveMedia">媒体上方的标题</string>
     <string name="messageSendOptionsChooseDate">选择日期</string>
     <string name="messageSendOptionsDaily">每天</string>
@@ -2562,6 +2614,8 @@
     <string name="mithkaProTerms">使用条款</string>
     <string name="mithkaProTitle">支持我们</string>
     <string name="mithkaProYearly">年度</string>
+    <string name="privacyDeviceLastActive">上次活跃 {value1}</string>
+    <string name="profileDetailStartSecretChat">开始私密聊天</string>
     <string name="pushServiceStatusNotificationsOff">系统通知已关闭</string>
     <string name="pushServiceOpenNotificationSettings">打开系统通知设置</string>
     <plurals name="momentsCommentCount">
@@ -2688,7 +2742,7 @@
     <string name="notificationExceptionCustom">自定义设置</string>
     <string name="notificationExceptionCustomSound">自定义提示音</string>
     <string name="notificationExceptionEmpty">此范围没有不同的聊天。</string>
-    <string name="notificationExceptionLoadFailed">无法加载与此范围不同的聊天。</string>
+    <string name="notificationExceptionLoadFailed">无法加载例外列表。</string>
     <string name="notificationExceptionMentionsOff">提及提醒已关闭</string>
     <string name="notificationExceptionMuted">已静音</string>
     <string name="notificationExceptionPinnedOff">置顶消息提醒已关闭</string>
@@ -2740,7 +2794,7 @@
     <string name="passkeysDelete">删除</string>
     <string name="passkeysDeleteMessage">删除“{value1}”？</string>
     <string name="passkeysDeleteTitle">删除通行密钥？</string>
-    <string name="passkeysDescription">通行密钥可让你使用设备锁登录 Telegram，无需验证码或密码。密钥由 Android 凭据提供程序安全保存。</string>
+    <string name="passkeysDescription">通行密钥可让你使用设备锁登录 Telegram，无需验证码或密码。密钥由设备的密码管理器保存。</string>
     <string name="passkeysEmpty">你还没有添加通行密钥。</string>
     <string name="passkeysErrorAlreadySignedIn">该 Telegram 账号已在此设备上登录。</string>
     <string name="passkeysErrorGeneric">无法完成通行密钥操作。</string>
@@ -2790,7 +2844,7 @@
     <string name="pollResultsUnableToLoadVoters">无法加载投票者</string>
     <string name="pollResultsVotesWithDetailedStatistics">{value1} 票数 · 提供详细统计数据</string>
     <string name="premiumLabel">高级</string>
-    <string name="presenceConnecting">正在连接</string>
+    <string name="presenceConnecting">正在连接…</string>
     <string name="presenceDisconnected">已断开连接</string>
     <string name="presenceLastSeenRecently">最近在线</string>
     <string name="presenceLastSeenWithinMonth">一个月内在线</string>
@@ -2932,7 +2986,7 @@
     <string name="profileDetailSendMessage">发消息</string>
     <string name="profileDetailYearMonthDate">{value1}年{value2}</string>
     <string name="profileLogOutAccount">退出账号</string>
-    <string name="profileLogOutAccountConfirm">这会撤销 {value1} 的 Telegram 会话，删除本地数据，并删除已保存的钥匙串备份。</string>
+    <string name="profileLogOutAccountConfirm">将在此设备上退出 {value1}，并删除本地数据和已保存的账号备份。云端聊天仍保留在 Telegram。</string>
     <string name="profileNightMode">夜间</string>
     <string name="profilePhotoBadgeCurrent">当前</string>
     <string name="profilePhotoBadgePublic">公开</string>
@@ -2949,7 +3003,7 @@
     <string name="profilePhotoManagementRefreshProfilePhotos">刷新个人资料照片</string>
     <string name="profilePhotoSetAsAvatar">设为头像</string>
     <string name="profileRemoveAccount">移除账号</string>
-    <string name="profileRemoveAccountConfirm">将从本设备移除 {value1}。Telegram 会话仍保持有效，可通过已保存的备份恢复。</string>
+    <string name="profileRemoveAccountConfirm">{value1} 将从此设备移除，但不会退出登录：此设备仍会留在账号的设备列表中。要在这里再次使用，请重新登录，或恢复已创建的备份。</string>
     <string name="profileSettings">设置</string>
     <string name="profileToolsAcceptGiftsFromChannels">接受来自频道的礼物</string>
     <string name="profileToolsAcceptGiftsFromChannelsDescription">将选中的礼物类型应用于频道</string>
@@ -2960,7 +3014,7 @@
     <string name="profileToolsAcceptUpgradedGifts">接受已升级礼物</string>
     <string name="profileToolsAcceptUpgradedGiftsDescription">收藏品和预付费升级礼物</string>
     <string name="profileToolsActionFailed">操作失败：{value1}</string>
-    <string name="profileToolsChooseProfileChat">选择个人聊天</string>
+    <string name="profileToolsChooseProfileChat">选择个人频道</string>
     <string name="profileToolsCurrentPublicPhotoHistory">当前头像、公开头像和头像历史</string>
     <string name="profileToolsGiftSettingsUpdated">礼物设置已更新</string>
     <string name="profileToolsGiftsSection">礼物</string>
@@ -2968,19 +3022,19 @@
     <string name="profileToolsLimitedGiftsDescription">供应量有限的普通礼物</string>
     <string name="profileToolsLoadFailed">无法加载资料工具：{value1}</string>
     <string name="profileToolsManageProfilePhotos">管理头像</string>
-    <string name="profileToolsPersonalChatSection">个人聊天</string>
-    <string name="profileToolsPhotoChatSummary">头像和个人聊天</string>
+    <string name="profileToolsPersonalChatSection">个人频道</string>
+    <string name="profileToolsPhotoChatSummary">头像和个人频道</string>
     <string name="profileToolsPremiumRequired">需要 Premium</string>
     <string name="profileToolsProfileChatId">聊天 ID：{value1}</string>
-    <string name="profileToolsProfileChatRemoved">个人聊天已移除</string>
-    <string name="profileToolsProfileChatUpdated">个人聊天已更新</string>
+    <string name="profileToolsProfileChatRemoved">个人频道已移除</string>
+    <string name="profileToolsProfileChatUpdated">个人频道已更新</string>
     <string name="profileToolsProfilePhotosSection">头像</string>
     <string name="profileToolsRefresh">刷新资料工具</string>
     <string name="profileToolsRegularGiftsWithoutSupplyLimit">没有供应上限的普通礼物</string>
-    <string name="profileToolsRemoveProfileChat">移除个人聊天</string>
-    <string name="profileToolsShowChatOnProfile">在你的资料页显示一个聊天</string>
+    <string name="profileToolsRemoveProfileChat">移除个人频道</string>
+    <string name="profileToolsShowChatOnProfile">在你的资料页显示一个频道</string>
     <string name="profileToolsShowGiftButton">显示礼物按钮</string>
-    <string name="profileToolsStopShowingProfileChat">停止在资料页显示所选聊天</string>
+    <string name="profileToolsStopShowingProfileChat">停止在资料页显示此频道</string>
     <string name="profileToolsTitle">资料工具</string>
     <string name="proxyAddFailed">添加代理失败</string>
     <string name="proxyAddFromLink">通过链接添加</string>
@@ -3171,6 +3225,7 @@
     <string name="richTextTableChange">修改表格</string>
     <string name="richTextTableHeader">标题单元格</string>
     <string name="richTextTableStriped">斑马纹表格</string>
+    <string name="roleBadgeMember">成员</string>
     <string name="savedMessages">收藏夹</string>
     <string name="savedMessagesClear">清空收藏夹</string>
     <string name="savedMessagesClearDescription">收藏夹中的所有消息将从你的 Telegram 账户中删除，所有设备都会同步。</string>
@@ -3194,6 +3249,7 @@
     <string name="scheduledMessagesDeleteAction">删除</string>
     <string name="scheduledMessagesDeleteMessage">这条定时消息将不会发送。</string>
     <string name="scheduledMessagesDeleteScheduledMessage">删除预定消息？</string>
+    <string name="scheduledMessagesDesktopHint">点击“发送”旁的箭头即可定时发送消息。</string>
     <string name="scheduledMessagesEditAction">编辑</string>
     <string name="scheduledMessagesEditScheduledMessage">编辑预定消息</string>
     <string name="scheduledMessagesLongPressTheSendButtonToScheduleA">长按发送按钮即可安排消息。</string>
@@ -3240,7 +3296,7 @@
     <string name="sensitiveContentChoiceEnable">开启</string>
     <string name="sensitiveContentChoiceKeepOff">保持关闭</string>
     <string name="sensitiveContentChoiceRevealOnce">仅显示这条消息</string>
-    <string name="sensitiveContentUnblockConfirm">全部解除封锁</string>
+    <string name="sensitiveContentUnblockConfirm">开启</string>
     <string name="sensitiveContentUnblockDone">18+ 内容已启用</string>
     <string name="sensitiveContentUnblockFailed">无法启用 18+ 内容：{value1}</string>
     <string name="sensitiveContentUnblockMessage">这会启用 Telegram 账号级 18+ 内容设置。之后可在“隐私与安全”中关闭。</string>
@@ -3252,6 +3308,8 @@
     <string name="settingsDataAndStorage">数据与存储</string>
     <string name="settingsLogOut">退出登录</string>
     <string name="settingsNoResults">没有匹配的设置</string>
+    <string name="settingsResetAction">重置</string>
+    <string name="settingsResetDatabaseDescription">删除保存在本设备上的消息、媒体、搜索记录、草稿和文件。消息会重新下载，登录状态不变。</string>
     <string name="settingsScopeMithka">Mithka</string>
     <string name="settingsScopeTelegram">Telegram 账号</string>
     <string name="settingsSearchHint">搜索设置</string>
@@ -3295,11 +3353,16 @@
     <string name="shortVideoNoChatsMatchingDuration">没有聊天包含与所选时长匹配的短视频。</string>
     <string name="shortVideoNoShortVideosMatchTheDuration">没有符合时长的短视频</string>
     <string name="startButton">开始</string>
+    <string name="stickerAddToFavorites">添加到收藏</string>
     <string name="stickerExportFailed">无法导出这个表情。</string>
     <string name="stickerExportPreparing">正在生成 {value1}…</string>
     <string name="stickerExportSaveToFiles">保存到“文件”</string>
     <string name="stickerExportSavedToFiles">已保存到“文件”</string>
     <string name="stickerExportUnsupported">此设备不支持这种格式。</string>
+    <string name="stickerMaskChin">下巴</string>
+    <string name="stickerMaskEyes">眼睛</string>
+    <string name="stickerMaskForehead">额头</string>
+    <string name="stickerMaskMouth">嘴巴</string>
     <string name="stickerSetDetailActionFailed">操作失败</string>
     <string name="stickerSetDetailAddSuccess">已添加表情</string>
     <string name="stickerSetDetailRemoved">已移除表情</string>
@@ -3429,11 +3492,11 @@
     <string name="storageDashboardDatabase">数据库</string>
     <string name="storageDashboardLanguagePacks">语言包</string>
     <string name="storageDashboardLogs">日志</string>
-    <string name="storageDashboardManagedDescription">Mithka 管理的 Telegram 缓存和本地数据库。</string>
-    <string name="storageDashboardManagedStorage">已管理存储</string>
+    <string name="storageDashboardManagedDescription">保存在本设备上的媒体、聊天数据库、语言包和日志。</string>
+    <string name="storageDashboardManagedStorage">Mithka 占用空间</string>
     <string name="storageDashboardOtherData">其他已管理数据</string>
     <string name="storageDashboardOtherDescription">为确保可靠运行，Telegram 数据库、语言包和日志会保留。</string>
-    <string name="storageDashboardTotal">已管理总计</string>
+    <string name="storageDashboardTotal">总计</string>
     <string name="storageLoadFailed">无法加载存储统计信息。</string>
     <string name="storageManagerAllTypes">所有媒体</string>
     <string name="storageManagerClearSelected">清理所选项</string>
@@ -3467,6 +3530,10 @@
     <string name="storageUsageStorageByChat">通过聊天存储</string>
     <string name="storageUsageStorageUsage">存储使用情况</string>
     <string name="storageUsageValue1CachedFiles">{value1} 缓存文件</string>
+    <string name="storePurchaseComplete">购买完成</string>
+    <string name="storePurchaseFailed">无法完成购买。</string>
+    <string name="storePurchaseRetryNote">如果已经扣款，重试只会确认这笔付款，不会重复扣款。</string>
+    <string name="storePurchaseWaiting">正在等待 App Store…</string>
     <string name="storiesActiveCount">{value1} 条活跃故事</string>
     <string name="storiesAdd">发布故事</string>
     <string name="storiesCountNew">{value1} 个故事 · 新故事</string>
@@ -3487,6 +3554,7 @@
     <string name="storyAddedCount">已添加 {value1} 个</string>
     <string name="storyAllowScreenshots">允许截图</string>
     <string name="storyAreaEditorArrangeStoryAreas">安排故事区域</string>
+    <string name="storyAreaEditorDesktopHint">拖动可移动，滚动可调整大小，按住 Shift 滚动可旋转。</string>
     <string name="storyAreaEditorDragToMovePinchToResizeTwistTo">拖动即可移动。捏合以调整大小。扭转即可旋转。</string>
     <string name="storyAuthoringActiveLimitReached">已达到进行中快拍的上限</string>
     <string name="storyAuthoringAreaLink">链接</string>
@@ -3535,7 +3603,7 @@
     <string name="storyChooseDestination">选择发布位置</string>
     <string name="storyChooseMedia">选择照片或视频</string>
     <string name="storyChoosePhotos">选择照片</string>
-    <string name="storyChooseMediaHint">点击浏览 · 长视频会分割为 60 秒的故事</string>
+    <string name="storyChooseMediaHint">长视频会分割为 60 秒的快拍。</string>
     <string name="storyClickableAreas">可点击区域</string>
     <string name="storyClickableAreasHint">添加链接、回应或地点</string>
     <string name="storyGallery">相册</string>
@@ -3568,7 +3636,7 @@
     <string name="storyManagementHoursLeft">剩余 {value1} 小时</string>
     <string name="storyManagementKeepOnProfile">保留在资料页</string>
     <string name="storyManagementLive">开始直播</string>
-    <string name="storyManagementLiveStoriesUseRTMPInThisBuildStart">直播快拍在此版本中使用 RTMP。开始快拍，然后使用生成的 URL 和流密钥连接直播应用。</string>
+    <string name="storyManagementLiveStoriesUseRTMPInThisBuildStart">使用 OBS 等推流应用直播：先在这里开始快拍，再把服务器地址和推流密钥粘贴到该应用中。</string>
     <string name="storyManagementLiveStory">现场故事</string>
     <string name="storyManagementLiveStoryCouldNotStartValue1">直播故事无法开始：{value1}</string>
     <string name="storyManagementLoadFailed">无法加载故事：{value1}</string>
@@ -3673,6 +3741,7 @@
     <string name="suggestedPostTon">TON</string>
     <string name="suggestedPostTonAmount">TON 金额</string>
     <string name="supporterBillingNoticeGoogle">确认后将向你的 Google Play 账户收取费用。除非取消，否则订阅会自动续订。你可以在 Google Play 账户设置中管理或取消订阅。</string>
+    <string name="supporterBuyOnPhone">支持者通过 App Store 和 Google Play 出售，因此只能在手机上的 Mithka 应用中购买。</string>
     <string name="supporterCancellation">取消订阅后，Supporter 在已付费的订阅期结束前仍然有效。</string>
     <string name="supporterFunctionalAccess">Supporter 提供额外的外观选项，其他所有功能均相同。</string>
     <string name="supporterIconAccessibility">{value1}，应用图标，{value2}</string>
@@ -3844,7 +3913,7 @@
     <string name="telegramInvoiceCheckoutPayValue1Question">支付 {value1}？</string>
     <string name="telegramInvoiceCheckoutPaymentCouldNotBeCompleted">支付无法完成。</string>
     <string name="telegramInvoiceCheckoutPaymentDetails">付款详情</string>
-    <string name="telegramInvoiceCheckoutPaymentDetailsAreSentDirectlyToTheSelected">付款详细信息将直接发送至选定的提供商。 Telegram 仅接收生成的凭证令牌。</string>
+    <string name="telegramInvoiceCheckoutPaymentDetailsAreSentDirectlyToTheSelected">银行卡信息会直接发送给支付服务商。Telegram 只会收到付款的引用信息，不会收到你的卡号。</string>
     <string name="telegramInvoiceCheckoutPaymentMethodSection">支付方式</string>
     <string name="telegramInvoiceCheckoutPaymentNotCompleted">支付未完成。</string>
     <string name="telegramInvoiceCheckoutPaymentProvider">支付服务提供商</string>
@@ -3864,7 +3933,7 @@
     <string name="telegramInvoiceCheckoutTipSection">小费</string>
     <string name="telegramInvoiceCheckoutTipValue1">提示 ({value1})</string>
     <string name="telegramInvoiceCheckoutTokenizedByStripe">由 Stripe 安全令牌化</string>
-    <string name="telegramInvoiceCheckoutTokenizing">令牌化中…</string>
+    <string name="telegramInvoiceCheckoutTokenizing">正在验证银行卡…</string>
     <string name="telegramInvoiceCheckoutUnsafeVerificationUrl">支付服务商返回了不安全的验证网址。</string>
     <string name="telegramInvoiceCheckoutVerifyPayment">验证付款</string>
     <string name="telegramMiniAppAllowValue1ToUseBiometrics">允许 {value1} 使用生物识别技术吗？</string>
@@ -3879,7 +3948,6 @@
     <string name="telegramMiniAppValue1WantsToDownloadValue2">{value1} 想要下载“{value2}”。</string>
     <string name="telegramMiniAppValue1WantsYourPhoneNumber">{value1} 想要您的电话号码。</string>
     <string name="telegramStorePurchaseBelowTheRequestedValue1Stars">低于所要求的 {value1} 星</string>
-    <string name="telegramStorePurchaseRetry">重试</string>
     <string name="telegramStorePurchaseTelegramDidNotReturnAnAppStoreProduct">Telegram 没有针对此次购买退回 App Store 产品。</string>
     <string name="themeApplePingFangFamily">Apple / 苹方</string>
     <string name="themeClassicName">经典</string>
@@ -3888,9 +3956,9 @@
     <string name="themeEnablePromptAction">启用</string>
     <string name="themeEnablePromptMessage">启用主题后可预览并使用此 Telegram 主题。</string>
     <string name="themeEnablePromptTitle">启用主题？</string>
-    <string name="themeGroupAssistantSecondPageFirst">第二屏首位</string>
+    <string name="themeGroupAssistantSecondPageFirst">第一屏聊天之后</string>
     <string name="themeGroupAssistantSortByTime">按时间排序</string>
-    <string name="themeGroupAssistantTopCollapsed">首位显示（不固定）</string>
+    <string name="themeGroupAssistantTopCollapsed">聊天列表顶部</string>
     <string name="themeModeDark">深色</string>
     <string name="themeModeLight">浅色</string>
     <string name="themeNightName">夜间</string>
@@ -3951,7 +4019,7 @@
     <string name="topicPostContentCopiedQuery">已复制查询内容</string>
     <string name="topicPostContentFile">文件</string>
     <string name="transferBoostChunkSize">分块大小</string>
-    <string name="transferBoostDescription">Telegram 将下载分块限制为 1 MB，上传分块限制为 512 KB。Telegram 要求时，大文件上传会使用 512 KB。并行请求数可设为 1 至 24。在受限网络上，较高设置可能更慢。需要重启。</string>
+    <string name="transferBoostDescription">同时发送更多请求以加快传输。网络较弱时，较高的设置反而可能更慢。重启 Mithka 后生效。</string>
     <string name="transferBoostDisabled">已关闭</string>
     <string name="transferBoostDownload">下载加速</string>
     <string name="transferBoostDownloadSection">下载</string>
@@ -4160,7 +4228,7 @@
     <string name="transferStatusSent">已转出</string>
     <string name="transferStatusSending">转账中…</string>
     <string name="transferStatusFailed">转账失败</string>
-    <string name="transferStatusFailedRetry">转账失败，点按重试</string>
+    <string name="transferStatusFailedRetry">发送失败，重试</string>
     <string name="transferEncryptedComment">加密留言</string>
     <string name="transferCardHint">查看转账详情</string>
     <string name="transferDetailFromValue1">来自 {value1} 的转账</string>
@@ -4330,8 +4398,8 @@
     <string name="hapticsSection">震动</string>
     <string name="hapticsTitle">震动反馈</string>
     <string name="hapticsHint">点击、长按和操作确认时震动。</string>
-    <string name="scheduledDeleteTitle">定时删除</string>
-    <string name="scheduledDeleteEnable">自动删除我在群组中的消息</string>
+    <string name="scheduledDeleteTitle">自动删除我的群消息</string>
+    <string name="scheduledDeleteEnable">开启自动删除</string>
     <string name="aiReplyButton">AI 回复按钮</string>
     <string name="aiReplyButtonHint">在输入框旁显示 AI 回复按钮。</string>
     <string name="scheduledDeleteDescription">仅适用于未开启「自动删除消息」的群组；私聊和频道不受影响。</string>
@@ -4374,7 +4442,7 @@
     <string name="searchDateRange">日期范围</string>
     <string name="imageStitch">拼接长截图</string>
     <string name="imageStitchFailed">请按顺序选择宽度相同且有重叠部分的截图。</string>
-    <string name="messageRemindMe">在收藏夹中提醒我</string>
+    <string name="messageRemindMe">稍后提醒我</string>
     <string name="messageReminderScheduled">已设置提醒</string>
     <string name="uploadTone">上传铃声</string>
     <string name="imageWatermark">水印</string>

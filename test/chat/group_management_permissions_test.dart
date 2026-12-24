@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/admin/group_management_view.dart';
+import 'package:mithka/components/ui_components.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/theme/app_theme.dart';
@@ -125,14 +126,7 @@ void main() {
             of: find
                 .ancestor(of: reactionRow, matching: find.byType(Row))
                 .first,
-            matching: find.byWidgetPredicate((w) {
-              if (w is! Container || w.constraints == null) return false;
-              final c = w.constraints!;
-              return c.minWidth == 24 &&
-                  c.maxWidth == 24 &&
-                  c.minHeight == 24 &&
-                  c.maxHeight == 24;
-            }),
+            matching: find.byType(AppSwitch),
           )
           .first,
     );

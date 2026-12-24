@@ -96,7 +96,9 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
       key: const ValueKey('appearance-avatar-preview-menu'),
       title: AppStrings.t(AppStringKeys.appearanceAvatarPreviewMenu),
       subtitle: AppStrings.t(
-        AppStringKeys.appearanceAvatarPreviewMenuDescription,
+        isDesktopTargetPlatform()
+            ? AppStringKeys.appearanceAvatarPreviewMenuDescriptionDesktop
+            : AppStringKeys.appearanceAvatarPreviewMenuDescription,
       ),
       value: theme.avatarPreviewMenuEnabled,
       leading: const SettingsLeadingIcon(icon: HeroAppIcons.circleUser),
@@ -151,7 +153,11 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
     );
     final doubleTapIn = appearance._navigationRow(
       context,
-      AppStrings.t(AppStringKeys.doubleTapIncoming),
+      AppStrings.t(
+        isDesktopTargetPlatform()
+            ? AppStringKeys.doubleClickIncoming
+            : AppStringKeys.doubleTapIncoming,
+      ),
       AppStrings.t(theme.doubleTapIncoming.label),
       () => Navigator.of(context).push(
         AppPageRoute<void>(
@@ -163,7 +169,11 @@ class ChatViewAppearanceSettingsView extends StatelessWidget {
     );
     final doubleTapOut = appearance._navigationRow(
       context,
-      AppStrings.t(AppStringKeys.doubleTapOutgoing),
+      AppStrings.t(
+        isDesktopTargetPlatform()
+            ? AppStringKeys.doubleClickOutgoing
+            : AppStringKeys.doubleTapOutgoing,
+      ),
       AppStrings.t(theme.doubleTapOutgoing.label),
       () => Navigator.of(context).push(
         AppPageRoute<void>(
@@ -318,22 +328,36 @@ class ChatListAppearanceSettingsView extends StatelessWidget {
                 theme.unreadBadgeShowsChatCount,
                 (value) => theme.unreadBadgeShowsChatCount = value,
               ),
-              appearance._toggleRow(
-                context,
-                HeroAppIcons.bell.data,
-                AppStrings.t(AppStringKeys.appearanceCapUnreadCountAt99),
-                theme.capUnreadBadgeAt99,
-                (value) => theme.capUnreadBadgeAt99 = value,
-              ),
-              appearance._toggleRow(
-                context,
-                HeroAppIcons.bell.data,
-                AppStrings.t(AppStringKeys.appearanceRoundUnreadCounts),
-                theme.roundUnreadCounts,
-                (value) => theme.roundUnreadCounts = value,
-                subtitle: AppStrings.t(
-                  AppStringKeys.appearanceRoundUnreadCountsHint,
-                ),
+              // The labels are examples of 4777, which needs no translation.
+              SettingsSelectionRow<({bool cap, bool round})>(
+                key: const ValueKey('large-unread-counts'),
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.bell),
+                title: AppStrings.t(AppStringKeys.appearanceLargeUnreadCounts),
+                value: theme.formatUnreadCount(4777),
+                options: [
+                  SettingsSelectionOption(
+                    id: 'large-unread-short',
+                    value: (cap: false, round: true),
+                    label: formatShortCount(4777),
+                  ),
+                  const SettingsSelectionOption(
+                    id: 'large-unread-capped',
+                    value: (cap: true, round: false),
+                    label: '99+',
+                  ),
+                  const SettingsSelectionOption(
+                    id: 'large-unread-exact',
+                    value: (cap: false, round: false),
+                    label: '4777',
+                  ),
+                ],
+                isSelected: (option) => theme.roundUnreadCounts
+                    ? option.round
+                    : !option.round && option.cap == theme.capUnreadBadgeAt99,
+                onSelected: (option) {
+                  theme.capUnreadBadgeAt99 = option.cap;
+                  theme.roundUnreadCounts = option.round;
+                },
               ),
             ]),
           ),
@@ -749,35 +773,36 @@ class ChatFolderSettingsView extends StatelessWidget {
               ),
           ]),
           if (theme.chatFolderDisplayMode != ChatFolderDisplayMode.hidden)
-            const AppearanceView()._card(context, [
-              const AppearanceView()._toggleRow(
-                context,
-                HeroAppIcons.eyeSlash.data,
-                AppStrings.t(AppStringKeys.appearanceHideAllChatsFolder),
-                theme.hideAllChatsFolder,
-                (value) => theme.hideAllChatsFolder = value,
+            const SizedBox(height: AppSpacing.xxl),
+          const AppearanceView()._card(context, [
+            const AppearanceView()._toggleRow(
+              context,
+              HeroAppIcons.eyeSlash.data,
+              AppStrings.t(AppStringKeys.appearanceHideAllChatsFolder),
+              theme.hideAllChatsFolder,
+              (value) => theme.hideAllChatsFolder = value,
+            ),
+            const AppearanceView()._toggleRow(
+              context,
+              HeroAppIcons.folder.data,
+              AppStrings.t(AppStringKeys.appearanceOpenLastFolder),
+              theme.restoreLastFolderOnLaunch,
+              (value) => theme.restoreLastFolderOnLaunch = value,
+              subtitle: AppStrings.t(
+                AppStringKeys.appearanceOpenLastFolderHint,
               ),
-              const AppearanceView()._toggleRow(
-                context,
-                HeroAppIcons.folder.data,
-                AppStrings.t(AppStringKeys.appearanceOpenLastFolder),
-                theme.restoreLastFolderOnLaunch,
-                (value) => theme.restoreLastFolderOnLaunch = value,
-                subtitle: AppStrings.t(
-                  AppStringKeys.appearanceOpenLastFolderHint,
-                ),
+            ),
+            const AppearanceView()._toggleRow(
+              context,
+              HeroAppIcons.folder.data,
+              AppStrings.t(AppStringKeys.featureHidePlaylistFolder),
+              playlistFolder.hidden,
+              (value) => playlistFolder.hidden = value,
+              subtitle: AppStrings.t(
+                AppStringKeys.featureHidePlaylistFolderHint,
               ),
-              const AppearanceView()._toggleRow(
-                context,
-                HeroAppIcons.folder.data,
-                AppStrings.t(AppStringKeys.featureHidePlaylistFolder),
-                playlistFolder.hidden,
-                (value) => playlistFolder.hidden = value,
-                subtitle: AppStrings.t(
-                  AppStringKeys.featureHidePlaylistFolderHint,
-                ),
-              ),
-            ]),
+            ),
+          ]),
           const AppearanceView()._label(
             context,
             AppStrings.t(AppStringKeys.appearanceUnreadBadge),
@@ -826,65 +851,13 @@ class ChatListGestureSettingsView extends StatelessWidget {
     ThemeController theme,
     ChatListSwipeMode mode,
   ) {
-    final c = context.colors;
-    final selected = theme.chatListSwipeMode == mode;
-    final label = AppStrings.t(mode.label);
-    final description = AppStrings.t(mode.description);
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '$label. $description',
-      child: GestureDetector(
-        key: ValueKey('chat-list-swipe-mode-${mode.name}'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => theme.chatListSwipeMode = mode,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 80),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.xxl,
-              vertical: AppSpacing.md,
-            ),
-            child: Row(
-              children: [
-                AppIcon(mode.icon, size: AppIconSize.xl, color: AppTheme.brand),
-                const SizedBox(width: AppSpacing.xl),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: AppTextSize.bodyLarge,
-                          color: c.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
-                      Text(
-                        description,
-                        style: TextStyle(
-                          fontSize: AppTextSize.footnote,
-                          height: 1.25,
-                          color: c.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                if (selected)
-                  AppIcon(
-                    HeroAppIcons.check,
-                    size: AppIconSize.lg,
-                    color: AppTheme.brand,
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return SettingsChoiceRow(
+      key: ValueKey('chat-list-swipe-mode-${mode.name}'),
+      title: AppStrings.t(mode.label),
+      subtitle: AppStrings.t(mode.description),
+      leading: SettingsLeadingIcon(icon: mode.icon),
+      selected: theme.chatListSwipeMode == mode,
+      onTap: () => theme.chatListSwipeMode = mode,
     );
   }
 }
@@ -1025,7 +998,7 @@ extension _DisplayAppearanceHelpers on AppearanceView {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: AppTextSize.bodyLarge,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           color: c.textPrimary,
                         ),
                       ),
@@ -1064,7 +1037,7 @@ extension _DisplayAppearanceHelpers on AppearanceView {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: AppTextSize.bodyLarge,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                             color: c.textPrimary,
                           ),
                         ),
@@ -1118,7 +1091,7 @@ extension _DisplayAppearanceHelpers on AppearanceView {
                   title,
                   style: TextStyle(
                     fontSize: AppTextSize.footnote,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: c.textSecondary,
                   ),
                 ),
@@ -1153,18 +1126,11 @@ extension _DisplayAppearanceHelpers on AppearanceView {
     bool selected,
     VoidCallback onTap,
   ) {
-    return SettingsRow(
+    return SettingsChoiceRow(
       title: label,
       leading: SettingsLeadingIcon(icon: AppIconData(icon)),
+      selected: selected,
       onTap: onTap,
-      showChevron: false,
-      trailing: selected
-          ? AppIcon(
-              HeroAppIcons.check,
-              size: AppIconSize.lg,
-              color: AppTheme.brand,
-            )
-          : null,
     );
   }
 

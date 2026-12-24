@@ -6,9 +6,11 @@
 
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
-import '../../app/ipad_window_chrome.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/empty_state.dart';
 import '../../components/photo_avatar.dart';
+import '../../components/ui_components.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -120,81 +122,29 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
     );
   }
 
-  Widget _header() {
-    final c = context.colors;
-    return Container(
-      padding: headerChromePaddingOf(context),
-      decoration: BoxDecoration(
-        color: c.navBar,
-        border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
-      ),
-      child: SizedBox(
-        height: 48,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => Navigator.of(context).pop(),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: AppIcon(
-                    HeroAppIcons.chevronLeft,
-                    size: 22,
-                    color: c.textPrimary,
-                  ),
-                ),
-              ),
-            ),
-            Text(
-              AppStrings.t(
-                widget.isChannel
-                    ? AppStringKeys.groupManagementLogTitleChannel
-                    : AppStringKeys.groupManagementLogTitle,
-              ),
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: c.textPrimary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _header() => NavHeader(
+    title: widget.isChannel
+        ? AppStringKeys.groupManagementLogTitleChannel
+        : AppStringKeys.groupManagementLogTitle,
+    onBack: () => Navigator.of(context).pop(),
+  );
 
   Widget _body() {
-    final c = context.colors;
     if (_loading) {
-      return const Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-        ),
-      );
+      return const Center(child: AppActivityIndicator(size: 24));
     }
     if (_failed) {
-      return Center(
-        child: Text(
-          AppStrings.t(
-            widget.isChannel
-                ? AppStringKeys.groupManagementLogNoPermissionChannel
-                : AppStringKeys.groupManagementLogNoPermission,
-          ),
-          style: TextStyle(fontSize: 14, color: c.textSecondary),
-        ),
+      return AppEmptyState(
+        icon: HeroAppIcons.lock,
+        title: widget.isChannel
+            ? AppStringKeys.groupManagementLogNoPermissionChannel
+            : AppStringKeys.groupManagementLogNoPermission,
       );
     }
     if (_events.isEmpty) {
-      return Center(
-        child: Text(
-          AppStrings.t(AppStringKeys.groupManagementLogEmpty),
-          style: TextStyle(fontSize: 14, color: c.textSecondary),
-        ),
+      return const AppEmptyState(
+        icon: HeroAppIcons.clock,
+        title: AppStringKeys.groupManagementLogEmpty,
       );
     }
     return RefreshIndicator.adaptive(

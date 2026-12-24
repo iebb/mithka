@@ -44,6 +44,8 @@ import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
+import '../../components/desktop_affordances.dart';
+import '../../components/error_toast.dart';
 import '../../components/icon_grid.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
@@ -2249,7 +2251,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                           style: TextStyle(
                             color: AppTheme.brand,
                             fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),
@@ -2351,7 +2353,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       onLongPress: () => unawaited(_sendInlineBotResultWithOptions(result)),
       child: Container(
         decoration: BoxDecoration(
-          color: c.searchFill,
+          color: c.insetFill,
           borderRadius: BorderRadius.circular(AppRadius.sm),
         ),
         clipBehavior: Clip.antiAlias,
@@ -2389,7 +2391,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       height: 40,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: c.searchFill,
+        color: c.insetFill,
         borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: result.emoji.isNotEmpty
@@ -2459,7 +2461,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                               style: TextStyle(
                                 color: c.textPrimary,
                                 fontSize: 15,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                             if (command.description.trim().isNotEmpty)
@@ -2782,8 +2784,8 @@ class _ChatInputBarState extends State<ChatInputBar>
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.cloverGreen,
+                      fontWeight: FontWeight.w500,
+                      color: c.textPrimary,
                     ),
                   ),
                   if (preview.isNotEmpty)
@@ -2933,7 +2935,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.body(
                           enabled ? c.linkBlue : c.textTertiary,
-                          weight: AppTextWeight.semibold,
+                          weight: AppTextWeight.medium,
                         ),
                       ),
                       Text(
@@ -3031,7 +3033,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.body(
                           c.linkBlue,
-                          weight: AppTextWeight.semibold,
+                          weight: AppTextWeight.medium,
                         ),
                       ),
                       if (preview.isNotEmpty)
@@ -3155,7 +3157,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.body(
                           c.linkBlue,
-                          weight: AppTextWeight.semibold,
+                          weight: AppTextWeight.medium,
                         ),
                       ),
                       if (previewLines.isNotEmpty)
@@ -3243,10 +3245,10 @@ class _ChatInputBarState extends State<ChatInputBar>
           showWhenUnlinked: false,
           followerAnchor: Alignment.bottomLeft,
           offset: const Offset(0, -8),
-          child: CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.escape): onDismiss,
-            },
+          child: EscapeToDismiss(
+            // The caret usually stays in the message, so the panel has to
+            // hear the key before the text field does.
+            onDismiss: onDismiss,
             child: Focus(
               key: ValueKey('${surfaceKey.toString()}Focus'),
               autofocus: true,
@@ -3480,7 +3482,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                       AppStrings.t(AppStringKeys.businessToolsQuickReplies),
                       style: TextStyle(
                         fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         color: c.textPrimary,
                       ),
                     ),
@@ -3542,7 +3544,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 15,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w500,
                                   color: c.textPrimary,
                                 ),
                               ),
@@ -4193,7 +4195,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                               'x${vm.paidMessageStarCount}',
                               style: const TextStyle(
                                 fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
                                 color: Colors.white,
                               ),
                             ),
@@ -4227,7 +4229,11 @@ class _ChatInputBarState extends State<ChatInputBar>
   Widget _desktopSendButton() {
     final editing = vm.editingMessage != null;
     final disabled = _aiReplyWorkingTargetId != null;
-    final shortcut = widget.enterToSend ? 'Enter' : 'Ctrl+Enter';
+    final shortcut = widget.enterToSend
+        ? 'Enter'
+        : defaultTargetPlatform == TargetPlatform.macOS
+        ? '⌘ Enter'
+        : 'Ctrl+Enter';
     final sendLabel =
         (editing ? AppStringKeys.messageActionEdit : AppStringKeys.composerSend)
             .l10n(context);
@@ -4280,7 +4286,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                         'x${vm.paidMessageStarCount}',
                         style: const TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           color: Colors.white,
                         ),
                       ),
@@ -4303,7 +4309,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                         maxLines: 1,
                         style: const TextStyle(
                           fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           color: Colors.white,
                         ),
                       ),
@@ -4455,7 +4461,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                             style: TextStyle(
                               fontSize: 13,
                               height: 1.1,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                               color: c.textPrimary,
                             ),
                           ),
@@ -4632,7 +4638,7 @@ class _ChatInputBarState extends State<ChatInputBar>
               button: button,
               color: colors.foreground,
               fontSize: 14,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ),
@@ -4845,7 +4851,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                   if (!vm.isDirectMessagesGroup)
                     _desktopIcon(
                       key: const ValueKey('desktopComposerPollAction'),
-                      icon: HeroAppIcons.grip,
+                      icon: HeroAppIcons.chartBar,
                       semanticLabel: AppStringKeys.composerPoll.l10n(context),
                       active: false,
                       onTap: _createPoll,
@@ -4959,7 +4965,7 @@ class _ChatInputBarState extends State<ChatInputBar>
             ),
           _desktopIcon(
             key: const ValueKey('desktopComposerAiEditorAction'),
-            icon: HeroAppIcons.palette,
+            icon: HeroAppIcons.penToSquare,
             semanticLabel: AppStringKeys.telegramAiEditorTelegramAIEditor.l10n(
               context,
             ),
@@ -5498,7 +5504,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       ),
       if (!vm.isDirectMessagesGroup)
         (
-          HeroAppIcons.grip.data,
+          HeroAppIcons.chartBar.data,
           AppStrings.t(AppStringKeys.composerPoll),
           _createPoll,
         ),
@@ -5663,7 +5669,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       (HeroAppIcons.folder, AppStringKeys.topicPostContentFile, _pickFile),
       (HeroAppIcons.idBadge, AppStringKeys.composerContact, _sendContact),
       if (!vm.isDirectMessagesGroup)
-        (HeroAppIcons.grip, AppStringKeys.composerPoll, _createPoll),
+        (HeroAppIcons.chartBar, AppStringKeys.composerPoll, _createPoll),
       (
         HeroAppIcons.clock,
         AppStringKeys.messageSendOptionsScheduledMessages,
@@ -5972,15 +5978,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                   padding: EdgeInsets.symmetric(vertical: 14),
                   child: SizedBox(
                     height: 24,
-                    child: Center(
-                      child: SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator.adaptive(
-                          strokeWidth: 2,
-                        ),
-                      ),
-                    ),
+                    child: Center(child: AppActivityIndicator(size: 22)),
                   ),
                 ),
               )
@@ -6046,18 +6044,6 @@ class _ChatInputBarState extends State<ChatInputBar>
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           children: [
-            _emojiTabButton(
-              key: const ValueKey('stickerSearchTab'),
-              selected: activeId == _stickerSearchTabId,
-              onTap: () => _selectStickerTab(_stickerSearchTabId),
-              child: AppIcon(
-                HeroAppIcons.magnifyingGlass,
-                size: 20,
-                color: activeId == _stickerSearchTabId
-                    ? AppTheme.brand
-                    : c.textSecondary,
-              ),
-            ),
             if (hasFavorites)
               _emojiTabButton(
                 key: const ValueKey('stickerFavoritesTab'),
@@ -6193,18 +6179,6 @@ class _ChatInputBarState extends State<ChatInputBar>
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           children: [
-            _emojiTabButton(
-              key: const ValueKey('emojiSearchTab'),
-              selected: _emojiTab == _emojiSearchTab,
-              onTap: () => _selectEmojiTab(_emojiSearchTab),
-              child: AppIcon(
-                HeroAppIcons.magnifyingGlass,
-                size: 20,
-                color: _emojiTab == _emojiSearchTab
-                    ? AppTheme.brand
-                    : c.textSecondary,
-              ),
-            ),
             if (hasRecents)
               _emojiTabButton(
                 key: const ValueKey('emojiRecentsTab'),
@@ -6322,16 +6296,6 @@ class _ChatInputBarState extends State<ChatInputBar>
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           children: [
             _emojiTabButton(
-              key: const ValueKey('gifSearchTab'),
-              selected: _gifSearchSelected,
-              onTap: () => _selectStickerTab(_stickerSearchTabId),
-              child: AppIcon(
-                HeroAppIcons.magnifyingGlass,
-                size: 20,
-                color: _gifSearchSelected ? AppTheme.brand : c.textSecondary,
-              ),
-            ),
-            _emojiTabButton(
               key: const ValueKey('gifSavedTab'),
               selected: !_gifSearchSelected,
               onTap: () => _selectStickerTab(_gifTabId),
@@ -6425,7 +6389,7 @@ class _ChatInputBarState extends State<ChatInputBar>
             softWrap: false,
             style: TextStyle(
               fontSize: 13,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               color: !enabled
                   ? c.textTertiary
                   : selected
@@ -6677,7 +6641,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                     style: TextStyle(
                       color: c.textPrimary,
                       fontSize: 14,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
@@ -7302,7 +7266,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: AppTheme.brand,
                   ),
                 ),
@@ -7331,7 +7295,7 @@ class _ChatInputBarState extends State<ChatInputBar>
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 13,
-          fontWeight: cancelZone ? FontWeight.w600 : FontWeight.w400,
+          fontWeight: cancelZone ? FontWeight.w500 : FontWeight.w400,
           color: cancelZone ? c.textPrimary : c.textSecondary,
         ),
       ),
@@ -7367,6 +7331,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     // Search results are not recents, so only the pack grid passes
     // recent: true; favorites tiles know their state through the store.
     onLongPress: () => _showStickerTileActions(item, isRecentTile: recent),
+    onSecondaryTap: () => _showStickerTileActions(item, isRecentTile: recent),
     child: StickerPreview(item: item),
   );
 
@@ -7375,6 +7340,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     behavior: HitTestBehavior.opaque,
     onTap: () => unawaited(_sendGifItem(item)),
     onLongPress: () => _showGifTileActions(item),
+    onSecondaryTap: () => _showGifTileActions(item),
     child: widget.gifPreviewBuilder?.call(item) ?? GifPreview(item: item),
   );
 

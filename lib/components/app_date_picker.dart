@@ -162,7 +162,7 @@ class _AppDatePickerDialogState extends State<_AppDatePickerDialog> {
                   textAlign: TextAlign.center,
                   style: AppTextStyle.bodyLarge(
                     c.dialogText,
-                    weight: AppTextWeight.semibold,
+                    weight: AppTextWeight.medium,
                   ),
                 ),
               ),
@@ -246,7 +246,7 @@ class _AppDatePickerDialogState extends State<_AppDatePickerDialog> {
                           : enabled
                           ? c.dialogText
                           : c.textTertiary.withValues(alpha: 0.4),
-                      weight: selected ? AppTextWeight.semibold : null,
+                      weight: selected ? AppTextWeight.medium : null,
                     ),
                   ),
                 ),

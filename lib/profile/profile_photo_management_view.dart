@@ -228,15 +228,9 @@ class _ProfilePhotoManagementViewState
                         sliver: SliverList.list(
                           children: [
                             _actionCard(),
-                            const SizedBox(height: 18),
-                            Text(
-                              AppStrings.t(
-                                AppStringKeys
-                                    .profilePhotoManagementPhotoHistory,
-                              ).toUpperCase(),
-                              style: AppTextStyle.caption(colors.textSecondary),
+                            const SettingsSectionHeader(
+                              AppStringKeys.profilePhotoManagementPhotoHistory,
                             ),
-                            const SizedBox(height: 8),
                           ],
                         ),
                       ),
@@ -285,72 +279,22 @@ class _ProfilePhotoManagementViewState
     ),
   );
 
-  Widget _actionCard() {
-    return Container(
-      decoration: BoxDecoration(
-        color: context.colors.card,
-        borderRadius: BorderRadius.circular(AppRadius.card),
+  Widget _actionCard() => SettingsCard.rows(
+    rows: [
+      SettingsRow(
+        leading: const SettingsLeadingIcon(icon: HeroAppIcons.circleUser),
+        title: AppStringKeys.profilePhotoSetProfile,
+        subtitle: AppStringKeys.profilePhotoSetProfileDescription,
+        onTap: () => _pickNew(isPublic: false),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          _actionRow(
-            HeroAppIcons.circleUser,
-            AppStrings.t(AppStringKeys.profilePhotoSetProfile),
-            AppStrings.t(AppStringKeys.profilePhotoSetProfileDescription),
-            () => _pickNew(isPublic: false),
-          ),
-          const InsetDivider(leadingInset: 56),
-          _actionRow(
-            HeroAppIcons.globe,
-            AppStrings.t(AppStringKeys.profilePhotoSetPublic),
-            AppStrings.t(AppStringKeys.profilePhotoSetPublicDescription),
-            () => _pickNew(isPublic: true),
-          ),
-        ],
+      SettingsRow(
+        leading: const SettingsLeadingIcon(icon: HeroAppIcons.globe),
+        title: AppStringKeys.profilePhotoSetPublic,
+        subtitle: AppStringKeys.profilePhotoSetPublicDescription,
+        onTap: () => _pickNew(isPublic: true),
       ),
-    );
-  }
-
-  Widget _actionRow(
-    AppIconData icon,
-    String title,
-    String subtitle,
-    VoidCallback onTap,
-  ) {
-    final colors = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        child: Row(
-          children: [
-            AppIcon(icon, size: 22, color: AppTheme.brand),
-            const SizedBox(width: 18),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: AppTextStyle.body(colors.textPrimary)),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: AppTextStyle.caption(colors.textSecondary),
-                  ),
-                ],
-              ),
-            ),
-            AppIcon(
-              HeroAppIcons.chevronRight,
-              size: 16,
-              color: colors.textTertiary,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+    ],
+  );
 
   Widget _emptyCard() => Container(
     padding: const EdgeInsets.all(24),
@@ -406,7 +350,7 @@ class _ProfilePhotoManagementViewState
       style: const TextStyle(
         color: Colors.white,
         fontSize: 10,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w500,
       ),
     ),
   );

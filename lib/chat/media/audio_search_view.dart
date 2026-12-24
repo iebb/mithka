@@ -7,13 +7,16 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../../app/ipad_window_chrome.dart';
 import '../../components/app_icons.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
+import '../../components/ui_components.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -293,7 +296,7 @@ class _AudioSearchViewState extends State<AudioSearchView> {
       height: 34,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: c.searchFill,
+        color: c.insetFill,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -342,13 +345,7 @@ class _AudioSearchViewState extends State<AudioSearchView> {
   Widget _body() {
     final c = context.colors;
     if (_loading && _results.isEmpty) {
-      return const Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-        ),
-      );
+      return const Center(child: AppActivityIndicator(size: 24));
     }
     if (_query.trim().isEmpty) {
       return Center(
@@ -401,7 +398,7 @@ class _AudioSearchViewState extends State<AudioSearchView> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       color: c.textPrimary,
                     ),
                   ),
@@ -443,11 +440,7 @@ class _AudioSearchViewState extends State<AudioSearchView> {
             ),
             const SizedBox(width: 10),
             sending
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                  )
+                ? const AppActivityIndicator(size: 18)
                 : AppIcon(
                     HeroAppIcons.paperPlane,
                     size: 19,
@@ -472,11 +465,7 @@ class _AudioSearchViewState extends State<AudioSearchView> {
         color: AppTheme.brand.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(AppRadius.control),
       ),
-      child: AppIcon(
-        HeroAppIcons.compactDisc,
-        size: 25,
-        color: c.textSecondary,
-      ),
+      child: AppIcon(HeroAppIcons.music, size: 25, color: c.textSecondary),
     );
   }
 }

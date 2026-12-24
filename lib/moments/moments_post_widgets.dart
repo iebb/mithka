@@ -11,6 +11,7 @@ class ChannelPostRow extends StatelessWidget {
     this.albumTileBuilder,
     this.showInlineReply = true,
     this.showInlineComments = true,
+    this.showMenu = true,
   });
 
   final ChannelPost post;
@@ -21,6 +22,9 @@ class ChannelPostRow extends StatelessWidget {
   final Widget Function(ChatMessage, Widget)? albumTileBuilder;
   final bool showInlineReply;
   final bool showInlineComments;
+
+  /// Off where the page header already carries the same menu.
+  final bool showMenu;
 
   ChatSummary get channel => post.channel;
   ChatMessage get message => post.message;
@@ -63,12 +67,12 @@ class ChannelPostRow extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 15,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
                                 color: c.linkBlue,
                               ),
                             ),
                           ),
-                          _ChannelPostOverflowButton(post: post),
+                          if (showMenu) _ChannelPostOverflowButton(post: post),
                         ],
                       ),
                       Row(
@@ -330,12 +334,9 @@ class _PostMusicCard extends StatelessWidget {
                             ),
                             child: Center(
                               child: loading
-                                  ? const SizedBox.square(
-                                      dimension: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
+                                  ? const AppActivityIndicator(
+                                      size: 20,
+                                      color: Colors.white,
                                     )
                                   : AppIcon(
                                       playing
@@ -364,7 +365,7 @@ class _PostMusicCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       color: colors.textPrimary,
                     ),
                   ),
@@ -747,10 +748,24 @@ class _PostImageGroup extends StatelessWidget {
   void _openMedia(BuildContext context, ChatMessage message) {
     final video = message.video;
     if (video != null) {
+      final queue = _videoQueue(message);
+      if (supportsDesktopVideoWindows) {
+        // Its own window, as in a chat; it used to cover the whole app.
+        unawaited(
+          DesktopVideoWindowService.instance
+              .open(VideoSplitSession.fromQueue(queue))
+              .then((opened) {
+                if (!opened && context.mounted) {
+                  showToast(context, AppStringKeys.videoPlayerLoadFailed);
+                }
+              }),
+        );
+        return;
+      }
       Navigator.of(context, rootNavigator: true).push(
         MaterialPageRoute(
           fullscreenDialog: true,
-          builder: (_) => VideoOnDemandPlayerView(queue: _videoQueue(message)),
+          builder: (_) => VideoOnDemandPlayerView(queue: queue),
         ),
       );
       return;
@@ -1141,6 +1156,7 @@ class _MomentsReactionControlState extends State<_MomentsReactionControl> {
           ? () => unawaited(_sendReaction(_thumbsUp))
           : () => unawaited(_openSelector()),
       onLongPress: _sending ? null : () => unawaited(_openSelector()),
+      onSecondaryTap: _sending ? null : () => unawaited(_openSelector()),
       child: widget.contentBuilder(context, icon),
     );
   }

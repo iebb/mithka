@@ -16,6 +16,7 @@ import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import 'app_icons.dart';
 import 'app_interactive_surface.dart';
+import 'desktop_affordances.dart';
 import 'photo_avatar.dart';
 
 /// Geometry shared by every root-tab header row.
@@ -108,19 +109,22 @@ class RootTabHeaderAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hit = AppMetric.chatHeaderHitTarget();
-    return AppInteractiveSurface(
-      semanticLabel: semanticLabel,
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.control),
-      child: SizedBox(
-        width: hit,
-        height: hit,
-        child: Center(
-          child: AppIcon(
-            icon,
-            key: iconKey,
-            size: AppMetric.chatHeaderAddSize(),
-            color: color ?? context.colors.textPrimary,
+    return DesktopTooltip(
+      message: semanticLabel,
+      child: AppInteractiveSurface(
+        semanticLabel: semanticLabel,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        child: SizedBox(
+          width: hit,
+          height: hit,
+          child: Center(
+            child: AppIcon(
+              icon,
+              key: iconKey,
+              size: AppMetric.chatHeaderAddSize(),
+              color: color ?? context.colors.textPrimary,
+            ),
           ),
         ),
       ),

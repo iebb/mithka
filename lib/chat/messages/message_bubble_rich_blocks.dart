@@ -267,7 +267,7 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              _MessageBubbleState._byteString(document.size),
+                              formatByteSize(document.size),
                               style: TextStyle(fontSize: 12, color: secondary),
                             ),
                           ],

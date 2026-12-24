@@ -192,7 +192,7 @@ void main() {
           target: target,
           savableDocument: documentSaveTarget(target),
         );
-        expect(find.text('Save As…'), findsOneWidget);
+        expect(find.text('Save as…'), findsOneWidget);
         expect(photos, findsNothing);
         expect(tester.getSize(surface).height, height + 36);
         final menu = find.byType(MessageActionMenu);

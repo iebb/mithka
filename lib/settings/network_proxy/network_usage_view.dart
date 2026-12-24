@@ -1,11 +1,14 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../../components/app_icons.dart';
 import '../../components/confirm_dialog.dart';
-import '../../components/toast.dart';
+import '../../components/empty_state.dart';
+import '../../components/error_toast.dart';
 import '../../components/ui_components.dart';
+import '../../l10n/byte_text.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/date_text.dart';
@@ -23,6 +26,8 @@ class _NetworkUsageViewState extends State<NetworkUsageView> {
   List<Map<String, dynamic>> _entries = const [];
   int _sinceDate = 0;
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
 
   @override
   void initState() {
@@ -39,11 +44,26 @@ class _NetworkUsageViewState extends State<NetworkUsageView> {
         _entries = result.objects('entries') ?? const [];
         _sinceDate = result.integer('since_date') ?? 0;
       });
+      _everLoaded = true;
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) {
+        if (!_everLoaded) {
+          setState(() => _loadFailed = true);
+          return;
+        }
+        showErrorToast(context, error);
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   Future<void> _reset() async {
@@ -59,7 +79,7 @@ class _NetworkUsageViewState extends State<NetworkUsageView> {
       await _service.resetNetworkStatistics();
       await _load();
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     }
   }
 
@@ -86,23 +106,15 @@ class _NetworkUsageViewState extends State<NetworkUsageView> {
     return SettingsPageScaffold(
       title: AppStrings.t(AppStringKeys.networkUsageNetworkUsage),
       onBack: () => Navigator.of(context).pop(),
-      trailing: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _loading ? null : _reset,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Text(
-            AppStrings.t(AppStringKeys.networkUsageReset),
-            style: TextStyle(
-              color: _loading ? c.textTertiary : AppTheme.brand,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
+      trailing: SettingsHeaderAction(
+        label: AppStringKeys.networkUsageReset,
+        enabled: !_loading,
+        onTap: _reset,
       ),
       child: _loading
           ? const Center(child: AppActivityIndicator())
+          : _loadFailed
+          ? AppEmptyState.failed(onRetry: _retryLoad)
           : SettingsListView(
               children: [
                 SettingsPanel(
@@ -112,13 +124,13 @@ class _NetworkUsageViewState extends State<NetworkUsageView> {
                       _metric(
                         HeroAppIcons.arrowUp,
                         AppStrings.t(AppStringKeys.networkUsageSent),
-                        _bytes(sent),
+                        formatByteSize(sent),
                       ),
                       Container(width: 1, height: 48, color: c.divider),
                       _metric(
                         HeroAppIcons.arrowDown,
                         AppStrings.t(AppStringKeys.networkUsageReceived),
-                        _bytes(received),
+                        formatByteSize(received),
                       ),
                     ],
                   ),
@@ -127,16 +139,23 @@ class _NetworkUsageViewState extends State<NetworkUsageView> {
                   const SizedBox(height: 8),
                   Text(
                     AppStrings.t(AppStringKeys.networkUsageSinceValue1, {
-                      'value1': DateText.messageDetailLabel(_sinceDate),
+                      'value1': DateText.fullLabel(_sinceDate),
                     }),
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12, color: c.textTertiary),
                   ),
                 ],
-                for (final network in totals.entries)
+                // With one network its rows would only repeat the totals.
+                if (totals.length > 1)
+                  for (final network in totals.entries)
+                    SettingsSection(
+                      title: _networkName(network.key),
+                      rows: _networkRows(network.value),
+                    )
+                else if (totals.values.any((value) => value.$3 > 0))
                   SettingsSection(
-                    title: _networkName(network.key),
-                    rows: _networkRows(network.value),
+                    title: AppStrings.t(AppStringKeys.networkUsageCalls),
+                    rows: [_networkRows(totals.values.first).last],
                   ),
                 const SettingsSectionHeader(
                   AppStringKeys.networkUsageByMediaType,
@@ -172,12 +191,12 @@ class _NetworkUsageViewState extends State<NetworkUsageView> {
     return [
       SettingsRow(
         title: AppStrings.t(AppStringKeys.networkUsageSent),
-        value: _bytes(value.$1),
+        value: formatByteSize(value.$1),
         showChevron: false,
       ),
       SettingsRow(
         title: AppStrings.t(AppStringKeys.networkUsageReceived),
-        value: _bytes(value.$2),
+        value: formatByteSize(value.$2),
         showChevron: false,
       ),
       if (value.$3 > 0)
@@ -216,9 +235,10 @@ class _NetworkUsageViewState extends State<NetworkUsageView> {
       rows: [
         for (var index = 0; index < totals.length; index++)
           SettingsRow(
-            title:
-                '${totals.keys.elementAt(index)} · ↑ ${_bytes(totals.values.elementAt(index).$1)}',
-            value: '↓ ${_bytes(totals.values.elementAt(index).$2)}',
+            title: totals.keys.elementAt(index),
+            value:
+                '↑ ${formatByteSize(totals.values.elementAt(index).$1)}   '
+                '↓ ${formatByteSize(totals.values.elementAt(index).$2)}',
             showChevron: false,
           ),
       ],
@@ -255,16 +275,4 @@ class _NetworkUsageViewState extends State<NetworkUsageView> {
 
   static String _duration(int seconds) =>
       '${seconds ~/ 3600}h ${(seconds % 3600) ~/ 60}m';
-
-  static String _bytes(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    const units = ['KB', 'MB', 'GB', 'TB'];
-    var value = bytes / 1024;
-    var unit = 0;
-    while (value >= 1024 && unit < units.length - 1) {
-      value /= 1024;
-      unit++;
-    }
-    return '${value.toStringAsFixed(value >= 10 ? 0 : 1)} ${units[unit]}';
-  }
 }

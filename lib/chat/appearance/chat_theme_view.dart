@@ -100,7 +100,6 @@ class _ChatThemeViewState extends State<ChatThemeView> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     return SettingsPageScaffold(
       title: AppStringKeys.chatThemeTitle,
       onBack: () => Navigator.of(context).pop(),
@@ -109,25 +108,15 @@ class _ChatThemeViewState extends State<ChatThemeView> {
           ? SettingsListView(
               children: [
                 _preview(),
-                const SizedBox(height: AppSpacing.xxl),
-                Text(
-                  AppStringKeys.chatThemeChoose.l10n(context),
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: c.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  (_controller.isBoostedChat(widget.chatId)
-                          ? AppStringKeys.chatWallpaperThemesSharedWithChat
-                          : AppStringKeys.chatWallpaperThemesShared)
-                      .l10n(context),
-                  style: TextStyle(fontSize: 12, color: c.textTertiary),
-                ),
-                const SizedBox(height: AppSpacing.md),
+                const SettingsSectionHeader(AppStringKeys.chatThemeChoose),
                 _choices(),
+                SettingsNote(
+                  text:
+                      (_controller.isBoostedChat(widget.chatId)
+                              ? AppStringKeys.chatWallpaperThemesSharedWithChat
+                              : AppStringKeys.chatWallpaperThemesShared)
+                          .l10n(context),
+                ),
               ],
             )
           : const SizedBox.shrink(),
@@ -168,7 +157,7 @@ class _ChatThemeViewState extends State<ChatThemeView> {
                   style: const TextStyle(
                     color: Color(0xEFFFFFFF),
                     fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     shadows: [Shadow(color: Color(0x66000000), blurRadius: 6)],
                   ),
                 ),
@@ -342,7 +331,7 @@ class _ChatThemeViewState extends State<ChatThemeView> {
                             ),
                             style: const TextStyle(
                               fontSize: 10,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                               color: Color(0xFFFFFFFF),
                             ),
                           ),
@@ -367,30 +356,13 @@ class _ChatThemeViewState extends State<ChatThemeView> {
       child: SafeArea(
         top: false,
         minimum: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        child: SettingsButton(
+          label: access.allowed
+              ? AppStringKeys.chatThemeApply
+              : context.l10n.t(AppStringKeys.chatWallpaperBoostRequired, {
+                  'value1': access.requiredLevel,
+                }),
           onTap: enabled ? _apply : null,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            height: 48,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: enabled ? c.linkBlue : c.linkBlue.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(AppRadius.card),
-            ),
-            child: Text(
-              access.allowed
-                  ? AppStringKeys.chatThemeApply.l10n(context)
-                  : context.l10n.t(AppStringKeys.chatWallpaperBoostRequired, {
-                      'value1': access.requiredLevel,
-                    }),
-              style: const TextStyle(
-                color: Color(0xFFFFFFFF),
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
         ),
       ),
     );

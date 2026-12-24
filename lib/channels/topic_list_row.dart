@@ -91,7 +91,7 @@ class TopicListRowView extends StatelessWidget {
         onSecondaryTapDown: onSecondaryTapDown,
         child: Container(
           height: rowHeight,
-          color: selected ? c.searchFill : null,
+          color: selected ? c.insetFill : null,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Row(
             children: [
@@ -120,9 +120,7 @@ class TopicListRowView extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: AppTextSize.chatListTitle(),
-                            fontWeight: selected
-                                ? FontWeight.w600
-                                : FontWeight.w500,
+                            fontWeight: FontWeight.w500,
                             color: selected ? AppTheme.brand : c.textPrimary,
                           ),
                         ),

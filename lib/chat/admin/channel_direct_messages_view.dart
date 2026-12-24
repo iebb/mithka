@@ -1,9 +1,15 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
+
 import '../../chats/chat_delete_dialog.dart';
 import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/confirm_dialog.dart';
+import '../../components/discard_guard.dart';
+import '../../components/empty_state.dart';
+import '../../components/error_toast.dart';
 import '../../components/keyboard_inset_padding.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
@@ -145,44 +151,13 @@ class _ChannelDirectMessagesViewState extends State<ChannelDirectMessagesView> {
     );
   }
 
-  Widget _empty() {
-    final colors = context.colors;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppIcon(HeroAppIcons.inbox, size: 44, color: colors.textTertiary),
-            const SizedBox(height: 13),
-            Text(
-              AppStrings.t(AppStringKeys.channelDirectMessagesEmpty),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            if (_service.error != null) ...[
-              const SizedBox(height: 7),
-              Text(
-                _service.error!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: colors.textSecondary, fontSize: 13),
-              ),
-            ],
-            const SizedBox(height: 16),
-            _TextAction(
-              label: AppStringKeys.channelDirectMessagesReload,
-              icon: HeroAppIcons.arrowsRotate,
-              onTap: _service.loadMore,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _empty() => AppEmptyState(
+    icon: HeroAppIcons.inbox,
+    title: AppStringKeys.channelDirectMessagesEmpty,
+    message: _service.error,
+    action: AppStringKeys.channelDirectMessagesReload,
+    onAction: () => unawaited(_service.loadMore()),
+  );
 
   void _openTopic(DirectMessagesTopic topic) {
     Navigator.of(context).push(
@@ -259,8 +234,8 @@ class _DirectMessagesTopicRow extends StatelessWidget {
                             color: colors.textPrimary,
                             fontSize: 15,
                             fontWeight: unread
-                                ? FontWeight.w600
-                                : FontWeight.w600,
+                                ? FontWeight.w500
+                                : FontWeight.w400,
                           ),
                         ),
                       ),
@@ -323,10 +298,10 @@ class _DirectMessagesTopicRow extends StatelessWidget {
                           ),
                           child: Text(
                             topic.unreadCount > 0 ? '${topic.unreadCount}' : '',
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: AppTheme.onBrand,
                               fontSize: 10,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ),
@@ -570,7 +545,7 @@ class _ChannelDirectMessageTopicViewState
                           style: TextStyle(
                             color: AppTheme.brand,
                             fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                         Text(
@@ -625,7 +600,7 @@ class _ChannelDirectMessageTopicViewState
                     ),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
-                      color: colors.searchFill,
+                      color: colors.insetFill,
                       borderRadius: BorderRadius.circular(AppRadius.xl),
                     ),
                     child: TextField(
@@ -647,24 +622,29 @@ class _ChannelDirectMessageTopicViewState
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: _controller.sending ? null : _send,
-                  child: Container(
-                    width: 38,
-                    height: 38,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: AppTheme.brand,
-                      shape: BoxShape.circle,
+                  child: ListenableBuilder(
+                    listenable: _text,
+                    builder: (context, _) => Container(
+                      width: 38,
+                      height: 38,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppTheme.brand.withValues(
+                          alpha: _text.text.trim().isEmpty ? 0.4 : 1,
+                        ),
+                        shape: BoxShape.circle,
+                      ),
+                      child: _controller.sending
+                          ? const AppActivityIndicator(
+                              size: 16,
+                              color: Colors.white,
+                            )
+                          : const AppIcon(
+                              HeroAppIcons.paperPlane,
+                              size: 18,
+                              color: Colors.white,
+                            ),
                     ),
-                    child: _controller.sending
-                        ? const AppActivityIndicator(
-                            size: 16,
-                            color: Colors.white,
-                          )
-                        : const AppIcon(
-                            HeroAppIcons.paperPlane,
-                            size: 18,
-                            color: Colors.white,
-                          ),
                   ),
                 ),
               ],
@@ -684,7 +664,7 @@ class _ChannelDirectMessageTopicViewState
     try {
       await _controller.sendText(value, replyToMessageId: replyToMessageId);
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     }
   }
 
@@ -721,7 +701,7 @@ class _ChannelDirectMessageTopicViewState
         );
       }
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     }
   }
 
@@ -737,7 +717,7 @@ class _ChannelDirectMessageTopicViewState
       await _controller.approve(message.id, sendDate: sendDate);
       if (mounted) showToast(context, AppStringKeys.suggestedPostApproved);
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     }
   }
 
@@ -752,7 +732,7 @@ class _ChannelDirectMessageTopicViewState
       await _controller.decline(message.id, comment: comment);
       if (mounted) showToast(context, AppStringKeys.suggestedPostDeclined);
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     }
   }
 
@@ -777,7 +757,7 @@ class _ChannelDirectMessageTopicViewState
         sendDate: draft.sendDate,
       );
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     }
   }
 
@@ -791,7 +771,7 @@ class _ChannelDirectMessageTopicViewState
     try {
       await _controller.editText(message.id, value);
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     }
   }
 
@@ -915,7 +895,7 @@ class _SuggestedPostActions extends StatelessWidget {
                   style: TextStyle(
                     color: colors.textPrimary,
                     fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -1008,7 +988,7 @@ class _CompactAction extends StatelessWidget {
               style: TextStyle(
                 color: color,
                 fontSize: 12,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ],
@@ -1085,197 +1065,205 @@ class _SuggestedPostComposerSheetState
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return KeyboardInsetPadding(
-      backgroundColor: colors.card,
-      paintBehindKeyboard: !appModalUsesCenteredPresentation(
-        MediaQuery.sizeOf(context),
-      ),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
-        decoration: BoxDecoration(
-          color: colors.card,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+    return DiscardGuard(
+      hasContent: () => _text.text.trim().isNotEmpty || _attachment != null,
+      rebuildsWhileTyping: false,
+      child: KeyboardInsetPadding(
+        backgroundColor: colors.card,
+        paintBehindKeyboard: !appModalUsesCenteredPresentation(
+          MediaQuery.sizeOf(context),
         ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colors.divider,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                AppStrings.t(
-                  widget.offerOnly
-                      ? AppStringKeys.suggestedPostEditOffer
-                      : AppStringKeys.suggestedPostComposerTitle,
-                ),
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 19,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (!widget.offerOnly) ...[
-                const SizedBox(height: 12),
-                _mediaPicker(),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _text,
-                  minLines: 3,
-                  maxLines: 8,
-                  autofocus: true,
-                  style: TextStyle(color: colors.textPrimary, fontSize: 15),
-                  decoration: InputDecoration(
-                    hintText: AppStrings.t(AppStringKeys.suggestedPostTextHint),
-                    filled: true,
-                    fillColor: colors.searchFill,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.card),
-                      borderSide: BorderSide.none,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
+          decoration: BoxDecoration(
+            color: colors.card,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: colors.divider,
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                 ),
-              ],
-              const SizedBox(height: 14),
-              Text(
-                AppStrings.t(AppStringKeys.suggestedPostPrice),
-                style: TextStyle(
-                  color: colors.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 7),
-              Wrap(
-                spacing: 7,
-                children: [
-                  _choice(null, AppStringKeys.suggestedPostFree),
-                  _choice(
-                    SuggestedPostPriceKind.stars,
-                    AppStringKeys.suggestedPostStars,
+                const SizedBox(height: 14),
+                Text(
+                  AppStrings.t(
+                    widget.offerOnly
+                        ? AppStringKeys.suggestedPostEditOffer
+                        : AppStringKeys.suggestedPostComposerTitle,
                   ),
-                  _choice(
-                    SuggestedPostPriceKind.ton,
-                    AppStringKeys.suggestedPostTon,
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (!widget.offerOnly) ...[
+                  const SizedBox(height: 12),
+                  _mediaPicker(),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _text,
+                    minLines: 3,
+                    maxLines: 8,
+                    autofocus: true,
+                    style: TextStyle(color: colors.textPrimary, fontSize: 15),
+                    decoration: InputDecoration(
+                      hintText: AppStrings.t(
+                        AppStringKeys.suggestedPostTextHint,
+                      ),
+                      filled: true,
+                      fillColor: colors.insetFill,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.card),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
                   ),
                 ],
-              ),
-              if (_priceKind != null) ...[
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _amount,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  style: TextStyle(color: colors.textPrimary, fontSize: 15),
-                  decoration: InputDecoration(
-                    labelText: AppStrings.t(
-                      _priceKind == SuggestedPostPriceKind.stars
-                          ? AppStringKeys.suggestedPostStarAmount
-                          : AppStringKeys.suggestedPostTonAmount,
-                    ),
-                    filled: true,
-                    fillColor: colors.searchFill,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.card),
-                      borderSide: BorderSide.none,
-                    ),
+                const SizedBox(height: 14),
+                Text(
+                  AppStrings.t(AppStringKeys.suggestedPostPrice),
+                  style: TextStyle(
+                    color: colors.textSecondary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
-              ],
-              const SizedBox(height: 12),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _chooseSchedule,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 11,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.searchFill,
-                    borderRadius: BorderRadius.circular(AppRadius.card),
-                  ),
-                  child: Row(
-                    children: [
-                      AppIcon(
-                        HeroAppIcons.clock,
-                        size: 19,
-                        color: AppTheme.brand,
+                const SizedBox(height: 7),
+                Wrap(
+                  spacing: 7,
+                  children: [
+                    _choice(null, AppStringKeys.suggestedPostFree),
+                    _choice(
+                      SuggestedPostPriceKind.stars,
+                      AppStringKeys.suggestedPostStars,
+                    ),
+                    _choice(
+                      SuggestedPostPriceKind.ton,
+                      AppStringKeys.suggestedPostTon,
+                    ),
+                  ],
+                ),
+                if (_priceKind != null) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _amount,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    style: TextStyle(color: colors.textPrimary, fontSize: 15),
+                    decoration: InputDecoration(
+                      labelText: AppStrings.t(
+                        _priceKind == SuggestedPostPriceKind.stars
+                            ? AppStringKeys.suggestedPostStarAmount
+                            : AppStringKeys.suggestedPostTonAmount,
                       ),
-                      const SizedBox(width: 9),
-                      Expanded(
-                        child: Text(
-                          _sendDate == 0
-                              ? AppStrings.t(AppStringKeys.suggestedPostAnyTime)
-                              : DateText.messageDetailLabel(_sendDate),
-                          style: TextStyle(
-                            color: colors.textPrimary,
-                            fontSize: 14,
+                      filled: true,
+                      fillColor: colors.insetFill,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.card),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _chooseSchedule,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 11,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.insetFill,
+                      borderRadius: BorderRadius.circular(AppRadius.card),
+                    ),
+                    child: Row(
+                      children: [
+                        AppIcon(
+                          HeroAppIcons.clock,
+                          size: 19,
+                          color: AppTheme.brand,
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            _sendDate == 0
+                                ? AppStrings.t(
+                                    AppStringKeys.suggestedPostAnyTime,
+                                  )
+                                : DateText.messageDetailLabel(_sendDate),
+                            style: TextStyle(
+                              color: colors.textPrimary,
+                              fontSize: 14,
+                            ),
                           ),
                         ),
-                      ),
-                      if (_sendDate != 0)
-                        GestureDetector(
-                          onTap: () => setState(() => _sendDate = 0),
-                          child: AppIcon(
-                            HeroAppIcons.xmark,
-                            size: 18,
+                        if (_sendDate != 0)
+                          GestureDetector(
+                            onTap: () => setState(() => _sendDate = 0),
+                            child: AppIcon(
+                              HeroAppIcons.xmark,
+                              size: 18,
+                              color: colors.textTertiary,
+                            ),
+                          )
+                        else
+                          AppIcon(
+                            HeroAppIcons.chevronRight,
+                            size: 16,
                             color: colors.textTertiary,
                           ),
-                        )
-                      else
-                        AppIcon(
-                          HeroAppIcons.chevronRight,
-                          size: 16,
-                          color: colors.textTertiary,
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 9),
-                Text(
-                  _error!,
-                  style: TextStyle(color: AppTheme.tagRed, fontSize: 12),
+                if (_error != null) ...[
+                  const SizedBox(height: 9),
+                  Text(
+                    _error!,
+                    style: TextStyle(color: AppTheme.tagRed, fontSize: 12),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _submit,
+                  child: Container(
+                    height: 46,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppTheme.brand,
+                      borderRadius: BorderRadius.circular(AppRadius.card),
+                    ),
+                    child: Text(
+                      AppStrings.t(
+                        widget.offerOnly
+                            ? AppStringKeys.suggestedPostSubmitOffer
+                            : AppStringKeys.suggestedPostSubmit,
+                      ),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
                 ),
               ],
-              const SizedBox(height: 16),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _submit,
-                child: Container(
-                  height: 46,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppTheme.brand,
-                    borderRadius: BorderRadius.circular(AppRadius.card),
-                  ),
-                  child: Text(
-                    AppStrings.t(
-                      widget.offerOnly
-                          ? AppStringKeys.suggestedPostSubmitOffer
-                          : AppStringKeys.suggestedPostSubmit,
-                    ),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1295,7 +1283,7 @@ class _SuggestedPostComposerSheetState
         decoration: BoxDecoration(
           color: selected
               ? AppTheme.brand.withValues(alpha: 0.14)
-              : context.colors.searchFill,
+              : context.colors.insetFill,
           borderRadius: BorderRadius.circular(AppRadius.control),
           border: Border.all(
             color: selected ? AppTheme.brand : Colors.transparent,
@@ -1306,7 +1294,7 @@ class _SuggestedPostComposerSheetState
           style: TextStyle(
             color: selected ? AppTheme.brand : context.colors.textSecondary,
             fontSize: 13,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
           ),
         ),
       ),
@@ -1323,7 +1311,7 @@ class _SuggestedPostComposerSheetState
         height: attachment == null ? 52 : 128,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: colors.searchFill,
+          color: colors.insetFill,
           borderRadius: BorderRadius.circular(AppRadius.card),
         ),
         child: attachment == null
@@ -1356,7 +1344,7 @@ class _SuggestedPostComposerSheetState
                     Image.file(File(attachment.path), fit: BoxFit.cover)
                   else
                     ColoredBox(
-                      color: colors.searchFill,
+                      color: colors.insetFill,
                       child: Center(
                         child: AppIcon(
                           HeroAppIcons.video,
@@ -1584,7 +1572,7 @@ class _DirectMessagesTopicSettingsSheetState
                         style: TextStyle(
                           color: colors.textPrimary,
                           fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                       const SizedBox(height: 3),
@@ -1749,8 +1737,17 @@ class _DirectMessagesTopicSettingsSheetState
   Future<void> _readReactions() =>
       _run(() => widget.service.readAllReactions(widget.topic.id));
 
-  Future<void> _unpinAll() =>
-      _run(() => widget.service.unpinAll(widget.topic.id));
+  Future<void> _unpinAll() async {
+    final confirmed = await confirmDialog(
+      context,
+      title: AppStringKeys.pinnedMessagesUnpinAll,
+      message: AppStringKeys.chatDeleteFinalWarning,
+      confirmText: AppStringKeys.pinnedMessagesUnpinAll,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    await _run(() => widget.service.unpinAll(widget.topic.id));
+  }
 
   Future<void> _clearRange() async {
     final now = DateTime.now();
@@ -1833,48 +1830,8 @@ class _DirectMessagesTopicSettingsSheetState
     } catch (error) {
       if (mounted) {
         setState(() => _working = false);
-        showToast(context, error.toString());
+        showErrorToast(context, error);
       }
     }
   }
-}
-
-class _TextAction extends StatelessWidget {
-  const _TextAction({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final String label;
-  final AppIconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: onTap,
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-      decoration: BoxDecoration(
-        color: AppTheme.brand.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(AppRadius.control),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIcon(icon, size: 16, color: AppTheme.brand),
-          const SizedBox(width: 6),
-          Text(
-            AppStrings.t(label),
-            style: TextStyle(
-              color: AppTheme.brand,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
 }

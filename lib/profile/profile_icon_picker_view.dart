@@ -178,7 +178,7 @@ class _ProfileIconPickerViewState extends State<ProfileIconPickerView> {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 13,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w500,
           color: context.colors.textSecondary,
         ),
       ),

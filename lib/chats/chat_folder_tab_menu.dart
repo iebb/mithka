@@ -170,7 +170,7 @@ class _ChatFolderReorderSheetState extends State<ChatFolderReorderSheet> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final height = (MediaQuery.sizeOf(context).height * 0.62).clamp(
+    final maxHeight = (MediaQuery.sizeOf(context).height * 0.62).clamp(
       280.0,
       560.0,
     );
@@ -181,7 +181,7 @@ class _ChatFolderReorderSheetState extends State<ChatFolderReorderSheet> {
       bottom: widget.bottomInset == 0,
       child: Container(
         key: const ValueKey('chat-folder-reorder-sheet'),
-        height: height,
+        constraints: BoxConstraints(maxHeight: maxHeight),
         margin: EdgeInsets.fromLTRB(14, 0, 14, 14 + widget.bottomInset),
         decoration: BoxDecoration(
           color: c.card,
@@ -189,6 +189,7 @@ class _ChatFolderReorderSheetState extends State<ChatFolderReorderSheet> {
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 10, 4),
@@ -201,7 +202,7 @@ class _ChatFolderReorderSheetState extends State<ChatFolderReorderSheet> {
                       ),
                       style: TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         color: c.textPrimary,
                       ),
                     ),
@@ -232,12 +233,13 @@ class _ChatFolderReorderSheetState extends State<ChatFolderReorderSheet> {
                 ),
               ),
             ),
-            Expanded(
+            Flexible(
               // The widgets-layer list, not ReorderableListView: Material's
               // list decorates the drag with an elevation proxy and inserts
               // its own drag handles. Here the sheet supplies the proxy and
               // the row carries the drag listener.
               child: ReorderableList(
+                shrinkWrap: true,
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                 itemCount: _entries.length,
                 onReorderItem: _reorder,
@@ -309,7 +311,7 @@ class _ChatFolderReorderSheetState extends State<ChatFolderReorderSheet> {
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: c.searchFill,
+        color: c.insetFill,
         borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Row(

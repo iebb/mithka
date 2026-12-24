@@ -1,14 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+
 import '../../components/app_confirm_dialog.dart';
 import '../../components/app_icons.dart';
 import '../../components/ui_components.dart';
+import '../../l10n/currency_text.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../theme/app_theme.dart';
@@ -245,7 +247,7 @@ class _TelegramInvoiceCheckoutViewState
                         for (final option in _shippingOptions)
                           _ChoiceRow(
                             title: option.str('title') ?? 'Shipping',
-                            subtitle: _formatMinor(
+                            subtitle: formatMinorCurrency(
                               currency,
                               _partsTotal(option.objects('price_parts')),
                             ),
@@ -280,7 +282,7 @@ class _TelegramInvoiceCheckoutViewState
                               'suggested_tip_amounts',
                             )!)
                               _SuggestionChip(
-                                label: _formatMinor(currency, amount),
+                                label: formatMinorCurrency(currency, amount),
                                 onTap: () => setState(
                                   () => _tip.text = _minorAsInput(
                                     currency,
@@ -358,7 +360,7 @@ class _TelegramInvoiceCheckoutViewState
                     _StatusCard(message: _error, error: true),
                   ],
                   const SizedBox(height: 18),
-                  _PrimaryPaymentAction(
+                  SettingsButton(
                     label: _busy
                         ? AppStrings.t(
                             AppStringKeys.telegramInvoiceCheckoutProcessing,
@@ -541,16 +543,7 @@ class _TelegramInvoiceCheckoutViewState
     ),
   );
 
-  Widget _sectionTitle(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-    child: Text(
-      text.toUpperCase(),
-      style: AppTextStyle.caption(
-        context.colors.textSecondary,
-        weight: AppTextWeight.semibold,
-      ).copyWith(letterSpacing: 0.5),
-    ),
-  );
+  Widget _sectionTitle(String text) => SettingsSectionHeader.text(text);
 
   Future<void> _pay() async {
     final invoice = _invoice;
@@ -602,7 +595,7 @@ class _TelegramInvoiceCheckoutViewState
       if (tipAmount < 0 || tipAmount > maxTip) {
         throw TelegramPaymentException(
           'tip_invalid',
-          'The tip must be between 0 and ${_formatMinor(invoice?.str('currency') ?? '', maxTip)}.',
+          'The tip must be between 0 and ${formatMinorCurrency(invoice?.str('currency') ?? '', maxTip)}.',
         );
       }
       final credentials = _isStarPayment ? null : await _resolveCredentials();
@@ -774,7 +767,7 @@ class _TelegramInvoiceCheckoutViewState
           0,
           (sum, item) => sum + _partsTotal(item.objects('price_parts')),
         );
-    return _formatMinor(currency, base + shipping + tipAmount);
+    return formatMinorCurrency(currency, base + shipping + tipAmount);
   }
 }
 
@@ -928,7 +921,7 @@ class _TelegramPaymentWebViewState extends State<TelegramPaymentWebView> {
           NavHeader(
             title: widget.title,
             onBack: () => Navigator.of(context).pop(),
-            trailing: _loading ? const _PaymentSpinner(size: 18) : null,
+            trailing: _loading ? const AppActivityIndicator(size: 18) : null,
           ),
           Expanded(child: WebViewWidget(controller: _controller)),
         ],
@@ -1088,7 +1081,7 @@ class _StripeCardEntryViewState extends State<StripeCardEntryView> {
                   _StatusCard(message: _error, error: true),
                 ],
                 const SizedBox(height: 18),
-                _PrimaryPaymentAction(
+                SettingsButton(
                   label: AppStrings.t(
                     _busy
                         ? AppStringKeys.telegramInvoiceCheckoutTokenizing
@@ -1204,7 +1197,7 @@ class _PaymentPasswordDialog extends StatelessWidget {
                 AppStrings.t(AppStringKeys.privacyTwoStepVerification),
                 style: AppTextStyle.title(
                   c.textPrimary,
-                  weight: AppTextWeight.bold,
+                  weight: AppTextWeight.semibold,
                 ),
               ),
               const SizedBox(height: 8),
@@ -1294,7 +1287,7 @@ class _ProductCard extends StatelessWidget {
                   title,
                   style: AppTextStyle.title(
                     c.textPrimary,
-                    weight: AppTextWeight.bold,
+                    weight: AppTextWeight.semibold,
                   ),
                 ),
                 if (description.isNotEmpty) ...[
@@ -1313,7 +1306,7 @@ class _ProductCard extends StatelessWidget {
                       total,
                       style: AppTextStyle.body(
                         c.linkBlue,
-                        weight: AppTextWeight.bold,
+                        weight: AppTextWeight.medium,
                       ),
                     ),
                     if (isTest) ...[
@@ -1331,7 +1324,7 @@ class _ProductCard extends StatelessWidget {
                           'TEST',
                           style: AppTextStyle.caption(
                             c.textSecondary,
-                            weight: AppTextWeight.bold,
+                            weight: AppTextWeight.medium,
                           ),
                         ),
                       ),
@@ -1574,7 +1567,7 @@ class _ToggleRow extends StatelessWidget {
                           linkLabel!,
                           style: AppTextStyle.caption(
                             c.linkBlue,
-                            weight: AppTextWeight.semibold,
+                            weight: AppTextWeight.medium,
                           ),
                         ),
                       ),
@@ -1610,103 +1603,9 @@ class _SuggestionChip extends StatelessWidget {
         label,
         style: AppTextStyle.caption(
           context.colors.linkBlue,
-          weight: AppTextWeight.semibold,
+          weight: AppTextWeight.medium,
         ),
       ),
-    ),
-  );
-}
-
-class _PrimaryPaymentAction extends StatelessWidget {
-  const _PrimaryPaymentAction({
-    required this.label,
-    required this.busy,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool busy;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    enabled: onTap != null,
-    label: label,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        height: 50,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: onTap == null
-              ? context.colors.textTertiary.withValues(alpha: 0.45)
-              : context.colors.linkBlue,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          boxShadow: onTap == null
-              ? null
-              : [
-                  BoxShadow(
-                    color: context.colors.linkBlue.withValues(alpha: 0.24),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-        ),
-        child: busy
-            ? const _PaymentSpinner(size: 20, onAccent: true)
-            : Text(
-                label,
-                style: AppTextStyle.body(
-                  context.colors.onAccent,
-                  weight: AppTextWeight.bold,
-                ),
-              ),
-      ),
-    ),
-  );
-}
-
-class _PaymentSpinner extends StatefulWidget {
-  const _PaymentSpinner({required this.size, this.onAccent = false});
-
-  final double size;
-  final bool onAccent;
-
-  @override
-  State<_PaymentSpinner> createState() => _PaymentSpinnerState();
-}
-
-class _PaymentSpinnerState extends State<_PaymentSpinner>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    )..repeat();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => RotationTransition(
-    turns: _controller,
-    child: AppIcon(
-      HeroAppIcons.arrowsRotate,
-      size: widget.size,
-      color: widget.onAccent
-          ? context.colors.onAccent
-          : context.colors.linkBlue,
     ),
   );
 }
@@ -1720,7 +1619,7 @@ class _StatusCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final color = error ? const Color(0xFFD94444) : c.linkBlue;
+    final color = error ? AppTheme.tagRed : c.linkBlue;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -1780,7 +1679,7 @@ class _DialogAction extends StatelessWidget {
         label,
         style: AppTextStyle.body(
           foreground ?? context.colors.textPrimary,
-          weight: AppTextWeight.semibold,
+          weight: AppTextWeight.medium,
         ),
       ),
     ),
@@ -1793,28 +1692,8 @@ int _partsTotal(List<Map<String, dynamic>>? parts) =>
       (sum, part) => sum + (part.int64('amount') ?? 0),
     );
 
-int _fractionDigits(String currency) {
-  if (currency == 'XTR') return 0;
-  try {
-    return NumberFormat.simpleCurrency(name: currency).maximumFractionDigits;
-  } catch (_) {
-    return 2;
-  }
-}
-
-String _formatMinor(String currency, int amount) {
-  if (currency == 'XTR') return '⭐ $amount';
-  final digits = _fractionDigits(currency);
-  final major = amount / _pow10(digits);
-  try {
-    return NumberFormat.simpleCurrency(name: currency).format(major);
-  } catch (_) {
-    return '$currency ${major.toStringAsFixed(digits)}';
-  }
-}
-
 String _minorAsInput(String currency, int amount) {
-  final digits = _fractionDigits(currency);
+  final digits = currencyFractionDigits(currency);
   return (amount / _pow10(digits)).toStringAsFixed(digits);
 }
 
@@ -1822,7 +1701,7 @@ int _parseMinor(String currency, String input) {
   if (input.trim().isEmpty) return 0;
   final value = double.tryParse(input.trim());
   if (value == null || !value.isFinite) return -1;
-  return (value * _pow10(_fractionDigits(currency))).round();
+  return (value * _pow10(currencyFractionDigits(currency))).round();
 }
 
 int _pow10(int value) {

@@ -7,19 +7,23 @@
 //  folder tabs included, like the reference client's forward picker.
 //
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
-import '../app/ipad_window_chrome.dart';
+
 import '../chats/chat_list_view_model.dart';
 import '../components/app_icons.dart';
 import '../components/chat_folder_icons.dart';
 import '../components/photo_avatar.dart';
-import '../components/settings_window_chrome.dart';
+import '../components/ui_components.dart';
 import '../contacts/contact_users.dart';
+import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
+import '../theme/saved_messages_identity.dart';
 import '../theme/theme_controller.dart';
 import 'links_search/internal_chat_link_router.dart';
 import 'links_search/telegram_link.dart';
@@ -87,6 +91,11 @@ class _ChatPickerViewState extends State<ChatPickerView> {
   final List<Contact> _contacts = [];
   bool _contactsLoading = false;
 
+  /// Whose list this is, so the account's own chat can go by the name the user
+  /// chose for it. Kept here: telling the list model would re-scope stores it
+  /// shares with the main chat list, which may show another account.
+  int? _ownUserId;
+
   /// A page of the selected list is on its way; an empty list is still
   /// loading rather than empty.
   bool _paging = false;
@@ -107,6 +116,16 @@ class _ChatPickerViewState extends State<ChatPickerView> {
     _listController.addListener(_onListScroll);
     _vm.onAppear();
     _loadContacts();
+    unawaited(_loadOwnUserId());
+  }
+
+  Future<void> _loadOwnUserId() async {
+    try {
+      final me = await _queryAccount({'@type': 'getMe'});
+      if (mounted) setState(() => _ownUserId = me.int64('id'));
+    } catch (_) {
+      // The chat keeps its ordinary name.
+    }
   }
 
   void _onModel() {
@@ -201,7 +220,10 @@ class _ChatPickerViewState extends State<ChatPickerView> {
         if (!chat.peerIsDeleted &&
             _allowsKind(chat.kind) &&
             (widget.allowedChatIds?.contains(chat.id) ?? true))
-          _PickerEntry.chat(chat),
+          _PickerEntry.chat(
+            chat,
+            isOwnChat: chat.peerUserId != null && chat.peerUserId == _ownUserId,
+          ),
       for (final contact in _contacts)
         if (!inFolder &&
             widget.allowContacts &&
@@ -330,93 +352,50 @@ class _ChatPickerViewState extends State<ChatPickerView> {
 
   Widget _header() {
     final c = context.colors;
-    return Container(
-      padding: headerChromePaddingOf(context),
-      decoration: BoxDecoration(
-        color: c.navBar,
-        border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
-      ),
-      child: Column(
-        children: [
-          // The settings window has no title bar, so its caption buttons
-          // float over this header's trailing corner: the padding above keeps
-          // it clear, and the title carries the drag the title bar used to
-          // provide.
-          SizedBox(
-            height: 48,
-            child: Stack(
-              alignment: Alignment.center,
+    return Column(
+      children: [
+        NavHeader(
+          title: widget.title,
+          onBack: () => Navigator.of(context).pop(),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+          child: Container(
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: c.insetFill,
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
+            child: Row(
               children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => Navigator.of(context).pop(),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: AppIcon(
-                        HeroAppIcons.chevronLeft,
-                        size: 22,
-                        color: c.textPrimary,
-                      ),
-                    ),
-                  ),
+                AppIcon(
+                  HeroAppIcons.magnifyingGlass,
+                  size: 15,
+                  color: c.textTertiary,
                 ),
-                settingsWindowDragRegion(
-                  context,
-                  Text(
-                    widget.title.l10n(context),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: c.textPrimary,
+                const SizedBox(width: 6),
+                Expanded(
+                  child: TextField(
+                    controller: _controller,
+                    autocorrect: false,
+                    style: TextStyle(fontSize: 15, color: c.textPrimary),
+                    decoration: InputDecoration(
+                      hintText: AppStrings.t(AppStringKeys.topicChatSearch),
+                      border: InputBorder.none,
+                      isCollapsed: true,
                     ),
+                    onChanged: (q) {
+                      setState(() => _query = q);
+                      _schedulePageInIfShort();
+                    },
                   ),
                 ),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-            child: Container(
-              height: 34,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: c.searchFill,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                children: [
-                  AppIcon(
-                    HeroAppIcons.magnifyingGlass,
-                    size: 15,
-                    color: c.textTertiary,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      autocorrect: false,
-                      style: TextStyle(fontSize: 15, color: c.textPrimary),
-                      decoration: InputDecoration(
-                        hintText: AppStrings.t(AppStringKeys.topicChatSearch),
-                        border: InputBorder.none,
-                        isCollapsed: true,
-                      ),
-                      onChanged: (q) {
-                        setState(() => _query = q);
-                        _schedulePageInIfShort();
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -473,8 +452,8 @@ class _ChatPickerViewState extends State<ChatPickerView> {
                           style: TextStyle(
                             fontSize: AppTextSize.callout,
                             fontWeight: selected
-                                ? FontWeight.w600
-                                : FontWeight.w500,
+                                ? FontWeight.w500
+                                : FontWeight.w400,
                             color: c.textPrimary,
                           ),
                         ),
@@ -511,6 +490,10 @@ class _ChatPickerViewState extends State<ChatPickerView> {
   Widget _row(_PickerEntry entry) {
     final c = context.colors;
     final circleGroups = context.watch<ThemeController>().circularGroupAvatars;
+    final showsSavedMessages = SavedMessagesIdentity.shownFor(
+      context,
+      isOwnChat: entry.isOwnChat,
+    );
     final title = entry.title;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -521,12 +504,15 @@ class _ChatPickerViewState extends State<ChatPickerView> {
         color: c.background,
         child: Row(
           children: [
-            PhotoAvatar(
-              title: title,
-              photo: entry.photo,
-              size: 44,
-              square: entry.squareAvatar && !circleGroups,
-            ),
+            if (showsSavedMessages)
+              const SavedMessagesAvatar(size: 44)
+            else
+              PhotoAvatar(
+                title: title,
+                photo: entry.photo,
+                size: 44,
+                square: entry.squareAvatar && !circleGroups,
+              ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -563,13 +549,18 @@ class _ChatPickerViewState extends State<ChatPickerView> {
 }
 
 class _PickerEntry {
-  const _PickerEntry.chat(this.chat) : contact = null;
-  const _PickerEntry.contact(this.contact) : chat = null;
+  const _PickerEntry.chat(this.chat, {required this.isOwnChat})
+    : contact = null;
+  const _PickerEntry.contact(this.contact) : chat = null, isOwnChat = false;
 
   final ChatSummary? chat;
   final Contact? contact;
+  final bool isOwnChat;
 
-  String get title => chat?.title ?? contact?.name ?? '';
+  String get title => SavedMessagesIdentity.titleFor(
+    chat?.title ?? contact?.name ?? '',
+    isOwnChat: isOwnChat,
+  );
   TdFileRef? get photo => chat?.photo ?? contact?.photo;
   bool get squareAvatar => chat?.usesSquareAvatar ?? false;
 
@@ -592,6 +583,11 @@ class _PickerEntry {
     }
     final fields = [
       title,
+      // Your own chat answers to both of its names, whichever is shown.
+      if (isOwnChat) ...[
+        chat?.title ?? '',
+        AppStrings.t(AppStringKeys.savedMessages),
+      ],
       subtitle,
       chat?.lastMessage ?? '',
       contact?.username ?? '',

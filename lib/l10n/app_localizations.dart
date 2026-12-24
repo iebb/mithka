@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
+import 'error_text.dart';
 import 'locale_catalogue.dart';
 
 class AppLocalizations {
@@ -180,9 +181,76 @@ extension AppLocalizationsContext on BuildContext {
 }
 
 abstract final class AppStringKeys {
+  static const accountBackupNoticeMac = 'accountBackupNoticeMac';
+  static const accountBackupNow = 'accountBackupNow';
+  static const advancedLimitsSection = 'advancedLimitsSection';
+  static const appearanceAvatarPreviewMenuDescriptionDesktop =
+      'appearanceAvatarPreviewMenuDescriptionDesktop';
+  static const appearanceLargeUnreadCounts = 'appearanceLargeUnreadCounts';
+  static const avatarCropDesktopHint = 'avatarCropDesktopHint';
+  static const avatarCropHint = 'avatarCropHint';
+  static const callIncomingVideo = 'callIncomingVideo';
+  static const callIncomingVoice = 'callIncomingVoice';
+  static const chatAdministratorManageTopics = 'chatAdministratorManageTopics';
+  static const chatClearHistoryFailed = 'chatClearHistoryFailed';
+  static const chatDeleteChat = 'chatDeleteChat';
+  static const chatDeleteForEveryoneNote = 'chatDeleteForEveryoneNote';
+  static const chatDeleteOptionForEveryone = 'chatDeleteOptionForEveryone';
+  static const chatDeleteSelectedForEveryone = 'chatDeleteSelectedForEveryone';
+  static const chatForwardOptionCancel = 'chatForwardOptionCancel';
+  static const chatLeaveFinalQuestion = 'chatLeaveFinalQuestion';
+  static const chatListLocalPinAbout = 'chatListLocalPinAbout';
+  static const checklistComposerPremiumRequired =
+      'checklistComposerPremiumRequired';
+  static const confirmApproveAllMessage = 'confirmApproveAllMessage';
+  static const confirmDeclineAllMessage = 'confirmDeclineAllMessage';
+  static const contactShareConfirmAction = 'contactShareConfirmAction';
+  static const contactShareConfirmMessage = 'contactShareConfirmMessage';
+  static const contactShareConfirmTitle = 'contactShareConfirmTitle';
+  static const discardDraftConfirm = 'discardDraftConfirm';
+  static const discardDraftKeep = 'discardDraftKeep';
+  static const discardDraftMessage = 'discardDraftMessage';
+  static const discardDraftTitle = 'discardDraftTitle';
+  static const doubleClickIncoming = 'doubleClickIncoming';
+  static const doubleClickOutgoing = 'doubleClickOutgoing';
+  static const errorConnection = 'errorConnection';
+  static const errorGeneric = 'errorGeneric';
+  static const errorRateLimited = 'errorRateLimited';
+  static const errorSaveSetting = 'errorSaveSetting';
+  static const featureShowSafetyNotice = 'featureShowSafetyNotice';
+  static const featureSidebarTabs = 'featureSidebarTabs';
+  static const fileDetailTitle = 'fileDetailTitle';
+  static const filteredChatsEmpty = 'filteredChatsEmpty';
+  static const messageActionResend = 'messageActionResend';
+  static const messageBubbleRepoEmpty = 'messageBubbleRepoEmpty';
+  static const messageGiveawayPremiumMonths = 'messageGiveawayPremiumMonths';
+  static const messageGiveawayStars = 'messageGiveawayStars';
+  static const messageGiveawayTitle = 'messageGiveawayTitle';
+  static const messageGiveawayWinners = 'messageGiveawayWinners';
+  static const messagePaidMediaItems = 'messagePaidMediaItems';
+  static const messagePaidMediaTitle = 'messagePaidMediaTitle';
+  static const messageSendFailedLabel = 'messageSendFailedLabel';
+  static const privacyDeviceLastActive = 'privacyDeviceLastActive';
+  static const profileDetailStartSecretChat = 'profileDetailStartSecretChat';
+  static const roleBadgeMember = 'roleBadgeMember';
   static const savedTags = 'savedTags';
   static const savedTagsHint = 'savedTagsHint';
   static const imageShareFailed = 'imageShareFailed';
+  static const scheduledMessagesDesktopHint = 'scheduledMessagesDesktopHint';
+  static const settingsResetAction = 'settingsResetAction';
+  static const settingsResetDatabaseDescription =
+      'settingsResetDatabaseDescription';
+  static const stickerAddToFavorites = 'stickerAddToFavorites';
+  static const stickerMaskChin = 'stickerMaskChin';
+  static const stickerMaskEyes = 'stickerMaskEyes';
+  static const stickerMaskForehead = 'stickerMaskForehead';
+  static const stickerMaskMouth = 'stickerMaskMouth';
+  static const storePurchaseComplete = 'storePurchaseComplete';
+  static const storePurchaseFailed = 'storePurchaseFailed';
+  static const storePurchaseRetryNote = 'storePurchaseRetryNote';
+  static const storePurchaseWaiting = 'storePurchaseWaiting';
+  static const storyAreaEditorDesktopHint = 'storyAreaEditorDesktopHint';
+  static const supporterBuyOnPhone = 'supporterBuyOnPhone';
   static const uploadTone = 'uploadTone';
   static const imageWatermark = 'imageWatermark';
   static const messageRemindMe = 'messageRemindMe';
@@ -663,7 +731,6 @@ abstract final class AppStringKeys {
   static const aiSummaryTechnicalDetails = 'aiSummaryTechnicalDetails';
   static const aiSummaryTitle = 'aiSummaryTitle';
   static const aiSummaryTopics = 'aiSummaryTopics';
-  static const aiSummaryTopicTime = 'aiSummaryTopicTime';
   static const aiSummaryUnavailable = 'aiSummaryUnavailable';
   static const aiSummaryUncertainties = 'aiSummaryUncertainties';
   static const aiUnreadSummary = 'aiUnreadSummary';
@@ -1187,8 +1254,6 @@ abstract final class AppStringKeys {
   static const chatForwardProtected = 'chatForwardProtected';
   static const chatForwardRemoveCaption = 'chatForwardRemoveCaption';
   static const chatForwardRemoveSender = 'chatForwardRemoveSender';
-  static const chatForwardShowCaption = 'chatForwardShowCaption';
-  static const chatForwardShowSender = 'chatForwardShowSender';
   static const chatReplyInAnotherChatTitle = 'chatReplyInAnotherChatTitle';
   static const chatForwardRenderMarkdown = 'chatForwardRenderMarkdown';
   static const chatForwardRenderMarkdownPremium =
@@ -4855,7 +4920,6 @@ abstract final class AppStringKeys {
       'telegramMiniAppChangesThatYouMadeMayNotBeSaved';
   static const telegramMiniAppMiniAppSettings =
       'telegramMiniAppMiniAppSettings';
-  static const telegramStorePurchaseRetry = 'telegramStorePurchaseRetry';
   static const telegramStorePurchaseTelegramDidNotReturnAnAppStoreProduct =
       'telegramStorePurchaseTelegramDidNotReturnAnAppStoreProduct';
   static const videoDebuggerBufferHealth = 'videoDebuggerBufferHealth';
@@ -6064,7 +6128,10 @@ abstract final class AppStrings {
     if (placeholders.isEmpty) return value;
     var result = value;
     placeholders.forEach((placeholder, replacement) {
-      result = result.replaceAll('{$placeholder}', '$replacement');
+      // An error is put in words, never printed as the code or type it is.
+      result = replacement is Exception || replacement is Error
+          ? fillInError(result, '{$placeholder}', replacement!)
+          : result.replaceAll('{$placeholder}', '$replacement');
     });
     return result;
   }

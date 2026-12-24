@@ -241,7 +241,17 @@ extension ChatViewModelUpdates on ChatViewModel {
         if (_isVoiceMessageRestrictionError(error)) {
           canSendVoiceNotes = false;
         }
-        _discardPendingMessage(oldMessageId);
+        // An editor that is waiting for this send opens again with what it
+        // held. Everything else left the composer long ago: deleting the
+        // message here lost the text for good, so it stays, marked as not
+        // sent, and can be sent again.
+        final failedMessage = update.obj('message');
+        if (failedMessage == null ||
+            _messageSendWaiters.containsKey(oldMessageId)) {
+          _discardPendingMessage(oldMessageId);
+        } else {
+          _replacePendingMessage(oldMessageId, failedMessage);
+        }
         _recordMessageSendResult(
           oldMessageId,
           _MessageSendResult.failure(error),

@@ -29,6 +29,7 @@ class AppInteractiveSurface extends StatefulWidget {
     this.borderRadius = BorderRadius.zero,
     this.mouseCursor = SystemMouseCursors.click,
     this.showHover = true,
+    this.hoverColor,
     this.showFocusRing = true,
   });
 
@@ -49,6 +50,9 @@ class AppInteractiveSurface extends StatefulWidget {
   final BorderRadiusGeometry borderRadius;
   final MouseCursor mouseCursor;
   final bool showHover;
+
+  /// Replaces the neutral hover tint where that would blend into the page.
+  final Color? hoverColor;
   final bool showFocusRing;
 
   @override
@@ -85,7 +89,7 @@ class _AppInteractiveSurfaceState extends State<AppInteractiveSurface> {
     final overlayColor = _focused
         ? colors.linkBlue.withValues(alpha: 0.07)
         : _hovered && widget.showHover
-        ? colors.textPrimary.withValues(alpha: 0.045)
+        ? widget.hoverColor ?? colors.textPrimary.withValues(alpha: 0.045)
         : Colors.transparent;
     final focusBorder = _focused && widget.showFocusRing
         ? Border.all(color: colors.linkBlue, width: 2)

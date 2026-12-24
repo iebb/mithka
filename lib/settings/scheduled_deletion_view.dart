@@ -28,30 +28,33 @@ class ScheduledDeletionSettingsView extends StatelessWidget {
         onBack: () => Navigator.of(context).pop(),
         child: SettingsListView(
           children: [
-            SettingsSwitchRow(
-              key: const ValueKey('scheduled-delete-master'),
-              title: AppStringKeys.scheduledDeleteEnable,
-              subtitle: AppStringKeys.scheduledDeleteDescription,
-              value: controller.enabled,
-              leading: const SettingsLeadingIcon(icon: HeroAppIcons.stopwatch),
-              onChanged: (value) => unawaited(controller.setEnabled(value)),
+            SettingsCard(
+              children: [
+                SettingsSwitchRow(
+                  key: const ValueKey('scheduled-delete-master'),
+                  title: AppStringKeys.scheduledDeleteEnable,
+                  subtitle: AppStringKeys.scheduledDeleteDescription,
+                  value: controller.enabled,
+                  leading: const SettingsLeadingIcon(
+                    icon: HeroAppIcons.stopwatch,
+                  ),
+                  onChanged: (value) => unawaited(controller.setEnabled(value)),
+                ),
+              ],
             ),
             SettingsSection(
               titleKey: AppStringKeys.scheduledDeleteDuration,
               rows: [
                 for (final seconds
                     in GroupScheduledDeletionController.durationOptionsSeconds)
-                  SettingsRow(
+                  SettingsChoiceRow(
                     key: ValueKey('scheduled-delete-$seconds'),
                     title: GroupScheduledDeletionController.durationLabelKey(
                       seconds,
                     ),
-                    showChevron: false,
+                    selected: controller.durationSeconds == seconds,
                     onTap: () =>
                         unawaited(controller.setDurationSeconds(seconds)),
-                    trailing: controller.durationSeconds == seconds
-                        ? const AppIcon(HeroAppIcons.check, size: 18)
-                        : null,
                   ),
               ],
             ),

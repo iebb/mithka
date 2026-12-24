@@ -4,6 +4,7 @@ import '../../components/ui_components.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/theme_controller.dart';
+import 'chat_wallpaper.dart';
 
 /// A compact, realistic conversation sample used by appearance pickers.
 ///
@@ -140,11 +141,19 @@ class SenderIdentityPills extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedColor = senderNameReadabilityColor(
+    final blendedColor = senderNameReadabilityColor(
       mode: readabilityMode,
       senderColor: nameStyle.color ?? const Color(0xFF000000),
       textColor: textColor ?? nameStyle.color ?? const Color(0xFF000000),
     );
+    // The blend suits the bubbles. On a dark wallpaper in the light theme it
+    // left dark names on a dark picture.
+    final backdrop = readabilityMode == SenderNameReadabilityMode.blend
+        ? ChatBackdropTone.maybeOf(context)
+        : null;
+    final resolvedColor = backdrop == null
+        ? blendedColor
+        : readableLinkColor(background: backdrop, preferred: blendedColor);
     final effectiveNameStyle = nameStyle.copyWith(
       fontWeight: FontWeight.w500,
       color: resolvedColor,

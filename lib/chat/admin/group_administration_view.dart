@@ -1,9 +1,14 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../components/app_confirm_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
+import '../../components/confirm_dialog.dart';
+import '../../components/empty_state.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -43,6 +48,8 @@ class _GroupAdvancedAdministrationViewState
     extends State<GroupAdvancedAdministrationView> {
   final _service = GroupAdministrationService();
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
   bool _isChannel = false;
   bool _protectedContent = false;
   bool _hiddenMembers = false;
@@ -119,9 +126,14 @@ class _GroupAdvancedAdministrationViewState
         _isPublic = activeUsernames is List && activeUsernames.isNotEmpty;
         _loading = false;
       });
+      _everLoaded = true;
     } catch (error) {
       if (!mounted) return;
       setState(() => _loading = false);
+      if (!_everLoaded) {
+        setState(() => _loadFailed = true);
+        return;
+      }
       showToast(
         context,
         context.l10n.t(AppStringKeys.groupAdminErrorLoad, {'value1': error}),
@@ -129,6 +141,14 @@ class _GroupAdvancedAdministrationViewState
       return;
     }
     unawaited(_loadFullInfo());
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   Future<void> _loadFullInfo() async {
@@ -515,8 +535,9 @@ class _GroupAdvancedAdministrationViewState
     title: AppStringKeys.groupAdminAdvancedTitle.l10n(context),
     child: _loading
         ? const Center(child: AppActivityIndicator())
-        : ListView(
-            padding: const EdgeInsets.fromLTRB(14, 16, 14, 30),
+        : _loadFailed
+        ? AppEmptyState.failed(onRetry: _retryLoad)
+        : SettingsListView(
             children: [
               _AdminSection(
                 title: AppStringKeys.groupAdminProfileSection.l10n(context),
@@ -526,11 +547,7 @@ class _GroupAdvancedAdministrationViewState
                     value: _description.isEmpty
                         ? AppStringKeys.groupAdminNotSet.l10n(context)
                         : _description,
-                    leading: AppIcon(
-                      HeroAppIcons.font,
-                      size: 21,
-                      color: context.colors.textSecondary,
-                    ),
+                    leading: const SettingsLeadingIcon(icon: HeroAppIcons.font),
                     // The current description is only known from full
                     // info; editing before it arrives would save a blank
                     // value over the real one.
@@ -540,28 +557,26 @@ class _GroupAdvancedAdministrationViewState
                     title: _hasPhoto
                         ? AppStringKeys.groupAdminChangePhoto.l10n(context)
                         : AppStringKeys.groupAdminAddPhoto.l10n(context),
-                    leading: AppIcon(
-                      HeroAppIcons.camera,
-                      size: 21,
-                      color: context.colors.textSecondary,
+                    leading: const SettingsLeadingIcon(
+                      icon: HeroAppIcons.camera,
                     ),
                     // Whether a photo exists at all comes from full info;
                     // the remove action would misfire without it.
                     onTap: _fullInfoKnown ? _changePhoto : null,
                   ),
                   if (_hasPhoto)
-                    _AdminNavRow(
-                      title: AppStringKeys.groupAdminRemovePhoto.l10n(context),
-                      leading: AppIcon(
-                        HeroAppIcons.trash,
-                        size: 21,
+                    SettingsRow(
+                      title: AppStringKeys.groupAdminRemovePhoto,
+                      titleColor: AppTheme.tagRed,
+                      leading: SettingsLeadingIcon(
+                        icon: HeroAppIcons.trash,
                         color: AppTheme.tagRed,
                       ),
+                      showChevron: false,
                       onTap: _removePhoto,
                     ),
                 ],
               ),
-              const SizedBox(height: 20),
               _AdminSection(
                 title: AppStringKeys.groupAdminMessagesSection.l10n(context),
                 children: [
@@ -600,7 +615,6 @@ class _GroupAdvancedAdministrationViewState
                     ),
                 ],
               ),
-              const SizedBox(height: 20),
               _AdminSection(
                 title: AppStringKeys.groupAdminCommunitySection.l10n(context),
                 children: [
@@ -817,8 +831,7 @@ class _ReactionConfigurationViewState extends State<ReactionConfigurationView> {
   Widget build(BuildContext context) => _AdminPage(
     title: AppStrings.t(AppStringKeys.groupAdminAvailableReactions),
     trailing: _AdminSaveButton(onTap: _save, saving: _saving),
-    child: ListView(
-      padding: const EdgeInsets.all(16),
+    child: SettingsListView(
       children: [
         _AdminSection(
           title: AppStrings.t(AppStringKeys.appearanceMode),
@@ -832,7 +845,6 @@ class _ReactionConfigurationViewState extends State<ReactionConfigurationView> {
             ),
           ],
         ),
-        const SizedBox(height: 20),
         _AdminSection(
           title: AppStrings.t(AppStringKeys.groupAdministrationPerMessageLimit),
           children: [
@@ -861,48 +873,51 @@ class _ReactionConfigurationViewState extends State<ReactionConfigurationView> {
           ],
         ),
         if (!_all) ...[
-          const SizedBox(height: 20),
           _AdminSection(
             title: AppStrings.t(AppStringKeys.groupAdministrationAllowedEmoji),
             children: [
               Padding(
                 padding: const EdgeInsets.all(14),
-                child: Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    for (final emoji in _emoji)
-                      GestureDetector(
-                        onTap: () => setState(() {
-                          if (!_selected.remove(emoji)) _selected.add(emoji);
-                        }),
-                        child: Container(
-                          width: 48,
-                          height: 48,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: _selected.contains(emoji)
-                                ? AppTheme.brand.withValues(alpha: 0.16)
-                                : context.colors.searchFill,
-                            border: Border.all(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      for (final emoji in _emoji)
+                        GestureDetector(
+                          onTap: () => setState(() {
+                            if (!_selected.remove(emoji)) _selected.add(emoji);
+                          }),
+                          child: Container(
+                            width: 48,
+                            height: 48,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
                               color: _selected.contains(emoji)
-                                  ? AppTheme.brand
-                                  : context.colors.divider,
+                                  ? AppTheme.brand.withValues(alpha: 0.16)
+                                  : context.colors.insetFill,
+                              border: Border.all(
+                                color: _selected.contains(emoji)
+                                    ? AppTheme.brand
+                                    : context.colors.divider,
+                              ),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.card,
+                              ),
                             ),
-                            borderRadius: BorderRadius.circular(AppRadius.card),
-                          ),
-                          child: Text(
-                            emoji,
-                            style: const TextStyle(fontSize: 25),
+                            child: Text(
+                              emoji,
+                              style: const TextStyle(fontSize: 25),
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 20),
           _AdminSection(
             title: AppStrings.t(
               AppStringKeys.groupAdministrationCustomReactions,
@@ -910,48 +925,54 @@ class _ReactionConfigurationViewState extends State<ReactionConfigurationView> {
             children: [
               Padding(
                 padding: const EdgeInsets.all(14),
-                child: Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    for (final id in _customSelected)
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      for (final id in _customSelected)
+                        GestureDetector(
+                          onTap: () =>
+                              setState(() => _customSelected.remove(id)),
+                          child: Container(
+                            width: 48,
+                            height: 48,
+                            padding: const EdgeInsets.all(9),
+                            decoration: BoxDecoration(
+                              color: AppTheme.brand.withValues(alpha: 0.14),
+                              border: Border.all(color: AppTheme.brand),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.card,
+                              ),
+                            ),
+                            child: CustomEmojiView(
+                              id: id,
+                              size: 30,
+                              color: context.colors.textPrimary,
+                            ),
+                          ),
+                        ),
                       GestureDetector(
-                        onTap: () => setState(() => _customSelected.remove(id)),
+                        onTap: _addCustomReaction,
                         child: Container(
                           width: 48,
                           height: 48,
-                          padding: const EdgeInsets.all(9),
+                          alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: AppTheme.brand.withValues(alpha: 0.14),
-                            border: Border.all(color: AppTheme.brand),
+                            color: context.colors.insetFill,
+                            border: Border.all(color: context.colors.divider),
                             borderRadius: BorderRadius.circular(AppRadius.card),
                           ),
-                          child: CustomEmojiView(
-                            id: id,
-                            size: 30,
-                            color: context.colors.textPrimary,
+                          child: AppIcon(
+                            HeroAppIcons.plus,
+                            size: 20,
+                            color: AppTheme.brand,
                           ),
                         ),
                       ),
-                    GestureDetector(
-                      onTap: _addCustomReaction,
-                      child: Container(
-                        width: 48,
-                        height: 48,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: context.colors.searchFill,
-                          border: Border.all(color: context.colors.divider),
-                          borderRadius: BorderRadius.circular(AppRadius.card),
-                        ),
-                        child: AppIcon(
-                          HeroAppIcons.plus,
-                          size: 20,
-                          color: AppTheme.brand,
-                        ),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -983,6 +1004,8 @@ class _DiscussionGroupPickerViewState extends State<DiscussionGroupPickerView> {
   final Map<int, String> _titles = {};
   List<int> _ids = const [];
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
 
   @override
   void initState() {
@@ -1005,9 +1028,14 @@ class _DiscussionGroupPickerViewState extends State<DiscussionGroupPickerView> {
           _loading = false;
         });
       }
+      _everLoaded = true;
     } catch (error) {
       if (!mounted) return;
       setState(() => _loading = false);
+      if (!_everLoaded) {
+        setState(() => _loadFailed = true);
+        return;
+      }
       showToast(
         context,
         AppStrings.t(
@@ -1016,6 +1044,14 @@ class _DiscussionGroupPickerViewState extends State<DiscussionGroupPickerView> {
         ),
       );
     }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   Future<void> _select(int id) async {
@@ -1040,8 +1076,9 @@ class _DiscussionGroupPickerViewState extends State<DiscussionGroupPickerView> {
     title: AppStrings.t(AppStringKeys.groupAdminDiscussionGroup),
     child: _loading
         ? const Center(child: AppActivityIndicator())
-        : ListView(
-            padding: const EdgeInsets.all(14),
+        : _loadFailed
+        ? AppEmptyState.failed(onRetry: _retryLoad)
+        : SettingsListView(
             children: [
               _AdminSection(
                 title: AppStrings.t(
@@ -1087,6 +1124,8 @@ class _ChatInviteLinksAdministrationViewState
   List<Map<String, dynamic>> _active = const [];
   List<Map<String, dynamic>> _revoked = const [];
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
 
   @override
   void initState() {
@@ -1134,9 +1173,14 @@ class _ChatInviteLinksAdministrationViewState
           );
         _loading = false;
       });
+      _everLoaded = true;
     } catch (error) {
       if (!mounted) return;
       setState(() => _loading = false);
+      if (!_everLoaded) {
+        setState(() => _loadFailed = true);
+        return;
+      }
       showToast(
         context,
         AppStrings.t(
@@ -1145,6 +1189,14 @@ class _ChatInviteLinksAdministrationViewState
         ),
       );
     }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   Future<void> _create() async {
@@ -1224,38 +1276,42 @@ class _ChatInviteLinksAdministrationViewState
   @override
   Widget build(BuildContext context) => _AdminPage(
     title: AppStrings.t(AppStringKeys.groupAdministrationInviteLinks),
-    trailing: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _loading ? null : _create,
-      child: Padding(
-        padding: const EdgeInsets.all(6),
-        child: AppIcon(
-          HeroAppIcons.plus,
-          size: 23,
-          color: _loading ? context.colors.textTertiary : AppTheme.brand,
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppInteractiveSurface(
+          semanticLabel: AppStrings.t(AppStringKeys.groupAdminRefresh),
+          onTap: _loading ? null : _load,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            child: AppIcon(
+              HeroAppIcons.arrowsRotate,
+              size: AppIconSize.lg,
+              color: context.colors.textSecondary,
+            ),
+          ),
         ),
-      ),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _loading ? null : _create,
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: AppIcon(
+              HeroAppIcons.plus,
+              size: 23,
+              color: _loading ? context.colors.textTertiary : AppTheme.brand,
+            ),
+          ),
+        ),
+      ],
     ),
     child: _loading
         ? const Center(child: AppActivityIndicator())
-        : ListView(
-            padding: const EdgeInsets.fromLTRB(14, 16, 14, 30),
+        : _loadFailed
+        ? AppEmptyState.failed(onRetry: _retryLoad)
+        : SettingsListView(
             children: [
-              _AdminSection(
-                title: '',
-                children: [
-                  _AdminNavRow(
-                    title: AppStringKeys.groupAdminRefresh.l10n(context),
-                    leading: AppIcon(
-                      HeroAppIcons.arrowsRotate,
-                      size: 19,
-                      color: AppTheme.brand,
-                    ),
-                    onTap: _load,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
               _AdminSection(
                 title: AppStrings.t(AppStringKeys.storyManagementActive),
                 children: _active.isEmpty
@@ -1270,7 +1326,6 @@ class _ChatInviteLinksAdministrationViewState
                     : [for (final link in _active) _inviteRow(link)],
               ),
               if (_revoked.isNotEmpty) ...[
-                const SizedBox(height: 20),
                 _AdminSection(
                   title: AppStrings.t(AppStringKeys.groupAdministrationRevoked),
                   children: [
@@ -1458,23 +1513,23 @@ class _ChatInviteLinkEditorViewState extends State<ChatInviteLinkEditorView> {
           : AppStringKeys.groupAdministrationEditInviteLink,
     ),
     trailing: _AdminSaveButton(onTap: _save, saving: _saving),
-    child: ListView(
-      padding: const EdgeInsets.all(14),
+    child: SettingsListView(
       children: [
         _AdminSection(
           title: AppStrings.t(AppStringKeys.groupAdministrationLinkSettings),
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: TextField(
+            SettingsFieldRow(
+              label: AppStringKeys.groupAdministrationName,
+              field: TextField(
                 controller: _name,
                 maxLength: 32,
-                decoration: InputDecoration(
-                  labelText: AppStrings.t(
-                    AppStringKeys.groupAdministrationName,
-                  ),
-                  counterText: '',
+                textAlign: TextAlign.right,
+                style: SettingsMetrics.title(context.colors.textPrimary),
+                cursorColor: AppTheme.brand,
+                decoration: const InputDecoration(
+                  isCollapsed: true,
                   border: InputBorder.none,
+                  counterText: '',
                 ),
               ),
             ),
@@ -1489,18 +1544,20 @@ class _ChatInviteLinkEditorViewState extends State<ChatInviteLinkEditorView> {
                     ).toLocal().toString().substring(0, 16),
               onTap: _pickExpiration,
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: TextField(
+            SettingsFieldRow(
+              label: AppStringKeys.groupAdministrationMemberLimit0IsUnlimited,
+              field: TextField(
                 controller: _limit,
                 enabled: !_approval,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: InputDecoration(
-                  labelText: AppStrings.t(
-                    AppStringKeys.groupAdministrationMemberLimit0IsUnlimited,
-                  ),
+                textAlign: TextAlign.right,
+                style: SettingsMetrics.title(context.colors.textPrimary),
+                cursorColor: AppTheme.brand,
+                decoration: const InputDecoration(
+                  isCollapsed: true,
                   border: InputBorder.none,
+                  counterText: '',
                 ),
               ),
             ),
@@ -1539,6 +1596,8 @@ class _InviteLinkAnalyticsViewState extends State<InviteLinkAnalyticsView> {
   List<Map<String, dynamic>> _members = const [];
   final Map<int, String> _names = {};
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
 
   @override
   void initState() {
@@ -1571,9 +1630,14 @@ class _InviteLinkAnalyticsViewState extends State<InviteLinkAnalyticsView> {
           _loading = false;
         });
       }
+      _everLoaded = true;
     } catch (error) {
       if (!mounted) return;
       setState(() => _loading = false);
+      if (!_everLoaded) {
+        setState(() => _loadFailed = true);
+        return;
+      }
       showToast(
         context,
         AppStrings.t(
@@ -1584,11 +1648,21 @@ class _InviteLinkAnalyticsViewState extends State<InviteLinkAnalyticsView> {
     }
   }
 
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
+  }
+
   @override
   Widget build(BuildContext context) => _AdminPage(
     title: AppStrings.t(AppStringKeys.groupAdministrationInviteLinkAnalytics),
     child: _loading
         ? const Center(child: AppActivityIndicator())
+        : _loadFailed
+        ? AppEmptyState.failed(onRetry: _retryLoad)
         : CustomScrollView(
             slivers: [
               SliverPadding(
@@ -1658,6 +1732,7 @@ class _ChatJoinRequestsAdministrationViewState
   final Map<int, String> _names = {};
   List<Map<String, dynamic>> _requests = const [];
   bool _loading = true;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -1666,6 +1741,12 @@ class _ChatJoinRequestsAdministrationViewState
   }
 
   Future<void> _load() async {
+    if (_failed) {
+      setState(() {
+        _loading = true;
+        _failed = false;
+      });
+    }
     try {
       final requests = await _service.joinRequests(widget.chatId);
       await Future.wait([
@@ -1689,14 +1770,11 @@ class _ChatJoinRequestsAdministrationViewState
       }
     } catch (error) {
       if (!mounted) return;
-      setState(() => _loading = false);
-      showToast(
-        context,
-        AppStrings.t(
-          AppStringKeys.groupAdministrationCouldnTLoadJoinRequestsValue1,
-          {'value1': error},
-        ),
-      );
+      debugPrint('Loading join requests failed: $error');
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
     }
   }
 
@@ -1725,8 +1803,29 @@ class _ChatJoinRequestsAdministrationViewState
     }
   }
 
+  bool _processingAll = false;
+
+  /// The two buttons sit side by side and act on everyone waiting, so both ask
+  /// first, and neither can be pressed again while a request is under way.
   Future<void> _processAll(bool approve) async {
-    if (_requests.isEmpty) return;
+    if (_requests.isEmpty || _processingAll) return;
+    final title = approve
+        ? AppStringKeys.groupAdministrationApproveAll
+        : AppStringKeys.groupAdministrationDeclineAll;
+    final confirmed = await confirmDialog(
+      context,
+      title: title,
+      message: AppStrings.t(
+        approve
+            ? AppStringKeys.confirmApproveAllMessage
+            : AppStringKeys.confirmDeclineAllMessage,
+        {'value1': _requests.length},
+      ),
+      confirmText: title,
+      destructive: !approve,
+    );
+    if (!confirmed || !mounted) return;
+    _processingAll = true;
     try {
       await _service.processAllJoinRequests(widget.chatId, approve: approve);
       if (mounted) setState(() => _requests = const []);
@@ -1740,6 +1839,8 @@ class _ChatJoinRequestsAdministrationViewState
           ),
         );
       }
+    } finally {
+      _processingAll = false;
     }
   }
 
@@ -1748,6 +1849,8 @@ class _ChatJoinRequestsAdministrationViewState
     title: AppStrings.t(AppStringKeys.groupAdministrationJoinRequests),
     child: _loading
         ? const Center(child: AppActivityIndicator())
+        : _failed
+        ? AppEmptyState.failed(onRetry: _load)
         : CustomScrollView(
             slivers: [
               SliverPadding(
@@ -1900,6 +2003,8 @@ class _ForumTopicsAdministrationViewState
   final _service = GroupAdministrationService();
   List<Map<String, dynamic>> _topics = const [];
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
 
   @override
   void initState() {
@@ -1916,9 +2021,14 @@ class _ForumTopicsAdministrationViewState
           _loading = false;
         });
       }
+      _everLoaded = true;
     } catch (error) {
       if (!mounted) return;
       setState(() => _loading = false);
+      if (!_everLoaded) {
+        setState(() => _loadFailed = true);
+        return;
+      }
       showToast(
         context,
         AppStrings.t(
@@ -1927,6 +2037,14 @@ class _ForumTopicsAdministrationViewState
         ),
       );
     }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   Future<_ForumTopicDraft?> _askTopic(
@@ -2118,8 +2236,9 @@ class _ForumTopicsAdministrationViewState
       ),
       child: _loading
           ? const Center(child: AppActivityIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(14),
+          : _loadFailed
+          ? AppEmptyState.failed(onRetry: _retryLoad)
+          : SettingsListView(
               children: [
                 if (pinned.isNotEmpty) ...[
                   Text(
@@ -2196,7 +2315,7 @@ class _ForumTopicsAdministrationViewState
             child: Padding(
               padding: const EdgeInsets.all(7),
               child: AppIcon(
-                pinned ? HeroAppIcons.solidStar : HeroAppIcons.star,
+                HeroAppIcons.pin,
                 size: 18,
                 color: pinned ? AppTheme.brand : context.colors.textTertiary,
               ),
@@ -2297,16 +2416,12 @@ class _ChatStatisticsAdministrationViewState
     child: _loading
         ? const Center(child: AppActivityIndicator())
         : _statistics == null
-        ? Center(
-            child: Text(
-              AppStrings.t(
-                AppStringKeys
-                    .groupAdministrationStatisticsAreUnavailableForThisChat,
-              ),
-            ),
+        ? const AppEmptyState(
+            icon: HeroAppIcons.chartBar,
+            title: AppStringKeys
+                .groupAdministrationStatisticsAreUnavailableForThisChat,
           )
-        : ListView(
-            padding: const EdgeInsets.all(14),
+        : SettingsListView(
             children: [
               _AdminSection(
                 title: AppStrings.t(AppStringKeys.groupAdministrationOverview),
@@ -2399,9 +2514,8 @@ class _ChatBoostsAdministrationViewState
   Map<String, dynamic>? _status;
   String _link = '';
   List<Map<String, dynamic>> _boosts = const [];
-  List<Map<String, dynamic>> _premiumOptions = const [];
-  List<Map<String, dynamic>> _starOptions = const [];
   bool _loading = true;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -2415,27 +2529,21 @@ class _ChatBoostsAdministrationViewState
         _service.boostStatus(widget.chatId),
         _service.boostLink(widget.chatId),
         _service.boosts(widget.chatId),
-        _service.premiumGiveawayOptions(widget.chatId),
-        _service.starGiveawayOptions(),
       ]);
       if (!mounted) return;
       setState(() {
         _status = values[0];
         _link = values[1].str('link') ?? '';
         _boosts = values[2].objects('boosts') ?? const [];
-        _premiumOptions = values[3].objects('options') ?? const [];
-        _starOptions = values[4].objects('options') ?? const [];
         _loading = false;
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() => _loading = false);
-      showToast(
-        context,
-        AppStrings.t(AppStringKeys.groupAdministrationCouldnTLoadBoostsValue1, {
-          'value1': error,
-        }),
-      );
+      debugPrint('Loading boosts failed: $error');
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
     }
   }
 
@@ -2457,8 +2565,17 @@ class _ChatBoostsAdministrationViewState
       title: AppStrings.t(AppStringKeys.groupAdministrationBoostsAndGiveaways),
       child: _loading
           ? const Center(child: AppActivityIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(14),
+          : _failed
+          ? AppEmptyState.failed(
+              onRetry: () {
+                setState(() {
+                  _loading = true;
+                  _failed = false;
+                });
+                unawaited(_load());
+              },
+            )
+          : SettingsListView(
               children: [
                 _AdminSection(
                   title: AppStrings.t(
@@ -2495,48 +2612,29 @@ class _ChatBoostsAdministrationViewState
                       ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                _AdminSection(
-                  title: AppStrings.t(
-                    AppStringKeys.groupAdministrationGiveawayEntryPoints,
-                  ),
-                  children: [
-                    _AdminNavRow(
-                      title: AppStrings.t(
-                        AppStringKeys.groupAdministrationPremiumGiveaways,
-                      ),
-                      value: AppStrings.t(
-                        AppStringKeys.groupAdministrationValue1PurchaseOptions,
-                        {'value1': _premiumOptions.length},
-                      ),
+                // Giveaways cannot be bought or launched from here; the page
+                // used to list how many purchase options there were.
+                if ((status?.objects('prepaid_giveaways') ?? const [])
+                    .isNotEmpty)
+                  _AdminSection(
+                    title: AppStrings.t(
+                      AppStringKeys.groupAdministrationGiveawayEntryPoints,
                     ),
-                    _AdminNavRow(
-                      title: AppStrings.t(
-                        AppStringKeys.groupAdministrationStarGiveaways,
-                      ),
-                      value: AppStrings.t(
-                        AppStringKeys.groupAdministrationValue1PurchaseOptions,
-                        {'value1': _starOptions.length},
-                      ),
-                    ),
-                    if ((status?.objects('prepaid_giveaways') ?? const [])
-                        .isNotEmpty)
+                    children: [
                       _AdminNavRow(
                         title: AppStrings.t(
                           AppStringKeys.groupAdministrationPrepaidGiveaways,
                         ),
                         value:
-                            '${status?.objects('prepaid_giveaways')?.length ?? 0} ready to launch',
+                            '${status?.objects('prepaid_giveaways')?.length}',
                       ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  AppStrings.t(
+                    ],
+                  ),
+                SettingsNote(
+                  text: AppStrings.t(
                     AppStringKeys
                         .groupAdministrationPurchasesAreCompletedByThePlatformPaymentFlow,
                   ),
-                  style: AppTextStyle.footnote(context.colors.textTertiary),
                 ),
               ],
             ),
@@ -2574,33 +2672,8 @@ class _AdminSection extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 7),
-        child: Text(
-          title,
-          style: AppTextStyle.footnote(context.colors.textTertiary),
-        ),
-      ),
-      Container(
-        decoration: BoxDecoration(
-          color: context.colors.card,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            for (var index = 0; index < children.length; index++) ...[
-              if (index > 0) const InsetDivider(leadingInset: 14),
-              children[index],
-            ],
-          ],
-        ),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) =>
+      SettingsSection(title: title, rows: children);
 }
 
 /// Sliver twin of [_AdminSection] for the two pages whose row count is
@@ -2621,15 +2694,7 @@ class _AdminSectionSliver extends StatelessWidget {
     const radius = Radius.circular(AppRadius.card);
     return SliverMainAxisGroup(
       slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 7),
-            child: Text(
-              title,
-              style: AppTextStyle.footnote(context.colors.textTertiary),
-            ),
-          ),
-        ),
+        SliverToBoxAdapter(child: SettingsSectionHeader.text(title)),
         SliverList.builder(
           itemCount: itemCount,
           itemBuilder: (context, index) {
@@ -2638,7 +2703,7 @@ class _AdminSectionSliver extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (index > 0) const InsetDivider(leadingInset: 14),
+                  if (index > 0) const SettingsDivider.text(),
                   itemBuilder(context, index),
                 ],
               ),
@@ -2676,51 +2741,16 @@ class _AdminNavRow extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  Widget build(BuildContext context) => SettingsRow(
+    title: title,
+    // A person or a link reads as name over detail; a setting shows its
+    // value on the right like every other setting.
+    subtitle: leading != null || trailing != null ? value : null,
+    value: leading != null || trailing != null ? '' : value ?? '',
+    leading: leading,
+    trailing: trailing,
     onTap: onTap,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 54),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-        child: Row(
-          children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 10)],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.bodyLarge(context.colors.textPrimary),
-                  ),
-                  if (value != null && value!.isNotEmpty)
-                    Text(
-                      value!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.footnote(
-                        context.colors.textSecondary,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (trailing != null)
-              trailing!
-            else if (onTap != null)
-              AppIcon(
-                HeroAppIcons.chevronRight,
-                size: 15,
-                color: context.colors.textTertiary,
-              ),
-          ],
-        ),
-      ),
-    ),
+    showChevron: trailing == null && onTap != null,
   );
 }
 
@@ -2739,73 +2769,11 @@ class _AdminSwitchRow extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 54,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: AppTextStyle.bodyLarge(
-                onChanged == null
-                    ? context.colors.textTertiary
-                    : context.colors.textPrimary,
-              ),
-            ),
-          ),
-          _AdminToggle(value: value, onChanged: onChanged),
-        ],
-      ),
-    ),
-  );
-}
-
-class _AdminToggle extends StatelessWidget {
-  const _AdminToggle({required this.value, this.onChanged});
-
-  final bool value;
-
-  /// Passing null disables the toggle: the value shown is not known yet,
-  /// so tapping it must not dispatch a change.
-  final ValueChanged<bool>? onChanged;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: onChanged == null ? null : () => onChanged!(!value),
-    child: AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
-      curve: Curves.easeOut,
-      width: 46,
-      height: 28,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: value ? AppTheme.brand : context.colors.textTertiary,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: AnimatedAlign(
-        duration: const Duration(milliseconds: 160),
-        curve: Curves.easeOut,
-        alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-        child: Container(
-          width: 24,
-          height: 24,
-          decoration: const BoxDecoration(
-            color: Color(0xFFFFFFFF),
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: Color(0x33000000),
-                blurRadius: 3,
-                offset: Offset(0, 1),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => SettingsSwitchRow(
+    title: title,
+    value: value,
+    enabled: onChanged != null,
+    onChanged: (next) => onChanged?.call(next),
   );
 }
 
@@ -2966,7 +2934,7 @@ class _AdminDialogAction extends StatelessWidget {
           label,
           style: AppTextStyle.bodyLarge(
             color ?? context.colors.textSecondary,
-            weight: AppTextWeight.semibold,
+            weight: AppTextWeight.medium,
           ),
         ),
       ),
@@ -2986,15 +2954,8 @@ class _AdminChoiceRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => _AdminNavRow(
-    title: title,
-    onTap: onTap,
-    trailing: AppIcon(
-      selected ? HeroAppIcons.circleCheck : HeroAppIcons.circle,
-      size: 21,
-      color: selected ? AppTheme.brand : context.colors.textTertiary,
-    ),
-  );
+  Widget build(BuildContext context) =>
+      SettingsChoiceRow(title: title, selected: selected, onTap: onTap);
 }
 
 class _AdminSaveButton extends StatelessWidget {
@@ -3004,21 +2965,12 @@ class _AdminSaveButton extends StatelessWidget {
   final bool saving;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: saving ? null : onTap,
-    child: Padding(
-      padding: const EdgeInsets.all(7),
-      child: saving
-          ? const AppActivityIndicator(size: 19)
-          : Text(
-              AppStrings.t(AppStringKeys.accentColorPickerSave),
-              style: AppTextStyle.bodyLarge(
-                AppTheme.brand,
-                weight: AppTextWeight.semibold,
-              ),
-            ),
-    ),
-  );
+  Widget build(BuildContext context) => saving
+      ? const AppActivityIndicator(size: 19)
+      : SettingsHeaderAction(
+          label: AppStringKeys.accentColorPickerSave,
+          onTap: onTap,
+        );
 }
 
 class _AdminEmptyRow extends StatelessWidget {
@@ -3032,7 +2984,7 @@ class _AdminEmptyRow extends StatelessWidget {
     child: Text(
       text,
       textAlign: TextAlign.center,
-      style: AppTextStyle.body(context.colors.textSecondary),
+      style: SettingsMetrics.title(context.colors.textSecondary),
     ),
   );
 }
@@ -3049,26 +3001,12 @@ class _AdminActionButton extends StatelessWidget {
   final bool destructive;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  Widget build(BuildContext context) => SettingsButton(
+    label: label,
+    kind: destructive
+        ? SettingsButtonKind.destructive
+        : SettingsButtonKind.secondary,
     onTap: onTap,
-    child: Container(
-      height: 42,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: destructive
-            ? const Color(0xFFFF3B30).withValues(alpha: 0.12)
-            : AppTheme.brand.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
-      child: Text(
-        label,
-        style: AppTextStyle.body(
-          destructive ? const Color(0xFFFF3B30) : AppTheme.brand,
-          weight: AppTextWeight.semibold,
-        ),
-      ),
-    ),
   );
 }
 
