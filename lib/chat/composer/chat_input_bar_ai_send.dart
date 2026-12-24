@@ -28,7 +28,7 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
         if (!mounted || !edited) return;
         _focus.requestFocus();
       } catch (error) {
-        if (mounted) showToast(context, '$error');
+        if (mounted) showErrorToast(context, error);
       }
       return;
     }
@@ -162,7 +162,7 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
         sendConfiguration: sendConfiguration,
       );
     } catch (error) {
-      if (mounted) showToast(context, '$error');
+      if (mounted) showErrorToast(context, error);
       return;
     }
     if (!mounted || sent == false) return;
@@ -940,6 +940,15 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
       return;
     }
     _controller.selection = TextSelection(baseOffset: start, extentOffset: end);
+    await _formatSelection(action);
+  }
+
+  /// Applies [action] to the selected text; from the menu or by its shortcut.
+  Future<void> _formatSelection(_ComposerFormatAction action) async {
+    final selection = _controller.selection;
+    if (!selection.isValid || selection.isCollapsed) return;
+    final start = selection.start;
+    final end = selection.end;
     if (action == _ComposerFormatAction.link) {
       final url = await showGeneralDialog<String>(
         context: context,

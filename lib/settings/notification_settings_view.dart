@@ -1351,7 +1351,7 @@ class _ReactionSourceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     return SizedBox(
-      height: 68,
+      height: AppMetric.rowExtentFor(context, base: 68, lines: const [14, 13]),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(

@@ -971,7 +971,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
       _ => true,
     };
     return SizedBox(
-      height: 64,
+      height: AppMetric.rowExtentFor(context, base: 64, lines: const [16, 13]),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14),
         child: Row(

@@ -352,7 +352,11 @@ class _BusinessQuickRepliesViewState extends State<BusinessQuickRepliesView> {
                       behavior: HitTestBehavior.opaque,
                       onTap: () => _edit(shortcut),
                       child: SizedBox(
-                        height: 68,
+                        height: AppMetric.rowExtentFor(
+                          context,
+                          base: 68,
+                          lines: const [16, 13],
+                        ),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           child: Row(

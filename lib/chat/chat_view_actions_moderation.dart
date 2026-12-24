@@ -1811,7 +1811,7 @@ extension _ChatViewActions on _ChatViewState {
         ],
       );
     } catch (e) {
-      if (mounted) showToast(context, '$e');
+      if (mounted) showErrorToast(context, e);
     }
   }
 
@@ -1826,7 +1826,7 @@ extension _ChatViewActions on _ChatViewState {
     try {
       await _vm.deleteMessage(message.id);
     } catch (e) {
-      if (mounted) showToast(context, '$e');
+      if (mounted) showErrorToast(context, e);
     }
   }
 

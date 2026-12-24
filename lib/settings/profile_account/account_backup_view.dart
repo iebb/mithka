@@ -778,7 +778,11 @@ class _BackupRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     return SizedBox(
-      height: userIdLabel == null ? 68 : 86,
+      height: AppMetric.rowExtentFor(
+        context,
+        base: userIdLabel == null ? 68 : 86,
+        lines: [14, 13, if (userIdLabel != null) 12],
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(

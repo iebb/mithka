@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/empty_state.dart';
 import '../../components/ui_components.dart';
 import '../../media/media_metadata.dart';
 import '../../media/video_view_compatibility.dart';
@@ -43,8 +44,9 @@ class VideoNotePreviewView extends StatefulWidget {
 }
 
 class _VideoNotePreviewViewState extends State<VideoNotePreviewView> {
-  late final VideoPlayerController _controller;
+  late VideoPlayerController _controller;
   bool _ready = false;
+  bool _failed = false;
   bool _exporting = false;
   double _volume = 1;
   double _lastAudibleVolume = 1;
@@ -53,24 +55,40 @@ class _VideoNotePreviewViewState extends State<VideoNotePreviewView> {
   @override
   void initState() {
     super.initState();
-    _controller =
-        VideoPlayerController.file(
-            File(widget.path),
-            viewType: preferredCompatibleVideoViewType,
-          )
-          ..setLooping(true)
-          ..initialize().then((_) {
-            if (!mounted) return;
-            setState(() {
-              _ready = true;
-              _trimRange = RangeValues(
-                0,
-                _controller.value.duration.inMilliseconds.toDouble(),
-              );
-            });
-            _controller.play();
-          });
-    _controller.addListener(_refresh);
+    _open();
+  }
+
+  void _open() {
+    final controller = _controller = VideoPlayerController.file(
+      File(widget.path),
+      viewType: preferredCompatibleVideoViewType,
+    )..setLooping(true);
+    controller.initialize().then(
+      (_) {
+        if (!mounted) return;
+        setState(() {
+          _ready = true;
+          _trimRange = RangeValues(
+            0,
+            controller.value.duration.inMilliseconds.toDouble(),
+          );
+        });
+        controller.play();
+      },
+      onError: (Object error) {
+        debugPrint('Video message preview failed: $error');
+        if (mounted) setState(() => _failed = true);
+      },
+    );
+    controller.addListener(_refresh);
+  }
+
+  void _retry() {
+    _controller
+      ..removeListener(_refresh)
+      ..dispose();
+    setState(() => _failed = false);
+    _open();
   }
 
   void _refresh() {
@@ -183,52 +201,55 @@ class _VideoNotePreviewViewState extends State<VideoNotePreviewView> {
           ),
           Expanded(
             child: Center(
-              child: GestureDetector(
-                onTap: () =>
-                    value.isPlaying ? _controller.pause() : _controller.play(),
-                child: Container(
-                  width: 286,
-                  height: 286,
-                  decoration: BoxDecoration(
-                    color: colors.card,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: colors.divider),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: !_ready
-                      ? const Center(child: AppActivityIndicator())
-                      : Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            FittedBox(
-                              fit: BoxFit.cover,
-                              child: SizedBox(
-                                width: value.size.width,
-                                height: value.size.height,
-                                child: VideoPlayer(_controller),
-                              ),
-                            ),
-                            if (!value.isPlaying)
-                              Center(
-                                child: Container(
-                                  width: 58,
-                                  height: 58,
-                                  alignment: Alignment.center,
-                                  decoration: const BoxDecoration(
-                                    color: Color(0x99000000),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const AppIcon(
-                                    HeroAppIcons.play,
-                                    size: 27,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                          ],
+              child: _failed
+                  ? AppEmptyState.failed(onRetry: _retry)
+                  : GestureDetector(
+                      onTap: () => value.isPlaying
+                          ? _controller.pause()
+                          : _controller.play(),
+                      child: Container(
+                        width: 286,
+                        height: 286,
+                        decoration: BoxDecoration(
+                          color: colors.card,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: colors.divider),
                         ),
-                ),
-              ),
+                        clipBehavior: Clip.antiAlias,
+                        child: !_ready
+                            ? const Center(child: AppActivityIndicator())
+                            : Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  FittedBox(
+                                    fit: BoxFit.cover,
+                                    child: SizedBox(
+                                      width: value.size.width,
+                                      height: value.size.height,
+                                      child: VideoPlayer(_controller),
+                                    ),
+                                  ),
+                                  if (!value.isPlaying)
+                                    Center(
+                                      child: Container(
+                                        width: 58,
+                                        height: 58,
+                                        alignment: Alignment.center,
+                                        decoration: const BoxDecoration(
+                                          color: Color(0x99000000),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const AppIcon(
+                                          HeroAppIcons.play,
+                                          size: 27,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                      ),
+                    ),
             ),
           ),
           if (_ready)

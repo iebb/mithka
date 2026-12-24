@@ -1714,20 +1714,23 @@ class _ChannelPostComposerViewState extends State<ChannelPostComposerView> {
           color: c.insetFill,
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            AppIcon(
-              HeroAppIcons.image,
-              size: AppIconSize.add,
-              color: c.textTertiary,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              AppStringKeys.richTextComposerPhotoVideo.l10n(context),
-              style: AppTextStyle.footnote(c.textTertiary),
-            ),
-          ],
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AppIcon(
+                HeroAppIcons.image,
+                size: AppIconSize.add,
+                color: c.textTertiary,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                AppStringKeys.richTextComposerPhotoVideo.l10n(context),
+                style: AppTextStyle.footnote(c.textTertiary),
+              ),
+            ],
+          ),
         ),
       ),
     );

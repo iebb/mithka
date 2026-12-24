@@ -27,6 +27,36 @@ extension ChatViewModelSending on ChatViewModel {
     notifyListeners();
   }
 
+  /// The newest text message of one's own that is loaded and already sent.
+  ChatMessage? get newestOwnTextMessage {
+    ChatMessage? newest;
+    for (final message in messages) {
+      if (!message.isOutgoing ||
+          message.contentType != 'messageText' ||
+          message.isSending ||
+          message.isSendFailed) {
+        continue;
+      }
+      if (newest == null || message.id > newest.id) newest = message;
+    }
+    return newest;
+  }
+
+  /// Opens [newestOwnTextMessage] for editing, if the server would still take a
+  /// change to it.
+  Future<void> editNewestOwnMessage() async {
+    final message = newestOwnTextMessage;
+    if (message == null || editingMessage != null) return;
+    final properties = await _client.query({
+      '@type': 'getMessageProperties',
+      'chat_id': message.chatId ?? chatId,
+      'message_id': message.id,
+    });
+    if (properties.boolean('can_be_edited') != true) return;
+    if (editingMessage != null || draft.trim().isNotEmpty) return;
+    beginMessageEdit(message);
+  }
+
   void cancelMessageEdit() {
     if (editingMessage == null) return;
     _restoreComposerAfterMessageEdit();

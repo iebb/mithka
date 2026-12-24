@@ -235,7 +235,11 @@ class _ProfileCommonGroupsViewState extends State<ProfileCommonGroupsView> {
       behavior: HitTestBehavior.opaque,
       onTap: () => _open(entry),
       child: SizedBox(
-        height: 64,
+        height: AppMetric.rowExtentFor(
+          context,
+          base: 64,
+          lines: const [16, 13],
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
           child: Row(

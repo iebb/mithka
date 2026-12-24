@@ -558,18 +558,47 @@ Map<ShortcutActivator, Intent> _composerEnterShortcuts({
   };
 }
 
-class _SendComposerAction extends Action<_SendComposerIntent> {
-  _SendComposerAction({required this.canInvoke, required this.onInvoke});
+/// Escape: drops the edit, reply or forward above the message box.
+class _CancelComposerContextIntent extends Intent {
+  const _CancelComposerContextIntent();
+}
+
+/// Up in an empty message box: edits the newest message of one's own.
+class _EditNewestMessageIntent extends Intent {
+  const _EditNewestMessageIntent();
+}
+
+class _FormatComposerIntent extends Intent {
+  const _FormatComposerIntent(this.action);
+
+  final _ComposerFormatAction action;
+}
+
+Map<ShortcutActivator, Intent> _desktopComposerShortcuts(
+  TargetPlatform platform,
+) => {
+  const SingleActivator(LogicalKeyboardKey.escape):
+      const _CancelComposerContextIntent(),
+  const SingleActivator(LogicalKeyboardKey.arrowUp, includeRepeats: false):
+      const _EditNewestMessageIntent(),
+  for (final action in _ComposerFormatAction.values)
+    if (action.gesture(platform) case final gesture?)
+      gesture.activator: _FormatComposerIntent(action),
+};
+
+/// Leaves the key to the text field, or to the page, when it has no use for it.
+class _ConditionalComposerAction<T extends Intent> extends Action<T> {
+  _ConditionalComposerAction({required this.canInvoke, required this.onInvoke});
 
   final bool Function() canInvoke;
-  final VoidCallback onInvoke;
+  final ValueChanged<T> onInvoke;
 
   @override
-  bool isEnabled(_SendComposerIntent intent) => canInvoke();
+  bool isEnabled(T intent) => canInvoke();
 
   @override
-  Object? invoke(_SendComposerIntent intent) {
-    onInvoke();
+  Object? invoke(T intent) {
+    onInvoke(intent);
     return null;
   }
 }
@@ -2306,7 +2335,11 @@ class _ChatInputBarState extends State<ChatInputBar>
       onLongPress: () => unawaited(_sendInlineBotResultWithOptions(result)),
       onSecondaryTap: () => unawaited(_sendInlineBotResultWithOptions(result)),
       child: SizedBox(
-        height: 58,
+        height: AppMetric.rowExtentFor(
+          context,
+          base: 58,
+          lines: const [15, 12],
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
@@ -2537,7 +2570,11 @@ class _ChatInputBarState extends State<ChatInputBar>
                 behavior: HitTestBehavior.opaque,
                 onTap: () => _selectMention(candidate),
                 child: SizedBox(
-                  height: 52,
+                  height: AppMetric.rowExtentFor(
+                    context,
+                    base: 52,
+                    lines: const [15, 12],
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Row(
@@ -2757,7 +2794,11 @@ class _ChatInputBarState extends State<ChatInputBar>
       padding: const EdgeInsets.only(left: 12, right: 12, top: 8),
       child: Container(
         key: const ValueKey('composerEditBanner'),
-        height: 46,
+        height: AppMetric.rowExtentFor(
+          context,
+          base: 46,
+          lines: const [12, 12],
+        ),
         padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
         decoration: BoxDecoration(
           color: Color.alphaBlend(
@@ -2906,7 +2947,7 @@ class _ChatInputBarState extends State<ChatInputBar>
         : AppStrings.t(AppStringKeys.composerLinkPreviewOff);
     return SizedBox(
       key: const ValueKey('composerLinkPreviewBanner'),
-      height: 46,
+      height: AppMetric.rowExtentFor(context, base: 46, lines: const [13, 12]),
       child: Row(
         children: [
           SizedBox(
@@ -2926,7 +2967,11 @@ class _ChatInputBarState extends State<ChatInputBar>
               behavior: HitTestBehavior.opaque,
               onTap: () => unawaited(_openLinkPreviewMenu()),
               child: SizedBox(
-                height: 46,
+                height: AppMetric.rowExtentFor(
+                  context,
+                  base: 46,
+                  lines: const [13, 12],
+                ),
                 child: Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: Column(
@@ -3002,7 +3047,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     final thumb = m.image?.thumbnail ?? m.image;
     return SizedBox(
       key: const ValueKey('composerReplyBanner'),
-      height: 46,
+      height: AppMetric.rowExtentFor(context, base: 46, lines: const [13, 12]),
       child: Row(
         children: [
           // Leading icon block: 52x46, matching the reference client's
@@ -3025,7 +3070,11 @@ class _ChatInputBarState extends State<ChatInputBar>
               onLongPress: () => widget.onReplySourceJump?.call(m),
               onSecondaryTap: () => widget.onReplySourceJump?.call(m),
               child: SizedBox(
-                height: 46,
+                height: AppMetric.rowExtentFor(
+                  context,
+                  base: 46,
+                  lines: const [13, 12],
+                ),
                 child: Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: Column(
@@ -3134,7 +3183,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     final thumb = first.image?.thumbnail ?? first.image;
     return SizedBox(
       key: const ValueKey('composerForwardBanner'),
-      height: 46,
+      height: AppMetric.rowExtentFor(context, base: 46, lines: const [13, 12]),
       child: Row(
         children: [
           SizedBox(
@@ -3149,7 +3198,11 @@ class _ChatInputBarState extends State<ChatInputBar>
               behavior: HitTestBehavior.opaque,
               onTap: widget.onForwardOptionsRequested,
               child: SizedBox(
-                height: 46,
+                height: AppMetric.rowExtentFor(
+                  context,
+                  base: 46,
+                  lines: const [13, 12],
+                ),
                 child: Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: Column(
@@ -3350,7 +3403,11 @@ class _ChatInputBarState extends State<ChatInputBar>
       onTap: onTap,
       onLongPress: onLongPress,
       child: SizedBox(
-        height: 58,
+        height: AppMetric.rowExtentFor(
+          context,
+          base: 58,
+          lines: const [16, 12],
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Row(
@@ -3450,7 +3507,12 @@ class _ChatInputBarState extends State<ChatInputBar>
   Widget _quickReplyContextMenu() {
     if (_quickReplies.isEmpty) return const SizedBox.shrink();
     final c = context.colors;
-    final height = math.min(44 + (_quickReplies.length * 58), 276).toDouble();
+    final rowHeight = AppMetric.rowExtentFor(
+      context,
+      base: 58,
+      lines: const [15, 12],
+    );
+    final height = math.min(44 + (_quickReplies.length * rowHeight), 276.0);
     return Container(
       key: const ValueKey('quickReplyContextMenu'),
       height: height,
@@ -3527,7 +3589,11 @@ class _ChatInputBarState extends State<ChatInputBar>
                       ? null
                       : () => unawaited(_sendQuickReply(shortcut)),
                   child: Container(
-                    height: 58,
+                    height: AppMetric.rowExtentFor(
+                      context,
+                      base: 58,
+                      lines: const [15, 12],
+                    ),
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     decoration: BoxDecoration(
                       border: Border(
@@ -3771,13 +3837,19 @@ class _ChatInputBarState extends State<ChatInputBar>
                             ],
                             Expanded(
                               child: Shortcuts(
-                                shortcuts: _composerEnterShortcuts(
-                                  enterToSend: widget.enterToSend,
-                                  macOS:
-                                      desktop &&
-                                      Theme.of(context).platform ==
-                                          TargetPlatform.macOS,
-                                ),
+                                shortcuts: {
+                                  ..._composerEnterShortcuts(
+                                    enterToSend: widget.enterToSend,
+                                    macOS:
+                                        desktop &&
+                                        Theme.of(context).platform ==
+                                            TargetPlatform.macOS,
+                                  ),
+                                  if (desktop)
+                                    ..._desktopComposerShortcuts(
+                                      Theme.of(context).platform,
+                                    ),
+                                },
                                 child: Actions(
                                   actions: {
                                     PasteTextIntent:
@@ -3787,12 +3859,52 @@ class _ChatInputBarState extends State<ChatInputBar>
                                             return null;
                                           },
                                         ),
-                                    _SendComposerIntent: _SendComposerAction(
-                                      canInvoke: () =>
-                                          !_hasActiveTextComposition,
-                                      onInvoke: () =>
-                                          unawaited(_sendCurrentText()),
-                                    ),
+                                    _SendComposerIntent:
+                                        _ConditionalComposerAction<
+                                          _SendComposerIntent
+                                        >(
+                                          canInvoke: () =>
+                                              !_hasActiveTextComposition,
+                                          onInvoke: (_) =>
+                                              unawaited(_sendCurrentText()),
+                                        ),
+                                    _CancelComposerContextIntent:
+                                        _ConditionalComposerAction<
+                                          _CancelComposerContextIntent
+                                        >(
+                                          canInvoke: () =>
+                                              !_hasActiveTextComposition &&
+                                              _hasComposerContext,
+                                          onInvoke: (_) =>
+                                              _cancelComposerContext(),
+                                        ),
+                                    _EditNewestMessageIntent:
+                                        _ConditionalComposerAction<
+                                          _EditNewestMessageIntent
+                                        >(
+                                          canInvoke: () =>
+                                              _controller.text.isEmpty &&
+                                              !_hasComposerContext &&
+                                              _pendingClipboardAttachments
+                                                  .isEmpty &&
+                                              vm.newestOwnTextMessage != null,
+                                          onInvoke: (_) =>
+                                              unawaited(_editNewestMessage()),
+                                        ),
+                                    _FormatComposerIntent:
+                                        _ConditionalComposerAction<
+                                          _FormatComposerIntent
+                                        >(
+                                          canInvoke: () =>
+                                              !_hasActiveTextComposition &&
+                                              _controller.selection.isValid &&
+                                              !_controller
+                                                  .selection
+                                                  .isCollapsed,
+                                          onInvoke: (intent) => unawaited(
+                                            _formatSelection(intent.action),
+                                          ),
+                                        ),
                                     _InsertComposerLineBreakIntent:
                                         CallbackAction<
                                           _InsertComposerLineBreakIntent
@@ -4225,6 +4337,29 @@ class _ChatInputBarState extends State<ChatInputBar>
   /// button also shows the price.
 
   double get _phoneSendSlotWidth => vm.requiresPaidMessage ? 58 : 44;
+
+  bool get _hasComposerContext =>
+      vm.editingMessage != null ||
+      vm.replyTo != null ||
+      vm.pendingForward != null;
+
+  void _cancelComposerContext() {
+    if (vm.editingMessage != null) {
+      vm.cancelMessageEdit();
+    } else if (vm.replyTo != null) {
+      vm.setReply(null);
+    } else {
+      vm.clearPendingForward();
+    }
+  }
+
+  Future<void> _editNewestMessage() async {
+    try {
+      await vm.editNewestOwnMessage();
+    } catch (error) {
+      if (mounted) showErrorToast(context, error);
+    }
+  }
 
   bool get _hasActiveTextComposition {
     final composing = _controller.value.composing;

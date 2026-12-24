@@ -1289,7 +1289,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
     try {
       await _vm.setAutoDeleteTime(selected);
     } catch (error) {
-      if (mounted) showToast(context, '$error');
+      if (mounted) showErrorToast(context, error);
     }
   }
 

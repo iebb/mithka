@@ -173,7 +173,7 @@ class _StickerSetStudioViewState extends State<StickerSetStudioView> {
     behavior: HitTestBehavior.opaque,
     onTap: _create,
     child: Container(
-      height: 64,
+      height: AppMetric.rowExtentFor(context, base: 64, lines: const [16, 12]),
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
         color: colors.card,

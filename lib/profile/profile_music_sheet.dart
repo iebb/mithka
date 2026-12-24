@@ -238,7 +238,7 @@ class _ProfileMusicSheetState extends State<_ProfileMusicSheet> {
     final isFirst = index == 0;
     return SizedBox(
       key: ValueKey(_fileIds[index]),
-      height: 64,
+      height: AppMetric.rowExtentFor(context, base: 64, lines: const [15, 12]),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(

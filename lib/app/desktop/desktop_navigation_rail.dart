@@ -1009,7 +1009,11 @@ class _DesktopAccountSwitcherRow extends StatelessWidget {
       onTap: onTap,
       child: Container(
         key: ValueKey('desktop-account-${account.slot}'),
-        height: 50,
+        height: AppMetric.rowExtentFor(
+          context,
+          base: 50,
+          lines: const [13, 11],
+        ),
         decoration: BoxDecoration(
           color: selected
               ? AppTheme.brand.withValues(alpha: 0.12)

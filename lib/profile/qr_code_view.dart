@@ -202,7 +202,7 @@ class _QRCodeViewState extends State<QRCodeView> {
     final circleGroups = context.watch<ThemeController>().circularGroupAvatars;
     final squareGroupAvatar = widget.isGroup && !circleGroups;
     return Container(
-      height: 92,
+      height: AppMetric.rowExtentFor(context, base: 92, lines: const [18, 13]),
       decoration: BoxDecoration(gradient: AppTheme.brandGradient),
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Row(

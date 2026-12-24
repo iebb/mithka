@@ -2380,10 +2380,14 @@ class _ChatStatisticsAdministrationViewState
   final _service = GroupAdministrationService();
   Map<String, dynamic>? _statistics;
   bool _loading = true;
+  bool _requested = false;
 
+  /// The request names the theme, which [initState] cannot read yet.
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_requested) return;
+    _requested = true;
     _load();
   }
 

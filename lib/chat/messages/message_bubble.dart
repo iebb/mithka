@@ -426,6 +426,10 @@ bool isMessageDoubleTap({
       travel <= kTouchSlop * 2;
 }
 
+/// Strength of times, sizes and other secondary text on a coloured bubble. The
+/// bubble's own colour leaves little contrast to give away.
+const double _onBubbleSecondary = 0.85;
+
 class _MessageBubbleState extends State<_ScopedMessageBubble>
     with TickerProviderStateMixin {
   /// The previous tap, as seen by the raw [Listener]: the bubble's own tap
@@ -1219,7 +1223,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   Color _messageReplyTextColor(bool outgoing) {
     if (_usesDecorativeBubbleBackground) {
       final foreground = outgoing ? _outgoingTextColor : _incomingTextColor;
-      return foreground.withValues(alpha: 0.72);
+      return foreground.withValues(alpha: _onBubbleSecondary);
     }
     final colors = _messageColors;
     if (colors == null) {
@@ -1270,12 +1274,12 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   Color _messageTimeColor(bool outgoing) {
     if (_usesDecorativeBubbleBackground) {
       final foreground = outgoing ? _outgoingTextColor : _incomingTextColor;
-      return foreground.withValues(alpha: 0.65);
+      return foreground.withValues(alpha: _onBubbleSecondary);
     }
     final colors = _messageColors;
     if (colors == null) {
       return outgoing
-          ? _outgoingTextColor.withValues(alpha: 0.65)
+          ? _outgoingTextColor.withValues(alpha: _onBubbleSecondary)
           : _colors.textTertiary;
     }
     return outgoing ? colors.outgoingTime : colors.incomingTime;
@@ -2176,7 +2180,9 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     late final specialForeground = outgoing
         ? _outgoingTextColor
         : _incomingTextColor;
-    late final specialSecondary = specialForeground.withValues(alpha: 0.68);
+    late final specialSecondary = specialForeground.withValues(
+      alpha: _onBubbleSecondary,
+    );
     if (message.contact != null) {
       body = MessageContactCardContent(
         contact: message.contact!,
@@ -2622,7 +2628,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final tickColor = _messageColors != null && !usesMediaOverlayColor
         ? _messageTimeColor(outgoing)
         : outgoing
-        ? _outgoingTextColor.withValues(alpha: 0.72)
+        ? _outgoingTextColor.withValues(alpha: _onBubbleSecondary)
         : _colors.textTertiary;
     return Stack(
       clipBehavior: Clip.none,
@@ -2750,7 +2756,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     // the ghost's deleted chip share colors, so they read as one family
     // whichever of them a bubble carries.
     final chipForeground = outgoing
-        ? _outgoingTextColor.withValues(alpha: 0.78)
+        ? _outgoingTextColor.withValues(alpha: _onBubbleSecondary)
         : _colors.textSecondary;
     final chipBackground = outgoing
         ? _outgoingBubbleColor.withValues(alpha: 0.82)
@@ -3064,7 +3070,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             info: message.suggestedPostInfo!,
             background: outgoing ? _outgoingBubbleColor : _incomingBubbleColor,
             foreground: foreground,
-            secondary: foreground.withValues(alpha: 0.68),
+            secondary: foreground.withValues(alpha: _onBubbleSecondary),
             borderRadius: _messageBorderRadius(9),
           )
         : null;
@@ -3118,7 +3124,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         : AppStrings.plural(AppStringKeys.momentsCommentCount, count);
     final fg = outgoing ? _outgoingTextColor : _incomingTextColor;
     final sub = outgoing
-        ? _outgoingTextColor.withValues(alpha: 0.72)
+        ? _outgoingTextColor.withValues(alpha: _onBubbleSecondary)
         : c.linkBlue;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -4620,7 +4626,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final c = _colors;
     final base = outgoing ? _outgoingTextColor : _incomingTextColor;
     final secondary = outgoing
-        ? _outgoingTextColor.withValues(alpha: 0.72)
+        ? _outgoingTextColor.withValues(alpha: _onBubbleSecondary)
         : c.textSecondary;
     final link = _messageLinkColor(outgoing);
     final border = outgoing
@@ -4760,7 +4766,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final c = _colors;
     final base = outgoing ? _outgoingTextColor : _incomingTextColor;
     final secondary = outgoing
-        ? _outgoingTextColor.withValues(alpha: 0.70)
+        ? _outgoingTextColor.withValues(alpha: _onBubbleSecondary)
         : c.textSecondary;
     final link = _messageLinkColor(outgoing);
     return Container(
@@ -4834,7 +4840,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final c = _colors;
     final base = outgoing ? _outgoingTextColor : _incomingTextColor;
     final secondary = outgoing
-        ? _outgoingTextColor.withValues(alpha: 0.70)
+        ? _outgoingTextColor.withValues(alpha: _onBubbleSecondary)
         : c.textSecondary;
     final link = _messageLinkColor(outgoing);
     if (source.isTranslating) {
@@ -4936,7 +4942,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final c = _colors;
     final base = outgoing ? _outgoingTextColor : _incomingTextColor;
     final secondary = outgoing
-        ? _outgoingTextColor.withValues(alpha: 0.75)
+        ? _outgoingTextColor.withValues(alpha: _onBubbleSecondary)
         : c.textSecondary;
     final link = _messageLinkColor(outgoing);
     final previewLine = _messagePreviewLineColor(outgoing);
@@ -7022,7 +7028,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final surface = themed ? messageSurface : c.card;
     final itemText = themed ? messageText : _incomingTextColor;
     final secondary = themed
-        ? messageText.withValues(alpha: 0.70)
+        ? messageText.withValues(alpha: _onBubbleSecondary)
         : c.textSecondary;
     final divider = themed ? messageText.withValues(alpha: 0.16) : c.divider;
     final captionText = themed ? messageText : c.textPrimary;
