@@ -35,6 +35,20 @@ final class NotificationService: UNNotificationServiceExtension {
       return
     }
 
+    // The app is suspended while a push lands, so the icon only moves if this
+    // notification carries a badge. iOS applies it on delivery. Only pushes
+    // for the account the badge follows may move it: the icon mirrors the
+    // active account, not the sum of every signed-in account.
+    if
+      let slot = Self.accountSlot(in: mutableContent.userInfo),
+      let badge = NotificationBadgeStore.count(
+        afterPushFor: remote.chatId,
+        accountSlot: slot
+      )
+    {
+      mutableContent.badge = NSNumber(value: badge)
+    }
+
     Task {
       do {
         let enriched = try await remote.information.enrichedContent(from: mutableContent)
@@ -65,6 +79,13 @@ final class NotificationService: UNNotificationServiceExtension {
     userInfo[accountSlotUserInfoKey] = slot
     userInfo[accountUserIdUserInfoKey] = "\(userId)"
     content.userInfo = userInfo
+  }
+
+  /// The slot [stampAccountSlot] put on the notification, when it found one.
+  private static func accountSlot(in userInfo: [AnyHashable: Any]) -> Int? {
+    if let slot = userInfo[accountSlotUserInfoKey] as? Int { return slot }
+    if let slot = userInfo[accountSlotUserInfoKey] as? NSNumber { return slot.intValue }
+    return nil
   }
 
   private static func stringKeyed(_ value: [AnyHashable: Any]) -> [String: Any] {
