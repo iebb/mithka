@@ -2194,6 +2194,17 @@ extension _ChatViewActions on _ChatViewState {
     );
   }
 
+  Future<void> _startRemoteAssist(RemoteAssistMode mode) async {
+    final userId = _vm.peerUserId;
+    if (userId == null) return;
+    await startRemoteAssist(
+      context,
+      userId: userId,
+      name: _vm.peerTitle,
+      mode: mode,
+    );
+  }
+
   Future<void> _startCall(bool isVideo) async {
     if (isOhosTarget) return;
     if (_vm.isGroup) {

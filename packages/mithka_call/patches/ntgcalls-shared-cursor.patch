@@ -1,0 +1,21 @@
+diff --git a/ntgcalls/src/media/devices/desktop_capturer_module.cpp b/ntgcalls/src/media/devices/desktop_capturer_module.cpp
+index 0c560a9..693e1b1 100644
+--- a/ntgcalls/src/media/devices/desktop_capturer_module.cpp
++++ b/ntgcalls/src/media/devices/desktop_capturer_module.cpp
+@@ -40,7 +40,15 @@ namespace ntgcalls::media::devices {
+ #elif IS_LINUX
+         options.set_allow_pipewire(true);
+ #endif
+-        return webrtc::DesktopCapturer::CreateGenericCapturer(options);
++        auto capturer = webrtc::DesktopCapturer::CreateGenericCapturer(options);
++#ifdef IS_LINUX
++        // The capturer for X11 leaves the pointer out. Where the system draws it,
++        // the frame says so and the composer adds nothing.
++        if (capturer) {
++            return std::make_unique<webrtc::DesktopAndCursorComposer>(std::move(capturer), options);
++        }
++#endif
++        return capturer;
+     }
+ 
+     void DesktopCapturerModule::OnCaptureResult(const webrtc::DesktopCapturer::Result result, const std::unique_ptr<webrtc::DesktopFrame> frame) {

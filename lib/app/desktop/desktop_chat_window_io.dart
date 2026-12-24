@@ -8,6 +8,7 @@ import '../../settings/privacy_security/hidden_sender_store.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../chat_deep_link_controller.dart';
+import 'desktop_call_bridge.dart';
 import 'desktop_chat_window_models.dart';
 import 'desktop_child_window_startup.dart';
 import 'desktop_document_bridge.dart';
@@ -178,6 +179,7 @@ Future<void> configureDesktopChatChildProxy(
   );
   await proxy.subscribe();
   if (Platform.isWindows) bindDocumentChild(arguments.toIpcJson());
+  DesktopCallBridge.bindChild(arguments.toIpcJson());
 }
 
 Future<void> closeCurrentDesktopChatWindow() async {
@@ -454,6 +456,8 @@ class _DesktopChatMainBridge with WindowListener {
     switch (eventName) {
       case desktopDocumentMethod:
         return acceptDocumentRequest(fromWindowId, accountLease, arguments);
+      case desktopCallMethod:
+        return DesktopCallBridge.answer(eventName, accountLease, arguments);
       case _subscribeMethod:
         _subscribedWindows.add(fromWindowId);
         return {

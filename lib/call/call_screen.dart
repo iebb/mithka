@@ -15,12 +15,20 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:mithka_call/mithka_call.dart';
+import 'package:provider/provider.dart';
+import '../app/app_navigator.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/photo_avatar.dart'; // PhotoAvatar + TDImage
+import '../components/toast.dart';
 import '../theme/app_theme.dart';
 import 'call_elapsed_text.dart';
 import 'call_manager.dart';
+import 'desktop_call_media.dart';
+import 'remote_assist/remote_assist_actions.dart';
+import 'remote_assist/remote_assist_controller.dart';
+import 'remote_assist/remote_assist_protocol.dart';
 
 class CallScreen extends StatefulWidget {
   const CallScreen({super.key, required this.manager});
@@ -39,8 +47,12 @@ class _CallScreenState extends State<CallScreen> {
     final call = widget.manager.call;
     return call != null &&
         call.phase == CallPhase.active &&
-        widget.manager.isVideoEnabled;
+        widget.manager.showsVideo;
   }
+
+  DesktopCallMedia? get _desktop => widget.manager.desktop;
+  bool _assistMenuOpen = false;
+  final _assistAnchor = LayerLink();
 
   @override
   void initState() {
@@ -83,6 +95,8 @@ class _CallScreenState extends State<CallScreen> {
     _overlayTimer?.cancel();
     _overlayTimer = Timer(const Duration(seconds: 3), () {
       if (!mounted || !_isActiveVideo) return;
+      // Three seconds are too short to find a button by listening.
+      if (MediaQuery.accessibleNavigationOf(context)) return;
       setState(() => _overlayVisible = false);
     });
   }
@@ -98,7 +112,7 @@ class _CallScreenState extends State<CallScreen> {
     final call = widget.manager.call;
     if (call == null) return const SizedBox.shrink();
     final isVideoActive =
-        widget.manager.isVideoEnabled && call.phase == CallPhase.active;
+        widget.manager.showsVideo && call.phase == CallPhase.active;
     final showLocalPreview =
         widget.manager.isVideoEnabled &&
         call.phase != CallPhase.ringingIncoming &&
@@ -113,10 +127,19 @@ class _CallScreenState extends State<CallScreen> {
             fit: StackFit.expand,
             children: [
               _backdrop(call, isVideoActive),
-              GestureDetector(
-                key: const Key('callSurfaceTap'),
-                behavior: HitTestBehavior.opaque,
-                onTap: _keepOverlayVisible,
+              // Faded controls are gone for a screen reader too, so this is its
+              // way back to them.
+              ExcludeSemantics(
+                excluding: showOverlay,
+                child: Semantics(
+                  button: true,
+                  label: AppStrings.t(AppStringKeys.callShowControls),
+                  child: GestureDetector(
+                    key: const Key('callSurfaceTap'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _keepOverlayVisible,
+                  ),
+                ),
               ),
               IgnorePointer(
                 ignoring: !showOverlay,
@@ -129,13 +152,24 @@ class _CallScreenState extends State<CallScreen> {
                     children: [
                       _overlayScrim(isVideoActive),
                       if (showLocalPreview) _localPreview(isLandscape),
-                      if (showLocalPreview && widget.manager.supportsMediaCalls)
+                      if (showLocalPreview &&
+                          widget.manager.supportsMediaCalls &&
+                          widget.manager.canSwitchCamera)
                         Positioned(
                           top: isLandscape ? 16 : 54,
                           left: isLandscape ? 24 : 16,
                           child: _flipCameraButton(),
                         ),
                       _callChrome(call, isVideoActive, isLandscape),
+                      if (_desktop != null &&
+                          call.phase != CallPhase.ringingIncoming)
+                        Positioned(
+                          top: 16,
+                          right: 16,
+                          child: _minimizeButton(),
+                        ),
+                      if (_assistMenuOpen)
+                        Positioned.fill(child: _assistMenu(call)),
                     ],
                   ),
                 ),
@@ -291,6 +325,13 @@ class _CallScreenState extends State<CallScreen> {
   }
 
   Widget _nativeVideoView(String role) {
+    if (_desktop case final desktop?) {
+      return DesktopCallVideoView(
+        video: desktop.video(role),
+        fit: role == 'local' ? BoxFit.cover : BoxFit.contain,
+        mirror: role == 'local',
+      );
+    }
     const creationParamsCodec = StandardMessageCodec();
     final creationParams = {'role': role};
     if (Platform.isIOS) {
@@ -327,6 +368,139 @@ class _CallScreenState extends State<CallScreen> {
           HeroAppIcons.rotate,
           size: 22,
           color: Colors.white,
+        ),
+      ),
+    );
+  }
+
+  Widget _minimizeButton() => AppInteractiveSurface(
+    key: const Key('callMinimize'),
+    semanticLabel: AppStrings.t(AppStringKeys.callMinimize),
+    onTap: widget.manager.minimize,
+    borderRadius: BorderRadius.circular(20),
+    child: Container(
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.35),
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+      ),
+      child: const AppIcon(
+        HeroAppIcons.chevronDown,
+        size: 20,
+        color: Colors.white,
+      ),
+    ),
+  );
+
+  Future<void> _toggleScreenShare() async {
+    _keepOverlayVisible();
+    final manager = widget.manager;
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (manager.isSharingScreen) {
+      await manager.stopScreenShare();
+      return;
+    }
+    final displays = _desktop?.displays ?? const <CallDisplay>[];
+    try {
+      if (displays.isEmpty) throw const CallEngineException('no display');
+      await manager.startScreenShare(
+        displays.firstWhere((d) => d.primary, orElse: () => displays.first).id,
+      );
+    } on CallEngineException catch (error) {
+      // Closing the system's own dialog is an answer, not a failure.
+      final declined =
+          error.isPermission && (_desktop?.systemPicksScreen ?? false);
+      if (error.isCancelled || declined) return;
+      if (error.isPermission) {
+        unawaited(_desktop?.requestPermission(CallPermission.screen));
+        _desktop?.openPermissionSettings(CallPermission.screen);
+      }
+      final target = overlay ?? appNavigatorKey.currentState?.overlay;
+      if (target == null) return;
+      showToastOverlay(
+        target,
+        AppStrings.t(
+          error.isPermission
+              ? AppStringKeys.remoteAssistNeedsScreenPermission
+              : AppStringKeys.callShareScreenFailed,
+        ),
+        visibleFor: const Duration(seconds: 4),
+      );
+    }
+  }
+
+  void _startAssist(ActiveCall call, RemoteAssistMode mode) {
+    setState(() => _assistMenuOpen = false);
+    final assist = context.read<RemoteAssistController?>();
+    if (assist != null) {
+      beginRemoteAssist(widget.manager, assist, call.peerUserId, mode);
+    }
+  }
+
+  Widget _assistMenu(ActiveCall call) {
+    Widget item(Key key, AppIconData icon, String label, VoidCallback onTap) =>
+        AppInteractiveSurface(
+          key: key,
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.settingsRowGap,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppIcon(icon, size: 18, color: Colors.white),
+                const SizedBox(width: AppSpacing.settingsRowGap),
+                Flexible(
+                  child: Text(label, style: AppTextStyle.body(Colors.white)),
+                ),
+              ],
+            ),
+          ),
+        );
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => _assistMenuOpen = false),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: CompositedTransformFollower(
+          link: _assistAnchor,
+          targetAnchor: Alignment.topRight,
+          followerAnchor: Alignment.bottomRight,
+          offset: const Offset(0, -AppSpacing.lg),
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 340),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: const Color(0xF2202428),
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+            ),
+            child: IntrinsicWidth(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  item(
+                    const Key('callAssistRequest'),
+                    HeroAppIcons.cursor,
+                    AppStrings.t(AppStringKeys.remoteAssistRequestControl),
+                    () => _startAssist(call, RemoteAssistMode.control),
+                  ),
+                  item(
+                    const Key('callAssistInvite'),
+                    HeroAppIcons.computer,
+                    AppStrings.t(AppStringKeys.remoteAssistInvite),
+                    () => _startAssist(call, RemoteAssistMode.invite),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -481,6 +655,9 @@ class _CallScreenState extends State<CallScreen> {
         ],
       );
     }
+    final showsAssist =
+        context.watch<RemoteAssistController?>() != null &&
+        remoteAssistAvailable(m);
     List<Widget> buildToggles(double slotWidth, {required bool compact}) {
       return [
         _CallControlSlot(
@@ -514,20 +691,57 @@ class _CallScreenState extends State<CallScreen> {
             onTap: _onCameraToggle,
           ),
         ),
-        _CallControlSlot(
-          key: const Key('callControlSpeaker'),
-          width: slotWidth,
-          child: _CallToggle(
-            icon: HeroAppIcons.volumeHigh,
-            label: AppStrings.t(AppStringKeys.callSpeakerphone),
-            isOn: m.isSpeaker,
-            compact: compact,
-            onTap: () {
-              _keepOverlayVisible();
-              m.toggleSpeaker();
-            },
+        // A desktop has no earpiece to switch from, and has a screen to share.
+        if (_desktop == null)
+          _CallControlSlot(
+            key: const Key('callControlSpeaker'),
+            width: slotWidth,
+            child: _CallToggle(
+              icon: HeroAppIcons.volumeHigh,
+              label: AppStrings.t(AppStringKeys.callSpeakerphone),
+              isOn: m.isSpeaker,
+              compact: compact,
+              onTap: () {
+                _keepOverlayVisible();
+                m.toggleSpeaker();
+              },
+            ),
+          )
+        else ...[
+          _CallControlSlot(
+            key: const Key('callControlScreen'),
+            width: slotWidth,
+            child: _CallToggle(
+              icon: HeroAppIcons.computer,
+              label: AppStrings.t(
+                m.isSharingScreen
+                    ? AppStringKeys.callStopSharingScreen
+                    : AppStringKeys.callShareScreen,
+              ),
+              isOn: m.isSharingScreen,
+              compact: compact,
+              onTap: () => unawaited(_toggleScreenShare()),
+            ),
           ),
-        ),
+          if (showsAssist)
+            _CallControlSlot(
+              key: const Key('callControlAssist'),
+              width: slotWidth,
+              child: CompositedTransformTarget(
+                link: _assistAnchor,
+                child: _CallToggle(
+                  icon: HeroAppIcons.cursor,
+                  label: AppStrings.t(AppStringKeys.remoteAssistTitle),
+                  isOn: _assistMenuOpen,
+                  compact: compact,
+                  onTap: () {
+                    _keepOverlayVisible();
+                    setState(() => _assistMenuOpen = !_assistMenuOpen);
+                  },
+                ),
+              ),
+            ),
+        ],
       ];
     }
 
@@ -542,14 +756,14 @@ class _CallScreenState extends State<CallScreen> {
     );
 
     if (horizontal) {
-      const itemCount = 4;
+      final itemCount = _desktop == null ? 4 : (showsAssist ? 5 : 4);
       return LayoutBuilder(
         builder: (context, constraints) {
           final availableWidth = constraints.maxWidth.isFinite
               ? constraints.maxWidth
               : itemCount * 80.0;
           final slotWidth = (availableWidth / itemCount)
-              .clamp(64.0, 80.0)
+              .clamp(64.0, _desktop == null ? 80.0 : 108.0)
               .toDouble();
           return Center(
             child: Row(

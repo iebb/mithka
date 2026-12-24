@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "repository": "pytgcalls/ntgcalls",
+  "release_tag": "v4.0.0-rc02",
+  "commit": "559015f9e04b4c9e08ee89cde43093f5695028a8",
+  "build_image_linux_x64": "ghcr.io/pytgcalls/ntgcalls/manylinux-x86_64@sha256:91cecdac598baa771ed9bab8d8e9c805bba8ba4cd3cd5b40a6406a85b2a68a58",
+  "build_image_linux_arm64": "ghcr.io/pytgcalls/ntgcalls/manylinux-arm64@sha256:8e49d484c3a3c5dcfb315941ebb510d3884f3379e71b448ce9c5beede612fac3"
+}

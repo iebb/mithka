@@ -40,6 +40,7 @@ import 'package:record/record.dart' as desktop_record;
 import '../../app/desktop/desktop_utility_window.dart';
 import '../../app/diagnostic_breadcrumbs.dart';
 import '../../app/split_bottom_edge.dart';
+import '../../call/call_availability.dart';
 import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
@@ -5627,7 +5628,7 @@ class _ChatInputBarState extends State<ChatInputBar>
 
   Widget _functionPanel() {
     final items = [
-      if (widget.showCallAction && !Platform.isMacOS)
+      if (widget.showCallAction && callsAvailableIn(context))
         (
           HeroAppIcons.phone.data,
           AppStrings.t(
@@ -5803,7 +5804,7 @@ class _ChatInputBarState extends State<ChatInputBar>
           AppStringKeys.voiceNotePreviewVoiceMessage,
           _openSimpleVoicePanel,
         ),
-      if (widget.showCallAction && !Platform.isMacOS)
+      if (widget.showCallAction && callsAvailableIn(context))
         (
           HeroAppIcons.phone,
           vm.isGroup

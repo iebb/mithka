@@ -12,5 +12,12 @@
     "after": "befa6f985f817d96264f5cd2843d53f8778dddec",
     "replacement": "test/chats_moments/channel_moments_feed_test.dart",
     "reason": "Albums now render every member instead of hiding the tenth behind a +N cover, so Following reports the tenth (message_id 10<<20) as the newest visible album tile; the updated test pins that expectation and the new media_album_grid_test covers the full-tile rendering."
+  },
+  {
+    "path": "test/platform_packaging/macos_release_configuration_test.dart",
+    "before": "ce208f3a189caef54505a1baafb7321786d0fc8b",
+    "after": "83ccf94ce9e2e03f55504827366af5e007145d79",
+    "replacement": "test/platform_packaging/macos_release_configuration_test.dart",
+    "reason": "The camera ban came from an App Review rejection for requesting a capability the macOS app did not use (876072aa). Desktop calls now implement it for video, so the test expects the entitlement and usage text together with the capture code that needs them. The Mac App Store build, which ships without the call engine, still drops both in ci_scripts/macos_post_clone.sh; location stays forbidden as before."
   }
 ]

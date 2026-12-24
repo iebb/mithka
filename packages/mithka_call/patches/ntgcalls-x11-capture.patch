@@ -1,0 +1,79 @@
+diff --git a/ntgcalls/include/ntgcalls/media/devices/desktop_capturer_module.hpp b/ntgcalls/include/ntgcalls/media/devices/desktop_capturer_module.hpp
+index d55a4ab..3c03c8e 100644
+--- a/ntgcalls/include/ntgcalls/media/devices/desktop_capturer_module.hpp
++++ b/ntgcalls/include/ntgcalls/media/devices/desktop_capturer_module.hpp
+@@ -22,7 +22,7 @@ namespace ntgcalls::media::devices {
+         VideoDescription desc_;
+         webrtc::PlatformThread thread_;
+ 
+-        static std::unique_ptr<webrtc::DesktopCapturer> create_capturer();
++        static std::unique_ptr<webrtc::DesktopCapturer> create_capturer(bool to_capture = false);
+ 
+     public:
+         DesktopCapturerModule(const VideoDescription& desc, BaseSink* sink);
+diff --git a/ntgcalls/src/media/devices/desktop_capturer_module.cpp b/ntgcalls/src/media/devices/desktop_capturer_module.cpp
+index 693e1b1..91748b6 100644
+--- a/ntgcalls/src/media/devices/desktop_capturer_module.cpp
++++ b/ntgcalls/src/media/devices/desktop_capturer_module.cpp
+@@ -12,7 +12,10 @@
+ 
+ namespace ntgcalls::media::devices {
+     DesktopCapturerModule::DesktopCapturerModule(const VideoDescription& desc, BaseSink* sink): BaseIO(sink), BaseReader(sink), SyncHelper(sink->frame_time()), desc_(desc) {
+-        capturer_ = create_capturer();
++        capturer_ = create_capturer(true);
++        if (!capturer_) {
++            throw MediaDeviceError("Unsupported platform for desktop capture");
++        }
+         try {
+             auto source_metadata = json::parse(desc.input);
+             capturer_->SelectSource(source_metadata["id"].get<webrtc::DesktopCapturer::SourceId>());
+@@ -28,7 +31,7 @@ namespace ntgcalls::media::devices {
+         utils::GLibLoopManager::remove_instance();
+     }
+ 
+-    std::unique_ptr<webrtc::DesktopCapturer> DesktopCapturerModule::create_capturer() {
++    std::unique_ptr<webrtc::DesktopCapturer> DesktopCapturerModule::create_capturer(const bool to_capture) {
+         auto options = webrtc::DesktopCaptureOptions::CreateDefault();
+         options.set_detect_updated_region(true);
+ #ifdef IS_WINDOWS
+@@ -42,6 +45,11 @@ namespace ntgcalls::media::devices {
+ #endif
+         auto capturer = webrtc::DesktopCapturer::CreateGenericCapturer(options);
+ #ifdef IS_LINUX
++        // The generic capturer only covers systems with their own picker, such as
++        // Wayland; X11 needs the plain one. Listing devices does without it: that
++        // happens on several threads, where opening and closing X11 capturers side
++        // by side corrupts the X extension library.
++        if (!capturer && to_capture) capturer = webrtc::DesktopCapturer::CreateScreenCapturer(options);
+         // The capturer for X11 leaves the pointer out. Where the system draws it,
+         // the frame says so and the composer adds nothing.
+         if (capturer) {
+@@ -180,8 +188,10 @@ namespace ntgcalls::media::devices {
+             controller->Observe(this);
+             controller->EnsureVisible();
+         }
+-#endif
+         capturer_->CaptureFrame();
++#endif
++        // Elsewhere the first frame is left to the thread: X11 delivers it at once,
++        // and the caller still holds the lock that receiving it needs.
+         thread_ = webrtc::PlatformThread::SpawnJoinable(
+             [this] {
+                 while (running_) {
+diff --git a/ntgcalls/src/media/devices/media_device.cpp b/ntgcalls/src/media/devices/media_device.cpp
+index 8ea2a75..6b430b0 100644
+--- a/ntgcalls/src/media/devices/media_device.cpp
++++ b/ntgcalls/src/media/devices/media_device.cpp
+@@ -87,10 +87,8 @@ namespace ntgcalls::media::devices {
+ 
+     std::unique_ptr<io::BaseReader> MediaDevice::create_desktop_capture(const VideoDescription& desc, BaseSink* sink) {
+ #ifndef IS_ANDROID
+-        if (DesktopCapturerModule::is_supported()) {
+-            RTC_LOG(LS_INFO) << "Using DesktopCapturer module for input";
+-            return std::make_unique<DesktopCapturerModule>(desc, sink);
+-        }
++        RTC_LOG(LS_INFO) << "Using DesktopCapturer module for input";
++        return std::make_unique<DesktopCapturerModule>(desc, sink);
+ #elif IS_ANDROID
+         if (JavaVideoCapturerModule::is_supported(true)) {
+             RTC_LOG(LS_INFO) << "Using AndroidVideoCapturer module for input";

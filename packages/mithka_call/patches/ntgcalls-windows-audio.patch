@@ -1,0 +1,235 @@
+diff --git a/ntgcalls/include/ntgcalls/media/devices/win_core_device_module.hpp b/ntgcalls/include/ntgcalls/media/devices/win_core_device_module.hpp
+index a92f657..f556d1a 100644
+--- a/ntgcalls/include/ntgcalls/media/devices/win_core_device_module.hpp
++++ b/ntgcalls/include/ntgcalls/media/devices/win_core_device_module.hpp
+@@ -5,7 +5,7 @@
+ #pragma once
+ 
+ #ifdef IS_WINDOWS
+-#include <queue>
++#include <vector>
+ #include <modules/audio_device/win/core_audio_utility_win.h>
+ #include <ntgcalls/io/audio_device_writer.hpp>
+ #include <ntgcalls/io/base_reader.hpp>
+@@ -35,7 +35,14 @@ namespace ntgcalls::media::devices {
+         ComPtr<IAudioCaptureClient> audio_capture_client_;
+         ComPtr<IAudioRenderClient> audio_render_client_;
+         std::mutex queue_mutex_;
+-        std::queue<bytes::unique_binary> queue_;
++        size_t block_size_ = 0;
++        std::vector<uint8_t> pending_;
++        bool draining_ = false;
++
++        // How much playback may wait here, in blocks of 10 ms, and where it is
++        // brought back to after that.
++        static constexpr size_t kStartBlocks = 4;
++        static constexpr size_t kFullBlocks = 20;
+ 
+         void init();
+ 
+@@ -49,7 +56,7 @@ namespace ntgcalls::media::devices {
+ 
+         void switch_device();
+ 
+-        bool handle_data_record() const;
++        bool handle_data_record();
+ 
+         bool handle_data_playback();
+ 
+diff --git a/ntgcalls/src/media/audio_streamer.cpp b/ntgcalls/src/media/audio_streamer.cpp
+index 74d4b92..288ba8f 100644
+--- a/ntgcalls/src/media/audio_streamer.cpp
++++ b/ntgcalls/src/media/audio_streamer.cpp
+@@ -29,6 +29,11 @@ namespace ntgcalls::media {
+             send_encoded(sample, size, description->channel_count, additional_data);
+             return;
+         }
++        // A new source changes the description while the previous one may still have a
++        // block on its way. Reading past that block would send unrelated memory.
++        if (size < static_cast<size_t>(description->sample_rate / 100) * description->channel_count * sizeof(int16_t)) {
++            return;
++        }
+         ++frames_;
+         send_pcm(sample, description->sample_rate, description->channel_count, additional_data);
+     }
+diff --git a/ntgcalls/src/media/devices/win_core_device_module.cpp b/ntgcalls/src/media/devices/win_core_device_module.cpp
+index 83c8c11..3ea3ba5 100644
+--- a/ntgcalls/src/media/devices/win_core_device_module.cpp
++++ b/ntgcalls/src/media/devices/win_core_device_module.cpp
+@@ -3,8 +3,8 @@
+ //
+ 
+ #ifdef IS_WINDOWS
++#include <algorithm>
+ #include <cmath>
+-#include <rtc_base/zero_memory.h>
+ #include <ntgcalls/exceptions.hpp>
+ #include <ntgcalls/media/audio_sink.hpp>
+ #include <ntgcalls/media/devices/win_core_device_module.hpp>
+@@ -145,12 +145,24 @@ namespace ntgcalls::media::devices {
+         channels_ = params.channels();
+ 
+         const auto audio_sink = dynamic_cast<AudioSink*>(sink_);
+-        if (auto config = audio_sink->get_config(); config->channel_count != channels_ || config->sample_rate != rate_) {
++        auto config = audio_sink->get_config();
++        if (!config) {
++            throw MediaDeviceError("No audio configuration");
++        }
++        if (config->channel_count != channels_ || config->sample_rate != rate_) {
+             RTC_LOG(LS_INFO) << "Updating Audio Configuration...";
+             config->channel_count = channels_;
+             config->sample_rate = rate_;
+             dynamic_cast<AudioSink*>(sink_)->set_config(config);
+         }
++        {
++            // 10 ms in the format the sink was just given, on a restart too.
++            const std::lock_guard queue_lock(queue_mutex_);
++            block_size_ = AudioSink::frame_size_of(*config);
++        }
++        if (block_size_ == 0 || block_size_ < f->nBlockAlign) {
++            throw MediaDeviceError("Unsupported audio format");
++        }
+ 
+         // TODO: Low latency mode is not supported yet
+         if (FAILED(core_audio_utility::SharedModeInitialize(audio_client_.Get(), &format_, audio_samples_event_, 0, true, &endpoint_buffer_size_frames_))) {
+@@ -312,7 +324,7 @@ namespace ntgcalls::media::devices {
+                         break;
+                     }
+                 }
+-                if (streaming && error) {
++                if (streaming && error && audio_client_) {
+                     if (const _com_error result = audio_client_->Stop(); FAILED(result.Error())) {
+                         RTC_LOG(LS_ERROR) << "IAudioClient::Stop failed: " << core_audio_utility::ErrorToString(result);
+                     }
+@@ -324,7 +336,7 @@ namespace ntgcalls::media::devices {
+     }
+ 
+     // ReSharper disable once CppDFAUnreachableFunctionCall
+-    bool WinCoreDeviceModule::handle_data_record() const {
++    bool WinCoreDeviceModule::handle_data_record() {
+         if (!running_) {
+             return false;
+         }
+@@ -344,18 +356,17 @@ namespace ntgcalls::media::devices {
+             UINT64 capture_time_100ns = 0;
+             error = audio_capture_client_->GetBuffer(&audio_data, &num_frames_to_read, &flags, &device_position_frames, &capture_time_100ns);
+             if (error.Error() == AUDCLNT_S_BUFFER_EMPTY) {
+-                return true;
++                break;
+             }
+             if (FAILED(error.Error())) {
+                 return false;
+             }
++            const size_t packet_size = static_cast<size_t>(num_frames_to_read) * format_.Format.nBlockAlign;
+             if (flags & AUDCLNT_BUFFERFLAGS_SILENT) {
+-                webrtc::ExplicitZeroMemory(audio_data, format_.Format.nBlockAlign * num_frames_to_read);
+-                RTC_DLOG(LS_WARNING) << "Captured audio is replaced by silence";
++                // A hole in the recording: keep its length, so timing holds.
++                pending_.resize(pending_.size() + packet_size);
+             } else {
+-                auto buffer = bytes::make_unique_binary(format_.Format.nBlockAlign * num_frames_to_read);
+-                std::memcpy(buffer.get(), audio_data, format_.Format.nBlockAlign * num_frames_to_read);
+-                data_callback_(std::move(buffer), format_.Format.nBlockAlign * num_frames_to_read, {});
++                pending_.insert(pending_.end(), audio_data, audio_data + packet_size);
+             }
+             error = audio_capture_client_->ReleaseBuffer(num_frames_to_read);
+             if (FAILED(error.Error())) {
+@@ -366,6 +377,17 @@ namespace ntgcalls::media::devices {
+                 return false;
+             }
+         }
++        // The driver chooses the size of a packet, while the receiver reads exactly one
++        // block from each buffer. At 22.05 kHz 10 ms end inside a sample; the blocks
++        // then hold only whole ones.
++        const size_t used = block_size_ - block_size_ % format_.Format.nBlockAlign;
++        size_t sent = 0;
++        for (; pending_.size() - sent >= used; sent += used) {
++            auto buffer = bytes::make_unique_binary(block_size_);
++            std::memcpy(buffer.get(), pending_.data() + sent, used);
++            data_callback_(std::move(buffer), block_size_, {});
++        }
++        pending_.erase(pending_.begin(), pending_.begin() + static_cast<std::ptrdiff_t>(sent));
+         return true;
+     }
+ 
+@@ -396,10 +418,13 @@ namespace ntgcalls::media::devices {
+             return false;
+         }
+         const std::lock_guard queue_lock(queue_mutex_);
+-        if (!queue_.empty()) {
+-            std::memcpy(audio_data, queue_.front().get(), num_requested_frames * format_.Format.nBlockAlign);
+-            queue_.pop();
+-        }
++        // Windows asks for more than one block after a stall, and in periods of the
++        // driver's choice.
++        const size_t wanted = static_cast<size_t>(num_requested_frames) * format_.Format.nBlockAlign;
++        const size_t available = std::min(wanted, pending_.size());
++        std::copy_n(pending_.begin(), available, audio_data);
++        std::fill_n(audio_data + available, wanted - available, 0);
++        pending_.erase(pending_.begin(), pending_.begin() + static_cast<std::ptrdiff_t>(available));
+         error = audio_render_client_->ReleaseBuffer(num_requested_frames, 0);
+         if (FAILED(error.Error())) {
+             RTC_LOG(LS_ERROR) << "IAudioRenderClient::ReleaseBuffer failed: " << core_audio_utility::ErrorToString(error);
+@@ -407,29 +432,47 @@ namespace ntgcalls::media::devices {
+         return true;
+     }
+ 
+-    void WinCoreDeviceModule::on_data(bytes::unique_binary data, size_t) {
++    void WinCoreDeviceModule::on_data(bytes::unique_binary data, const size_t size) {
+         const std::lock_guard queue_lock(queue_mutex_);
+-        queue_.emplace(std::move(data));
++        // A block of another size is in the format of another device.
++        if (size == 0 || size != block_size_) {
++            return;
++        }
++        // A full queue is sound that has piled up after a stall. Dropping blocks until
++        // the queue is short again keeps that delay from lasting for the rest of the
++        // call. Dropping just one would leave it full, and every later drop moves the
++        // echo under the canceller.
++        draining_ = pending_.size() >= kFullBlocks * size || (draining_ && pending_.size() > kStartBlocks * size);
++        if (draining_) {
++            return;
++        }
++        pending_.insert(pending_.end(), data.get(), data.get() + size - size % format_.Format.nBlockAlign);
+     }
+ 
+     void WinCoreDeviceModule::stop() {
+         if (!running_) return;
+         running_ = false;
+-        if (FAILED(static_cast<_com_error>(audio_client_->Stop()).Error())) {
+-            throw MediaDeviceError("Failed to stop audio client");
+-        }
+-        if (FAILED(static_cast<_com_error>(audio_client_->Reset()).Error())) {
+-            throw MediaDeviceError("Failed to reset audio client");
+-        }
+-        if (!is_capture_) {
+-            UINT32 num_queued_frames = 0;
+-            if (FAILED(audio_client_->GetCurrentPadding(&num_queued_frames))) {
+-                throw MediaDeviceError("Failed to get current padding");
++        {
++            // Until the next start nothing is accepted, and nothing old reaches it.
++            const std::lock_guard queue_lock(queue_mutex_);
++            block_size_ = 0;
++            pending_.clear();
++            draining_ = false;
++        }
++        // Destructors end up here, also for a device that never opened or is gone, so
++        // there may be nothing to stop and a failure must not throw.
++        if (audio_client_) {
++            if (const _com_error error = audio_client_->Stop(); FAILED(error.Error())) {
++                RTC_LOG(LS_ERROR) << "IAudioClient::Stop failed: " << core_audio_utility::ErrorToString(error);
++            }
++            if (const _com_error error = audio_client_->Reset(); FAILED(error.Error())) {
++                RTC_LOG(LS_ERROR) << "IAudioClient::Reset failed: " << core_audio_utility::ErrorToString(error);
+             }
+-            RTC_DCHECK_EQ(0u, num_queued_frames);
+         }
+-        if (FAILED(static_cast<_com_error>(audio_session_control_->UnregisterAudioSessionNotification(this)).Error())) {
+-            throw MediaDeviceError("Failed to unregister audio session notification");
++        if (audio_session_control_) {
++            if (const _com_error error = audio_session_control_->UnregisterAudioSessionNotification(this); FAILED(error.Error())) {
++                RTC_LOG(LS_ERROR) << "Failed to unregister audio session notification: " << core_audio_utility::ErrorToString(error);
++            }
+         }
+         release_com_objects();
+     }

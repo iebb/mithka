@@ -9,7 +9,6 @@
 //    • inbound: TDLib updateNewCallSignalingData → receiveSignaling() → ntgcalls.
 //
 
-import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'call_media_engine.dart';
@@ -54,7 +53,7 @@ class TgcallsMediaEngine implements CallMediaEngine {
             'serverConfig': config.config,
             'customParameters': config.customParameters,
             'servers': config.servers
-                .map(_normalizeServer)
+                .map(normalizeCallServer)
                 .whereType<Map<String, dynamic>>()
                 .toList(),
           },
@@ -102,48 +101,5 @@ class TgcallsMediaEngine implements CallMediaEngine {
     } catch (_) {
       return null;
     }
-  }
-
-  /// TDLib `callServer` → the flat shape the native bridges turn into relays.
-  /// TDLib JSON encodes int64 (`id`) as a string and bytes (`peer_tag`) as base64.
-  static Map<String, dynamic>? _normalizeServer(Map<String, dynamic> s) {
-    final rawId = s['id'];
-    final id = rawId is String ? int.tryParse(rawId) : (rawId as num?)?.toInt();
-    if (id == null) return null;
-    final type = (s['type'] as Map?)?.cast<String, dynamic>();
-    final base = <String, dynamic>{
-      'id': id,
-      'ipv4': s['ip_address'] ?? '',
-      'ipv6': s['ipv6_address'] ?? '',
-      'port': (s['port'] as num?)?.toInt() ?? 0,
-    };
-    if (type?['@type'] == 'callServerTypeWebrtc') {
-      return {
-        ...base,
-        'username': type?['username'] ?? '',
-        'password': type?['password'] ?? '',
-        'turn': type?['supports_turn'] ?? false,
-        'stun': type?['supports_stun'] ?? false,
-        'tcp': false,
-        'peerTag': null,
-      };
-    }
-    // callServerTypeTelegramReflector
-    Uint8List? peerTag;
-    final pt = type?['peer_tag'];
-    if (pt is String && pt.isNotEmpty) {
-      try {
-        peerTag = base64.decode(pt);
-      } catch (_) {}
-    }
-    return {
-      ...base,
-      'username': '',
-      'password': '',
-      'turn': true,
-      'stun': false,
-      'tcp': type?['is_tcp'] ?? false,
-      'peerTag': peerTag,
-    };
   }
 }

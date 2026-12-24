@@ -12,14 +12,18 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:mithka_call/mithka_call.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../platform/ohos_support.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import 'call_media_engine.dart';
+import 'desktop_call_media.dart';
+import 'desktop_call_media_engine.dart';
 import 'group_call_controller.dart';
 import 'live_communication_bridge.dart';
 import 'tgcalls_media_engine.dart';
@@ -34,6 +38,10 @@ enum CallPhase {
 }
 
 enum CallStartResult { started, unsupported, busy }
+
+/// Hands a call request from a secondary desktop window to the primary one.
+typedef DesktopCallForwarder =
+    Future<void> Function(Map<String, Object?> request);
 
 @visibleForTesting
 String? selectCallLibraryVersion({
@@ -83,25 +91,48 @@ class ActiveCall {
 
 class CallManager extends ChangeNotifier {
   CallManager({CallMediaEngine? engine, GroupCallController? groups})
-    : _engine = engine ?? _defaultEngine(),
-      groups = groups ?? GroupCallController() {
-    this.groups.addListener(_groupCallChanged);
+    : this._(engine ?? _defaultEngine(), groups ?? GroupCallController(), null);
+
+  /// For a secondary desktop window. It never owns a call: [forward] hands
+  /// every request to the primary window, which runs the one engine.
+  CallManager.forwarding(DesktopCallForwarder forward)
+    : this._(NoopCallMediaEngine(), GroupCallController(), forward);
+
+  CallManager._(this._engine, this.groups, this._forward) {
+    groups.addListener(_groupCallChanged);
+    desktop?.state.addListener(_handleDesktopMediaState);
     final liveCommunication = LiveCommunicationBridge.instance;
     liveCommunication.installHandler();
     liveCommunication.onSystemMuted = _handleSystemMuted;
     liveCommunication.onSystemEnded = _handleSystemEnded;
   }
 
-  /// Android and iOS both ship a native Telegram call engine. Other platforms
-  /// keep the signaling-only fallback until they gain a media implementation.
-  static CallMediaEngine _defaultEngine() =>
-      Platform.isAndroid || Platform.isIOS
-      ? TgcallsMediaEngine()
-      : NoopCallMediaEngine();
+  /// Android and iOS ship a native Telegram call engine, and the desktop apps
+  /// share one of their own. HarmonyOS keeps the signaling-only fallback.
+  static CallMediaEngine _defaultEngine() {
+    if (Platform.isAndroid || Platform.isIOS) return TgcallsMediaEngine();
+    return isDesktopCallPlatform
+        ? DesktopCallMediaEngine.shared
+        : NoopCallMediaEngine();
+  }
+
+  static bool get isDesktopCallPlatform =>
+      !isOhosTarget &&
+      (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
 
   final TdClient _client = TdClient.shared;
   final CallMediaEngine _engine;
   final GroupCallController groups;
+  final DesktopCallForwarder? _forward;
+
+  /// What the desktop engine offers on top of [CallMediaEngine]; null elsewhere.
+  DesktopCallMedia? get desktop => switch (_engine) {
+    final DesktopCallMedia media => media,
+    _ => null,
+  };
+
+  /// Brings the window that owns the call to the user.
+  VoidCallback? onNeedsAttention;
   StreamSubscription? _sub;
   TdAccountLease? _callLease;
   bool _started = false;
@@ -113,8 +144,39 @@ class CallManager extends ChangeNotifier {
   bool isVideoEnabled = false;
   bool useFrontCamera = true; // last-selected lens (front by default)
 
+  /// Whether the 1:1 call surface is folded away (desktop only).
+  bool isMinimized = false;
+
+  /// The call was answered with nobody at this computer: the microphone stays
+  /// closed until someone here takes part.
+  bool isUnattended = false;
+
+  /// Ties app messages to this one call. Both sides derive the same value from
+  /// the key they already verified, and it reveals nothing about that key.
+  Uint8List? callBinding;
+
   /// False on builds that do not bundle a real 1:1 call media transport.
-  bool get supportsMediaCalls => _engine is! NoopCallMediaEngine;
+  bool get supportsMediaCalls {
+    if (_forward != null) return MithkaCallEngine.isAvailable;
+    final desktop = this.desktop;
+    if (desktop != null) return desktop.isAvailable;
+    return _engine is! NoopCallMediaEngine;
+  }
+
+  /// The peer is sending a picture we can show. Mobile engines draw their own
+  /// surface and only while our camera is on.
+  bool get showsVideo {
+    final desktop = this.desktop;
+    return desktop == null
+        ? isVideoEnabled
+        : isVideoEnabled || desktop.state.value.hasRemoteVideo;
+  }
+
+  bool get isSharingScreen => desktop?.state.value.isSharingScreen ?? false;
+
+  /// A phone always has two cameras; a computer often has one.
+  bool get canSwitchCamera => desktop == null || _desktopCameras > 1;
+  int _desktopCameras = 0;
 
   // Protocol advertised in createCall/acceptCall. Defaults are overwritten at
   // start() with the media engine's own supported protocol (so TDLib negotiates
@@ -136,7 +198,7 @@ class CallManager extends ChangeNotifier {
 
   /// Subscribes to TDLib updates and starts dispatching `updateCall`. Idempotent.
   void start() {
-    if (_started) return;
+    if (_started || _forward != null) return;
     _started = true;
     groups.start();
     // A signaling-only call would show an incoming screen that can't answer.
@@ -202,6 +264,7 @@ class CallManager extends ChangeNotifier {
 
   @override
   void dispose() {
+    desktop?.state.removeListener(_handleDesktopMediaState);
     _sub?.cancel();
     unawaited(_releaseCallLease());
     groups.removeListener(_groupCallChanged);
@@ -213,10 +276,17 @@ class CallManager extends ChangeNotifier {
 
   /// Places an outgoing call. Sets a `.requesting` placeholder immediately and
   /// resolves the peer's name/photo in the background.
-  CallStartResult startCall(int userId, bool isVideo) {
+  CallStartResult startCall(int userId, bool isVideo, {int? accountSlot}) {
     if (!supportsMediaCalls) return CallStartResult.unsupported;
+    final forward = _forward;
+    if (forward != null) {
+      unawaited(
+        forward({'kind': isVideo ? 'video' : 'voice', 'userId': userId}),
+      );
+      return CallStartResult.started;
+    }
     if (call != null || groups.session != null) return CallStartResult.busy;
-    final accountSlot = _client.activeSlot;
+    accountSlot ??= _client.activeSlot;
     final lease = _client.retainAccountSlot(accountSlot);
     if (lease == null) return CallStartResult.busy;
     isMuted = false;
@@ -245,6 +315,16 @@ class CallManager extends ChangeNotifier {
     required bool isVideo,
     String inviteHash = '',
   }) {
+    final forward = _forward;
+    if (forward != null) {
+      return forward({
+        'kind': 'group',
+        'chatId': chatId,
+        'title': title,
+        'isVideo': isVideo,
+        'inviteHash': inviteHash,
+      });
+    }
     if (call != null) {
       return Future.error(StateError('Another call is already active'));
     }
@@ -261,6 +341,15 @@ class CallManager extends ChangeNotifier {
     String title = 'Group call',
     bool isVideo = true,
   }) {
+    final forward = _forward;
+    if (forward != null) {
+      return forward({
+        'kind': 'group-link',
+        'link': inviteLink,
+        'title': title,
+        'isVideo': isVideo,
+      });
+    }
     if (call != null) {
       return Future.error(StateError('Another call is already active'));
     }
@@ -278,6 +367,63 @@ class CallManager extends ChangeNotifier {
     }
     unawaited(_acceptCall(active));
     return true;
+  }
+
+  /// Answers for an absent user: no camera, and a microphone that is never
+  /// opened. Only remote assistance does this, for a contact set up for it.
+  bool acceptUnattended() {
+    final desktop = this.desktop;
+    if (desktop == null || call?.phase != CallPhase.ringingIncoming) {
+      return false;
+    }
+    isUnattended = true;
+    isMuted = true;
+    isVideoEnabled = false;
+    desktop.setMicrophoneOpen(false);
+    notifyListeners();
+    return accept();
+  }
+
+  void minimize() {
+    if (call == null || isMinimized) return;
+    isMinimized = true;
+    notifyListeners();
+  }
+
+  void restore() {
+    if (!isMinimized) return;
+    isMinimized = false;
+    notifyListeners();
+  }
+
+  /// Shares a display instead of the camera; a 1:1 call carries one picture.
+  Future<void> startScreenShare(
+    int display, {
+    bool forAssistance = false,
+  }) async {
+    final desktop = this.desktop;
+    if (desktop == null || call?.phase != CallPhase.active) return;
+    await desktop.startScreenShare(display, forAssistance: forAssistance);
+    isVideoEnabled = false;
+    notifyListeners();
+  }
+
+  Future<void> stopScreenShare() async {
+    await desktop?.stopScreenShare();
+    notifyListeners();
+  }
+
+  void _handleDesktopMediaState() {
+    final active = call;
+    final connection = desktop?.state.value.connection;
+    if (active != null &&
+        active.phase == CallPhase.active &&
+        (connection == CallConnectionState.failed ||
+            connection == CallConnectionState.timeout)) {
+      _end(reportSystem: true);
+      return;
+    }
+    notifyListeners();
   }
 
   /// Loads the protocol in a gap in the scheduler, with a timed backstop.
@@ -344,7 +490,8 @@ class CallManager extends ChangeNotifier {
 
   Future<void> _acceptCall(ActiveCall requestedCall) async {
     await Future.wait<void>([
-      _ensureCallPermissions(requestedCall.isVideo),
+      // Nobody is there to answer a prompt, and nothing would use the answer.
+      if (!isUnattended) _ensureCallPermissions(requestedCall.isVideo),
       _protocolReady,
     ]);
     if (!identical(call, requestedCall)) return;
@@ -367,6 +514,13 @@ class CallManager extends ChangeNotifier {
   /// call — ntgcalls opens the devices itself, so the runtime grant must precede
   /// createCall/acceptCall. Best-effort: proceeds even if denied (audio-only).
   Future<void> _ensureCallPermissions(bool video) async {
+    final desktop = this.desktop;
+    if (desktop != null) {
+      if (video) _desktopCameras = desktop.cameraCount;
+      await desktop.requestPermission(CallPermission.microphone);
+      if (video) await desktop.requestPermission(CallPermission.camera);
+      return;
+    }
     try {
       await <Permission>[
         Permission.microphone,
@@ -415,6 +569,11 @@ class CallManager extends ChangeNotifier {
   void _setMuted(bool muted, {required bool reportSystem}) {
     if (isMuted == muted) return;
     isMuted = muted;
+    if (!muted && isUnattended) {
+      // Someone is at the computer after all.
+      isUnattended = false;
+      desktop?.setMicrophoneOpen(true);
+    }
     _engine.setMuted(isMuted);
     final active = call;
     if (active != null && reportSystem) {
@@ -436,9 +595,29 @@ class CallManager extends ChangeNotifier {
   /// active. `call.isVideo` remains the original Telegram call type; the live
   /// call surface follows [isVideoEnabled].
   void enableVideo(bool front) {
+    final desktop = this.desktop;
+    if (desktop != null) {
+      unawaited(_enableDesktopVideo(desktop));
+      return;
+    }
     isVideoEnabled = true;
     useFrontCamera = front;
     _engine.setVideoEnabled(true, front: front);
+    notifyListeners();
+  }
+
+  /// A voice call has not asked for the camera yet, and there may be none.
+  Future<void> _enableDesktopVideo(DesktopCallMedia desktop) async {
+    final active = call;
+    final allowed = await desktop.requestPermission(CallPermission.camera);
+    if (active == null || !identical(call, active)) return;
+    _desktopCameras = desktop.cameraCount;
+    if (!allowed || _desktopCameras == 0) {
+      if (!allowed) desktop.openPermissionSettings(CallPermission.camera);
+      return;
+    }
+    isVideoEnabled = true;
+    _engine.setVideoEnabled(true);
     notifyListeners();
   }
 
@@ -510,6 +689,7 @@ class CallManager extends ChangeNotifier {
           isSpeaker = false;
           isVideoEnabled = isVideo;
           notifyListeners();
+          if (supportsMediaCalls) onNeedsAttention?.call();
           unawaited(_ensureSystemConversation(call!));
           _resolvePeer(call!);
         } else {
@@ -568,12 +748,19 @@ class CallManager extends ChangeNotifier {
           'remoteVersions=$remoteVersions servers=${state?.objects("servers")?.length ?? 0}',
         );
 
+        final encryptionKey = _decodeKey(state?.str('encryption_key'));
+        callBinding = Uint8List.fromList(
+          Hmac(
+            sha256,
+            encryptionKey,
+          ).convert(utf8.encode('mithka call binding 1')).bytes,
+        );
         _engine.start(
           CallReadyConfig(
             callId: callId,
             servers:
                 state?.objects('servers') ?? const <Map<String, dynamic>>[],
-            encryptionKey: _decodeKey(state?.str('encryption_key')),
+            encryptionKey: encryptionKey,
             config: state?.str('config') ?? '',
             customParameters: state?.str('custom_parameters') ?? '',
             // `callStateReady.protocol` describes the peer. Pass one mutually
@@ -639,6 +826,9 @@ class CallManager extends ChangeNotifier {
 
   void _clear() {
     call = null;
+    callBinding = null;
+    isMinimized = false;
+    isUnattended = false;
     unawaited(_releaseCallLease());
     isMuted = false;
     isSpeaker = false;

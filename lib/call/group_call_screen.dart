@@ -14,6 +14,7 @@ import '../components/ui_components.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import 'call_elapsed_text.dart';
+import 'desktop_call_media.dart';
 import 'group_call_controller.dart';
 
 class GroupCallScreen extends StatefulWidget {
@@ -312,18 +313,20 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
             foreground: controller.isMuted ? Colors.white : Colors.black,
             onTap: controller.toggleMute,
           ),
-          _SquareCallButton(
-            icon: controller.isSpeaker
-                ? HeroAppIcons.volumeHigh
-                : HeroAppIcons.volumeXmark,
-            label: AppStringKeys.callSpeakerphone,
-            toggled: controller.isSpeaker,
-            background: controller.isSpeaker
-                ? Colors.white
-                : Colors.white.withValues(alpha: 0.28),
-            foreground: controller.isSpeaker ? Colors.black : Colors.white,
-            onTap: controller.toggleSpeaker,
-          ),
+          // A desktop has no earpiece to switch from.
+          if (controller.desktop == null)
+            _SquareCallButton(
+              icon: controller.isSpeaker
+                  ? HeroAppIcons.volumeHigh
+                  : HeroAppIcons.volumeXmark,
+              label: AppStringKeys.callSpeakerphone,
+              toggled: controller.isSpeaker,
+              background: controller.isSpeaker
+                  ? Colors.white
+                  : Colors.white.withValues(alpha: 0.28),
+              foreground: controller.isSpeaker ? Colors.black : Colors.white,
+              onTap: controller.toggleSpeaker,
+            ),
           _SquareCallButton(
             icon: HeroAppIcons.phoneSlash,
             label: AppStringKeys.callHangUp,
@@ -403,7 +406,12 @@ class _ParticipantTile extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           const ColoredBox(color: Colors.black),
-          if (Platform.isAndroid)
+          if (controller.desktop case final desktop?)
+            DesktopCallVideoView(
+              video: desktop.video(role),
+              mirror: participant.isCurrentUser,
+            )
+          else if (Platform.isAndroid)
             AndroidView(
               viewType: 'mithka/video_view',
               creationParams: {'role': role},

@@ -541,6 +541,44 @@ jobs:
             "native-libs/${{ matrix.library }}" \
             "${{ matrix.architecture }}"
 
+      # The published engine sends stray memory to the other side of a call on
+      # Linux and Windows, so it is always built from source with Mithka's
+      # patches. If that fails, the release ships without calls.
+      - name: Cache desktop call engine
+        id: call-engine
+        if: matrix.platform != 'windows' || matrix.architecture != 'arm64'
+        uses: actions/cache@v6
+        with:
+          path: native-libs/ntgcalls
+          key: ntgcalls-${{ matrix.platform }}-${{ matrix.architecture }}-${{ hashFiles('scripts/ntgcalls-manifest.json', 'scripts/build-ntgcalls.sh', 'packages/mithka_call/patches/*') }}
+
+      - name: Install Media Foundation for the call engine
+        # Windows Server leaves out media libraries that the engine loads.
+        if: matrix.platform == 'windows' && matrix.architecture != 'arm64' && steps.call-engine.outputs.cache-hit != 'true'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          if ((Get-WindowsFeature Server-Media-Foundation).InstallState -ne 'Installed') {
+            Install-WindowsFeature Server-Media-Foundation
+          }
+
+      - name: Build desktop call engine
+        if: (matrix.platform != 'windows' || matrix.architecture != 'arm64') && steps.call-engine.outputs.cache-hit != 'true'
+        # Every desktop build must succeed before anything is published, so a
+        # build that hangs must not take the release down with it.
+        continue-on-error: true
+        timeout-minutes: 120
+        shell: bash
+        run: |
+          if [[ "${{ matrix.platform }}" == linux ]]; then
+            # The build image is 9 GB unpacked, and a runner promises 14 GB.
+            sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          fi
+          if ! scripts/build-ntgcalls.sh "$RUNNER_TEMP/engine"; then
+            rm -rf native-libs/ntgcalls
+            echo '::warning::The call engine did not build; this release has no calls.'
+          fi
+
       - name: Enable Swift Package Manager for macOS
         if: matrix.platform == 'macos'
         run: flutter config --enable-swift-package-manager
