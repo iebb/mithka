@@ -25,8 +25,10 @@ import '../components/app_confirm_dialog.dart';
 import '../components/app_date_picker.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
+import '../components/desktop_affordances.dart';
 import '../components/photo_avatar.dart';
 import '../components/settings_window_chrome.dart';
+import '../components/strip_arrows.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../l10n/byte_text.dart';
@@ -917,27 +919,36 @@ class DesktopInlineSearchPanel extends StatelessWidget {
 
   /// The panel's chrome, shared by the results list and the token suggestions
   /// so a token being typed does not change the shape under the field.
-  Widget _panelShell(BuildContext context, {required Widget child}) {
+  Widget _panelShell(
+    BuildContext context, {
+    required Widget child,
+    bool walkable = true,
+  }) {
     final c = context.colors;
     return TextFieldTapRegion(
-      child: Container(
-        key: const ValueKey('desktop-inline-search-panel'),
-        width: width,
-        constraints: const BoxConstraints(maxHeight: 540),
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: c.background,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: c.divider, width: 0.75),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF000000).withValues(alpha: 0.22),
-              blurRadius: 24,
-              offset: const Offset(0, 10),
-            ),
-          ],
+      child: EscapeToDismiss.menu(
+        enabled: walkable,
+        field: controller.focusNode,
+        onDismiss: controller.dismiss,
+        child: Container(
+          key: const ValueKey('desktop-inline-search-panel'),
+          width: width,
+          constraints: const BoxConstraints(maxHeight: 540),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: c.background,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(color: c.divider, width: 0.75),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF000000).withValues(alpha: 0.22),
+                blurRadius: 24,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: child,
         ),
-        child: child,
       ),
     );
   }
@@ -965,6 +976,8 @@ class DesktopInlineSearchPanel extends StatelessWidget {
       if (controller.showsTokenHints) {
         return _panelShell(
           context,
+          // The hints leave with the caret, so there is nothing to step into.
+          walkable: false,
           child: SearchTokenHints(
             hints: controller.visibleHints,
             onPick: controller.startToken,
@@ -1290,11 +1303,15 @@ class _DesktopInlineSearchSectionHeader extends StatelessWidget {
       ),
     );
     if (onOpenCategory == null) return header;
-    return AppInteractiveSurface(
-      key: ValueKey('desktop-inline-search-section-open-${tab.name}'),
-      semanticLabel: tab.label,
-      onTap: onOpenCategory,
-      child: header,
+    // Down from the search text should land on a result, not on its heading.
+    return FocusTraversalGroup(
+      descendantsAreTraversable: false,
+      child: AppInteractiveSurface(
+        key: ValueKey('desktop-inline-search-section-open-${tab.name}'),
+        semanticLabel: tab.label,
+        onTap: onOpenCategory,
+        child: header,
+      ),
     );
   }
 }
@@ -2316,11 +2333,14 @@ class _SearchViewState extends State<SearchView> {
       height: 44,
       color: c.listHeaderTint,
       alignment: Alignment.centerLeft,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        child: Row(
-          children: [for (final tab in SearchTab.values) _tabButton(tab)],
+      child: StripArrows(
+        color: c.listHeaderTint,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Row(
+            children: [for (final tab in SearchTab.values) _tabButton(tab)],
+          ),
         ),
       ),
     );

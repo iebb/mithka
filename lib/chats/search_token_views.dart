@@ -8,6 +8,7 @@
 //
 
 import 'package:flutter/material.dart';
+import '../chat/links_search/chat_search_query.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/photo_avatar.dart';
@@ -21,15 +22,11 @@ class SearchTokenHint {
     required this.token,
     required this.titleKey,
     required this.icon,
-    this.exampleKey,
   });
 
   final String token;
   final String titleKey;
   final AppIconData icon;
-
-  /// Values the token accepts, for a token whose vocabulary is closed.
-  final String? exampleKey;
 }
 
 const searchTokenFromHint = SearchTokenHint(
@@ -54,7 +51,6 @@ const searchTokenHasHint = SearchTokenHint(
   token: 'has:',
   titleKey: AppStringKeys.searchTokenHasTitle,
   icon: HeroAppIcons.link,
-  exampleKey: AppStringKeys.searchTokenHasExample,
 );
 
 /// What a field accepts, shown while it is focused and empty.
@@ -143,9 +139,12 @@ class SearchTokenHints extends StatelessWidget {
                                   text: 'YYYY-MM-DD before:YYYY-MM-DD',
                                   style: AppTextStyle.caption(c.textTertiary),
                                 ),
-                              if (hint.exampleKey case final example?)
+                              // The words the search reads, so they are the
+                              // same in every language.
+                              if (hint == searchTokenHasHint)
                                 TextSpan(
-                                  text: ' ${example.l10n(context)}',
+                                  text:
+                                      ' ${chatSearchHasSuggestions.map((kind) => kind.alias).join(', ')}',
                                   style: AppTextStyle.caption(c.textTertiary),
                                 ),
                             ],

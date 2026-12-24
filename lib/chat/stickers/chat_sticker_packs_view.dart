@@ -21,6 +21,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
+import '../../components/strip_arrows.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../platform/adaptive_platform.dart';
@@ -411,9 +412,12 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
             children: [
               search,
               SizedBox(height: dense ? 6 : 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(children: chips),
+              StripArrows(
+                color: context.colors.groupedBackground,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: chips),
+                ),
               ),
             ],
           ),

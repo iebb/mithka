@@ -225,7 +225,7 @@ class _DesktopRowActionMenuState extends State<DesktopRowActionMenu> {
             Positioned(
               left: topLeft.dx,
               top: topLeft.dy,
-              child: EscapeToDismiss(
+              child: EscapeToDismiss.menu(
                 onDismiss: widget.onDismiss,
                 child: FocusTraversalGroup(
                   child: Container(

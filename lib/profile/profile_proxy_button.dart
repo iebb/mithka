@@ -14,6 +14,7 @@
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/ui_components.dart';
 import '../settings/network_proxy/proxy_status.dart';
 import '../theme/app_theme.dart';
@@ -104,15 +105,15 @@ class _ProfileProxyButtonState extends State<ProfileProxyButton> {
       builder: (context, _) {
         final snapshot = ProxyStatusController.shared.snapshot;
         final label = proxyStatusLabel(snapshot.indicator);
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          onLongPress: widget.onLongPress,
-          onSecondaryTapUp: widget.onSecondaryTap == null
-              ? null
-              : (_) => widget.onSecondaryTap!(),
-          child: Tooltip(
-            message: label,
+        return Tooltip(
+          message: label,
+          child: AppInteractiveSurface(
+            semanticLabel: label,
+            isButton: true,
+            onTap: widget.onTap,
+            onLongPress: widget.onLongPress,
+            onSecondaryTap: widget.onSecondaryTap,
+            borderRadius: BorderRadius.circular(AppRadius.control),
             child: SizedBox(
               key: const ValueKey('profile-proxy-button'),
               width: widget.extent,

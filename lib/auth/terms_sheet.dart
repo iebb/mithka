@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/brand_mark.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
@@ -85,77 +86,103 @@ class _TermsSheet extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 22),
-                  Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(AppRadius.card),
-                        child: const BrandMark(size: 48),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Text(
-                          AppStrings.t(AppStringKeys.loginTermsTitle),
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w600,
-                            color: c.textPrimary,
-                          ),
-                        ),
-                      ),
-                      AppIcon(
-                        HeroAppIcons.shieldHalved,
-                        size: 24,
-                        color: c.textSecondary,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    AppStrings.t(AppStringKeys.loginTermsBody),
-                    style: TextStyle(
-                      fontSize: 15,
-                      height: 1.48,
-                      color: c.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _openTelegramTerms,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 13,
-                      ),
-                      decoration: BoxDecoration(
-                        color: c.insetFill,
-                        borderRadius: BorderRadius.circular(AppRadius.card),
-                      ),
-                      child: Row(
+                  // The terms scroll and the button does not, so a small phone or
+                  // a large text size can never push it out of reach.
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          AppIcon(
-                            HeroAppIcons.link,
-                            size: 19,
-                            color: AppTheme.brand,
+                          Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.card,
+                                ),
+                                child: const BrandMark(size: 48),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Text(
+                                  AppStrings.t(AppStringKeys.loginTermsTitle),
+                                  style: TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w600,
+                                    color: c.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              AppIcon(
+                                HeroAppIcons.shieldHalved,
+                                size: 24,
+                                color: c.textSecondary,
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              AppStrings.t(
-                                AppStringKeys.loginTermsOpenTelegram,
-                              ),
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w500,
-                                color: c.textPrimary,
-                              ),
+                          const SizedBox(height: 18),
+                          Text(
+                            AppStrings.t(AppStringKeys.loginTermsBody),
+                            style: TextStyle(
+                              fontSize: 15,
+                              height: 1.48,
+                              color: c.textSecondary,
                             ),
                           ),
-                          Text(
-                            'telegram.org/tos',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: c.textSecondary,
+                          const SizedBox(height: 16),
+                          AppInteractiveSurface(
+                            semanticLabel: AppStrings.t(
+                              AppStringKeys.loginTermsOpenTelegram,
+                            ),
+                            onTap: _openTelegramTerms,
+                            borderRadius: BorderRadius.circular(AppRadius.card),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 13,
+                              ),
+                              decoration: BoxDecoration(
+                                color: c.insetFill,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.card,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  AppIcon(
+                                    HeroAppIcons.link,
+                                    size: 19,
+                                    color: AppTheme.brand,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          AppStrings.t(
+                                            AppStringKeys
+                                                .loginTermsOpenTelegram,
+                                          ),
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w500,
+                                            color: c.textPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'telegram.org/tos',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            color: c.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ],
@@ -195,32 +222,35 @@ class _TermsAcceptButtonState extends State<_TermsAcceptButton> {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 54,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppTheme.brand,
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-        ),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _working ? null : _submit,
-          child: Center(
-            child: _working
-                ? AppActivityIndicator(size: 20, color: AppTheme.onBrand)
-                : Text(
-                    // Telegram's BotWebAppDisclaimerCheck string contains
-                    // Markdown emphasis markers in several language packs.
-                    // This app-owned action uses our plain localized label so
-                    // those markers are never rendered literally.
-                    AppStrings.t(AppStringKeys.loginTermsAccept),
-                    style: const TextStyle(
-                      color: Color(0xFFFFFFFF),
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                    ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppTheme.brand,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      child: AppInteractiveSurface(
+        semanticLabel: AppStrings.t(AppStringKeys.loginTermsAccept),
+        enabled: !_working,
+        onTap: _submit,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 54),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          alignment: Alignment.center,
+          child: _working
+              ? AppActivityIndicator(size: 20, color: AppTheme.onBrand)
+              : Text(
+                  // Telegram's BotWebAppDisclaimerCheck string contains
+                  // Markdown emphasis markers in several language packs.
+                  // This app-owned action uses our plain localized label so
+                  // those markers are never rendered literally.
+                  AppStrings.t(AppStringKeys.loginTermsAccept),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: AppTheme.onBrand,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
                   ),
-          ),
+                ),
         ),
       ),
     );

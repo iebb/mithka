@@ -116,6 +116,7 @@ class ChatAppearancePreviewCard extends StatelessWidget {
                 key: const ValueKey('appearance-preview-card-surface'),
                 height: 220,
                 child: ChatWallpaperBackground(
+                  measuresPhoto: true,
                   wallpaper: wallpaper,
                   fallbackColor: colors.chatBackground,
                   brightness: targetBrightness,

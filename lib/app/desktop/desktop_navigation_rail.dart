@@ -549,7 +549,7 @@ class _DesktopApplicationMenuOverlayState
           bottom: widget.bottom,
           child: Material(
             type: MaterialType.transparency,
-            child: EscapeToDismiss(
+            child: EscapeToDismiss.menu(
               onDismiss: widget.onDismiss,
               child: Focus(
                 autofocus: true,
@@ -921,7 +921,7 @@ class _DesktopAccountSwitcherOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final maximumHeight = MediaQuery.sizeOf(context).height - bottom - 16;
-    return EscapeToDismiss(
+    return EscapeToDismiss.menu(
       onDismiss: onDismiss,
       child: Stack(
         children: [

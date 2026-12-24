@@ -1,11 +1,13 @@
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 import '../../components/app_icons.dart';
+import '../../components/strip_arrows.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/theme_controller.dart';
+import 'chat_appearance_preview.dart';
 import 'chat_wallpaper.dart';
 
 /// Telegram's peer theme picker. Peer themes are the emoji-labelled themes
@@ -133,6 +135,7 @@ class _ChatThemeViewState extends State<ChatThemeView> {
       child: SizedBox(
         height: 270,
         child: ChatWallpaperBackground(
+          measuresPhoto: true,
           wallpaper: wallpaper,
           fallbackColor: c.chatBackground,
           brightness: _dark ? Brightness.dark : Brightness.light,
@@ -150,16 +153,10 @@ class _ChatThemeViewState extends State<ChatThemeView> {
                   outgoing: true,
                 ),
                 const Spacer(),
-                Text(
+                WallpaperPreviewTitle(
                   widget.chatTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xEFFFFFFF),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    shadows: [Shadow(color: Color(0x66000000), blurRadius: 6)],
-                  ),
+                  wallpaper: wallpaper,
+                  background: c.chatBackground,
                 ),
               ],
             ),
@@ -212,14 +209,17 @@ class _ChatThemeViewState extends State<ChatThemeView> {
     final themes = _themes;
     return SizedBox(
       height: 112,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: themes.length + 1,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
-        itemBuilder: (context, index) {
-          if (index == 0) return _noThemeChoice();
-          return _themeChoice(themes[index - 1]);
-        },
+      child: StripArrows(
+        color: context.colors.groupedBackground,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: themes.length + 1,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (context, index) {
+            if (index == 0) return _noThemeChoice();
+            return _themeChoice(themes[index - 1]);
+          },
+        ),
       ),
     );
   }

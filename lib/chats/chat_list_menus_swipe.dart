@@ -26,7 +26,7 @@ class _DesktopTitleBarPlusMenuOverlay extends StatelessWidget {
     final maxLeft = (screen.width - width).clamp(0.0, double.infinity);
     final left = (anchor.right - width).clamp(0.0, maxLeft);
 
-    return EscapeToDismiss(
+    return EscapeToDismiss.menu(
       onDismiss: onDismiss,
       child: Stack(
         children: [
@@ -470,7 +470,7 @@ class DesktopChatContextMenu extends StatelessWidget {
           viewport: viewport,
           menuSize: menuSize,
         );
-        return EscapeToDismiss(
+        return EscapeToDismiss.menu(
           onDismiss: onDismiss,
           child: Stack(
             fit: StackFit.expand,

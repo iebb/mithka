@@ -68,6 +68,47 @@ class ChatAppearancePreview extends StatelessWidget {
   }
 }
 
+/// The chat's name at the foot of a wallpaper or theme preview.
+class WallpaperPreviewTitle extends StatelessWidget {
+  const WallpaperPreviewTitle(
+    this.title, {
+    super.key,
+    required this.wallpaper,
+    required this.background,
+  });
+
+  final String title;
+  final ChatWallpaper? wallpaper;
+
+  /// What is behind the preview when it shows no wallpaper.
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    final plain =
+        wallpaper == null || wallpaper!.kind == ChatWallpaperKind.theme;
+    final behind =
+        ChatBackdropTone.maybeOf(context) ?? (plain ? background : null);
+    return Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: behind != null
+          ? AppTextStyle.caption(
+              readableForeground(behind).withValues(alpha: 0.75),
+            )
+          // Nothing is known about the picture, so the letters bring their
+          // own contrast.
+          : const TextStyle(
+              color: Color(0xEFFFFFFF),
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              shadows: [Shadow(color: Color(0x66000000), blurRadius: 6)],
+            ),
+    );
+  }
+}
+
 /// Applies the selected readability treatment behind a sender name.
 class SenderNameReadabilityPlate extends StatelessWidget {
   const SenderNameReadabilityPlate({

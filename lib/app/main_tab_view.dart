@@ -1856,7 +1856,9 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
         // Every shell passes the context-pane toggle here, and only while the
         // pane fits, so the edge tab shares the header button's state.
         onTrailingPaneToggle: onInfoPressed,
-        requestComposerFocusOnReady: selected.composerFocusRequestId != 0,
+        // With a keyboard at hand, opening a chat means typing in it next.
+        requestComposerFocusOnReady:
+            selected.composerFocusRequestId != 0 || isDesktopTargetPlatform(),
         forwardHandoff: selected.pendingForwardHandoff,
         exitController: _messageChatExitController,
         revealLatestController: _messageRevealLatestController,
@@ -2140,28 +2142,32 @@ class _ProfileDrawerOverlayState extends State<_ProfileDrawerOverlay>
       ignoring: _controller.isDismissed,
       child: ExcludeSemantics(
         excluding: _controller.isDismissed,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.controller.close,
-                child: ColoredBox(
-                  color: Colors.black.withValues(alpha: 0.35 * progress),
+        // Closed, it waits beside the window, where Tab must not find it.
+        child: ExcludeFocus(
+          excluding: _controller.isDismissed,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.controller.close,
+                  child: ColoredBox(
+                    color: Colors.black.withValues(alpha: 0.35 * progress),
+                  ),
                 ),
               ),
-            ),
-            Positioned(
-              left: -width * (1 - progress),
-              top: 0,
-              bottom: 0,
-              width: width,
-              child: Material(
-                color: context.colors.groupedBackground,
-                child: widget.profile,
+              Positioned(
+                left: -width * (1 - progress),
+                top: 0,
+                bottom: 0,
+                width: width,
+                child: Material(
+                  color: context.colors.groupedBackground,
+                  child: widget.profile,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -2391,19 +2397,24 @@ class _LazyTabStackState extends State<_LazyTabStack>
         offstage: !visible,
         child: ExcludeSemantics(
           excluding: !selected,
-          child: IgnorePointer(
-            ignoring: !selected,
-            child: TickerMode(
-              enabled: selected,
-              child: FadeTransition(
-                key: ValueKey('main-tab-fade-${tab.index}'),
-                opacity: departing ? _departingOpacity : _opaque,
-                child: RepaintBoundary(
-                  child: KeyedSubtree(
-                    key: ValueKey('main-tab-${tab.index}'),
-                    child: _builtTabIndexes.contains(tab.index)
-                        ? widget.builder(tab)
-                        : const SizedBox.expand(),
+          // A hidden chat must not keep the cursor: what is typed in another
+          // tab would land in its message box, and Enter would send it.
+          child: ExcludeFocus(
+            excluding: !selected,
+            child: IgnorePointer(
+              ignoring: !selected,
+              child: TickerMode(
+                enabled: selected,
+                child: FadeTransition(
+                  key: ValueKey('main-tab-fade-${tab.index}'),
+                  opacity: departing ? _departingOpacity : _opaque,
+                  child: RepaintBoundary(
+                    child: KeyedSubtree(
+                      key: ValueKey('main-tab-${tab.index}'),
+                      child: _builtTabIndexes.contains(tab.index)
+                          ? widget.builder(tab)
+                          : const SizedBox.expand(),
+                    ),
                   ),
                 ),
               ),

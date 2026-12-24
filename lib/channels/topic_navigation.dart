@@ -3,6 +3,7 @@ import '../app/adaptive_split_layout.dart';
 import '../chat/stickers/custom_emoji.dart';
 import '../components/app_icons.dart';
 import '../components/full_page_back_swipe.dart';
+import '../components/strip_arrows.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/td_models.dart';
@@ -661,50 +662,53 @@ class _TopicTabStripState extends State<TopicTabStrip> {
             Expanded(
               child: reordering
                   ? _reorderList(pinned)
-                  : ListView.separated(
-                      controller: _controller,
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.lg,
+                  : StripArrows(
+                      color: c.navBar,
+                      child: ListView.separated(
+                        controller: _controller,
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.lg,
+                        ),
+                        itemCount: topics.length + 1 + (isLoading ? 1 : 0),
+                        separatorBuilder: (_, _) => const SizedBox(width: 28),
+                        itemBuilder: (context, index) {
+                          // Index 0 is the "All" tab; topics occupy
+                          // 1..topics.length, and the loading placeholder is the
+                          // LAST slot. Getting this off by one reads topics[-1]
+                          // on an empty page and Flutter swaps in an error box,
+                          // which release builds paint as an opaque grey block
+                          // over the strip's right side.
+                          if (isLoading && index == topics.length + 1) {
+                            // Topic info is still loading: the placeholder tab
+                            // keeps the same bar color as the header so the
+                            // strip reads as one unified surface instead of a
+                            // grey block sticking out.
+                            return SizedBox(height: tabHeight);
+                          }
+                          final all = index == 0;
+                          final topic = all ? null : topics[index - 1];
+                          final selected = all
+                              ? widget.selectedTopicId == null
+                              : topic!.id == widget.selectedTopicId;
+                          return _TopicTab(
+                            key: ValueKey('topic-tab-${topic?.id ?? "all"}'),
+                            topic: topic,
+                            selected: selected,
+                            canCreateTopics: widget.canCreateTopics,
+                            showUnreadBadge: widget.showUnreadBadges,
+                            badgeOverflowLabel: widget.badgeOverflowLabel,
+                            onTap: () => widget.onSelected(topic?.id),
+                            onLongPress: topic == null
+                                ? null
+                                : (anchor) =>
+                                      widget.onLongPress?.call(topic, anchor),
+                            onClearUnread: topic == null
+                                ? null
+                                : () => widget.onMarkRead?.call(topic.id),
+                          );
+                        },
                       ),
-                      itemCount: topics.length + 1 + (isLoading ? 1 : 0),
-                      separatorBuilder: (_, _) => const SizedBox(width: 28),
-                      itemBuilder: (context, index) {
-                        // Index 0 is the "All" tab; topics occupy
-                        // 1..topics.length, and the loading placeholder is the
-                        // LAST slot. Getting this off by one reads topics[-1]
-                        // on an empty page and Flutter swaps in an error box,
-                        // which release builds paint as an opaque grey block
-                        // over the strip's right side.
-                        if (isLoading && index == topics.length + 1) {
-                          // Topic info is still loading: the placeholder tab
-                          // keeps the same bar color as the header so the
-                          // strip reads as one unified surface instead of a
-                          // grey block sticking out.
-                          return SizedBox(height: tabHeight);
-                        }
-                        final all = index == 0;
-                        final topic = all ? null : topics[index - 1];
-                        final selected = all
-                            ? widget.selectedTopicId == null
-                            : topic!.id == widget.selectedTopicId;
-                        return _TopicTab(
-                          key: ValueKey('topic-tab-${topic?.id ?? "all"}'),
-                          topic: topic,
-                          selected: selected,
-                          canCreateTopics: widget.canCreateTopics,
-                          showUnreadBadge: widget.showUnreadBadges,
-                          badgeOverflowLabel: widget.badgeOverflowLabel,
-                          onTap: () => widget.onSelected(topic?.id),
-                          onLongPress: topic == null
-                              ? null
-                              : (anchor) =>
-                                    widget.onLongPress?.call(topic, anchor),
-                          onClearUnread: topic == null
-                              ? null
-                              : () => widget.onMarkRead?.call(topic.id),
-                        );
-                      },
                     ),
             ),
             if (reordering && widget.onReorderDone != null)

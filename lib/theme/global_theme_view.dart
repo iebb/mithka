@@ -6,6 +6,7 @@ import '../chat/appearance/chat_wallpaper.dart';
 import '../chat/appearance/chat_wallpaper_color_view.dart';
 import '../components/app_confirm_dialog.dart';
 import '../components/app_icons.dart';
+import '../components/strip_arrows.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import 'app_motion.dart';
@@ -331,25 +332,28 @@ class _GlobalThemeViewState extends State<GlobalThemeView> {
     final themes = source.toList(growable: false);
     return SizedBox(
       height: 126,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: themes.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
-        itemBuilder: (context, index) {
-          final sourceTheme = themes[index];
-          // A customized built-in keeps the same official identity/slug. Show
-          // the persisted tint in the strip rather than the stock constant.
-          final theme = selectedTheme?.slug == sourceTheme.slug
-              ? selectedTheme!
-              : sourceTheme;
-          return _installedThemeCard(
-            theme,
-            selected: selectedTheme?.slug == theme.slug,
-            onTap: () => theme.isBuiltIn
-                ? _installTheme(controller, theme, _targetBrightness)
-                : _applyImportedTheme(controller, theme),
-          );
-        },
+      child: StripArrows(
+        color: _pageColors.groupedBackground,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: themes.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (context, index) {
+            final sourceTheme = themes[index];
+            // A customized built-in keeps the same official identity/slug. Show
+            // the persisted tint in the strip rather than the stock constant.
+            final theme = selectedTheme?.slug == sourceTheme.slug
+                ? selectedTheme!
+                : sourceTheme;
+            return _installedThemeCard(
+              theme,
+              selected: selectedTheme?.slug == theme.slug,
+              onTap: () => theme.isBuiltIn
+                  ? _installTheme(controller, theme, _targetBrightness)
+                  : _applyImportedTheme(controller, theme),
+            );
+          },
+        ),
       ),
     );
   }
@@ -569,44 +573,47 @@ class _GlobalThemeViewState extends State<GlobalThemeView> {
         const SizedBox(height: 9),
         SizedBox(
           height: 36,
-          child: ListView.separated(
-            key: const ValueKey('global-theme-accent-list'),
-            scrollDirection: Axis.horizontal,
-            itemCount: _officialAccentPresets.length + 1,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              if (index < _officialAccentPresets.length) {
-                final color = _officialAccentPresets[index];
-                return _accentChoice(
-                  color: color,
-                  selected: color.toARGB32() == selected,
-                  onTap: () => controller.installCloudTheme(
-                    theme.withBuiltInAccent(color),
-                    brightness: _targetBrightness,
+          child: StripArrows(
+            color: c.card,
+            child: ListView.separated(
+              key: const ValueKey('global-theme-accent-list'),
+              scrollDirection: Axis.horizontal,
+              itemCount: _officialAccentPresets.length + 1,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                if (index < _officialAccentPresets.length) {
+                  final color = _officialAccentPresets[index];
+                  return _accentChoice(
+                    color: color,
+                    selected: color.toARGB32() == selected,
+                    onTap: () => controller.installCloudTheme(
+                      theme.withBuiltInAccent(color),
+                      brightness: _targetBrightness,
+                    ),
+                  );
+                }
+                return GestureDetector(
+                  key: const ValueKey('global-theme-custom-accent'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _chooseCustomAccent(controller, theme),
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: c.searchFill,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: c.divider),
+                    ),
+                    child: AppIcon(
+                      HeroAppIcons.palette,
+                      size: 16,
+                      color: c.linkBlue,
+                    ),
                   ),
                 );
-              }
-              return GestureDetector(
-                key: const ValueKey('global-theme-custom-accent'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _chooseCustomAccent(controller, theme),
-                child: Container(
-                  width: 34,
-                  height: 34,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: c.searchFill,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: c.divider),
-                  ),
-                  child: AppIcon(
-                    HeroAppIcons.palette,
-                    size: 16,
-                    color: c.linkBlue,
-                  ),
-                ),
-              );
-            },
+              },
+            ),
           ),
         ),
       ],

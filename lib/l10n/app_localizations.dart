@@ -3353,7 +3353,6 @@ abstract final class AppStringKeys {
   static const searchRecent = 'searchRecent';
   static const searchTabChats = 'searchTabChats';
   static const searchTokenFromTitle = 'searchTokenFromTitle';
-  static const searchTokenHasExample = 'searchTokenHasExample';
   static const searchTokenHasTitle = 'searchTokenHasTitle';
   static const searchTokenHintsTitle = 'searchTokenHintsTitle';
   static const searchTokenInTitle = 'searchTokenInTitle';

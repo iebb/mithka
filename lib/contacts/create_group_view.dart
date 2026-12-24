@@ -12,10 +12,13 @@ import 'package:mithka/l10n/app_localizations.dart';
 
 import '../app/primary_chat_launcher.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
+import '../components/desktop_affordances.dart';
 import '../components/empty_state.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
+import '../platform/adaptive_platform.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
@@ -32,6 +35,7 @@ class CreateGroupView extends StatefulWidget {
 class _CreateGroupViewState extends State<CreateGroupView> {
   final TdClient _client = TdClient.shared;
   final _titleController = TextEditingController();
+  final _titleFocus = FocusNode();
   List<Contact> _contacts = [];
   final Set<int> _selected = {};
   bool _loading = true;
@@ -47,6 +51,7 @@ class _CreateGroupViewState extends State<CreateGroupView> {
   @override
   void dispose() {
     _titleController.dispose();
+    _titleFocus.dispose();
     super.dispose();
   }
 
@@ -156,6 +161,8 @@ class _CreateGroupViewState extends State<CreateGroupView> {
           Expanded(
             child: TextField(
               controller: _titleController,
+              focusNode: _titleFocus,
+              autofocus: isDesktopTargetPlatform(),
               style: TextStyle(fontSize: 15, color: c.textPrimary),
               decoration: InputDecoration(
                 hintText: AppStrings.t(AppStringKeys.createGroupOptionalLabel),
@@ -180,18 +187,22 @@ class _CreateGroupViewState extends State<CreateGroupView> {
         title: AppStringKeys.contactsNoContacts,
       );
     }
-    return ListView.builder(
-      padding: EdgeInsets.zero,
-      itemCount: _contacts.length,
-      itemBuilder: (context, i) => _row(_contacts[i]),
+    return ResultsUnderField(
+      field: _titleFocus,
+      child: ListView.builder(
+        padding: EdgeInsets.zero,
+        itemCount: _contacts.length,
+        itemBuilder: (context, i) => _row(_contacts[i]),
+      ),
     );
   }
 
   Widget _row(Contact u) {
     final c = context.colors;
     final selected = _selected.contains(u.id);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      semanticLabel: u.name,
+      checked: selected,
       onTap: () => setState(() {
         if (selected) {
           _selected.remove(u.id);

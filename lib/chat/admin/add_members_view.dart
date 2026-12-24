@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/empty_state.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
@@ -140,8 +141,9 @@ class _AddMembersViewState extends State<AddMembersView> {
   Widget _row(Contact u) {
     final c = context.colors;
     final selected = _selected.contains(u.id);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      semanticLabel: u.name,
+      checked: selected,
       onTap: () => setState(() {
         if (selected) {
           _selected.remove(u.id);

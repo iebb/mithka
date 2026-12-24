@@ -15,10 +15,13 @@ import 'package:provider/provider.dart';
 
 import '../chats/chat_list_view_model.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/chat_folder_icons.dart';
+import '../components/desktop_affordances.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
 import '../contacts/contact_users.dart';
+import '../platform/adaptive_platform.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
@@ -87,6 +90,7 @@ class _ChatPickerViewState extends State<ChatPickerView> {
   late final int? _accountSlot;
   final TdClient _client = TdClient.shared;
   final _controller = TextEditingController();
+  final _searchFocus = FocusNode();
   final _listController = ScrollController();
   final List<Contact> _contacts = [];
   bool _contactsLoading = false;
@@ -139,6 +143,7 @@ class _ChatPickerViewState extends State<ChatPickerView> {
     _vm.removeListener(_onModel);
     _vm.dispose();
     _controller.dispose();
+    _searchFocus.dispose();
     _listController.dispose();
     super.dispose();
   }
@@ -338,11 +343,14 @@ class _ChatPickerViewState extends State<ChatPickerView> {
                             ),
                           ),
                         )
-                : ListView.builder(
-                    controller: _listController,
-                    padding: EdgeInsets.zero,
-                    itemCount: filtered.length,
-                    itemBuilder: (context, i) => _row(filtered[i]),
+                : ResultsUnderField(
+                    field: _searchFocus,
+                    child: ListView.builder(
+                      controller: _listController,
+                      padding: EdgeInsets.zero,
+                      itemCount: filtered.length,
+                      itemBuilder: (context, i) => _row(filtered[i]),
+                    ),
                   ),
           ),
         ],
@@ -378,6 +386,9 @@ class _ChatPickerViewState extends State<ChatPickerView> {
                 Expanded(
                   child: TextField(
                     controller: _controller,
+                    focusNode: _searchFocus,
+                    // With a keyboard, a name is quicker typed than found.
+                    autofocus: isDesktopTargetPlatform(),
                     autocorrect: false,
                     style: TextStyle(fontSize: 15, color: c.textPrimary),
                     decoration: InputDecoration(
@@ -425,9 +436,10 @@ class _ChatPickerViewState extends State<ChatPickerView> {
         itemBuilder: (context, index) {
           final filter = _vm.filters[index];
           final selected = filter.folderId == selectedFolderId;
-          return GestureDetector(
+          return AppInteractiveSurface(
             key: ValueKey('chat-picker-folder-${filter.folderId ?? 'all'}'),
-            behavior: HitTestBehavior.opaque,
+            semanticLabel: filter.title.l10n(context),
+            selected: selected,
             onTap: () => _selectFolder(filter),
             child: SizedBox(
               height: tabHeight,
@@ -495,8 +507,8 @@ class _ChatPickerViewState extends State<ChatPickerView> {
       isOwnChat: entry.isOwnChat,
     );
     final title = entry.title;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      semanticLabel: title,
       onTap: () => _pick(entry),
       child: Container(
         height: 60,

@@ -349,6 +349,7 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
       child: SizedBox(
         height: 270,
         child: ChatWallpaperBackground(
+          measuresPhoto: true,
           wallpaper: _effectiveWallpaper,
           fallbackColor: targetColors.chatBackground,
           brightness: dark ? Brightness.dark : Brightness.light,
@@ -371,16 +372,10 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
                       appearance.senderNameReadabilityMode,
                 ),
                 const Spacer(),
-                Text(
+                WallpaperPreviewTitle(
                   widget.chatTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xEFFFFFFF),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    shadows: [Shadow(color: Color(0x66000000), blurRadius: 6)],
-                  ),
+                  wallpaper: _effectiveWallpaper,
+                  background: targetColors.chatBackground,
                 ),
               ],
             ),

@@ -25,6 +25,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mithka/platform/app_haptics.dart';
 import '../../components/app_icons.dart';
+import '../../components/strip_arrows.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
@@ -393,31 +394,34 @@ class _EmojiCategoryStripState extends State<_EmojiCategoryStrip> {
                 WidgetsBinding.instance.addPostFrameCallback(
                   (_) => _reveal(highlighted, constraints.maxWidth),
                 );
-                return ListView(
-                  controller: _controller,
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  children: [
-                    if (widget.hasRecents)
-                      _button(
-                        section: 0,
-                        icon: HeroAppIcons.clock,
-                        label: widget.recentLabel,
-                        selected: highlighted == 0,
-                        selectedColor: AppTheme.brand,
-                        unselectedColor: c.textSecondary,
-                      ),
-                    for (var i = 0; i < widget.categoryLabels.length; i++)
-                      _button(
-                        section: i + (widget.hasRecents ? 1 : 0),
-                        icon: widget.categoryIcons[i],
-                        label: widget.categoryLabels[i],
-                        selected:
-                            highlighted == i + (widget.hasRecents ? 1 : 0),
-                        selectedColor: AppTheme.brand,
-                        unselectedColor: c.textSecondary,
-                      ),
-                  ],
+                return StripArrows(
+                  color: c.inputBarBackground,
+                  child: ListView(
+                    controller: _controller,
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    children: [
+                      if (widget.hasRecents)
+                        _button(
+                          section: 0,
+                          icon: HeroAppIcons.clock,
+                          label: widget.recentLabel,
+                          selected: highlighted == 0,
+                          selectedColor: AppTheme.brand,
+                          unselectedColor: c.textSecondary,
+                        ),
+                      for (var i = 0; i < widget.categoryLabels.length; i++)
+                        _button(
+                          section: i + (widget.hasRecents ? 1 : 0),
+                          icon: widget.categoryIcons[i],
+                          label: widget.categoryLabels[i],
+                          selected:
+                              highlighted == i + (widget.hasRecents ? 1 : 0),
+                          selectedColor: AppTheme.brand,
+                          unselectedColor: c.textSecondary,
+                        ),
+                    ],
+                  ),
                 );
               },
             );

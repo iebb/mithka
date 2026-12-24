@@ -586,7 +586,7 @@ class _AppAnchoredMenuPopupState extends State<AppAnchoredMenuPopup>
             Positioned(
               left: origin.dx,
               top: origin.dy,
-              child: EscapeToDismiss(
+              child: EscapeToDismiss.menu(
                 // Escape backs out of a submenu first, one level per press.
                 onDismiss: _inSubmenu ? _back : dismiss,
                 child: FocusTraversalGroup(

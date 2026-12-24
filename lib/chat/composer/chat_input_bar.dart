@@ -48,6 +48,7 @@ import '../../components/desktop_affordances.dart';
 import '../../components/error_toast.dart';
 import '../../components/icon_grid.dart';
 import '../../components/photo_avatar.dart';
+import '../../components/strip_arrows.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../media/app_asset_picker.dart';
@@ -4763,173 +4764,182 @@ class _ChatInputBarState extends State<ChatInputBar>
       child: Row(
         children: [
           Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (vm.canChooseMessageSender && sender != null) ...[
-                    _desktopSenderPicker(sender),
-                    Container(
-                      width: 0.5,
-                      height: 20,
-                      margin: const EdgeInsets.fromLTRB(3, 0, 6, 0),
-                      color: c.divider,
-                    ),
-                  ],
-                  CompositedTransformTarget(
-                    link: _desktopMediaPopoverLink,
-                    child: OverlayPortal(
-                      controller: _desktopMediaPopoverController,
-                      overlayChildBuilder: _desktopMediaPopover,
-                      child: _desktopIcon(
-                        key: const ValueKey('desktopComposerMediaAction'),
-                        icon: HeroAppIcons.faceSmile,
-                        semanticLabel: AppStrings.t(
-                          AppStringKeys.composerMediaPicker,
+            child: StripArrows(
+              color: c.inputBarBackground,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (vm.canChooseMessageSender && sender != null) ...[
+                      _desktopSenderPicker(sender),
+                      Container(
+                        width: 0.5,
+                        height: 20,
+                        margin: const EdgeInsets.fromLTRB(3, 0, 6, 0),
+                        color: c.divider,
+                      ),
+                    ],
+                    CompositedTransformTarget(
+                      link: _desktopMediaPopoverLink,
+                      child: OverlayPortal(
+                        controller: _desktopMediaPopoverController,
+                        overlayChildBuilder: _desktopMediaPopover,
+                        child: _desktopIcon(
+                          key: const ValueKey('desktopComposerMediaAction'),
+                          icon: HeroAppIcons.faceSmile,
+                          semanticLabel: AppStrings.t(
+                            AppStringKeys.composerMediaPicker,
+                          ),
+                          active: _desktopMediaPopoverVisible,
+                          onTap: _toggleDesktopMediaPopover,
                         ),
-                        active: _desktopMediaPopoverVisible,
-                        onTap: _toggleDesktopMediaPopover,
                       ),
                     ),
-                  ),
-                  if (_canSendVoiceNotes)
-                    _desktopIcon(
-                      key: const ValueKey('desktopComposerVoiceAction'),
-                      icon: HeroAppIcons.microphone,
-                      semanticLabel: AppStrings.t(
-                        AppStringKeys.composerHoldToTalk,
+                    if (_canSendVoiceNotes)
+                      _desktopIcon(
+                        key: const ValueKey('desktopComposerVoiceAction'),
+                        icon: HeroAppIcons.microphone,
+                        semanticLabel: AppStrings.t(
+                          AppStringKeys.composerHoldToTalk,
+                        ),
+                        active: _panel == _Panel.voice,
+                        onTap: _toggleVoice,
                       ),
-                      active: _panel == _Panel.voice,
-                      onTap: _toggleVoice,
-                    ),
-                  _desktopIcon(
-                    key: const ValueKey('desktopComposerImageAction'),
-                    icon: HeroAppIcons.image,
-                    semanticLabel: AppStrings.t(AppStringKeys.composerImage),
-                    active: false,
-                    onTap: _pickPhotos,
-                  ),
-                  _desktopIcon(
-                    key: const ValueKey('desktopComposerScreenshotAction'),
-                    icon: HeroAppIcons.crop,
-                    semanticLabel: AppStringKeys.composerScreenshot.l10n(
-                      context,
-                    ),
-                    active: false,
-                    onTap: () => unawaited(_captureDesktopScreenshot()),
-                  ),
-                  _desktopIcon(
-                    key: const ValueKey('desktopComposerFileAction'),
-                    icon: HeroAppIcons.folder,
-                    semanticLabel: AppStrings.t(
-                      AppStringKeys.topicPostContentFile,
-                    ),
-                    active: false,
-                    onTap: _pickFile,
-                  ),
-                  _desktopIcon(
-                    key: const ValueKey('desktopComposerAudioAction'),
-                    icon: HeroAppIcons.music,
-                    semanticLabel: AppStrings.t(AppStringKeys.composerAudio),
-                    active: false,
-                    onTap: _pickAudio,
-                  ),
-                  if (supportsLocationLookup)
                     _desktopIcon(
-                      key: const ValueKey('desktopComposerLocationAction'),
-                      icon: HeroAppIcons.locationDot,
-                      semanticLabel: AppStringKeys.composerLocation.l10n(
+                      key: const ValueKey('desktopComposerImageAction'),
+                      icon: HeroAppIcons.image,
+                      semanticLabel: AppStrings.t(AppStringKeys.composerImage),
+                      active: false,
+                      onTap: _pickPhotos,
+                    ),
+                    _desktopIcon(
+                      key: const ValueKey('desktopComposerScreenshotAction'),
+                      icon: HeroAppIcons.crop,
+                      semanticLabel: AppStringKeys.composerScreenshot.l10n(
                         context,
                       ),
                       active: false,
-                      onTap: _sendLocation,
+                      onTap: () => unawaited(_captureDesktopScreenshot()),
                     ),
-                  _desktopIcon(
-                    key: const ValueKey('desktopComposerContactAction'),
-                    icon: HeroAppIcons.idBadge,
-                    semanticLabel: AppStringKeys.composerContact.l10n(context),
-                    active: false,
-                    onTap: _sendContact,
-                  ),
-                  if (!vm.isDirectMessagesGroup)
                     _desktopIcon(
-                      key: const ValueKey('desktopComposerPollAction'),
-                      icon: HeroAppIcons.chartBar,
-                      semanticLabel: AppStringKeys.composerPoll.l10n(context),
+                      key: const ValueKey('desktopComposerFileAction'),
+                      icon: HeroAppIcons.folder,
+                      semanticLabel: AppStrings.t(
+                        AppStringKeys.topicPostContentFile,
+                      ),
                       active: false,
-                      onTap: _createPoll,
+                      onTap: _pickFile,
                     ),
-                  if (!vm.isDirectMessagesGroup)
                     _desktopIcon(
-                      key: const ValueKey('desktopComposerChecklistAction'),
-                      icon: HeroAppIcons.listCheck,
-                      semanticLabel: AppStringKeys.composerChecklist.l10n(
+                      key: const ValueKey('desktopComposerAudioAction'),
+                      icon: HeroAppIcons.music,
+                      semanticLabel: AppStrings.t(AppStringKeys.composerAudio),
+                      active: false,
+                      onTap: _pickAudio,
+                    ),
+                    if (supportsLocationLookup)
+                      _desktopIcon(
+                        key: const ValueKey('desktopComposerLocationAction'),
+                        icon: HeroAppIcons.locationDot,
+                        semanticLabel: AppStringKeys.composerLocation.l10n(
+                          context,
+                        ),
+                        active: false,
+                        onTap: _sendLocation,
+                      ),
+                    _desktopIcon(
+                      key: const ValueKey('desktopComposerContactAction'),
+                      icon: HeroAppIcons.idBadge,
+                      semanticLabel: AppStringKeys.composerContact.l10n(
                         context,
                       ),
                       active: false,
-                      onTap: _createChecklist,
+                      onTap: _sendContact,
                     ),
-                  if (vm.isDirectMessagesGroup &&
-                      !vm.isAdministeredDirectMessagesGroup)
-                    _desktopIcon(
-                      key: const ValueKey('desktopComposerSuggestedPostAction'),
-                      icon: HeroAppIcons.penToSquare,
-                      semanticLabel: AppStringKeys.suggestedPostComposerTitle
-                          .l10n(context),
-                      active: false,
-                      onTap: _createSuggestedPost,
-                    ),
-                  _desktopIcon(
-                    key: const ValueKey('desktopComposerScheduledAction'),
-                    icon: HeroAppIcons.clock,
-                    semanticLabel: AppStrings.t(
-                      AppStringKeys.messageSendOptionsScheduledMessages,
-                    ),
-                    active: false,
-                    onTap: _openScheduledMessages,
-                  ),
-                  if (webAppButton != null && replyKeyboard != null)
-                    _desktopIcon(
-                      key: const ValueKey('desktopComposerMiniAppAction'),
-                      icon: HeroAppIcons.bot,
-                      semanticLabel: webAppButton.text,
-                      active: false,
-                      onTap: () => unawaited(
-                        _openReplyKeyboardWebApp(replyKeyboard, webAppButton),
+                    if (!vm.isDirectMessagesGroup)
+                      _desktopIcon(
+                        key: const ValueKey('desktopComposerPollAction'),
+                        icon: HeroAppIcons.chartBar,
+                        semanticLabel: AppStringKeys.composerPoll.l10n(context),
+                        active: false,
+                        onTap: _createPoll,
                       ),
-                      onLongPress: () => _showBotMenu(forceMenu: true),
-                    ),
-                  if (replyKeyboard != null)
+                    if (!vm.isDirectMessagesGroup)
+                      _desktopIcon(
+                        key: const ValueKey('desktopComposerChecklistAction'),
+                        icon: HeroAppIcons.listCheck,
+                        semanticLabel: AppStringKeys.composerChecklist.l10n(
+                          context,
+                        ),
+                        active: false,
+                        onTap: _createChecklist,
+                      ),
+                    if (vm.isDirectMessagesGroup &&
+                        !vm.isAdministeredDirectMessagesGroup)
+                      _desktopIcon(
+                        key: const ValueKey(
+                          'desktopComposerSuggestedPostAction',
+                        ),
+                        icon: HeroAppIcons.penToSquare,
+                        semanticLabel: AppStringKeys.suggestedPostComposerTitle
+                            .l10n(context),
+                        active: false,
+                        onTap: _createSuggestedPost,
+                      ),
                     _desktopIcon(
-                      key: const ValueKey('desktopComposerReplyKeyboardAction'),
-                      icon: _replyKeyboardVisible
-                          ? HeroAppIcons.chevronDown
-                          : HeroAppIcons.tableCells,
-                      semanticLabel: _replyKeyboardVisible
-                          ? AppStrings.t(AppStringKeys.chatHideBotKeyboard)
-                          : AppStrings.t(AppStringKeys.chatShowBotKeyboard),
-                      active: _replyKeyboardVisible,
-                      enabled: canToggleReplyKeyboard,
-                      onTap: _toggleReplyKeyboard,
-                    ),
-                  // A reply-keyboard Mini App takes the primary bot slot and
-                  // keeps the full command menu available on long press.
-                  if (webAppButton == null &&
-                      (vm.peerIsBot ||
-                          _guestQueries.isNotEmpty ||
-                          (vm.botMenu?.isWebApp ?? false) ||
-                          vm.botCommands.isNotEmpty))
-                    _desktopIcon(
-                      key: const ValueKey('desktopComposerBotMenuAction'),
-                      icon: HeroAppIcons.bot,
+                      key: const ValueKey('desktopComposerScheduledAction'),
+                      icon: HeroAppIcons.clock,
                       semanticLabel: AppStrings.t(
-                        AppStringKeys.chatInputBarOpenBotMenu,
+                        AppStringKeys.messageSendOptionsScheduledMessages,
                       ),
                       active: false,
-                      onTap: _showBotMenu,
+                      onTap: _openScheduledMessages,
                     ),
-                ],
+                    if (webAppButton != null && replyKeyboard != null)
+                      _desktopIcon(
+                        key: const ValueKey('desktopComposerMiniAppAction'),
+                        icon: HeroAppIcons.bot,
+                        semanticLabel: webAppButton.text,
+                        active: false,
+                        onTap: () => unawaited(
+                          _openReplyKeyboardWebApp(replyKeyboard, webAppButton),
+                        ),
+                        onLongPress: () => _showBotMenu(forceMenu: true),
+                      ),
+                    if (replyKeyboard != null)
+                      _desktopIcon(
+                        key: const ValueKey(
+                          'desktopComposerReplyKeyboardAction',
+                        ),
+                        icon: _replyKeyboardVisible
+                            ? HeroAppIcons.chevronDown
+                            : HeroAppIcons.tableCells,
+                        semanticLabel: _replyKeyboardVisible
+                            ? AppStrings.t(AppStringKeys.chatHideBotKeyboard)
+                            : AppStrings.t(AppStringKeys.chatShowBotKeyboard),
+                        active: _replyKeyboardVisible,
+                        enabled: canToggleReplyKeyboard,
+                        onTap: _toggleReplyKeyboard,
+                      ),
+                    // A reply-keyboard Mini App takes the primary bot slot and
+                    // keeps the full command menu available on long press.
+                    if (webAppButton == null &&
+                        (vm.peerIsBot ||
+                            _guestQueries.isNotEmpty ||
+                            (vm.botMenu?.isWebApp ?? false) ||
+                            vm.botCommands.isNotEmpty))
+                      _desktopIcon(
+                        key: const ValueKey('desktopComposerBotMenuAction'),
+                        icon: HeroAppIcons.bot,
+                        semanticLabel: AppStrings.t(
+                          AppStringKeys.chatInputBarOpenBotMenu,
+                        ),
+                        active: false,
+                        onTap: _showBotMenu,
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -6044,51 +6054,54 @@ class _ChatInputBarState extends State<ChatInputBar>
       ),
       child: SizedBox(
         height: 50,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          children: [
-            if (hasFavorites)
-              _emojiTabButton(
-                key: const ValueKey('stickerFavoritesTab'),
-                selected: _stickerAnchorPackId == _favoritesTabId,
-                onTap: _scrollStickerPanelToFavorites,
-                child: AppIcon(
-                  _stickerAnchorPackId == _favoritesTabId
-                      ? HeroAppIcons.solidStar
-                      : HeroAppIcons.star,
-                  size: 20,
-                  color: _stickerAnchorPackId == _favoritesTabId
-                      ? AppTheme.brand
-                      : c.textSecondary,
+        child: StripArrows(
+          color: c.inputBarBackground,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            children: [
+              if (hasFavorites)
+                _emojiTabButton(
+                  key: const ValueKey('stickerFavoritesTab'),
+                  selected: _stickerAnchorPackId == _favoritesTabId,
+                  onTap: _scrollStickerPanelToFavorites,
+                  child: AppIcon(
+                    _stickerAnchorPackId == _favoritesTabId
+                        ? HeroAppIcons.solidStar
+                        : HeroAppIcons.star,
+                    size: 20,
+                    color: _stickerAnchorPackId == _favoritesTabId
+                        ? AppTheme.brand
+                        : c.textSecondary,
+                  ),
                 ),
-              ),
-            if (hasRecents)
-              _emojiTabButton(
-                key: const ValueKey('stickerRecentsTab'),
-                selected: activeId == StickerStore.recentPackId,
-                onTap: () => _selectStickerTab(StickerStore.recentPackId),
-                child: AppIcon(
-                  HeroAppIcons.clock,
-                  size: 20,
-                  color: activeId == StickerStore.recentPackId
-                      ? AppTheme.brand
-                      : c.textSecondary,
+              if (hasRecents)
+                _emojiTabButton(
+                  key: const ValueKey('stickerRecentsTab'),
+                  selected: activeId == StickerStore.recentPackId,
+                  onTap: () => _selectStickerTab(StickerStore.recentPackId),
+                  child: AppIcon(
+                    HeroAppIcons.clock,
+                    size: 20,
+                    color: activeId == StickerStore.recentPackId
+                        ? AppTheme.brand
+                        : c.textSecondary,
+                  ),
                 ),
-              ),
-            for (final pack in installed)
-              _emojiTabButton(
-                key: ValueKey('stickerPackTab-${pack.id}'),
-                selected: pack.id == activeId,
-                onTap: () => _selectStickerTab(pack.id),
-                child: pack.cover != null
-                    ? StickerTabPreview(item: pack.cover!)
-                    : Text(
-                        pack.title.isEmpty ? '' : pack.title.characters.first,
-                        style: TextStyle(color: c.textPrimary),
-                      ),
-              ),
-          ],
+              for (final pack in installed)
+                _emojiTabButton(
+                  key: ValueKey('stickerPackTab-${pack.id}'),
+                  selected: pack.id == activeId,
+                  onTap: () => _selectStickerTab(pack.id),
+                  child: pack.cover != null
+                      ? StickerTabPreview(item: pack.cover!)
+                      : Text(
+                          pack.title.isEmpty ? '' : pack.title.characters.first,
+                          style: TextStyle(color: c.textPrimary),
+                        ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -6179,59 +6192,63 @@ class _ChatInputBarState extends State<ChatInputBar>
       ),
       child: SizedBox(
         height: 50,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          children: [
-            if (hasRecents)
-              _emojiTabButton(
-                key: const ValueKey('emojiRecentsTab'),
-                selected: _emojiTab == 'recent',
-                onTap: () => _scrollEmojiPanelTo('recent'),
-                child: AppIcon(
-                  HeroAppIcons.clock,
-                  size: 20,
-                  color: _emojiTab == 'recent'
-                      ? AppTheme.brand
-                      : c.textSecondary,
+        child: StripArrows(
+          color: c.inputBarBackground,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            children: [
+              if (hasRecents)
+                _emojiTabButton(
+                  key: const ValueKey('emojiRecentsTab'),
+                  selected: _emojiTab == 'recent',
+                  onTap: () => _scrollEmojiPanelTo('recent'),
+                  child: AppIcon(
+                    HeroAppIcons.clock,
+                    size: 20,
+                    color: _emojiTab == 'recent'
+                        ? AppTheme.brand
+                        : c.textSecondary,
+                  ),
                 ),
-              ),
-            for (var i = 0; i < EmojiCatalog.categories.length; i++)
-              _emojiTabButton(
-                key: ValueKey('emojiCategoryTab-$i'),
-                selected: _emojiTab == _emojiCategoryTabId(i),
-                onTap: () => _scrollEmojiPanelTo(_emojiCategoryTabId(i)),
-                child: AppIcon(
-                  _emojiCategoryIcons[i],
-                  size: 20,
-                  color: _emojiTab == _emojiCategoryTabId(i)
-                      ? AppTheme.brand
-                      : c.textSecondary,
+              for (var i = 0; i < EmojiCatalog.categories.length; i++)
+                _emojiTabButton(
+                  key: ValueKey('emojiCategoryTab-$i'),
+                  selected: _emojiTab == _emojiCategoryTabId(i),
+                  onTap: () => _scrollEmojiPanelTo(_emojiCategoryTabId(i)),
+                  child: AppIcon(
+                    _emojiCategoryIcons[i],
+                    size: 20,
+                    color: _emojiTab == _emojiCategoryTabId(i)
+                        ? AppTheme.brand
+                        : c.textSecondary,
+                  ),
                 ),
-              ),
-            for (final pack in packs)
-              _emojiTabButton(
-                key: ValueKey('emojiPackTab-${pack.id}'),
-                selected: _emojiTab == 'pack-${pack.id}',
-                onTap: () => _scrollEmojiPanelTo('pack-${pack.id}'),
-                child:
-                    pack.emoji.isNotEmpty && pack.emoji.first.customEmojiId != 0
-                    ? CustomEmojiView(
-                        id: pack.emoji.first.customEmojiId,
-                        fallbackText: pack.emoji.first.emoji,
-                        size: 28,
-                        color: c.textPrimary,
-                      )
-                    : (pack.cover != null
-                          ? TDImage(photo: pack.cover, cornerRadius: 4)
-                          : Text(
-                              pack.title.isEmpty
-                                  ? ''
-                                  : pack.title.characters.first,
-                              style: TextStyle(color: c.textPrimary),
-                            )),
-              ),
-          ],
+              for (final pack in packs)
+                _emojiTabButton(
+                  key: ValueKey('emojiPackTab-${pack.id}'),
+                  selected: _emojiTab == 'pack-${pack.id}',
+                  onTap: () => _scrollEmojiPanelTo('pack-${pack.id}'),
+                  child:
+                      pack.emoji.isNotEmpty &&
+                          pack.emoji.first.customEmojiId != 0
+                      ? CustomEmojiView(
+                          id: pack.emoji.first.customEmojiId,
+                          fallbackText: pack.emoji.first.emoji,
+                          size: 28,
+                          color: c.textPrimary,
+                        )
+                      : (pack.cover != null
+                            ? TDImage(photo: pack.cover, cornerRadius: 4)
+                            : Text(
+                                pack.title.isEmpty
+                                    ? ''
+                                    : pack.title.characters.first,
+                                style: TextStyle(color: c.textPrimary),
+                              )),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -6295,21 +6312,24 @@ class _ChatInputBarState extends State<ChatInputBar>
       ),
       child: SizedBox(
         height: 50,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          children: [
-            _emojiTabButton(
-              key: const ValueKey('gifSavedTab'),
-              selected: !_gifSearchSelected,
-              onTap: () => _selectStickerTab(_gifTabId),
-              child: AppIcon(
-                HeroAppIcons.gif,
-                size: 22,
-                color: !_gifSearchSelected ? AppTheme.brand : c.textSecondary,
+        child: StripArrows(
+          color: c.inputBarBackground,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            children: [
+              _emojiTabButton(
+                key: const ValueKey('gifSavedTab'),
+                selected: !_gifSearchSelected,
+                onTap: () => _selectStickerTab(_gifTabId),
+                child: AppIcon(
+                  HeroAppIcons.gif,
+                  size: 22,
+                  color: !_gifSearchSelected ? AppTheme.brand : c.textSecondary,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

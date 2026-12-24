@@ -122,9 +122,18 @@ void main() {
     'the sticker studio and suggested posts read naturally in Chinese',
     () async {
       final zh = await catalogue('zh-Hans-CN');
-      expect(zh['stickerStudioTitle'], '贴纸工作室');
-      expect(zh['stickerStudioValidationAnimatedDuration'], '动画贴纸时长不能超过 3 秒。');
+      expect(zh['stickerStudioTitle'], '表情工作室');
+      expect(zh['stickerStudioValidationAnimatedDuration'], '动画表情时长不能超过 3 秒。');
       expect(zh['stickerStudioTypeCustomEmoji'], '自定义表情符号');
+      // One word per thing: 表情 is a sticker, 表情符号 an emoji.
+      expect([
+        for (final entry in zh.entries)
+          if (entry.value.contains('贴纸')) entry.key,
+      ], isEmpty);
+      expect(
+        zh['chatStickerPacksTabStickers'],
+        isNot(zh['chatStickerPacksTabEmoji']),
+      );
       expect(zh['suggestedPostApprove'], '批准');
       expect(zh['suggestedPostDeclineTitle'], '拒绝建议帖子');
       expect(zh['messagePollStop'], '关闭投票');

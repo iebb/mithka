@@ -9,7 +9,6 @@
 //
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'package:apple_maps_flutter/apple_maps_flutter.dart' as amap;
 import 'package:flutter/material.dart';
@@ -22,6 +21,7 @@ import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../platform/ohos_support.dart';
 import '../../theme/app_theme.dart';
+import '../reverse_geocode.dart';
 
 const defaultLocationPickerCenter = LatLng(35.681236, 139.767125);
 
@@ -119,34 +119,15 @@ class _LocationPickerViewState extends State<LocationPickerView> {
     );
   }
 
-  /// Best-effort OSM Nominatim reverse geocode → a human address line.
   Future<void> _reverseGeocode(LatLng p) async {
     setState(() => _geocoding = true);
-    try {
-      final uri = Uri.https('nominatim.openstreetmap.org', '/reverse', {
-        'format': 'jsonv2',
-        'lat': p.latitude.toStringAsFixed(6),
-        'lon': p.longitude.toStringAsFixed(6),
-        'accept-language': 'zh',
-        'zoom': '18',
-      });
-      final client = HttpClient();
-      final req = await client.getUrl(uri);
-      req.headers.set(HttpHeaders.userAgentHeader, 'Mithka/1.0');
-      final res = await req.close();
-      final body = await res.transform(utf8.decoder).join();
-      client.close();
-      final json = jsonDecode(body);
-      final name = (json is Map ? json['display_name'] : null) as String?;
-      if (mounted) {
-        setState(() {
-          _address = name ?? '';
-          _geocoding = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _geocoding = false);
-    }
+    final address = await reverseGeocode(p.latitude, p.longitude);
+    // The map can have moved on while the answer was on its way.
+    if (!mounted || p != _center) return;
+    setState(() {
+      _address = address;
+      _geocoding = false;
+    });
   }
 
   Future<void> _myLocation() async {

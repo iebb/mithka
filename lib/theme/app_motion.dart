@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/cupertino.dart' as cupertino;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../platform/adaptive_platform.dart';
 import 'app_theme.dart';
@@ -674,4 +675,62 @@ Widget _buildAppPageTransition({
 /// Platform-adaptive scroll physics and native edge feedback.
 class AppScrollBehavior extends MaterialScrollBehavior {
   const AppScrollBehavior();
+
+  @override
+  Widget buildScrollbar(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    final result = super.buildScrollbar(context, child, details);
+    if (axisDirectionToAxis(details.direction) != Axis.horizontal ||
+        !isDesktopTargetPlatform()) {
+      return result;
+    }
+    return Listener(
+      onPointerSignal: (event) => _wheelSideways(context, details, event),
+      child: result,
+    );
+  }
+
+  /// Most mice only have a wheel that turns up and down, so over a sideways
+  /// strip it moves the strip. Inside a page that scrolls it still scrolls the
+  /// page, and pages of pictures keep turning one at a time.
+  static void _wheelSideways(
+    BuildContext context,
+    ScrollableDetails details,
+    PointerSignalEvent event,
+  ) {
+    if (event is! PointerScrollEvent ||
+        event.kind != ui.PointerDeviceKind.mouse) {
+      return;
+    }
+    final delta = event.scrollDelta.dy;
+    if (delta == 0 || event.scrollDelta.dx != 0) return;
+    final positions = details.controller?.positions ?? const [];
+    if (positions.length != 1) return;
+    final position = positions.single;
+    if (position is PageMetrics ||
+        !position.hasContentDimensions ||
+        !position.physics.shouldAcceptUserOffset(position)) {
+      return;
+    }
+    final target = (position.pixels + delta).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (target == position.pixels) return;
+    var page = context.findAncestorStateOfType<ScrollableState>();
+    while (page != null) {
+      if (page.position.axis == Axis.vertical &&
+          page.position.maxScrollExtent > page.position.minScrollExtent) {
+        return;
+      }
+      page = page.context.findAncestorStateOfType<ScrollableState>();
+    }
+    GestureBinding.instance.pointerSignalResolver.register(event, (event) {
+      position.pointerScroll(delta);
+      (event as PointerScrollEvent).respond(allowPlatformDefault: false);
+    });
+  }
 }

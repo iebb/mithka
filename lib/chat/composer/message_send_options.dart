@@ -238,7 +238,7 @@ MessageSendOptionsContextMenuHandle showMessageSendOptionsContextMenu(
               alignment: rtl ? Alignment.bottomLeft : Alignment.bottomRight,
               child: SizedBox(
                 width: width,
-                child: EscapeToDismiss(
+                child: EscapeToDismiss.menu(
                   onDismiss: finish,
                   child: Focus(
                     focusNode: focusNode,

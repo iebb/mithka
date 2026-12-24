@@ -2704,6 +2704,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
               backgroundColor: c.inputBarBackground,
               resizeToAvoidBottomInset: true,
               body: ChatWallpaperBackground(
+                measuresPhoto: true,
                 wallpaper: _effectiveWallpaper(),
                 fallbackColor: c.chatBackground,
                 brightness: Theme.of(context).brightness,
@@ -4672,8 +4673,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     // typing, cancellation and fallback glyphs cannot move the transcript.
     // Notes to yourself have no presence to report.
     final hasStatusLine =
-        !showsSavedMessages &&
-        (subtitle.isNotEmpty || (!_vm.isChannel && !_vm.isSavedMessages));
+        !_vm.isSavedMessages && (subtitle.isNotEmpty || !_vm.isChannel);
     final statusStyle = DefaultTextStyle.of(context).style.copyWith(
       fontSize: 12,
       height: 1.35,
@@ -5860,7 +5860,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     final content = _actionOverlaySnapshot;
     if (content == null) return const SizedBox.shrink();
     return Positioned.fill(
-      child: EscapeToDismiss(
+      child: EscapeToDismiss.menu(
         enabled: liveTarget != null,
         onDismiss: _dismissActionOverlay,
         child: ChatActionOverlayGestureLayer(
