@@ -51,6 +51,9 @@ class FakeDesktopEngine extends NoopCallMediaEngine
   }
 
   @override
+  Future<void> cancelScreenShareStart() async => log.add('cancel share');
+
+  @override
   Future<void> stopScreenShare() async {
     log.add('unshare');
     state.value = state.value.copyWith(sharedDisplay: () => null);

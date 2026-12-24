@@ -339,8 +339,8 @@ class RemoteAssistController extends ChangeNotifier {
       return;
     }
     if (!identical(_session, session)) {
-      // Withdrawn while the capture was starting.
-      if (_session == null) unawaited(link.stopSharing());
+      // Withdrawn at the moment the capture took over.
+      if (!isBeingControlled) unawaited(link.stopSharing());
       return;
     }
     session
@@ -658,7 +658,9 @@ class RemoteAssistController extends ChangeNotifier {
     _failure = failure;
     if (session != null && session.role == RemoteAssistRole.host) {
       input.releaseAll();
-      if (session.isHosting) {
+      if (session.phase == RemoteAssistPhase.starting) {
+        unawaited(link.cancelSharingStart());
+      } else if (session.phase == RemoteAssistPhase.active) {
         unawaited(link.stopSharing());
         onHostingChanged?.call(null);
       }

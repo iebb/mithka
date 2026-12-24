@@ -1437,6 +1437,10 @@ class PortalCapture final : public mc::ScreenCapture {
       State& s = state();
       std::lock_guard<std::mutex> lock(s.mutex);
       s.sessions.erase(session_);
+      // A start that failed leaves the share it was meant to replace.
+      if (!started_ && s.target.session.empty() && s.sessions.count(replaced_.session) != 0) {
+        s.target = replaced_;
+      }
     }
     feed_->stop();
     video_.reset();
@@ -1476,10 +1480,12 @@ class PortalCapture final : public mc::ScreenCapture {
     }
     Target target = read_target(offer, answer.results.get());
     if (target.node == 0) return false;
+    // Keys held in the share this replaces would stay down there.
+    if (current_target().devices != 0) InputSender::shared().release_all();
     {
       State& s = state();
       std::lock_guard<std::mutex> lock(s.mutex);
-      s.target = target;
+      replaced_ = std::exchange(s.target, target);
     }
 
     void* descriptors = nullptr;
@@ -1502,6 +1508,7 @@ class PortalCapture final : public mc::ScreenCapture {
                    stop_input(session);
                    on_ended();
                  });
+    started_ = true;
     error->clear();
     return true;
   }
@@ -1638,6 +1645,8 @@ class PortalCapture final : public mc::ScreenCapture {
   const std::shared_ptr<Feed> feed_ = std::make_shared<Feed>();
   std::unique_ptr<VideoStream> video_;
   std::string session_;
+  Target replaced_;
+  bool started_ = false;
   Clock::time_point deadline_;
   // Cancelling waits this long for an answer that needs no dialog. A session given
   // up while the portal makes it would stay open, and a remembered permission given

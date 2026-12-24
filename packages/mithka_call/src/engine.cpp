@@ -266,25 +266,43 @@ struct mc_engine {
   bool muted = false;
   bool camera_enabled = false;
   int camera_index = 0;
-  int64_t screen_display = -1;
-  bool screen_is_test = false;
-  std::pair<int, int> screen_size{0, 0};
-  std::unique_ptr<mc::ScreenCapture> screen;
+
+  // What a capture's own thread may tell. It is heard only while its share is the
+  // one that counts: not before it has taken over, and not once it is replaced.
+  struct CaptureVoice {
+    std::atomic<bool> live{false};
+    std::atomic<bool> ended{false};
+    std::atomic<bool> told{false};
+  };
+  struct SharedScreen {
+    int64_t display = -1;
+    bool is_test = false;
+    std::pair<int, int> size{0, 0};
+    std::shared_ptr<CaptureVoice> voice = std::make_shared<CaptureVoice>();
+    // Null where the engine's own capturer is used.
+    std::unique_ptr<mc::ScreenCapture> capture;
+  };
+  SharedScreen screen;
+  void tell_ended(CaptureVoice& voice) {
+    if (voice.live && voice.ended && !voice.told.exchange(true)) {
+      emit(MC_EVENT_CAPTURE_ENDED, NTG_STREAM_DEVICE_SCREEN);
+    }
+  }
 
   // Starting a capture can wait for the user to answer a system dialog. That
   // happens on a thread of its own, because muting or ending the call must not
   // wait for it.
   struct ScreenStart {
     int64_t request;
-    int64_t display;
+    SharedScreen screen;
     std::atomic<bool> cancelled{false};
-    std::unique_ptr<mc::ScreenCapture> capture;
     std::string error;
     std::thread thread;
   };
   std::shared_ptr<ScreenStart> screen_start;
-  void start_screen(int64_t request, int64_t display, bool for_assistance);
+  void start_screen(int64_t request, const mc_display& display, bool for_assistance);
   void finish_screen(const std::shared_ptr<ScreenStart>& start);
+  void cancel_screen_start();
   void stop_screen();
 
   std::mutex voice_mutex;  // any thread
@@ -438,18 +456,25 @@ void mc_engine::end_call() {
   clear_frames();
 }
 
-void mc_engine::start_screen(int64_t request, int64_t display, bool for_assistance) {
+void mc_engine::start_screen(int64_t request, const mc_display& display,
+                             bool for_assistance) {
   auto start = std::make_shared<ScreenStart>();
   start->request = request;
-  start->display = display;
+  start->screen.display = display.id;
+  start->screen.size = fit_screen(display.pixel_width, display.pixel_height);
   screen_start = start;
-  const auto [width, height] = screen_size;
-  start->thread = std::thread([this, start, for_assistance, width = width,
-                               height = height] {
-    start->capture = mc::start_screen_capture(
-        start->display, width, height, kScreenFps, for_assistance,
-        [this](const uint8_t* i420, int w, int h) { push_screen(i420, w, h); },
-        [this] { emit(MC_EVENT_CAPTURE_ENDED, NTG_STREAM_DEVICE_SCREEN); },
+  start->thread = std::thread([this, start, for_assistance] {
+    const auto voice = start->screen.voice;
+    start->screen.capture = mc::start_screen_capture(
+        start->screen.display, start->screen.size.first, start->screen.size.second, kScreenFps,
+        for_assistance,
+        [this, voice](const uint8_t* i420, int w, int h) {
+          if (voice->live) push_screen(i420, w, h);
+        },
+        [this, voice] {
+          voice->ended = true;
+          tell_ended(*voice);
+        },
         start->cancelled, &start->error);
     post([this, start] { finish_screen(start); });
   });
@@ -459,31 +484,44 @@ void mc_engine::finish_screen(const std::shared_ptr<ScreenStart>& start) {
   if (screen_start != start) return;  // Cancelled in the meantime.
   screen_start = nullptr;
   start->thread.join();
-  screen = std::move(start->capture);
-  screen_display = start->display;
-  std::string error = start->error;
-  const bool ok = error.empty() && apply_capture(&error);
-  if (!ok) {
-    screen.reset();
-    screen_display = -1;
-    std::string ignored;
-    apply_capture(&ignored);
+  if (!start->error.empty()) {
+    result(start->request, false, start->error);
+    return;
   }
-  result(start->request, ok, error);
+  const bool replaces = screen.display >= 0 || screen.is_test;
+  std::swap(screen, start->screen);
+  std::string error;
+  if (apply_capture(&error)) {
+    start->screen.voice->live = false;
+    start->screen = {};
+    result(start->request, true);
+    screen.voice->live = true;
+    tell_ended(*screen.voice);
+    return;
+  }
+  std::swap(screen, start->screen);
+  start->screen = {};
+  std::string ignored;
+  if (!apply_capture(&ignored) && replaces) {
+    screen = {};
+    emit(MC_EVENT_CAPTURE_ENDED, NTG_STREAM_DEVICE_SCREEN);
+  }
+  result(start->request, false, error);
+}
+
+void mc_engine::cancel_screen_start() {
+  if (screen_start == nullptr) return;
+  screen_start->cancelled = true;
+  screen_start->thread.join();
+  // The queued finish_screen still holds this, so it would go on recording.
+  screen_start->screen = {};
+  result(screen_start->request, false, "cancelled");
+  screen_start = nullptr;
 }
 
 void mc_engine::stop_screen() {
-  if (screen_start != nullptr) {
-    screen_start->cancelled = true;
-    screen_start->thread.join();
-    // The queued finish_screen still holds this, so it would go on recording.
-    screen_start->capture.reset();
-    result(screen_start->request, false, "cancelled");
-    screen_start = nullptr;
-  }
-  screen.reset();
-  screen_display = -1;
-  screen_is_test = false;
+  cancel_screen_start();
+  screen = {};
 }
 
 void mc_engine::sync_voice() {
@@ -545,16 +583,16 @@ bool mc_engine::apply_capture(std::string* error) {
   camera.keep_open = true;
 
   ntg_video_description shared{};
-  const bool sharing = screen_display >= 0 || screen_is_test;
-  const bool external_screen = screen != nullptr || screen_is_test;
+  const bool sharing = screen.display >= 0 || screen.is_test;
+  const bool external_screen = screen.capture != nullptr || screen.is_test;
   std::string screen_input =
       external_screen ? ""
-                      : "{\"id\":" + std::to_string(screen_display) +
-                            ",\"display_id\":" + std::to_string(screen_display) + "}";
+                      : "{\"id\":" + std::to_string(screen.display) +
+                            ",\"display_id\":" + std::to_string(screen.display) + "}";
   shared.media_source =
       external_screen ? NTG_MEDIA_SOURCE_EXTERNAL : NTG_MEDIA_SOURCE_DESKTOP;
-  shared.width = static_cast<int16_t>(screen_size.first);
-  shared.height = static_cast<int16_t>(screen_size.second);
+  shared.width = static_cast<int16_t>(screen.size.first);
+  shared.height = static_cast<int16_t>(screen.size.second);
   shared.fps = kScreenFps;
   shared.input = screen_input.data();
   shared.keep_open = true;
@@ -1020,9 +1058,14 @@ MC_API void mc_set_screen(mc_engine* engine, int64_t request, int64_t display,
       engine->result(request, false, "no call");
       return;
     }
-    std::string error;
-    engine->stop_screen();
+    engine->cancel_screen_start();
+    if (share == MC_SHARE_CANCEL_START) {
+      engine->result(request, true);
+      return;
+    }
     if (share == MC_SHARE_OFF) {
+      engine->stop_screen();
+      std::string error;
       const bool ok = engine->apply_capture(&error);
       engine->result(request, ok, error);
       return;
@@ -1037,8 +1080,7 @@ MC_API void mc_set_screen(mc_engine* engine, int64_t request, int64_t display,
       engine->result(request, false, "display not found");
       return;
     }
-    engine->screen_size = fit_screen(chosen->pixel_width, chosen->pixel_height);
-    engine->start_screen(request, display, share == MC_SHARE_FOR_ASSISTANCE);
+    engine->start_screen(request, *chosen, share == MC_SHARE_FOR_ASSISTANCE);
   });
 }
 
@@ -1047,9 +1089,9 @@ MC_API void mc_push_test_screen(mc_engine* engine, const uint8_t* i420, int32_t 
   std::vector<uint8_t> pixels(i420, i420 + i420_size(width, height));
   engine->post([=, pixels = std::move(pixels)] {
     if (engine->call == 0) return;
-    if (!engine->screen_is_test) {
-      engine->screen_is_test = true;
-      engine->screen_size = {width, height};
+    if (!engine->screen.is_test) {
+      engine->screen.is_test = true;
+      engine->screen.size = {width, height};
       std::string error;
       engine->apply_capture(&error);
     }

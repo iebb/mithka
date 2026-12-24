@@ -26,5 +26,12 @@
     "after": "83ccf94ce9e2e03f55504827366af5e007145d79",
     "replacement": "test/platform_packaging/macos_release_configuration_test.dart",
     "reason": "The camera ban came from an App Review rejection for requesting a capability the macOS app did not use (876072aa). Desktop calls now implement it for video, so the test expects the entitlement and usage text together with the capture code that needs them. The Mac App Store build, which ships without the call engine, still drops both in ci_scripts/macos_post_clone.sh; location stays forbidden as before."
+  },
+  {
+    "path": "test/native/desktop_call_engine_test.dart",
+    "before": "4dd55d9844dfe4b8eef9fc1cb8541a3c95e1c3f3",
+    "after": "62b8a8904e8cebfa9b487e48c2d086fb2509b615",
+    "replacement": "test/native/desktop_call_engine_test.dart",
+    "reason": "'a share that fails to start is not shown as running' pinned a side effect: the engine ended the running share before it tried the next one, which left the peer on a frozen picture while the system's dialog was open. The running share now goes on until the new one takes over and stays when that fails, so the app must keep showing it. The two-engine test covers this with a share that cannot start: pictures keep arriving and the peer is never told that sharing ended. A share that cannot be restored is reported as ended by the engine."
   }
 ]

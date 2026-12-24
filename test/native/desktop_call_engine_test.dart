@@ -3,11 +3,10 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mithka/call/desktop_call_media.dart';
-import 'package:mithka/call/desktop_call_media_engine.dart';
 import 'package:mithka_call/mithka_call.dart';
 
 /// Two real engines in one process, wired to each other. Nothing opens the
@@ -114,6 +113,20 @@ void main() {
       await until(() => pictures >= 5, 'the shared screen arrives');
       await until(() => sharing.contains(true), 'the peer announces sharing');
 
+      // A share that cannot start must not cost the one that is running.
+      final ids = MithkaCallEngine.displays.map((display) => display.id);
+      final missing = ids.fold<int>(0, max) + 1;
+      await expectLater(
+        callee.startScreen(missing),
+        throwsA(isA<CallEngineException>()),
+      );
+      await callee.cancelScreenStart();
+      final shown = pictures;
+      final announced = sharing.length;
+      await until(() => pictures >= shown + 5, 'the running share goes on');
+      expect(sharing.skip(announced), isEmpty);
+      expect(sharing.last, isTrue);
+
       if (MithkaCallEngine.supportsDataMessages) {
         await until(
           () => caller.sendDataMessage(
@@ -133,20 +146,6 @@ void main() {
     skip: skip,
     timeout: const Timeout(Duration(seconds: 60)),
   );
-
-  test('a share that fails to start is not shown as running', () async {
-    final media = DesktopCallMediaEngine.shared;
-    // As after an earlier share, which the engine ends before trying the next.
-    (media.state as ValueNotifier<DesktopCallMediaState>).value =
-        const DesktopCallMediaState().copyWith(sharedDisplay: () => 1);
-    expect(media.state.value.isSharingScreen, isTrue);
-    // Without a call, the engine refuses before it looks at any screen.
-    await expectLater(
-      media.startScreenShare(1),
-      throwsA(isA<CallEngineException>()),
-    );
-    expect(media.state.value.isSharingScreen, isFalse);
-  }, skip: skip);
 
   test('a stopped engine can carry the next call', () async {
     final engine = MithkaCallEngine.create()..setMicrophoneOpen(false);

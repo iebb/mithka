@@ -63,7 +63,12 @@ abstract interface class DesktopCallMedia {
 
   /// Whether the system asks the user what to share, in a dialog of its own.
   bool get systemPicksScreen;
+
+  /// A share that is already running stays until this one takes over.
   Future<void> startScreenShare(int display, {bool forAssistance = false});
+
+  /// Gives up a start that still waits for the user, and nothing else.
+  Future<void> cancelScreenShareStart();
   Future<void> stopScreenShare();
 
   int get cameraCount;

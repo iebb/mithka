@@ -123,7 +123,10 @@ MC_API int32_t mc_camera_count(void);
 #define MC_SHARE_OFF 0
 #define MC_SHARE_ON 1
 #define MC_SHARE_FOR_ASSISTANCE 2
-// Fails with "cancelled" when another call ends the wait for that dialog.
+// Ends only the wait for that dialog.
+#define MC_SHARE_CANCEL_START 3
+// A share that is already running goes on until the new one takes over, and stays
+// when that fails. Fails with "cancelled" when another call ends the wait.
 MC_API void mc_set_screen(mc_engine* engine, int64_t request, int64_t display,
                           int32_t share);
 // Whether the user picks the screen in such a dialog.

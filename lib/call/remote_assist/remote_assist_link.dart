@@ -75,6 +75,10 @@ abstract class RemoteAssistLink implements Listenable {
   Future<CallDisplay> startSharing();
   Future<void> stopSharing();
 
+  /// Gives up a [startSharing] that still waits for the user. A screen that was
+  /// shared before stays shared.
+  Future<void> cancelSharingStart();
+
   /// Where a display is and how large right now; null when it is gone.
   CallDisplay? currentDisplay(int id);
 
@@ -229,6 +233,9 @@ class CallRemoteAssistLink extends ChangeNotifier implements RemoteAssistLink {
 
   @override
   Future<void> stopSharing() => calls.stopScreenShare();
+
+  @override
+  Future<void> cancelSharingStart() async => _media?.cancelScreenShareStart();
 
   @override
   bool answerUnattended() => calls.acceptUnattended();

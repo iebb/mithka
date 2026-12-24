@@ -77,6 +77,10 @@ class FakeLink extends ChangeNotifier implements RemoteAssistLink {
   bool peerIsMithka = true;
   int attention = 0;
   Completer<void>? shareGate;
+  int _cancelledStarts = 0;
+
+  /// The share took over just before it was cancelled.
+  bool cancelComesLate = false;
   CallDisplay? display = testDisplay;
 
   @override
@@ -154,7 +158,11 @@ class FakeLink extends ChangeNotifier implements RemoteAssistLink {
 
   @override
   Future<CallDisplay> startSharing() async {
+    final cancelled = _cancelledStarts;
     await shareGate?.future;
+    if (_cancelledStarts != cancelled && !cancelComesLate) {
+      throw const CallEngineException('cancelled');
+    }
     if (permissions[CallPermission.screen] != CallPermissionState.granted) {
       throw const CallEngineException('permission');
     }
@@ -164,6 +172,9 @@ class FakeLink extends ChangeNotifier implements RemoteAssistLink {
 
   @override
   Future<void> stopSharing() async => sharing = false;
+
+  @override
+  Future<void> cancelSharingStart() async => _cancelledStarts++;
 
   @override
   CallDisplay? currentDisplay(int id) => display;

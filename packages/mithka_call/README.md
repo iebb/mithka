@@ -84,8 +84,7 @@ where our own layer does this, behaves as before.
   remembers it, GNOME refuses new sessions while the screen is locked, and
   desktops without the RemoteDesktop portal, such as sway, can only be watched.
 - **GNOME** does not say when the shared monitor is switched off; the peer keeps
-  seeing the last picture. The same goes for any Wayland desktop while its dialog
-  is open because assistance starts during an ordinary share.
+  seeing the last picture.
 - **sway** sends the first picture only once something on the screen changes.
 - **A sound server that restarts** during a call leaves the call without sound.
 - **Windows** ignores our input for windows with administrator rights, elevation

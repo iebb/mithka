@@ -347,19 +347,57 @@ void main() {
     });
   });
 
-  test('stopping while the capture starts leaves nothing shared', () async {
-    use(fakePair());
-    ben.link.shareGate = Completer<void>();
-    ann.controller.plan(2, RemoteAssistMode.control);
-    await settle();
-    unawaited(ben.controller.allow(control: true));
-    await settle();
-    ben.controller.stop();
-    ben.link.shareGate!.complete();
-    await settle();
-    expect(ben.session, isNull);
-    expect(ben.link.sharing, isFalse);
-    expect(ann.session, isNull);
+  for (final late in [false, true]) {
+    test('stopping while the capture starts leaves nothing shared'
+        '${late ? ', even when it just took over' : ''}', () async {
+      use(fakePair());
+      ben.link
+        ..shareGate = Completer<void>()
+        ..cancelComesLate = late;
+      ann.controller.plan(2, RemoteAssistMode.control);
+      await settle();
+      unawaited(ben.controller.allow(control: true));
+      await settle();
+      ben.controller.stop();
+      ben.link.shareGate!.complete();
+      await settle();
+      expect(ben.session, isNull);
+      expect(ben.link.sharing, isFalse);
+      expect(ann.session, isNull);
+    });
+  }
+
+  group('a screen that was shared before goes on', () {
+    test('when the system refuses assistance', () async {
+      use(fakePair());
+      ben.link
+        ..sharing = true
+        ..systemPicksScreen = true
+        ..permissions[CallPermission.screen] = CallPermissionState.denied;
+      ann.controller.plan(2, RemoteAssistMode.control);
+      await settle();
+      await ben.controller.allow(control: true);
+      await settle();
+      expect(ben.controller.session, isNull);
+      expect(ben.link.sharing, isTrue);
+    });
+
+    test('when the request is withdrawn meanwhile', () async {
+      use(fakePair());
+      ben.link
+        ..sharing = true
+        ..shareGate = Completer<void>();
+      ann.controller.plan(2, RemoteAssistMode.control);
+      await settle();
+      unawaited(ben.controller.allow(control: true));
+      await settle();
+      ann.controller.stop();
+      await settle();
+      ben.link.shareGate!.complete();
+      await settle();
+      expect(ben.controller.session, isNull);
+      expect(ben.link.sharing, isTrue);
+    });
   });
 
   group('a trusted contact', () {

@@ -136,15 +136,20 @@ class DesktopCallMediaEngine
     try {
       await engine.startScreen(display, forAssistance: forAssistance);
     } on CallEngineException {
-      if (generation == _generation) {
-        // The engine ends the previous share before it starts the next one.
-        _state.value = _state.value.copyWith(sharedDisplay: () => null);
-        if (hadCamera) _applyCamera(true);
-      }
+      if (hadCamera && generation == _generation) _applyCamera(true);
       rethrow;
     }
     if (generation != _generation) return;
     _state.value = _state.value.copyWith(sharedDisplay: () => display);
+  }
+
+  @override
+  Future<void> cancelScreenShareStart() async {
+    try {
+      await _engine?.cancelScreenStart();
+    } on CallEngineException {
+      // The call is already gone, and the wait with it.
+    }
   }
 
   @override

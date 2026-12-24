@@ -460,12 +460,19 @@ final class MithkaCallEngine {
   Future<void> setCamera(bool enabled, {int index = 0}) =>
       _request((id) => _setCamera(_handle, id, enabled ? 1 : 0, index));
 
+  /// A share that is already running goes on until this one takes over, and
+  /// stays when it fails.
+  ///
   /// Where [systemPicksScreen] is true, only sharing [forAssistance] also asks
   /// for mouse and keyboard, and only then does the system remember the answer.
   Future<void> startScreen(int display, {bool forAssistance = false}) =>
       _request((id) => _setScreen(_handle, id, display, forAssistance ? 2 : 1));
 
   Future<void> stopScreen() => _request((id) => _setScreen(_handle, id, -1, 0));
+
+  /// Ends the wait of a [startScreen] that has not taken over yet.
+  Future<void> cancelScreenStart() =>
+      _request((id) => _setScreen(_handle, id, -1, 3));
 
   /// Sends a picture on the shared-screen track without capturing anything.
   void pushTestScreen(Uint8List i420, int width, int height) => _withBytes(
