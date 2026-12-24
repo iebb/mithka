@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../platform/adaptive_platform.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import 'app_press_ripple.dart';
@@ -103,7 +104,11 @@ class _AppInteractiveSurfaceState extends State<AppInteractiveSurface> {
               excludeFromSemantics: true,
               onTap: _canActivate ? widget.onTap : null,
               onLongPress: widget.onLongPress,
-              onSecondaryTap: widget.onSecondaryTap,
+              // Nobody thinks to hold a mouse button down, so on a desktop a
+              // right-click reaches whatever a long press does.
+              onSecondaryTap:
+                  widget.onSecondaryTap ??
+                  (isDesktopTargetPlatform() ? widget.onLongPress : null),
               child: Stack(
                 fit: StackFit.passthrough,
                 children: [

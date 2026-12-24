@@ -49,12 +49,10 @@
     <string name="accountBackupLoginAndroid">將此帳户備份到 Android 備份</string>
     <string name="accountBackupLoginDescription">登入後只會儲存此帳户的授權工作階段。</string>
     <string name="accountBackupLoginICloud">將此帳户備份到 iCloud 鑰匙圈</string>
-    <string name="accountBackupNotice">只會將 TDLib 工作階段檔案儲存在裝置 Keychain 中。訊息數據庫、媒體、記錄和快取不會備份。若要將此 Keychain 項目轉移到新裝置，請從加密的裝置備份還原。</string>
-    <string name="accountBackupNoticeAndroid">Android 備份只會儲存 TDLib 授權工作階段，不會備份訊息、媒體、記錄或快取。</string>
     <string name="accountBackupNoticeDeviceOnly">只在此裝置儲存 Telegram 登入工作階段，不會同步。移除帳戶或解除安裝 Mithka 時，備份亦會刪除。</string>
     <string name="accountBackupNoticeICloud">只會儲存登入狀態，不包含訊息和媒體。開啟 iCloud 鑰匙圈後，也會同步到你的其他 Apple 裝置。儲存在本機的備份不會離開本機。</string>
     <string name="accountBackupNoticeMac">只會將登入狀態儲存到這部 Mac 的鑰匙圈，不包含訊息和媒體。從 Mithka 移除帳號會同時刪除備份。iCloud 同步需要 App Store 或 TestFlight 版本的 Mithka。</string>
-    <string name="accountBackupNoticeWithLocal">雲端備份可隨加密的裝置備份移轉。儲存在此裝置上的備份會分開保存且永不同步。只會儲存 TDLib 授權工作階段；不會備份訊息、媒體、記錄或快取。</string>
+    <string name="accountBackupNoticeWithLocal">只會儲存登入狀態，不包含訊息和媒體。雲端備份會隨加密的裝置備份一起轉移；儲存在本機的備份不會離開本機。</string>
     <string name="accountBackupNow">立即備份</string>
     <string name="accountBackupRestore">還原</string>
     <string name="accountBackupRestoreAccount">還原已儲存的帳户</string>
@@ -290,7 +288,7 @@
     <string name="aiUnreadSummary">未讀聊天摘要</string>
     <string name="aiUnreadSummaryDescription">在未讀數旁顯示 AI 按鈕，摘要使用訊息本身的語言。</string>
     <string name="apiCredentialsCustomClientApi">自訂客户端 API</string>
-    <string name="apiCredentialsDescription">使用你自己的 Telegram 客户端 API 憑證，並可覆寫 TDLib 回報的裝置、系統與 App 版本資訊。變更將於下次啓動或重新登入時生效。</string>
+    <string name="apiCredentialsDescription">使用你自己的 Telegram API 憑證，並可更改 Telegram 看到的裝置、系統和應用程式版本。重新啟動或重新登入後生效。</string>
     <string name="apiCredentialsTitle">自訂 API 憑證</string>
     <string name="apiCredentialsUserAgent">向 Telegram 顯示的裝置</string>
     <string name="appDialogRequiredField">必填</string>
@@ -457,6 +455,7 @@
     <string name="appearanceAvatarPreviewMenuDescription">長按群組成員頭像（桌面端右鍵）顯示操作選單和頭像預覽</string>
     <string name="appearanceAvatarPreviewMenuDescriptionDesktop">在群組成員頭像上按右鍵以顯示操作和頭像預覽</string>
     <string name="appearanceLargeUnreadCounts">較大未讀數的顯示</string>
+    <string name="autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor">分別套用於 Wi-Fi、流動數據和漫遊。關閉自動下載後，影片仍可邊下載邊播放。</string>
     <string name="avatarCropDesktopHint">拖曳可移動，捲動可縮放</string>
     <string name="avatarCropHint">拖曳可移動，兩指可縮放</string>
     <string name="callIncomingVideo">視像來電</string>
@@ -470,6 +469,10 @@
     <string name="chatForwardOptionCancel">不轉發</string>
     <string name="chatLeaveFinalQuestion">離開「{value1}」？</string>
     <string name="chatListLocalPinAbout">置頂超過 Telegram 上限（{value1} 個）的對話，多出的部分只保存在本裝置，不會同步。</string>
+    <string name="chatStickerPacksAddAllMessage">它們會新增至你的帳戶，並在所有裝置上顯示。</string>
+    <plurals name="chatStickerPacksAddAllTitle">
+        <item quantity="other">新增 {count} 個包？</item>
+    </plurals>
     <string name="checklistComposerPremiumRequired">傳送清單需要 Telegram Premium，此帳户尚未開通。</string>
     <string name="confirmApproveAllMessage">將核准全部 {value1} 位等候者。</string>
     <string name="confirmDeclineAllMessage">將拒絕全部 {value1} 位等候者。</string>
@@ -637,7 +640,6 @@
     <string name="autoDownloadSettingsPreloadStories">預先載入限時動態</string>
     <string name="autoDownloadSettingsPreloadingAndCalls">預先載入與通話</string>
     <string name="autoDownloadSettingsSizeNever">永不</string>
-    <string name="autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor">這些設定直接作用於 TDLib 的 Wi-Fi、流動數據和漫遊設定。關閉自動下載後，影片播放仍可邊下邊播。</string>
     <string name="autoDownloadSettingsUseLessDataForCalls">通話時減少數據用量</string>
     <string name="autoDownloadSettingsVideos">影片</string>
     <string name="autoDownloadSettingsWhenConnectedToWiFi">連線 Wi-Fi 時</string>
@@ -716,7 +718,7 @@
     <string name="businessSettingsTools">商業工具</string>
     <string name="businessSettingsTuesday">週二</string>
     <string name="businessSettingsWednesday">週三</string>
-    <string name="businessToolsAddExcludedChat">新增排除的聊天</string>
+    <string name="businessToolsAddExcludedChat">新增要排除的聊天</string>
     <string name="businessToolsAddMessage">新增留言</string>
     <string name="businessToolsAddSelectedChat">新增選定的聊天</string>
     <string name="businessToolsAfterInactiveDays">{value1} 不活動天后</string>
@@ -728,7 +730,7 @@
     <string name="businessToolsBotRights">機器人權限</string>
     <string name="businessToolsBotUsername">機器人用户名稱</string>
     <string name="businessToolsChatAccess">機器人可存取的聊天</string>
-    <string name="businessToolsCheck">選取</string>
+    <string name="businessToolsCheck">檢查</string>
     <string name="businessToolsChooseAPrivateChat">選擇私人聊天</string>
     <string name="businessToolsChooseAnotherStickerSet">選擇另一個已安裝的貼紙集。</string>
     <string name="businessToolsChoosePrivateChat">選擇私人聊天</string>
@@ -1441,7 +1443,7 @@
     <string name="communityEditSaveFailed">社群名稱儲存失敗</string>
     <string name="communityEditSection">資訊</string>
     <string name="communityEditTitle">編輯社群</string>
-    <string name="communityEditUnsupported">內建 TDLib 尚不支援此操作</string>
+    <string name="communityEditUnsupported">此版本的 Mithka 暫不支援編輯社群</string>
     <string name="communityNoChats">此社群中還沒有聊天</string>
     <string name="communityShowAsOneChat">顯示為一個聊天</string>
     <string name="communityShowAsOneChatDescription">在聊天列表中將此社群收納為一個可展開的項目。</string>
@@ -1724,7 +1726,7 @@
     <string name="featureShowSafetyNotice">顯示安全提示</string>
     <string name="featureSidebarTabs">側邊欄</string>
     <string name="featureTitle">功能</string>
-    <string name="feedbackReportDescription">請描述發生了什麼。回報會附帶 App 版本、裝置資訊、最近的頁面切換及 TDLib 操作名稱。</string>
+    <string name="feedbackReportDescription">請描述發生的問題。報告會包含應用程式版本、裝置資料，以及你最近使用的畫面和操作。</string>
     <string name="feedbackReportFailed">回報傳送失敗，請稍後再試。</string>
     <string name="feedbackReportPlaceholder">請寫明重現步驟、預期結果、實際結果，以及發生問題的頁面或聊天類型。</string>
     <string name="feedbackReportPrivacy">系統不會自動收集訊息內容、用户名稱、電話號碼、檔案路徑或登入資訊。請勿在此貼上私人訊息內容。</string>
@@ -1909,7 +1911,7 @@
     <string name="groupAdministrationLevel">等級</string>
     <string name="groupAdministrationLinkSettings">連結設定</string>
     <string name="groupAdministrationLinkedGroup">連結組</string>
-    <string name="groupAdministrationMemberLimit0IsUnlimited">會員限額（0為無限制）</string>
+    <string name="groupAdministrationMemberLimit0IsUnlimited">人數上限（0 為不限）</string>
     <string name="groupAdministrationMemberLimitMustBeBetween0And99999">會員限額必須介於 0 到 99999 之間</string>
     <string name="groupAdministrationName">名稱</string>
     <string name="groupAdministrationNeverExpires">永不過期</string>
@@ -2618,6 +2620,8 @@
     <string name="storePurchaseWaiting">正在等待 App Store…</string>
     <string name="storyAreaEditorDesktopHint">拖曳可移動，捲動可調整大小，按住 Shift 捲動可旋轉。</string>
     <string name="supporterBuyOnPhone">支持者透過 App Store 和 Google Play 販售，因此只能在手機上的 Mithka 應用程式購買。</string>
+    <string name="telegramMiniAppBiometricPromptSubtitle">迷你應用程式要求驗證你的身分。</string>
+    <string name="telegramMiniAppBiometricPromptTitle">驗證你的身分</string>
     <string name="vipBadgeLabel">VIP</string>
     <string name="supporterIconAccess">無需訂閲 Supporter，即可選擇今日免費企鵝或任意標準圖像。訂閲 Supporter 後，可自由選擇所有企鵝圖像。已選圖像會保持不變，直到你更換。</string>
     <string name="mithkaProSupportOnly">選一隻你喜歡的企鵝。</string>
@@ -2688,7 +2692,6 @@
     <string name="momentsSearchJoinedChannelPosts">搜尋已加入頻道的動態</string>
     <string name="momentsSearching">搜尋中…</string>
     <string name="momentsSelectChannel">選擇頻道</string>
-    <string name="momentsSending">傳送中</string>
     <string name="momentsShareSomethingPlaceholder">分享新鮮事...</string>
     <string name="momentsShortVideos">短片</string>
     <string name="momentsStories">限時動態</string>
@@ -3465,11 +3468,11 @@
     <string name="stickerStudioSetTitleHint">1–64 個字元</string>
     <string name="stickerStudioSetType">貼圖包類型</string>
     <string name="stickerStudioShortNameSuggest">推薦</string>
-    <string name="stickerStudioSourceGenericNote">上傳前客户端會檢查檔案類型、尺寸、時長中繼資料和大小；最終由 TDLib 在伺服器端完成驗證。</string>
+    <string name="stickerStudioSourceGenericNote">上載前 Mithka 會檢查檔案類型、大小和長度，最終由 Telegram 審核。</string>
     <string name="stickerStudioSourceNeedsChanges">來源檔案需要修改</string>
-    <string name="stickerStudioSourceSpecNote">TDLib 會轉換 PNG/WEBP 檔案；TGS 和 WEBM 檔案必須符合動畫或影片貼圖規範。</string>
+    <string name="stickerStudioSourceSpecNote">PNG 和 WEBP 圖片會自動轉換。TGS 和 WEBM 檔案必須已符合 Telegram 的動態或影片貼圖要求。</string>
     <string name="stickerStudioSourceTitle">貼圖來源檔案</string>
-    <string name="stickerStudioSourceWebmNote">客户端會驗證 WEBM 容器和大小；VP9、透明通道、時長、尺寸和音軌的最終驗證由 TDLib 在上傳時完成。</string>
+    <string name="stickerStudioSourceWebmNote">Mithka 會檢查 WEBM 檔案及其大小。影片格式、透明度、長度和尺寸由 Telegram 在上載時檢查。</string>
     <string name="stickerStudioSuggestFailed">無法產生短名稱：{value1}</string>
     <string name="stickerStudioTitle">貼圖工作室</string>
     <string name="stickerStudioTitleInvalid">請輸入 1–64 個字元的標題。</string>
@@ -3676,7 +3679,7 @@
     <string name="storyManagementReplaceStreamKey">替換流密鑰</string>
     <string name="storyManagementSaveOrder">儲存訂單</string>
     <string name="storyManagementStarsPerMessage">每條訊息的星數</string>
-    <string name="storyManagementStarsPerViewerMessage">每位觀眾留言的星星數</string>
+    <string name="storyManagementStarsPerViewerMessage">每則觀眾留言的星星數</string>
     <string name="storyManagementStartLiveStory">開始直播限時動態</string>
     <string name="storyManagementStarting">啓動中…</string>
     <string name="storyManagementStoryOrder">限時動態順序</string>
@@ -3741,7 +3744,7 @@
     <string name="suggestedPostOfferUnavailable">該訊息無法轉為建議帖子。</string>
     <string name="suggestedPostPaid">已收到建議帖子付款</string>
     <string name="suggestedPostPending">建議帖子 · 待審核</string>
-    <string name="suggestedPostPrice">已請求付款</string>
+    <string name="suggestedPostPrice">付款</string>
     <string name="suggestedPostRefundDeleted">帖子被提前刪除，已退款</string>
     <string name="suggestedPostRefundPayment">付款已退款</string>
     <string name="suggestedPostRefunded">建議帖子付款已退款</string>
@@ -3911,7 +3914,7 @@
     <string name="telegramInvoiceCheckoutCity">城市</string>
     <string name="telegramInvoiceCheckoutConfirmPayment">確認付款</string>
     <string name="telegramInvoiceCheckoutContinueAction">繼續</string>
-    <string name="telegramInvoiceCheckoutCountryCode">國際電話區號</string>
+    <string name="telegramInvoiceCheckoutCountryCode">國家/地區代碼</string>
     <string name="telegramInvoiceCheckoutCreditOrDebitCard">信用卡或金融卡</string>
     <string name="telegramInvoiceCheckoutEmail">電郵地址</string>
     <string name="telegramInvoiceCheckoutEnterYourTelegramPasswordToUseTheSaved">輸入你的 Telegram 密碼以使用已儲存的付款方式。</string>

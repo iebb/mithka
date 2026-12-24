@@ -278,9 +278,20 @@ class _QRCodeViewState extends State<QRCodeView> {
         ),
       );
     }
-    return SizedBox(
-      width: 224,
-      height: 224,
+    // A scanner needs a dark code on a light ground, so the plate stays white
+    // in dark mode and a pale accent gives way to near-black.
+    const plate = Colors.white;
+    final ink = contrastRatio(AppTheme.brand, plate) >= 2.5
+        ? AppTheme.brand
+        : const Color(0xFF1A1A1A);
+    return Container(
+      width: 240,
+      height: 240,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: plate,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -289,13 +300,10 @@ class _QRCodeViewState extends State<QRCodeView> {
             size: 224,
             errorCorrectionLevel: QrErrorCorrectLevel.H,
             // Fancy custom QR: rounded position eyes + circular data dots.
-            eyeStyle: QrEyeStyle(
-              eyeShape: QrEyeShape.circle,
-              color: AppTheme.brand,
-            ),
+            eyeStyle: QrEyeStyle(eyeShape: QrEyeShape.circle, color: ink),
             dataModuleStyle: QrDataModuleStyle(
               dataModuleShape: QrDataModuleShape.circle,
-              color: AppTheme.brand,
+              color: ink,
             ),
           ),
           // Avatar inset (H correction keeps it scannable).

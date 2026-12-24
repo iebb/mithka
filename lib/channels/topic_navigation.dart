@@ -994,6 +994,13 @@ class _SideTopicTab extends StatelessWidget {
                 if (box == null || !box.hasSize) return;
                 longPress(box.localToGlobal(Offset.zero) & box.size);
               },
+        onSecondaryTap: longPress == null
+            ? null
+            : () {
+                final box = context.findRenderObject() as RenderBox?;
+                if (box == null || !box.hasSize) return;
+                longPress(box.localToGlobal(Offset.zero) & box.size);
+              },
         child: Stack(
           children: [
             if (selected)
@@ -1270,6 +1277,13 @@ class _TopicTab extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       onLongPress: longPress == null
+          ? null
+          : () {
+              final box = context.findRenderObject() as RenderBox?;
+              if (box == null || !box.hasSize) return;
+              longPress(box.localToGlobal(Offset.zero) & box.size);
+            },
+      onSecondaryTap: longPress == null
           ? null
           : () {
               final box = context.findRenderObject() as RenderBox?;

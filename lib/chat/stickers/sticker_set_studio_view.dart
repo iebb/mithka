@@ -898,6 +898,7 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
   List<Map<String, dynamic>> _rawStickers = const [];
   List<StickerItem> _stickers = const [];
   bool _loading = true;
+  bool _loadFailed = false;
   bool _working = false;
   bool _changed = false;
   bool _editMode = false;
@@ -933,6 +934,13 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
       });
     } catch (error) {
       if (mounted) {
+        if (_set == null) {
+          setState(() {
+            _loading = false;
+            _loadFailed = true;
+          });
+          return;
+        }
         setState(() => _loading = false);
         showToast(
           context,
@@ -942,6 +950,14 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
         );
       }
     }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   Future<void> _run(Future<void> Function() operation) async {
@@ -1478,6 +1494,8 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
           Expanded(
             child: _loading
                 ? const Center(child: AppActivityIndicator(size: 24))
+                : _loadFailed
+                ? AppEmptyState.failed(onRetry: _retryLoad)
                 // A shrinkWrap grid under a ListView gets unbounded height and
                 // lays out every cell, mounting a decoder per sticker up front.
                 : CustomScrollView(

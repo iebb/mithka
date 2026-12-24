@@ -274,32 +274,10 @@ class _LocationPickerViewState extends State<LocationPickerView> {
           NavHeader(
             title: AppStrings.t(AppStringKeys.composerLocation),
             onBack: widget.showBackButton ? () => unawaited(_close()) : null,
-            trailing: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _sending ? null : _send,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _sending
-                        ? AppTheme.brand.withValues(alpha: 0.55)
-                        : AppTheme.brand,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
-                  child: Text(
-                    AppStrings.t(AppStringKeys.composerSend),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
+            trailing: SettingsHeaderAction(
+              label: AppStringKeys.composerSend,
+              working: _sending,
+              onTap: _send,
             ),
           ),
           Expanded(

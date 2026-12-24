@@ -49,12 +49,10 @@
     <string name="accountBackupLoginAndroid">このアカウントを Android バックアップに保存</string>
     <string name="accountBackupLoginDescription">ログイン後、このアカウントの認証セッションだけを保存します。</string>
     <string name="accountBackupLoginICloud">このアカウントを iCloud キーチェーンに保存</string>
-    <string name="accountBackupNotice">端末の Keychain には TDLib のセッションファイルのみ保存されます。メッセージデータベース、メディア、ログ、キャッシュはバックアップされません。この Keychain 項目を新しい端末へ移行するには、暗号化された端末バックアップから復元してください。</string>
-    <string name="accountBackupNoticeAndroid">Android バックアップには TDLib の認証セッションだけが保存されます。メッセージ、メディア、ログ、キャッシュは保存されません。</string>
     <string name="accountBackupNoticeDeviceOnly">この端末には Telegram のログインセッションのみが保存され、同期されません。アカウントを端末から削除するか、Mithka をアンインストールすると、バックアップも削除されます。</string>
     <string name="accountBackupNoticeICloud">サインイン情報だけを保存し、メッセージやメディアは含みません。iCloud キーチェーンがオンなら、ほかの Apple デバイスにも同期されます。このデバイス上のバックアップが外に出ることはありません。</string>
     <string name="accountBackupNoticeMac">サインイン情報だけをこの Mac のキーチェーンに保存します。メッセージやメディアは含みません。Mithka からアカウントを削除するとバックアップも削除されます。iCloud 同期には App Store 版または TestFlight 版の Mithka が必要です。</string>
-    <string name="accountBackupNoticeWithLocal">クラウドバックアップは暗号化された端末バックアップと一緒に移行できます。この端末に保存したバックアップは別に保管され、同期されません。保存されるのは TDLib の認証セッションだけで、メッセージ、メディア、ログ、キャッシュは含まれません。</string>
+    <string name="accountBackupNoticeWithLocal">サインイン情報だけを保存し、メッセージやメディアは含みません。クラウドのバックアップは、暗号化された端末のバックアップと一緒に移行します。この端末上のバックアップが外に出ることはありません。</string>
     <string name="accountBackupNow">今すぐバックアップ</string>
     <string name="accountBackupRestore">復元</string>
     <string name="accountBackupRestoreAccount">保存済みアカウントを復元</string>
@@ -290,7 +288,7 @@
     <string name="aiUnreadSummary">未読チャットの要約</string>
     <string name="aiUnreadSummaryDescription">未読数の横に AI ボタンを表示します。要約にはメッセージの言語が使われます。</string>
     <string name="apiCredentialsCustomClientApi">カスタムクライアント API</string>
-    <string name="apiCredentialsDescription">自分の Telegram クライアント API 情報を使用し、必要に応じて TDLib が送信する端末、システム、アプリのバージョン情報を上書きします。変更は次回起動時または再ログイン時に有効になります。</string>
+    <string name="apiCredentialsDescription">自分の Telegram API 情報を使います。必要に応じて、Telegram に表示される端末、システム、アプリのバージョンも変更できます。再起動または再ログイン後に有効になります。</string>
     <string name="apiCredentialsTitle">カスタム API 認証情報</string>
     <string name="apiCredentialsUserAgent">Telegram に表示されるデバイス</string>
     <string name="appDialogRequiredField">必須</string>
@@ -457,6 +455,7 @@
     <string name="appearanceAvatarPreviewMenuDescription">グループメンバーのアバターを長押し（デスクトップでは右クリック）して操作メニューとプレビューを表示</string>
     <string name="appearanceAvatarPreviewMenuDescriptionDesktop">グループメンバーのアバターを右クリックすると、操作と写真のプレビューを表示します</string>
     <string name="appearanceLargeUnreadCounts">大きな未読数の表示</string>
+    <string name="autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor">Wi-Fi、モバイルデータ、ローミングのそれぞれに適用されます。自動ダウンロードがオフでも、動画はダウンロード中に再生できます。</string>
     <string name="avatarCropDesktopHint">ドラッグで移動、スクロールで拡大縮小</string>
     <string name="avatarCropHint">ドラッグで移動、ピンチで拡大縮小</string>
     <string name="callIncomingVideo">ビデオ通話の着信</string>
@@ -470,6 +469,10 @@
     <string name="chatForwardOptionCancel">転送しない</string>
     <string name="chatLeaveFinalQuestion">「{value1}」を退出しますか？</string>
     <string name="chatListLocalPinAbout">Telegramの上限（{value1}件）を超えてチャットをピン留めできます。超過分はこの端末のみに保存され、同期されません。</string>
+    <string name="chatStickerPacksAddAllMessage">お使いのすべての端末でアカウントに追加されます。</string>
+    <plurals name="chatStickerPacksAddAllTitle">
+        <item quantity="other">{count} 個のセットを追加しますか？</item>
+    </plurals>
     <string name="checklistComposerPremiumRequired">チェックリストの送信には Telegram Premium が必要です。このアカウントは未加入です。</string>
     <string name="confirmApproveAllMessage">待機中の {value1} 人全員を承認します。</string>
     <string name="confirmDeclineAllMessage">待機中の {value1} 人全員を拒否します。</string>
@@ -637,7 +640,6 @@
     <string name="autoDownloadSettingsPreloadStories">ストーリーを先読み</string>
     <string name="autoDownloadSettingsPreloadingAndCalls">プリロードと呼び出し</string>
     <string name="autoDownloadSettingsSizeNever">しない</string>
-    <string name="autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor">これらの設定は、Wi-Fi、モバイル データ、ローミングの TDLib に直接適用されます。完全自動ダウンロードがオフになっている場合でも、ビデオ再生ではダウンロードされたプレフィックスをストリーミングできます。</string>
     <string name="autoDownloadSettingsUseLessDataForCalls">通話のデータ使用量を減らす</string>
     <string name="autoDownloadSettingsVideos">動画</string>
     <string name="autoDownloadSettingsWhenConnectedToWiFi">Wi-Fi 接続時</string>
@@ -716,9 +718,9 @@
     <string name="businessSettingsTools">ビジネスツール</string>
     <string name="businessSettingsTuesday">火曜日</string>
     <string name="businessSettingsWednesday">水曜日</string>
-    <string name="businessToolsAddExcludedChat">除外されたチャットを追加する</string>
+    <string name="businessToolsAddExcludedChat">除外するチャットを追加</string>
     <string name="businessToolsAddMessage">メッセージを追加</string>
-    <string name="businessToolsAddSelectedChat">選択したチャットを追加</string>
+    <string name="businessToolsAddSelectedChat">対象のチャットを追加</string>
     <string name="businessToolsAfterInactiveDays">{value1} 日間非アクティブな日が経過した後</string>
     <string name="businessToolsAlways">常に</string>
     <string name="businessToolsAutomatedMessages">自動メッセージ</string>
@@ -728,7 +730,7 @@
     <string name="businessToolsBotRights">ボットの権限</string>
     <string name="businessToolsBotUsername">ボットのユーザー名</string>
     <string name="businessToolsChatAccess">Botのアクセス対象</string>
-    <string name="businessToolsCheck">チェック</string>
+    <string name="businessToolsCheck">確認</string>
     <string name="businessToolsChooseAPrivateChat">プライベートチャットを選択してください</string>
     <string name="businessToolsChooseAnotherStickerSet">インストールされている別のステッカー セットを選択します。</string>
     <string name="businessToolsChoosePrivateChat">プライベートチャットを選択してください</string>
@@ -1441,7 +1443,7 @@
     <string name="communityEditSaveFailed">コミュニティ名を保存できませんでした</string>
     <string name="communityEditSection">情報</string>
     <string name="communityEditTitle">コミュニティを編集</string>
-    <string name="communityEditUnsupported">内蔵の TDLib ではまだ利用できません</string>
+    <string name="communityEditUnsupported">このバージョンの Mithka ではまだコミュニティを編集できません</string>
     <string name="communityNoChats">このコミュニティにはまだチャットがありません</string>
     <string name="communityShowAsOneChat">1つのチャットとして表示</string>
     <string name="communityShowAsOneChatDescription">このコミュニティをチャット一覧の1つの展開可能な項目にまとめます。</string>
@@ -1727,7 +1729,7 @@
     <string name="featureShowSafetyNotice">安全通知を表示</string>
     <string name="featureSidebarTabs">サイドバー</string>
     <string name="featureTitle">機能</string>
-    <string name="feedbackReportDescription">発生した問題を説明してください。アプリのビルド、端末情報、直近の画面遷移、TDLib の操作名が添付されます。</string>
+    <string name="feedbackReportDescription">何が起きたかを説明してください。レポートには、アプリのバージョン、端末情報、最近使った画面と操作が含まれます。</string>
     <string name="feedbackReportFailed">レポートを送信できませんでした。後でもう一度お試しください。</string>
     <string name="feedbackReportPlaceholder">再現手順、期待した結果、実際の結果、問題が起きた画面またはチャットの種類を入力してください。</string>
     <string name="feedbackReportPrivacy">メッセージ内容、ユーザー名、電話番号、ファイルパス、認証情報は自動収集されません。非公開メッセージを貼り付けないでください。</string>
@@ -1823,7 +1825,7 @@
     <string name="groupAdminAggressiveAntiSpam">強力なスパム対策</string>
     <string name="groupAdminAllReactions">すべてのリアクション</string>
     <string name="groupAdminAutomaticTranslation">自動翻訳</string>
-    <string name="groupAdminAvailableReactions">利用する反応</string>
+    <string name="groupAdminAvailableReactions">利用できるリアクション</string>
     <string name="groupAdminChangePhoto">写真を変更</string>
     <string name="groupAdminCommunitySection">コミュニティ</string>
     <string name="groupAdminDescription">説明</string>
@@ -1867,7 +1869,7 @@
     <string name="groupAdminTopicTabs">トピックをタブで表示</string>
     <string name="groupAdminTopics">トピック</string>
     <string name="groupAdministrationAddCustomReaction">カスタムリアクションを追加する</string>
-    <string name="groupAdministrationAllowAllReactions">すべての反応を許可する</string>
+    <string name="groupAdministrationAllowAllReactions">すべてのリアクションを許可する</string>
     <string name="groupAdministrationAllowedEmoji">許可される絵文字</string>
     <string name="groupAdministrationApproveAll">全て承認する</string>
     <string name="groupAdministrationBoostLinkCopied">ブーストリンクがコピーされました</string>
@@ -1894,7 +1896,7 @@
     <string name="groupAdministrationCouldnTSaveInviteLinkValue1">招待リンクを保存できませんでした: {value1}</string>
     <string name="groupAdministrationCouldnTSaveReactionsValue1">リアクションを保存できませんでした: {value1}</string>
     <string name="groupAdministrationCustomEmojiIcon">カスタム絵文字アイコン</string>
-    <string name="groupAdministrationCustomReactions">反応を編集</string>
+    <string name="groupAdministrationCustomReactions">リアクションを編集</string>
     <string name="groupAdministrationDeclineAll">すべて拒否</string>
     <string name="groupAdministrationDeleteTopicAndMessages">「{value1}」とすべてのメッセージを削除しますか?</string>
     <string name="groupAdministrationDetailedGraphDataIsLoadedFromTelegramAnd">詳細なグラフデータは Telegram からロードされ、ここにまとめられます。</string>
@@ -1914,7 +1916,7 @@
     <string name="groupAdministrationLevel">レベル</string>
     <string name="groupAdministrationLinkSettings">リンク設定</string>
     <string name="groupAdministrationLinkedGroup">リンクされたグループ</string>
-    <string name="groupAdministrationMemberLimit0IsUnlimited">会員制限（0は無制限）</string>
+    <string name="groupAdministrationMemberLimit0IsUnlimited">メンバー数の上限（0 は無制限）</string>
     <string name="groupAdministrationMemberLimitMustBeBetween0And99999">メンバー制限は 0 ～ 99999 の範囲にする必要があります</string>
     <string name="groupAdministrationName">名前</string>
     <string name="groupAdministrationNeverExpires">有効期限はありません</string>
@@ -1926,7 +1928,7 @@
     <string name="groupAdministrationNoOtherTopics">他の話題はありません</string>
     <string name="groupAdministrationNoPendingJoinRequests">保留中の参加リクエストはありません</string>
     <string name="groupAdministrationOverview">概要</string>
-    <string name="groupAdministrationPeopleCanAddUpToValue1DifferentReactions">ユーザーは、1 つのメッセージに対して最大 {value1} 個の異なる反応を追加できます。</string>
+    <string name="groupAdministrationPeopleCanAddUpToValue1DifferentReactions">1 つのメッセージに付けられるリアクションは、1 人あたり最大 {value1} 種類です。</string>
     <string name="groupAdministrationPerMessageLimit">メッセージごとの制限</string>
     <string name="groupAdministrationPinnedTopicsDragToReorder">ピン留めされたトピック · ドラッグして並べ替える</string>
     <string name="groupAdministrationPremiumGiveaways">プレミアム景品</string>
@@ -2658,7 +2660,6 @@
     <string name="momentsSearchJoinedChannelPosts">参加中チャンネルの投稿を検索</string>
     <string name="momentsSearching">検索中…</string>
     <string name="momentsSelectChannel">チャンネルを選択</string>
-    <string name="momentsSending">送信中</string>
     <string name="momentsShareSomethingPlaceholder">近況をシェア...</string>
     <string name="momentsShortVideos">短いビデオ</string>
     <string name="momentsStories">ストーリー</string>
@@ -2720,7 +2721,7 @@
     <string name="networkUsageNetworkWiFi">Wi-Fi</string>
     <string name="networkUsageNoNetworkUsageRecorded">ネットワーク使用量は記録されません。</string>
     <string name="networkUsageReceived">受信</string>
-    <string name="networkUsageReset">初期化</string>
+    <string name="networkUsageReset">リセット</string>
     <string name="networkUsageResetMessage">送信量・受信量・通話時間のカウンターがゼロから再開します。</string>
     <string name="networkUsageResetNetworkStatistics">ネットワーク統計をリセットしますか?</string>
     <string name="networkUsageSent">送信</string>
@@ -2911,7 +2912,7 @@
     <string name="privacyUpdatePublicPhoto">公開写真を更新</string>
     <string name="privacyVisibilityContacts">連絡先</string>
     <string name="privacyVisibilityEveryone">全員</string>
-    <string name="privacyVisibilityNobody">誰にも表示しない</string>
+    <string name="privacyVisibilityNobody">誰にも許可しない</string>
     <string name="privacyVoiceMessages">ボイスメッセージ</string>
     <string name="privacyWhoCanFindByPhone">電話番号で私を見つけられる人</string>
     <string name="privacyWhoCanSeeProfilePhoto">プロフィール写真を見られる人</string>
@@ -3444,12 +3445,12 @@
     <string name="stickerStudioSetTitle">セットのタイトル</string>
     <string name="stickerStudioSetTitleHint">1～64 文字</string>
     <string name="stickerStudioSetType">セットの種類</string>
-    <string name="stickerStudioShortNameSuggest">おすすめ</string>
-    <string name="stickerStudioSourceGenericNote">アップロード前に、ファイル形式、サイズ、長さのメタデータ、容量をクライアントが確認します。最終的なサーバー側の検証は TDLib が行います。</string>
+    <string name="stickerStudioShortNameSuggest">候補を表示</string>
+    <string name="stickerStudioSourceGenericNote">アップロード前に Mithka がファイルの種類、サイズ、長さを確認します。最終確認は Telegram が行います。</string>
     <string name="stickerStudioSourceNeedsChanges">ソースの修正が必要</string>
-    <string name="stickerStudioSourceSpecNote">PNG/WEBP は TDLib が変換します。TGS と WEBM は、アニメーションまたは動画ステッカーの仕様を満たしている必要があります。</string>
+    <string name="stickerStudioSourceSpecNote">PNG と WEBP の画像は自動で変換されます。TGS と WEBM のファイルは、Telegram のアニメーション／動画ステッカーの規定を満たしている必要があります。</string>
     <string name="stickerStudioSourceTitle">ステッカーのソース</string>
-    <string name="stickerStudioSourceWebmNote">クライアントは WEBM コンテナと容量を確認します。VP9、アルファ、長さ、サイズ、音声トラックの正式な検証は TDLib がアップロード時に行います。</string>
+    <string name="stickerStudioSourceWebmNote">WEBM ファイルとそのサイズは Mithka が確認します。動画形式、透過、長さ、寸法はアップロード時に Telegram が確認します。</string>
     <string name="stickerStudioSuggestFailed">ショートネームを提案できませんでした：{value1}</string>
     <string name="stickerStudioTitle">ステッカースタジオ</string>
     <string name="stickerStudioTitleInvalid">タイトルは1～64文字で入力してください。</string>
@@ -3661,7 +3662,7 @@
     <string name="storyManagementReplaceStreamKey">ストリームキーを置き換える</string>
     <string name="storyManagementSaveOrder">順序を保存する</string>
     <string name="storyManagementStarsPerMessage">メッセージごとのスターの数</string>
-    <string name="storyManagementStarsPerViewerMessage">視聴者ごとのスターのメッセージ</string>
+    <string name="storyManagementStarsPerViewerMessage">視聴者メッセージ 1 件あたりのスター</string>
     <string name="storyManagementStartLiveStory">ライブストーリーを開始</string>
     <string name="storyManagementStarting">開始中…</string>
     <string name="storyManagementStoryOrder">ストーリーの順序</string>
@@ -3726,7 +3727,7 @@
     <string name="suggestedPostOfferUnavailable">このメッセージは提案投稿に変換できません。</string>
     <string name="suggestedPostPaid">提案投稿の支払いを受け取りました</string>
     <string name="suggestedPostPending">提案投稿 · 審査待ち</string>
-    <string name="suggestedPostPrice">支払いをリクエスト済み</string>
+    <string name="suggestedPostPrice">支払い</string>
     <string name="suggestedPostRefundDeleted">投稿が早期に削除されたため返金されました</string>
     <string name="suggestedPostRefundPayment">支払いは返金されました</string>
     <string name="suggestedPostRefunded">提案投稿の支払いを返金しました</string>
@@ -3897,7 +3898,7 @@
     <string name="telegramInvoiceCheckoutCity">市区町村</string>
     <string name="telegramInvoiceCheckoutConfirmPayment">お支払いの確認</string>
     <string name="telegramInvoiceCheckoutContinueAction">続ける</string>
-    <string name="telegramInvoiceCheckoutCountryCode">国番号</string>
+    <string name="telegramInvoiceCheckoutCountryCode">国コード</string>
     <string name="telegramInvoiceCheckoutCreditOrDebitCard">クレジットカードまたはデビットカード</string>
     <string name="telegramInvoiceCheckoutEmail">メールアドレス</string>
     <string name="telegramInvoiceCheckoutEnterYourTelegramPasswordToUseTheSaved">Telegram のパスワードを入力して、保存した支払い方法を使用します。</string>
@@ -3937,6 +3938,8 @@
     <string name="telegramInvoiceCheckoutUnsafeVerificationUrl">決済プロバイダーが安全でない検証 URL を返しました。</string>
     <string name="telegramInvoiceCheckoutVerifyPayment">支払いの確認</string>
     <string name="telegramMiniAppAllowValue1ToUseBiometrics">{value1} に生体認証の使用を許可しますか?</string>
+    <string name="telegramMiniAppBiometricPromptSubtitle">ミニアプリが本人確認を求めています。</string>
+    <string name="telegramMiniAppBiometricPromptTitle">本人確認</string>
     <string name="telegramMiniAppChangesThatYouMadeMayNotBeSaved">変更内容が保存されない場合があります。</string>
     <string name="telegramMiniAppDialogLabel">ミニアプリ</string>
     <string name="telegramMiniAppDownloadedToValue1">{value1} にダウンロードされました</string>

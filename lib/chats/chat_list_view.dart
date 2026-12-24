@@ -2648,6 +2648,7 @@ class _ChatListViewState extends State<ChatListView>
       behavior: HitTestBehavior.opaque,
       onTap: () => _selectFilter(filter),
       onLongPress: () => _showFolderMenu(filter, _folderTabRect(key)),
+      onSecondaryTap: () => _showFolderMenu(filter, _folderTabRect(key)),
       child: SizedBox(
         key: ValueKey('chat-folder-tab-hit-${filter.folderId ?? 'all'}'),
         height: tabHeight,

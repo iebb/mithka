@@ -437,6 +437,7 @@ class _BusinessQuickReplyEditorViewState
   );
   final TextEditingController _firstMessage = TextEditingController();
   bool _loading = false;
+  bool _loadFailed = false;
   bool _saving = false;
   List<BusinessQuickReplyMessage> _messages = const [];
 
@@ -457,9 +458,18 @@ class _BusinessQuickReplyEditorViewState
     setState(() => _loading = true);
     try {
       final values = await _service.loadMessages(widget.shortcut!.id);
-      if (mounted) setState(() => _messages = values);
+      if (mounted) {
+        setState(() {
+          _messages = values;
+          _loadFailed = false;
+        });
+      }
     } catch (error) {
       if (mounted) {
+        if (_messages.isEmpty) {
+          setState(() => _loadFailed = true);
+          return;
+        }
         showToast(
           context,
           AppStrings.t(AppStringKeys.businessToolsCouldNotLoadMessagesValue1, {
@@ -730,6 +740,8 @@ class _BusinessQuickReplyEditorViewState
                 padding: EdgeInsets.all(24),
                 child: Center(child: AppActivityIndicator(size: 22)),
               )
+            else if (_loadFailed)
+              AppEmptyState.failed(onRetry: () => unawaited(_loadMessages()))
             else
               _surface(
                 context,
@@ -744,15 +756,10 @@ class _BusinessQuickReplyEditorViewState
                 ),
               ),
             const SizedBox(height: 22),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            SettingsButton(
+              label: AppStringKeys.businessToolsDeleteQuickReply,
+              kind: SettingsButtonKind.destructive,
               onTap: _deleteShortcut,
-              child: Center(
-                child: Text(
-                  AppStrings.t(AppStringKeys.businessToolsDeleteQuickReply),
-                  style: SettingsMetrics.title(AppTheme.tagRed),
-                ),
-              ),
             ),
           ],
         ],

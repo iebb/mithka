@@ -20,6 +20,7 @@ import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/confirm_dialog.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../platform/adaptive_platform.dart';
@@ -230,6 +231,18 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
     if (_addingAll) return;
     final pending = visible.where((p) => p.addable).toList();
     if (pending.isEmpty) return;
+    if (pending.length > 1) {
+      final yes = await confirmDialog(
+        context,
+        title: AppStrings.plural(
+          AppStringKeys.chatStickerPacksAddAllTitle,
+          pending.length,
+        ),
+        message: AppStringKeys.chatStickerPacksAddAllMessage,
+        confirmText: AppStringKeys.chatStickerPacksAddAll,
+      );
+      if (!yes || !mounted || _addingAll) return;
+    }
     setState(() {
       _addingAll = true;
       _working.addAll(pending.map((p) => p.id));

@@ -19,6 +19,7 @@ import '../../app/primary_chat_launcher.dart';
 import '../../chats/search_view.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/document_file_icon.dart';
 import '../../components/error_toast.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
@@ -2120,7 +2121,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
         ),
         child: Row(
           children: [
-            _fileThumb(m, isVoice: isVoice, isLink: isLink),
+            _fileThumb(m),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -2552,37 +2553,29 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     });
   }
 
-  Widget _fileThumb(
-    ChatMessage m, {
-    required bool isVoice,
-    required bool isLink,
-  }) {
+  Widget _fileThumb(ChatMessage m) {
     final c = context.colors;
     final state = _stateFor(m);
+    final document = m.document;
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: state?.completed == true
-                ? const Color(0xFF1ABC7B).withValues(alpha: 0.16)
-                : AppTheme.brand.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(AppRadius.control),
+        if (document != null)
+          DocumentFileIcon(
+            fileName: document.fileName,
+            extension: document.ext,
+            size: 44,
+          )
+        else
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: AppTheme.brand.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
+            child: AppIcon(HeroAppIcons.link, size: 21, color: AppTheme.brand),
           ),
-          child: Icon(
-            isVoice
-                ? HeroAppIcons.microphone.data
-                : isLink
-                ? HeroAppIcons.link.data
-                : HeroAppIcons.file.data,
-            size: 21,
-            color: state?.completed == true
-                ? const Color(0xFF1ABC7B)
-                : AppTheme.brand,
-          ),
-        ),
         if (state?.completed == true)
           Positioned(
             right: -4,

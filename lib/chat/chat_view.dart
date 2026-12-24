@@ -4950,6 +4950,10 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
         unawaited(AppHaptics.tap());
         unawaited(_openPinnedMessages());
       },
+      onSecondaryTap: () {
+        unawaited(AppHaptics.tap());
+        unawaited(_openPinnedMessages());
+      },
       child: Container(
         key: const ValueKey('chatPinnedBar'),
         height: 48,

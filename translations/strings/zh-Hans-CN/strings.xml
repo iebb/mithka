@@ -49,12 +49,10 @@
     <string name="accountBackupLoginAndroid">将此账号备份到 Android 备份</string>
     <string name="accountBackupLoginDescription">登录后仅保存此账号的授权会话。</string>
     <string name="accountBackupLoginICloud">将此账号备份到 iCloud 钥匙串</string>
-    <string name="accountBackupNotice">只会将 TDLib 会话文件保存到设备的钥匙串。消息数据库、媒体、日志和缓存不会被备份。若要把这个钥匙串项迁移到新设备，请从加密的设备备份恢复。</string>
-    <string name="accountBackupNoticeAndroid">Android 备份仅保存 TDLib 授权会话，不会备份消息、媒体、日志或缓存。</string>
     <string name="accountBackupNoticeDeviceOnly">仅在本机保存 Telegram 登录会话，不会同步。移除账号或卸载 Mithka 时，备份也会删除。</string>
     <string name="accountBackupNoticeICloud">仅保存登录状态，不包含消息和媒体。开启 iCloud 钥匙串后，也会同步到你的其他 Apple 设备。保存在本机的备份不会离开本机。</string>
     <string name="accountBackupNoticeMac">仅将登录状态保存到这台 Mac 的钥匙串，不包含消息和媒体。从 Mithka 移除账号会同时删除备份。iCloud 同步需要 App Store 或 TestFlight 版本的 Mithka。</string>
-    <string name="accountBackupNoticeWithLocal">云备份可随加密的设备备份迁移。保存在此设备上的备份会单独存放且永不同步。只保存 TDLib 授权会话；不会备份消息、媒体、日志或缓存。</string>
+    <string name="accountBackupNoticeWithLocal">仅保存登录状态，不包含消息和媒体。云端备份会随加密的设备备份一起迁移；保存在本机的备份不会离开本机。</string>
     <string name="accountBackupNow">立即备份</string>
     <string name="accountBackupRestore">恢复</string>
     <string name="accountBackupRestoreAccount">恢复已保存账号</string>
@@ -290,7 +288,7 @@
     <string name="aiUnreadSummary">未读聊天总结</string>
     <string name="aiUnreadSummaryDescription">在未读数旁显示 AI 按钮，摘要使用消息本身的语言。</string>
     <string name="apiCredentialsCustomClientApi">自定义客户端 API</string>
-    <string name="apiCredentialsDescription">使用你自己的 Telegram 客户端 API 凭据，并可覆盖 TDLib 上报的设备、系统和应用版本信息。更改将在下次启动或重新登录时生效。</string>
+    <string name="apiCredentialsDescription">使用你自己的 Telegram API 凭据，并可更改 Telegram 看到的设备、系统和应用版本。重启或重新登录后生效。</string>
     <string name="apiCredentialsTitle">自定义 API 凭据</string>
     <string name="apiCredentialsUserAgent">向 Telegram 显示的设备</string>
     <string name="appDialogRequiredField">必填</string>
@@ -457,6 +455,7 @@
     <string name="appearanceAvatarPreviewMenuDescription">长按群成员头像（桌面端右键）显示操作菜单和头像预览</string>
     <string name="appearanceAvatarPreviewMenuDescriptionDesktop">右键点击群成员头像以显示操作和头像预览</string>
     <string name="appearanceLargeUnreadCounts">较大未读数的显示</string>
+    <string name="autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor">分别应用于 Wi-Fi、移动数据和漫游。关闭自动下载后，视频仍可边下载边播放。</string>
     <string name="avatarCropDesktopHint">拖动可移动，滚动可缩放</string>
     <string name="avatarCropHint">拖动可移动，双指可缩放</string>
     <string name="callIncomingVideo">视频来电</string>
@@ -470,6 +469,10 @@
     <string name="chatForwardOptionCancel">不转发</string>
     <string name="chatLeaveFinalQuestion">退出“{value1}”？</string>
     <string name="chatListLocalPinAbout">置顶超过 Telegram 上限（{value1} 个）的聊天，多出的部分只保存在本设备，不会同步。</string>
+    <string name="chatStickerPacksAddAllMessage">它们会添加到你的账号，并在所有设备上显示。</string>
+    <plurals name="chatStickerPacksAddAllTitle">
+        <item quantity="other">添加 {count} 个表情包？</item>
+    </plurals>
     <string name="checklistComposerPremiumRequired">发送清单需要 Telegram Premium，此账号尚未开通。</string>
     <string name="confirmApproveAllMessage">将批准全部 {value1} 位等待者。</string>
     <string name="confirmDeclineAllMessage">将拒绝全部 {value1} 位等待者。</string>
@@ -637,7 +640,6 @@
     <string name="autoDownloadSettingsPreloadStories">预加载快拍</string>
     <string name="autoDownloadSettingsPreloadingAndCalls">预加载与通话</string>
     <string name="autoDownloadSettingsSizeNever">从不</string>
-    <string name="autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor">这些设置直接作用于 TDLib 的 Wi-Fi、移动数据和漫游配置。关闭自动下载后，视频播放仍可边下边播。</string>
     <string name="autoDownloadSettingsUseLessDataForCalls">通话时减少数据用量</string>
     <string name="autoDownloadSettingsVideos">视频</string>
     <string name="autoDownloadSettingsWhenConnectedToWiFi">连接 Wi-Fi 时</string>
@@ -716,7 +718,7 @@
     <string name="businessSettingsTools">商业工具</string>
     <string name="businessSettingsTuesday">周二</string>
     <string name="businessSettingsWednesday">周三</string>
-    <string name="businessToolsAddExcludedChat">添加排除的聊天</string>
+    <string name="businessToolsAddExcludedChat">添加要排除的聊天</string>
     <string name="businessToolsAddMessage">添加留言</string>
     <string name="businessToolsAddSelectedChat">添加选定的聊天</string>
     <string name="businessToolsAfterInactiveDays">{value1} 不活动天后</string>
@@ -728,7 +730,7 @@
     <string name="businessToolsBotRights">机器人权限</string>
     <string name="businessToolsBotUsername">机器人用户名</string>
     <string name="businessToolsChatAccess">聊天机器人可访问</string>
-    <string name="businessToolsCheck">选取</string>
+    <string name="businessToolsCheck">检查</string>
     <string name="businessToolsChooseAPrivateChat">选择私人聊天</string>
     <string name="businessToolsChooseAnotherStickerSet">选择另一个已安装的贴纸集。</string>
     <string name="businessToolsChoosePrivateChat">选择私人聊天</string>
@@ -1441,7 +1443,7 @@
     <string name="communityEditSaveFailed">社群名称保存失败</string>
     <string name="communityEditSection">信息</string>
     <string name="communityEditTitle">编辑社群</string>
-    <string name="communityEditUnsupported">内置 TDLib 暂不支持此操作</string>
+    <string name="communityEditUnsupported">此版本的 Mithka 暂不支持编辑社区</string>
     <string name="communityNoChats">此社群中还没有聊天</string>
     <string name="communityShowAsOneChat">显示为一个聊天</string>
     <string name="communityShowAsOneChatDescription">在聊天列表中将此社群收纳为一个可展开的项目。</string>
@@ -1727,7 +1729,7 @@
     <string name="featureShowSafetyNotice">显示安全提示</string>
     <string name="featureSidebarTabs">侧边栏</string>
     <string name="featureTitle">功能</string>
-    <string name="feedbackReportDescription">请描述发生了什么。报告会附带应用版本、设备信息、最近的页面切换和 TDLib 操作名称。</string>
+    <string name="feedbackReportDescription">请描述发生的问题。报告会包含应用版本、设备信息，以及你最近使用的页面和操作。</string>
     <string name="feedbackReportFailed">报告发送失败，请稍后重试。</string>
     <string name="feedbackReportPlaceholder">请写明复现步骤、预期结果、实际结果，以及发生问题的页面或聊天类型。</string>
     <string name="feedbackReportPrivacy">系统不会自动收集消息内容、用户名、手机号码、文件路径或登录信息。请勿在此粘贴私密消息内容。</string>
@@ -1914,7 +1916,7 @@
     <string name="groupAdministrationLevel">等级</string>
     <string name="groupAdministrationLinkSettings">链接设置</string>
     <string name="groupAdministrationLinkedGroup">链接组</string>
-    <string name="groupAdministrationMemberLimit0IsUnlimited">会员限额（0为无限制）</string>
+    <string name="groupAdministrationMemberLimit0IsUnlimited">人数上限（0 为不限）</string>
     <string name="groupAdministrationMemberLimitMustBeBetween0And99999">会员限额必须介于 0 到 99999 之间</string>
     <string name="groupAdministrationName">姓名</string>
     <string name="groupAdministrationNeverExpires">永不过期</string>
@@ -2658,7 +2660,6 @@
     <string name="momentsSearchJoinedChannelPosts">搜索已加入频道的动态</string>
     <string name="momentsSearching">搜索中…</string>
     <string name="momentsSelectChannel">选择频道</string>
-    <string name="momentsSending">发送中</string>
     <string name="momentsShareSomethingPlaceholder">分享新鲜事...</string>
     <string name="momentsShortVideos">短视频</string>
     <string name="momentsStories">故事</string>
@@ -3445,11 +3446,11 @@
     <string name="stickerStudioSetTitleHint">1–64 个字符</string>
     <string name="stickerStudioSetType">贴纸包类型</string>
     <string name="stickerStudioShortNameSuggest">推荐</string>
-    <string name="stickerStudioSourceGenericNote">上传前客户端会检查文件类型、尺寸、时长元数据和大小；最终由 TDLib 在服务端完成校验。</string>
+    <string name="stickerStudioSourceGenericNote">上传前 Mithka 会检查文件类型、大小和时长，最终由 Telegram 审核。</string>
     <string name="stickerStudioSourceNeedsChanges">源文件需要修改</string>
-    <string name="stickerStudioSourceSpecNote">TDLib 会转换 PNG/WEBP 文件；TGS 和 WEBM 文件必须符合动画或视频贴纸规范。</string>
+    <string name="stickerStudioSourceSpecNote">PNG 和 WEBP 图片会自动转换。TGS 和 WEBM 文件必须已符合 Telegram 的动态或视频贴纸要求。</string>
     <string name="stickerStudioSourceTitle">贴纸源文件</string>
-    <string name="stickerStudioSourceWebmNote">客户端会校验 WEBM 容器和大小；VP9、透明通道、时长、尺寸和音轨的最终校验由 TDLib 在上传时完成。</string>
+    <string name="stickerStudioSourceWebmNote">Mithka 会检查 WEBM 文件及其大小。视频格式、透明度、时长和尺寸由 Telegram 在上传时检查。</string>
     <string name="stickerStudioSuggestFailed">无法生成短名称：{value1}</string>
     <string name="stickerStudioTitle">贴纸工作室</string>
     <string name="stickerStudioTitleInvalid">请输入 1–64 个字符的标题。</string>
@@ -3661,7 +3662,7 @@
     <string name="storyManagementReplaceStreamKey">替换流密钥</string>
     <string name="storyManagementSaveOrder">保存订单</string>
     <string name="storyManagementStarsPerMessage">每条消息的星数</string>
-    <string name="storyManagementStarsPerViewerMessage">每个观众留言的星星数</string>
+    <string name="storyManagementStarsPerViewerMessage">每条观众留言的星星数</string>
     <string name="storyManagementStartLiveStory">开始直播快拍</string>
     <string name="storyManagementStarting">启动中…</string>
     <string name="storyManagementStoryOrder">快拍顺序</string>
@@ -3726,7 +3727,7 @@
     <string name="suggestedPostOfferUnavailable">该消息无法转为建议帖子。</string>
     <string name="suggestedPostPaid">已收到建议帖子付款</string>
     <string name="suggestedPostPending">建议帖子 · 待审核</string>
-    <string name="suggestedPostPrice">已请求付款</string>
+    <string name="suggestedPostPrice">付款</string>
     <string name="suggestedPostRefundDeleted">帖子被提前删除，已退款</string>
     <string name="suggestedPostRefundPayment">付款已退款</string>
     <string name="suggestedPostRefunded">建议帖子付款已退款</string>
@@ -3897,7 +3898,7 @@
     <string name="telegramInvoiceCheckoutCity">城市</string>
     <string name="telegramInvoiceCheckoutConfirmPayment">确认支付</string>
     <string name="telegramInvoiceCheckoutContinueAction">继续</string>
-    <string name="telegramInvoiceCheckoutCountryCode">国家代码</string>
+    <string name="telegramInvoiceCheckoutCountryCode">国家/地区代码</string>
     <string name="telegramInvoiceCheckoutCreditOrDebitCard">信用卡或借记卡</string>
     <string name="telegramInvoiceCheckoutEmail">电子邮箱</string>
     <string name="telegramInvoiceCheckoutEnterYourTelegramPasswordToUseTheSaved">输入您的 Telegram 密码以使用保存的付款方式。</string>
@@ -3937,6 +3938,8 @@
     <string name="telegramInvoiceCheckoutUnsafeVerificationUrl">支付服务商返回了不安全的验证网址。</string>
     <string name="telegramInvoiceCheckoutVerifyPayment">验证付款</string>
     <string name="telegramMiniAppAllowValue1ToUseBiometrics">允许 {value1} 使用生物识别技术吗？</string>
+    <string name="telegramMiniAppBiometricPromptSubtitle">小程序请求验证你的身份。</string>
+    <string name="telegramMiniAppBiometricPromptTitle">验证你的身份</string>
     <string name="telegramMiniAppChangesThatYouMadeMayNotBeSaved">所作的更改可能不会保存。</string>
     <string name="telegramMiniAppDialogLabel">小程序</string>
     <string name="telegramMiniAppDownloadedToValue1">下载到 {value1}</string>

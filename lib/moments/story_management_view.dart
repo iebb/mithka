@@ -1070,6 +1070,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
         behavior: HitTestBehavior.opaque,
         onTap: () => _openStory(index),
         onLongPress: () => _storyAction(story),
+        onSecondaryTap: () => _storyAction(story),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           child: Stack(
@@ -1474,6 +1475,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
         behavior: HitTestBehavior.opaque,
         onTap: () => _openAlbum(index),
         onLongPress: () => _albumAction(index),
+        onSecondaryTap: () => _albumAction(index),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           child: Stack(

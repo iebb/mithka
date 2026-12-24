@@ -10,6 +10,7 @@ import '../../chat/media/shared_media_view.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
+import '../../components/empty_state.dart';
 import '../../components/error_toast.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -748,14 +749,10 @@ class _DownloadsViewState extends State<DownloadsView> {
                   : _items.isEmpty
                   ? ListView(
                       children: [
-                        const SizedBox(height: 160),
-                        Center(
-                          child: Text(
-                            AppStrings.t(
-                              AppStringKeys.downloadsNoDownloadsFound,
-                            ),
-                            style: TextStyle(color: c.textSecondary),
-                          ),
+                        const SizedBox(height: 120),
+                        const AppEmptyState(
+                          icon: HeroAppIcons.download,
+                          title: AppStringKeys.downloadsNoDownloadsFound,
                         ),
                         if (_nextOffset.isNotEmpty) _loadMoreButton(),
                       ],

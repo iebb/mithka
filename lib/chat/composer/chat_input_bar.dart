@@ -2303,6 +2303,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       behavior: HitTestBehavior.opaque,
       onTap: () => unawaited(_sendInlineBotResult(result)),
       onLongPress: () => unawaited(_sendInlineBotResultWithOptions(result)),
+      onSecondaryTap: () => unawaited(_sendInlineBotResultWithOptions(result)),
       child: SizedBox(
         height: 58,
         child: Padding(
@@ -2351,6 +2352,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       behavior: HitTestBehavior.opaque,
       onTap: () => unawaited(_sendInlineBotResult(result)),
       onLongPress: () => unawaited(_sendInlineBotResultWithOptions(result)),
+      onSecondaryTap: () => unawaited(_sendInlineBotResultWithOptions(result)),
       child: Container(
         decoration: BoxDecoration(
           color: c.insetFill,
@@ -2440,6 +2442,7 @@ class _ChatInputBarState extends State<ChatInputBar>
               behavior: HitTestBehavior.opaque,
               onTap: () => _sendBotCommandHint(command),
               onLongPress: () => _insertBotCommandHint(command),
+              onSecondaryTap: () => _insertBotCommandHint(command),
               child: SizedBox(
                 height: 46,
                 child: Row(
@@ -3019,6 +3022,7 @@ class _ChatInputBarState extends State<ChatInputBar>
               behavior: HitTestBehavior.opaque,
               onTap: widget.onReplyOptionsRequested,
               onLongPress: () => widget.onReplySourceJump?.call(m),
+              onSecondaryTap: () => widget.onReplySourceJump?.call(m),
               child: SizedBox(
                 height: 46,
                 child: Padding(

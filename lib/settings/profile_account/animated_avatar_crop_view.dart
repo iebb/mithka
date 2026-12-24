@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
+import '../../components/empty_state.dart';
 import '../../components/error_toast.dart';
 import '../../components/ui_components.dart';
 import '../../media/looping_media_playback.dart';
@@ -172,58 +173,62 @@ class _AnimatedAvatarCropViewState extends State<AnimatedAvatarCropView> {
         onTap: _done,
       ),
       constrainContent: false,
-      child: ColoredBox(
-        color: Colors.black,
-        child: SafeArea(
-          top: false,
-          child: Column(
-            children: [
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final side = math.min(
-                      constraints.maxWidth,
-                      constraints.maxHeight,
-                    );
-                    _viewportSide = math.max(1, side);
-                    return Center(
-                      child: SizedBox.square(
-                        dimension: side,
-                        child: _cropViewport(side),
+      child: _loadError != null
+          ? AppEmptyState.failed(
+              title: friendlyErrorText(_loadError!),
+              onRetry: () {
+                setState(() => _loadError = null);
+                _load();
+              },
+            )
+          : ColoredBox(
+              color: Colors.black,
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final side = math.min(
+                            constraints.maxWidth,
+                            constraints.maxHeight,
+                          );
+                          _viewportSide = math.max(1, side);
+                          return Center(
+                            child: SizedBox.square(
+                              dimension: side,
+                              child: _cropViewport(side),
+                            ),
+                          );
+                        },
                       ),
-                    );
-                  },
+                    ),
+                    // How to frame a picture is no help until there is one.
+                    if (_sourceSize != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
+                        child: Text(
+                          AppStrings.t(
+                            isDesktopTargetPlatform()
+                                ? AppStringKeys.avatarCropDesktopHint
+                                : AppStringKeys.avatarCropHint,
+                          ),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
-                child: Text(
-                  AppStrings.t(
-                    isDesktopTargetPlatform()
-                        ? AppStringKeys.avatarCropDesktopHint
-                        : AppStringKeys.avatarCropHint,
-                  ),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white70, fontSize: 14),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+            ),
     );
   }
 
   Widget _cropViewport(double side) {
-    if (_loadError != null) {
-      return Center(
-        child: Text(
-          friendlyErrorText(_loadError!),
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: Colors.white70),
-        ),
-      );
-    }
     if (_sourceSize == null) {
       return const Center(
         child: AppActivityIndicator(size: 28, color: Colors.white),

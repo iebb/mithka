@@ -49,15 +49,13 @@
     <string name="accountBackupLoginAndroid">Dieses Konto in Android Backup sichern</string>
     <string name="accountBackupLoginDescription">Nach der Anmeldung wird nur die Autorisierungssitzung dieses Kontos gesichert.</string>
     <string name="accountBackupLoginICloud">Dieses Konto im iCloud-Schlüsselbund sichern</string>
-    <string name="accountBackupNotice">Nur die TDLib-Sitzungsdatei wird im Keychain des Geräts gespeichert. Nachrichtendatenbanken, Medien, Protokolle und Caches werden nicht gesichert. Um diesen Keychain-Eintrag auf ein neues Gerät zu übertragen, stelle ein verschlüsseltes Geräte-Backup wieder her.</string>
-    <string name="accountBackupNoticeAndroid">In Android Backup wird nur die TDLib-Autorisierungssitzung gespeichert. Nachrichten, Medien, Protokolle und Caches werden nicht gesichert.</string>
     <string name="accountBackupNoticeDeviceOnly">Nur die Telegram-Anmeldesitzung wird auf diesem Gerät gespeichert. Sie wird nicht synchronisiert. Wenn du das Konto entfernst oder Mithka deinstallierst, wird die Sicherung gelöscht.</string>
-    <string name="accountBackupNoticeICloud">Sichert nur deine Anmeldung, keine Nachrichten oder Medien. Ist der iCloud-Schlüsselbund aktiv, steht sie auch auf deinen anderen Apple-Geräten bereit. Ein Backup auf diesem Gerät verlässt es nie.</string>
-    <string name="accountBackupNoticeMac">Sichert nur deine Anmeldung, keine Nachrichten oder Medien, im Schlüsselbund dieses Mac. Wenn du das Konto aus Mithka entfernst, wird das Backup gelöscht. Für die iCloud-Synchronisierung brauchst du Mithka aus dem App Store oder über TestFlight.</string>
-    <string name="accountBackupNoticeWithLocal">Cloud-Sicherungen können mit einem verschlüsselten Gerätebackup übertragen werden. Eine auf diesem Gerät gespeicherte Sicherung bleibt getrennt und wird nie synchronisiert. Gespeichert wird nur die TDLib-Autorisierungssitzung, nicht Nachrichten, Medien, Protokolle oder Caches.</string>
+    <string name="accountBackupNoticeICloud">Sichert nur deine Anmeldung, keine Nachrichten oder Medien. Ist der iCloud-Schlüsselbund aktiv, steht sie auch auf deinen anderen Apple-Geräten bereit. Eine Sicherung auf diesem Gerät verlässt es nie.</string>
+    <string name="accountBackupNoticeMac">Sichert nur deine Anmeldung, keine Nachrichten oder Medien, im Schlüsselbund dieses Mac. Wenn du das Konto aus Mithka entfernst, wird die Sicherung gelöscht. Für die iCloud-Synchronisierung brauchst du Mithka aus dem App Store oder über TestFlight.</string>
+    <string name="accountBackupNoticeWithLocal">Sichert nur deine Anmeldung, keine Nachrichten oder Medien. Cloud-Sicherungen ziehen mit deinem verschlüsselten Geräte-Backup um; eine Sicherung auf diesem Gerät verlässt es nie.</string>
     <string name="accountBackupNow">Jetzt sichern</string>
     <string name="accountBackupRestore">Wiederherstellen</string>
-    <string name="accountBackupRestoreAccount">Gespeichertes Konto wiederherstellen</string>
+    <string name="accountBackupRestoreAccount">Konto wiederherstellen</string>
     <string name="accountBackupRestoreMessage">Dadurch wird die gespeicherte Sitzung als neues Konto importiert. Die Sitzung muss auf den Telegram-Servern weiterhin aktiv sein.</string>
     <string name="accountBackupRestoreTitle">Gespeicherte Sitzung wiederherstellen?</string>
     <string name="accountBackupRestored">Konto wiederhergestellt</string>
@@ -290,7 +288,7 @@
     <string name="aiUnreadSummary">Zusammenfassung ungelesener Chats</string>
     <string name="aiUnreadSummaryDescription">Zeigt eine KI-Schaltfläche neben der Zahl ungelesener Nachrichten. Zusammenfassungen verwenden die Sprache der Nachrichten.</string>
     <string name="apiCredentialsCustomClientApi">Eigene Client-API</string>
-    <string name="apiCredentialsDescription">Verwende deine eigenen Telegram-Client-API-Zugangsdaten und überschreibe optional die von TDLib gemeldeten Geräte-, System- und App-Versionen. Änderungen gelten ab dem nächsten Start oder nach erneuter Anmeldung.</string>
+    <string name="apiCredentialsDescription">Verwende eigene Telegram-API-Zugangsdaten und ändere bei Bedarf, welches Gerät, System und welche App-Version Telegram sieht. Gilt nach einem Neustart oder einer erneuten Anmeldung.</string>
     <string name="apiCredentialsTitle">Eigene API-Zugangsdaten</string>
     <string name="apiCredentialsUserAgent">Gerät, das Telegram sieht</string>
     <string name="appDialogRequiredField">Erforderlich</string>
@@ -457,6 +455,7 @@
     <string name="appearanceAvatarPreviewMenuDescription">Avatar eines Gruppenmitglieds lange drücken (Desktop: Rechtsklick), um Aktionen und Vorschau anzuzeigen</string>
     <string name="appearanceAvatarPreviewMenuDescriptionDesktop">Rechtsklick auf den Avatar eines Gruppenmitglieds zeigt Aktionen und eine Fotovorschau</string>
     <string name="appearanceLargeUnreadCounts">Große Ungelesen-Zahlen</string>
+    <string name="autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor">Gilt jeweils für WLAN, mobile Daten und Roaming. Videos lassen sich auch ohne automatischen Download schon während des Ladens abspielen.</string>
     <string name="avatarCropDesktopHint">Zum Verschieben ziehen, zum Zoomen scrollen</string>
     <string name="avatarCropHint">Zum Verschieben ziehen, zum Zoomen zusammenziehen</string>
     <string name="callIncomingVideo">Eingehender Videoanruf</string>
@@ -470,6 +469,11 @@
     <string name="chatForwardOptionCancel">Nicht weiterleiten</string>
     <string name="chatLeaveFinalQuestion">„{value1}“ verlassen?</string>
     <string name="chatListLocalPinAbout">Mehr Chats anheften, als das Telegram-Limit von {value1} erlaubt. Zusätzliche bleiben nur auf diesem Gerät und werden nicht synchronisiert.</string>
+    <string name="chatStickerPacksAddAllMessage">Sie werden deinem Konto auf allen deinen Geräten hinzugefügt.</string>
+    <plurals name="chatStickerPacksAddAllTitle">
+        <item quantity="one">{count} Paket hinzufügen?</item>
+        <item quantity="other">{count} Pakete hinzufügen?</item>
+    </plurals>
     <string name="checklistComposerPremiumRequired">Zum Senden von Checklisten ist Telegram Premium nötig. Dieses Konto hat es nicht.</string>
     <string name="confirmApproveAllMessage">Alle {value1} Wartenden werden zugelassen.</string>
     <string name="confirmDeclineAllMessage">Alle {value1} Wartenden werden abgelehnt.</string>
@@ -637,7 +641,6 @@
     <string name="autoDownloadSettingsPreloadStories">Stories vorladen</string>
     <string name="autoDownloadSettingsPreloadingAndCalls">Vorladen und Anrufe</string>
     <string name="autoDownloadSettingsSizeNever">Nie</string>
-    <string name="autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor">Diese Einstellungen werden direkt auf TDLib für WLAN, mobile Daten und Roaming angewendet. Bei der Videowiedergabe können heruntergeladene Präfixe weiterhin gestreamt werden, auch wenn der vollautomatische Download deaktiviert ist.</string>
     <string name="autoDownloadSettingsUseLessDataForCalls">Weniger Daten für Anrufe verwenden</string>
     <string name="autoDownloadSettingsVideos">Videos</string>
     <string name="autoDownloadSettingsWhenConnectedToWiFi">Bei WLAN-Verbindung</string>
@@ -728,7 +731,7 @@
     <string name="businessToolsBotRights">Bot-Berechtigungen</string>
     <string name="businessToolsBotUsername">Bot-Benutzername</string>
     <string name="businessToolsChatAccess">Für den Bot zugängliche Chats</string>
-    <string name="businessToolsCheck">Auswählen</string>
+    <string name="businessToolsCheck">Prüfen</string>
     <string name="businessToolsChooseAPrivateChat">Privaten Chat auswählen</string>
     <string name="businessToolsChooseAnotherStickerSet">Wähle ein anderes installiertes Stickerset.</string>
     <string name="businessToolsChoosePrivateChat">Privaten Chat auswählen</string>
@@ -823,8 +826,8 @@
     <string name="callCamera">Kamera</string>
     <string name="callConnecting">Verbinden…</string>
     <string name="callDecline">Ablehnen</string>
-    <string name="callDisableVideo">Video ausschalten</string>
-    <string name="callEnableVideo">Video einschalten</string>
+    <string name="callDisableVideo">Video aus</string>
+    <string name="callEnableVideo">Video an</string>
     <string name="callEndToEndEncrypted">Ende-zu-Ende-verschlüsselt</string>
     <string name="callEnded">Anruf beendet</string>
     <string name="callFrontCamera">Frontkamera</string>
@@ -1448,7 +1451,7 @@
     <string name="communityEditSaveFailed">Community-Name konnte nicht gespeichert werden</string>
     <string name="communityEditSection">Info</string>
     <string name="communityEditTitle">Community bearbeiten</string>
-    <string name="communityEditUnsupported">Die mitgelieferte TDLib-Version unterstützt das noch nicht</string>
+    <string name="communityEditUnsupported">Diese Version von Mithka kann Communitys noch nicht bearbeiten</string>
     <string name="communityNoChats">In dieser Community gibt es noch keine Chats</string>
     <string name="communityShowAsOneChat">Als einen Chat anzeigen</string>
     <string name="communityShowAsOneChatDescription">Diese Community als einen aufklappbaren Eintrag in der Chatliste anzeigen.</string>
@@ -1734,7 +1737,7 @@
     <string name="featureShowSafetyNotice">Sicherheitshinweise anzeigen</string>
     <string name="featureSidebarTabs">Seitenleiste</string>
     <string name="featureTitle">Funktionen</string>
-    <string name="feedbackReportDescription">Beschreibe das Problem. Der Bericht enthält App-Build, Gerätedaten, letzte Bildschirmwechsel und TDLib-Aktionsnamen.</string>
+    <string name="feedbackReportDescription">Beschreibe, was passiert ist. Der Bericht enthält die App-Version, Gerätedaten sowie die zuletzt verwendeten Bildschirme und Aktionen.</string>
     <string name="feedbackReportFailed">Der Bericht konnte nicht gesendet werden. Versuche es später erneut.</string>
     <string name="feedbackReportPlaceholder">Schritte, erwartetes Ergebnis, tatsächliches Ergebnis und betroffener Bildschirm- oder Chattyp.</string>
     <string name="feedbackReportPrivacy">Nachrichteninhalte, Benutzernamen, Telefonnummern, Dateipfade und Anmeldedaten werden nicht automatisch erfasst. Füge hier keine privaten Nachrichten ein.</string>
@@ -2671,7 +2674,6 @@
     <string name="momentsSearchJoinedChannelPosts">Beiträge in beigetretenen Kanälen suchen</string>
     <string name="momentsSearching">Suche läuft…</string>
     <string name="momentsSelectChannel">Kanal auswählen</string>
-    <string name="momentsSending">Wird gesendet</string>
     <string name="momentsShareSomethingPlaceholder">Teile etwas Neues...</string>
     <string name="momentsShortVideos">Kurze Videos</string>
     <string name="momentsStories">Storys</string>
@@ -3461,11 +3463,11 @@
     <string name="stickerStudioSetTitleHint">1–64 Zeichen</string>
     <string name="stickerStudioSetType">Set-Typ</string>
     <string name="stickerStudioShortNameSuggest">Vorschlagen</string>
-    <string name="stickerStudioSourceGenericNote">Der Client prüft Dateityp, Abmessungen, Dauer-Metadaten und Größe vor dem Hochladen. Die abschließende serverseitige Prüfung übernimmt TDLib.</string>
+    <string name="stickerStudioSourceGenericNote">Mithka prüft vor dem Hochladen Dateityp, Größe und Länge. Die abschließende Prüfung macht Telegram.</string>
     <string name="stickerStudioSourceNeedsChanges">Quelle muss angepasst werden</string>
-    <string name="stickerStudioSourceSpecNote">PNG/WEBP-Eingaben werden von TDLib konvertiert. TGS- und WEBM-Dateien müssen bereits der Spezifikation für animierte bzw. Video-Sticker entsprechen.</string>
+    <string name="stickerStudioSourceSpecNote">PNG- und WEBP-Bilder werden für dich umgewandelt. TGS- und WEBM-Dateien müssen bereits den Telegram-Regeln für animierte bzw. Video-Sticker entsprechen.</string>
     <string name="stickerStudioSourceTitle">Sticker-Quelle</string>
-    <string name="stickerStudioSourceWebmNote">Der Client prüft den WEBM-Container und die Größe. Die verbindlichen Prüfungen für VP9, Alpha, Dauer, Abmessungen und Tonspur führt TDLib beim Hochladen durch.</string>
+    <string name="stickerStudioSourceWebmNote">Mithka prüft die WEBM-Datei und ihre Größe. Videoformat, Transparenz, Länge und Abmessungen prüft Telegram beim Hochladen.</string>
     <string name="stickerStudioSuggestFailed">Kurzname konnte nicht vorgeschlagen werden: {value1}</string>
     <string name="stickerStudioTitle">Sticker-Studio</string>
     <string name="stickerStudioTitleInvalid">Gib einen Titel mit 1 bis 64 Zeichen ein.</string>
@@ -3742,7 +3744,7 @@
     <string name="suggestedPostOfferUnavailable">Diese Nachricht kann nicht in einen vorgeschlagenen Beitrag umgewandelt werden.</string>
     <string name="suggestedPostPaid">Zahlung für vorgeschlagenen Beitrag erhalten</string>
     <string name="suggestedPostPending">Vorgeschlagener Beitrag · Prüfung ausstehend</string>
-    <string name="suggestedPostPrice">Zahlung angefordert</string>
+    <string name="suggestedPostPrice">Zahlung</string>
     <string name="suggestedPostRefundDeleted">Erstattet, weil der Beitrag vorzeitig gelöscht wurde</string>
     <string name="suggestedPostRefundPayment">Die Zahlung wurde erstattet</string>
     <string name="suggestedPostRefunded">Zahlung für vorgeschlagenen Beitrag erstattet</string>
@@ -3913,7 +3915,7 @@
     <string name="telegramInvoiceCheckoutCity">Stadt</string>
     <string name="telegramInvoiceCheckoutConfirmPayment">Zahlung bestätigen</string>
     <string name="telegramInvoiceCheckoutContinueAction">Weiter</string>
-    <string name="telegramInvoiceCheckoutCountryCode">Landeskennzahl</string>
+    <string name="telegramInvoiceCheckoutCountryCode">Ländercode</string>
     <string name="telegramInvoiceCheckoutCreditOrDebitCard">Kredit- oder Debitkarte</string>
     <string name="telegramInvoiceCheckoutEmail">E-Mail</string>
     <string name="telegramInvoiceCheckoutEnterYourTelegramPasswordToUseTheSaved">Gib dein Telegram-Passwort ein, um die gespeicherte Zahlungsmethode zu verwenden.</string>
@@ -3953,6 +3955,8 @@
     <string name="telegramInvoiceCheckoutUnsafeVerificationUrl">Der Anbieter hat eine unsichere Verifizierungs-URL zurückgegeben.</string>
     <string name="telegramInvoiceCheckoutVerifyPayment">Zahlung überprüfen</string>
     <string name="telegramMiniAppAllowValue1ToUseBiometrics">{value1} erlauben, biometrische Daten zu verwenden?</string>
+    <string name="telegramMiniAppBiometricPromptSubtitle">Eine Mini-App möchte deine Identität prüfen.</string>
+    <string name="telegramMiniAppBiometricPromptTitle">Bestätige deine Identität</string>
     <string name="telegramMiniAppChangesThatYouMadeMayNotBeSaved">Deine Änderungen werden möglicherweise nicht gespeichert.</string>
     <string name="telegramMiniAppDialogLabel">Mini-App</string>
     <string name="telegramMiniAppDownloadedToValue1">Heruntergeladen auf {value1}</string>

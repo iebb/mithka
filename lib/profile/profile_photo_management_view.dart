@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../chat/media/image_edit_view.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
+import '../components/empty_state.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -27,6 +28,7 @@ class _ProfilePhotoManagementViewState
     extends State<ProfilePhotoManagementView> {
   final TdClient _client = TdClient.shared;
   bool _loading = true;
+  bool _loadFailed = false;
   int _currentPhotoId = 0;
   int _publicPhotoId = 0;
   List<ProfilePhotoEntry> _photos = const [];
@@ -53,9 +55,14 @@ class _ProfilePhotoManagementViewState
         _currentPhotoId = snapshot.currentPhotoId;
         _publicPhotoId = snapshot.publicPhotoId;
         _photos = photos;
+        _loadFailed = false;
       });
     } catch (error) {
       if (mounted) {
+        if (_photos.isEmpty) {
+          setState(() => _loadFailed = true);
+          return;
+        }
         showToast(
           context,
           AppStrings.t(
@@ -219,6 +226,8 @@ class _ProfilePhotoManagementViewState
           Expanded(
             child: _loading
                 ? const Center(child: AppActivityIndicator(size: 24))
+                : _loadFailed
+                ? AppEmptyState.failed(onRetry: () => unawaited(_load()))
                 // A shrinkWrap grid under a ListView gets unbounded height and
                 // lays out every cell, so all 100 photos used to decode at once.
                 : CustomScrollView(

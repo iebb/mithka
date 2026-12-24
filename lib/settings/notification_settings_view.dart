@@ -999,7 +999,7 @@ class _ScopeNotificationSettingsViewState
           children: [
             SettingsRow(
               title: AppStrings.t(AppStringKeys.notificationExceptionsTitle),
-              value: notificationExceptionCountLabel(_exceptionCount),
+              value: '$_exceptionCount',
               leading: const SettingsLeadingIcon(icon: HeroAppIcons.listCheck),
               showChevron: _exceptionCount > 0,
               onTap: _exceptionCount > 0 && widget.onOpenExceptions != null
@@ -1135,7 +1135,7 @@ class _StoryNotificationSettingsViewState
           children: [
             SettingsRow(
               title: AppStrings.t(AppStringKeys.notificationExceptionsTitle),
-              value: notificationExceptionCountLabel(_exceptionCount),
+              value: '$_exceptionCount',
               leading: const SettingsLeadingIcon(icon: HeroAppIcons.listCheck),
               showChevron: _exceptionCount > 0,
               onTap: _exceptionCount > 0 && widget.onOpenExceptions != null

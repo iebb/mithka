@@ -187,6 +187,8 @@ abstract final class AppStringKeys {
   static const appearanceAvatarPreviewMenuDescriptionDesktop =
       'appearanceAvatarPreviewMenuDescriptionDesktop';
   static const appearanceLargeUnreadCounts = 'appearanceLargeUnreadCounts';
+  static const autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor =
+      'autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor';
   static const avatarCropDesktopHint = 'avatarCropDesktopHint';
   static const avatarCropHint = 'avatarCropHint';
   static const callIncomingVideo = 'callIncomingVideo';
@@ -200,6 +202,8 @@ abstract final class AppStringKeys {
   static const chatForwardOptionCancel = 'chatForwardOptionCancel';
   static const chatLeaveFinalQuestion = 'chatLeaveFinalQuestion';
   static const chatListLocalPinAbout = 'chatListLocalPinAbout';
+  static const chatStickerPacksAddAllMessage = 'chatStickerPacksAddAllMessage';
+  static const chatStickerPacksAddAllTitle = 'chatStickerPacksAddAllTitle';
   static const checklistComposerPremiumRequired =
       'checklistComposerPremiumRequired';
   static const confirmApproveAllMessage = 'confirmApproveAllMessage';
@@ -251,6 +255,10 @@ abstract final class AppStringKeys {
   static const storePurchaseWaiting = 'storePurchaseWaiting';
   static const storyAreaEditorDesktopHint = 'storyAreaEditorDesktopHint';
   static const supporterBuyOnPhone = 'supporterBuyOnPhone';
+  static const telegramMiniAppBiometricPromptSubtitle =
+      'telegramMiniAppBiometricPromptSubtitle';
+  static const telegramMiniAppBiometricPromptTitle =
+      'telegramMiniAppBiometricPromptTitle';
   static const uploadTone = 'uploadTone';
   static const imageWatermark = 'imageWatermark';
   static const messageRemindMe = 'messageRemindMe';
@@ -490,8 +498,6 @@ abstract final class AppStringKeys {
   static const accountBackupLoadSessionPlaceholder =
       'accountBackupLoadSessionPlaceholder';
   static const accountBackupLoadSessionTitle = 'accountBackupLoadSessionTitle';
-  static const accountBackupNotice = 'accountBackupNotice';
-  static const accountBackupNoticeAndroid = 'accountBackupNoticeAndroid';
   static const accountBackupNoticeDeviceOnly = 'accountBackupNoticeDeviceOnly';
   static const accountBackupNoticeICloud = 'accountBackupNoticeICloud';
   static const accountBackupNoticeWithLocal = 'accountBackupNoticeWithLocal';
@@ -2737,7 +2743,6 @@ abstract final class AppStringKeys {
   static const momentsSearchJoinedChannelPosts =
       'momentsSearchJoinedChannelPosts';
   static const momentsSelectChannel = 'momentsSelectChannel';
-  static const momentsSending = 'momentsSending';
   static const momentsShareSomethingPlaceholder =
       'momentsShareSomethingPlaceholder';
   static const momentsStories = 'momentsStories';
@@ -4188,8 +4193,6 @@ abstract final class AppStringKeys {
       'autoDownloadSettingsFileSizeLimits';
   static const autoDownloadSettingsPreloadingAndCalls =
       'autoDownloadSettingsPreloadingAndCalls';
-  static const autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor =
-      'autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor';
   static const businessSettingsAddInterval = 'businessSettingsAddInterval';
   static const businessSettingsBusinessCapabilitiesCouldNotBeLoadedForThis =
       'businessSettingsBusinessCapabilitiesCouldNotBeLoadedForThis';

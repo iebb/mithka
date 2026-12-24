@@ -243,9 +243,7 @@ class _DirectMessagesTopicRow extends StatelessWidget {
                         Text(
                           DateText.listLabel(topic.lastMessage!.date),
                           style: TextStyle(
-                            color: unread
-                                ? AppTheme.brand
-                                : colors.textTertiary,
+                            color: colors.textTertiary,
                             fontSize: 11,
                           ),
                         ),
@@ -287,24 +285,10 @@ class _DirectMessagesTopicRow extends StatelessWidget {
                       ],
                       if (unread) ...[
                         const SizedBox(width: 7),
-                        Container(
-                          constraints: const BoxConstraints(minWidth: 18),
-                          height: 18,
-                          padding: const EdgeInsets.symmetric(horizontal: 5),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: AppTheme.brand,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Text(
-                            topic.unreadCount > 0 ? '${topic.unreadCount}' : '',
-                            style: TextStyle(
-                              color: AppTheme.onBrand,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
+                        if (topic.unreadCount > 0)
+                          UnreadBadge(count: topic.unreadCount, hitSize: 0)
+                        else
+                          const RedDot(size: AppMetric.unreadDot),
                       ],
                     ],
                   ),

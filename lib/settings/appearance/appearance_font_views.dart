@@ -332,14 +332,6 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
                       fontSize: AppTextSize.footnote,
                       color: c.textTertiary,
                     ),
-                  )
-                else
-                  AppIcon(
-                    HeroAppIcons.chevronRight,
-                    size: AppIconSize.lg,
-                    color: enabled && !destructive
-                        ? c.textTertiary
-                        : Colors.transparent,
                   ),
               ],
             ),

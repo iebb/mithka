@@ -216,7 +216,6 @@ class TelegramStoreProductPickerView extends StatelessWidget {
                     ),
                   ),
                   child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Container(
                         width: 42,

@@ -477,7 +477,7 @@ class InterfaceSizeSettingsView extends StatelessWidget {
                 children: [
                   const AppearanceView()._interfaceSizeCard(context, theme),
                   const SizedBox(height: AppSpacing.xl),
-                  const AppearanceView()._interfaceSizePreview(context, theme),
+                  const AppearanceView()._interfaceSizePreview(context),
                 ],
               ),
             ),

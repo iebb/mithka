@@ -500,7 +500,6 @@ abstract final class AppMetric {
   static const double settingsTextDividerInset = AppSpacing.xxl;
   static const double maxBannerWidth = 300;
   static const double composerHeaderHeight = 64;
-  static const double composerPublishButtonHeight = 38;
   static const double composerFormatButtonWidth = 32;
   static const double composerFormatButtonHeight = 28;
 

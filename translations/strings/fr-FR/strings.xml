@@ -49,15 +49,13 @@
     <string name="accountBackupLoginAndroid">Sauvegarder ce compte avec Android Backup</string>
     <string name="accountBackupLoginDescription">Seule la session d’autorisation de ce compte sera sauvegardée après la connexion.</string>
     <string name="accountBackupLoginICloud">Sauvegarder ce compte dans le trousseau iCloud</string>
-    <string name="accountBackupNotice">Seul le fichier de session TDLib est stocké dans le Keychain de l’appareil. Les bases de données de messages, médias, journaux et caches ne sont pas sauvegardés. Pour transférer cet élément Keychain vers un nouvel appareil, restaurez une sauvegarde chiffrée de l’appareil.</string>
-    <string name="accountBackupNoticeAndroid">Seule la session d’autorisation TDLib est stockée dans Android Backup. Les messages, médias, journaux et caches ne sont pas sauvegardés.</string>
     <string name="accountBackupNoticeDeviceOnly">Seule la session Telegram est enregistrée sur cet appareil. Elle ne se synchronise pas. Le retrait du compte ou la désinstallation de Mithka supprime la sauvegarde.</string>
     <string name="accountBackupNoticeICloud">Enregistre uniquement votre connexion, pas les messages ni les médias. Si le trousseau iCloud est activé, elle est aussi disponible sur vos autres appareils Apple. Une sauvegarde sur cet appareil ne le quitte jamais.</string>
     <string name="accountBackupNoticeMac">Enregistre uniquement votre connexion, pas les messages ni les médias, dans le trousseau de ce Mac. Retirer le compte de Mithka supprime sa sauvegarde. La synchronisation iCloud nécessite la version App Store ou TestFlight de Mithka.</string>
-    <string name="accountBackupNoticeWithLocal">Les sauvegardes cloud peuvent suivre une sauvegarde chiffrée de l’appareil. Une sauvegarde enregistrée sur cet appareil reste séparée et n’est jamais synchronisée. Seule la session d’autorisation TDLib est stockée, sans messages, médias, journaux ni caches.</string>
+    <string name="accountBackupNoticeWithLocal">Enregistre uniquement votre connexion, pas les messages ni les médias. Les sauvegardes dans le cloud suivent la sauvegarde chiffrée de l’appareil ; une sauvegarde sur cet appareil ne le quitte jamais.</string>
     <string name="accountBackupNow">Sauvegarder maintenant</string>
     <string name="accountBackupRestore">Restaurer</string>
-    <string name="accountBackupRestoreAccount">Restaurer le compte enregistré</string>
+    <string name="accountBackupRestoreAccount">Restaurer un compte</string>
     <string name="accountBackupRestoreMessage">Cette action importe la session enregistrée comme nouveau compte. La session doit toujours être active sur les serveurs Telegram.</string>
     <string name="accountBackupRestoreTitle">Restaurer la session enregistrée ?</string>
     <string name="accountBackupRestored">Compte restauré</string>
@@ -290,7 +288,7 @@
     <string name="aiUnreadSummary">Résumé des discussions non lues</string>
     <string name="aiUnreadSummaryDescription">Ajoute un bouton IA à côté du nombre de non-lus. Les résumés utilisent la langue des messages.</string>
     <string name="apiCredentialsCustomClientApi">API client personnalisée</string>
-    <string name="apiCredentialsDescription">Utilisez vos propres identifiants d’API client Telegram et remplacez éventuellement les valeurs d’appareil, de système et de version de l’app transmises par TDLib. Les modifications prendront effet au prochain démarrage ou après une nouvelle connexion.</string>
+    <string name="apiCredentialsDescription">Utilisez vos propres identifiants d’API Telegram et modifiez au besoin l’appareil, le système et la version de l’app que voit Telegram. Prend effet après un redémarrage ou une nouvelle connexion.</string>
     <string name="apiCredentialsTitle">Identifiants d’API personnalisés</string>
     <string name="apiCredentialsUserAgent">Appareil vu par Telegram</string>
     <string name="appDialogRequiredField">Obligatoire</string>
@@ -457,6 +455,7 @@
     <string name="appearanceAvatarPreviewMenuDescription">Appuyez longuement sur l’avatar d’un membre du groupe (clic droit sur ordinateur) pour afficher les actions et un aperçu</string>
     <string name="appearanceAvatarPreviewMenuDescriptionDesktop">Clic droit sur l’avatar d’un membre du groupe pour afficher les actions et un aperçu de la photo</string>
     <string name="appearanceLargeUnreadCounts">Grands nombres de non-lus</string>
+    <string name="autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor">S’applique séparément au Wi-Fi, aux données mobiles et à l’itinérance. Même sans téléchargement automatique, les vidéos peuvent être lues pendant leur téléchargement.</string>
     <string name="avatarCropDesktopHint">Faites glisser pour déplacer, faites défiler pour zoomer</string>
     <string name="avatarCropHint">Faites glisser pour déplacer, pincez pour zoomer</string>
     <string name="callIncomingVideo">Appel vidéo entrant</string>
@@ -470,6 +469,11 @@
     <string name="chatForwardOptionCancel">Ne pas transférer</string>
     <string name="chatLeaveFinalQuestion">Quitter « {value1} » ?</string>
     <string name="chatListLocalPinAbout">Épinglez plus de discussions que la limite Telegram de {value1}. Les extras restent uniquement sur cet appareil.</string>
+    <string name="chatStickerPacksAddAllMessage">Ils seront ajoutés à votre compte sur tous vos appareils.</string>
+    <plurals name="chatStickerPacksAddAllTitle">
+        <item quantity="one">Ajouter {count} pack ?</item>
+        <item quantity="other">Ajouter {count} packs ?</item>
+    </plurals>
     <string name="checklistComposerPremiumRequired">L’envoi de listes nécessite Telegram Premium, que ce compte n’a pas.</string>
     <string name="confirmApproveAllMessage">Les {value1} personnes en attente seront acceptées.</string>
     <string name="confirmDeclineAllMessage">Les {value1} personnes en attente seront refusées.</string>
@@ -637,7 +641,6 @@
     <string name="autoDownloadSettingsPreloadStories">Précharger les stories</string>
     <string name="autoDownloadSettingsPreloadingAndCalls">Préchargement et appels</string>
     <string name="autoDownloadSettingsSizeNever">Jamais</string>
-    <string name="autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor">Ces paramètres sont appliqués directement à TDLib pour le Wi-Fi, les données mobiles et l'itinérance. La lecture vidéo peut toujours diffuser les préfixes téléchargés lorsque le téléchargement entièrement automatique est désactivé.</string>
     <string name="autoDownloadSettingsUseLessDataForCalls">Réduire les données pour les appels</string>
     <string name="autoDownloadSettingsVideos">Vidéos</string>
     <string name="autoDownloadSettingsWhenConnectedToWiFi">En Wi-Fi</string>
@@ -728,7 +731,7 @@
     <string name="businessToolsBotRights">Permissions du bot</string>
     <string name="businessToolsBotUsername">Nom d'utilisateur du robot</string>
     <string name="businessToolsChatAccess">Échanges accessibles par le bot</string>
-    <string name="businessToolsCheck">Cocher</string>
+    <string name="businessToolsCheck">Vérifier</string>
     <string name="businessToolsChooseAPrivateChat">Choisissez un chat privé</string>
     <string name="businessToolsChooseAnotherStickerSet">Choisissez un autre jeu d'autocollants installé.</string>
     <string name="businessToolsChoosePrivateChat">Choisissez le chat privé</string>
@@ -1448,7 +1451,7 @@
     <string name="communityEditSaveFailed">Impossible d’enregistrer le nom de la communauté</string>
     <string name="communityEditSection">Infos</string>
     <string name="communityEditTitle">Modifier la communauté</string>
-    <string name="communityEditUnsupported">La version intégrée de TDLib ne le prend pas encore en charge</string>
+    <string name="communityEditUnsupported">Cette version de Mithka ne peut pas encore modifier les communautés</string>
     <string name="communityNoChats">Aucune discussion dans cette communauté pour l’instant</string>
     <string name="communityShowAsOneChat">Afficher comme une discussion</string>
     <string name="communityShowAsOneChatDescription">Regroupez cette communauté dans un seul élément extensible de la liste.</string>
@@ -1734,7 +1737,7 @@
     <string name="featureShowSafetyNotice">Afficher les avertissements de sécurité</string>
     <string name="featureSidebarTabs">Barre latérale</string>
     <string name="featureTitle">Fonctionnalités</string>
-    <string name="feedbackReportDescription">Décrivez le problème. Le rapport inclut la version, les données de l’appareil, les écrans récents et les noms d’opérations TDLib.</string>
+    <string name="feedbackReportDescription">Décrivez ce qui s’est passé. Le rapport contient la version de l’app, les informations sur l’appareil et les écrans et actions utilisés récemment.</string>
     <string name="feedbackReportFailed">Impossible d’envoyer le rapport. Réessayez plus tard.</string>
     <string name="feedbackReportPlaceholder">Étapes, résultat attendu, résultat obtenu et écran ou type de discussion concerné.</string>
     <string name="feedbackReportPrivacy">Le contenu des messages, les noms d’utilisateur, les numéros, les chemins de fichiers et les données de connexion ne sont pas collectés automatiquement. Ne collez pas de message privé ici.</string>
@@ -2671,7 +2674,6 @@
     <string name="momentsSearchJoinedChannelPosts">Rechercher dans les chaînes rejointes</string>
     <string name="momentsSearching">Recherche…</string>
     <string name="momentsSelectChannel">Choisir une chaîne</string>
-    <string name="momentsSending">Envoi</string>
     <string name="momentsShareSomethingPlaceholder">Partagez une nouveauté...</string>
     <string name="momentsShortVideos">Courtes vidéos</string>
     <string name="momentsStories">Stories</string>
@@ -3461,11 +3463,11 @@
     <string name="stickerStudioSetTitleHint">1 à 64 caractères</string>
     <string name="stickerStudioSetType">Type d’ensemble</string>
     <string name="stickerStudioShortNameSuggest">Suggérer</string>
-    <string name="stickerStudioSourceGenericNote">Le client vérifie le type de fichier, les dimensions, les métadonnées de durée et la taille avant l’envoi. TDLib effectue la validation finale côté serveur.</string>
+    <string name="stickerStudioSourceGenericNote">Mithka vérifie le type, la taille et la durée du fichier avant l’envoi. Telegram effectue la vérification finale.</string>
     <string name="stickerStudioSourceNeedsChanges">La source doit être modifiée</string>
-    <string name="stickerStudioSourceSpecNote">Les entrées PNG/WEBP sont converties par TDLib. Les fichiers TGS et WEBM doivent déjà respecter la spécification des stickers animés ou vidéo.</string>
+    <string name="stickerStudioSourceSpecNote">Les images PNG et WEBP sont converties pour vous. Les fichiers TGS et WEBM doivent déjà respecter les règles de Telegram pour les stickers animés ou vidéo.</string>
     <string name="stickerStudioSourceTitle">Source du sticker</string>
-    <string name="stickerStudioSourceWebmNote">Le client vérifie le conteneur WEBM et la taille. TDLib effectue lors de l’envoi les vérifications faisant autorité pour VP9, l’alpha, la durée, les dimensions et la piste audio.</string>
+    <string name="stickerStudioSourceWebmNote">Mithka vérifie le fichier WEBM et sa taille. Telegram vérifie le format vidéo, la transparence, la durée et les dimensions lors de l’envoi.</string>
     <string name="stickerStudioSuggestFailed">Impossible de proposer un nom court : {value1}</string>
     <string name="stickerStudioTitle">Studio de stickers</string>
     <string name="stickerStudioTitleInvalid">Saisissez un titre de 1 à 64 caractères.</string>
@@ -3742,7 +3744,7 @@
     <string name="suggestedPostOfferUnavailable">Ce message ne peut pas être transformé en publication suggérée.</string>
     <string name="suggestedPostPaid">Paiement de la publication suggérée reçu</string>
     <string name="suggestedPostPending">Publication suggérée · en attente de validation</string>
-    <string name="suggestedPostPrice">Paiement demandé</string>
+    <string name="suggestedPostPrice">Paiement</string>
     <string name="suggestedPostRefundDeleted">Remboursé car la publication a été supprimée prématurément</string>
     <string name="suggestedPostRefundPayment">Le paiement a été remboursé</string>
     <string name="suggestedPostRefunded">Paiement de la publication suggérée remboursé</string>
@@ -3913,7 +3915,7 @@
     <string name="telegramInvoiceCheckoutCity">Ville</string>
     <string name="telegramInvoiceCheckoutConfirmPayment">Confirmer le paiement</string>
     <string name="telegramInvoiceCheckoutContinueAction">Continuer</string>
-    <string name="telegramInvoiceCheckoutCountryCode">Indicatif national</string>
+    <string name="telegramInvoiceCheckoutCountryCode">Code du pays</string>
     <string name="telegramInvoiceCheckoutCreditOrDebitCard">Carte de crédit ou de débit</string>
     <string name="telegramInvoiceCheckoutEmail">Courriel</string>
     <string name="telegramInvoiceCheckoutEnterYourTelegramPasswordToUseTheSaved">Entrez votre mot de passe Telegram pour utiliser le mode de paiement enregistré.</string>
@@ -3953,6 +3955,8 @@
     <string name="telegramInvoiceCheckoutUnsafeVerificationUrl">Le prestataire a renvoyé une URL de vérification non sécurisée.</string>
     <string name="telegramInvoiceCheckoutVerifyPayment">Vérifier le paiement</string>
     <string name="telegramMiniAppAllowValue1ToUseBiometrics">Autoriser {value1} à utiliser la biométrie ?</string>
+    <string name="telegramMiniAppBiometricPromptSubtitle">Une mini-application veut vérifier votre identité.</string>
+    <string name="telegramMiniAppBiometricPromptTitle">Confirmez votre identité</string>
     <string name="telegramMiniAppChangesThatYouMadeMayNotBeSaved">Les modifications que vous avez effectuées peuvent être perdues.</string>
     <string name="telegramMiniAppDialogLabel">Mini-application</string>
     <string name="telegramMiniAppDownloadedToValue1">Téléchargé sur {value1}</string>

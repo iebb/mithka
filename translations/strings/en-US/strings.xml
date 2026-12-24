@@ -49,8 +49,6 @@
     <string name="accountBackupLoginAndroid">Back up this account to Android Backup</string>
     <string name="accountBackupLoginDescription">Only this account’s authorization session will be saved after sign-in.</string>
     <string name="accountBackupLoginICloud">Back up this account to iCloud Keychain</string>
-    <string name="accountBackupNotice">Saves only your sign-in, in this device’s Keychain. Messages, media and settings are not included. To move it to a new device, restore from an encrypted device backup.</string>
-    <string name="accountBackupNoticeAndroid">Saves only your sign-in, in Android Backup. Messages, media and settings are not included.</string>
     <string name="accountBackupNoticeDeviceOnly">Only the Telegram sign-in session is saved on this device. It does not sync. Removing the account or uninstalling Mithka deletes its backup.</string>
     <string name="accountBackupNoticeICloud">Saves only your sign-in, not messages or media. iCloud Keychain, when it is on, also brings it to your other Apple devices. A backup on this device never leaves it.</string>
     <string name="accountBackupNoticeMac">Saves only your sign-in, not messages or media, in this Mac’s keychain. Removing the account from Mithka deletes its backup. iCloud sync needs the App Store or TestFlight version of Mithka.</string>
@@ -457,6 +455,7 @@
     <string name="appearanceAvatarPreviewMenuDescription">Long-press a group member's avatar (right-click on desktop) to show actions and a photo preview</string>
     <string name="appearanceAvatarPreviewMenuDescriptionDesktop">Right-click a group member’s avatar to show actions and a photo preview</string>
     <string name="appearanceLargeUnreadCounts">Large unread counts</string>
+    <string name="autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor">Applies separately to Wi-Fi, mobile data and roaming. Videos can still play while downloading when automatic download is off.</string>
     <string name="avatarCropDesktopHint">Drag to move, scroll to zoom</string>
     <string name="avatarCropHint">Drag to move, pinch to zoom</string>
     <string name="callIncomingVideo">Incoming video call</string>
@@ -470,6 +469,11 @@
     <string name="chatForwardOptionCancel">Do not forward</string>
     <string name="chatLeaveFinalQuestion">Leave “{value1}”?</string>
     <string name="chatListLocalPinAbout">Pin more chats than Telegram's limit of {value1}. Extra pins stay on this device and won't sync.</string>
+    <string name="chatStickerPacksAddAllMessage">They will be added to your account on all your devices.</string>
+    <plurals name="chatStickerPacksAddAllTitle">
+        <item quantity="one">Add {count} pack?</item>
+        <item quantity="other">Add {count} packs?</item>
+    </plurals>
     <string name="checklistComposerPremiumRequired">Sending checklists needs Telegram Premium, which this account doesn’t have.</string>
     <string name="confirmApproveAllMessage">All {value1} people waiting will be let in.</string>
     <string name="confirmDeclineAllMessage">All {value1} people waiting will be turned away.</string>
@@ -574,7 +578,7 @@
     <string name="appearanceSenderNameBackground">Sender name background</string>
     <string name="appearanceSenderNameReadability">Improve name readability</string>
     <string name="appearanceSenderNameReadabilityBackground">Add background</string>
-    <string name="appearanceSenderNameReadabilityBlend">Blend Color</string>
+    <string name="appearanceSenderNameReadabilityBlend">Blend color</string>
     <string name="appearanceSenderNameReadabilityNone">None</string>
     <string name="appearanceReplySenderStyle">Sender style in replies</string>
     <string name="appearanceReplySenderStyleNote">When off, reply markers use a plain accent colour without the sender's custom colour and emoji.</string>
@@ -637,7 +641,6 @@
     <string name="autoDownloadSettingsPreloadStories">Preload stories</string>
     <string name="autoDownloadSettingsPreloadingAndCalls">Preloading and calls</string>
     <string name="autoDownloadSettingsSizeNever">Never</string>
-    <string name="autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor">Applies separately to Wi-Fi, mobile data and roaming. Videos can still play while downloading when automatic download is off.</string>
     <string name="autoDownloadSettingsUseLessDataForCalls">Use less data for calls</string>
     <string name="autoDownloadSettingsVideos">Videos</string>
     <string name="autoDownloadSettingsWhenConnectedToWiFi">When connected to Wi-Fi</string>
@@ -2671,7 +2674,6 @@
     <string name="momentsSearchJoinedChannelPosts">Search posts from joined channels</string>
     <string name="momentsSearching">Searching…</string>
     <string name="momentsSelectChannel">Select channel</string>
-    <string name="momentsSending">Sending</string>
     <string name="momentsShareSomethingPlaceholder">Share something new...</string>
     <string name="momentsShortVideos">Short videos</string>
     <string name="momentsStories">Stories</string>
@@ -3742,7 +3744,7 @@
     <string name="suggestedPostOfferUnavailable">This message can’t be turned into a suggested post.</string>
     <string name="suggestedPostPaid">Suggested post payment received</string>
     <string name="suggestedPostPending">Suggested post · pending review</string>
-    <string name="suggestedPostPrice">Payment requested</string>
+    <string name="suggestedPostPrice">Payment</string>
     <string name="suggestedPostRefundDeleted">Refunded because the post was deleted early</string>
     <string name="suggestedPostRefundPayment">Payment was refunded</string>
     <string name="suggestedPostRefunded">Suggested post payment refunded</string>
@@ -3953,6 +3955,8 @@
     <string name="telegramInvoiceCheckoutUnsafeVerificationUrl">The provider returned an unsafe verification URL.</string>
     <string name="telegramInvoiceCheckoutVerifyPayment">Verify payment</string>
     <string name="telegramMiniAppAllowValue1ToUseBiometrics">Allow {value1} to use biometrics?</string>
+    <string name="telegramMiniAppBiometricPromptSubtitle">A mini app wants to check your identity.</string>
+    <string name="telegramMiniAppBiometricPromptTitle">Confirm it’s you</string>
     <string name="telegramMiniAppChangesThatYouMadeMayNotBeSaved">Changes that you made may not be saved.</string>
     <string name="telegramMiniAppDialogLabel">Mini app</string>
     <string name="telegramMiniAppDownloadedToValue1">Downloaded to {value1}</string>

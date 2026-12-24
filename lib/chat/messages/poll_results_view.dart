@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import '../../components/app_icons.dart';
+import '../../components/empty_state.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/error_text.dart';
@@ -291,8 +292,9 @@ class _PollResultsViewState extends State<PollResultsView> {
                       child: Center(child: AppActivityIndicator(size: 22)),
                     )
                   else if (_error != null)
-                    _empty(
-                      AppStrings.t(AppStringKeys.pollResultsUnableToLoadVoters),
+                    AppEmptyState.failed(
+                      title: AppStringKeys.pollResultsUnableToLoadVoters,
+                      onRetry: () => unawaited(_loadSelected()),
                     )
                   else if (voters.isEmpty)
                     _empty(

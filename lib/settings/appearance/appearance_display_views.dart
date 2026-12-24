@@ -963,13 +963,11 @@ extension _DisplayAppearanceHelpers on AppearanceView {
     );
   }
 
-  Widget _interfaceSizePreview(BuildContext context, ThemeController theme) {
+  Widget _interfaceSizePreview(BuildContext context) {
     final c = context.colors;
     return _previewCard(
       context,
-      title: AppStrings.t(AppStringKeys.appearanceInterfaceSize),
-      value: theme.interfaceScale,
-      valueLabel: InterfaceScaleSteps.percent(theme.interfaceScale),
+      title: AppStrings.t(AppStringKeys.contentSizePreview),
       child: Container(
         decoration: BoxDecoration(
           color: c.groupedBackground,
@@ -1074,8 +1072,6 @@ extension _DisplayAppearanceHelpers on AppearanceView {
   Widget _previewCard(
     BuildContext context, {
     required String title,
-    required double value,
-    String? valueLabel,
     required Widget child,
   }) {
     final c = context.colors;
@@ -1084,27 +1080,12 @@ extension _DisplayAppearanceHelpers on AppearanceView {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: AppTextSize.footnote,
-                    fontWeight: FontWeight.w500,
-                    color: c.textSecondary,
-                  ),
-                ),
-              ),
-              Text(
-                valueLabel ?? '${(value * 100).round()}%',
-                style: TextStyle(
-                  fontSize: AppTextSize.footnote,
-                  color: AppTheme.brand,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: AppTextSize.footnote,
+              color: c.textSecondary,
+            ),
           ),
           const SizedBox(height: AppSpacing.xl),
           child,

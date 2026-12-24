@@ -1561,30 +1561,11 @@ class _ChannelPostComposerViewState extends State<ChannelPostComposerView> {
             ),
           ),
           const Spacer(),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _sending ? null : _send,
-            child: Container(
-              height: AppMetric.composerPublishButtonHeight,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.xxl + AppSpacing.xxs,
-              ),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppTheme.brand.withValues(alpha: _canSend ? 1 : 0.45),
-                borderRadius: BorderRadius.circular(AppRadius.md + 1),
-              ),
-              child: Text(
-                (_sending
-                        ? AppStringKeys.momentsSending
-                        : AppStringKeys.momentsPostAction)
-                    .l10n(context),
-                style: AppTextStyle.bodyLarge(
-                  Colors.white,
-                  weight: AppTextWeight.medium,
-                ),
-              ),
-            ),
+          SettingsHeaderAction(
+            label: AppStringKeys.momentsPostAction,
+            enabled: _canSend,
+            working: _sending,
+            onTap: _send,
           ),
         ],
       ),

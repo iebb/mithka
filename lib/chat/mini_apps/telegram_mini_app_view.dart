@@ -1712,9 +1712,13 @@ class _TelegramMiniAppViewState extends State<TelegramMiniAppView>
     if (mounted) {
       granted = await showAppConfirmDialog(
         context,
-        title: reason.isEmpty
-            ? '${widget.launch.title} wants to use biometrics.'
-            : reason,
+        // The reason is the mini app's own words, so it never replaces the
+        // question itself.
+        title: AppStrings.t(
+          AppStringKeys.telegramMiniAppAllowValue1ToUseBiometrics,
+          {'value1': widget.launch.title},
+        ),
+        message: reason.isEmpty ? null : reason,
         confirmText: AppStringKeys.confirmContinue,
       );
     }

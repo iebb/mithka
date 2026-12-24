@@ -31,6 +31,7 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
   void initState() {
     super.initState();
     _blocker.addListener(_onChanged);
+    _controller.addListener(_onChanged);
     _urlController.text = _blocker.listUrl;
   }
 
@@ -125,26 +126,10 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
             ),
           ),
           const SizedBox(width: 10),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          SettingsHeaderAction(
+            label: AppStringKeys.imageEditAdd,
+            enabled: _controller.text.trim().isNotEmpty,
             onTap: _add,
-            child: Container(
-              height: 34,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppTheme.brand,
-                borderRadius: BorderRadius.circular(17),
-              ),
-              child: Text(
-                AppStrings.t(AppStringKeys.imageEditAdd),
-                style: TextStyle(
-                  fontSize: 14,
-                  color: AppTheme.onBrand,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
           ),
         ],
       ),
@@ -175,28 +160,10 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
             ),
           ),
           const SizedBox(width: 10),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _refreshing ? null : _refreshUrl,
-            child: Container(
-              height: 34,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: _refreshing ? c.insetFill : AppTheme.brand,
-                borderRadius: BorderRadius.circular(AppRadius.lg),
-              ),
-              child: _refreshing
-                  ? const AppActivityIndicator(size: 15)
-                  : Text(
-                      AppStrings.t(AppStringKeys.keywordBlockerDownload),
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: AppTheme.onBrand,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-            ),
+          SettingsHeaderAction(
+            label: AppStringKeys.keywordBlockerDownload,
+            working: _refreshing,
+            onTap: _refreshUrl,
           ),
         ],
       ),
