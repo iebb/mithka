@@ -194,6 +194,7 @@ class _ForwardOptionToggleRow extends StatelessWidget {
   Widget build(BuildContext context) => _ForwardOptionMenuRow(
     icon: icon,
     label: label,
+    toggled: value,
     trailing: AppSwitch(
       value: value,
       semanticLabel: label,
@@ -210,6 +211,7 @@ class _ForwardOptionMenuRow extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.trailing,
+    this.toggled,
     this.color,
     super.key,
   });
@@ -218,6 +220,9 @@ class _ForwardOptionMenuRow extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
   final Widget? trailing;
+
+  /// Set when [trailing] is a switch: the whole row is then that switch.
+  final bool? toggled;
   final Color? color;
 
   @override
@@ -225,6 +230,8 @@ class _ForwardOptionMenuRow extends StatelessWidget {
     final colors = context.colors;
     return AppInteractiveSurface(
       onTap: onTap,
+      semanticLabel: label,
+      toggled: toggled,
       borderRadius: BorderRadius.circular(AppRadius.md),
       child: SizedBox(
         height: 48,

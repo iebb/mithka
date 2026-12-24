@@ -1736,38 +1736,43 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       child: Listener(
         onPointerDown: _trackDoubleTapDown,
         onPointerUp: _trackDoubleTapUp,
-        child: GestureDetector(
-          key: _bubbleKey,
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _handleTap(detailForced),
-          // A long press on a link opens the link's own menu; everywhere else it
-          // is the message's menu (the reference client checks the pressed span first).
-          onLongPressStart:
-              !desktopTouchInteraction &&
-                  widget.bubble.mobileTextSelectionAreaKey == null
-              ? _handleLongPressStart
-              : null,
-          onSecondaryTapUp: desktopInteraction ? null : _handleSecondaryTapUp,
-          child: KeyedSubtree(
-            key: ValueKey('messageTapTarget-${message.id}'),
-            child: desktopInteraction
-                ? Listener(
-                    onPointerDown: (event) => _handleDesktopPointerDown(
-                      event,
-                      touchGesturesEnabled: desktopTouchInteraction,
-                    ),
-                    onPointerMove: _handleDesktopPointerMove,
-                    onPointerUp: _handleDesktopPointerUp,
-                    onPointerCancel: _handleDesktopPointerCancel,
-                    child: KeyedSubtree(
-                      key: ValueKey('messageTextSelectionArea-${message.id}'),
-                      child: DesktopMessageTextSelectionArea(
-                        selectionAreaKey: _desktopSelectionAreaKey,
-                        child: contentBody,
+        child: Semantics(
+          // Where a card inside takes the tap for itself, this element stayed
+          // behind without a name; and nothing said who wrote a message.
+          label: _speaker(outgoing),
+          child: GestureDetector(
+            key: _bubbleKey,
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _handleTap(detailForced),
+            // A long press on a link opens the link's own menu; everywhere else it
+            // is the message's menu (the reference client checks the pressed span first).
+            onLongPressStart:
+                !desktopTouchInteraction &&
+                    widget.bubble.mobileTextSelectionAreaKey == null
+                ? _handleLongPressStart
+                : null,
+            onSecondaryTapUp: desktopInteraction ? null : _handleSecondaryTapUp,
+            child: KeyedSubtree(
+              key: ValueKey('messageTapTarget-${message.id}'),
+              child: desktopInteraction
+                  ? Listener(
+                      onPointerDown: (event) => _handleDesktopPointerDown(
+                        event,
+                        touchGesturesEnabled: desktopTouchInteraction,
                       ),
-                    ),
-                  )
-                : contentBody,
+                      onPointerMove: _handleDesktopPointerMove,
+                      onPointerUp: _handleDesktopPointerUp,
+                      onPointerCancel: _handleDesktopPointerCancel,
+                      child: KeyedSubtree(
+                        key: ValueKey('messageTextSelectionArea-${message.id}'),
+                        child: DesktopMessageTextSelectionArea(
+                          selectionAreaKey: _desktopSelectionAreaKey,
+                          child: contentBody,
+                        ),
+                      ),
+                    )
+                  : contentBody,
+            ),
           ),
         ),
       ),
@@ -2060,7 +2065,16 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
 
   /// The avatar only needs a recognizer when a caller actually wants the taps;
   /// previews and tests pass neither.
-  Widget _avatarTapTarget(Widget avatar, {required bool withLongPress}) {
+  /// The author's name for screen readers, unless the bubble already shows it.
+  String? _speaker(bool outgoing) {
+    if (outgoing && !message.senderIsChat) {
+      return widget.bubble.meName.l10n(context);
+    }
+    if (!widget.bubble.isGroup) return widget.bubble.peerTitle;
+    return widget.bubble.showSenderName ? null : message.senderName;
+  }
+
+  Widget _avatarTapTarget(PhotoAvatar avatar, {required bool withLongPress}) {
     final onTap = widget.bubble.onAvatarTap;
     final onLongPress = withLongPress ? widget.bubble.onAvatarLongPress : null;
     final onLongPressAt = withLongPress
@@ -2096,7 +2110,11 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           onSecondaryTap: onSecondaryTap == null
               ? null
               : () => onSecondaryTap(message, boundsOf()),
-          child: avatar,
+          child: Semantics(
+            label: avatar.title,
+            excludeSemantics: true,
+            child: avatar,
+          ),
         );
       },
     );
@@ -4406,27 +4424,31 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     int? photoGalleryIndex,
   }) {
     if (block.kind == RichMessageBlockKind.photo && block.image != null) {
-      return GestureDetector(
-        onTap: () {
-          final openGallery = widget.bubble.onOpenImageGallery;
-          if (block.hasSpoiler && openGallery != null) {
-            openGallery(items: [block.image!], startIndex: 0);
-            return;
-          }
-          if (openGallery != null &&
-              photoGalleryIndex != null &&
-              photoGalleryItems.isNotEmpty) {
-            openGallery(
-              items: photoGalleryItems,
-              startIndex: photoGalleryIndex,
-            );
-            return;
-          }
-          widget.bubble.onOpenImage?.call(_richMediaMessage(block));
-        },
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          child: TDImage(photo: block.image),
+      return Semantics(
+        label: AppStrings.t(AppStringKeys.historyKindPhoto),
+        image: true,
+        child: GestureDetector(
+          onTap: () {
+            final openGallery = widget.bubble.onOpenImageGallery;
+            if (block.hasSpoiler && openGallery != null) {
+              openGallery(items: [block.image!], startIndex: 0);
+              return;
+            }
+            if (openGallery != null &&
+                photoGalleryIndex != null &&
+                photoGalleryItems.isNotEmpty) {
+              openGallery(
+                items: photoGalleryItems,
+                startIndex: photoGalleryIndex,
+              );
+              return;
+            }
+            widget.bubble.onOpenImage?.call(_richMediaMessage(block));
+          },
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            child: TDImage(photo: block.image),
+          ),
         ),
       );
     }
@@ -5298,46 +5320,52 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           )
         : // The play button sits in the middle; a note under it showed through.
           ColoredBox(color: AppTheme.brand.withValues(alpha: 0.12));
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      onTapDown: (_) => onTapDown?.call(),
-      onTapCancel: onTapEnd,
-      onTapUp: (_) => onTapEnd?.call(),
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.control),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            art,
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 90),
-              color: Colors.black.withValues(alpha: pressed ? 0.34 : 0.18),
-            ),
-            Center(
-              child: Container(
-                width: 32,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.42),
-                  shape: BoxShape.circle,
-                ),
-                child: loading
-                    ? const AppActivityIndicator(size: 15, color: Colors.white)
-                    : AppIcon(
-                        playing ? HeroAppIcons.pause : HeroAppIcons.play,
-                        color: Colors.white,
-                        size: 17,
-                      ),
+    return Semantics(
+      label: AppStrings.t(AppStringKeys.musicPlayerPlay),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        onTapDown: (_) => onTapDown?.call(),
+        onTapCancel: onTapEnd,
+        onTapUp: (_) => onTapEnd?.call(),
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.control),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              art,
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 90),
+                color: Colors.black.withValues(alpha: pressed ? 0.34 : 0.18),
               ),
-            ),
-          ],
+              Center(
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.42),
+                    shape: BoxShape.circle,
+                  ),
+                  child: loading
+                      ? const AppActivityIndicator(
+                          size: 15,
+                          color: Colors.white,
+                        )
+                      : AppIcon(
+                          playing ? HeroAppIcons.pause : HeroAppIcons.play,
+                          color: Colors.white,
+                          size: 17,
+                        ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -6178,18 +6206,22 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     // picture inside bars instead, which read as a stretched, padded card.
     final media = GestureDetector(
       onTap: () => widget.bubble.onOpenImage?.call(message),
-      child: SizedBox(
-        width: frameSize.width,
-        height: frameSize.height,
-        child: ClipRRect(
-          key: ValueKey('messageMediaClip-${message.id}'),
-          borderRadius: mediaBorderRadius,
-          child: TDImage(
-            photo: image,
-            cornerRadius: 0,
-            cacheWidth: _cachePx(frameSize.width),
-            cacheHeight: _cachePx(frameSize.height),
-            showProgress: true,
+      child: Semantics(
+        image: true,
+        label: AppStrings.t(AppStringKeys.historyKindPhoto),
+        child: SizedBox(
+          width: frameSize.width,
+          height: frameSize.height,
+          child: ClipRRect(
+            key: ValueKey('messageMediaClip-${message.id}'),
+            borderRadius: mediaBorderRadius,
+            child: TDImage(
+              photo: image,
+              cornerRadius: 0,
+              cacheWidth: _cachePx(frameSize.width),
+              cacheHeight: _cachePx(frameSize.height),
+              showProgress: true,
+            ),
           ),
         ),
       ),
@@ -6742,27 +6774,33 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             children: [
               Row(
                 children: [
-                  GestureDetector(
-                    onTap: () => _voice.toggleVoice(voice.file),
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: outgoing
-                            ? _outgoingTextColor.withValues(alpha: 0.25)
-                            : AppTheme.brand.withValues(alpha: 0.12),
+                  Semantics(
+                    label: _voice.isPlaying
+                        ? AppStrings.t(AppStringKeys.musicPlayerPause)
+                        : AppStrings.t(AppStringKeys.musicPlayerPlay),
+                    button: true,
+                    child: GestureDetector(
+                      onTap: () => _voice.toggleVoice(voice.file),
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: outgoing
+                              ? _outgoingTextColor.withValues(alpha: 0.25)
+                              : AppTheme.brand.withValues(alpha: 0.12),
+                        ),
+                        child: _voice.isLoading
+                            ? AppActivityIndicator(size: 14, color: fg)
+                            : AppIcon(
+                                _voice.isPlaying
+                                    ? HeroAppIcons.pause
+                                    : HeroAppIcons.play,
+                                size: 14,
+                                color: fg,
+                              ),
                       ),
-                      child: _voice.isLoading
-                          ? AppActivityIndicator(size: 14, color: fg)
-                          : AppIcon(
-                              _voice.isPlaying
-                                  ? HeroAppIcons.pause
-                                  : HeroAppIcons.play,
-                              size: 14,
-                              color: fg,
-                            ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -6772,47 +6810,64 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                         final w = box.maxWidth;
                         void seekAt(double dx) =>
                             _voice.seekFraction(dx / w, voice.duration);
-                        return GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTapDown: (d) => seekAt(d.localPosition.dx),
-                          onHorizontalDragStart: (d) =>
-                              seekAt(d.localPosition.dx),
-                          onHorizontalDragUpdate: (d) =>
-                              seekAt(d.localPosition.dx),
-                          child: SizedBox(
-                            height: 22,
-                            child: Stack(
-                              alignment: Alignment.centerLeft,
-                              children: [
-                                Container(
-                                  height: 3,
-                                  decoration: BoxDecoration(
-                                    color: track,
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
-                                ),
-                                FractionallySizedBox(
-                                  widthFactor: frac,
-                                  child: Container(
+                        double moved(double by) => (frac + by).clamp(0.0, 1.0);
+                        String at(double by) =>
+                            formatMediaDuration((total * moved(by)).inSeconds);
+                        return Semantics(
+                          slider: true,
+                          label: AppStrings.t(AppStringKeys.historyKindVoice),
+                          value: at(0),
+                          increasedValue: at(0.1),
+                          decreasedValue: at(-0.1),
+                          onIncrease: () => unawaited(
+                            _voice.seekFraction(moved(0.1), voice.duration),
+                          ),
+                          onDecrease: () => unawaited(
+                            _voice.seekFraction(moved(-0.1), voice.duration),
+                          ),
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            excludeFromSemantics: true,
+                            onTapDown: (d) => seekAt(d.localPosition.dx),
+                            onHorizontalDragStart: (d) =>
+                                seekAt(d.localPosition.dx),
+                            onHorizontalDragUpdate: (d) =>
+                                seekAt(d.localPosition.dx),
+                            child: SizedBox(
+                              height: 22,
+                              child: Stack(
+                                alignment: Alignment.centerLeft,
+                                children: [
+                                  Container(
                                     height: 3,
                                     decoration: BoxDecoration(
-                                      color: fg,
+                                      color: track,
                                       borderRadius: BorderRadius.circular(2),
                                     ),
                                   ),
-                                ),
-                                Align(
-                                  alignment: Alignment(frac * 2 - 1, 0),
-                                  child: Container(
-                                    width: 11,
-                                    height: 11,
-                                    decoration: BoxDecoration(
-                                      color: fg,
-                                      shape: BoxShape.circle,
+                                  FractionallySizedBox(
+                                    widthFactor: frac,
+                                    child: Container(
+                                      height: 3,
+                                      decoration: BoxDecoration(
+                                        color: fg,
+                                        borderRadius: BorderRadius.circular(2),
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                  Align(
+                                    alignment: Alignment(frac * 2 - 1, 0),
+                                    child: Container(
+                                      width: 11,
+                                      height: 11,
+                                      decoration: BoxDecoration(
+                                        color: fg,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         );

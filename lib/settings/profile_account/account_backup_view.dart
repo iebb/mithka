@@ -227,12 +227,14 @@ class _AccountBackupViewState extends State<AccountBackupView> {
           ),
         ),
       ),
-      transitionBuilder: (_, animation, _, child) => FadeTransition(
-        opacity: animation,
-        child: ScaleTransition(
+      transitionBuilder: (context, animation, _, child) => AppMotion.fadeWith(
+        context,
+        animation,
+        move: (child) => ScaleTransition(
           scale: Tween<double>(begin: 0.96, end: 1).animate(animation),
           child: child,
         ),
+        child: child,
       ),
     );
   }

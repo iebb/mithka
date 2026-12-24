@@ -109,6 +109,7 @@ class DesktopRowActionButton extends StatelessWidget {
   Widget build(BuildContext context) => Builder(
     builder: (buttonContext) => Tooltip(
       message: semanticLabel.l10n(context),
+      excludeFromSemantics: true,
       child: AppInteractiveSurface(
         semanticLabel: semanticLabel.l10n(context),
         onTap: () {

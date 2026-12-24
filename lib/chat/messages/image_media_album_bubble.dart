@@ -279,15 +279,20 @@ class ImageMediaAlbumBubble extends StatelessWidget {
           onSecondaryTap: outgoing || onAvatarSecondaryTap == null
               ? null
               : () => onAvatarSecondaryTap?.call(first, boundsOf()),
-          child: PhotoAvatar(
-            title: avatarTitle,
-            photo: avatarPhoto,
-            size: 38 * ContentSizeScope.of(context).appScale,
-            isDeleted:
-                !outgoing && (isGroup ? first.senderIsDeleted : peerIsDeleted),
-            onlinePresence: showAvatarOnlineStatus && !outgoing
-                ? (isGroup ? first.senderPresence : peerPresence)
-                : AvatarPresence.none,
+          child: Semantics(
+            label: avatarTitle,
+            excludeSemantics: true,
+            child: PhotoAvatar(
+              title: avatarTitle,
+              photo: avatarPhoto,
+              size: 38 * ContentSizeScope.of(context).appScale,
+              isDeleted:
+                  !outgoing &&
+                  (isGroup ? first.senderIsDeleted : peerIsDeleted),
+              onlinePresence: showAvatarOnlineStatus && !outgoing
+                  ? (isGroup ? first.senderPresence : peerPresence)
+                  : AvatarPresence.none,
+            ),
           ),
         );
       },

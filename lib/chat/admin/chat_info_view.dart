@@ -24,6 +24,7 @@ import '../../components/app_interactive_surface.dart';
 import '../../components/empty_state.dart';
 import '../../components/error_toast.dart';
 import '../../components/icon_grid.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -1674,9 +1675,9 @@ class _ChatFolderMembershipViewState extends State<ChatFolderMembershipView> {
               NavHeader(
                 title: AppStrings.t(AppStringKeys.chatInfoChatFolders),
                 onBack: () => Navigator.of(context).pop(),
-                trailing: GestureDetector(
+                trailing: LabeledTap(
                   key: const ValueKey('chat-folder-add'),
-                  behavior: HitTestBehavior.opaque,
+                  label: AppStrings.t(AppStringKeys.chatInfoNewFolder),
                   onTap: _loading ? null : _openCreateFolderPrompt,
                   child: Padding(
                     padding: const EdgeInsets.all(4),

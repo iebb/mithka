@@ -208,66 +208,74 @@ class SettingsSearchField extends StatelessWidget {
       compact ? 34.0 : AppMetric.searchHeight,
       scaledLineHeight + AppSpacing.xxl,
     );
-    final field = Container(
-      key: const ValueKey('settings-search-container'),
-      height: height,
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? AppSpacing.md : AppSpacing.lg,
-      ),
-      decoration: BoxDecoration(
-        color: onWhite ? c.insetFill : c.searchFill,
-        borderRadius: BorderRadius.circular(AppRadius.control),
-      ),
-      child: Row(
-        children: [
-          AppIcon(
-            HeroAppIcons.magnifyingGlass,
-            size: iconSize,
-            color: c.textTertiary,
-          ),
-          SizedBox(width: compact ? AppSpacing.sm : AppSpacing.md),
-          Expanded(
-            child: TextField(
-              key: const ValueKey('settings-search-field'),
-              controller: controller,
-              focusNode: focusNode,
-              textInputAction: textInputAction,
-              onChanged: onChanged,
-              onSubmitted: onSubmitted,
-              style: TextStyle(fontSize: fontSize, color: c.textPrimary),
-              decoration: InputDecoration(
-                isCollapsed: true,
-                border: InputBorder.none,
-                hintText: hintText.l10n(context),
-                hintStyle: TextStyle(fontSize: fontSize, color: c.textTertiary),
+    // An element of its own: it used to join the page title, so a screen reader
+    // met one text field as large as the window.
+    final field = Semantics(
+      container: true,
+      child: Container(
+        key: const ValueKey('settings-search-container'),
+        height: height,
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? AppSpacing.md : AppSpacing.lg,
+        ),
+        decoration: BoxDecoration(
+          color: onWhite ? c.insetFill : c.searchFill,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+        ),
+        child: Row(
+          children: [
+            AppIcon(
+              HeroAppIcons.magnifyingGlass,
+              size: iconSize,
+              color: c.textTertiary,
+            ),
+            SizedBox(width: compact ? AppSpacing.sm : AppSpacing.md),
+            Expanded(
+              child: TextField(
+                key: const ValueKey('settings-search-field'),
+                controller: controller,
+                focusNode: focusNode,
+                textInputAction: textInputAction,
+                onChanged: onChanged,
+                onSubmitted: onSubmitted,
+                style: TextStyle(fontSize: fontSize, color: c.textPrimary),
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  hintText: hintText.l10n(context),
+                  hintStyle: TextStyle(
+                    fontSize: fontSize,
+                    color: c.textTertiary,
+                  ),
+                ),
               ),
             ),
-          ),
-          if (controller != null)
-            ValueListenableBuilder<TextEditingValue>(
-              valueListenable: controller!,
-              builder: (context, value, _) => value.text.isEmpty
-                  ? const SizedBox.shrink()
-                  : AppInteractiveSurface(
-                      semanticLabel: AppStringKeys.countryPickerCancel.l10n(
-                        context,
-                      ),
-                      onTap: () {
-                        controller!.clear();
-                        onChanged?.call('');
-                      },
-                      borderRadius: BorderRadius.circular(AppRadius.control),
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpacing.xs),
-                        child: AppIcon(
-                          HeroAppIcons.xmark,
-                          size: AppIconSize.md,
-                          color: c.textTertiary,
+            if (controller != null)
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: controller!,
+                builder: (context, value, _) => value.text.isEmpty
+                    ? const SizedBox.shrink()
+                    : AppInteractiveSurface(
+                        semanticLabel: AppStringKeys.countryPickerCancel.l10n(
+                          context,
+                        ),
+                        onTap: () {
+                          controller!.clear();
+                          onChanged?.call('');
+                        },
+                        borderRadius: BorderRadius.circular(AppRadius.control),
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.xs),
+                          child: AppIcon(
+                            HeroAppIcons.xmark,
+                            size: AppIconSize.md,
+                            color: c.textTertiary,
+                          ),
                         ),
                       ),
-                    ),
-            ),
-        ],
+              ),
+          ],
+        ),
       ),
     );
     return field;
@@ -1619,15 +1627,22 @@ class SettingsFieldRow extends StatelessWidget {
           ],
           ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 72, maxWidth: 220),
-            child: Text(
-              label.l10n(context),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: SettingsMetrics.title(context.colors.textPrimary),
+            child: ExcludeSemantics(
+              child: Text(
+                label.l10n(context),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: SettingsMetrics.title(context.colors.textPrimary),
+              ),
             ),
           ),
           SizedBox(width: SettingsMetrics.gap),
-          Expanded(child: field),
+          Expanded(
+            // The label belongs to the field: read apart, the field had none.
+            child: MergeSemantics(
+              child: Semantics(label: label.l10n(context), child: field),
+            ),
+          ),
         ],
       ),
     ),

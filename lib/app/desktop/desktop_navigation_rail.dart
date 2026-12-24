@@ -369,6 +369,7 @@ class _DesktopGhostModeButton extends StatelessWidget {
       height: 42,
       child: Tooltip(
         message: label,
+        excludeFromSemantics: true,
         waitDuration: const Duration(milliseconds: 450),
         child: AppInteractiveSurface(
           semanticLabel: label,
@@ -410,6 +411,7 @@ class _DesktopApplicationMenuButton extends StatelessWidget {
       height: 42,
       child: Tooltip(
         message: label,
+        excludeFromSemantics: true,
         waitDuration: const Duration(milliseconds: 450),
         child: AppInteractiveSurface(
           semanticLabel: label,
@@ -454,6 +456,7 @@ class _DesktopThemeToggleButton extends StatelessWidget {
       height: 42,
       child: Tooltip(
         message: label,
+        excludeFromSemantics: true,
         // Hover still explains the button; a long press must reach
         // AppInteractiveSurface instead of showing the label, because that
         // press flips day/night for this run.
@@ -871,6 +874,7 @@ class _DesktopAccountSwitchButton extends StatelessWidget {
       height: 42,
       child: Tooltip(
         message: label,
+        excludeFromSemantics: true,
         waitDuration: const Duration(milliseconds: 450),
         child: AppInteractiveSurface(
           semanticLabel: label,
@@ -1158,6 +1162,7 @@ class _DesktopNavigationActionButton extends StatelessWidget {
       height: 42,
       child: Tooltip(
         message: action.label,
+        excludeFromSemantics: true,
         waitDuration: const Duration(milliseconds: 450),
         child: AppInteractiveSurface(
           semanticLabel: action.label,
@@ -1222,9 +1227,11 @@ class _DesktopNavigationButton extends StatelessWidget {
           ),
           Tooltip(
             message: destination.label,
+            excludeFromSemantics: true,
             waitDuration: const Duration(milliseconds: 450),
             child: AppInteractiveSurface(
               semanticLabel: destination.label,
+              semanticValue: unread > 0 ? '$unread' : null,
               selected: selected,
               onTap: onTap,
               borderRadius: BorderRadius.circular(AppRadius.control),

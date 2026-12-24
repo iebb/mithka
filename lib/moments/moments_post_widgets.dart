@@ -930,6 +930,7 @@ class _PostActions extends StatelessWidget {
           _actionButton(
             context,
             HeroAppIcons.comment,
+            label: AppStrings.t(AppStringKeys.messageLeaveAComment),
             onTap: () => onComment(post),
           ),
         ],
@@ -937,6 +938,7 @@ class _PostActions extends StatelessWidget {
         _actionButton(
           context,
           HeroAppIcons.forward,
+          label: AppStrings.t(AppStringKeys.storyViewerShare),
           onTap: () => _forward(context),
         ),
       ],
@@ -946,10 +948,11 @@ class _PostActions extends StatelessWidget {
   Widget _actionButton(
     BuildContext context,
     AppIconData icon, {
+    required String label,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return LabeledTap(
+      label: label,
       onTap: onTap,
       child: SizedBox.square(
         dimension: _actionSize,

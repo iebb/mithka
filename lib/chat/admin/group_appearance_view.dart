@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import '../../components/app_icons.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -450,8 +451,12 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
               for (final option in _profileColors.take(8))
                 Opacity(
                   opacity: _canUse(option.requiredLevel) ? 1 : 0.48,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  child: LabeledTap(
+                    label:
+                        '${AppStrings.t(AppStringKeys.appearanceColor)} ${option.id + 1}',
+                    selected: option.id == _profileColorId,
+                    explainOnHover: false,
+                    borderRadius: BorderRadius.circular(999),
                     onTap: () => _setProfileColor(option),
                     child: Container(
                       width: 34,

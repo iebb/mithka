@@ -10,6 +10,7 @@ import '../../chat/stickers/sticker_store.dart';
 import '../../components/app_icons.dart';
 import '../../components/confirm_dialog.dart';
 import '../../components/empty_state.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -160,8 +161,9 @@ class _BusinessIntroStickerPickerViewState
                 itemBuilder: (_, index) {
                   final pack = _store.packs[index];
                   final selected = pack.id == _activePackId;
-                  return GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  return LabeledTap(
+                    label: pack.title,
+                    selected: selected,
                     onTap: () => _selectPack(pack),
                     child: Container(
                       width: 42,

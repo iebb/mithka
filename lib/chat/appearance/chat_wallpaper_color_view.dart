@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import '../../components/app_icons.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
@@ -129,6 +130,7 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
           _colorStops(),
           const SizedBox(height: 12),
           _slider(
+            name: AppStringKeys.chatWallpaperColor,
             value: _color.hue / 360,
             painter: const _HueTrackPainter(),
             onChanged: (value) => setState(
@@ -137,6 +139,7 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
           ),
           const SizedBox(height: 12),
           _slider(
+            name: AppStringKeys.chatWallpaperColor,
             value: _color.saturation,
             painter: _SaturationTrackPainter(_color.withSaturation(1)),
             onChanged: (value) => setState(
@@ -145,6 +148,7 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
           ),
           const SizedBox(height: 12),
           _slider(
+            name: AppStringKeys.chatWallpaperColor,
             value: _color.value,
             painter: _ValueTrackPainter(_color.withValue(1)),
             onChanged: (value) => setState(
@@ -165,7 +169,7 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
                       separatorBuilder: (_, _) => const SizedBox(width: 9),
                       itemBuilder: (context, index) {
                         if (index == 0) return _noPatternChoice();
-                        return _patternChoice(_patterns[index - 1]);
+                        return _patternChoice(_patterns[index - 1], index);
                       },
                     ),
             ),
@@ -174,6 +178,7 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
               _label(AppStringKeys.chatWallpaperIntensity),
               const SizedBox(height: 9),
               _slider(
+                name: AppStringKeys.chatWallpaperIntensity,
                 value: _intensity / 100,
                 painter: _PlainTrackPainter(c.linkBlue),
                 onChanged: (value) =>
@@ -220,11 +225,13 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
   );
 
   Widget _slider({
+    required String name,
     required double value,
     required CustomPainter painter,
     required ValueChanged<double> onChanged,
   }) {
     return _WallpaperValueSlider(
+      name: name.l10n(context),
       value: value,
       painter: painter,
       onChanged: onChanged,
@@ -233,6 +240,7 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
 
   Widget _noPatternChoice() {
     return _patternFrame(
+      label: AppStrings.t(AppStringKeys.groupAppearanceNone),
       selected: _pattern == null,
       onTap: () => setState(() => _pattern = null),
       child: ColoredBox(
@@ -250,7 +258,7 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
     );
   }
 
-  Widget _patternChoice(ChatWallpaper wallpaper) {
+  Widget _patternChoice(ChatWallpaper wallpaper, int number) {
     final selected = _pattern?.backgroundId == wallpaper.backgroundId;
     final preview = wallpaper
         .withColors(_rgbColors)
@@ -258,6 +266,7 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
         .withIntensity(_intensity);
     final resolved = widget.controller.resolvedWallpaper(preview);
     return _patternFrame(
+      label: '${AppStrings.t(AppStringKeys.chatWallpaperPattern)} $number',
       selected: selected,
       onTap: () => setState(() => _pattern = wallpaper),
       child: ChatWallpaperBackground(
@@ -273,8 +282,12 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
     return Row(
       children: [
         for (var index = 0; index < _colors.length; index++) ...[
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          LabeledTap(
+            label:
+                '${AppStrings.t(AppStringKeys.appearanceColor)} ${index + 1}',
+            selected: index == _selectedColor,
+            explainOnHover: false,
+            borderRadius: BorderRadius.circular(999),
             onTap: () => setState(() => _selectedColor = index),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 140),
@@ -298,6 +311,7 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
         if (_colors.length < 4)
           _colorAction(
             HeroAppIcons.plus,
+            AppStrings.t(AppStringKeys.storyAdd),
             () => setState(() {
               final source = _color;
               _colors.add(source.withHue((source.hue + 38) % 360));
@@ -308,6 +322,7 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
           const SizedBox(width: 8),
           _colorAction(
             HeroAppIcons.minus,
+            AppStrings.t(AppStringKeys.stickerStudioRemove),
             () => setState(() {
               _colors.removeAt(_selectedColor);
               _selectedColor = _selectedColor.clamp(0, _colors.length - 1);
@@ -318,16 +333,18 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
         if (_colors.length == 2)
           _colorAction(
             HeroAppIcons.rotate,
+            AppStrings.t(AppStringKeys.imageEditRotate),
             () => setState(() => _rotationAngle = (_rotationAngle + 45) % 360),
           ),
       ],
     );
   }
 
-  Widget _colorAction(AppIconData icon, VoidCallback onTap) {
+  Widget _colorAction(AppIconData icon, String label, VoidCallback onTap) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return LabeledTap(
+      label: label,
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: onTap,
       child: Container(
         width: 34,
@@ -344,13 +361,17 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
   }
 
   Widget _patternFrame({
+    required String label,
     required bool selected,
     required VoidCallback onTap,
     required Widget child,
   }) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return LabeledTap(
+      label: label,
+      selected: selected,
+      explainOnHover: false,
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: onTap,
       child: Container(
         width: 78,
@@ -413,11 +434,13 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
 
 class _WallpaperValueSlider extends StatelessWidget {
   const _WallpaperValueSlider({
+    required this.name,
     required this.value,
     required this.painter,
     required this.onChanged,
   });
 
+  final String name;
   final double value;
   final CustomPainter painter;
   final ValueChanged<double> onChanged;
@@ -426,42 +449,53 @@ class _WallpaperValueSlider extends StatelessWidget {
   Widget build(BuildContext context) {
     void update(Offset local, double width) =>
         onChanged((local.dx / width).clamp(0.0, 1.0));
-    return LayoutBuilder(
-      builder: (context, constraints) => GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (details) =>
-            update(details.localPosition, constraints.maxWidth),
-        onHorizontalDragUpdate: (details) =>
-            update(details.localPosition, constraints.maxWidth),
-        child: SizedBox(
-          height: 30,
-          child: Stack(
-            alignment: Alignment.centerLeft,
-            children: [
-              Positioned.fill(
-                top: 9,
-                bottom: 9,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  child: CustomPaint(painter: painter),
-                ),
-              ),
-              Positioned(
-                left: value.clamp(0.0, 1.0) * (constraints.maxWidth - 24),
-                child: Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFFFFF),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0x33000000)),
-                    boxShadow: const [
-                      BoxShadow(color: Color(0x30000000), blurRadius: 4),
-                    ],
+    String percent(double value) => '${(value.clamp(0, 1) * 100).round()}%';
+    return Semantics(
+      slider: true,
+      label: name,
+      value: percent(value),
+      increasedValue: percent(value + 0.05),
+      decreasedValue: percent(value - 0.05),
+      onIncrease: () => onChanged((value + 0.05).clamp(0.0, 1.0)),
+      onDecrease: () => onChanged((value - 0.05).clamp(0.0, 1.0)),
+      child: LayoutBuilder(
+        builder: (context, constraints) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTapDown: (details) =>
+              update(details.localPosition, constraints.maxWidth),
+          onHorizontalDragUpdate: (details) =>
+              update(details.localPosition, constraints.maxWidth),
+          child: SizedBox(
+            height: 30,
+            child: Stack(
+              alignment: Alignment.centerLeft,
+              children: [
+                Positioned.fill(
+                  top: 9,
+                  bottom: 9,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    child: CustomPaint(painter: painter),
                   ),
                 ),
-              ),
-            ],
+                Positioned(
+                  left: value.clamp(0.0, 1.0) * (constraints.maxWidth - 24),
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFFFF),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: const Color(0x33000000)),
+                      boxShadow: const [
+                        BoxShadow(color: Color(0x30000000), blurRadius: 4),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

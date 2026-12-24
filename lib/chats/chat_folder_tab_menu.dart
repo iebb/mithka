@@ -8,9 +8,11 @@
 
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../app/bottom_bar_layout.dart';
 import '../components/app_icons.dart';
 import '../components/chat_folder_icons.dart';
+import '../components/labeled_tap.dart';
 import '../components/toast.dart';
 import '../settings/chat_folder_service.dart';
 import '../theme/app_motion.dart';
@@ -207,9 +209,9 @@ class _ChatFolderReorderSheetState extends State<ChatFolderReorderSheet> {
                       ),
                     ),
                   ),
-                  GestureDetector(
+                  LabeledTap(
                     key: const ValueKey('chat-folder-reorder-close'),
-                    behavior: HitTestBehavior.opaque,
+                    label: AppStrings.t(AppStringKeys.musicPlayerClose),
                     onTap: () => Navigator.of(context).pop(),
                     child: Padding(
                       padding: const EdgeInsets.all(6),

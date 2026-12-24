@@ -1675,12 +1675,14 @@ extension _ChatViewActions on _ChatViewState {
           curve: Curves.easeOutCubic,
           reverseCurve: Curves.easeInCubic,
         );
-        return FadeTransition(
-          opacity: curved,
-          child: ScaleTransition(
+        return AppMotion.fadeWith(
+          context,
+          curved,
+          move: (child) => ScaleTransition(
             scale: Tween<double>(begin: 0.98, end: 1).animate(curved),
             child: child,
           ),
+          child: child,
         );
       },
     );

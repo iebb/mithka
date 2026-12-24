@@ -823,12 +823,14 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
           curve: Curves.easeOutCubic,
           reverseCurve: Curves.easeInCubic,
         );
-        return FadeTransition(
-          opacity: curved,
-          child: ScaleTransition(
+        return AppMotion.fadeWith(
+          context,
+          curved,
+          move: (child) => ScaleTransition(
             scale: Tween<double>(begin: 0.96, end: 1).animate(curved),
             child: child,
           ),
+          child: child,
         );
       },
     );
@@ -921,12 +923,14 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
           curve: Curves.easeOutCubic,
           reverseCurve: Curves.easeInCubic,
         );
-        return FadeTransition(
-          opacity: curved,
-          child: ScaleTransition(
+        return AppMotion.fadeWith(
+          context,
+          curved,
+          move: (child) => ScaleTransition(
             scale: Tween<double>(begin: 0.96, end: 1).animate(curved),
             child: child,
           ),
+          child: child,
         );
       },
     );

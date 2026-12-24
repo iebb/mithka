@@ -684,6 +684,8 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
     final canOpen = item.evidenceIds.isNotEmpty;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      // The numbers behind the text are the same links, with a name.
+      excludeFromSemantics: true,
       onTap: canOpen ? () => _openEvidence(item.evidenceIds.first) : null,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),

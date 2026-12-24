@@ -9,6 +9,7 @@ import '../chat/composer/location_picker_view.dart';
 import '../chat/media/image_edit_view.dart';
 import '../components/app_icons.dart';
 import '../components/discard_guard.dart';
+import '../components/labeled_tap.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
@@ -1052,6 +1053,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                         top: 14,
                         child: _darkRoundButton(
                           HeroAppIcons.xmark,
+                          AppStrings.t(AppStringKeys.musicPlayerClose),
                           () => Navigator.of(context).pop(),
                         ),
                       ),
@@ -1136,6 +1138,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                 children: [
                   _darkRoundButton(
                     HeroAppIcons.xmark,
+                    AppStrings.t(AppStringKeys.musicPlayerClose),
                     () => unawaited(Navigator.of(context).maybePop()),
                   ),
                   const Spacer(),
@@ -1159,7 +1162,11 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                       ),
                     ),
                   const Spacer(),
-                  _darkRoundButton(HeroAppIcons.pen, () => _editMedia(0)),
+                  _darkRoundButton(
+                    HeroAppIcons.pen,
+                    AppStrings.t(AppStringKeys.messageActionEdit),
+                    () => _editMedia(0),
+                  ),
                 ],
               ),
             ),
@@ -1199,6 +1206,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                         top: 12,
                         child: _darkRoundButton(
                           HeroAppIcons.trash,
+                          AppStrings.t(AppStringKeys.chatDelete),
                           () => setState(() => _media.removeAt(0)),
                         ),
                       ),
@@ -1256,14 +1264,23 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
             child: Row(
               children: [
-                _darkRoundButton(HeroAppIcons.images, _pickGallery),
+                _darkRoundButton(
+                  HeroAppIcons.images,
+                  AppStrings.t(AppStringKeys.storyGallery),
+                  _pickGallery,
+                ),
                 if (_hasCamera) ...[
                   const SizedBox(width: 10),
-                  _darkRoundButton(HeroAppIcons.camera, _openCamera),
+                  _darkRoundButton(
+                    HeroAppIcons.camera,
+                    AppStrings.t(AppStringKeys.storyCamera),
+                    _openCamera,
+                  ),
                 ],
                 const SizedBox(width: 10),
                 _darkRoundButton(
                   _areas.isEmpty ? HeroAppIcons.link : HeroAppIcons.check,
+                  AppStrings.t(AppStringKeys.storyClickableAreasHint),
                   _areas.isEmpty ? _addArea : _editAreas,
                 ),
                 const Spacer(),
@@ -1359,24 +1376,23 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
     ),
   );
 
-  Widget _darkRoundButton(AppIconData icon, VoidCallback onTap) => Semantics(
-    button: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        width: 44,
-        height: 44,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: const Color(0xB32C2C2E),
-          shape: BoxShape.circle,
-          border: Border.all(color: const Color(0x33FFFFFF)),
+  Widget _darkRoundButton(AppIconData icon, String label, VoidCallback onTap) =>
+      LabeledTap(
+        label: label,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          width: 44,
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: const Color(0xB32C2C2E),
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0x33FFFFFF)),
+          ),
+          child: AppIcon(icon, size: 21, color: Colors.white),
         ),
-        child: AppIcon(icon, size: 21, color: Colors.white),
-      ),
-    ),
-  );
+      );
 
   Future<void> _openShareSettings() async {
     if (_targets.isEmpty || _targetChatId == null || _media.isEmpty) return;

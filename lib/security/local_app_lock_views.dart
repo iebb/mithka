@@ -2064,6 +2064,7 @@ class _PinPad extends StatelessWidget {
           children: [
             _PadIconButton(
               icon: _biometricIcon(biometricKind),
+              label: AppStrings.t(_biometricName(biometricKind)),
               enabled: enabled && onBiometric != null,
               onTap: onBiometric,
               lockScreenStyle: lockScreenStyle,
@@ -2076,6 +2077,7 @@ class _PinPad extends StatelessWidget {
             ),
             _PadIconButton(
               icon: HeroAppIcons.backspace,
+              label: AppStrings.t(AppStringKeys.chatDelete),
               enabled: enabled,
               onTap: onDelete,
               lockScreenStyle: lockScreenStyle,
@@ -2255,12 +2257,14 @@ class _NumberKey extends StatelessWidget {
 class _PadIconButton extends StatelessWidget {
   const _PadIconButton({
     required this.icon,
+    required this.label,
     required this.enabled,
     required this.onTap,
     this.lockScreenStyle = false,
   });
 
   final AppIconData icon;
+  final String label;
   final bool enabled;
   final VoidCallback? onTap;
   final bool lockScreenStyle;
@@ -2273,6 +2277,7 @@ class _PadIconButton extends StatelessWidget {
     final palette = _AppLockPalette.of(context);
     return Semantics(
       button: true,
+      label: label,
       child: _PressableKey(
         enabled: enabled,
         onTap: onTap,

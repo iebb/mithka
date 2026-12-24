@@ -17,6 +17,7 @@ import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/document_file_icon.dart';
 import '../../components/error_toast.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/byte_text.dart';
@@ -523,8 +524,10 @@ class _FileDetailViewState extends State<FileDetailView> {
                 ),
               )
             else
-              GestureDetector(
+              LabeledTap(
                 key: const ValueKey('file-detail-pause'),
+                label: AppStrings.t(AppStringKeys.confirmCancel),
+                borderRadius: BorderRadius.circular(999),
                 onTap: _canceling ? null : _cancel,
                 child: Container(
                   width: 34,

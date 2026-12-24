@@ -979,6 +979,7 @@ class _PreviewToolbarButton extends StatelessWidget {
       hint: enabled ? null : disabledReason,
       child: Tooltip(
         message: tooltip,
+        excludeFromSemantics: true,
         child: AppInteractiveSurface(
           semanticLabel: label,
           onTap: enabled ? onTap : null,

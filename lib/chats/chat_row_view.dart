@@ -378,11 +378,18 @@ class ChatRowView extends StatelessWidget {
             Positioned(
               right: 0,
               top: 0,
-              child: UnreadBadge(
-                count: chat.unreadCount,
-                muted: archived || chat.isMuted,
-                onClear: onClearUnread,
-                chatAvatar: isTouchTargetPlatform(),
+              // Read out as "3 unread messages", not a bare number.
+              child: Semantics(
+                label: AppStrings.t(AppStringKeys.chatUnreadMessagesCount, {
+                  'value1': chat.unreadCount,
+                }),
+                excludeSemantics: true,
+                child: UnreadBadge(
+                  count: chat.unreadCount,
+                  muted: archived || chat.isMuted,
+                  onClear: onClearUnread,
+                  chatAvatar: isTouchTargetPlatform(),
+                ),
               ),
             )
           else if (chat.isMarkedUnread)
@@ -444,11 +451,14 @@ class ChatRowView extends StatelessWidget {
             color: c.textTertiary,
           ),
         if (chat.isMuted)
-          AppIcon(
-            HeroAppIcons.bellSlash,
-            key: const ValueKey('chat-row-muted'),
-            size: AppIconSize.sm,
-            color: c.textTertiary,
+          Semantics(
+            label: AppStrings.t(AppStringKeys.notificationExceptionMuted),
+            child: AppIcon(
+              HeroAppIcons.bellSlash,
+              key: const ValueKey('chat-row-muted'),
+              size: AppIconSize.sm,
+              color: c.textTertiary,
+            ),
           ),
         if (showTrailingIndicator) ?trailingIndicator,
       ],
@@ -474,6 +484,7 @@ class _UnreadActivityBadge extends StatelessWidget {
     final colors = context.colors;
     return Semantics(
       label: '$label: $countLabel',
+      excludeSemantics: true,
       child: Container(
         constraints: const BoxConstraints(minHeight: AppMetric.unreadBadgeMin),
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),

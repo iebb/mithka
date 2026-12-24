@@ -157,15 +157,16 @@ Future<MessageSendConfiguration?> showMessageSendOptionsSheet(
         ),
       );
     },
-    transitionBuilder: (_, animation, _, child) {
+    transitionBuilder: (context, animation, _, child) {
       final curved = CurvedAnimation(
         parent: animation,
         curve: Curves.easeOutCubic,
         reverseCurve: Curves.easeInCubic,
       );
-      return FadeTransition(
-        opacity: curved,
-        child: useCenteredModal
+      return AppMotion.fadeWith(
+        context,
+        curved,
+        move: (child) => useCenteredModal
             ? ScaleTransition(
                 scale: Tween<double>(begin: 0.96, end: 1).animate(curved),
                 child: child,
@@ -177,6 +178,7 @@ Future<MessageSendConfiguration?> showMessageSendOptionsSheet(
                 ).animate(curved),
                 child: child,
               ),
+        child: child,
       );
     },
   );
@@ -851,15 +853,16 @@ Future<DateTime?> showOwnedSchedulePicker({
         ),
       );
     },
-    transitionBuilder: (_, animation, _, child) {
+    transitionBuilder: (context, animation, _, child) {
       final curved = CurvedAnimation(
         parent: animation,
         curve: Curves.easeOutCubic,
         reverseCurve: Curves.easeInCubic,
       );
-      return FadeTransition(
-        opacity: curved,
-        child: useCenteredModal
+      return AppMotion.fadeWith(
+        context,
+        curved,
+        move: (child) => useCenteredModal
             ? ScaleTransition(
                 scale: Tween<double>(begin: 0.96, end: 1).animate(curved),
                 child: child,
@@ -871,6 +874,7 @@ Future<DateTime?> showOwnedSchedulePicker({
                 ).animate(curved),
                 child: child,
               ),
+        child: child,
       );
     },
   );

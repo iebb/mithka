@@ -677,12 +677,14 @@ Future<bool> _promptEnableTheming(BuildContext context) async {
     barrierColor: const Color(0x66000000),
     transitionDuration: const Duration(milliseconds: 160),
     pageBuilder: (_, _, _) => const _EnableThemingDialog(),
-    transitionBuilder: (_, animation, _, child) => FadeTransition(
-      opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
-      child: ScaleTransition(
+    transitionBuilder: (context, animation, _, child) => AppMotion.fadeWith(
+      context,
+      CurvedAnimation(parent: animation, curve: Curves.easeOut),
+      move: (child) => ScaleTransition(
         scale: Tween(begin: 0.96, end: 1.0).animate(animation),
         child: child,
       ),
+      child: child,
     ),
   );
   return enabled ?? false;

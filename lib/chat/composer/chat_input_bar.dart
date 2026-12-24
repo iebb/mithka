@@ -5007,6 +5007,7 @@ class _ChatInputBarState extends State<ChatInputBar>
           padding: const EdgeInsets.only(right: 2),
           child: Tooltip(
             message: label,
+            excludeFromSemantics: true,
             child: AppInteractiveSurface(
               key: const ValueKey('desktopComposerSenderPicker'),
               semanticLabel: label,
@@ -5056,6 +5057,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       padding: const EdgeInsets.only(right: 2),
       child: Tooltip(
         message: semanticLabel,
+        excludeFromSemantics: true,
         child: AppInteractiveSurface(
           key: key,
           semanticLabel: semanticLabel,

@@ -10,6 +10,7 @@ import '../chat/chat_picker_view.dart';
 import '../chat/chat_view.dart';
 import '../chat/media/video_player_view.dart';
 import '../components/app_icons.dart';
+import '../components/labeled_tap.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
 import '../tdlib/json_helpers.dart';
@@ -549,6 +550,7 @@ class _ShortVideoViewState extends State<ShortVideoView> {
         children: [
           _roundButton(
             icon: HeroAppIcons.chevronLeft,
+            label: AppStrings.t(AppStringKeys.navigationBack),
             onTap: () => Navigator.of(context).maybePop(),
           ),
           const SizedBox(width: 10),
@@ -565,7 +567,11 @@ class _ShortVideoViewState extends State<ShortVideoView> {
               ),
             ),
           ),
-          _roundButton(icon: HeroAppIcons.gear, onTap: _configureDuration),
+          _roundButton(
+            icon: HeroAppIcons.gear,
+            label: AppStrings.t(AppStringKeys.profileSettings),
+            onTap: _configureDuration,
+          ),
         ],
       ),
     );
@@ -573,10 +579,12 @@ class _ShortVideoViewState extends State<ShortVideoView> {
 
   Widget _roundButton({
     required AppIconData icon,
+    required String label,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return LabeledTap(
+      label: label,
+      borderRadius: BorderRadius.circular(999),
       onTap: onTap,
       child: Container(
         width: 42,

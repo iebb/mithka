@@ -363,8 +363,8 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           child: Row(
             children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              LabeledTap(
+                label: AppStrings.t(AppStringKeys.navigationBack),
                 onTap: () => Navigator.of(context).pop(),
                 child: Padding(
                   padding: const EdgeInsets.only(right: 10),
@@ -976,8 +976,8 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
                 : null,
             trailing: Builder(
               builder: (menuContext) {
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                return LabeledTap(
+                  label: AppStrings.t(AppStringKeys.momentsMore),
                   onTap: () => showChannelPostMenu(menuContext, post),
                   child: Padding(
                     padding: const EdgeInsets.all(4),

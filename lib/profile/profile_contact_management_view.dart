@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
+
 import '../chat/media/image_edit_view.dart';
 import '../components/app_dialog.dart';
 import '../components/app_icons.dart';
@@ -15,6 +17,7 @@ import '../settings/profile_account/edit_field_view.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import 'personal_chat_picker.dart';
 import 'profile_contact_service.dart';
@@ -148,12 +151,14 @@ class _ProfileContactManagementViewState
       barrierLabel: context.l10n.t(AppStringKeys.confirmCancel),
       barrierColor: Colors.black.withValues(alpha: 0.52),
       transitionDuration: const Duration(milliseconds: 160),
-      transitionBuilder: (_, animation, _, child) => FadeTransition(
-        opacity: animation,
-        child: ScaleTransition(
+      transitionBuilder: (context, animation, _, child) => AppMotion.fadeWith(
+        context,
+        animation,
+        move: (child) => ScaleTransition(
           scale: Tween<double>(begin: 0.96, end: 1).animate(animation),
           child: child,
         ),
+        child: child,
       ),
       pageBuilder: (context, _, _) => _ContactEditDialog(
         contactName: _displayName,
@@ -329,12 +334,14 @@ class _ProfileContactManagementViewState
       barrierLabel: context.l10n.t(AppStringKeys.confirmCancel),
       barrierColor: Colors.black.withValues(alpha: 0.52),
       transitionDuration: const Duration(milliseconds: 160),
-      transitionBuilder: (_, animation, _, child) => FadeTransition(
-        opacity: animation,
-        child: ScaleTransition(
+      transitionBuilder: (context, animation, _, child) => AppMotion.fadeWith(
+        context,
+        animation,
+        move: (child) => ScaleTransition(
           scale: Tween<double>(begin: 0.96, end: 1).animate(animation),
           child: child,
         ),
+        child: child,
       ),
       pageBuilder: (_, _, _) => const _BirthdateDialog(),
     );

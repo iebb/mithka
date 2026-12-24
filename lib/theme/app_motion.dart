@@ -38,6 +38,18 @@ abstract final class AppMotion {
   static Duration duration(BuildContext context, Duration normal) =>
       isReduced(context) ? instant : normal;
 
+  /// A fade joined by a slight zoom or slide; with reduced motion, only the
+  /// fade.
+  static Widget fadeWith(
+    BuildContext context,
+    Animation<double> animation, {
+    required Widget Function(Widget child) move,
+    required Widget child,
+  }) => FadeTransition(
+    opacity: animation,
+    child: isReduced(context) ? child : move(child),
+  );
+
   /// Desktop panes and routes replace content in place. Keeping their child at
   /// the full destination bounds avoids briefly uncovering the native window
   /// canvas at a list/detail boundary while a route is changing.

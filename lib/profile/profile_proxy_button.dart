@@ -107,6 +107,7 @@ class _ProfileProxyButtonState extends State<ProfileProxyButton> {
         final label = proxyStatusLabel(snapshot.indicator);
         return Tooltip(
           message: label,
+          excludeFromSemantics: true,
           child: AppInteractiveSurface(
             semanticLabel: label,
             isButton: true,

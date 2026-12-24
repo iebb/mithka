@@ -7,10 +7,12 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
+
 import '../app/active_conversation.dart';
 import '../app/app_navigator.dart';
 import '../app/ipad_window_chrome.dart';
@@ -26,6 +28,7 @@ import '../components/app_date_picker.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/desktop_affordances.dart';
+import '../components/labeled_tap.dart';
 import '../components/photo_avatar.dart';
 import '../components/settings_window_chrome.dart';
 import '../components/strip_arrows.dart';
@@ -1914,9 +1917,9 @@ class _SearchViewState extends State<SearchView> {
                   child: Row(
                     children: [
                       if (widget.showBackButton)
-                        GestureDetector(
+                        LabeledTap(
                           key: const ValueKey('search-view-back'),
-                          behavior: HitTestBehavior.opaque,
+                          label: AppStrings.t(AppStringKeys.navigationBack),
                           onTap: () => Navigator.of(context).pop(),
                           child: Padding(
                             padding: const EdgeInsets.only(right: 10),
@@ -2074,9 +2077,9 @@ class _SearchViewState extends State<SearchView> {
   /// an ordinary screen; in a window that draws its own caption buttons it
   /// takes the caption row instead, which lines it up with those buttons and
   /// leaves the field the window's full width.
-  Widget _discoveryButton({double height = 34}) => GestureDetector(
+  Widget _discoveryButton({double height = 34}) => LabeledTap(
     key: const ValueKey('search-discovery-button'),
-    behavior: HitTestBehavior.opaque,
+    label: AppStrings.t(AppStringKeys.publicDiscoveryDiscover),
     onTap: () {
       _focus.unfocus();
       Navigator.of(context).push(

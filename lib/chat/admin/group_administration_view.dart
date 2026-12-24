@@ -9,6 +9,7 @@ import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
 import '../../components/empty_state.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -1292,8 +1293,8 @@ class _ChatInviteLinksAdministrationViewState
             ),
           ),
         ),
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        LabeledTap(
+          label: AppStrings.t(AppStringKeys.groupAdministrationNewInviteLink),
           onTap: _loading ? null : _create,
           child: Padding(
             padding: const EdgeInsets.all(6),
@@ -2227,7 +2228,8 @@ class _ForumTopicsAdministrationViewState
         .toList();
     return _AdminPage(
       title: AppStrings.t(AppStringKeys.groupAdministrationForumTopics),
-      trailing: GestureDetector(
+      trailing: LabeledTap(
+        label: AppStrings.t(AppStringKeys.groupAdministrationNewTopic),
         onTap: _create,
         child: Padding(
           padding: const EdgeInsets.all(6),

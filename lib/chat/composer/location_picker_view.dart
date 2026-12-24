@@ -17,6 +17,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import '../../components/app_icons.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../platform/ohos_support.dart';
@@ -355,8 +356,8 @@ class _LocationPickerViewState extends State<LocationPickerView> {
   }
 
   Widget _mapControlButton(AppColors c, AppIconData icon, VoidCallback onTap) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return LabeledTap(
+      label: icon == HeroAppIcons.plus ? '+' : '−',
       onTap: onTap,
       child: SizedBox(
         width: 44,

@@ -565,7 +565,9 @@ class _DesktopPrimaryWindowFrameState extends State<DesktopPrimaryWindowFrame> {
                 child: MediaQuery.removePadding(
                   context: context,
                   removeTop: true,
-                  child: widget.child,
+                  // The pages below must not hide the title bar and its
+                  // search field from screen readers.
+                  child: Semantics(container: true, child: widget.child),
                 ),
               ),
             ],

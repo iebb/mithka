@@ -789,10 +789,14 @@ class _SettingsViewState extends State<SettingsView> {
     }
     return KeyedSubtree(
       key: ValueKey('settings-detail-${chosen.id}'),
-      child: Navigator(
-        onGenerateRoute: (_) => MaterialPageRoute<void>(
-          builder: (_) => SettingsSplitPaneScope(
-            child: (chosen.splitDestination ?? chosen.destination)(),
+      child: Semantics(
+        // Its route would otherwise hide the category list from screen readers.
+        container: true,
+        child: Navigator(
+          onGenerateRoute: (_) => MaterialPageRoute<void>(
+            builder: (_) => SettingsSplitPaneScope(
+              child: (chosen.splitDestination ?? chosen.destination)(),
+            ),
           ),
         ),
       ),

@@ -34,6 +34,7 @@ import '../../platform/ohos_support.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
+import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
 import '../chat_picker_view.dart';
 import '../links_search/link_handler.dart';
@@ -241,15 +242,17 @@ Future<bool> openTelegramMiniApp(
           parent: animation,
           curve: Curves.easeOutCubic,
         );
-        return FadeTransition(
-          opacity: curve,
-          child: SlideTransition(
+        return AppMotion.fadeWith(
+          context,
+          curve,
+          move: (child) => SlideTransition(
             position: Tween<Offset>(
               begin: const Offset(0, 1),
               end: Offset.zero,
             ).animate(curve),
             child: child,
           ),
+          child: child,
         );
       },
     ),
@@ -1254,12 +1257,14 @@ class _TelegramMiniAppViewState extends State<TelegramMiniAppView>
         buttons: buttons,
         colors: colors,
       ),
-      transitionBuilder: (_, animation, _, child) => FadeTransition(
-        opacity: animation,
-        child: ScaleTransition(
+      transitionBuilder: (context, animation, _, child) => AppMotion.fadeWith(
+        context,
+        animation,
+        move: (child) => ScaleTransition(
           scale: Tween<double>(begin: 0.96, end: 1).animate(animation),
           child: child,
         ),
+        child: child,
       ),
     );
   }

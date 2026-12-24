@@ -13,6 +13,7 @@ import '../../components/ui_components.dart';
 import '../../l10n/currency_text.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
+import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
 import 'telegram_payment_service.dart';
 import 'telegram_webview_security.dart';
@@ -1147,12 +1148,14 @@ Future<String?> showPaymentPasswordDialog(BuildContext context) async {
       controller: controller,
       onSubmit: () => Navigator.of(dialogContext).pop(controller.text),
     ),
-    transitionBuilder: (_, animation, _, child) => FadeTransition(
-      opacity: animation,
-      child: ScaleTransition(
+    transitionBuilder: (context, animation, _, child) => AppMotion.fadeWith(
+      context,
+      animation,
+      move: (child) => ScaleTransition(
         scale: Tween<double>(begin: 0.96, end: 1).animate(animation),
         child: child,
       ),
+      child: child,
     ),
   );
   controller.clear();

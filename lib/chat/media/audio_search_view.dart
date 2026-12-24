@@ -13,6 +13,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 
 import '../../app/ipad_window_chrome.dart';
 import '../../components/app_icons.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
@@ -255,8 +256,8 @@ class _AudioSearchViewState extends State<AudioSearchView> {
               child: Row(
                 children: [
                   if (widget.showBackButton)
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
+                    LabeledTap(
+                      label: AppStrings.t(AppStringKeys.navigationBack),
                       onTap: () => unawaited(_close()),
                       child: Padding(
                         padding: const EdgeInsets.only(right: 10),

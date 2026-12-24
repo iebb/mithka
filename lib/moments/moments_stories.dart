@@ -375,8 +375,8 @@ class _StoriesViewState extends State<StoriesView> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                LabeledTap(
+                  label: AppStrings.t(AppStringKeys.groupAdminRefresh),
                   onTap: _model.refresh,
                   child: Padding(
                     padding: const EdgeInsets.all(5),
@@ -389,9 +389,9 @@ class _StoriesViewState extends State<StoriesView> {
                 ),
                 if (_canPublish) ...[
                   const SizedBox(width: 12),
-                  GestureDetector(
+                  LabeledTap(
                     key: const ValueKey('stories-publish-action'),
-                    behavior: HitTestBehavior.opaque,
+                    label: AppStrings.t(AppStringKeys.storiesNew),
                     onTap: _createStory,
                     child: Padding(
                       padding: const EdgeInsets.all(5),

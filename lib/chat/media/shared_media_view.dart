@@ -21,6 +21,7 @@ import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/document_file_icon.dart';
 import '../../components/error_toast.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -1769,7 +1770,17 @@ class _SharedMediaViewState extends State<SharedMediaView> {
 
   Widget _mediaTile(ChatMessage message, List<ChatMessage> media) {
     final video = message.video;
-    return GestureDetector(
+    return LabeledTap(
+      label: [
+        AppStrings.t(
+          video == null
+              ? AppStringKeys.historyKindPhoto
+              : AppStringKeys.historyKindVideo,
+        ),
+        DateText.listLabel(message.date),
+      ].join(', '),
+      explainOnHover: false,
+      borderRadius: BorderRadius.zero,
       onTap: () {
         if (video != null) {
           Navigator.of(context).push(

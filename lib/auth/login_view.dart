@@ -2140,6 +2140,7 @@ class _LoginViewState extends State<LoginView> {
     final badgeText = badgeCount > 99 ? '99+' : '$badgeCount';
     return Tooltip(
       message: tooltip,
+      excludeFromSemantics: true,
       child: AppInteractiveSurface(
         key: key,
         semanticLabel: tooltip,
@@ -2872,100 +2873,109 @@ class _VerificationCodeInputState extends State<_VerificationCodeInput> {
     final desktop = isDesktopTargetPlatform(Theme.of(context).platform);
     final boxCount = math.max(4, math.min(widget.length, 8));
     final code = widget.controller.text;
-    return Semantics(
-      label: AppStrings.t(AppStringKeys.loginVerificationCode),
-      textField: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.enabled ? _focusNode.requestFocus : null,
-        child: SizedBox(
-          height: desktop ? _DesktopLoginMetrics.codeBoxHeight + 8 : 58,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: TextField(
-                  focusNode: _focusNode,
-                  controller: widget.controller,
-                  enabled: widget.enabled,
-                  keyboardType: widget.numericOnly
-                      ? TextInputType.number
-                      : TextInputType.text,
-                  inputFormatters: [
-                    if (widget.numericOnly)
-                      FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(widget.length),
-                  ],
-                  autofillHints: const [AutofillHints.oneTimeCode],
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  enableInteractiveSelection: false,
-                  showCursor: false,
-                  style: const TextStyle(
-                    color: Colors.transparent,
-                    fontSize: 1,
-                    height: 1,
-                  ),
-                  cursorColor: Colors.transparent,
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    isCollapsed: true,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                  onChanged: widget.onChanged,
-                ),
-              ),
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      const gap = 8.0;
-                      final boxWidth = math.min(
-                        desktop ? _DesktopLoginMetrics.codeBoxMaxWidth : 48.0,
-                        (constraints.maxWidth - gap * (boxCount - 1)) /
-                            boxCount,
-                      );
-                      // Desktop spreads the boxes across the form column so
-                      // they share its edges with the field and button.
-                      return Row(
-                        mainAxisAlignment: desktop
-                            ? MainAxisAlignment.spaceBetween
-                            : MainAxisAlignment.center,
-                        children: [
-                          for (var i = 0; i < boxCount; i++) ...[
-                            _VerificationCodeBox(
-                              width: boxWidth,
-                              value: i < code.length ? code[i] : '',
-                              focused:
-                                  _focusNode.hasFocus &&
-                                  widget.enabled &&
-                                  i == math.min(code.length, boxCount - 1),
-                            ),
-                            if (i != boxCount - 1) const SizedBox(width: gap),
-                          ],
-                        ],
-                      );
-                    },
+    return MergeSemantics(
+      child: Semantics(
+        label: AppStrings.t(AppStringKeys.loginVerificationCode),
+        textField: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: widget.enabled ? _focusNode.requestFocus : null,
+          child: SizedBox(
+            height: desktop ? _DesktopLoginMetrics.codeBoxHeight + 8 : 58,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: TextField(
+                    focusNode: _focusNode,
+                    controller: widget.controller,
+                    enabled: widget.enabled,
+                    keyboardType: widget.numericOnly
+                        ? TextInputType.number
+                        : TextInputType.text,
+                    inputFormatters: [
+                      if (widget.numericOnly)
+                        FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(widget.length),
+                    ],
+                    autofillHints: const [AutofillHints.oneTimeCode],
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    enableInteractiveSelection: false,
+                    showCursor: false,
+                    style: const TextStyle(
+                      color: Colors.transparent,
+                      fontSize: 1,
+                      height: 1,
+                    ),
+                    cursorColor: Colors.transparent,
+                    decoration: const InputDecoration(
+                      border: InputBorder.none,
+                      isCollapsed: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                    onChanged: widget.onChanged,
                   ),
                 ),
-              ),
-              if (widget.length > boxCount && code.length > boxCount)
-                Positioned(
-                  right: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: Center(
-                    child: Text(
-                      '${code.length}/${widget.length}',
-                      style: TextStyle(
-                        color: c.textTertiary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        decoration: TextDecoration.none,
+                Positioned.fill(
+                  // The field already says the digits.
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          const gap = 8.0;
+                          final boxWidth = math.min(
+                            desktop
+                                ? _DesktopLoginMetrics.codeBoxMaxWidth
+                                : 48.0,
+                            (constraints.maxWidth - gap * (boxCount - 1)) /
+                                boxCount,
+                          );
+                          // Desktop spreads the boxes across the form column so
+                          // they share its edges with the field and button.
+                          return Row(
+                            mainAxisAlignment: desktop
+                                ? MainAxisAlignment.spaceBetween
+                                : MainAxisAlignment.center,
+                            children: [
+                              for (var i = 0; i < boxCount; i++) ...[
+                                _VerificationCodeBox(
+                                  width: boxWidth,
+                                  value: i < code.length ? code[i] : '',
+                                  focused:
+                                      _focusNode.hasFocus &&
+                                      widget.enabled &&
+                                      i == math.min(code.length, boxCount - 1),
+                                ),
+                                if (i != boxCount - 1)
+                                  const SizedBox(width: gap),
+                              ],
+                            ],
+                          );
+                        },
                       ),
                     ),
                   ),
                 ),
-            ],
+                if (widget.length > boxCount && code.length > boxCount)
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: Text(
+                        '${code.length}/${widget.length}',
+                        style: TextStyle(
+                          color: c.textTertiary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

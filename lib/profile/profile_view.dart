@@ -10,9 +10,11 @@
 
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
+
 import '../app/ipad_window_chrome.dart';
 import '../app/primary_chat_launcher.dart';
 import '../auth/account_store.dart';
@@ -27,6 +29,7 @@ import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop_row_actions.dart';
 import '../components/drawer_controller.dart' as dc;
+import '../components/labeled_tap.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
 import '../components/vip_badge.dart';
@@ -328,7 +331,8 @@ class _ProfileViewState extends State<ProfileView> {
               Row(
                 children: [
                   const Spacer(),
-                  GestureDetector(
+                  LabeledTap(
+                    label: AppStrings.t(AppStringKeys.topicChatMyProfile),
                     onTap: _openMyProfile,
                     child: AppIcon(
                       HeroAppIcons.circleUser,
@@ -337,7 +341,8 @@ class _ProfileViewState extends State<ProfileView> {
                     ),
                   ),
                   const SizedBox(width: 16),
-                  GestureDetector(
+                  LabeledTap(
+                    label: AppStrings.t(AppStringKeys.qrCodeMineTitle),
                     onTap: () => _root.push(
                       MaterialPageRoute(
                         builder: (_) => QRCodeView(
@@ -354,7 +359,8 @@ class _ProfileViewState extends State<ProfileView> {
                     ),
                   ),
                   const SizedBox(width: 16),
-                  GestureDetector(
+                  LabeledTap(
+                    label: AppStrings.t(AppStringKeys.musicPlayerClose),
                     onTap: () => context.read<dc.DrawerController>().close(),
                     child: AppIcon(
                       HeroAppIcons.xmark,
@@ -367,8 +373,10 @@ class _ProfileViewState extends State<ProfileView> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  LabeledTap(
+                    label: AppStrings.t(AppStringKeys.topicChatMyProfile),
+                    explainOnHover: false,
+                    borderRadius: BorderRadius.circular(999),
                     onTap: _openMyProfile,
                     child: Container(
                       decoration: BoxDecoration(
@@ -444,8 +452,9 @@ class _ProfileViewState extends State<ProfileView> {
                   ),
                   const SizedBox(width: 8),
                   // Edit profile — replaces the old duplicate 编辑资料 card.
-                  GestureDetector(
+                  LabeledTap(
                     key: const ValueKey('profile-banner-edit'),
+                    label: AppStrings.t(AppStringKeys.editProfileTitle),
                     onTap: () => _root.push(
                       MaterialPageRoute(
                         builder: (_) => const EditProfileView(),
@@ -631,6 +640,7 @@ class _ProfileViewState extends State<ProfileView> {
               onLongPress: () => _confirmRemoveAccount(accounts, s),
               onRemove: () => _confirmRemoveAccount(accounts, s),
               onLogout: () => _confirmLogOutAccount(accounts, s),
+              semanticLabel: hidePhone ? s.name : '${s.name}, ${s.phone}',
               child: _accountRow(
                 s.name,
                 hidePhone ? '' : s.phone,
@@ -924,8 +934,10 @@ class AccountActionRow extends StatefulWidget {
     required this.onLongPress,
     required this.onRemove,
     required this.onLogout,
+    this.semanticLabel,
   });
 
+  final String? semanticLabel;
   final Widget child;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
@@ -983,6 +995,7 @@ class _AccountActionRowState extends State<AccountActionRow> {
           actions: actions,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
             onTap: widget.onTap,
             child: ColoredBox(
               color: c.card,
@@ -990,7 +1003,14 @@ class _AccountActionRowState extends State<AccountActionRow> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(right: 44),
-                    child: widget.child,
+                    child: Semantics(
+                      container: true,
+                      button: true,
+                      label: widget.semanticLabel,
+                      onTap: widget.onTap,
+                      excludeSemantics: true,
+                      child: widget.child,
+                    ),
                   ),
                   Positioned(
                     right: 10,

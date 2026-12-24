@@ -193,10 +193,14 @@ class IvPhotoView extends StatelessWidget {
     if (ref == null) return image;
     return IvSpoilerMedia(
       enabled: hasSpoiler,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => openImagePreview(context, items: [ref]),
-        child: image,
+      child: Semantics(
+        label: AppStrings.t(AppStringKeys.historyKindPhoto),
+        image: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => openImagePreview(context, items: [ref]),
+          child: image,
+        ),
       ),
     );
   }
@@ -713,20 +717,24 @@ class IvSlideshowView extends StatelessWidget {
     return MediaPager(
       height: 250,
       itemCount: photos.length,
-      itemBuilder: (context, index) => GestureDetector(
-        onTap: refs.isEmpty
-            ? null
-            : () => openImagePreview(
-                context,
-                items: refs,
-                startIndex: index.clamp(0, refs.length - 1),
-              ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(_mediaRadius),
-          child: TDImage(
-            photo: photos[index].photo.media.image,
-            cornerRadius: 0,
-            fit: BoxFit.contain,
+      itemBuilder: (context, index) => Semantics(
+        label: '${AppStrings.t(AppStringKeys.historyKindPhoto)} ${index + 1}',
+        image: true,
+        child: GestureDetector(
+          onTap: refs.isEmpty
+              ? null
+              : () => openImagePreview(
+                  context,
+                  items: refs,
+                  startIndex: index.clamp(0, refs.length - 1),
+                ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(_mediaRadius),
+            child: TDImage(
+              photo: photos[index].photo.media.image,
+              cornerRadius: 0,
+              fit: BoxFit.contain,
+            ),
           ),
         ),
       ),

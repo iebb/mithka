@@ -41,6 +41,7 @@ import '../components/app_confirm_dialog.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/confirm_dialog.dart';
+import '../components/labeled_tap.dart';
 import '../components/photo_avatar.dart';
 import '../components/settings_window_chrome.dart';
 import '../components/toast.dart';
@@ -1386,8 +1387,9 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           Positioned(
             top: top + 4,
             left: 18,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            child: LabeledTap(
+              label: AppStrings.t(AppStringKeys.navigationBack),
+              borderRadius: BorderRadius.circular(999),
               onTap: () => Navigator.of(context).pop(),
               child: Container(
                 width: 42,
@@ -1410,8 +1412,9 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
             Positioned(
               top: top + 4,
               right: 18 + settingsWindowChromeInset(context),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              child: LabeledTap(
+                label: AppStrings.t(AppStringKeys.editProfileTitle),
+                borderRadius: BorderRadius.circular(999),
                 onTap: _openEditProfile,
                 child: Container(
                   width: 42,
@@ -1432,8 +1435,9 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           Positioned(
             top: top + 4,
             right: (_isMe ? 70 : 18) + settingsWindowChromeInset(context),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            child: LabeledTap(
+              label: AppStrings.t(AppStringKeys.momentsMore),
+              borderRadius: BorderRadius.circular(999),
               onTap: _showProfileContextMenu,
               child: Container(
                 width: 42,
@@ -1606,8 +1610,11 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
+                            LabeledTap(
+                              label: AppStrings.t(
+                                AppStringKeys.privacyPhoneNumber,
+                              ),
+                              selected: !_hideIdentity,
                               onTap: () => setState(
                                 () => _hideIdentity = !_hideIdentity,
                               ),
@@ -2083,8 +2090,10 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                       child: loading
                           ? const AppActivityIndicator(size: 20)
                           : canPlay
-                          ? GestureDetector(
-                              behavior: HitTestBehavior.opaque,
+                          ? LabeledTap(
+                              label: playing
+                                  ? AppStrings.t(AppStringKeys.musicPlayerPause)
+                                  : AppStrings.t(AppStringKeys.musicPlayerPlay),
                               onTap: toggle,
                               child: AppIcon(
                                 playing
@@ -2518,9 +2527,10 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   Widget _photoTile(int i) {
     const s = 78.0;
     final photo = _photos[i];
-    return GestureDetector(
+    return LabeledTap(
       key: ValueKey('featured-photo-tile-$i'),
-      behavior: HitTestBehavior.opaque,
+      label: '${AppStrings.t(AppStringKeys.historyKindPhoto)} ${i + 1}',
+      explainOnHover: false,
       onTap: () => unawaited(_openFeaturedPhoto(i)),
       child: SizedBox(
         width: s,
@@ -2646,15 +2656,17 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
             Navigator.of(menuContext).pop(_FeaturedPhotoAction.delete),
         onCancel: () => Navigator.of(menuContext).pop(),
       ),
-      transitionBuilder: (_, animation, _, child) => FadeTransition(
-        opacity: animation,
-        child: SlideTransition(
+      transitionBuilder: (context, animation, _, child) => AppMotion.fadeWith(
+        context,
+        animation,
+        move: (child) => SlideTransition(
           position: Tween<Offset>(
             begin: const Offset(0, 0.08),
             end: Offset.zero,
           ).animate(animation),
           child: child,
         ),
+        child: child,
       ),
     );
     if (!previewContext.mounted) return;

@@ -55,65 +55,64 @@ class ProfileUsernamePill extends StatelessWidget {
   Widget build(BuildContext context) {
     final normalized = username.trim().replaceFirst(RegExp(r'^@+'), '');
     final palette = profileUsernamePillPalette(context.colors);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return Semantics(
+      label: '@$normalized',
+      container: true,
+      button: onTap != null,
       onTap: onTap == null ? null : () => onTap!(normalized),
-      child: Semantics(
-        label: '@$normalized',
-        container: true,
-        child: ExcludeSemantics(
-          child: Container(
-            key: const ValueKey('profileUsernamePill'),
-            constraints: const BoxConstraints(minHeight: 20),
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(999)),
-            child: Directionality(
-              textDirection: TextDirection.ltr,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    key: const ValueKey('profileUsernamePillAt'),
-                    color: palette.capFill,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap == null ? null : () => onTap!(normalized),
+        child: Container(
+          key: const ValueKey('profileUsernamePill'),
+          constraints: const BoxConstraints(minHeight: 20),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(999)),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  key: const ValueKey('profileUsernamePillAt'),
+                  color: palette.capFill,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: Text(
+                    '@',
+                    style: TextStyle(
+                      color: palette.capInk,
+                      fontSize: 13,
+                      height: 1.15,
+                      fontWeight: context.appFontWeight(AppTextWeight.medium),
+                    ),
+                  ),
+                ),
+                Flexible(
+                  child: Container(
+                    key: const ValueKey('profileUsernamePillValue'),
+                    color: palette.bodyFill,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
+                      horizontal: 7,
                       vertical: 2,
                     ),
                     child: Text(
-                      '@',
+                      normalized,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: palette.capInk,
+                        color: palette.bodyInk,
                         fontSize: 13,
                         height: 1.15,
                         fontWeight: context.appFontWeight(AppTextWeight.medium),
                       ),
                     ),
                   ),
-                  Flexible(
-                    child: Container(
-                      key: const ValueKey('profileUsernamePillValue'),
-                      color: palette.bodyFill,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      child: Text(
-                        normalized,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.bodyInk,
-                          fontSize: 13,
-                          height: 1.15,
-                          fontWeight: context.appFontWeight(
-                            AppTextWeight.medium,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../components/app_icons.dart';
+import '../../components/labeled_tap.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 
@@ -71,12 +72,14 @@ class ChatTranslationPanel extends StatelessWidget {
           _PanelButton(
             key: const ValueKey('chat-translation-language'),
             icon: HeroAppIcons.ellipsis,
+            label: AppStrings.t(AppStringKeys.telegramAiEditorChooseLanguage),
             color: c.textSecondary,
             onTap: onChooseLanguage,
           ),
           _PanelButton(
             key: const ValueKey('chat-translation-dismiss'),
             icon: HeroAppIcons.xmark,
+            label: AppStrings.t(AppStringKeys.musicPlayerClose),
             color: c.textSecondary,
             onTap: onDismiss,
           ),
@@ -90,17 +93,19 @@ class _PanelButton extends StatelessWidget {
   const _PanelButton({
     super.key,
     required this.icon,
+    required this.label,
     required this.color,
     required this.onTap,
   });
 
   final AppIconData icon;
+  final String label;
   final Color color;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  Widget build(BuildContext context) => LabeledTap(
+    label: label,
     onTap: onTap,
     child: SizedBox(
       width: 42,

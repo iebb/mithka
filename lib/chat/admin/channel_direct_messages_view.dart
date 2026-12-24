@@ -11,6 +11,7 @@ import '../../components/discard_guard.dart';
 import '../../components/empty_state.dart';
 import '../../components/error_toast.dart';
 import '../../components/keyboard_inset_padding.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -415,8 +416,8 @@ class _ChannelDirectMessageTopicViewState
           NavHeader(
             title: _title,
             onBack: () => Navigator.of(context).pop(),
-            trailing: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            trailing: LabeledTap(
+              label: AppStrings.t(AppStringKeys.profileSettings),
               onTap: _openSettings,
               child: Padding(
                 padding: const EdgeInsets.all(8),
@@ -563,9 +564,9 @@ class _ChannelDirectMessageTopicViewState
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                GestureDetector(
+                LabeledTap(
                   key: const ValueKey('suggestedPostComposerButton'),
-                  behavior: HitTestBehavior.opaque,
+                  label: AppStrings.t(AppStringKeys.suggestedPostComposerTitle),
                   onTap: _composeSuggestedPost,
                   child: Padding(
                     padding: const EdgeInsets.all(8),
@@ -603,8 +604,9 @@ class _ChannelDirectMessageTopicViewState
                   ),
                 ),
                 const SizedBox(width: 6),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                LabeledTap(
+                  label: AppStrings.t(AppStringKeys.composerSend),
+                  borderRadius: BorderRadius.circular(999),
                   onTap: _controller.sending ? null : _send,
                   child: ListenableBuilder(
                     listenable: _text,
@@ -1666,12 +1668,14 @@ class _DirectMessagesTopicSettingsSheetState
         barrierLabel: cancelLabel,
         barrierColor: Colors.black.withValues(alpha: 0.52),
         transitionDuration: const Duration(milliseconds: 160),
-        transitionBuilder: (_, animation, _, child) => FadeTransition(
-          opacity: animation,
-          child: ScaleTransition(
+        transitionBuilder: (context, animation, _, child) => AppMotion.fadeWith(
+          context,
+          animation,
+          move: (child) => ScaleTransition(
             scale: Tween<double>(begin: 0.96, end: 1).animate(animation),
             child: child,
           ),
+          child: child,
         ),
         pageBuilder: (dialogContext, _, _) => AppDialogSurface(
           title: AppStrings.t(AppStringKeys.channelDirectMessagesRefundTitle),

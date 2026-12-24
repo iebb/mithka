@@ -148,6 +148,7 @@ class _AppInteractiveSurfaceState extends State<AppInteractiveSurface> {
       checked: widget.checked,
       expanded: widget.expanded,
       onTap: _canActivate ? widget.onTap : null,
+      onLongPress: widget.enabled ? widget.onLongPress : null,
       child: FocusableActionDetector(
         enabled: _canActivate,
         autofocus: widget.autofocus,

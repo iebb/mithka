@@ -13,6 +13,7 @@ import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/chat_folder_icons.dart';
 import '../components/empty_state.dart';
+import '../components/labeled_tap.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
@@ -1089,8 +1090,13 @@ class _ChatFolderEditorViewState extends State<ChatFolderEditorView> {
 
   Widget _colorChoice(int id, Color color) {
     final selected = _draft.colorId == id;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return LabeledTap(
+      label: id == -1
+          ? AppStrings.t(AppStringKeys.groupAppearanceNone)
+          : '${AppStrings.t(AppStringKeys.appearanceColor)} ${id + 1}',
+      selected: selected,
+      explainOnHover: false,
+      borderRadius: BorderRadius.circular(999),
       onTap: () => _setColor(id),
       child: Container(
         width: 30,
@@ -1281,8 +1287,8 @@ class _ChatFolderInviteLinksViewState extends State<ChatFolderInviteLinksView> {
     return SettingsPageScaffold(
       title: AppStrings.t(AppStringKeys.chatFolderManagementFolderInviteLinks),
       onBack: () => Navigator.of(context).pop(),
-      trailing: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      trailing: LabeledTap(
+        label: AppStrings.t(AppStringKeys.chatFolderManagementNewInviteLink),
         onTap: _loading ? null : _create,
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.xs),

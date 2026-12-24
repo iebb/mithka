@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../components/app_icons.dart';
 import '../../components/confirm_dialog.dart';
 import '../../components/error_toast.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -520,8 +521,10 @@ class _AiProviderEditorViewState extends State<AiProviderEditorView> {
             label: AppStringKeys.aiServerApiKey.l10n(context),
             hint: AppStringKeys.aiServerApiKeyOptional.l10n(context),
             obscureText: _obscureApiKey,
-            trailing: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            trailing: LabeledTap(
+              label: _obscureApiKey
+                  ? AppStrings.t(AppStringKeys.loginShowPassword)
+                  : AppStrings.t(AppStringKeys.loginHidePassword),
               onTap: () => setState(() => _obscureApiKey = !_obscureApiKey),
               child: Padding(
                 padding: const EdgeInsets.all(8),

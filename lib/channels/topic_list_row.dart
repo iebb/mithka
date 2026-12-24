@@ -199,11 +199,17 @@ class TopicListRowView extends StatelessWidget {
             Positioned(
               right: 0,
               top: 0,
-              child: UnreadBadge(
-                key: ValueKey('topic-navigation-unread-${item.id}'),
-                count: item.unreadCount,
-                muted: item.isMuted,
-                onClear: onClearUnread,
+              child: Semantics(
+                label: AppStrings.t(AppStringKeys.chatUnreadMessagesCount, {
+                  'value1': item.unreadCount,
+                }),
+                excludeSemantics: true,
+                child: UnreadBadge(
+                  key: ValueKey('topic-navigation-unread-${item.id}'),
+                  count: item.unreadCount,
+                  muted: item.isMuted,
+                  onClear: onClearUnread,
+                ),
               ),
             ),
         ],

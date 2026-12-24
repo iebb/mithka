@@ -19,13 +19,16 @@
 
 import 'dart:async';
 import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../../components/app_icons.dart';
 import '../../components/confirm_dialog.dart';
 import '../../components/empty_state.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -120,8 +123,8 @@ class _StickerSetStudioViewState extends State<StickerSetStudioView> {
           NavHeader(
             title: AppStringKeys.stickerStudioTitle.l10n(context),
             onBack: () => Navigator.of(context).pop(),
-            trailing: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            trailing: LabeledTap(
+              label: AppStrings.t(AppStringKeys.stickerStudioNewSet),
               onTap: _create,
               child: Padding(
                 padding: const EdgeInsets.all(8),
@@ -1476,8 +1479,10 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
                           ),
                         ),
                       ),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      LabeledTap(
+                        label: AppStrings.t(
+                          AppStringKeys.stickerStudioAddSource,
+                        ),
                         onTap: _add,
                         child: Padding(
                           padding: const EdgeInsets.all(8),
@@ -1825,8 +1830,8 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
                 ),
               ),
               const SizedBox(width: 8),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              LabeledTap(
+                label: AppStrings.t(AppStringKeys.stickerStudioOpenLink),
                 onTap: _working ? null : _openSetLink,
                 child: Padding(
                   padding: const EdgeInsets.all(4),
