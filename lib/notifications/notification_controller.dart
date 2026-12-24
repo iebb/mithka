@@ -154,16 +154,15 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
   /// separate TDLib id spaces whose values can collide.
   final Map<(int, bool, int), bool> _groupJoinCache = {};
 
-  /// Unread chats per account (clientId -> count) across every chat list, as
-  /// TDLib reports them through `updateUnreadChatCount`. The app-icon badge
-  /// mirrors the active account's total the way Telegram's own clients do:
-  /// the main list plus the archive plus every folder, each contributing its
-  /// unread chat count once.
+  /// Unread chats per account (clientId -> count) in the main list and the
+  /// archive, as TDLib reports them through `updateUnreadChatCount`. The
+  /// app-icon badge mirrors the active account's total. A chat is in exactly
+  /// one of the two, so each unread chat counts once; folders only show chats
+  /// from these two again and must not be added.
   final Map<int, int> _unreadChatCountByClient = {};
 
-  /// Last unread-chat count per chat list (`chatListMain`, `chatListArchive`,
-  /// `chatListFolder:<id>`) and client, so the total can be summed without
-  /// asking TDLib again.
+  /// Last unread-chat count per chat list (`chatListMain`, `chatListArchive`)
+  /// and client, so the total can be summed without asking TDLib again.
   final Map<int, Map<String, int>> _unreadChatsByListForClient = {};
   (int, int)? _lastPublishedBadge;
   int? _lastPublishedBadgeSlot;
@@ -852,9 +851,7 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
   /// Unread chats in the chat list an `updateUnreadChatCount` names, or null
   /// when the list is not one the badge follows.
   ///
-  /// Telegram's own clients count every list: the main list, the archive and
-  /// each folder. TDLib reports each list separately and marks whether any
-  /// unread chat there is unmuted; the icon shows the total over all of them.
+  /// TDLib reports each list separately; muted chats are left out.
   int? _unreadChatsForList(Map<String, dynamic> update) {
     if (_chatListKey(update.obj('chat_list')) == null) return null;
     return update.integer('unread_unmuted_count') ??
@@ -862,14 +859,13 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
         0;
   }
 
-  /// Stable identity for the chat list an update names: the main list, the
-  /// archive, or a folder by id. Null for a list the badge does not follow.
+  /// The list an update names, or null for one the badge does not follow. A
+  /// folder is one of those: its chats are all in the main list or the archive
+  /// as well, and would count twice.
   String? _chatListKey(Map<String, dynamic>? chatList) {
     return switch (chatList?.type) {
       'chatListMain' => 'chatListMain',
       'chatListArchive' => 'chatListArchive',
-      'chatListFolder' =>
-        'chatListFolder:${chatList?.integer('chat_folder_id') ?? 0}',
       _ => null,
     };
   }

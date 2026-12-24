@@ -148,6 +148,22 @@ final class RunnerTests: XCTestCase {
     XCTAssertNotNil(intent.image(forParameterNamed: \.sender))
   }
 
+  func testNotificationBadgeCountsEachPushedChatOnceForTheFirstAccount() {
+    var state = NotificationBadgeStore.State()
+    XCTAssertNil(state.badge(afterPushFor: 5, accountSlot: 0))
+
+    // The first account has slot 0.
+    state.accountSlot = CommunicationNotificationBadge.accountSlot(
+      from: ["account_slot": 0]
+    )
+    state.count = 3
+    XCTAssertEqual(state.badge(afterPushFor: 5, accountSlot: 0), 4)
+    XCTAssertEqual(state.badge(afterPushFor: 5, accountSlot: 0), 4)
+    XCTAssertEqual(state.badge(afterPushFor: 6, accountSlot: 0), 5)
+    XCTAssertNil(state.badge(afterPushFor: 7, accountSlot: 1))
+    XCTAssertNil(CommunicationNotificationBadge.accountSlot(from: nil))
+  }
+
   func testCommunicationNotificationBadgeCountClampsNegativeValues() {
     // The Dart side sends the unread total as a plain integer; iOS has no
     // negative badge, so the bridge must clamp it rather than pass it on.

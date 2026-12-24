@@ -424,8 +424,9 @@ class TdClient {
   /// each carries only its own totals. A single entry per account used to let
   /// a folder or archive update displace the main list's — a seed then read
   /// the folder's counters and treated the account as having no main-list
-  /// total. The icon follows the sum over every list, so all of them are
-  /// kept here and updated one list at a time.
+  /// total. Every list is kept here and updated on its own; a reader that adds
+  /// them up must leave out the folders, whose chats are in the main list or
+  /// the archive as well.
   final Map<int, Map<String, Map<String, dynamic>>> _unreadChatCountsByClient =
       {};
   final Map<int, Map<int, Map<String, dynamic>>> _latestCommunitiesByClient =

@@ -2,9 +2,9 @@
   {
     "path": "test/settings_pro/ios_app_icon_badge_test.dart",
     "before": "0421c9192e40c96453655eb399e98cba9a99ef9d",
-    "after": "c576b6b9e88c178d54ed2365eb6fd34274f70000",
+    "after": "a68a1cccaa1786c45144af00ac525f09ce114194",
     "replacement": "test/settings_pro/ios_app_icon_badge_test.dart",
-    "reason": "The app-icon badge now sums unread chats over every chat list (main, archive, folders) the way Telegram's own clients do, instead of following only chatListMain. The previous expectation 'other chat lists do not move the badge' encoded the old behavior; the updated suite pins the sum (3 main + 4 archive + 5 folder = 12, then main back to 1 = 10) and the per-list cache that keeps a folder update from displacing the main list. No other file in the suite was touched."
+    "reason": "The app-icon badge now adds the archive to the main list, so an account whose unread chats sit in the archive shows a badge too. The previous expectation 'other chat lists do not move the badge' is kept for folders, whose chats are all in the main list or the archive as well and would count twice; only the archive half changed. The updated suite pins 3 main + 4 archive = 7, a folder update that leaves it at 7, main back to 1 = 5, and the per-list cache that keeps a folder update from displacing the main list."
   },
   {
     "path": "test/chat/contacts_view_alignment_test.dart",

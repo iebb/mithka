@@ -97,10 +97,10 @@ enum CommunicationNotificationBadge {
     return max(0, (arguments["count"] as? NSNumber)?.intValue ?? 0)
   }
 
-  /// The account the count belongs to, or 0 when the caller named none.
-  static func accountSlot(from arguments: Any?) -> Int {
+  /// The account the count belongs to, or nil when the caller named none.
+  static func accountSlot(from arguments: Any?) -> Int? {
     let arguments = arguments as? [String: Any] ?? [:]
-    return (arguments["account_slot"] as? NSNumber)?.intValue ?? 0
+    return (arguments["account_slot"] as? NSNumber)?.intValue
   }
 }
 

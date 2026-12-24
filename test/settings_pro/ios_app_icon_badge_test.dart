@@ -7,7 +7,7 @@ import 'package:mithka/tdlib/json_helpers.dart';
 import 'package:mithka/tdlib/td_client.dart';
 
 /// The iOS app-icon badge: the bridge writes it, and the controller drives
-/// the count from the main chat list's unread chats.
+/// the count from the unread chats of the main list and the archive.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -102,7 +102,7 @@ void main() {
   );
 
   test(
-    'the badge sums every chat list the way Telegram counts unread chats',
+    'the badge adds the archive to the main list and leaves folders out',
     () async {
       controller.applyUnreadChatCountUpdateForTesting(
         unreadChatCount(count: 3),
@@ -128,16 +128,17 @@ void main() {
         'marked_as_unread_count': 0,
       });
       await Future<void>.delayed(Duration.zero);
-      expect(controller.appIconBadgeCount, 12);
-      expect(calls.last.arguments, {'count': 12});
+      // The chats of a folder are all in the main list or the archive too.
+      expect(controller.appIconBadgeCount, 7);
+      expect(calls.last.arguments, {'count': 7});
 
       // Each list only replaces its own slice: a later main-list update must
-      // not drop the archive and folder contributions.
+      // not drop the archive's contribution.
       controller.applyUnreadChatCountUpdateForTesting(
         unreadChatCount(count: 1),
       );
       await Future<void>.delayed(Duration.zero);
-      expect(controller.appIconBadgeCount, 10);
+      expect(controller.appIconBadgeCount, 5);
     },
   );
 

@@ -111,10 +111,21 @@ enum NotificationAccountStore {
 /// extension appends), and only file coordination makes that atomic across
 /// processes.
 enum NotificationBadgeStore {
-  private struct State: Codable {
+  struct State: Codable {
     var count = 0
-    var accountSlot = 0
+    /// Nil until the app has named an account. Not 0: that is the slot of the
+    /// first account.
+    var accountSlot: Int?
     var pendingChats: [String] = []
+
+    /// Counts a push for [chatId] and returns the badge for it, or nil when the
+    /// badge follows a different account and should not move.
+    mutating func badge(afterPushFor chatId: Int64, accountSlot slot: Int) -> Int? {
+      guard let accountSlot, accountSlot == slot else { return nil }
+      let chat = String(chatId)
+      if !pendingChats.contains(chat) { pendingChats.append(chat) }
+      return count + pendingChats.count
+    }
   }
 
   private static let fileName = "appIconBadgeState.json"
@@ -127,7 +138,7 @@ enum NotificationBadgeStore {
 
   /// Records the account the badge follows. Called before the count is
   /// published, so the file always names the account the count belongs to.
-  static func setAccountSlot(_ slot: Int) {
+  static func setAccountSlot(_ slot: Int?) {
     guard let url = stateURL else { return }
     coordinate(on: url) {
       var state = load(url)
@@ -157,13 +168,8 @@ enum NotificationBadgeStore {
     var badge: Int?
     coordinate(on: url) {
       var state = load(url)
-      guard accountSlot != 0, state.accountSlot == accountSlot else { return }
-      let chat = String(chatId)
-      if !state.pendingChats.contains(chat) {
-        state.pendingChats.append(chat)
-        save(state, to: url)
-      }
-      badge = state.count + state.pendingChats.count
+      badge = state.badge(afterPushFor: chatId, accountSlot: accountSlot)
+      if badge != nil { save(state, to: url) }
     }
     return badge
   }
