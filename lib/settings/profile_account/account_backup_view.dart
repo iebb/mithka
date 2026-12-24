@@ -1,23 +1,25 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
-import 'package:provider/provider.dart';
 
 import '../../auth/account_backup_service.dart';
-import '../../auth/account_store.dart';
-import '../../auth/auth_manager.dart';
 import '../../components/app_confirm_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
+import '../../components/desktop_affordances.dart';
+import '../../components/error_toast.dart';
 import '../../components/keyboard_inset_padding.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
+import '../../l10n/byte_text.dart';
 import '../../platform/ohos_support.dart';
-import '../../security/sensitive_clipboard.dart';
-import '../../tdlib/td_client.dart';
+import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
+import 'account_backup_gateway.dart';
 
 class AccountBackupView extends StatefulWidget {
   const AccountBackupView({
@@ -26,6 +28,7 @@ class AccountBackupView extends StatefulWidget {
     this.closeAfterRestore = false,
     this.returnToPhoneOnBack = false,
     this.excludeLoggedInBackups = false,
+    this.gateway = const LocalAccountBackupGateway(),
   });
 
   final bool showCreateAction;
@@ -33,18 +36,22 @@ class AccountBackupView extends StatefulWidget {
   final bool returnToPhoneOnBack;
   final bool excludeLoggedInBackups;
 
+  /// Who does the account work; a settings window cannot do it itself.
+  final AccountBackupGateway gateway;
+
   @override
   State<AccountBackupView> createState() => _AccountBackupViewState();
 }
 
 class _AccountBackupViewState extends State<AccountBackupView> {
-  final _service = AccountBackupService.shared;
+  AccountBackupGateway get _gateway => widget.gateway;
   final _dateFormat = DateFormat.yMMMd().add_jm();
   var _loading = true;
   var _working = false;
   var _consented = false;
   var _supported = false;
   var _localSupported = false;
+  var _transferSupported = false;
   List<AccountSessionBackup> _backups = const [];
 
   @override
@@ -56,24 +63,21 @@ class _AccountBackupViewState extends State<AccountBackupView> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final supported = await _service.isSupported;
-      final localSupported = await _service.isLocalStorageSupported;
-      final consented = widget.showCreateAction && supported
-          ? await _service.activeAccountHasConsent()
-          : false;
-      final backups = widget.excludeLoggedInBackups
-          ? await _service.listRestorableBackups()
-          : await _service.listBackups();
+      final status = await _gateway.status(
+        withConsent: widget.showCreateAction,
+        excludeLoggedIn: widget.excludeLoggedInBackups,
+      );
       if (mounted) {
         setState(() {
-          _consented = consented;
-          _supported = supported;
-          _localSupported = localSupported;
-          _backups = backups;
+          _consented = status.consented;
+          _supported = status.synced;
+          _localSupported = status.local;
+          _transferSupported = status.transfer;
+          _backups = status.backups;
         });
       }
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -86,10 +90,10 @@ class _AccountBackupViewState extends State<AccountBackupView> {
       _working = true;
     });
     try {
-      await _service.setActiveAccountConsent(value);
+      await _gateway.setConsent(value);
       await _load();
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -99,39 +103,28 @@ class _AccountBackupViewState extends State<AccountBackupView> {
     if (_working) return;
     setState(() => _working = true);
     try {
-      final backup = await _service.backupActiveAccount(storage: storage);
+      final sizeBytes = await _gateway.backUp(storage);
       await _load();
       if (mounted) {
         showToast(
           context,
           AppStrings.t(AppStringKeys.accountBackupSaved, {
-            'value1': _formatBytes(backup.sizeBytes),
+            'value1': formatByteSize(sizeBytes),
           }),
         );
       }
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _working = false);
     }
-  }
-
-  bool _isInvalidSessionError(Object error) {
-    if (error is TdSessionRestoreException) return true;
-    final text = error.toString().toLowerCase();
-    return text.contains('session is invalid') ||
-        text.contains('has been revoked') ||
-        text.contains('requires reauthorization') ||
-        text.contains('not authorized') ||
-        text.contains('request aborted') ||
-        text.contains('authorizationstatewaitphonenumber');
   }
 
   Future<bool> _handleInvalidSavedSession(
     AccountSessionBackup backup,
     Object error,
   ) async {
-    if (!_isInvalidSessionError(error)) return false;
+    if (!isInvalidSessionError(error)) return false;
     if (!mounted) return true;
     final delete = await showAppConfirmDialog(
       context,
@@ -144,7 +137,7 @@ class _AccountBackupViewState extends State<AccountBackupView> {
     );
     if (!mounted) return true;
     if (delete) {
-      await _service.delete(backup);
+      await _gateway.delete(backup);
       await _load();
     }
     return true;
@@ -221,7 +214,7 @@ class _AccountBackupViewState extends State<AccountBackupView> {
                             AppStringKeys.confirmOk.l10n(dialogContext),
                             style: AppTextStyle.bodyLarge(
                               c.linkBlue,
-                              weight: AppTextWeight.semibold,
+                              weight: AppTextWeight.medium,
                             ),
                           ),
                         ),
@@ -234,12 +227,14 @@ class _AccountBackupViewState extends State<AccountBackupView> {
           ),
         ),
       ),
-      transitionBuilder: (_, animation, _, child) => FadeTransition(
-        opacity: animation,
-        child: ScaleTransition(
+      transitionBuilder: (context, animation, _, child) => AppMotion.fadeWith(
+        context,
+        animation,
+        move: (child) => ScaleTransition(
           scale: Tween<double>(begin: 0.96, end: 1).animate(animation),
           child: child,
         ),
+        child: child,
       ),
     );
   }
@@ -260,15 +255,12 @@ class _AccountBackupViewState extends State<AccountBackupView> {
     if (!ok || !mounted || _working) return;
     setState(() => _working = true);
     try {
-      final sessionString = gramJs
-          ? await _service.exportActiveGramJsSession()
-          : (await _service.exportActiveSession()).sessionString;
-      await SensitiveClipboard.shared.copy(sessionString);
+      await _gateway.copySession(gramJs: gramJs);
       if (mounted) {
         showToast(context, AppStrings.t(AppStringKeys.accountBackupCopied));
       }
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -284,16 +276,13 @@ class _AccountBackupViewState extends State<AccountBackupView> {
     if (!ok || !mounted || _working) return;
     setState(() => _working = true);
     try {
-      final slot = await _service.restore(backup);
-      await _handleRestoredSlot(
-        slot,
-        toastKey: AppStringKeys.accountBackupRestored,
-      );
+      final slot = await _gateway.restore(backup);
+      await _finishRestore(slot, toastKey: AppStringKeys.accountBackupRestored);
     } catch (error) {
       final handled = await _handleInvalidSavedSession(backup, error);
       if (!mounted) return;
       if (!handled) {
-        showToast(context, error.toString());
+        showErrorToast(context, error);
       }
     } finally {
       if (mounted) setState(() => _working = false);
@@ -302,17 +291,21 @@ class _AccountBackupViewState extends State<AccountBackupView> {
 
   Future<void> _loadSession() async {
     if (_working) return;
-    final sessionString = await showGeneralDialog<String>(
+    final sessionString = await showAppAdaptiveSheetDialog<String>(
       context: context,
-      barrierDismissible: true,
       barrierLabel: AppStringKeys.countryPickerCancel.l10n(context),
       barrierColor: const Color(0x66000000),
       transitionDuration: const Duration(milliseconds: 190),
-      pageBuilder: (_, _, _) => const Align(
-        alignment: Alignment.bottomCenter,
-        child: _SessionImportSheet(),
-      ),
-      transitionBuilder: (_, animation, _, child) => SlideTransition(
+      centeredBackgroundColor: context.colors.groupedBackground,
+      centeredConstraints: const BoxConstraints(maxWidth: 460),
+      builder: (sheetContext) =>
+          appModalUsesCenteredPresentation(MediaQuery.sizeOf(sheetContext))
+          ? const _SessionImportSheet()
+          : const Align(
+              alignment: Alignment.bottomCenter,
+              child: _SessionImportSheet(),
+            ),
+      mobileTransitionBuilder: (_, animation, _, child) => SlideTransition(
         position: Tween<Offset>(
           begin: const Offset(0, 0.08),
           end: Offset.zero,
@@ -326,59 +319,24 @@ class _AccountBackupViewState extends State<AccountBackupView> {
 
     setState(() => _working = true);
     try {
-      final slot = await _service.restoreSessionString(sessionString);
-      await _handleRestoredSlot(
-        slot,
-        toastKey: AppStringKeys.accountBackupImported,
-      );
+      final slot = await _gateway.loadSession(sessionString);
+      await _finishRestore(slot, toastKey: AppStringKeys.accountBackupImported);
     } catch (error) {
-      if (mounted && _isInvalidSessionError(error)) {
+      if (mounted && isInvalidSessionError(error)) {
         await _showInvalidImportedSessionAlert();
       } else if (mounted) {
-        showToast(context, error.toString());
+        showErrorToast(context, error);
       }
     } finally {
       if (mounted) setState(() => _working = false);
     }
   }
 
-  Future<void> _handleRestoredSlot(int slot, {required String toastKey}) async {
-    final auth = context.read<AuthManager>();
-    final accounts = context.read<AccountStore>();
-    auth.reloadAuthState();
-    await accounts.refresh();
-    if (!mounted) return;
-
-    showToast(context, AppStrings.t(toastKey, {'value1': '$slot'}));
-    final createFreshSession = await showAppConfirmDialog(
-      context,
-      title: AppStringKeys.accountBackupFreshSessionTitle,
-      message: AppStringKeys.accountBackupFreshSessionMessage,
-      confirmText: AppStringKeys.accountBackupFreshSessionCreate,
-      cancelText: AppStringKeys.accountBackupFreshSessionUseRestored,
-    );
-    if (!mounted) return;
-
-    if (createFreshSession) {
-      final result = await accounts.createFreshSessionFromRestoredSlot(
-        slot,
-        auth,
-      );
-      if (!mounted) return;
-      showToast(
-        context,
-        AppStrings.t(
-          result.needsInteractiveLogin
-              ? AppStringKeys.accountBackupFreshSessionInteractive
-              : AppStringKeys.accountBackupFreshSessionReady,
-          {'value1': '${result.slot}'},
-        ),
-      );
-    }
-
-    if (widget.closeAfterRestore && mounted) {
-      Navigator.of(context).pop();
-    }
+  /// Null when the main window is already finishing the sign-in.
+  Future<void> _finishRestore(int? slot, {required String toastKey}) async {
+    if (slot == null || !mounted) return;
+    await finishAccountRestore(context, slot, toastKey: toastKey);
+    if (widget.closeAfterRestore && mounted) Navigator.of(context).pop();
   }
 
   Future<void> _delete(AccountSessionBackup backup) async {
@@ -394,10 +352,10 @@ class _AccountBackupViewState extends State<AccountBackupView> {
     if (!ok || !mounted || _working) return;
     setState(() => _working = true);
     try {
-      await _service.delete(backup);
+      await _gateway.delete(backup);
       await _load();
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -432,12 +390,13 @@ class _AccountBackupViewState extends State<AccountBackupView> {
             ] else if (widget.showCreateAction) ...[
               SettingsCard.rows(
                 rows: [
-                  _enabledSwitch(),
-                  _actionButton(),
+                  // A Mac build that cannot reach iCloud leaves its rows out
+                  // instead of showing two that never work.
+                  if (_supported || !AccountBackupService.isMac) ...[
+                    _enabledSwitch(),
+                    _actionButton(),
+                  ],
                   _localBackupButton(),
-                  _copyPyrogramButton(),
-                  _copyGramJsButton(),
-                  _loadSessionButton(),
                 ],
               ),
             ] else
@@ -455,6 +414,18 @@ class _AccountBackupViewState extends State<AccountBackupView> {
               _empty(AppStringKeys.accountBackupEmpty)
             else
               _backupList(),
+            // Raw session strings are developer tools and grant full access to
+            // the account, so they sit apart from the everyday backup.
+            if (!isOhosTarget && widget.showCreateAction) ...[
+              const SettingsSectionHeader(AppStringKeys.advancedTitle),
+              SettingsCard.rows(
+                rows: [
+                  _copyPyrogramButton(),
+                  _copyGramJsButton(),
+                  _loadSessionButton(),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -463,13 +434,10 @@ class _AccountBackupViewState extends State<AccountBackupView> {
 
   Widget _actionButton() {
     return SettingsRow(
-      title: AppStrings.t(
-        Platform.isIOS
-            ? AppStringKeys.accountBackupLoginICloud
-            : AppStringKeys.accountBackupLoginAndroid,
-      ),
-      leading: const SettingsLeadingIcon(icon: HeroAppIcons.key),
+      title: AppStrings.t(AppStringKeys.accountBackupNow),
+      leading: const SettingsLeadingIcon(icon: HeroAppIcons.upload),
       enabled: !_working && _consented && _supported,
+      showChevron: false,
       trailing: _working ? const AppActivityIndicator(size: 18) : null,
       onTap: () => _backupActive(AccountSessionBackupStorage.synced),
     );
@@ -477,7 +445,9 @@ class _AccountBackupViewState extends State<AccountBackupView> {
 
   Widget _localBackupButton() {
     return _tileButton(
-      icon: HeroAppIcons.mobileScreenButton,
+      icon: AccountBackupService.isMac
+          ? HeroAppIcons.computer
+          : HeroAppIcons.mobileScreenButton,
       title: AppStringKeys.accountBackupSaveOnDevice,
       onTap: _working || !_localSupported
           ? null
@@ -489,7 +459,9 @@ class _AccountBackupViewState extends State<AccountBackupView> {
     return _tileButton(
       icon: HeroAppIcons.code,
       title: AppStringKeys.accountBackupCopyPyrogramSession,
-      onTap: _working || !_supported ? null : () => _copySession(gramJs: false),
+      onTap: _working || !_transferSupported
+          ? null
+          : () => _copySession(gramJs: false),
     );
   }
 
@@ -497,7 +469,9 @@ class _AccountBackupViewState extends State<AccountBackupView> {
     return _tileButton(
       icon: HeroAppIcons.commandLine,
       title: AppStringKeys.accountBackupCopyGramJsSession,
-      onTap: _working || !_supported ? null : () => _copySession(gramJs: true),
+      onTap: _working || !_transferSupported
+          ? null
+          : () => _copySession(gramJs: true),
     );
   }
 
@@ -505,7 +479,8 @@ class _AccountBackupViewState extends State<AccountBackupView> {
     return _tileButton(
       icon: HeroAppIcons.upload,
       title: AppStringKeys.accountBackupLoadSession,
-      onTap: _working || !(_supported || (isOhosTarget && _localSupported))
+      onTap:
+          _working || !(_transferSupported || (isOhosTarget && _localSupported))
           ? null
           : _loadSession,
     );
@@ -521,14 +496,18 @@ class _AccountBackupViewState extends State<AccountBackupView> {
       title: title,
       leading: SettingsLeadingIcon(icon: icon),
       enabled: enabled,
+      // These act at once instead of opening a page.
+      showChevron: false,
       trailing: _working ? const AppActivityIndicator(size: 18) : null,
       onTap: onTap,
     );
   }
 
+  bool get _usesICloud => Platform.isIOS || AccountBackupService.isMac;
+
   Widget _enabledSwitch() {
     return SettingsSwitchRow(
-      title: Platform.isIOS
+      title: _usesICloud
           ? AppStringKeys.accountBackupLoginICloud
           : AppStringKeys.accountBackupLoginAndroid,
       value: _consented,
@@ -543,6 +522,10 @@ class _AccountBackupViewState extends State<AccountBackupView> {
       text: AppStrings.t(
         isOhosTarget
             ? AppStringKeys.accountBackupNoticeDeviceOnly
+            : AccountBackupService.isMac && !_supported
+            ? AppStringKeys.accountBackupNoticeMac
+            : _usesICloud
+            ? AppStringKeys.accountBackupNoticeICloud
             : AppStringKeys.accountBackupNoticeWithLocal,
       ),
     );
@@ -567,7 +550,7 @@ class _AccountBackupViewState extends State<AccountBackupView> {
           _BackupRow(
             backup: backup,
             subtitle:
-                '${_storageLabel(backup.storage)} · ${_dateFormat.format(backup.createdAt.toLocal())} · ${_formatBytes(backup.sizeBytes)}',
+                '${_storageLabel(backup.storage)} · ${_dateFormat.format(backup.createdAt.toLocal())}',
             userIdLabel: backup.userId == null
                 ? null
                 : AppStrings.t(AppStringKeys.accountBackupUserId, {
@@ -580,20 +563,12 @@ class _AccountBackupViewState extends State<AccountBackupView> {
     );
   }
 
-  String _formatBytes(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    final kb = bytes / 1024;
-    if (kb < 1024) return '${kb.toStringAsFixed(kb < 10 ? 1 : 0)} KB';
-    final mb = kb / 1024;
-    return '${mb.toStringAsFixed(mb < 10 ? 1 : 0)} MB';
-  }
-
   String _storageLabel(AccountSessionBackupStorage storage) {
     if (storage == AccountSessionBackupStorage.local) {
       return AppStrings.t(AppStringKeys.accountBackupStorageOnDevice);
     }
     return AppStrings.t(
-      Platform.isIOS
+      _usesICloud
           ? AppStringKeys.accountBackupStorageICloud
           : AppStringKeys.accountBackupStorageAndroid,
     );
@@ -635,137 +610,147 @@ class _SessionImportSheetState extends State<_SessionImportSheet> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final media = MediaQuery.of(context);
-    return KeyboardInsetPadding(
-      backgroundColor: c.groupedBackground,
-      child: DefaultTextStyle(
-        style: AppTextStyle.body(c.textPrimary),
-        child: Container(
-          decoration: BoxDecoration(
-            color: c.groupedBackground,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-          ),
-          padding: EdgeInsets.fromLTRB(16, 14, 16, media.padding.bottom + 16),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        AppStrings.t(
-                          AppStringKeys.accountBackupLoadSessionTitle,
-                        ),
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: c.textPrimary,
-                        ),
-                      ),
-                    ),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => Navigator.of(context).pop(),
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: AppIcon(
-                          HeroAppIcons.circleXmark,
-                          size: 24,
-                          color: c.textTertiary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  AppStrings.t(AppStringKeys.accountBackupLoadSessionMessage),
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.35,
-                    color: c.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  constraints: const BoxConstraints(
-                    minHeight: 112,
-                    maxHeight: 184,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.card,
-                    borderRadius: BorderRadius.circular(AppRadius.card),
-                    border: Border.all(color: c.divider),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 11,
-                  ),
-                  child: Stack(
+    return EscapeToDismiss(
+      onDismiss: () => Navigator.of(context).pop(),
+      child: KeyboardInsetPadding(
+        backgroundColor: c.groupedBackground,
+        child: DefaultTextStyle(
+          style: SettingsMetrics.title(c.textPrimary),
+          child: Container(
+            decoration: BoxDecoration(
+              color: c.groupedBackground,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(18),
+              ),
+            ),
+            padding: EdgeInsets.fromLTRB(16, 14, 16, media.padding.bottom + 16),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: _controller,
-                        builder: (_, value, _) => value.text.isEmpty
-                            ? IgnorePointer(
-                                child: Text(
-                                  AppStrings.t(
-                                    AppStringKeys
-                                        .accountBackupLoadSessionPlaceholder,
-                                  ),
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: c.textTertiary,
-                                  ),
-                                ),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                      EditableText(
-                        controller: _controller,
-                        focusNode: _focusNode,
-                        autofocus: true,
-                        maxLines: null,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        keyboardType: TextInputType.visiblePassword,
-                        textInputAction: TextInputAction.done,
-                        onSubmitted: (_) => _submit(),
-                        style: TextStyle(
-                          fontSize: 14,
-                          height: 1.3,
-                          color: c.textPrimary,
+                      Expanded(
+                        child: Text(
+                          AppStrings.t(
+                            AppStringKeys.accountBackupLoadSessionTitle,
+                          ),
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                            color: c.textPrimary,
+                          ),
                         ),
-                        cursorColor: AppTheme.brand,
-                        backgroundCursorColor: c.textTertiary,
-                        selectionColor: AppTheme.brand.withValues(alpha: 0.24),
+                      ),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => Navigator.of(context).pop(),
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: AppIcon(
+                            HeroAppIcons.circleXmark,
+                            size: 24,
+                            color: c.textTertiary,
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _SheetActionButton(
-                        onPressed: _paste,
-                        icon: HeroAppIcons.code,
-                        label: AppStringKeys.accountBackupLoadSessionPaste,
-                        filled: false,
-                      ),
+                  const SizedBox(height: 8),
+                  Text(
+                    AppStrings.t(AppStringKeys.accountBackupLoadSessionMessage),
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.35,
+                      color: c.textSecondary,
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _SheetActionButton(
-                        onPressed: _submit,
-                        label: AppStringKeys.accountBackupLoadSessionConfirm,
-                        filled: true,
-                      ),
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    constraints: const BoxConstraints(
+                      minHeight: 112,
+                      maxHeight: 184,
                     ),
-                  ],
-                ),
-              ],
+                    decoration: BoxDecoration(
+                      color: c.card,
+                      borderRadius: BorderRadius.circular(AppRadius.card),
+                      border: Border.all(color: c.divider),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 11,
+                    ),
+                    child: Stack(
+                      children: [
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _controller,
+                          builder: (_, value, _) => value.text.isEmpty
+                              ? IgnorePointer(
+                                  child: Text(
+                                    AppStrings.t(
+                                      AppStringKeys
+                                          .accountBackupLoadSessionPlaceholder,
+                                    ),
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      color: c.textTertiary,
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        EditableText(
+                          controller: _controller,
+                          focusNode: _focusNode,
+                          autofocus: true,
+                          maxLines: null,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          keyboardType: TextInputType.visiblePassword,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => _submit(),
+                          style: TextStyle(
+                            fontSize: 14,
+                            height: 1.3,
+                            color: c.textPrimary,
+                          ),
+                          cursorColor: AppTheme.brand,
+                          backgroundCursorColor: c.textTertiary,
+                          selectionColor: AppTheme.brand.withValues(
+                            alpha: 0.24,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SettingsButton(
+                          label: AppStringKeys.accountBackupLoadSessionPaste,
+                          kind: SettingsButtonKind.secondary,
+                          icon: HeroAppIcons.clipboard,
+                          onTap: _paste,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _controller,
+                          builder: (_, value, _) => SettingsButton(
+                            label:
+                                AppStringKeys.accountBackupLoadSessionConfirm,
+                            onTap: value.text.trim().isEmpty ? null : _submit,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -809,7 +794,7 @@ class _BackupRow extends StatelessWidget {
                     backup.displayName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 16, color: c.textPrimary),
+                    style: SettingsMetrics.title(c.textPrimary),
                   ),
                   const SizedBox(height: 3),
                   if (userIdLabel != null) ...[
@@ -832,68 +817,15 @@ class _BackupRow extends StatelessWidget {
             ),
             _BackupIconButton(
               icon: HeroAppIcons.restore,
+              label: AppStringKeys.accountBackupRestore,
               color: AppTheme.brand,
               onTap: onRestore,
             ),
             _BackupIconButton(
               icon: HeroAppIcons.trash,
-              color: const Color(0xFFFF3B30),
+              label: AppStringKeys.chatDelete,
+              color: AppTheme.tagRed,
               onTap: onDelete,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SheetActionButton extends StatelessWidget {
-  const _SheetActionButton({
-    required this.onPressed,
-    required this.label,
-    required this.filled,
-    this.icon,
-  });
-
-  final VoidCallback onPressed;
-  final String label;
-  final bool filled;
-  final AppIconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final background = filled ? AppTheme.brand : c.card;
-    final foreground = filled ? AppTheme.onBrand : AppTheme.brand;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onPressed,
-      child: Container(
-        height: 46,
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(23),
-          border: filled ? null : Border.all(color: AppTheme.brand),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (icon != null) ...[
-              AppIcon(icon!, size: 18, color: foreground),
-              const SizedBox(width: 6),
-            ],
-            Flexible(
-              child: Text(
-                label.l10n(context),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: foreground,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
             ),
           ],
         ),
@@ -905,23 +837,31 @@ class _SheetActionButton extends StatelessWidget {
 class _BackupIconButton extends StatelessWidget {
   const _BackupIconButton({
     required this.icon,
+    required this.label,
     required this.color,
     required this.onTap,
   });
 
   final AppIconData icon;
+  final String label;
   final Color color;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(
-        width: 44,
-        height: 44,
-        child: Center(child: AppIcon(icon, size: 22, color: color)),
+    final name = label.l10n(context);
+    return DesktopTooltip(
+      message: name,
+      child: AppInteractiveSurface(
+        semanticLabel: name,
+        isButton: true,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Center(child: AppIcon(icon, size: 22, color: color)),
+        ),
       ),
     );
   }

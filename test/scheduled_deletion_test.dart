@@ -804,8 +804,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Scheduled deletion'), findsOneWidget);
     expect(find.text('Auto-delete my group messages'), findsOneWidget);
+    expect(find.text('Turn on auto-delete'), findsOneWidget);
     expect(find.text('1 hour'), findsOneWidget);
     expect(find.text('1 month'), findsOneWidget);
 
@@ -878,7 +878,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Scheduled deletion'), findsOneWidget);
+    expect(find.text('Auto-delete my group messages'), findsOneWidget);
     expect(find.text('1 hour'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());

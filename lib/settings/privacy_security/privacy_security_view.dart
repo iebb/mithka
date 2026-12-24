@@ -250,7 +250,7 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
       showToast(
         context,
         AppStrings.t(AppStringKeys.sensitiveContentUnblockFailed, {
-          'value1': error.toString(),
+          'value1': error,
         }),
       );
     }
@@ -297,7 +297,7 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
               () => _open(const ChangePhoneNumberView()),
             ),
             _Row(
-              HeroAppIcons.networkWired,
+              HeroAppIcons.computer,
               AppStrings.t(AppStringKeys.privacyLoggedInDevices),
               '',
               () => _open(const ActiveSessionsView()),

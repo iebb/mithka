@@ -228,7 +228,10 @@ extension _ChatViewActions on _ChatViewState {
       context,
       title: AppStringKeys.chatDeleteMessagesQuestion,
       message: AppStrings.t(
-        AppStringKeys.chatDeleteSelectedMessagesConfirmation,
+        // This path has no per-side choice, so it says what it does.
+        _vm.peerUserId == _vm.meId
+            ? AppStringKeys.chatDeleteSelectedMessagesConfirmation
+            : AppStringKeys.chatDeleteSelectedForEveryone,
         {'value1': ids.length},
       ),
       confirmText: AppStringKeys.chatDelete,
@@ -294,7 +297,7 @@ extension _ChatViewActions on _ChatViewState {
     try {
       await _vm.summarizeMessage(message);
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     }
   }
 
@@ -413,7 +416,7 @@ extension _ChatViewActions on _ChatViewState {
                           hint ??
                           AppStringKeys.messageChecklistTaskHint.l10n(context),
                       filled: true,
-                      fillColor: c.searchFill,
+                      fillColor: c.insetFill,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(AppRadius.control),
                         borderSide: BorderSide.none,
@@ -1445,6 +1448,8 @@ extension _ChatViewActions on _ChatViewState {
       case MessageAction.viewStickerSet:
         final sid = message.stickerSetId;
         if (sid != null) _openStickerSet(sid);
+      case MessageAction.resend:
+        await _resendMessage(message);
       case MessageAction.delete:
         await _performDeleteAction(message);
     }
@@ -1568,7 +1573,7 @@ extension _ChatViewActions on _ChatViewState {
         sendDate: draft.sendDate,
       );
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       loader.dispose();
     }
@@ -1596,6 +1601,25 @@ extension _ChatViewActions on _ChatViewState {
     );
   }
 
+  Future<void> _resendMessage(ChatMessage message) async {
+    try {
+      if (_vm.requiresPaidMessage) {
+        final confirmed = await confirmDialog(
+          context,
+          title: AppStringKeys.composerSendPaidMessageQuestion,
+          message: AppStrings.t(AppStringKeys.composerPaidMessageCost, {
+            'value1': _vm.paidMessageStarCount,
+          }),
+          confirmText: AppStringKeys.composerSend,
+        );
+        if (!confirmed || !mounted) return;
+      }
+      await _vm.resendMessage(message);
+    } catch (error) {
+      if (mounted) showErrorToast(context, error);
+    }
+  }
+
   Future<void> _performDeleteAction(ChatMessage message) async {
     final options = await _confirmMessageDeleteOptions(message);
     if (!mounted || options == null) return;
@@ -1609,7 +1633,7 @@ extension _ChatViewActions on _ChatViewState {
       if (options.deleteAllFromSender) {
         await _vm.deleteMessagesFromSender(message);
       } else if (options.deleteMessage) {
-        await _vm.deleteMessage(message.id);
+        await _vm.deleteMessage(message.id, forEveryone: options.forEveryone);
       }
       if (!mounted) return;
       showToast(context, AppStringKeys.chatDeleteActionsDone);
@@ -1639,6 +1663,11 @@ extension _ChatViewActions on _ChatViewState {
             message.senderId != null &&
             _vm.canDeleteMessagesBySender,
         senderName: senderName,
+        // A message that was never sent is only here.
+        peerName: message.isSendFailed ? null : _vm.deletionPeerName,
+        deletesForEveryone:
+            !message.isSendFailed &&
+            (_vm.isGroup || _vm.isChannel || _vm.isSecretChat),
       ),
       transitionBuilder: (context, animation, secondaryAnimation, child) {
         final curved = CurvedAnimation(
@@ -1646,12 +1675,14 @@ extension _ChatViewActions on _ChatViewState {
           curve: Curves.easeOutCubic,
           reverseCurve: Curves.easeInCubic,
         );
-        return FadeTransition(
-          opacity: curved,
-          child: ScaleTransition(
+        return AppMotion.fadeWith(
+          context,
+          curved,
+          move: (child) => ScaleTransition(
             scale: Tween<double>(begin: 0.98, end: 1).animate(curved),
             child: child,
           ),
+          child: child,
         );
       },
     );
@@ -1697,7 +1728,7 @@ extension _ChatViewActions on _ChatViewState {
       try {
         await _vm.editChecklist(message, result);
       } catch (error) {
-        if (mounted) showToast(context, error.toString());
+        if (mounted) showErrorToast(context, error);
       }
       return;
     }
@@ -2174,7 +2205,7 @@ extension _ChatViewActions on _ChatViewState {
         );
       } catch (error) {
         if (!mounted) return;
-        showToast(context, error.toString());
+        showErrorToast(context, error);
       }
       return;
     }

@@ -744,6 +744,29 @@ extension ChatViewModelSending on ChatViewModel {
   bool isPendingMessageDiscardedForTest(int pendingMessageId) =>
       _discardedPendingMessageIds.contains(pendingMessageId);
 
+  /// Sends a message again that ended in an error. TDLib deletes the failed
+  /// copy and answers with the new one.
+  Future<void> resendMessage(ChatMessage message) async {
+    if (!message.isSendFailed || !message.canRetrySend) return;
+    final response = await _client.query({
+      '@type': 'resendMessages',
+      'chat_id': chatId,
+      'message_ids': [message.id],
+      'paid_message_star_count': paidMessageStarCount,
+    });
+    final sent = [
+      for (final raw
+          in response.objects('messages') ?? const <Map<String, dynamic>>[])
+        ?_parseMessage(raw),
+    ];
+    if (sent.isEmpty) return;
+    _removeMessages([message.id]);
+    _merge(sent);
+    _resolveSendersIfNeeded(sent);
+    _resolveRepliesIfNeeded(sent);
+    notifyListeners();
+  }
+
   void _discardPendingMessage(int pendingMessageId) {
     _acknowledgedPendingMessageIds.remove(pendingMessageId);
     _discardedPendingMessageIds.add(pendingMessageId);

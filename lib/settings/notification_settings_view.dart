@@ -6,12 +6,15 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../app/primary_chat_launcher.dart';
 import '../auth/account_store.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
+import '../components/error_toast.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import '../notifications/notification_preferences.dart';
@@ -289,7 +292,22 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
     String scope,
     Map<String, dynamic> settings,
   ) async {
-    final copy = Map<String, dynamic>.from(settings);
+    final previous = _settings[scope];
+    _applyScopeSettings(scope, Map<String, dynamic>.from(settings));
+    try {
+      await _client.query({
+        '@type': 'setScopeNotificationSettings',
+        'scope': {'@type': scope},
+        'notification_settings': scopeNotificationSettingsPayload(settings),
+      });
+    } catch (error) {
+      if (!mounted) return;
+      if (previous != null) _applyScopeSettings(scope, previous);
+      showErrorToast(context, error);
+    }
+  }
+
+  void _applyScopeSettings(String scope, Map<String, dynamic> copy) {
     setState(() => _settings[scope] = copy);
     ScopeNotificationSettings.shared.update(
       scope,
@@ -303,24 +321,22 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
       scope,
       copy.int64('sound_id') ?? 0,
     );
-    try {
-      await _client.query({
-        '@type': 'setScopeNotificationSettings',
-        'scope': {'@type': scope},
-        'notification_settings': scopeNotificationSettingsPayload(copy),
-      });
-    } catch (_) {}
   }
 
   Future<void> _setReactionSettings(Map<String, dynamic> settings) async {
     final copy = Map<String, dynamic>.from(settings);
+    final previous = _reactionSettings;
     setState(() => _reactionSettings = copy);
     try {
       await _client.query({
         '@type': 'setReactionNotificationSettings',
         'notification_settings': reactionNotificationSettingsPayload(copy),
       });
-    } catch (_) {}
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _reactionSettings = previous);
+      showErrorToast(context, error);
+    }
   }
 
   /// Opens the exceptions sheet for a scope from its detail page and returns
@@ -483,7 +499,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
                 ),
                 _scopeRow(
                   scope: storiesNotificationScope,
-                  icon: HeroAppIcons.circleNotch,
+                  icon: HeroAppIcons.images,
                   title: AppStrings.t(AppStringKeys.notificationStories),
                   value: _storySummary,
                   onTap: _openStories,
@@ -848,20 +864,20 @@ class _AccountNotificationSelectionViewState
       children: [
         _NotificationCard(
           children: [
-            _NotificationChoiceRow(
+            SettingsChoiceRow(
               title: AppStrings.t(AppStringKeys.notificationAllAccounts),
               selected: mode == NotificationAccountMode.all,
               onTap: () => unawaited(_selectMode(NotificationAccountMode.all)),
             ),
-            const InsetDivider(leadingInset: 16),
-            _NotificationChoiceRow(
+            const SettingsDivider.text(),
+            SettingsChoiceRow(
               title: AppStrings.t(AppStringKeys.notificationCurrentAccount),
               selected: mode == NotificationAccountMode.current,
               onTap: () =>
                   unawaited(_selectMode(NotificationAccountMode.current)),
             ),
-            const InsetDivider(leadingInset: 16),
-            _NotificationChoiceRow(
+            const SettingsDivider.text(),
+            SettingsChoiceRow(
               title: AppStrings.t(AppStringKeys.notificationSelectedAccounts),
               selected: mode == NotificationAccountMode.selected,
               onTap: () =>
@@ -885,7 +901,7 @@ class _AccountNotificationSelectionViewState
                   ),
                 ),
                 if (index != widget.accounts.length - 1)
-                  const InsetDivider(leadingInset: 16),
+                  const SettingsDivider.text(),
               ],
             ],
           ),
@@ -965,7 +981,7 @@ class _ScopeNotificationSettingsViewState
                 enabled: hasNotifications,
                 onChanged: (value) => _set('show_preview', value),
               ),
-              const InsetDivider(leadingInset: 16),
+              const SettingsDivider.text(),
               SettingsSwitchRow(
                 title: AppStrings.t(AppStringKeys.notificationSound),
                 value: (_settings.int64('sound_id') ?? 0) > 0,
@@ -978,11 +994,12 @@ class _ScopeNotificationSettingsViewState
             ],
           ),
         ],
+        const SizedBox(height: AppSpacing.xl),
         _NotificationCard(
           children: [
             SettingsRow(
               title: AppStrings.t(AppStringKeys.notificationExceptionsTitle),
-              value: notificationExceptionCountLabel(_exceptionCount),
+              value: '$_exceptionCount',
               leading: const SettingsLeadingIcon(icon: HeroAppIcons.listCheck),
               showChevron: _exceptionCount > 0,
               onTap: _exceptionCount > 0 && widget.onOpenExceptions != null
@@ -1075,7 +1092,7 @@ class _StoryNotificationSettingsViewState
               onChanged: _setAllStories,
             ),
             if (mode != StoryNotificationMode.all) ...[
-              const InsetDivider(leadingInset: 16),
+              const SettingsDivider.text(),
               SettingsSwitchRow(
                 title: AppStrings.t(AppStringKeys.notificationTopFive),
                 subtitle: AppStrings.t(
@@ -1100,7 +1117,7 @@ class _StoryNotificationSettingsViewState
                 enabled: hasNotifications,
                 onChanged: (value) => _set('show_story_poster', value),
               ),
-              const InsetDivider(leadingInset: 16),
+              const SettingsDivider.text(),
               SettingsSwitchRow(
                 title: AppStrings.t(AppStringKeys.notificationSound),
                 value: (_settings.int64('story_sound_id') ?? 0) > 0,
@@ -1113,11 +1130,12 @@ class _StoryNotificationSettingsViewState
             ],
           ),
         ],
+        const SizedBox(height: AppSpacing.xl),
         _NotificationCard(
           children: [
             SettingsRow(
               title: AppStrings.t(AppStringKeys.notificationExceptionsTitle),
-              value: notificationExceptionCountLabel(_exceptionCount),
+              value: '$_exceptionCount',
               leading: const SettingsLeadingIcon(icon: HeroAppIcons.listCheck),
               showChevron: _exceptionCount > 0,
               onTap: _exceptionCount > 0 && widget.onOpenExceptions != null
@@ -1213,7 +1231,7 @@ class _ReactionNotificationSettingsViewState
               onChanged: (value) =>
                   _set('message_reaction_source', reactionSource(value)),
             ),
-            const InsetDivider(leadingInset: 16),
+            const SettingsDivider.text(),
             _ReactionSourceRow(
               title: AppStrings.t(AppStringKeys.notificationStories),
               subtitle: _sourceLabel('story_reaction_source'),
@@ -1236,7 +1254,7 @@ class _ReactionNotificationSettingsViewState
                 value: _settings.boolean('show_preview') ?? true,
                 onChanged: (value) => _set('show_preview', value),
               ),
-              const InsetDivider(leadingInset: 16),
+              const SettingsDivider.text(),
               SettingsSwitchRow(
                 title: AppStrings.t(AppStringKeys.notificationSound),
                 value: (_settings.int64('sound_id') ?? 0) > 0,
@@ -1266,13 +1284,13 @@ class _ReactionAudienceView extends StatelessWidget {
       children: [
         _NotificationCard(
           children: [
-            _NotificationChoiceRow(
+            SettingsChoiceRow(
               title: AppStrings.t(AppStringKeys.privacyVisibilityContacts),
               selected: !everyone,
               onTap: () => Navigator.of(context).pop(false),
             ),
-            const InsetDivider(leadingInset: 16),
-            _NotificationChoiceRow(
+            const SettingsDivider.text(),
+            SettingsChoiceRow(
               title: AppStrings.t(AppStringKeys.privacyVisibilityEveryone),
               selected: everyone,
               onTap: () => Navigator.of(context).pop(true),
@@ -1346,10 +1364,7 @@ class _ReactionSourceRow extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title,
-                      style: TextStyle(color: c.textPrimary, fontSize: 16),
-                    ),
+                    Text(title, style: SettingsMetrics.title(c.textPrimary)),
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
@@ -1361,54 +1376,6 @@ class _ReactionSourceRow extends StatelessWidget {
             ),
             AppSwitch(value: value, onChanged: onChanged),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _NotificationChoiceRow extends StatelessWidget {
-  const _NotificationChoiceRow({
-    required this.title,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String title;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 58),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(color: c.textPrimary, fontSize: 16),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              AppIcon(
-                selected ? HeroAppIcons.circleCheck : HeroAppIcons.circle,
-                size: 23,
-                color: selected ? AppTheme.brand : c.textTertiary,
-              ),
-            ],
-          ),
         ),
       ),
     );

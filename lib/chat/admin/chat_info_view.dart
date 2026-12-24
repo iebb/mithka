@@ -8,10 +8,12 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/notifications/scope_notification_settings.dart';
 import 'package:provider/provider.dart';
+
 import '../../app/primary_chat_launcher.dart';
 import '../../chats/chat_delete_dialog.dart';
 import '../../chats/chat_delete_policy.dart';
@@ -19,7 +21,10 @@ import '../../chats/chat_removal_actions.dart';
 import '../../components/app_confirm_dialog.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/empty_state.dart';
+import '../../components/error_toast.dart';
 import '../../components/icon_grid.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -88,17 +93,18 @@ class ChatInfoGroupDetailsCard extends StatelessWidget {
   final bool isChannel;
 
   @override
-  Widget build(BuildContext context) => SettingsCard(
-    children: [
-      _GroupDetailRow(
+  Widget build(BuildContext context) => SettingsCard.rows(
+    dividerInset: AppMetric.settingsTextDividerInset,
+    rows: [
+      SettingsRow(
         key: const ValueKey('chatInfoGroupNameRow'),
         title: isChannel
             ? AppStringKeys.groupManagementChannelName
             : AppStringKeys.groupManagementGroupName,
         value: groupName,
+        showChevron: false,
       ),
-      const InsetDivider(leadingInset: AppSpacing.xxl),
-      _GroupDetailRow(
+      SettingsRow(
         key: const ValueKey('chatInfoGroupRemarkRow'),
         title: isChannel
             ? AppStringKeys.chatInfoChannelRemark
@@ -108,8 +114,8 @@ class ChatInfoGroupDetailsCard extends StatelessWidget {
             ? AppStringKeys.chatInfoGroupRemarkEmpty.l10n(context)
             : remark,
         onTap: canEditRemark ? onEditRemark : null,
+        showChevron: canEditRemark,
       ),
-      const InsetDivider(leadingInset: AppSpacing.xxl),
       _GroupAnnouncementRow(
         announcement: announcement,
         onTap: onOpenAnnouncement,
@@ -117,89 +123,6 @@ class ChatInfoGroupDetailsCard extends StatelessWidget {
       ),
     ],
   );
-}
-
-class _GroupDetailRow extends StatelessWidget {
-  const _GroupDetailRow({
-    super.key,
-    required this.title,
-    required this.value,
-    this.subtitle,
-    this.onTap,
-  });
-
-  final String title;
-  final String value;
-  final String? subtitle;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return AppInteractiveSurface(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minHeight: subtitle == null
-              ? AppMetric.settingsRowHeight
-              : AppMetric.listRowHeight,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xxl,
-            AppSpacing.md,
-            AppSpacing.xl,
-            AppSpacing.md,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title.l10n(context),
-                      style: AppTextStyle.body(c.textPrimary),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.lg),
-                  Expanded(
-                    child: Text(
-                      value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.right,
-                      style: AppTextStyle.footnote(c.textTertiary),
-                    ),
-                  ),
-                  if (onTap != null) ...[
-                    const SizedBox(width: AppSpacing.md),
-                    AppIcon(
-                      HeroAppIcons.chevronRight,
-                      size: AppIconSize.chevron,
-                      color: c.textTertiary,
-                    ),
-                  ],
-                ],
-              ),
-              if (subtitle != null) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  subtitle!.l10n(context),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.caption(c.textTertiary),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _GroupAnnouncementRow extends StatelessWidget {
@@ -222,13 +145,11 @@ class _GroupAnnouncementRow extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.sm),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 72),
+        constraints: const BoxConstraints(minHeight: 56),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xxl,
-            AppSpacing.lg,
-            AppSpacing.xl,
-            AppSpacing.lg,
+          padding: EdgeInsets.symmetric(
+            horizontal: SettingsMetrics.inset,
+            vertical: 10,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -243,13 +164,13 @@ class _GroupAnnouncementRow extends StatelessWidget {
                               ? AppStringKeys.chatInfoChannelAnnouncement
                               : AppStringKeys.chatInfoGroupAnnouncement)
                           .l10n(context),
-                      style: AppTextStyle.body(c.textPrimary),
+                      style: SettingsMetrics.title(c.textPrimary),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.md),
                   AppIcon(
                     HeroAppIcons.chevronRight,
-                    size: AppIconSize.chevron,
+                    size: AppIconSize.sm,
                     color: c.textTertiary,
                   ),
                 ],
@@ -261,7 +182,8 @@ class _GroupAnnouncementRow extends StatelessWidget {
                               ? AppStringKeys.chatInfoChannelAnnouncementEmpty
                               : AppStringKeys.chatInfoGroupAnnouncementEmpty)
                           .l10n(context)
-                    : announcement,
+                    // Two lines of text, not one and a blank.
+                    : announcement.trim().replaceAll(RegExp(r'\s*\n\s*'), ' '),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -738,7 +660,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: c.searchFill,
+        color: c.insetFill,
         borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Row(
@@ -756,7 +678,12 @@ class _ChatInfoViewState extends State<ChatInfoView> {
     final c = context.colors;
     return Container(
       decoration: _card,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      padding: EdgeInsets.fromLTRB(
+        SettingsMetrics.inset,
+        12,
+        SettingsMetrics.inset,
+        10,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -777,11 +704,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: c.textPrimary,
-                    ),
+                    style: SettingsMetrics.title(c.textPrimary),
                   ),
                 ),
                 if (_vm.memberCount > 0)
@@ -790,12 +713,12 @@ class _ChatInfoViewState extends State<ChatInfoView> {
                       AppStringKeys.topicChatMemberCount,
                       _vm.memberCount,
                     ),
-                    style: TextStyle(fontSize: 14, color: c.textSecondary),
+                    style: SettingsMetrics.value(c.textTertiary),
                   ),
-                const SizedBox(width: 6),
+                const SizedBox(width: AppSpacing.sm),
                 AppIcon(
                   HeroAppIcons.chevronRight,
-                  size: 14,
+                  size: AppIconSize.sm,
                   color: c.textTertiary,
                 ),
               ],
@@ -873,7 +796,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: c.searchFill,
+              color: c.insetFill,
             ),
             child: Icon(icon, size: 22, color: c.textSecondary),
           ),
@@ -890,177 +813,139 @@ class _ChatInfoViewState extends State<ChatInfoView> {
   }
 
   Widget _rowsCard() {
-    return Container(
-      decoration: _card,
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          _infoRow(
-            AppStrings.t(AppStringKeys.chatInfoSearchHistory),
-            () => unawaited(_openSearchHistory()),
-          ),
-          const InsetDivider(leadingInset: 14),
-          _infoRow(AppStrings.t(AppStringKeys.chatThemeTitle), _openTheme),
-          const InsetDivider(leadingInset: 14),
-          _infoRow(
-            AppStrings.t(AppStringKeys.chatWallpaperTitle),
-            _openWallpaper,
-          ),
-          const InsetDivider(leadingInset: 14),
-          _infoRow(
-            AppStrings.t(AppStringKeys.chatInfoChatFolders),
-            _openChatFolders,
-          ),
-          if (_vm.isGroup && !_vm.isChannel)
-            ListenableBuilder(
-              listenable: HiddenSenderStore.shared,
-              builder: (context, _) {
-                final hidden = HiddenSenderStore.shared
-                    .entriesFor(widget.chatId)
-                    .length;
-                if (hidden == 0) return const SizedBox.shrink();
-                return Column(
-                  children: [
-                    const InsetDivider(leadingInset: 14),
-                    _infoRow(
-                      '${AppStrings.t(AppStringKeys.hiddenSendersTitle)} ($hidden)',
-                      () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              HiddenSendersView(chatId: widget.chatId),
-                        ),
+    // This card also serves private chats, which have no "group" videos.
+    final videosKey = _vm.isChannel
+        ? AppStringKeys.chatInfoChannelVideos
+        : AppStringKeys.sharedMediaVideos;
+    return ListenableBuilder(
+      listenable: HiddenSenderStore.shared,
+      builder: (_, _) {
+        final hidden = HiddenSenderStore.shared
+            .entriesFor(widget.chatId)
+            .length;
+        return SettingsCard.rows(
+          rows: [
+            _infoRow(
+              AppStrings.t(AppStringKeys.chatInfoSearchHistory),
+              () => unawaited(_openSearchHistory()),
+            ),
+            _infoRow(AppStrings.t(AppStringKeys.chatThemeTitle), _openTheme),
+            _infoRow(
+              AppStrings.t(AppStringKeys.chatWallpaperTitle),
+              _openWallpaper,
+            ),
+            _infoRow(
+              AppStrings.t(AppStringKeys.chatInfoChatFolders),
+              _openChatFolders,
+            ),
+            if (_vm.isGroup && !_vm.isChannel && hidden > 0)
+              _infoRow(
+                '${AppStrings.t(AppStringKeys.hiddenSendersTitle)} ($hidden)',
+                () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => HiddenSendersView(chatId: widget.chatId),
+                  ),
+                ),
+              ),
+            _infoRow(
+              AppStrings.t(AppStringKeys.chatStickerPacksTitle),
+              () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ChatStickerPacksView(chatId: widget.chatId),
+                ),
+              ),
+            ),
+            if (_vm.canOpenDirectMessages) ...[
+              _infoRow(
+                AppStrings.t(AppStringKeys.channelDirectMessages),
+                _openDirectMessages,
+              ),
+            ],
+            if (_vm.isGroup && _vm.canManageGroup) ...[
+              _infoRow(
+                AppStrings.t(AppStringKeys.chatInfoStories),
+                () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => StoryManagementView(
+                      chatId: widget.chatId,
+                      title: AppStrings.t(AppStringKeys.chatInfoValue1Stories, {
+                        'value1': _vm.title,
+                      }),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            if (!_vm.isGroup) ...[
+              _infoRow(
+                AppStrings.t(AppStringKeys.searchTabFiles),
+                () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => SharedMediaView(
+                      chatId: widget.chatId,
+                      title: widget.title,
+                      initialTab: 1,
+                      displayTitle: AppStringKeys.searchTabFiles,
+                      lockedTab: true,
+                    ),
+                  ),
+                ),
+              ),
+              _infoRow(
+                AppStrings.t(videosKey),
+                () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => SharedMediaView(
+                      chatId: widget.chatId,
+                      title: widget.title,
+                      initialTab: 4,
+                      displayTitle: videosKey,
+                      lockedTab: true,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            if (_vm.isGroup && _vm.canManageGroup) ...[
+              _infoRow(
+                AppStrings.t(
+                  _vm.isChannel
+                      ? AppStringKeys.chatInfoManageChannel
+                      : AppStringKeys.chatInfoManageGroup,
+                ),
+                () async {
+                  final upgradedChatId = await Navigator.of(context).push<int>(
+                    MaterialPageRoute(
+                      builder: (_) => GroupManagementView(
+                        chatId: widget.chatId,
+                        title: _vm.title,
+                        isChannel: _vm.isChannel,
                       ),
                     ),
-                  ],
-                );
-              },
-            ),
-          const InsetDivider(leadingInset: 14),
-          _infoRow(
-            AppStrings.t(AppStringKeys.chatStickerPacksTitle),
-            () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => ChatStickerPacksView(chatId: widget.chatId),
-              ),
-            ),
-          ),
-          if (_vm.canOpenDirectMessages) ...[
-            const InsetDivider(leadingInset: 14),
-            _infoRow(
-              AppStrings.t(AppStringKeys.channelDirectMessages),
-              _openDirectMessages,
-            ),
-          ],
-          if (_vm.isGroup && _vm.canManageGroup) ...[
-            const InsetDivider(leadingInset: 14),
-            _infoRow(
-              AppStrings.t(AppStringKeys.chatInfoStories),
-              () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => StoryManagementView(
-                    chatId: widget.chatId,
-                    title: AppStrings.t(AppStringKeys.chatInfoValue1Stories, {
-                      'value1': _vm.title,
-                    }),
-                  ),
-                ),
-              ),
-            ),
-          ],
-          if (!_vm.isGroup) ...[
-            const InsetDivider(leadingInset: 14),
-            _infoRow(
-              AppStrings.t(AppStringKeys.topicPostContentFile),
-              () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => SharedMediaView(
-                    chatId: widget.chatId,
-                    title: widget.title,
-                    initialTab: 1,
-                    displayTitle: AppStringKeys.topicPostContentFile,
-                    lockedTab: true,
-                  ),
-                ),
-              ),
-            ),
-            const InsetDivider(leadingInset: 14),
-            _infoRow(
-              AppStrings.t(AppStringKeys.chatInfoGroupVideos),
-              () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => SharedMediaView(
-                    chatId: widget.chatId,
-                    title: widget.title,
-                    initialTab: 4,
-                    displayTitle: AppStringKeys.chatInfoGroupVideos,
-                    lockedTab: true,
-                  ),
-                ),
-              ),
-            ),
-          ],
-          if (_vm.isGroup && _vm.canManageGroup) ...[
-            const InsetDivider(leadingInset: 14),
-            _infoRow(
-              AppStrings.t(
-                _vm.isChannel
-                    ? AppStringKeys.chatInfoManageChannel
-                    : AppStringKeys.chatInfoManageGroup,
-              ),
-              () async {
-                final upgradedChatId = await Navigator.of(context).push<int>(
-                  MaterialPageRoute(
-                    builder: (_) => GroupManagementView(
-                      chatId: widget.chatId,
-                      title: _vm.title,
-                      isChannel: _vm.isChannel,
-                    ),
-                  ),
-                );
-                // A basic group upgraded to a supergroup pops the new
-                // chat id: TDLib has already deactivated the old chat,
-                // so the shell must open the new one or it would sit on
-                // a dead conversation.
-                if (upgradedChatId != null && mounted) {
-                  await openChatFromCurrentWindow(
-                    context,
-                    chatId: upgradedChatId,
-                    title: _vm.title,
-                    replaceCurrent: true,
                   );
-                }
-              },
-            ),
+                  // A basic group upgraded to a supergroup pops the new
+                  // chat id: TDLib has already deactivated the old chat,
+                  // so the shell must open the new one or it would sit on
+                  // a dead conversation.
+                  if (upgradedChatId != null && mounted) {
+                    await openChatFromCurrentWindow(
+                      context,
+                      chatId: upgradedChatId,
+                      title: _vm.title,
+                      replaceCurrent: true,
+                    );
+                  }
+                },
+              ),
+            ],
           ],
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _infoRow(String title, VoidCallback onTap) {
-    final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(
-        height: 52,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(
-            children: [
-              Text(title, style: TextStyle(fontSize: 15, color: c.textPrimary)),
-              const Spacer(),
-              AppIcon(
-                HeroAppIcons.chevronRight,
-                size: 14,
-                color: c.textTertiary,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _infoRow(String title, VoidCallback onTap) =>
+      SettingsRow(title: title, onTap: onTap);
 
   Widget _groupAppsCard() {
     final c = context.colors;
@@ -1068,27 +953,17 @@ class _ChatInfoViewState extends State<ChatInfoView> {
       decoration: _card,
       clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+        padding: EdgeInsets.all(SettingsMetrics.inset),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Text(
-                  AppStrings.t(
-                    _vm.isChannel
-                        ? AppStringKeys.chatInfoChannelApps
-                        : AppStringKeys.chatInfoGroupApps,
-                  ),
-                  style: TextStyle(fontSize: 15, color: c.textPrimary),
-                ),
-                const Spacer(),
-                AppIcon(
-                  HeroAppIcons.chevronRight,
-                  size: 14,
-                  color: c.textTertiary,
-                ),
-              ],
+            Text(
+              AppStrings.t(
+                _vm.isChannel
+                    ? AppStringKeys.chatInfoChannelApps
+                    : AppStringKeys.chatInfoGroupApps,
+              ),
+              style: SettingsMetrics.title(c.textPrimary),
             ),
             const SizedBox(height: 16),
             LayoutBuilder(
@@ -1096,9 +971,9 @@ class _ChatInfoViewState extends State<ChatInfoView> {
                 perRow: _gridColumnsForWidth(constraints.maxWidth),
                 children: [
                   _groupAppItem(
-                    icon: HeroAppIcons.folder.data,
+                    icon: HeroAppIcons.folder,
                     color: const Color(0xFFFFB300),
-                    label: AppStrings.t(AppStringKeys.topicPostContentFile),
+                    label: AppStrings.t(AppStringKeys.searchTabFiles),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => SharedMediaView(
@@ -1114,7 +989,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
                     ),
                   ),
                   _groupAppItem(
-                    icon: HeroAppIcons.image.data,
+                    icon: HeroAppIcons.image,
                     color: const Color(0xFF15A7F7),
                     label: AppStrings.t(AppStringKeys.chatInfoAlbum),
                     onTap: () => Navigator.of(context).push(
@@ -1131,7 +1006,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
                     ),
                   ),
                   _groupAppItem(
-                    icon: HeroAppIcons.video.data,
+                    icon: HeroAppIcons.video,
                     color: const Color(0xFF7B61FF),
                     label: AppStrings.t(
                       _vm.isChannel
@@ -1153,7 +1028,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
                     ),
                   ),
                   _groupAppItem(
-                    icon: HeroAppIcons.star.data,
+                    icon: HeroAppIcons.pin,
                     color: const Color(0xFF18C26E),
                     label: AppStrings.t(AppStringKeys.chatInfoPinnedHighlights),
                     onTap: () => Navigator.of(context).push(
@@ -1175,7 +1050,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
   }
 
   Widget _groupAppItem({
-    required IconData icon,
+    required AppIconData icon,
     required Color color,
     required String label,
     required VoidCallback onTap,
@@ -1195,12 +1070,13 @@ class _ChatInfoViewState extends State<ChatInfoView> {
               color: color.withValues(alpha: 0.12),
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, size: 22, color: color),
+            child: AppIcon(icon, size: 22, color: color),
           ),
           const SizedBox(height: 7),
           Text(
             label,
-            maxLines: 1,
+            maxLines: 2,
+            textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 13, color: c.textSecondary),
           ),
@@ -1216,8 +1092,8 @@ class _ChatInfoViewState extends State<ChatInfoView> {
   /// row. The value is the encrypted message lifetime, so it uses the
   /// seconds-to-a-week presets instead of the cloud chats' day presets.
   Widget _secretChatTimerCard() {
-    return SettingsCard(
-      children: [
+    return SettingsCard.rows(
+      rows: [
         SettingsRow(
           key: const ValueKey('chatInfoSecretSelfDestruct'),
           title: AppStrings.t(AppStringKeys.secretChatSelfDestructTitle),
@@ -1225,50 +1101,37 @@ class _ChatInfoViewState extends State<ChatInfoView> {
           leading: const SettingsLeadingIcon(icon: HeroAppIcons.clock),
           onTap: _vm.canChangeAutoDelete ? _chooseAutoDelete : null,
           showChevron: _vm.canChangeAutoDelete,
-          height: 52,
-          leadingInset: 14,
         ),
       ],
     );
   }
 
   Widget _togglesCard() {
-    return SettingsCard(
-      children: [
+    return SettingsCard.rows(
+      rows: [
         SettingsSwitchRow(
           title: AppStrings.t(AppStringKeys.chatInfoPinChat),
           value: _vm.isPinned,
           onChanged: _vm.setPinned,
-          height: 52,
-          leadingInset: 14,
         ),
-        const InsetDivider(leadingInset: 14),
         SettingsSwitchRow(
           title: AppStrings.t(AppStringKeys.topicChatMuteMessagesToggle),
           value: _vm.isMuted,
           onChanged: _vm.setMuted,
-          height: 52,
-          leadingInset: 14,
         ),
-        const InsetDivider(leadingInset: 14),
         SettingsSwitchRow(
           title: AppStrings.t(AppStringKeys.chatInfoMoveToGroupAssistant),
           value: _vm.isArchived,
           onChanged: _vm.setArchived,
-          height: 52,
-          leadingInset: 14,
         ),
         // A secret chat carries its own dedicated timer card above the
         // profile rows; the cloud auto-delete row must not duplicate it.
         if (!_vm.isSecretChat) ...[
-          const InsetDivider(leadingInset: 14),
           SettingsRow(
             title: AppStrings.t(AppStringKeys.chatInfoAutoDeleteMessages),
             value: TDParse.formatDuration(_vm.autoDeleteTime),
             onTap: _vm.canChangeAutoDelete ? _chooseAutoDelete : null,
             showChevron: _vm.canChangeAutoDelete,
-            height: 52,
-            leadingInset: 14,
           ),
         ],
         // Telegram §1.4 feature: the kept-message mirror ships only in
@@ -1277,7 +1140,6 @@ class _ChatInfoViewState extends State<ChatInfoView> {
         // per-chat switch stay hidden.
         if (allowTelegramTosViolations &&
             MessageHistorySettings.shared.enableAll) ...[
-          const InsetDivider(leadingInset: 14),
           SettingsRow(
             key: const ValueKey('chatInfoKeptMessages'),
             title: AppStrings.t(AppStringKeys.historyTitle),
@@ -1287,13 +1149,10 @@ class _ChatInfoViewState extends State<ChatInfoView> {
                     MessageHistoryView(chatId: widget.chatId),
               ),
             ),
-            height: 52,
-            leadingInset: 14,
           ),
           // Per-chat recording switch (exclude/re-include without a
           // unified viewer): off stops recording AND drops this chat's
           // kept copies, exactly like the viewer's exclude action.
-          const InsetDivider(leadingInset: 14),
           ListenableBuilder(
             listenable: MessageHistoryStore.shared,
             builder: (context, _) {
@@ -1311,8 +1170,6 @@ class _ChatInfoViewState extends State<ChatInfoView> {
                           ? store.includeChatFor(accountUserId, widget.chatId)
                           : store.includeChat(widget.chatId))
                     : _confirmStopRecording(),
-                height: 52,
-                leadingInset: 14,
               );
             },
           ),
@@ -1389,7 +1246,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
                     ),
                     style: AppTextStyle.callout(
                       context.colors.textSecondary,
-                    ).copyWith(fontWeight: AppTextWeight.semibold),
+                    ).copyWith(fontWeight: AppTextWeight.medium),
                   ),
                 ),
               ),
@@ -1437,50 +1294,39 @@ class _ChatInfoViewState extends State<ChatInfoView> {
   }
 
   Widget _destructiveCard() {
+    // Only a confirmed member can leave.
     final canLeave = _vm.isGroup && _vm.isMember;
     if (!_vm.canClearHistory && !canLeave) return const SizedBox.shrink();
-    return Container(
-      decoration: _card,
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          if (_vm.canClearHistory)
-            _destructiveRow(
-              AppStrings.t(AppStringKeys.chatInfoClearHistory),
-              _clearHistory,
+    return SettingsCard.rows(
+      rows: [
+        if (_vm.canClearHistory)
+          _destructiveRow(
+            HeroAppIcons.circleMinus,
+            AppStrings.t(AppStringKeys.chatInfoClearHistory),
+            _clearHistory,
+          ),
+        if (canLeave)
+          _destructiveRow(
+            HeroAppIcons.rightFromBracket,
+            AppStrings.t(
+              _vm.isChannel
+                  ? AppStringKeys.topicChatLeaveChannel
+                  : AppStringKeys.chatInfoLeaveGroup,
             ),
-          // Only a confirmed member can quit — hide 退出 for non-joined groups/channels.
-          if (canLeave) ...[
-            if (_vm.canClearHistory) const InsetDivider(leadingInset: 0),
-            _destructiveRow(
-              AppStrings.t(
-                _vm.isChannel
-                    ? AppStringKeys.topicChatLeaveChannel
-                    : AppStringKeys.chatInfoLeaveGroup,
-              ),
-              _leaveChat,
-            ),
-          ],
-        ],
-      ),
+            _leaveChat,
+          ),
+      ],
     );
   }
 
-  Widget _destructiveRow(String title, VoidCallback onTap) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(
-        height: 52,
-        child: Center(
-          child: Text(
-            title,
-            style: TextStyle(fontSize: 15, color: AppTheme.tagRed),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _destructiveRow(AppIconData icon, String title, VoidCallback onTap) =>
+      SettingsRow(
+        title: title,
+        titleColor: AppTheme.tagRed,
+        leading: AppIcon(icon, size: AppIconSize.xl, color: AppTheme.tagRed),
+        showChevron: false,
+        onTap: onTap,
+      );
 
   Future<void> _clearHistory() async {
     final confirmed = await showTwoStepClearHistoryDialog(
@@ -1508,7 +1354,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
       firstTitle: action,
       firstMessage: impact,
       firstConfirmText: AppStringKeys.confirmContinue,
-      finalTitle: AppStrings.t(AppStringKeys.chatDeleteFinalQuestion, {
+      finalTitle: AppStrings.t(AppStringKeys.chatLeaveFinalQuestion, {
         'value1': widget.title,
       }),
       finalMessage:
@@ -1829,9 +1675,9 @@ class _ChatFolderMembershipViewState extends State<ChatFolderMembershipView> {
               NavHeader(
                 title: AppStrings.t(AppStringKeys.chatInfoChatFolders),
                 onBack: () => Navigator.of(context).pop(),
-                trailing: GestureDetector(
+                trailing: LabeledTap(
                   key: const ValueKey('chat-folder-add'),
-                  behavior: HitTestBehavior.opaque,
+                  label: AppStrings.t(AppStringKeys.chatInfoNewFolder),
                   onTap: _loading ? null : _openCreateFolderPrompt,
                   child: Padding(
                     padding: const EdgeInsets.all(4),
@@ -1865,24 +1711,12 @@ class _ChatFolderMembershipViewState extends State<ChatFolderMembershipView> {
   Widget _body() {
     final c = context.colors;
     if (_folders.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppIcon(HeroAppIcons.folder, size: 42, color: c.textTertiary),
-            const SizedBox(height: 12),
-            Text(
-              AppStrings.t(AppStringKeys.chatInfoNoFolders),
-              style: TextStyle(color: c.textSecondary, fontSize: 15),
-            ),
-            const SizedBox(height: 18),
-            _ChatFolderAction(
-              key: const ValueKey('chat-folder-empty-create'),
-              label: AppStrings.t(AppStringKeys.chatInfoNewFolder),
-              onTap: _openCreateFolderPrompt,
-            ),
-          ],
-        ),
+      return AppEmptyState(
+        icon: HeroAppIcons.folder,
+        title: AppStringKeys.chatInfoNoFolders,
+        action: AppStringKeys.chatInfoNewFolder,
+        actionKey: const ValueKey('chat-folder-empty-create'),
+        onAction: _openCreateFolderPrompt,
       );
     }
     return ListView(
@@ -1954,46 +1788,6 @@ class _ChatFolderMembershipViewState extends State<ChatFolderMembershipView> {
   }
 }
 
-class _ChatFolderAction extends StatelessWidget {
-  const _ChatFolderAction({
-    super.key,
-    required this.label,
-    required this.onTap,
-  });
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          height: 42,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          decoration: BoxDecoration(
-            color: AppTheme.brand,
-            borderRadius: BorderRadius.circular(21),
-          ),
-          child: Text(
-            label,
-            style: const TextStyle(
-              color: Color(0xFFFFFFFF),
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _ChatFolderToggle extends StatelessWidget {
   const _ChatFolderToggle({
     super.key,
@@ -2005,47 +1799,11 @@ class _ChatFolderToggle extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      toggled: value,
-      enabled: onChanged != null,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onChanged == null ? null : () => onChanged!(!value),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          curve: Curves.easeOut,
-          width: 50,
-          height: 30,
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            color: value ? AppTheme.brand : context.colors.textTertiary,
-            borderRadius: BorderRadius.circular(15),
-          ),
-          child: AnimatedAlign(
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOut,
-            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-            child: Container(
-              width: 26,
-              height: 26,
-              decoration: const BoxDecoration(
-                color: Color(0xFFFFFFFF),
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: Color(0x30000000),
-                    blurRadius: 3,
-                    offset: Offset(0, 1),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AppSwitch(
+    value: value,
+    enabled: onChanged != null,
+    onChanged: (next) => onChanged?.call(next),
+  );
 }
 
 class _ChatFolderSpinner extends StatefulWidget {
@@ -2169,7 +1927,7 @@ class _CreateChatFolderPromptState extends State<_CreateChatFolderPrompt> {
                       alignment: Alignment.centerLeft,
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       decoration: BoxDecoration(
-                        color: c.searchFill,
+                        color: c.insetFill,
                         borderRadius: BorderRadius.circular(AppRadius.card),
                       ),
                       child: Stack(
@@ -2282,7 +2040,7 @@ class _ChatFolderPromptAction extends StatelessWidget {
               style: TextStyle(
                 color: color,
                 fontSize: 14,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
@@ -2729,8 +2487,9 @@ class ChatInfoViewModel extends ChangeNotifier {
       (request) => client.queryTo(request, id),
       chatId,
       muteFor: value ? 2147483647 : 0,
-    ).catchError((Object _) {
+    ).catchError((Object error) {
       isMuted = !value;
+      _notice = friendlyErrorText(error);
       if (hasListeners) notifyListeners();
       return <String, dynamic>{};
     });
@@ -2745,8 +2504,9 @@ class ChatInfoViewModel extends ChangeNotifier {
           'chat_id': chatId,
           'chat_list': {'@type': value ? 'chatListArchive' : 'chatListMain'},
         })
-        .catchError((_) {
+        .catchError((Object error) {
           isArchived = !value;
+          _notice = friendlyErrorText(error);
           notifyListeners();
           return <String, dynamic>{};
         });

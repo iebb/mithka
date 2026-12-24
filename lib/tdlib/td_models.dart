@@ -6,6 +6,7 @@
 //
 
 import 'dart:convert';
+
 import 'package:dlibphonenumber/dlibphonenumber.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mithka/l10n/app_localizations.dart';
@@ -13,6 +14,7 @@ import 'package:mithka/l10n/gram_amount.dart';
 import 'package:mithka/notifications/scope_notification_settings.dart';
 
 import '../history/message_history_models.dart';
+import '../l10n/currency_text.dart';
 import 'json_helpers.dart';
 import 'message_gift.dart';
 import 'message_gram_transfer.dart';
@@ -878,6 +880,8 @@ class ChatMessage {
     this.richMessageIsFull = true,
     this.isEdited = false,
     this.isSending = false,
+    this.isSendFailed = false,
+    this.canRetrySend = false,
     this.isSendAcknowledged = false,
     this.viewCount = 0,
     this.forwardCount = 0,
@@ -1088,6 +1092,11 @@ class ChatMessage {
   int keyboardRevision = 0;
 
   bool isSending;
+
+  /// The send ended in an error while no chat was open to report it. The
+  /// message exists only here until it is sent again or deleted.
+  bool isSendFailed;
+  bool canRetrySend;
   bool isSendAcknowledged;
 
   /// The temporary id TDLib gave this message while it was only a local echo

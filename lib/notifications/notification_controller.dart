@@ -24,6 +24,7 @@ import '../tdlib/chat_membership.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
+import '../theme/saved_messages_identity.dart';
 import 'ios_communication_notification.dart';
 import 'notification_preferences.dart';
 import 'notification_target.dart';
@@ -457,7 +458,7 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
       final sender = showPreview
           ? await _senderLabel(raw, chat, clientId)
           : null;
-      final chatTitle = chat.str('title') ?? 'Mithka';
+      final chatTitle = await _chatTitle(chat, clientId);
       final isTargetAccountActive = clientId == _client.activeClientId;
       final accountName = isTargetAccountActive
           ? null
@@ -501,7 +502,7 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
       return;
     }
     if (surface != NotificationSurface.system) return;
-    final chatTitle = chat.str('title') ?? 'Mithka';
+    final chatTitle = await _chatTitle(chat, clientId);
     final isTargetAccountActive = clientId == _client.activeClientId;
     final accountName = isTargetAccountActive
         ? null
@@ -703,6 +704,25 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
     miniThumb: photo.miniThumb,
     photoId: photo.photoId,
   );
+
+  /// A reminder arrives in the account's own chat, which goes by the name the
+  /// user chose for it.
+  Future<String> _chatTitle(Map<String, dynamic> chat, int clientId) async {
+    final title = chat.str('title') ?? 'Mithka';
+    final peerUserId = chat.obj('type')?.int64('user_id');
+    if (!SavedMessagesIdentity.enabled || peerUserId == null) return title;
+    try {
+      final own =
+          _accountUserIdsByClient[clientId] ??
+          (await _query({'@type': 'getMe'}, clientId)).int64('id');
+      return SavedMessagesIdentity.titleFor(
+        title,
+        isOwnChat: peerUserId == own,
+      );
+    } catch (_) {
+      return title;
+    }
+  }
 
   Future<String?> _notificationAccountName(int clientId) async {
     try {

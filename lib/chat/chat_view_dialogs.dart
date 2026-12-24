@@ -220,12 +220,16 @@ class _MessageDeleteOptions {
     required this.reportSpam,
     required this.blockSender,
     required this.deleteAllFromSender,
+    required this.forEveryone,
   });
 
   final bool deleteMessage;
   final bool reportSpam;
   final bool blockSender;
   final bool deleteAllFromSender;
+
+  /// Whether the other side of a one-to-one chat loses its copy too.
+  final bool forEveryone;
 
   bool get hasAny =>
       deleteMessage || reportSpam || blockSender || deleteAllFromSender;
@@ -275,7 +279,7 @@ class _ChecklistDialogButton extends StatelessWidget {
         label.l10n(context),
         style: TextStyle(
           fontSize: 14,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w500,
           color: foreground,
         ),
       ),
@@ -288,11 +292,19 @@ class _MessageDeleteOptionsDialog extends StatefulWidget {
     required this.canActOnSender,
     required this.canDeleteAllFromSender,
     required this.senderName,
+    this.peerName,
+    this.deletesForEveryone = false,
   });
 
   final bool canActOnSender;
   final bool canDeleteAllFromSender;
   final String senderName;
+
+  /// Set in a one-to-one chat, where deleting for the other person is a choice.
+  final String? peerName;
+
+  /// Set in groups and channels, where a deletion always reaches everyone.
+  final bool deletesForEveryone;
 
   @override
   State<_MessageDeleteOptionsDialog> createState() =>
@@ -305,12 +317,14 @@ class _MessageDeleteOptionsDialogState
   bool _reportSpam = false;
   bool _blockSender = false;
   bool _deleteAllFromSender = false;
+  bool _forEveryone = true;
 
   _MessageDeleteOptions get _options => _MessageDeleteOptions(
     deleteMessage: _deleteMessage,
     reportSpam: _reportSpam,
     blockSender: _blockSender,
     deleteAllFromSender: _deleteAllFromSender,
+    forEveryone: _forEveryone,
   );
 
   @override
@@ -356,6 +370,23 @@ class _MessageDeleteOptionsDialogState
                 value: _deleteMessage,
                 onTap: () => setState(() => _deleteMessage = !_deleteMessage),
               ),
+              if (widget.peerName case final peer? when _deleteMessage)
+                _optionRow(
+                  label: AppStrings.t(
+                    AppStringKeys.chatDeleteOptionForEveryone,
+                    {'value1': peer},
+                  ),
+                  value: _forEveryone,
+                  onTap: () => setState(() => _forEveryone = !_forEveryone),
+                )
+              else if (widget.deletesForEveryone && _deleteMessage)
+                Padding(
+                  padding: const EdgeInsets.only(left: 42, bottom: 6),
+                  child: Text(
+                    AppStringKeys.chatDeleteForEveryoneNote.l10n(context),
+                    style: AppTextStyle.footnote(c.textSecondary),
+                  ),
+                ),
               if (widget.canActOnSender) ...[
                 _optionRow(
                   label: AppStringKeys.chatDeleteOptionReportSpam.l10n(context),
@@ -393,9 +424,7 @@ class _MessageDeleteOptionsDialogState
                   const SizedBox(width: 10),
                   _dialogButton(
                     label: AppStringKeys.chatDelete.l10n(context),
-                    color: options.hasAny
-                        ? const Color(0xFFFF6961)
-                        : c.textTertiary,
+                    color: options.hasAny ? AppTheme.tagRed : c.textTertiary,
                     onTap: options.hasAny
                         ? () => Navigator.of(context).pop(options)
                         : null,
@@ -475,7 +504,7 @@ class _MessageDeleteOptionsDialogState
           label,
           style: TextStyle(
             fontSize: 16,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
             color: color,
             decoration: TextDecoration.none,
           ),
@@ -584,7 +613,7 @@ class _ChatEditChoiceDialog<T> extends StatelessWidget {
                         choice.icon,
                         size: 22,
                         color: choice.destructive
-                            ? const Color(0xFFFF6961)
+                            ? AppTheme.tagRed
                             : c.textSecondary,
                       ),
                       const SizedBox(width: 14),
@@ -593,7 +622,7 @@ class _ChatEditChoiceDialog<T> extends StatelessWidget {
                           choice.label.l10n(context),
                           style: TextStyle(
                             color: choice.destructive
-                                ? const Color(0xFFFF6961)
+                                ? AppTheme.tagRed
                                 : c.textPrimary,
                             fontSize: 16,
                             decoration: TextDecoration.none,
@@ -754,7 +783,7 @@ class _ReactionUsersSheetState extends State<_ReactionUsersSheet> {
         height: 34,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: selected ? AppTheme.brand : c.searchFill,
+          color: selected ? AppTheme.brand : c.insetFill,
           borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Row(
@@ -766,7 +795,7 @@ class _ReactionUsersSheetState extends State<_ReactionUsersSheet> {
               '${reaction.count}',
               style: TextStyle(
                 fontSize: 14,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 color: foreground,
               ),
             ),
@@ -811,7 +840,7 @@ class _ReactionUsersSheetState extends State<_ReactionUsersSheet> {
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: c.searchFill,
+                        color: c.insetFill,
                         borderRadius: BorderRadius.circular(AppRadius.control),
                       ),
                       child: Text(

@@ -9,12 +9,18 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/document_file_icon.dart';
+import '../../components/error_toast.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
+import '../../components/ui_components.dart';
+import '../../l10n/byte_text.dart';
 import '../../settings/downloads_storage/data_storage_service.dart';
 import '../../settings/downloads_storage/desktop_document_download.dart';
 import '../../settings/downloads_storage/desktop_download_folder.dart';
@@ -205,7 +211,7 @@ class _FileDetailViewState extends State<FileDetailView> {
         _apply(resp);
       }
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       _ready();
     }
@@ -275,7 +281,7 @@ class _FileDetailViewState extends State<FileDetailView> {
       }
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _canceling = false);
     }
@@ -380,39 +386,10 @@ class _FileDetailViewState extends State<FileDetailView> {
       body: SafeArea(
         child: Column(
           children: [
-            // Header: back + centered filename.
-            SizedBox(
-              height: 52,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 56),
-                    child: Text(
-                      widget.doc.fileName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 17, color: c.textPrimary),
-                    ),
-                  ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => Navigator.of(context).pop(),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        child: AppIcon(
-                          HeroAppIcons.chevronLeft,
-                          size: 24,
-                          color: c.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            // The name is on the page itself, under the glyph.
+            NavHeader(
+              title: AppStringKeys.fileDetailTitle,
+              onBack: () => Navigator.of(context).pop(),
             ),
             const Spacer(),
             _glyph(),
@@ -424,16 +401,12 @@ class _FileDetailViewState extends State<FileDetailView> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  color: c.textPrimary,
-                ),
+                style: TextStyle(fontSize: 16, color: c.textPrimary),
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              _bytes(_total),
+              formatByteSize(_total),
               style: TextStyle(fontSize: 13, color: c.textSecondary),
             ),
             const Spacer(),
@@ -512,7 +485,10 @@ class _FileDetailViewState extends State<FileDetailView> {
             _paused
                 ? AppStringKeys.downloadsPausedProgress
                 : AppStringKeys.fileDetailDownloadProgress,
-            {'value1': _bytes(_downloaded), 'value2': _bytes(_total)},
+            {
+              'value1': formatByteSize(_downloaded),
+              'value2': formatByteSize(_total),
+            },
           ),
           style: TextStyle(fontSize: 13, color: c.textSecondary),
         ),
@@ -524,9 +500,9 @@ class _FileDetailViewState extends State<FileDetailView> {
                 borderRadius: BorderRadius.circular(3),
                 child: LinearProgressIndicator(
                   value: _paused || _downloaded > 0 ? p : null,
-                  minHeight: 6,
+                  minHeight: 4,
                   backgroundColor: c.divider,
-                  valueColor: const AlwaysStoppedAnimation(Color(0xFF8BC34A)),
+                  valueColor: AlwaysStoppedAnimation(AppTheme.brand),
                 ),
               ),
             ),
@@ -548,21 +524,23 @@ class _FileDetailViewState extends State<FileDetailView> {
                 ),
               )
             else
-              GestureDetector(
+              LabeledTap(
                 key: const ValueKey('file-detail-pause'),
+                label: AppStrings.t(AppStringKeys.confirmCancel),
+                borderRadius: BorderRadius.circular(999),
                 onTap: _canceling ? null : _cancel,
                 child: Container(
                   width: 34,
                   height: 34,
                   alignment: Alignment.center,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Color(0xFFFF3B30),
+                    color: c.insetFill,
                   ),
-                  child: const AppIcon(
+                  child: AppIcon(
                     HeroAppIcons.xmark,
-                    size: 20,
-                    color: Colors.white,
+                    size: 18,
+                    color: c.textSecondary,
                   ),
                 ),
               ),
@@ -586,7 +564,7 @@ class _FileDetailViewState extends State<FileDetailView> {
           AppStrings.t(AppStringKeys.fileDetailOpen),
           style: TextStyle(
             fontSize: 16,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
             color: AppTheme.onBrand,
           ),
         ),
@@ -607,11 +585,5 @@ class _FileDetailViewState extends State<FileDetailView> {
         ),
       ),
     );
-  }
-
-  static String _bytes(int b) {
-    if (b >= 1 << 20) return '${(b / (1 << 20)).toStringAsFixed(2)}MB';
-    if (b >= 1 << 10) return '${(b / (1 << 10)).toStringAsFixed(1)}KB';
-    return '${b}B';
   }
 }

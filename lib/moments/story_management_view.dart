@@ -1,8 +1,12 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
+import '../components/empty_state.dart';
+import '../components/error_toast.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -43,6 +47,8 @@ class _StoryManagementViewState extends State<StoryManagementView> {
   Map<int, List<Map<String, dynamic>>> _albumStories = {};
   Set<int> _pinned = {};
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
   bool _canPublish = false;
   int _tab = 0;
 
@@ -99,8 +105,13 @@ class _StoryManagementViewState extends State<StoryManagementView> {
       _albums = albumRows;
       _albumStories = albumStories;
       _canPublish = capability.type == 'canPostStoryResultOk';
+      _everLoaded = true;
     } catch (error) {
       if (mounted) {
+        if (!_everLoaded) {
+          setState(() => _loadFailed = true);
+          return;
+        }
         showToast(
           context,
           context.l10n.t(AppStringKeys.storyManagementLoadFailed, {
@@ -111,6 +122,14 @@ class _StoryManagementViewState extends State<StoryManagementView> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   List<Map<String, dynamic>> get _stories => _tab == 0 ? _profile : _archive;
@@ -513,7 +532,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             margin: const EdgeInsets.only(bottom: 6),
             decoration: BoxDecoration(
-              color: context.colors.searchFill,
+              color: context.colors.insetFill,
               borderRadius: BorderRadius.circular(AppRadius.card),
             ),
             child: Row(
@@ -884,6 +903,8 @@ class _StoryManagementViewState extends State<StoryManagementView> {
           Expanded(
             child: _loading
                 ? const Center(child: StoryActivityIndicator())
+                : _loadFailed
+                ? AppEmptyState.failed(onRetry: _retryLoad)
                 : CustomScrollView(
                     slivers: [
                       SliverPadding(
@@ -936,7 +957,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
         height: 36,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: prominent ? AppTheme.brand : context.colors.searchFill,
+          color: prominent ? AppTheme.brand : context.colors.insetFill,
           shape: BoxShape.circle,
         ),
         child: AppIcon(
@@ -956,7 +977,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
     child: Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: context.colors.searchFill,
+        color: context.colors.insetFill,
         borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Row(
@@ -995,7 +1016,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
               ? context.colors.textPrimary
               : context.colors.textSecondary,
           fontSize: 14,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w500,
         ),
       ),
     ),
@@ -1012,7 +1033,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
         style: TextStyle(
           color: context.colors.textSecondary,
           fontSize: 13,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w500,
         ),
       ),
     );
@@ -1049,6 +1070,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
         behavior: HitTestBehavior.opaque,
         onTap: () => _openStory(index),
         onLongPress: () => _storyAction(story),
+        onSecondaryTap: () => _storyAction(story),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           child: Stack(
@@ -1113,7 +1135,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
                           color: Colors.white,
                           fontSize: 13,
                           height: 1.15,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           shadows: [Shadow(blurRadius: 4)],
                         ),
                       ),
@@ -1132,7 +1154,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
                           style: const TextStyle(
                             color: Color(0xE6FFFFFF),
                             fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                         const Spacer(),
@@ -1145,7 +1167,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
                             style: const TextStyle(
                               color: Color(0xE6FFFFFF),
                               fontSize: 10,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ),
@@ -1253,7 +1275,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
             style: const TextStyle(
               color: Colors.white,
               fontSize: 10,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ),
@@ -1328,7 +1350,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
             style: TextStyle(
               color: context.colors.textPrimary,
               fontSize: 16,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
             ),
           ),
           const SizedBox(height: 5),
@@ -1371,7 +1393,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
@@ -1416,7 +1438,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
                     style: TextStyle(
                       color: AppTheme.brand,
                       fontSize: 14,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ],
@@ -1453,6 +1475,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
         behavior: HitTestBehavior.opaque,
         onTap: () => _openAlbum(index),
         onLongPress: () => _albumAction(index),
+        onSecondaryTap: () => _albumAction(index),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           child: Stack(
@@ -1513,7 +1536,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -1524,7 +1547,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
                       style: const TextStyle(
                         color: Color(0xCCFFFFFF),
                         fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
@@ -1601,7 +1624,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
                     style: TextStyle(
                       color: context.colors.textPrimary,
                       fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                   const SizedBox(height: 3),
@@ -1708,8 +1731,41 @@ class _LiveStorySetupViewState extends State<LiveStorySetupView> {
   Future<void> _close() async {
     final id = _storyId;
     if (id == null) return;
-    await widget.service.close(widget.chatId, id);
-    if (mounted) Navigator.of(context).pop(true);
+    final confirmed = await confirmDialog(
+      context,
+      title: AppStringKeys.storyManagementEndLiveStory,
+      confirmText: AppStringKeys.storyManagementEndLiveStory,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await widget.service.close(widget.chatId, id);
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (mounted) showErrorToast(context, error);
+    }
+  }
+
+  /// Whatever is streaming with the current key is cut off, so this asks.
+  Future<void> _replaceStreamKey() async {
+    final confirmed = await confirmDialog(
+      context,
+      title: AppStringKeys.storyManagementReplaceStreamKey,
+      message: AppStringKeys.chatDeleteFinalWarning,
+      confirmText: AppStringKeys.storyManagementReplaceStreamKey,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      final value = await widget.service.rtmpUrl(widget.chatId, replace: true);
+      if (!mounted) return;
+      setState(() {
+        _rtmpUrl = value.str('url');
+        _streamKey = value.str('stream_key');
+      });
+    } catch (error) {
+      if (mounted) showErrorToast(context, error);
+    }
   }
 
   Future<void> _copyRtmp() async {
@@ -1837,18 +1893,7 @@ class _LiveStorySetupViewState extends State<LiveStorySetupView> {
                       title: AppStrings.t(
                         AppStringKeys.storyManagementReplaceStreamKey,
                       ),
-                      onTap: () async {
-                        final value = await widget.service.rtmpUrl(
-                          widget.chatId,
-                          replace: true,
-                        );
-                        if (mounted) {
-                          setState(() {
-                            _rtmpUrl = value.str('url');
-                            _streamKey = value.str('stream_key');
-                          });
-                        }
-                      },
+                      onTap: _replaceStreamKey,
                     ),
                   ],
                 ),
@@ -1874,7 +1919,7 @@ class _LiveStorySetupViewState extends State<LiveStorySetupView> {
                     ),
                     style: const TextStyle(
                       color: Colors.white,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),

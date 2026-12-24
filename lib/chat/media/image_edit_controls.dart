@@ -130,7 +130,7 @@ extension _ImageEditControls on _ImageEditViewState {
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -210,7 +210,7 @@ extension _ImageEditControls on _ImageEditViewState {
                   style: TextStyle(
                     color: selected ? Colors.white : _muted,
                     fontSize: 12,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
                   ),
                 ),
               ),

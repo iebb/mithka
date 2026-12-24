@@ -809,8 +809,12 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       completedFileFallback: _completedFileRecoveryAttempted,
     );
     if (preservePlaybackSnapshot) _retryFromPlaybackSnapshot = true;
-    _updateState(() => _failed = true);
-    showToast(context, messageKey);
+    _updateState(() {
+      _failed = true;
+      _failureMessageKey = messageKey;
+    });
+    // Without a picture to keep on screen the player itself says what failed.
+    if (_controller != null) showToast(context, messageKey);
   }
 
   Future<void> _retryPlayback() async {

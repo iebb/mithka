@@ -168,15 +168,6 @@ extension _ChatInputBarPanels on _ChatInputBarState {
     }
   }
 
-  void _selectEmojiTab(String tab) {
-    if (_emojiTab == tab) return;
-    _updateState(() => _emojiTab = tab);
-    if (tab == _ChatInputBarState._emojiSearchTab &&
-        _panelSearch.text.trim().isNotEmpty) {
-      _queuePanelSearch();
-    }
-  }
-
   void _selectStickerTab(int tab) {
     if (tab != _ChatInputBarState._stickerSearchTabId) {
       // A pack tab scrolls the continuous list; the search tab swaps content
@@ -859,7 +850,7 @@ extension _ChatInputBarPanels on _ChatInputBarState {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 12,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               color: c.textTertiary,
             ),
           ),
@@ -1011,6 +1002,7 @@ extension _ChatInputBarPanels on _ChatInputBarState {
     StickerItem item, {
     MessageSendConfiguration? config,
   }) async {
+    if (!await _confirmPaidSend() || !mounted) return;
     widget.onMediaSendTapped?.call();
     final sent = await widget.vm.sendSticker(item, sendConfiguration: config);
     if (!mounted) return;
@@ -1028,6 +1020,7 @@ extension _ChatInputBarPanels on _ChatInputBarState {
     GifItem item, {
     MessageSendConfiguration? config,
   }) async {
+    if (!await _confirmPaidSend() || !mounted) return;
     widget.onMediaSendTapped?.call();
     final sent = await widget.vm.sendGif(item, sendConfiguration: config);
     if (!mounted) return;

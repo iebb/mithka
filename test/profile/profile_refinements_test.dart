@@ -52,7 +52,7 @@ void main() {
         final id = lines.firstWhere(
           (l) => l.kind == ProfileIdentityKind.telegramId,
         );
-        expect(id.text, 'TG: 901 DC: 4');
+        expect(id.text, 'ID: 901 · DC 4');
         expect(id.copyText, '901');
       },
     );
@@ -187,7 +187,7 @@ void main() {
       tester,
     ) async {
       await pumpProfile(tester);
-      expect(find.text('TG: 901 DC: 4'), findsOneWidget);
+      expect(find.text('ID: 901 · DC 4'), findsOneWidget);
       // The info card's Telegram ID row carries no DC.
       expect(find.text('901'), findsOneWidget);
       while (tester.takeException() != null) {}
@@ -197,7 +197,7 @@ void main() {
       tester,
     ) async {
       await pumpProfile(tester);
-      await tester.tap(find.text('TG: 901 DC: 4'));
+      await tester.tap(find.text('ID: 901 · DC 4'));
       await tester.pump();
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 200));

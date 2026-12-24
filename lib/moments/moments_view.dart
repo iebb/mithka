@@ -19,7 +19,9 @@ import 'package:visibility_detector/visibility_detector.dart';
 import '../app/app_navigator.dart';
 import '../app/bottom_bar_layout.dart';
 import '../app/chat_deep_link_controller.dart';
+import '../app/desktop/desktop_video_window.dart';
 import '../app/ipad_window_chrome.dart';
+import '../app/video_split_controller.dart';
 import '../chat/chat_picker_view.dart';
 import '../chat/chat_view.dart';
 import '../chat/composer/outgoing_attachment.dart';
@@ -47,7 +49,9 @@ import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/app_text_selection_toolbar.dart';
 import '../components/desktop_content_constraint.dart';
+import '../components/discard_guard.dart';
 import '../components/drawer_avatar.dart';
+import '../components/labeled_tap.dart';
 import '../components/photo_avatar.dart';
 import '../components/root_tab_header.dart';
 import '../components/toast.dart';
@@ -798,7 +802,7 @@ class _MomentsViewState extends State<MomentsView> {
                     icon: HeroAppIcons.star,
                     iconColor: const Color(0xFFFFBE00),
                     title: AppStringKeys.tabFriendMoments.l10n(context),
-                    trailing: _channelActivity(),
+                    trailing: _channelActivity(compact: true),
                     onTap: _openChannelMoments,
                   ),
                   _desktopMenuRow(
@@ -948,22 +952,37 @@ class _MomentsViewState extends State<MomentsView> {
     );
   }
 
-  Widget _channelActivity() {
+  /// [compact] is the desktop column: there the full "11 new posts" squeezed
+  /// the row's own title into an ellipsis, so only the number stays visible and
+  /// the sentence moves to the tooltip and screen readers.
+  Widget _channelActivity({bool compact = false}) {
     final unread = _unreadChannels;
     if (unread.isEmpty) return const SizedBox.shrink();
     final c = context.colors;
     final avatars = unread.take(2).toList();
+    final newPosts = AppLocalizations.of(
+      context,
+    ).format(AppStringKeys.momentsNewPostsCount, '$_newPostCount');
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          AppLocalizations.of(
-            context,
-          ).format(AppStringKeys.momentsNewPostsCount, '$_newPostCount'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 14, color: c.textSecondary),
-        ),
+        if (compact)
+          Tooltip(
+            message: newPosts,
+            child: Text(
+              '$_newPostCount',
+              semanticsLabel: newPosts,
+              maxLines: 1,
+              style: TextStyle(fontSize: 13, color: c.textSecondary),
+            ),
+          )
+        else
+          Text(
+            newPosts,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 14, color: c.textSecondary),
+          ),
         const SizedBox(width: AppSpacing.sm),
         SizedBox(
           width: avatars.length == 1 ? 30 : 48,
@@ -2784,10 +2803,13 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
     );
   }
 
+  bool _sendingReply = false;
+
   Future<void> _sendQuickReply() async {
     final post = _replyPost;
     final text = _replyController.text.trim();
-    if (post == null || text.isEmpty) return;
+    if (post == null || text.isEmpty || _sendingReply) return;
+    _sendingReply = true;
     try {
       final target = await _resolveThreadTarget(post);
       if (target == null) {
@@ -2806,6 +2828,8 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
           AppStrings.t(AppStringKeys.momentsReplyFailed, {'value1': e}),
         );
       }
+    } finally {
+      _sendingReply = false;
     }
   }
 
@@ -2929,7 +2953,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
                       child: Icon(
                         _nonMutedOnly
                             ? HeroAppIcons.solidBell.data
-                            : HeroAppIcons.bellSlash.data,
+                            : HeroAppIcons.bell.data,
                         size: 24,
                         color: _nonMutedOnly ? AppTheme.brand : c.textPrimary,
                       ),
@@ -3172,7 +3196,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
                 constraints: const BoxConstraints(minHeight: 38),
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
-                  color: c.searchFill,
+                  color: c.insetFill,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
                 child: Row(
@@ -3202,10 +3226,17 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
                       onTap: _sendQuickReply,
                       child: Padding(
                         padding: const EdgeInsets.only(left: 10),
-                        child: AppIcon(
-                          HeroAppIcons.paperPlane,
-                          size: 22,
-                          color: AppTheme.brand,
+                        child: ListenableBuilder(
+                          listenable: _replyController,
+                          builder: (context, _) => AppIcon(
+                            HeroAppIcons.paperPlane,
+                            size: 22,
+                            color: AppTheme.brand.withValues(
+                              alpha: _replyController.text.trim().isEmpty
+                                  ? 0.4
+                                  : 1,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -3232,7 +3263,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
         mainAxisSize: MainAxisSize.min,
         children: [
           loading
-              ? const CircularProgressIndicator()
+              ? const AppActivityIndicator(size: 24)
               : AppIcon(
                   HeroAppIcons.towerBroadcast,
                   size: 46,

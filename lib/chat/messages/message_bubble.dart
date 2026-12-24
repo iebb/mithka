@@ -12,6 +12,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -22,10 +23,13 @@ import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:mithka/chat/messages/bubble_band_layout.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
+
 import '../../call/call_elapsed_text.dart';
 import '../../components/app_icons.dart';
+import '../../components/desktop_affordances.dart';
 import '../../components/document_file_icon.dart';
 import '../../components/full_page_back_swipe.dart';
+import '../../components/media_pager.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -34,6 +38,7 @@ import '../../history/message_history_labels.dart';
 import '../../history/message_history_models.dart';
 import '../../history/message_history_settings.dart';
 import '../../history/message_media_snapshot_view.dart';
+import '../../l10n/byte_text.dart';
 import '../../media/media_metadata.dart';
 import '../../platform/adaptive_platform.dart';
 import '../../platform/ohos_support.dart';
@@ -185,6 +190,7 @@ class MessageBubble extends StatelessWidget {
     this.showRepeat = false,
     this.forceShowTimestamp = false,
     this.onRepeat,
+    this.onResend,
     this.onLongPress,
     this.onDoubleTap,
     this.mobileTextSelectionAreaKey,
@@ -286,6 +292,9 @@ class MessageBubble extends StatelessWidget {
   final bool showRepeat;
   final bool forceShowTimestamp;
   final VoidCallback? onRepeat;
+
+  /// Sends a message again that failed to send.
+  final VoidCallback? onResend;
 
   /// Runs the user's configured double-tap action. Null when the action is
   /// off or this message cannot run it, which also keeps the single tap
@@ -924,7 +933,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       showToast(
         context,
         AppStrings.t(AppStringKeys.sensitiveContentUnblockFailed, {
-          'value1': error.toString(),
+          'value1': error,
         }),
       );
     }
@@ -1214,9 +1223,9 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     }
     final colors = _messageColors;
     if (colors == null) {
-      return outgoing
-          ? _outgoingTextColor.withValues(alpha: 0.72)
-          : _colors.textSecondary;
+      // White at 72% on the accent was 2.2:1; the smaller size already says
+      // that this line is secondary.
+      return outgoing ? _outgoingTextColor : _colors.textSecondary;
     }
     if (message.replyToImage != null &&
         (message.replyPreviewText?.trim().isEmpty ?? true)) {
@@ -1727,38 +1736,43 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       child: Listener(
         onPointerDown: _trackDoubleTapDown,
         onPointerUp: _trackDoubleTapUp,
-        child: GestureDetector(
-          key: _bubbleKey,
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _handleTap(detailForced),
-          // A long press on a link opens the link's own menu; everywhere else it
-          // is the message's menu (the reference client checks the pressed span first).
-          onLongPressStart:
-              !desktopTouchInteraction &&
-                  widget.bubble.mobileTextSelectionAreaKey == null
-              ? _handleLongPressStart
-              : null,
-          onSecondaryTapUp: desktopInteraction ? null : _handleSecondaryTapUp,
-          child: KeyedSubtree(
-            key: ValueKey('messageTapTarget-${message.id}'),
-            child: desktopInteraction
-                ? Listener(
-                    onPointerDown: (event) => _handleDesktopPointerDown(
-                      event,
-                      touchGesturesEnabled: desktopTouchInteraction,
-                    ),
-                    onPointerMove: _handleDesktopPointerMove,
-                    onPointerUp: _handleDesktopPointerUp,
-                    onPointerCancel: _handleDesktopPointerCancel,
-                    child: KeyedSubtree(
-                      key: ValueKey('messageTextSelectionArea-${message.id}'),
-                      child: DesktopMessageTextSelectionArea(
-                        selectionAreaKey: _desktopSelectionAreaKey,
-                        child: contentBody,
+        child: Semantics(
+          // Where a card inside takes the tap for itself, this element stayed
+          // behind without a name; and nothing said who wrote a message.
+          label: _speaker(outgoing),
+          child: GestureDetector(
+            key: _bubbleKey,
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _handleTap(detailForced),
+            // A long press on a link opens the link's own menu; everywhere else it
+            // is the message's menu (the reference client checks the pressed span first).
+            onLongPressStart:
+                !desktopTouchInteraction &&
+                    widget.bubble.mobileTextSelectionAreaKey == null
+                ? _handleLongPressStart
+                : null,
+            onSecondaryTapUp: desktopInteraction ? null : _handleSecondaryTapUp,
+            child: KeyedSubtree(
+              key: ValueKey('messageTapTarget-${message.id}'),
+              child: desktopInteraction
+                  ? Listener(
+                      onPointerDown: (event) => _handleDesktopPointerDown(
+                        event,
+                        touchGesturesEnabled: desktopTouchInteraction,
                       ),
-                    ),
-                  )
-                : contentBody,
+                      onPointerMove: _handleDesktopPointerMove,
+                      onPointerUp: _handleDesktopPointerUp,
+                      onPointerCancel: _handleDesktopPointerCancel,
+                      child: KeyedSubtree(
+                        key: ValueKey('messageTextSelectionArea-${message.id}'),
+                        child: DesktopMessageTextSelectionArea(
+                          selectionAreaKey: _desktopSelectionAreaKey,
+                          child: contentBody,
+                        ),
+                      ),
+                    )
+                  : contentBody,
+            ),
           ),
         ),
       ),
@@ -2051,7 +2065,16 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
 
   /// The avatar only needs a recognizer when a caller actually wants the taps;
   /// previews and tests pass neither.
-  Widget _avatarTapTarget(Widget avatar, {required bool withLongPress}) {
+  /// The author's name for screen readers, unless the bubble already shows it.
+  String? _speaker(bool outgoing) {
+    if (outgoing && !message.senderIsChat) {
+      return widget.bubble.meName.l10n(context);
+    }
+    if (!widget.bubble.isGroup) return widget.bubble.peerTitle;
+    return widget.bubble.showSenderName ? null : message.senderName;
+  }
+
+  Widget _avatarTapTarget(PhotoAvatar avatar, {required bool withLongPress}) {
     final onTap = widget.bubble.onAvatarTap;
     final onLongPress = withLongPress ? widget.bubble.onAvatarLongPress : null;
     final onLongPressAt = withLongPress
@@ -2087,7 +2110,11 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           onSecondaryTap: onSecondaryTap == null
               ? null
               : () => onSecondaryTap(message, boundsOf()),
-          child: avatar,
+          child: Semantics(
+            label: avatar.title,
+            excludeSemantics: true,
+            child: avatar,
+          ),
         );
       },
     );
@@ -2215,7 +2242,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         foreground: specialForeground,
         secondary: specialSecondary,
         link: _messageLinkColor(outgoing),
-        accent: _colors.linkBlue,
+        accent: messageCardAccent(specialBackground, specialForeground),
         fontSize: _chatFontSize(AppTextSize.messageBody()),
         captionBelow: caption != null && !captionAbove,
         borderRadius: _messageBorderRadius(9),
@@ -2582,6 +2609,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   /// With the always-on clock the corner carries time + tick together (see
   /// [_insideClockRow]) and this overlay stands down.
   Widget _withDeliveryTick(Widget child, bool outgoing, {bool meta = true}) {
+    if (message.isSendFailed) return _withFailedMark(child);
     if (!meta || _showsClockInside) return child;
     if (!outgoing || message.isEdited) return child;
     final usesMediaOverlayColor =
@@ -2609,13 +2637,79 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     );
   }
 
+  /// A failed message is easy to miss inside the bubble, so the mark stands
+  /// beside it. Clicking it sends the message again.
+  Widget _withFailedMark(Widget child) {
+    final canRetry = message.canRetrySend && widget.bubble.onResend != null;
+    final label = AppStrings.t(
+      canRetry
+          ? AppStringKeys.messageActionResend
+          : AppStringKeys.messageSendFailedLabel,
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        DesktopTooltip(
+          message: label,
+          child: Semantics(
+            button: canRetry,
+            label:
+                '${AppStrings.t(AppStringKeys.messageSendFailedLabel)}. $label',
+            excludeSemantics: true,
+            child: GestureDetector(
+              key: const ValueKey('messageSendFailed'),
+              behavior: HitTestBehavior.opaque,
+              onTap: canRetry ? widget.bubble.onResend : null,
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                child: AppIcon(
+                  HeroAppIcons.circleExclamation,
+                  size: 20,
+                  color: AppTheme.tagRed,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Flexible(child: child),
+      ],
+    );
+  }
+
   /// The floating send time under the bubble: `09:59:00`, never a date.
-  Widget _messageDetailTimestamp() => Text(
-    DateText.clockLabel(message.date),
-    key: const ValueKey('messageTappedTimestamp'),
-    maxLines: 1,
-    textScaler: TextScaler.noScaling,
-    style: TextStyle(fontSize: 10, height: 1.2, color: _colors.textTertiary),
+  ///
+  /// It floats over whatever the chat wallpaper is, and over the next message
+  /// of a tight group, so it carries its own backing instead of relying on the
+  /// ink alone.
+  /// The backing is painted outside the label's own box, so the digits still
+  /// line up with the edge of the bubble or artwork above them.
+  Widget _messageDetailTimestamp() => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      Positioned(
+        left: -4,
+        right: -4,
+        top: 0,
+        bottom: 0,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: _colors.card.withValues(alpha: 0.9),
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
+      ),
+      Text(
+        DateText.clockLabel(message.date),
+        key: const ValueKey('messageTappedTimestamp'),
+        maxLines: 1,
+        textScaler: TextScaler.noScaling,
+        style: TextStyle(
+          fontSize: 10,
+          height: 1.2,
+          color: _colors.textSecondary,
+        ),
+      ),
+    ],
   );
 
   /// The air between a surface bubble and its outside band, and between band
@@ -3054,7 +3148,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: fg,
                   decoration: TextDecoration.none,
                 ),
@@ -3199,7 +3293,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                 '$value',
                 style: TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: outgoing ? _outgoingTextColor : c.textSecondary,
                 ),
               ),
@@ -3433,7 +3527,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                   AppStrings.t(AppStringKeys.messageBubbleSummarize),
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: AppTheme.brand,
                   ),
                 ),
@@ -3553,7 +3647,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         // Measure with the same inherited family the pill's Text uses, so a
         // long label is not given a width that then clips it.
         style: DefaultTextStyle.of(context).style.merge(
-          TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600),
+          TextStyle(fontSize: fontSize, fontWeight: FontWeight.w500),
         ),
       ),
       maxLines: 1,
@@ -3681,7 +3775,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             button: button,
             color: palette.foreground,
             fontSize: fontSize,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
             iconSize: fontSize + 2,
             badgeIcon: botButtonBadgeIcon(button),
           ),
@@ -3905,7 +3999,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                 style: TextStyle(
                   fontSize: 12,
                   color: quote,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
@@ -4058,7 +4152,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             ClipRRect(
               borderRadius: BorderRadius.circular(AppRadius.control),
               child: block.image == null
-                  ? ColoredBox(color: _colors.searchFill)
+                  ? ColoredBox(color: _colors.insetFill)
                   : TDImage(
                       photo: block.image,
                       cacheWidth: _cachePx(size.width),
@@ -4148,7 +4242,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         color: _colors.textPrimary,
                       ),
                     ),
@@ -4276,8 +4370,10 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final width = _mediaMaxWidth();
     final slideshow = SizedBox(
       width: width,
-      height: width * 0.68,
-      child: PageView.builder(
+      child: MediaPager(
+        height: width * 0.68,
+        activeDot: outgoing ? _outgoingTextColor : null,
+        idleDot: outgoing ? _outgoingTextColor.withValues(alpha: 0.5) : null,
         itemCount: media.length,
         itemBuilder: (_, index) => Padding(
           padding: EdgeInsets.only(right: index == media.length - 1 ? 0 : 4),
@@ -4328,27 +4424,31 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     int? photoGalleryIndex,
   }) {
     if (block.kind == RichMessageBlockKind.photo && block.image != null) {
-      return GestureDetector(
-        onTap: () {
-          final openGallery = widget.bubble.onOpenImageGallery;
-          if (block.hasSpoiler && openGallery != null) {
-            openGallery(items: [block.image!], startIndex: 0);
-            return;
-          }
-          if (openGallery != null &&
-              photoGalleryIndex != null &&
-              photoGalleryItems.isNotEmpty) {
-            openGallery(
-              items: photoGalleryItems,
-              startIndex: photoGalleryIndex,
-            );
-            return;
-          }
-          widget.bubble.onOpenImage?.call(_richMediaMessage(block));
-        },
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          child: TDImage(photo: block.image),
+      return Semantics(
+        label: AppStrings.t(AppStringKeys.historyKindPhoto),
+        image: true,
+        child: GestureDetector(
+          onTap: () {
+            final openGallery = widget.bubble.onOpenImageGallery;
+            if (block.hasSpoiler && openGallery != null) {
+              openGallery(items: [block.image!], startIndex: 0);
+              return;
+            }
+            if (openGallery != null &&
+                photoGalleryIndex != null &&
+                photoGalleryItems.isNotEmpty) {
+              openGallery(
+                items: photoGalleryItems,
+                startIndex: photoGalleryIndex,
+              );
+              return;
+            }
+            widget.bubble.onOpenImage?.call(_richMediaMessage(block));
+          },
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            child: TDImage(photo: block.image),
+          ),
         ),
       );
     }
@@ -4407,7 +4507,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       height: 72,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: _colors.searchFill,
+        color: _colors.insetFill,
         borderRadius: BorderRadius.circular(AppRadius.control),
       ),
       child: AppIcon(
@@ -4423,7 +4523,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final base = outgoing ? _outgoingTextColor : _incomingTextColor;
     final fill = outgoing
         ? _outgoingTextColor.withValues(alpha: 0.14)
-        : c.searchFill.withValues(alpha: 0.72);
+        : c.insetFill.withValues(alpha: 0.72);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -4528,13 +4628,13 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         : c.divider.withValues(alpha: 0.9);
     final headerFill = outgoing
         ? _outgoingTextColor.withValues(alpha: 0.16)
-        : c.searchFill.withValues(alpha: 0.9);
+        : c.insetFill.withValues(alpha: 0.9);
     final cellFill = outgoing
         ? _outgoingTextColor.withValues(alpha: 0.07)
         : c.card.withValues(alpha: 0.88);
     final stripedFill = outgoing
         ? _outgoingTextColor.withValues(alpha: 0.11)
-        : c.searchFill.withValues(alpha: 0.72);
+        : c.insetFill.withValues(alpha: 0.72);
     final maxColumns = block.tableRows.fold<int>(
       0,
       (max, row) => row.length > max ? row.length : max,
@@ -4705,7 +4805,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                       AppStrings.t(AppStringKeys.messageBubbleAISummary),
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         color: secondary,
                       ),
                     ),
@@ -4745,7 +4845,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           decoration: BoxDecoration(
             color: outgoing
                 ? _outgoingTextColor.withValues(alpha: 0.10)
-                : c.searchFill.withValues(alpha: 0.80),
+                : c.insetFill.withValues(alpha: 0.80),
             borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border(left: BorderSide(color: secondary, width: 2.5)),
           ),
@@ -4753,14 +4853,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SizedBox(
-                width: 13,
-                height: 13,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation(secondary),
-                ),
-              ),
+              AppActivityIndicator(size: 13, color: secondary),
               const SizedBox(width: 8),
               Text(
                 AppStringKeys.messageBubbleTranslating.l10n(context),
@@ -4802,7 +4895,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       decoration: BoxDecoration(
         color: outgoing
             ? _outgoingTextColor.withValues(alpha: 0.10)
-            : c.searchFill.withValues(alpha: 0.80),
+            : c.insetFill.withValues(alpha: 0.80),
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border(left: BorderSide(color: secondary, width: 2.5)),
       ),
@@ -4816,7 +4909,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               AppStringKeys.messageActionTranslate.l10n(context),
               style: TextStyle(
                 fontSize: 12,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 color: secondary,
               ),
             ),
@@ -4865,7 +4958,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 12,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               color: _messageSiteNameColor(outgoing),
             ),
           ),
@@ -4877,7 +4970,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             style: TextStyle(
               fontSize: 15,
               height: 1.2,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               color: base,
             ),
           ),
@@ -4908,7 +5001,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final translucentBackground = _messageColors == null
         ? outgoing
               ? _outgoingTextColor.withValues(alpha: 0.10)
-              : c.searchFill.withValues(alpha: 0.85)
+              : c.insetFill.withValues(alpha: 0.85)
         : _messageAccentFill(previewLine);
     // Decorative bubbles may contain ornaments across their stretchable
     // center. Precomposing the preview fill keeps those pixels from showing
@@ -4990,7 +5083,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                       AppStrings.t(AppStringKeys.instantViewTitle),
                       style: TextStyle(
                         fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         color: link,
                       ),
                     ),
@@ -5144,7 +5237,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             height: 18,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: const Color(0xFFFF3B30),
+              color: AppTheme.tagRed,
               borderRadius: BorderRadius.circular(4),
             ),
             child: const AppIcon(
@@ -5218,7 +5311,6 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     VoidCallback? onTapDown,
     VoidCallback? onTapEnd,
   }) {
-    final c = _colors;
     const size = 58.0;
     final art = cover != null
         ? TDImage(
@@ -5226,62 +5318,54 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             cacheWidth: _cachePx(size),
             cacheHeight: _cachePx(size),
           )
-        : Container(
-            color: AppTheme.brand.withValues(alpha: 0.12),
-            alignment: Alignment.center,
-            child: AppIcon(
-              HeroAppIcons.compactDisc,
-              size: 28,
-              color: c.textSecondary,
-            ),
-          );
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      onTapDown: (_) => onTapDown?.call(),
-      onTapCancel: onTapEnd,
-      onTapUp: (_) => onTapEnd?.call(),
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.control),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            art,
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 90),
-              color: Colors.black.withValues(alpha: pressed ? 0.34 : 0.18),
-            ),
-            Center(
-              child: Container(
-                width: 32,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.42),
-                  shape: BoxShape.circle,
-                ),
-                child: loading
-                    ? const SizedBox(
-                        width: 15,
-                        height: 15,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation(Colors.white),
-                        ),
-                      )
-                    : AppIcon(
-                        playing ? HeroAppIcons.pause : HeroAppIcons.play,
-                        color: Colors.white,
-                        size: 17,
-                      ),
+        : // The play button sits in the middle; a note under it showed through.
+          ColoredBox(color: AppTheme.brand.withValues(alpha: 0.12));
+    return Semantics(
+      label: AppStrings.t(AppStringKeys.musicPlayerPlay),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        onTapDown: (_) => onTapDown?.call(),
+        onTapCancel: onTapEnd,
+        onTapUp: (_) => onTapEnd?.call(),
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.control),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              art,
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 90),
+                color: Colors.black.withValues(alpha: pressed ? 0.34 : 0.18),
               ),
-            ),
-          ],
+              Center(
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.42),
+                    shape: BoxShape.circle,
+                  ),
+                  child: loading
+                      ? const AppActivityIndicator(
+                          size: 15,
+                          color: Colors.white,
+                        )
+                      : AppIcon(
+                          playing ? HeroAppIcons.pause : HeroAppIcons.play,
+                          color: Colors.white,
+                          size: 17,
+                        ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -5324,7 +5408,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           label = AppStrings.t(AppStringKeys.messageBubbleCallCanceled);
       }
     }
-    final accent = missed ? const Color(0xFFFF3B30) : baseColor;
+    final accent = missed ? AppTheme.tagRed : baseColor;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -5577,7 +5661,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                                   TextSpan(
                                     text: sender,
                                     style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
                               ],
@@ -5795,7 +5879,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     return Text.rich(
       TextSpan(
         text: sender,
-        style: const TextStyle(fontWeight: FontWeight.w700),
+        style: const TextStyle(fontWeight: FontWeight.w500),
       ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -6007,7 +6091,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                   style: TextStyle(
                     fontSize: 12,
                     color: quoteColor,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -6071,7 +6155,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                       fontSize: languageSize,
                       height: 1.2,
                       color: c.textSecondary,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
@@ -6122,18 +6206,22 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     // picture inside bars instead, which read as a stretched, padded card.
     final media = GestureDetector(
       onTap: () => widget.bubble.onOpenImage?.call(message),
-      child: SizedBox(
-        width: frameSize.width,
-        height: frameSize.height,
-        child: ClipRRect(
-          key: ValueKey('messageMediaClip-${message.id}'),
-          borderRadius: mediaBorderRadius,
-          child: TDImage(
-            photo: image,
-            cornerRadius: 0,
-            cacheWidth: _cachePx(frameSize.width),
-            cacheHeight: _cachePx(frameSize.height),
-            showProgress: true,
+      child: Semantics(
+        image: true,
+        label: AppStrings.t(AppStringKeys.historyKindPhoto),
+        child: SizedBox(
+          width: frameSize.width,
+          height: frameSize.height,
+          child: ClipRRect(
+            key: ValueKey('messageMediaClip-${message.id}'),
+            borderRadius: mediaBorderRadius,
+            child: TDImage(
+              photo: image,
+              cornerRadius: 0,
+              cacheWidth: _cachePx(frameSize.width),
+              cacheHeight: _cachePx(frameSize.height),
+              showProgress: true,
+            ),
           ),
         ),
       ),
@@ -6180,7 +6268,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                           style: TextStyle(
                             color: AppTheme.onBrand,
                             fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],
@@ -6686,27 +6774,33 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             children: [
               Row(
                 children: [
-                  GestureDetector(
-                    onTap: () => _voice.toggleVoice(voice.file),
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: outgoing
-                            ? _outgoingTextColor.withValues(alpha: 0.25)
-                            : AppTheme.brand.withValues(alpha: 0.12),
+                  Semantics(
+                    label: _voice.isPlaying
+                        ? AppStrings.t(AppStringKeys.musicPlayerPause)
+                        : AppStrings.t(AppStringKeys.musicPlayerPlay),
+                    button: true,
+                    child: GestureDetector(
+                      onTap: () => _voice.toggleVoice(voice.file),
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: outgoing
+                              ? _outgoingTextColor.withValues(alpha: 0.25)
+                              : AppTheme.brand.withValues(alpha: 0.12),
+                        ),
+                        child: _voice.isLoading
+                            ? AppActivityIndicator(size: 14, color: fg)
+                            : AppIcon(
+                                _voice.isPlaying
+                                    ? HeroAppIcons.pause
+                                    : HeroAppIcons.play,
+                                size: 14,
+                                color: fg,
+                              ),
                       ),
-                      child: _voice.isLoading
-                          ? AppActivityIndicator(size: 14, color: fg)
-                          : AppIcon(
-                              _voice.isPlaying
-                                  ? HeroAppIcons.pause
-                                  : HeroAppIcons.play,
-                              size: 14,
-                              color: fg,
-                            ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -6716,47 +6810,64 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                         final w = box.maxWidth;
                         void seekAt(double dx) =>
                             _voice.seekFraction(dx / w, voice.duration);
-                        return GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTapDown: (d) => seekAt(d.localPosition.dx),
-                          onHorizontalDragStart: (d) =>
-                              seekAt(d.localPosition.dx),
-                          onHorizontalDragUpdate: (d) =>
-                              seekAt(d.localPosition.dx),
-                          child: SizedBox(
-                            height: 22,
-                            child: Stack(
-                              alignment: Alignment.centerLeft,
-                              children: [
-                                Container(
-                                  height: 3,
-                                  decoration: BoxDecoration(
-                                    color: track,
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
-                                ),
-                                FractionallySizedBox(
-                                  widthFactor: frac,
-                                  child: Container(
+                        double moved(double by) => (frac + by).clamp(0.0, 1.0);
+                        String at(double by) =>
+                            formatMediaDuration((total * moved(by)).inSeconds);
+                        return Semantics(
+                          slider: true,
+                          label: AppStrings.t(AppStringKeys.historyKindVoice),
+                          value: at(0),
+                          increasedValue: at(0.1),
+                          decreasedValue: at(-0.1),
+                          onIncrease: () => unawaited(
+                            _voice.seekFraction(moved(0.1), voice.duration),
+                          ),
+                          onDecrease: () => unawaited(
+                            _voice.seekFraction(moved(-0.1), voice.duration),
+                          ),
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            excludeFromSemantics: true,
+                            onTapDown: (d) => seekAt(d.localPosition.dx),
+                            onHorizontalDragStart: (d) =>
+                                seekAt(d.localPosition.dx),
+                            onHorizontalDragUpdate: (d) =>
+                                seekAt(d.localPosition.dx),
+                            child: SizedBox(
+                              height: 22,
+                              child: Stack(
+                                alignment: Alignment.centerLeft,
+                                children: [
+                                  Container(
                                     height: 3,
                                     decoration: BoxDecoration(
-                                      color: fg,
+                                      color: track,
                                       borderRadius: BorderRadius.circular(2),
                                     ),
                                   ),
-                                ),
-                                Align(
-                                  alignment: Alignment(frac * 2 - 1, 0),
-                                  child: Container(
-                                    width: 11,
-                                    height: 11,
-                                    decoration: BoxDecoration(
-                                      color: fg,
-                                      shape: BoxShape.circle,
+                                  FractionallySizedBox(
+                                    widthFactor: frac,
+                                    child: Container(
+                                      height: 3,
+                                      decoration: BoxDecoration(
+                                        color: fg,
+                                        borderRadius: BorderRadius.circular(2),
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                  Align(
+                                    alignment: Alignment(frac * 2 - 1, 0),
+                                    child: Container(
+                                      width: 11,
+                                      height: 11,
+                                      decoration: BoxDecoration(
+                                        color: fg,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         );
@@ -6776,7 +6887,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                         fontSize: 12,
                         fontWeight: _voice.speed == 1
                             ? FontWeight.w400
-                            : FontWeight.w600,
+                            : FontWeight.w500,
                         color: outgoing
                             ? _outgoingTextColor.withValues(alpha: 0.9)
                             : decorative
@@ -7101,7 +7212,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          _byteString(doc.size),
+                          formatByteSize(doc.size),
                           style: TextStyle(fontSize: 12, color: secondaryColor),
                         ),
                       ],
@@ -7133,11 +7244,11 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             extension: document.ext,
           ),
           Positioned(
-            right: -2,
-            bottom: 2,
+            right: -3,
+            bottom: -2,
             child: Container(
-              width: 20,
-              height: 20,
+              width: 18,
+              height: 18,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: AppTheme.brand,
@@ -7146,7 +7257,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               ),
               child: const AppIcon(
                 HeroAppIcons.arrowDown,
-                size: 11,
+                size: 10,
                 color: Colors.white,
               ),
             ),
@@ -7157,18 +7268,6 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   }
 
   AppColors get c => _colors;
-
-  static String _byteString(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    const units = ['KB', 'MB', 'GB', 'TB'];
-    var size = bytes / 1024;
-    var i = 0;
-    while (size >= 1024 && i < units.length - 1) {
-      size /= 1024;
-      i++;
-    }
-    return '${size.toStringAsFixed(size >= 100 ? 0 : 1)} ${units[i]}';
-  }
 }
 
 /// The ghost's deleted chip on the band under the bubble: padding 5/2,

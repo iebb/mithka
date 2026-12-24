@@ -12,6 +12,7 @@ import '../components/app_icons.dart';
 import '../components/document_file_icon.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
+import '../l10n/byte_text.dart';
 import '../profile/adaptive_profile_launcher.dart';
 import '../tdlib/display_text.dart';
 import '../tdlib/json_helpers.dart';
@@ -235,22 +236,9 @@ class _TopicFileCard extends StatelessWidget {
     );
   }
 
-  String _byteString(int bytes) {
-    if (bytes <= 0) {
-      return AppStrings.t(AppStringKeys.topicPostContentFile);
-    }
-    const units = ['B', 'KB', 'MB', 'GB'];
-    var value = bytes.toDouble();
-    var unit = 0;
-    while (value >= 1024 && unit < units.length - 1) {
-      value /= 1024;
-      unit++;
-    }
-    final number = value >= 10 || unit == 0
-        ? value.toStringAsFixed(0)
-        : value.toStringAsFixed(1);
-    return '$number ${units[unit]}';
-  }
+  String _byteString(int bytes) => bytes <= 0
+      ? AppStrings.t(AppStringKeys.topicPostContentFile)
+      : formatByteSize(bytes);
 }
 
 class _TopicButtonRows extends StatelessWidget {
@@ -281,7 +269,7 @@ class _TopicButtonRows extends StatelessWidget {
                     child: Container(
                       constraints: const BoxConstraints(minHeight: 38),
                       decoration: BoxDecoration(
-                        color: c.searchFill,
+                        color: c.insetFill,
                         borderRadius: BorderRadius.circular(AppRadius.control),
                         border: Border.all(color: c.divider, width: 0.5),
                       ),

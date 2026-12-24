@@ -1,8 +1,12 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../components/app_icons.dart';
+import '../../components/confirm_dialog.dart';
+import '../../components/error_toast.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -49,6 +53,9 @@ class _AiSettingsViewState extends State<AiSettingsView> {
                   rows: [
                     SettingsSwitchRow(
                       title: AppStringKeys.aiUnreadSummary.l10n(context),
+                      subtitle: AppStringKeys.aiUnreadSummaryDescription.l10n(
+                        context,
+                      ),
                       value: settings.enabled,
                       leading: const SettingsLeadingIcon(
                         icon: HeroAppIcons.cpuChip,
@@ -56,18 +63,7 @@ class _AiSettingsViewState extends State<AiSettingsView> {
                       onChanged: (value) =>
                           unawaited(settings.setEnabled(value)),
                     ),
-                    SettingsRow(
-                      title: AppStringKeys.aiOutputLanguage.l10n(context),
-                      value: AppStringKeys.aiOutputSameLanguage.l10n(context),
-                      leading: const SettingsLeadingIcon(
-                        icon: HeroAppIcons.language,
-                      ),
-                      showChevron: false,
-                    ),
                   ],
-                ),
-                SettingsNote(
-                  text: AppStringKeys.aiUnreadSummaryDescription.l10n(context),
                 ),
                 SettingsSection(
                   titleKey: AppStringKeys.aiModels,
@@ -195,8 +191,21 @@ class _AiSettingsViewState extends State<AiSettingsView> {
     required AppIconData icon,
   }) {
     final candidate = settings.modelCandidateForFeature(feature);
+    // A model this device cannot run must not look like a working choice.
+    // Null capabilities mean "still checking", which is not a verdict.
+    final capabilities = settings.pccCapabilities;
+    final unavailable =
+        capabilities != null &&
+        switch (candidate.kind) {
+          AiModelCandidateKind.applePcc => !capabilities.available,
+          AiModelCandidateKind.appleOnDevice => !capabilities.onDeviceAvailable,
+          _ => false,
+        };
     return SettingsRow(
       title: title,
+      subtitle: unavailable
+          ? AppStringKeys.aiPccUnavailable.l10n(context)
+          : null,
       value: _candidateLabel(context, candidate),
       leading: SettingsLeadingIcon(icon: icon),
       onTap: () => showAiFeatureModelPicker(
@@ -313,7 +322,9 @@ class _AiPromptEditorViewState extends State<_AiPromptEditorView> {
                   enableSuggestions: false,
                   keyboardType: TextInputType.multiline,
                   textCapitalization: TextCapitalization.sentences,
-                  style: AppTextStyle.body(c.textPrimary).copyWith(height: 1.4),
+                  style: SettingsMetrics.title(
+                    c.textPrimary,
+                  ).copyWith(height: 1.4),
                   cursorColor: AppTheme.brand,
                   decoration: InputDecoration(
                     border: InputBorder.none,
@@ -341,9 +352,7 @@ class _AiPromptEditorViewState extends State<_AiPromptEditorView> {
             label: AppStringKeys.translationSettingsAiPromptReset.l10n(context),
             saving: _saving,
             onTap: _reset,
-            backgroundColor: c.card,
-            foregroundColor: AppTheme.brand,
-            borderColor: AppTheme.brand,
+            kind: SettingsButtonKind.secondary,
           ),
         ],
       ),
@@ -512,8 +521,10 @@ class _AiProviderEditorViewState extends State<AiProviderEditorView> {
             label: AppStringKeys.aiServerApiKey.l10n(context),
             hint: AppStringKeys.aiServerApiKeyOptional.l10n(context),
             obscureText: _obscureApiKey,
-            trailing: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            trailing: LabeledTap(
+              label: _obscureApiKey
+                  ? AppStrings.t(AppStringKeys.loginShowPassword)
+                  : AppStrings.t(AppStringKeys.loginHidePassword),
               onTap: () => setState(() => _obscureApiKey = !_obscureApiKey),
               child: Padding(
                 padding: const EdgeInsets.all(8),
@@ -527,11 +538,16 @@ class _AiProviderEditorViewState extends State<AiProviderEditorView> {
           ),
           _note(context, AppStringKeys.aiServerPrivacy.l10n(context)),
           const SizedBox(height: AppSpacing.lg),
-          _actionButton(
-            context,
-            label: AppStringKeys.aiSaveProvider.l10n(context),
-            saving: _saving,
-            onTap: _save,
+          ListenableBuilder(
+            listenable: Listenable.merge([_name, _endpoint]),
+            builder: (context, _) => _actionButton(
+              context,
+              label: AppStringKeys.aiSaveProvider.l10n(context),
+              saving: _saving,
+              onTap: _name.text.trim().isEmpty || _endpoint.text.trim().isEmpty
+                  ? null
+                  : _save,
+            ),
           ),
           if (widget.provider != null) ...[
             const SizedBox(height: AppSpacing.sm),
@@ -540,7 +556,7 @@ class _AiProviderEditorViewState extends State<AiProviderEditorView> {
               label: AppStringKeys.aiDeleteProvider.l10n(context),
               saving: _saving,
               onTap: _delete,
-              backgroundColor: const Color(0xFFDC3C3C),
+              kind: SettingsButtonKind.destructive,
             ),
           ],
         ],
@@ -567,7 +583,7 @@ class _AiProviderEditorViewState extends State<AiProviderEditorView> {
       showToast(context, AppStringKeys.aiInvalidEndpoint.l10n(context));
     } catch (error) {
       if (!mounted) return;
-      showToast(context, error.toString());
+      showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -612,6 +628,14 @@ class _AiProviderEditorViewState extends State<AiProviderEditorView> {
   Future<void> _delete() async {
     final provider = widget.provider;
     if (provider == null || _saving) return;
+    final confirmed = await confirmDialog(
+      context,
+      title: AppStringKeys.aiDeleteProvider,
+      message: AppStringKeys.chatDeleteFinalWarning,
+      confirmText: AppStringKeys.aiDeleteProvider,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _saving = true);
     try {
       await context.read<AiSettingsController>().deleteServerProvider(
@@ -619,7 +643,7 @@ class _AiProviderEditorViewState extends State<AiProviderEditorView> {
       );
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -677,82 +701,22 @@ class AiModelListView extends StatelessWidget {
   }
 
   Widget _addModelCard(BuildContext context, AiSettingsController settings) {
-    final c = context.colors;
     final enabled = settings.serverProviders.isNotEmpty;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      child: GestureDetector(
-        key: const ValueKey('aiAddModelCard'),
-        behavior: HitTestBehavior.opaque,
-        onTap: enabled ? () => _push(context, const AiModelEditorView()) : null,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 160),
-          opacity: enabled ? 1 : 0.58,
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.lg,
-              vertical: AppSpacing.md,
-            ),
-            decoration: BoxDecoration(
-              color: enabled ? AppTheme.brand.withValues(alpha: 0.08) : c.card,
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              border: Border.all(
-                color: enabled
-                    ? AppTheme.brand.withValues(alpha: 0.24)
-                    : c.divider,
-                width: 0.8,
-              ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: enabled ? const Color(0xFF20A45B) : c.textTertiary,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const AppIcon(
-                    HeroAppIcons.circlePlus,
-                    size: 21,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        AppStringKeys.aiAddModel.l10n(context),
-                        style: AppTextStyle.body(
-                          enabled ? c.textPrimary : c.textTertiary,
-                          weight: AppTextWeight.semibold,
-                        ),
-                      ),
-                      if (!enabled) ...[
-                        const SizedBox(height: AppSpacing.xxs),
-                        Text(
-                          AppStringKeys.aiAddProviderFirst.l10n(context),
-                          style: AppTextStyle.footnote(c.textTertiary),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (enabled)
-                  AppIcon(
-                    HeroAppIcons.chevronRight,
-                    size: AppIconSize.chevron,
-                    color: c.textTertiary,
-                  ),
-              ],
-            ),
+    return SettingsCard(
+      children: [
+        SettingsRow(
+          key: const ValueKey('aiAddModelCard'),
+          title: AppStringKeys.aiAddModel,
+          subtitle: enabled ? null : AppStringKeys.aiAddProviderFirst,
+          titleColor: AppTheme.brand,
+          enabled: enabled,
+          leading: SettingsLeadingIcon(
+            icon: HeroAppIcons.plus,
+            color: enabled ? null : context.colors.textTertiary,
           ),
+          onTap: () => _push(context, const AiModelEditorView()),
         ),
-      ),
+      ],
     );
   }
 }
@@ -825,7 +789,6 @@ class _AiModelEditorViewState extends State<AiModelEditorView> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     final settings = context.watch<AiSettingsController>();
     final provider = settings.serverProviders
         .where((item) => item.id == _providerId)
@@ -894,20 +857,26 @@ class _AiModelEditorViewState extends State<AiModelEditorView> {
             label: AppStringKeys.aiTestModel.l10n(context),
             saving: _testingModel,
             onTap: provider == null ? null : () => _testModel(settings),
-            backgroundColor: c.card,
-            foregroundColor: provider == null ? c.textTertiary : AppTheme.brand,
-            borderColor: c.divider,
+            kind: SettingsButtonKind.secondary,
           ),
           if (_testResponse case final response?) ...[
             const SizedBox(height: AppSpacing.sm),
             _modelTestResponse(context, response, failed: _testFailed),
           ],
           const SizedBox(height: AppSpacing.lg),
-          _actionButton(
-            context,
-            label: AppStringKeys.aiSaveModel.l10n(context),
-            saving: _saving,
-            onTap: _save,
+          ListenableBuilder(
+            listenable: Listenable.merge([_model, _contextWindow]),
+            builder: (context, _) => _actionButton(
+              context,
+              label: AppStringKeys.aiSaveModel.l10n(context),
+              saving: _saving,
+              onTap:
+                  _providerId == null ||
+                      _model.text.trim().isEmpty ||
+                      _contextWindow.text.trim().isEmpty
+                  ? null
+                  : _save,
+            ),
           ),
           if (widget.profile != null) ...[
             const SizedBox(height: AppSpacing.sm),
@@ -916,7 +885,7 @@ class _AiModelEditorViewState extends State<AiModelEditorView> {
               label: AppStringKeys.aiDeleteModel.l10n(context),
               saving: _saving,
               onTap: _delete,
-              backgroundColor: const Color(0xFFDC3C3C),
+              kind: SettingsButtonKind.destructive,
             ),
           ],
         ],
@@ -984,7 +953,7 @@ class _AiModelEditorViewState extends State<AiModelEditorView> {
                 onTap: () => _pickAvailableModel(settings, provider),
               ),
             if (models.isNotEmpty && (_loadingModels || _modelsLoadFailed))
-              const InsetDivider(leadingInset: 56),
+              const SettingsDivider(),
             if (_loadingModels)
               SettingsRow(
                 key: const ValueKey('aiModelDiscoveryLoading'),
@@ -998,7 +967,7 @@ class _AiModelEditorViewState extends State<AiModelEditorView> {
               )
             else if (_modelsLoadFailed)
               _modelDiscoveryErrorRow(context, settings),
-            if (hasDiscoveryRow) const InsetDivider(leadingInset: 56),
+            if (hasDiscoveryRow) const SettingsDivider(),
             SettingsRow(
               key: const ValueKey('aiEnterModelManually'),
               title: AppStringKeys.aiEnterModelManually.l10n(context),
@@ -1234,7 +1203,7 @@ class _AiModelEditorViewState extends State<AiModelEditorView> {
       showToast(context, AppStringKeys.aiInvalidModel.l10n(context));
     } catch (error) {
       if (!mounted) return;
-      showToast(context, error.toString());
+      showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1243,12 +1212,20 @@ class _AiModelEditorViewState extends State<AiModelEditorView> {
   Future<void> _delete() async {
     final profile = widget.profile;
     if (profile == null || _saving) return;
+    final confirmed = await confirmDialog(
+      context,
+      title: AppStringKeys.aiDeleteModel,
+      message: AppStringKeys.chatDeleteFinalWarning,
+      confirmText: AppStringKeys.aiDeleteModel,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _saving = true);
     try {
       await context.read<AiSettingsController>().deleteModelProfile(profile.id);
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1314,7 +1291,7 @@ class _PickerCard extends StatelessWidget {
         child: ListView.separated(
           shrinkWrap: true,
           itemCount: children.length,
-          separatorBuilder: (_, _) => const InsetDivider(leadingInset: 56),
+          separatorBuilder: (_, _) => const SettingsDivider(),
           itemBuilder: (_, index) => children[index],
         ),
       ),
@@ -1363,7 +1340,7 @@ Widget _pickerRow(
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyle.body(c.textPrimary),
+                        style: SettingsMetrics.title(c.textPrimary),
                       ),
                       if (value.isNotEmpty)
                         Text(
@@ -1495,7 +1472,7 @@ Widget _inputField(
       ),
       child: Row(
         children: [
-          AppIcon(icon, size: 19, color: c.textSecondary),
+          SettingsLeadingIcon(icon: icon),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -1510,13 +1487,13 @@ Widget _inputField(
                   autocorrect: false,
                   enableSuggestions: false,
                   keyboardType: keyboardType,
-                  style: AppTextStyle.body(c.textPrimary),
+                  style: SettingsMetrics.title(c.textPrimary),
                   cursorColor: AppTheme.brand,
                   decoration: InputDecoration(
                     border: InputBorder.none,
                     isCollapsed: true,
                     hintText: hint,
-                    hintStyle: AppTextStyle.body(c.textTertiary),
+                    hintStyle: SettingsMetrics.title(c.textTertiary),
                   ),
                 ),
               ],
@@ -1530,51 +1507,12 @@ Widget _inputField(
 }
 
 Widget _actionButton(
-  BuildContext context, {
+  BuildContext _, {
   required String label,
   required bool saving,
   required VoidCallback? onTap,
-  Color? backgroundColor,
-  Color? foregroundColor,
-  Color? borderColor,
-}) => Semantics(
-  button: true,
-  enabled: !saving && onTap != null,
-  child: GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: saving ? null : onTap,
-    child: AnimatedOpacity(
-      duration: const Duration(milliseconds: 140),
-      opacity: saving || onTap == null ? 0.55 : 1,
-      child: Container(
-        height: 48,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: backgroundColor ?? AppTheme.brand,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: borderColor == null ? null : Border.all(color: borderColor),
-        ),
-        child: saving
-            ? AppActivityIndicator(
-                size: 20,
-                color:
-                    foregroundColor ??
-                    readableForeground(backgroundColor ?? AppTheme.brand),
-              )
-            : Text(
-                label,
-                style: TextStyle(
-                  color:
-                      foregroundColor ??
-                      readableForeground(backgroundColor ?? AppTheme.brand),
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-      ),
-    ),
-  ),
-);
+  SettingsButtonKind kind = SettingsButtonKind.primary,
+}) => SettingsButton(label: label, busy: saving, onTap: onTap, kind: kind);
 
 Widget _modelTestResponse(
   BuildContext context,
@@ -1582,7 +1520,7 @@ Widget _modelTestResponse(
   required bool failed,
 }) {
   final c = context.colors;
-  final accent = failed ? const Color(0xFFDC3C3C) : const Color(0xFF16A085);
+  final accent = failed ? AppTheme.tagRed : const Color(0xFF16A085);
   final title =
       (failed ? AppStringKeys.aiTestFailed : AppStringKeys.aiTestResponse).l10n(
         context,
@@ -1615,7 +1553,7 @@ Widget _modelTestResponse(
                 const SizedBox(height: 5),
                 SelectableText(
                   response,
-                  style: AppTextStyle.body(c.textPrimary),
+                  style: SettingsMetrics.title(c.textPrimary),
                 ),
               ],
             ),

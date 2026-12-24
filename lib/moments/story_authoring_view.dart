@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+
 import '../chat/chat_picker_view.dart';
 import '../chat/composer/location_picker_view.dart';
 import '../chat/media/image_edit_view.dart';
 import '../components/app_icons.dart';
+import '../components/discard_guard.dart';
+import '../components/labeled_tap.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
@@ -447,7 +451,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                   height: 48,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: context.colors.searchFill,
+                    color: context.colors.insetFill,
                     borderRadius: BorderRadius.circular(AppRadius.card),
                   ),
                   child: Text(emoji, style: const TextStyle(fontSize: 25)),
@@ -502,7 +506,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                   style: TextStyle(
                     color: context.colors.textPrimary,
                     fontSize: 16,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -964,13 +968,16 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.black,
-      child: _loading
-          ? const Center(child: StoryActivityIndicator(color: Colors.white))
-          : _media.isEmpty
-          ? _captureLanding()
-          : _mediaComposer(),
+    return DiscardGuard(
+      hasContent: () => _media.isNotEmpty && !_publishing,
+      child: Material(
+        color: Colors.black,
+        child: _loading
+            ? const Center(child: StoryActivityIndicator(color: Colors.white))
+            : _media.isEmpty
+            ? _captureLanding()
+            : _mediaComposer(),
+      ),
     );
   }
 
@@ -1046,6 +1053,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                         top: 14,
                         child: _darkRoundButton(
                           HeroAppIcons.xmark,
+                          AppStrings.t(AppStringKeys.musicPlayerClose),
                           () => Navigator.of(context).pop(),
                         ),
                       ),
@@ -1109,7 +1117,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
             style: const TextStyle(
               color: Colors.white,
               fontSize: 12,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],
@@ -1130,7 +1138,8 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                 children: [
                   _darkRoundButton(
                     HeroAppIcons.xmark,
-                    () => Navigator.of(context).pop(),
+                    AppStrings.t(AppStringKeys.musicPlayerClose),
+                    () => unawaited(Navigator.of(context).maybePop()),
                   ),
                   const Spacer(),
                   if (_media.length > 1)
@@ -1148,12 +1157,16 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ),
                   const Spacer(),
-                  _darkRoundButton(HeroAppIcons.pen, () => _editMedia(0)),
+                  _darkRoundButton(
+                    HeroAppIcons.pen,
+                    AppStrings.t(AppStringKeys.messageActionEdit),
+                    () => _editMedia(0),
+                  ),
                 ],
               ),
             ),
@@ -1193,6 +1206,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                         top: 12,
                         child: _darkRoundButton(
                           HeroAppIcons.trash,
+                          AppStrings.t(AppStringKeys.chatDelete),
                           () => setState(() => _media.removeAt(0)),
                         ),
                       ),
@@ -1250,14 +1264,23 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
             child: Row(
               children: [
-                _darkRoundButton(HeroAppIcons.images, _pickGallery),
+                _darkRoundButton(
+                  HeroAppIcons.images,
+                  AppStrings.t(AppStringKeys.storyGallery),
+                  _pickGallery,
+                ),
                 if (_hasCamera) ...[
                   const SizedBox(width: 10),
-                  _darkRoundButton(HeroAppIcons.camera, _openCamera),
+                  _darkRoundButton(
+                    HeroAppIcons.camera,
+                    AppStrings.t(AppStringKeys.storyCamera),
+                    _openCamera,
+                  ),
                 ],
                 const SizedBox(width: 10),
                 _darkRoundButton(
                   _areas.isEmpty ? HeroAppIcons.link : HeroAppIcons.check,
+                  AppStrings.t(AppStringKeys.storyClickableAreasHint),
                   _areas.isEmpty ? _addArea : _editAreas,
                 ),
                 const Spacer(),
@@ -1284,7 +1307,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 15,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -1353,24 +1376,23 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
     ),
   );
 
-  Widget _darkRoundButton(AppIconData icon, VoidCallback onTap) => Semantics(
-    button: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        width: 44,
-        height: 44,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: const Color(0xB32C2C2E),
-          shape: BoxShape.circle,
-          border: Border.all(color: const Color(0x33FFFFFF)),
+  Widget _darkRoundButton(AppIconData icon, String label, VoidCallback onTap) =>
+      LabeledTap(
+        label: label,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          width: 44,
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: const Color(0xB32C2C2E),
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0x33FFFFFF)),
+          ),
+          child: AppIcon(icon, size: 21, color: Colors.white),
         ),
-        child: AppIcon(icon, size: 21, color: Colors.white),
-      ),
-    ),
-  );
+      );
 
   Future<void> _openShareSettings() async {
     if (_targets.isEmpty || _targetChatId == null || _media.isEmpty) return;
@@ -1493,7 +1515,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
@@ -1514,7 +1536,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
       style: TextStyle(
         color: context.colors.textSecondary,
         fontSize: 12,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w500,
         letterSpacing: 0.5,
       ),
     ),
@@ -1565,7 +1587,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                 style: TextStyle(
                   color: c.textPrimary,
                   fontSize: 16,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
@@ -1690,7 +1712,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                   style: TextStyle(
                     color: c.textPrimary,
                     fontSize: 16,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),

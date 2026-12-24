@@ -63,13 +63,13 @@ class AppLanguageSettingsView extends StatelessWidget {
           SettingsCard.rows(
             dividerInset: AppMetric.settingsTextDividerInset,
             rows: [
-              _LanguageRow(
+              SettingsChoiceRow(
                 title: AppStringKeys.appLocaleFollowSystem.l10n(context),
                 selected: controller.followsSystem,
                 onTap: () => controller.locale = null,
               ),
               for (final option in options)
-                _LanguageRow(
+                SettingsChoiceRow(
                   title: AppStrings.t(option.label),
                   selected:
                       !controller.followsSystem &&
@@ -80,53 +80,6 @@ class AppLanguageSettingsView extends StatelessWidget {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _LanguageRow extends StatelessWidget {
-  const _LanguageRow({
-    required this.title,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String title;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(
-        height: 52,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 16, color: c.textPrimary),
-                    ),
-                  ],
-                ),
-              ),
-              if (selected)
-                AppIcon(HeroAppIcons.check, size: 18, color: AppTheme.brand),
-            ],
-          ),
-        ),
       ),
     );
   }

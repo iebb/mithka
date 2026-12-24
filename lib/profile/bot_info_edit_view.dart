@@ -293,10 +293,10 @@ class _BotInfoEditViewState extends State<BotInfoEditView> {
                                       color: AppTheme.brand,
                                       shape: BoxShape.circle,
                                     ),
-                                    child: const AppIcon(
+                                    child: AppIcon(
                                       HeroAppIcons.camera,
                                       size: AppIconSize.xs,
-                                      color: Color(0xFFFFFFFF),
+                                      color: AppTheme.onBrand,
                                     ),
                                   ),
                                 ),

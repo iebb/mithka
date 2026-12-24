@@ -276,7 +276,7 @@ class _StoryGroupTile extends StatelessWidget {
                   color: group.hasUnread ? c.textPrimary : c.textSecondary,
                   fontSize: 12,
                   fontWeight: group.hasUnread
-                      ? FontWeight.w600
+                      ? FontWeight.w500
                       : FontWeight.w400,
                 ),
               ),
@@ -375,8 +375,8 @@ class _StoriesViewState extends State<StoriesView> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                LabeledTap(
+                  label: AppStrings.t(AppStringKeys.groupAdminRefresh),
                   onTap: _model.refresh,
                   child: Padding(
                     padding: const EdgeInsets.all(5),
@@ -389,9 +389,9 @@ class _StoriesViewState extends State<StoriesView> {
                 ),
                 if (_canPublish) ...[
                   const SizedBox(width: 12),
-                  GestureDetector(
+                  LabeledTap(
                     key: const ValueKey('stories-publish-action'),
-                    behavior: HitTestBehavior.opaque,
+                    label: AppStrings.t(AppStringKeys.storiesNew),
                     onTap: _createStory,
                     child: Padding(
                       padding: const EdgeInsets.all(5),
@@ -454,7 +454,7 @@ class _StoriesViewState extends State<StoriesView> {
               style: TextStyle(
                 color: c.textPrimary,
                 fontSize: 16,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
             const Spacer(),
@@ -529,7 +529,7 @@ class _StoriesViewState extends State<StoriesView> {
                       style: TextStyle(
                         color: prominent ? Colors.white : c.textPrimary,
                         fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                     const SizedBox(height: 3),
@@ -585,7 +585,7 @@ class _StoriesViewState extends State<StoriesView> {
                     style: TextStyle(
                       color: c.textPrimary,
                       fontSize: 14,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -645,7 +645,7 @@ class _StoriesViewState extends State<StoriesView> {
             style: TextStyle(
               color: c.textPrimary,
               fontSize: 16,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
             ),
           ),
           const SizedBox(height: 6),
@@ -676,7 +676,7 @@ class _StoriesViewState extends State<StoriesView> {
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -756,7 +756,7 @@ class _StoriesViewState extends State<StoriesView> {
                       fontSize: 12,
                       color: group.hasUnread ? AppTheme.brand : c.textSecondary,
                       fontWeight: group.hasUnread
-                          ? FontWeight.w600
+                          ? FontWeight.w500
                           : FontWeight.w400,
                     ),
                   ),

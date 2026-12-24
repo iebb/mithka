@@ -26,6 +26,7 @@ const _presentationChangedMethod = 'mithka.utility.presentation.changed';
 const _openUtilityMethod = 'mithka.utility.open';
 const _chatOpenUtilityMethod = 'mithka.chat.utility.open';
 const _openPrimaryChatMethod = 'mithka.utility.primary-chat.open';
+const _accountBackupMethod = 'mithka.utility.account-backup';
 
 const _blockedRequestTypes = <String>{
   'close',
@@ -43,9 +44,11 @@ DesktopUtilityWindowArguments? _childArguments;
 
 void attachDesktopUtilityMainProxy({
   Future<void> Function()? onSettingsChanged,
+  DesktopAccountBackupHandler? onAccountBackup,
   int? Function(int accountSlot)? accountUserIdForSlot,
 }) => _mainBridge.attach(
   onSettingsChanged: onSettingsChanged,
+  onAccountBackup: onAccountBackup,
   accountUserIdForSlot: accountUserIdForSlot,
 );
 
@@ -133,6 +136,28 @@ Future<bool> openChatInPrimaryWindowFromDesktopUtility(
   }
 }
 
+Future<Map<Object?, Object?>?> requestDesktopAccountBackup(
+  Map<String, Object?> request,
+) async {
+  if (!supportsDesktopUtilityWindows) return null;
+  final source = _childArguments;
+  if (source == null) return null;
+  try {
+    if (MultiWindowManager.current.id <= 0) return null;
+    final response = await MultiWindowManager.current
+        .invokeMethodToWindow(0, _accountBackupMethod, {
+          ...source.toIpcJson(),
+          'backup': request,
+        })
+        // The keychain may stop to ask the user, and signing in to a restored
+        // session goes over the network.
+        .timeout(const Duration(minutes: 3));
+    return response is Map ? response : null;
+  } on Object {
+    return null;
+  }
+}
+
 Future<void> configureDesktopUtilityChildProxy(
   DesktopUtilityWindowArguments arguments,
 ) async {
@@ -156,9 +181,29 @@ Future<void> closeCurrentDesktopUtilityWindow() async {
     return;
   }
   try {
+    // The window closes itself after a send: nothing is left to ask about.
+    await setDesktopUtilityCloseGuard(null);
     await MultiWindowManager.current.close();
   } on Object {
     // Closing an already-destroyed native child is a harmless no-op.
+  }
+}
+
+Future<bool> Function()? _mayClose;
+
+Future<void> setDesktopUtilityCloseGuard(
+  Future<bool> Function()? mayClose,
+) async {
+  if (!supportsDesktopUtilityWindows || MultiWindowManager.current.id <= 0) {
+    return;
+  }
+  final changed = (mayClose == null) != (_mayClose == null);
+  _mayClose = mayClose;
+  if (!changed) return;
+  try {
+    await MultiWindowManager.current.setPreventClose(mayClose != null);
+  } on Object {
+    // The window is already on its way out.
   }
 }
 
@@ -377,6 +422,7 @@ class _DesktopUtilityMainBridge with WindowListener {
   final Map<int, List<Map<String, dynamic>>> _pendingUpdatesByWindow = {};
   StreamSubscription<Map<String, dynamic>>? _tdUpdates;
   Future<void> Function()? _onSettingsChanged;
+  DesktopAccountBackupHandler? _onAccountBackup;
   int? Function(int accountSlot)? _accountUserIdForSlot;
   Timer? _pendingUpdateFlush;
   Timer? _presentationChangedDebounce;
@@ -384,10 +430,14 @@ class _DesktopUtilityMainBridge with WindowListener {
 
   void attach({
     Future<void> Function()? onSettingsChanged,
+    DesktopAccountBackupHandler? onAccountBackup,
     int? Function(int accountSlot)? accountUserIdForSlot,
   }) {
     if (!_attached || onSettingsChanged != null) {
       _onSettingsChanged = onSettingsChanged;
+    }
+    if (!_attached || onAccountBackup != null) {
+      _onAccountBackup = onAccountBackup;
     }
     if (!_attached || accountUserIdForSlot != null) {
       _accountUserIdForSlot = accountUserIdForSlot;
@@ -435,6 +485,7 @@ class _DesktopUtilityMainBridge with WindowListener {
     _registry.clear();
     _startup.clear();
     _onSettingsChanged = null;
+    _onAccountBackup = null;
     _accountUserIdForSlot = null;
   }
 
@@ -572,6 +623,18 @@ class _DesktopUtilityMainBridge with WindowListener {
         if (callback == null) return const {'ok': false};
         await callback();
         return const {'ok': true};
+      case _accountBackupMethod:
+        // Backups work on the active account, so a settings window left over
+        // from another one gets no answer.
+        final answer = _onAccountBackup;
+        final request = arguments is Map ? arguments['backup'] : null;
+        if (answer == null ||
+            request is! Map ||
+            registered.kind != DesktopUtilityWindowKind.settings ||
+            registered.accountSlot != TdClient.shared.activeSlot) {
+          return const {'ok': false};
+        }
+        return answer(request);
       case _subscribeMethod:
         _subscribedWindows.add(fromWindowId);
         return {'ok': true, 'updates': _bootstrapUpdates(registeredClientId)};
@@ -678,7 +741,10 @@ class _DesktopUtilityMainBridge with WindowListener {
 
   Future<void> _closeWindow(int windowId) async {
     try {
-      await MultiWindowManager.fromWindowId(windowId).close();
+      final window = MultiWindowManager.fromWindowId(windowId);
+      // The account behind it is gone, so a draft in it cannot be sent.
+      await window.setPreventClose(false);
+      await window.close();
     } on Object {
       // A stale or already-closed native child is fully rejected locally.
     }
@@ -732,6 +798,9 @@ class _DesktopUtilityMainBridge with WindowListener {
       userId: kind.requiresUserId ? sourceUserId! as int : null,
       query: query,
       instanceId: instanceId,
+      forumTopicId: kind.requiresChatId && source['forumTopicId'] is int
+          ? source['forumTopicId']! as int
+          : null,
     );
   }
 
@@ -881,7 +950,21 @@ class _DesktopUtilityMainBridge with WindowListener {
 
   @override
   void onWindowClose([int? windowId]) {
-    if (windowId != null && windowId > 0) _removeWindow(windowId);
+    if (windowId != null && windowId > 0) {
+      unawaited(_removeWindowIfClosing(windowId));
+    }
+  }
+
+  /// A window that holds a draft reports "close" and then asks its user, so
+  /// it has to keep its connection until it really goes.
+  Future<void> _removeWindowIfClosing(int windowId) async {
+    var held = false;
+    try {
+      held = await MultiWindowManager.fromWindowId(windowId).isPreventClose();
+    } on Object {
+      // Already gone.
+    }
+    if (!held) _removeWindow(windowId);
   }
 }
 
@@ -997,6 +1080,11 @@ class _DesktopUtilityChildProxy with WindowListener {
 
   @override
   void onWindowClose([int? windowId]) {
-    unawaited(_close());
+    final mayClose = _mayClose;
+    unawaited(mayClose == null ? _close() : _closeAfterAsking(mayClose));
+  }
+
+  Future<void> _closeAfterAsking(Future<bool> Function() mayClose) async {
+    if (await mayClose()) await closeCurrentDesktopUtilityWindow();
   }
 }

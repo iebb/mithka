@@ -176,7 +176,7 @@ class _VideoNotePreviewViewState extends State<VideoNotePreviewView> {
                       ? AppTheme.brand
                       : AppTheme.brand.withValues(alpha: 0.35),
                   fontSize: 16,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
@@ -284,7 +284,7 @@ class _VideoNotePreviewViewState extends State<VideoNotePreviewView> {
                           style: TextStyle(
                             color: colors.textPrimary,
                             fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                         Expanded(
@@ -392,7 +392,7 @@ class _VideoNotePreviewViewState extends State<VideoNotePreviewView> {
               style: TextStyle(
                 color: colors.textSecondary,
                 fontSize: 12,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),

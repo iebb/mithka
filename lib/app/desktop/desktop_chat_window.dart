@@ -398,6 +398,7 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
             AppTheme.applyBrand(
               usesCloudTheme ? context.colors.linkBlue : _theme.brandColor,
               onAccent: usesCloudTheme ? context.colors.onAccent : null,
+              brightness: currentTheme.brightness,
             );
             final themedChild = Theme(
               data: _theme.applyAppTypography(

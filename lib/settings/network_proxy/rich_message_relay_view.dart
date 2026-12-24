@@ -4,6 +4,8 @@ import '../../chat/composer/rich_message_bot_relay.dart';
 import '../../chat/links_search/link_handler.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_text_selection_toolbar.dart';
+import '../../components/confirm_dialog.dart';
+import '../../components/error_toast.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -71,7 +73,7 @@ class _RichMessageRelayViewState extends State<RichMessageRelayView> {
     } on RichMessageRelayException catch (error) {
       if (mounted) showToast(context, error.message);
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       relay.close();
       if (mounted) setState(() => _saving = false);
@@ -79,6 +81,14 @@ class _RichMessageRelayViewState extends State<RichMessageRelayView> {
   }
 
   Future<void> _remove() async {
+    final confirmed = await confirmDialog(
+      context,
+      title: AppStringKeys.richTextRelayBotRemove,
+      message: AppStringKeys.chatDeleteFinalWarning,
+      confirmText: AppStringKeys.richTextRelayBotRemove,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
     await RichMessageRelayConfig.clear();
     if (!mounted) return;
     _token.clear();
@@ -117,14 +127,18 @@ class _RichMessageRelayViewState extends State<RichMessageRelayView> {
                         child: TextField(
                           controller: _token,
                           focusNode: _focusNode,
-                          style: AppTextStyle.body(c.textPrimary),
+                          style: SettingsMetrics.title(c.textPrimary),
                           cursorColor: AppTheme.brand,
                           obscureText: _obscure,
                           autocorrect: false,
                           enableSuggestions: false,
                           keyboardType: TextInputType.visiblePassword,
                           textInputAction: TextInputAction.done,
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
+                            hintText: AppStrings.t(AppStringKeys.loginBotToken),
+                            hintStyle: AppTextStyle.body(
+                              context.colors.textTertiary,
+                            ),
                             border: InputBorder.none,
                             isCollapsed: true,
                           ),
@@ -164,7 +178,7 @@ class _RichMessageRelayViewState extends State<RichMessageRelayView> {
                     AppStrings.t(AppStringKeys.richTextRelayBotConnected, {
                       'value1': _botLabel,
                     }),
-                    style: AppTextStyle.footnote(const Color(0xFF34C759)),
+                    style: AppTextStyle.footnote(c.textPrimary),
                   ),
                 ],
                 const SizedBox(height: AppSpacing.lg),
@@ -222,26 +236,11 @@ class _RichMessageRelayViewState extends State<RichMessageRelayView> {
     required VoidCallback onTap,
     bool enabled = true,
     bool destructive = false,
-  }) {
-    final color = destructive ? AppTheme.tagRed : AppTheme.brand;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: enabled ? onTap : null,
-      child: Container(
-        height: 48,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: enabled ? 0.12 : 0.05),
-          borderRadius: BorderRadius.circular(AppRadius.card),
-        ),
-        child: Text(
-          label,
-          style: AppTextStyle.body(
-            color.withValues(alpha: enabled ? 1 : 0.4),
-            weight: AppTextWeight.semibold,
-          ),
-        ),
-      ),
-    );
-  }
+  }) => SettingsButton(
+    label: label,
+    onTap: enabled ? onTap : null,
+    kind: destructive
+        ? SettingsButtonKind.destructive
+        : SettingsButtonKind.primary,
+  );
 }

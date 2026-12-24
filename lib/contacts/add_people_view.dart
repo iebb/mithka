@@ -8,16 +8,18 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
-import '../app/ipad_window_chrome.dart';
+
 import '../app/primary_chat_launcher.dart';
 import '../chat/links_search/telegram_link.dart';
 import '../components/app_icons.dart';
 import '../components/icon_grid.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
+import '../components/ui_components.dart';
 import '../profile/profile_detail_view.dart';
 import '../settings/profile_account/edit_field_view.dart';
 import '../tdlib/json_helpers.dart';
@@ -240,6 +242,8 @@ class _AddPeopleViewState extends State<AddPeopleView> {
     final title = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => EditFieldView(
+          allowEmpty: false,
+          actionLabel: AppStringKeys.chatInfoCreate,
           title: AppStrings.t(AppStringKeys.chatListCreateChannel),
           initial: '',
           hint: AppStrings.t(AppStringKeys.chatListChannelName),
@@ -282,40 +286,11 @@ class _AddPeopleViewState extends State<AddPeopleView> {
     );
   }
 
-  Widget _header() {
-    final c = context.colors;
-    return Container(
-      padding: headerChromePaddingOf(context),
-      decoration: BoxDecoration(
-        color: c.navBar,
-        border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
-      ),
-      child: SizedBox(
-        height: 48,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => Navigator.of(context).pop(),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: AppIcon(
-                    HeroAppIcons.chevronLeft,
-                    size: 22,
-                    color: c.textPrimary,
-                  ),
-                ),
-              ),
-            ),
-            _segmented(),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _header() => NavHeader(
+    title: AppStringKeys.chatListAddFriendOrGroup,
+    onBack: () => Navigator.of(context).pop(),
+    trailing: _segmented(),
+  );
 
   Widget _segmented() {
     final c = context.colors;
@@ -325,17 +300,17 @@ class _AddPeopleViewState extends State<AddPeopleView> {
         behavior: HitTestBehavior.opaque,
         onTap: () => _setMode(m),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           decoration: BoxDecoration(
-            color: on ? c.textPrimary : Colors.transparent,
+            color: on ? c.card : Colors.transparent,
             borderRadius: BorderRadius.circular(AppRadius.md),
           ),
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: on ? c.card : c.textSecondary,
+              fontSize: 13,
+              fontWeight: on ? FontWeight.w500 : FontWeight.w400,
+              color: on ? c.textPrimary : c.textSecondary,
             ),
           ),
         ),
@@ -345,7 +320,7 @@ class _AddPeopleViewState extends State<AddPeopleView> {
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: c.searchFill,
+        color: c.groupedBackground,
         borderRadius: BorderRadius.circular(AppRadius.control),
       ),
       child: Row(
@@ -367,7 +342,7 @@ class _AddPeopleViewState extends State<AddPeopleView> {
         height: 36,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: c.searchFill,
+          color: c.insetFill,
           borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Row(
@@ -422,6 +397,7 @@ class _AddPeopleViewState extends State<AddPeopleView> {
     final c = context.colors;
     return SingleChildScrollView(
       child: Container(
+        width: double.infinity,
         margin: const EdgeInsets.fromLTRB(12, 14, 12, 0),
         decoration: BoxDecoration(
           color: c.card,
@@ -467,13 +443,7 @@ class _AddPeopleViewState extends State<AddPeopleView> {
   Widget _results() {
     final c = context.colors;
     if (_loading && _people.isEmpty && _groups.isEmpty) {
-      return const Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-        ),
-      );
+      return const Center(child: AppActivityIndicator(size: 24));
     }
     final rows = _mode == 0
         ? _people.map(_personRow).toList()

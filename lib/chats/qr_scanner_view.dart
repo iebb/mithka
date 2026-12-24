@@ -609,7 +609,7 @@ class _QrChoiceCard extends StatelessWidget {
                         '${index + 1}',
                         style: TextStyle(
                           color: context.colors.linkBlue,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ),
@@ -627,7 +627,7 @@ class _QrChoiceCard extends StatelessWidget {
                             style: TextStyle(
                               color: context.colors.textPrimary,
                               fontSize: 15,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                           const SizedBox(height: 3),

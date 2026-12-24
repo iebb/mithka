@@ -704,7 +704,7 @@ class _ExceptionRow extends StatelessWidget {
                           entry.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyle.body(c.textPrimary),
+                          style: SettingsMetrics.title(c.textPrimary),
                         ),
                         const SizedBox(height: AppSpacing.xxs),
                         Text(

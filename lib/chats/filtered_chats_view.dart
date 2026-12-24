@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../app/app_navigator.dart';
 import '../chat/chat_view.dart';
 import '../components/app_icons.dart';
+import '../components/empty_state.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/td_models.dart';
@@ -66,28 +67,33 @@ class FilteredChatsView extends StatelessWidget {
             onBack: () => Navigator.of(context).pop(),
           ),
           Expanded(
-            child: ListView.builder(
-              padding: EdgeInsets.zero,
-              itemCount: chats.length,
-              itemBuilder: (context, index) {
-                final chat = chats[index];
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => pushAppChatRoute(
-                    context,
-                    AppChatPageRoute(
-                      builder: (_) =>
-                          ChatView(chatId: chat.id, title: chat.title),
-                    ),
+            child: chats.isEmpty
+                ? const AppEmptyState(
+                    icon: HeroAppIcons.filter,
+                    title: AppStringKeys.filteredChatsEmpty,
+                  )
+                : ListView.builder(
+                    padding: EdgeInsets.zero,
+                    itemCount: chats.length,
+                    itemBuilder: (context, index) {
+                      final chat = chats[index];
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => pushAppChatRoute(
+                          context,
+                          AppChatPageRoute(
+                            builder: (_) =>
+                                ChatView(chatId: chat.id, title: chat.title),
+                          ),
+                        ),
+                        child: ChatRowView(
+                          chat: chat,
+                          archived: true,
+                          onClearUnread: () => onClearUnread?.call(chat),
+                        ),
+                      );
+                    },
                   ),
-                  child: ChatRowView(
-                    chat: chat,
-                    archived: true,
-                    onClearUnread: () => onClearUnread?.call(chat),
-                  ),
-                );
-              },
-            ),
           ),
         ],
       ),

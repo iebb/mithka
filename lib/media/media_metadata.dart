@@ -7,6 +7,7 @@
 //
 
 import '../l10n/app_localizations.dart';
+import '../l10n/byte_text.dart';
 import '../tdlib/td_models.dart';
 import 'mp4_metadata_probe.dart';
 
@@ -269,18 +270,7 @@ class MediaMetadata {
 }
 
 /// B/KB/MB/…, one decimal, the same scale the storage views use.
-String formatMediaByteSize(int bytes) {
-  final clamped = bytes < 0 ? 0 : bytes;
-  if (clamped < 1024) return '$clamped B';
-  const units = ['KB', 'MB', 'GB', 'TB'];
-  var size = clamped.toDouble();
-  var index = -1;
-  do {
-    size /= 1024;
-    index++;
-  } while (size >= 1024 && index < units.length - 1);
-  return '${size.toStringAsFixed(1)} ${units[index]}';
-}
+String formatMediaByteSize(int bytes) => formatByteSize(bytes);
 
 /// `m:ss` below an hour, `h:mm:ss` above it.
 String formatMediaDuration(int seconds) {

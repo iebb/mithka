@@ -70,16 +70,7 @@ class StickerSizeSettingsView extends StatelessWidget {
                   children: [
                     const SettingsLeadingIcon(icon: HeroAppIcons.faceSmile),
                     const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        AppStrings.t(AppStringKeys.stickerSizeTitle),
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                          color: colors.textPrimary,
-                        ),
-                      ),
-                    ),
+                    const Spacer(),
                     Text(
                       '$percent%',
                       key: const ValueKey('sticker-size-percent'),

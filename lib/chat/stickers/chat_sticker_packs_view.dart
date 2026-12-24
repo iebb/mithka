@@ -20,6 +20,8 @@ import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/confirm_dialog.dart';
+import '../../components/strip_arrows.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../platform/adaptive_platform.dart';
@@ -230,6 +232,18 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
     if (_addingAll) return;
     final pending = visible.where((p) => p.addable).toList();
     if (pending.isEmpty) return;
+    if (pending.length > 1) {
+      final yes = await confirmDialog(
+        context,
+        title: AppStrings.plural(
+          AppStringKeys.chatStickerPacksAddAllTitle,
+          pending.length,
+        ),
+        message: AppStringKeys.chatStickerPacksAddAllMessage,
+        confirmText: AppStringKeys.chatStickerPacksAddAll,
+      );
+      if (!yes || !mounted || _addingAll) return;
+    }
     setState(() {
       _addingAll = true;
       _working.addAll(pending.map((p) => p.id));
@@ -398,9 +412,12 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
             children: [
               search,
               SizedBox(height: dense ? 6 : 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(children: chips),
+              StripArrows(
+                color: context.colors.groupedBackground,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: chips),
+                ),
               ),
             ],
           ),
@@ -445,8 +462,8 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
               style: TextStyle(
                 fontSize: dense ? AppTextSize.caption : AppTextSize.footnote,
                 fontWeight: selected
-                    ? AppTextWeight.semibold
-                    : AppTextWeight.medium,
+                    ? AppTextWeight.medium
+                    : AppTextWeight.regular,
                 color: foreground,
               ),
             ),
@@ -518,7 +535,7 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
                       '${AppStrings.t(AppStringKeys.chatStickerPacksAddAll)} ($missing)',
                       style: TextStyle(
                         fontSize: fontSize,
-                        fontWeight: AppTextWeight.semibold,
+                        fontWeight: AppTextWeight.medium,
                         color: _addingAll ? c.textTertiary : c.linkBlue,
                       ),
                     ),
@@ -663,7 +680,7 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
             AppStrings.t(AppStringKeys.chatStickerPacksResumeScan),
             style: TextStyle(
               fontSize: fontSize,
-              fontWeight: AppTextWeight.semibold,
+              fontWeight: AppTextWeight.medium,
               color: c.linkBlue,
             ),
           ),
@@ -829,7 +846,7 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
         padding: EdgeInsets.symmetric(horizontal: dense ? 10 : 12),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: working ? c.searchFill : c.linkBlue,
+          color: working ? c.insetFill : AppTheme.brand,
           borderRadius: BorderRadius.circular(height / 2),
         ),
         child: working
@@ -841,7 +858,7 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
                 label,
                 style: TextStyle(
                   fontSize: fontSize,
-                  fontWeight: AppTextWeight.semibold,
+                  fontWeight: AppTextWeight.medium,
                   color: c.onAccent,
                 ),
               ),

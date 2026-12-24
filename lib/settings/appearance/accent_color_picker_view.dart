@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../../components/app_icons.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../tdlib/td_client.dart';
@@ -176,9 +177,14 @@ class _AccentPaletteGrid extends StatelessWidget {
   }) {
     final c = context.colors;
     final selected = selectedId == id;
-    return GestureDetector(
+    return LabeledTap(
       key: ValueKey('accent-swatch-$id'),
-      behavior: HitTestBehavior.opaque,
+      label: color == null
+          ? AppStrings.t(AppStringKeys.groupAppearanceNone)
+          : '${AppStrings.t(AppStringKeys.appearanceColor)} ${id + 1}',
+      selected: selected,
+      explainOnHover: false,
+      borderRadius: BorderRadius.circular(999),
       onTap: () => available ? onPick(id) : _locked(context),
       child: Opacity(
         opacity: available ? 1 : 0.45,

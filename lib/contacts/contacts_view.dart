@@ -7,9 +7,11 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
+
 import '../app/app_navigator.dart';
 import '../app/bottom_bar_layout.dart';
 import '../app/primary_chat_launcher.dart';
@@ -18,6 +20,7 @@ import '../chat/links_search/telegram_link.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/drawer_avatar.dart';
+import '../components/empty_state.dart';
 import '../components/photo_avatar.dart';
 import '../components/root_tab_header.dart';
 import '../components/ui_components.dart';
@@ -622,8 +625,8 @@ class _ContactsViewState extends State<ContactsView> {
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: selected
-                                ? FontWeight.w600
-                                : FontWeight.w500,
+                                ? FontWeight.w500
+                                : FontWeight.w400,
                             color: c.textPrimary,
                           ),
                         ),
@@ -676,6 +679,13 @@ class _ContactsViewState extends State<ContactsView> {
   }
 
   Widget _contactSliver(List<Contact> contacts, {required bool loading}) {
+    if (contacts.isEmpty && !loading && _vm.contactsFailed) {
+      return SliverToBoxAdapter(
+        child: _card([
+          AppEmptyState.failed(onRetry: () => unawaited(_vm.retryContacts())),
+        ]),
+      );
+    }
     if (contacts.isEmpty) {
       return SliverToBoxAdapter(
         child: _stateCard(
@@ -821,11 +831,7 @@ class _ContactsViewState extends State<ContactsView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (loading)
-                const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2.2),
-                )
+                const AppActivityIndicator(size: 22)
               else
                 AppIcon(HeroAppIcons.users, size: 30, color: c.textTertiary),
               const SizedBox(height: 12),
@@ -849,6 +855,7 @@ class ContactsViewModel extends ChangeNotifier {
   List<ChatSummary> groups = [];
   List<ChatSummary> channels = [];
   bool contactsLoading = true;
+  bool contactsFailed = false;
   bool chatsLoading = true;
 
   bool _started = false;
@@ -873,11 +880,14 @@ class ContactsViewModel extends ChangeNotifier {
     _prefetchChats();
   }
 
+  Future<void> retryContacts() => _loadContacts();
+
   Future<void> _loadContacts() async {
     contactsLoading = true;
+    contactsFailed = false;
     _safeNotify();
     try {
-      final users = await fetchContactUsers(TdClient.shared, limit: 300);
+      final users = await fetchContactUsers(TdClient.shared);
       if (_disposed) return;
       final loaded = <Contact>[];
       for (final (id, user) in users) {
@@ -893,7 +903,9 @@ class ContactsViewModel extends ChangeNotifier {
       );
       contacts = loaded;
       _sortBots();
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Loading contacts failed: $error');
+      contactsFailed = contacts.isEmpty;
     } finally {
       contactsLoading = false;
       _safeNotify();

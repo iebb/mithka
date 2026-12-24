@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'package:flutter/services.dart';
+
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/desktop_affordances.dart';
 import '../../components/ui_components.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
@@ -155,15 +157,16 @@ Future<MessageSendConfiguration?> showMessageSendOptionsSheet(
         ),
       );
     },
-    transitionBuilder: (_, animation, _, child) {
+    transitionBuilder: (context, animation, _, child) {
       final curved = CurvedAnimation(
         parent: animation,
         curve: Curves.easeOutCubic,
         reverseCurve: Curves.easeInCubic,
       );
-      return FadeTransition(
-        opacity: curved,
-        child: useCenteredModal
+      return AppMotion.fadeWith(
+        context,
+        curved,
+        move: (child) => useCenteredModal
             ? ScaleTransition(
                 scale: Tween<double>(begin: 0.96, end: 1).animate(curved),
                 child: child,
@@ -175,6 +178,7 @@ Future<MessageSendConfiguration?> showMessageSendOptionsSheet(
                 ).animate(curved),
                 child: child,
               ),
+        child: child,
       );
     },
   );
@@ -236,10 +240,8 @@ MessageSendOptionsContextMenuHandle showMessageSendOptionsContextMenu(
               alignment: rtl ? Alignment.bottomLeft : Alignment.bottomRight,
               child: SizedBox(
                 width: width,
-                child: CallbackShortcuts(
-                  bindings: {
-                    const SingleActivator(LogicalKeyboardKey.escape): finish,
-                  },
+                child: EscapeToDismiss.menu(
+                  onDismiss: finish,
                   child: Focus(
                     focusNode: focusNode,
                     child: _MessageSendOptionsSheet(
@@ -635,7 +637,7 @@ class _MessageSendOptionsSheetState extends State<_MessageSendOptionsSheet> {
                             style: TextStyle(
                               color: AppTheme.brand,
                               fontSize: 15,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ),
@@ -670,10 +672,10 @@ class _MessageSendOptionsSheetState extends State<_MessageSendOptionsSheet> {
                               ? AppStringKeys.messageSendOptionsSchedule
                               : AppStringKeys.composerSend)
                           .l10n(context),
-                      style: const TextStyle(
-                        color: Color(0xFFFFFFFF),
+                      style: TextStyle(
+                        color: AppTheme.onBrand,
                         fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
@@ -742,7 +744,7 @@ class _MessageSendOptionsSheetState extends State<_MessageSendOptionsSheet> {
       style: TextStyle(
         color: context.colors.textSecondary,
         fontSize: 12,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w500,
       ),
     ),
   );
@@ -851,15 +853,16 @@ Future<DateTime?> showOwnedSchedulePicker({
         ),
       );
     },
-    transitionBuilder: (_, animation, _, child) {
+    transitionBuilder: (context, animation, _, child) {
       final curved = CurvedAnimation(
         parent: animation,
         curve: Curves.easeOutCubic,
         reverseCurve: Curves.easeInCubic,
       );
-      return FadeTransition(
-        opacity: curved,
-        child: useCenteredModal
+      return AppMotion.fadeWith(
+        context,
+        curved,
+        move: (child) => useCenteredModal
             ? ScaleTransition(
                 scale: Tween<double>(begin: 0.96, end: 1).animate(curved),
                 child: child,
@@ -871,6 +874,7 @@ Future<DateTime?> showOwnedSchedulePicker({
                 ).animate(curved),
                 child: child,
               ),
+        child: child,
       );
     },
   );
@@ -1063,7 +1067,7 @@ class _OwnedSchedulePickerState extends State<_OwnedSchedulePicker> {
                           textAlign: TextAlign.center,
                           style: AppTextStyle.bodyLarge(
                             c.textPrimary,
-                            weight: AppTextWeight.semibold,
+                            weight: AppTextWeight.medium,
                           ),
                         ),
                       ),
@@ -1085,7 +1089,7 @@ class _OwnedSchedulePickerState extends State<_OwnedSchedulePicker> {
               AppStringKeys.messageSendOptionsTime.l10n(context),
               style: AppTextStyle.caption(
                 c.textSecondary,
-                weight: AppTextWeight.semibold,
+                weight: AppTextWeight.medium,
               ),
             ),
             const SizedBox(height: 7),
@@ -1130,7 +1134,7 @@ class _OwnedSchedulePickerState extends State<_OwnedSchedulePicker> {
                       key: const ValueKey('ownedSchedulePickerConfirm'),
                       label: AppStringKeys.confirmOk.l10n(context),
                       color: AppTheme.brand,
-                      textColor: const Color(0xFFFFFFFF),
+                      textColor: AppTheme.onBrand,
                       onTap: _isValid ? _submit : null,
                     ),
                   ),
@@ -1201,7 +1205,7 @@ class _OwnedSchedulePickerState extends State<_OwnedSchedulePicker> {
                       ? c.textPrimary
                       : c.textTertiary,
                   weight: selected
-                      ? AppTextWeight.semibold
+                      ? AppTextWeight.medium
                       : AppTextWeight.regular,
                 ),
               ),
@@ -1263,7 +1267,7 @@ class _OwnedTimeStepper extends StatelessWidget {
               textAlign: TextAlign.center,
               style: AppTextStyle.bodyLarge(
                 c.textPrimary,
-                weight: AppTextWeight.semibold,
+                weight: AppTextWeight.medium,
               ),
             ),
           ),
@@ -1302,10 +1306,7 @@ class _OwnedPickerAction extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: AppTextStyle.bodyLarge(
-          textColor,
-          weight: AppTextWeight.semibold,
-        ),
+        style: AppTextStyle.bodyLarge(textColor, weight: AppTextWeight.medium),
       ),
     ),
   );

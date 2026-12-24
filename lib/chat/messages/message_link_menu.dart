@@ -20,6 +20,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../components/app_icons.dart';
 import '../../components/app_press_ripple.dart';
+import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
 import 'message_action_menu.dart';
 
@@ -69,12 +70,14 @@ Future<MessageLinkMenuAction?> showMessageLinkMenu(
         curve: Curves.easeOutCubic,
         reverseCurve: Curves.easeInCubic,
       );
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
+      return AppMotion.fadeWith(
+        context,
+        curved,
+        move: (child) => ScaleTransition(
           scale: Tween<double>(begin: 0.94, end: 1).animate(curved),
           child: child,
         ),
+        child: child,
       );
     },
   );

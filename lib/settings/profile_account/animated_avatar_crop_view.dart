@@ -1,13 +1,18 @@
 import 'dart:io';
 import 'dart:math' as math;
+
 import 'package:cineplay/video_player.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
+import '../../components/empty_state.dart';
+import '../../components/error_toast.dart';
 import '../../components/ui_components.dart';
 import '../../media/looping_media_playback.dart';
 import '../../media/video_view_compatibility.dart';
+import '../../platform/adaptive_platform.dart';
 import '../../platform/animated_avatar_preparer.dart';
 
 class AnimatedAvatarCropView extends StatefulWidget {
@@ -101,6 +106,23 @@ class _AnimatedAvatarCropViewState extends State<AnimatedAvatarCropView> {
     return Offset(value.dx.clamp(-maxX, maxX), value.dy.clamp(-maxY, maxY));
   }
 
+  /// A mouse cannot pinch, so its wheel zooms.
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    final nextScale = (_scale * math.exp(-event.scrollDelta.dy / 300)).clamp(
+      1.0,
+      5.0,
+    );
+    setState(() {
+      _offset = _clampOffset(
+        _offset * (nextScale / _scale),
+        nextScale,
+        _viewportSide,
+      );
+      _scale = nextScale;
+    });
+  }
+
   void _onScaleStart(ScaleStartDetails details) {
     _startScale = _scale;
     _startOffset = _offset;
@@ -151,91 +173,96 @@ class _AnimatedAvatarCropViewState extends State<AnimatedAvatarCropView> {
         onTap: _done,
       ),
       constrainContent: false,
-      child: ColoredBox(
-        color: Colors.black,
-        child: SafeArea(
-          top: false,
-          child: Column(
-            children: [
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final side = math.min(
-                      constraints.maxWidth,
-                      constraints.maxHeight,
-                    );
-                    _viewportSide = math.max(1, side);
-                    return Center(
-                      child: SizedBox.square(
-                        dimension: side,
-                        child: _cropViewport(side),
+      child: _loadError != null
+          ? AppEmptyState.failed(
+              title: friendlyErrorText(_loadError!),
+              onRetry: () {
+                setState(() => _loadError = null);
+                _load();
+              },
+            )
+          : ColoredBox(
+              color: Colors.black,
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final side = math.min(
+                            constraints.maxWidth,
+                            constraints.maxHeight,
+                          );
+                          _viewportSide = math.max(1, side);
+                          return Center(
+                            child: SizedBox.square(
+                              dimension: side,
+                              child: _cropViewport(side),
+                            ),
+                          );
+                        },
                       ),
-                    );
-                  },
+                    ),
+                    // How to frame a picture is no help until there is one.
+                    if (_sourceSize != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
+                        child: Text(
+                          AppStrings.t(
+                            isDesktopTargetPlatform()
+                                ? AppStringKeys.avatarCropDesktopHint
+                                : AppStringKeys.avatarCropHint,
+                          ),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
-                child: Text(
-                  AppStrings.t(AppStringKeys.imageEditCropAvatar),
-                  style: const TextStyle(color: Colors.white70, fontSize: 14),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+            ),
     );
   }
 
   Widget _cropViewport(double side) {
-    if (_loadError != null) {
-      return Center(
-        child: Text(
-          _loadError.toString(),
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: Colors.white70),
-        ),
-      );
-    }
     if (_sourceSize == null) {
       return const Center(
-        child: SizedBox(
-          width: 28,
-          height: 28,
-          child: CircularProgressIndicator.adaptive(
-            strokeWidth: 2,
-            valueColor: AlwaysStoppedAnimation(Colors.white),
-          ),
-        ),
+        child: AppActivityIndicator(size: 28, color: Colors.white),
       );
     }
     final base = _baseDisplaySize(side);
     return ClipRect(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onScaleStart: _onScaleStart,
-        onScaleUpdate: _onScaleUpdate,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Center(
-              child: Transform.translate(
-                offset: _offset,
-                child: Transform.scale(
-                  scale: _scale,
-                  child: SizedBox(
-                    width: base.width,
-                    height: base.height,
-                    child: _preview(),
+      child: Listener(
+        onPointerSignal: _onPointerSignal,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onScaleStart: _onScaleStart,
+          onScaleUpdate: _onScaleUpdate,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Center(
+                child: Transform.translate(
+                  offset: _offset,
+                  child: Transform.scale(
+                    scale: _scale,
+                    child: SizedBox(
+                      width: base.width,
+                      height: base.height,
+                      child: _preview(),
+                    ),
                   ),
                 ),
               ),
-            ),
-            IgnorePointer(
-              child: CustomPaint(painter: _AvatarCropOverlayPainter()),
-            ),
-          ],
+              IgnorePointer(
+                child: CustomPaint(painter: _AvatarCropOverlayPainter()),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -1,7 +1,10 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../components/app_icons.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 
 Future<String?> showStoryTextEntry(
@@ -19,12 +22,14 @@ Future<String?> showStoryTextEntry(
     barrierColor: Colors.black.withValues(alpha: 0.52),
     transitionDuration: const Duration(milliseconds: 180),
     transitionBuilder: (context, animation, secondaryAnimation, child) =>
-        FadeTransition(
-          opacity: animation,
-          child: ScaleTransition(
+        AppMotion.fadeWith(
+          context,
+          animation,
+          move: (child) => ScaleTransition(
             scale: Tween(begin: 0.96, end: 1.0).animate(animation),
             child: child,
           ),
+          child: child,
         ),
     pageBuilder: (dialogContext, _, _) {
       final c = dialogContext.colors;
@@ -67,7 +72,7 @@ Future<String?> showStoryTextEntry(
                         constraints: const BoxConstraints(minHeight: 48),
                         padding: const EdgeInsets.symmetric(horizontal: 13),
                         decoration: BoxDecoration(
-                          color: c.searchFill,
+                          color: c.insetFill,
                           borderRadius: BorderRadius.circular(AppRadius.card),
                           border: Border.all(color: c.divider),
                         ),
@@ -138,7 +143,7 @@ class StoryDialogAction extends StatelessWidget {
         ? AppTheme.tagRed
         : primary
         ? AppTheme.brand
-        : c.searchFill;
+        : c.insetFill;
     final foreground = primary || destructive ? Colors.white : c.textPrimary;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -157,7 +162,7 @@ class StoryDialogAction extends StatelessWidget {
           style: TextStyle(
             color: foreground,
             fontSize: 14,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ),

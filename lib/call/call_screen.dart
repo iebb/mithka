@@ -371,12 +371,7 @@ class _CallScreenState extends State<CallScreen> {
     }
     return Column(
       children: [
-        PhotoAvatar(
-          title: call.peerName,
-          photo: call.peerPhoto,
-          size: 104,
-          square: true,
-        ),
+        PhotoAvatar(title: call.peerName, photo: call.peerPhoto, size: 104),
         const SizedBox(height: 18),
         name,
         const SizedBox(height: 8),
@@ -390,14 +385,11 @@ class _CallScreenState extends State<CallScreen> {
       CallPhase.requesting || CallPhase.ringingOutgoing => AppStrings.t(
         AppStringKeys.callWaitingForInviteAccept,
       ),
-      CallPhase.ringingIncoming =>
-        AppStrings.t(AppStringKeys.callIncomingCallInvite, {
-          'value1': AppStrings.t(
-            call.isVideo
-                ? AppStringKeys.sharedMediaVideos
-                : AppStringKeys.sharedMediaVoice,
-          ),
-        }),
+      CallPhase.ringingIncoming => AppStrings.t(
+        call.isVideo
+            ? AppStringKeys.callIncomingVideo
+            : AppStringKeys.callIncomingVoice,
+      ),
       CallPhase.exchangingKeys => AppStrings.t(AppStringKeys.callConnecting),
       // The elapsed time is the only line that changes on its own; it owns the
       // 1 Hz tick so the rest of the call screen isn't relaid out every second.
@@ -465,7 +457,7 @@ class _CallScreenState extends State<CallScreen> {
             _CallButton(
               icon: HeroAppIcons.phoneSlash,
               label: AppStrings.t(AppStringKeys.callDecline),
-              background: const Color(0xFFFF3B30),
+              background: AppTheme.tagRed,
               onTap: m.end,
             ),
           ],
@@ -477,7 +469,7 @@ class _CallScreenState extends State<CallScreen> {
           _CallButton(
             icon: HeroAppIcons.phoneSlash,
             label: AppStrings.t(AppStringKeys.callDecline),
-            background: const Color(0xFFFF3B30),
+            background: AppTheme.tagRed,
             onTap: m.end,
           ),
           _CallButton(
@@ -543,7 +535,7 @@ class _CallScreenState extends State<CallScreen> {
       key: const Key('callControlHangup'),
       icon: HeroAppIcons.phoneSlash,
       label: AppStrings.t(AppStringKeys.callHangUp),
-      background: const Color(0xFFFF3B30),
+      background: AppTheme.tagRed,
       size: compact ? 56 : 66,
       compact: compact,
       onTap: m.end,

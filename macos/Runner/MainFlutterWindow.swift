@@ -56,6 +56,10 @@ class MainFlutterWindow: NSWindow {
     HandoffBridge.shared.register(
       messenger: flutterViewController.engine.binaryMessenger
     )
+    // Primary window only: a child engine never touches an account's session.
+    AccountBackupPlugin.register(
+      with: flutterViewController.registrar(forPlugin: "AccountBackupPlugin")
+    )
     DesktopClipboardImagesPlugin.register(
       with: flutterViewController.registrar(forPlugin: "DesktopClipboardImagesPlugin")
     )
@@ -70,6 +74,9 @@ class MainFlutterWindow: NSWindow {
     )
     DesktopSystemFontsPlugin.register(
       with: flutterViewController.registrar(forPlugin: "DesktopSystemFontsPlugin")
+    )
+    ReducedMotionPlugin.register(
+      with: flutterViewController.registrar(forPlugin: "ReducedMotionPlugin")
     )
     MultiWindowManagerPlugin.RegisterGeneratedPlugins = { registry in
       RegisterGeneratedPlugins(registry: registry)
@@ -90,6 +97,9 @@ class MainFlutterWindow: NSWindow {
       )
       DesktopSystemFontsPlugin.register(
         with: registry.registrar(forPlugin: "DesktopSystemFontsPlugin")
+      )
+      ReducedMotionPlugin.register(
+        with: registry.registrar(forPlugin: "ReducedMotionPlugin")
       )
     }
 
@@ -450,5 +460,47 @@ final class DesktopSystemFontsPlugin: NSObject, FlutterPlugin {
       }
       return value
     }
+  }
+}
+
+/// Flutter's macOS engine does not report the system's "Reduce motion".
+final class ReducedMotionPlugin: NSObject, FlutterPlugin {
+  private let channel: FlutterMethodChannel
+
+  private init(channel: FlutterMethodChannel) {
+    self.channel = channel
+    super.init()
+    NSWorkspace.shared.notificationCenter.addObserver(
+      self,
+      selector: #selector(optionsChanged),
+      name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+      object: nil
+    )
+  }
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "mithka/reduced_motion",
+      binaryMessenger: registrar.messenger
+    )
+    registrar.addMethodCallDelegate(
+      ReducedMotionPlugin(channel: channel),
+      channel: channel
+    )
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "isReduced" else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    result(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+  }
+
+  @objc private func optionsChanged() {
+    channel.invokeMethod(
+      "changed",
+      arguments: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    )
   }
 }

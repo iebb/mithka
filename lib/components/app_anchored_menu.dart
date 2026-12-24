@@ -10,12 +10,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:mithka/components/app_icons.dart';
 import 'package:mithka/components/app_interactive_surface.dart';
 import 'package:mithka/theme/app_motion.dart';
 import 'package:mithka/theme/app_theme.dart';
 import '../app/bottom_bar_layout.dart';
+import '../platform/adaptive_platform.dart';
+import 'desktop_affordances.dart';
 
 /// One command in an anchored popup menu.
 ///
@@ -90,15 +91,15 @@ enum AppAnchoredMenuStyle {
     rowHeight: appAnchoredMenuRowHeight,
     verticalInset: appAnchoredMenuVerticalInset,
     minWidth: appAnchoredMenuMinWidth,
-    maxWidth: appAnchoredMenuMinWidth,
+    maxWidth: 300,
     iconSize: 19,
     iconSlot: 31,
     labelSize: 15,
-    labelWeight: FontWeight.w500,
+    labelWeight: FontWeight.w400,
     horizontalPadding: 16,
     rowRadius: AppRadius.md,
     surfaceRadius: AppRadius.control,
-    hugLabels: false,
+    hugLabels: true,
     rightAligned: false,
   ),
 
@@ -119,7 +120,48 @@ enum AppAnchoredMenuStyle {
     surfaceRadius: AppRadius.card,
     hugLabels: true,
     rightAligned: true,
+  ),
+
+  /// Both of them for a mouse: the row height, type and glyph the message
+  /// and chat right-click menus use, so every menu in the window matches.
+  compactPointer(
+    rowHeight: 32,
+    verticalInset: 6,
+    minWidth: 160,
+    maxWidth: 300,
+    iconSize: 17,
+    iconSlot: 27,
+    labelSize: 14,
+    labelWeight: FontWeight.w400,
+    horizontalPadding: 12,
+    rowRadius: AppRadius.sm,
+    surfaceRadius: AppRadius.control,
+    hugLabels: true,
+    rightAligned: false,
+  ),
+  headerPointer(
+    rowHeight: 32,
+    verticalInset: 6,
+    minWidth: 160,
+    maxWidth: 300,
+    iconSize: 17,
+    iconSlot: 27,
+    labelSize: 14,
+    labelWeight: FontWeight.w400,
+    horizontalPadding: 12,
+    rowRadius: AppRadius.sm,
+    surfaceRadius: AppRadius.control,
+    hugLabels: true,
+    rightAligned: true,
   );
+
+  AppAnchoredMenuStyle get forPlatform => !isDesktopTargetPlatform()
+      ? this
+      : switch (this) {
+          compact => compactPointer,
+          header => headerPointer,
+          _ => this,
+        };
 
   const AppAnchoredMenuStyle({
     required this.rowHeight,
@@ -303,7 +345,7 @@ Future<void> showAppAnchoredMenu({
     gap: gap,
     header: header,
     actions: actions,
-    style: style,
+    style: style.forPlatform,
     bottomInset: bottomInset,
     onDismissed: () {
       removeEntry(menu.entry);
@@ -531,8 +573,12 @@ class _AppAnchoredMenuPopupState extends State<AppAnchoredMenuPopup>
                 opacity: _dim,
                 child: ColoredBox(
                   key: const ValueKey('app-anchored-menu-scrim'),
+                  // Right-click menus never darken the window, and a menu
+                  // opened from a button should not either.
                   color: Colors.black.withValues(
-                    alpha: appAnchoredMenuDimOpacity,
+                    alpha: isDesktopTargetPlatform()
+                        ? 0
+                        : appAnchoredMenuDimOpacity,
                   ),
                 ),
               ),
@@ -540,14 +586,9 @@ class _AppAnchoredMenuPopupState extends State<AppAnchoredMenuPopup>
             Positioned(
               left: origin.dx,
               top: origin.dy,
-              child: CallbackShortcuts(
-                bindings: <ShortcutActivator, VoidCallback>{
-                  // Escape backs out of a submenu first, the way the reference client's
-                  // action bar pops one level per press.
-                  const SingleActivator(LogicalKeyboardKey.escape): _inSubmenu
-                      ? _back
-                      : dismiss,
-                },
+              child: EscapeToDismiss.menu(
+                // Escape backs out of a submenu first, one level per press.
+                onDismiss: _inSubmenu ? _back : dismiss,
                 child: FocusTraversalGroup(
                   child: Focus(
                     focusNode: _menuFocus,
@@ -617,7 +658,7 @@ class _AppAnchoredMenuPopupState extends State<AppAnchoredMenuPopup>
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 13,
-                                        fontWeight: FontWeight.w600,
+                                        fontWeight: FontWeight.w500,
                                         color: c.textSecondary,
                                       ),
                                     ),
@@ -727,7 +768,7 @@ class _AppAnchoredMenuRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final destructiveColor = Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFFFF6961)
+        ? AppTheme.tagRed
         : AppTheme.tagRed;
     final foreground = action.destructive ? destructiveColor : c.textPrimary;
     final row = AppInteractiveSurface(

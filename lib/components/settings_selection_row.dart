@@ -141,7 +141,11 @@ class SettingsSelectionRow<T> extends StatelessWidget {
         dismissOnSelect: dismissOnSelect,
         title: menuTitle,
         menuKey: menuKey,
-        width: desktopMenuWidth,
+        // Described options need the extra room: at the plain width their one
+        // line of explanation ended in an ellipsis.
+        width: options.any((option) => option.subtitle != null)
+            ? math.max(desktopMenuWidth, 360)
+            : desktopMenuWidth,
         maxHeight: desktopMenuMaxHeight,
       ),
       transitionBuilder: (context, animation, _, child) {
@@ -203,7 +207,7 @@ class SettingsSelectionRow<T> extends StatelessWidget {
                             menuTitle!.l10n(context),
                             style: AppTextStyle.callout(
                               context.colors.textSecondary,
-                            ).copyWith(fontWeight: AppTextWeight.semibold),
+                            ).copyWith(fontWeight: AppTextWeight.medium),
                           ),
                         );
                       }
@@ -471,12 +475,9 @@ class _DesktopSettingsSelectionMenuState<T>
                                   widget.title!.l10n(context),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style:
-                                      AppTextStyle.caption(
-                                        context.colors.textSecondary,
-                                      ).copyWith(
-                                        fontWeight: AppTextWeight.semibold,
-                                      ),
+                                  style: AppTextStyle.caption(
+                                    context.colors.textSecondary,
+                                  ).copyWith(fontWeight: AppTextWeight.medium),
                                 ),
                               ),
                             ),
@@ -588,7 +589,7 @@ class _DesktopSettingsSelectionItem<T> extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.callout(foreground).copyWith(
                       fontWeight: selected
-                          ? AppTextWeight.semibold
+                          ? AppTextWeight.medium
                           : AppTextWeight.regular,
                     ),
                   ),

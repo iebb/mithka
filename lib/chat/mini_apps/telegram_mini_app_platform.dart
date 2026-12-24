@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../l10n/app_localizations.dart';
 import '../../platform/adaptive_platform.dart';
 import '../../platform/ohos_support.dart';
 import '../../settings/downloads_storage/desktop_download_folder.dart';
@@ -614,30 +615,36 @@ class MiniAppBiometryController {
     required this.clientId,
     required this.botUserId,
     this._preferences,
-    FlutterSecureStorage secureStorage = const FlutterSecureStorage(
-      iOptions: IOSOptions(
-        accessibility: KeychainAccessibility.passcode,
-        accessControlFlags: [AccessControlFlag.biometryCurrentSet],
-      ),
-      aOptions: AndroidOptions.biometric(
-        enforceBiometrics: true,
-        biometricType: AndroidBiometricType.strongBiometricOnly,
-        biometricPromptTitle: 'Authenticate with biometrics',
-        biometricPromptSubtitle: 'Confirm access for this Mini App',
-        biometricPromptNegativeButton: 'Cancel',
-      ),
-    ),
     BiometryRead? secureRead,
     BiometryWrite? secureWrite,
     bool? supported,
     this.biometricType = 'unknown',
-  }) : _secureRead = secureRead ?? ((key) => secureStorage.read(key: key)),
+  }) : _secureRead = secureRead ?? ((key) => _secureStorage().read(key: key)),
        _secureWrite =
            secureWrite ??
            ((key, value) => value == null
-               ? secureStorage.delete(key: key)
-               : secureStorage.write(key: key, value: value)),
+               ? _secureStorage().delete(key: key)
+               : _secureStorage().write(key: key, value: value)),
        _supported = supported ?? (Platform.isAndroid || Platform.isIOS);
+
+  /// Built for each call, so the Android prompt is in the current language.
+  static FlutterSecureStorage _secureStorage() => FlutterSecureStorage(
+    iOptions: const IOSOptions(
+      accessibility: KeychainAccessibility.passcode,
+      accessControlFlags: [AccessControlFlag.biometryCurrentSet],
+    ),
+    aOptions: AndroidOptions.biometric(
+      enforceBiometrics: true,
+      biometricType: AndroidBiometricType.strongBiometricOnly,
+      biometricPromptTitle: AppStrings.t(
+        AppStringKeys.telegramMiniAppBiometricPromptTitle,
+      ),
+      biometricPromptSubtitle: AppStrings.t(
+        AppStringKeys.telegramMiniAppBiometricPromptSubtitle,
+      ),
+      biometricPromptNegativeButton: AppStrings.t(AppStringKeys.confirmCancel),
+    ),
+  );
 
   final int clientId;
   final int botUserId;

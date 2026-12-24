@@ -301,7 +301,7 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
                 style: TextStyle(
                   color: selected ? c.linkBlue : c.textSecondary,
                   fontSize: 14,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
                 ),
               ),
             ),
@@ -313,7 +313,6 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     return SettingsPageScaffold(
       title: AppStringKeys.chatWallpaperTitle,
       onBack: () => Navigator.of(context).pop(),
@@ -328,16 +327,7 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
                 _preview(),
                 const SizedBox(height: AppSpacing.lg),
                 _customizeBlock(),
-                const SizedBox(height: AppSpacing.xxl),
-                Text(
-                  AppStringKeys.chatWallpaperChoose.l10n(context),
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: c.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
+                const SettingsSectionHeader(AppStringKeys.chatWallpaperChoose),
                 _choices(),
               ],
             )
@@ -359,6 +349,7 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
       child: SizedBox(
         height: 270,
         child: ChatWallpaperBackground(
+          measuresPhoto: true,
           wallpaper: _effectiveWallpaper,
           fallbackColor: targetColors.chatBackground,
           brightness: dark ? Brightness.dark : Brightness.light,
@@ -381,16 +372,10 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
                       appearance.senderNameReadabilityMode,
                 ),
                 const Spacer(),
-                Text(
+                WallpaperPreviewTitle(
                   widget.chatTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xEFFFFFFF),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    shadows: [Shadow(color: Color(0x66000000), blurRadius: 6)],
-                  ),
+                  wallpaper: _effectiveWallpaper,
+                  background: targetColors.chatBackground,
                 ),
               ],
             ),
@@ -498,16 +483,10 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          AppStringKeys.chatWallpaperSectionCustomize.l10n(context),
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: c.textTertiary,
-          ),
+        const SettingsSectionHeader(
+          AppStringKeys.chatWallpaperSectionCustomize,
         ),
         if (hasColorCustomization) ...[
-          const SizedBox(height: 9),
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: _pickColor,
@@ -753,7 +732,6 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
             AppStringKeys.chatWallpaperCurrentTheme,
             (width) => [_defaultChoice(width)],
           ),
-          const SizedBox(height: 20),
         ],
         if (_savedBackgrounds.isNotEmpty) ...[
           _choiceSection(
@@ -763,11 +741,9 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
                 _savedWallpaperChoice(width, wallpaper),
             ],
           ),
-          const SizedBox(height: 20),
         ],
         _backgroundPaletteChoices(),
         if (community.isNotEmpty) ...[
-          const SizedBox(height: 20),
           _choiceSection(
             AppStringKeys.chatWallpaperSectionCommunity,
             (width) => [
@@ -776,7 +752,6 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
             ],
           ),
         ],
-        const SizedBox(height: 20),
         _choiceSection(
           AppStringKeys.chatWallpaperSectionOfficial,
           (width) => [
@@ -796,20 +771,11 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
     String title,
     List<Widget> Function(double width) choices,
   ) {
-    final c = context.colors;
     final items = choices(88);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          title.l10n(context),
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: c.textTertiary,
-          ),
-        ),
-        const SizedBox(height: 9),
+        SettingsSectionHeader(title),
         SizedBox(
           height: 132,
           child: ListView.separated(
@@ -964,7 +930,7 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 10,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: Color(0xFFFFFFFF),
                   ),
                 ),
@@ -1082,7 +1048,7 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 11,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: Color(0xFFFFFFFF),
                   ),
                 ),
@@ -1224,7 +1190,7 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
                             ),
                             style: const TextStyle(
                               fontSize: 10,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                               color: Color(0xFFFFFFFF),
                             ),
                           ),
@@ -1332,7 +1298,7 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
         height: 40,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: active ? c.linkBlue.withValues(alpha: 0.14) : c.searchFill,
+          color: active ? c.linkBlue.withValues(alpha: 0.14) : c.insetFill,
           border: Border.all(color: active ? c.linkBlue : c.divider),
           borderRadius: BorderRadius.circular(AppRadius.card),
         ),
@@ -1349,7 +1315,7 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
               key.l10n(context),
               style: TextStyle(
                 fontSize: 13,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 color: active ? c.linkBlue : c.textSecondary,
               ),
             ),
@@ -1474,30 +1440,10 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
     required bool primary,
     required bool enabled,
   }) {
-    final c = context.colors;
-    final background = primary ? c.linkBlue : const Color(0x00000000);
-    final foreground = primary ? const Color(0xFFFFFFFF) : c.linkBlue;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return SettingsButton(
+      label: label,
+      kind: primary ? SettingsButtonKind.primary : SettingsButtonKind.secondary,
       onTap: enabled ? () => _apply(onlyForSelf: onlyForSelf) : null,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        height: 48,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: enabled ? background : background.withValues(alpha: 0.45),
-          border: primary ? null : Border.all(color: c.linkBlue),
-          borderRadius: BorderRadius.circular(AppRadius.card),
-        ),
-        child: Text(
-          AppStrings.t(label),
-          style: TextStyle(
-            color: foreground,
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
     );
   }
 }

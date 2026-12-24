@@ -1,11 +1,14 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../../components/app_icons.dart';
 import '../../components/keyboard_inset_padding.dart';
 import '../../components/toast.dart';
+import '../../components/ui_components.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -609,14 +612,31 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
   }
 
   Future<void> _openRichReply() async {
-    final result = await showRichTextComposerSheet(
-      context,
-      initialText: _replyController.text,
-      submitText: AppStringKeys.composerSend,
-      hintText: '',
-    );
-    if (result == null || !mounted) return;
-    await _sendReply(result.formattedText, attachments: result.attachments);
+    var text = _replyController.text;
+    var entities = const <Map<String, dynamic>>[];
+    var attachments = const <OutgoingAttachment>[];
+    while (mounted) {
+      final result = await showRichTextComposerSheet(
+        context,
+        initialText: text,
+        initialEntities: entities,
+        initialAttachments: attachments,
+        submitText: AppStringKeys.composerSend,
+        hintText: '',
+      );
+      if (result == null || !mounted) return;
+      if (await _sendReply(
+        result.formattedText,
+        attachments: result.attachments,
+      )) {
+        return;
+      }
+      if (!mounted) return;
+      // The editor is closed by now: open it again with what failed to send.
+      text = result.text;
+      entities = result.entities;
+      attachments = result.attachments;
+    }
   }
 
   Future<void> _sendPlainReply() async {
@@ -671,7 +691,8 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
     }
   }
 
-  Future<void> _sendReply(
+  /// False when the reply was not sent and should be kept.
+  Future<bool> _sendReply(
     FormattedTextPayload formatted, {
     List<OutgoingAttachment> attachments = const [],
   }) async {
@@ -681,7 +702,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
         !_canReply ||
         (text.isEmpty && attachments.isEmpty) ||
         _sending) {
-      return;
+      return false;
     }
     setState(() => _sending = true);
     final replyToMessageId = _replyTo?.id ?? target.rootReplyToMessageId;
@@ -723,11 +744,12 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
       _replyController.clear();
       if (!mounted) {
         widget.onSent?.call();
-        return;
+        return true;
       }
       setState(() => _replyTo = null);
       widget.onSent?.call();
       await _load();
+      return true;
     } catch (error) {
       if (mounted) {
         showToast(
@@ -735,6 +757,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
           AppStrings.t(AppStringKeys.momentsReplyFailed, {'value1': error}),
         );
       }
+      return false;
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -799,7 +822,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           color: c.textPrimary,
                           decoration: TextDecoration.none,
                         ),
@@ -820,7 +843,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                             AppStringKeys.messageViewInChat.l10n(context),
                             style: TextStyle(
                               fontSize: 14,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                               color: c.linkBlue,
                             ),
                           ),
@@ -843,16 +866,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
   Widget _body(BuildContext context) {
     final c = context.colors;
     if (_loading) {
-      return Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator.adaptive(
-            strokeWidth: 2,
-            valueColor: AlwaysStoppedAnimation<Color>(c.linkBlue),
-          ),
-        ),
-      );
+      return Center(child: AppActivityIndicator(size: 24, color: c.linkBlue));
     }
     if (_unavailable) {
       return _emptyState(AppStringKeys.messageRepliesUnavailable);
@@ -933,7 +947,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                     decoration: InputDecoration(
                       isDense: true,
                       filled: true,
-                      fillColor: c.searchFill,
+                      fillColor: c.insetFill,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 12,
@@ -1102,7 +1116,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
             height: 240,
             child: Center(
               child: store.loading
-                  ? const CircularProgressIndicator.adaptive(strokeWidth: 2)
+                  ? const AppActivityIndicator(size: 24)
                   : Text(
                       AppStringKeys.composerNoEmoji.l10n(context),
                       style: TextStyle(color: context.colors.textSecondary),
@@ -1183,11 +1197,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                           );
                         },
                       )
-                    : const Center(
-                        child: CircularProgressIndicator.adaptive(
-                          strokeWidth: 2,
-                        ),
-                      ),
+                    : const Center(child: AppActivityIndicator(size: 24)),
               ),
             ],
           ),

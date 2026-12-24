@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import '../theme/app_theme.dart';
 import 'app_icons.dart';
 
 enum DocumentFilePalette { blue, green, red, yellow }
@@ -75,16 +76,19 @@ class DocumentFileIcon extends StatelessWidget {
             Positioned(
               left: size * 0.14,
               right: size * 0.14,
-              bottom: size * 0.18,
+              // High enough that a corner status badge never covers it: with
+              // the last letter hidden, mp3 and mp4 both read as "mp".
+              bottom: size * 0.32,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
                   visual.label,
                   maxLines: 1,
                   style: TextStyle(
-                    color: const Color(0xFFFFFFFF),
-                    fontSize: size * 0.35,
-                    fontWeight: FontWeight.w600,
+                    // White was 1.6:1 on the yellow and 2.2:1 on the green.
+                    color: readableForeground(visual.color),
+                    fontSize: size * 0.28,
+                    fontWeight: FontWeight.w500,
                     height: 1,
                   ),
                 ),

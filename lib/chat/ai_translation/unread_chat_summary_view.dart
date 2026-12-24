@@ -254,7 +254,7 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
               color: isMerge ? AppTheme.brand : c.textTertiary,
               fontSize: 12,
               height: 1.3,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
             ),
           ),
           const SizedBox(height: 7),
@@ -312,7 +312,7 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
                   AppStringKeys.aiSummaryFailed.l10n(context),
                   style: AppTextStyle.bodyLarge(
                     c.textPrimary,
-                    weight: FontWeight.w600,
+                    weight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -435,14 +435,15 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          AppStrings.t(AppStringKeys.aiSummaryProcessedCount, {
-            'value1': summary.coverage.summarizedMessageCount,
-          }),
-          style: AppTextStyle.body(context.colors.textSecondary),
-        ),
-        const SizedBox(height: 22),
-        if (!summary.coverage.complete) ...[
+        if (summary.coverage.complete) ...[
+          Text(
+            AppStrings.t(AppStringKeys.aiSummaryProcessedCount, {
+              'value1': summary.coverage.summarizedMessageCount,
+            }),
+            style: AppTextStyle.body(context.colors.textSecondary),
+          ),
+          const SizedBox(height: 22),
+        ] else ...[
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -457,12 +458,12 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
                     'value1': summary.coverage.summarizedUnreadMessageCount,
                     'value2': summary.coverage.expectedUnreadCount,
                   }),
-                  style: AppTextStyle.footnote(const Color(0xFFD58700)),
+                  style: AppTextStyle.footnote(context.colors.textPrimary),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   _coverageReason(context, summary.coverage),
-                  style: AppTextStyle.footnote(const Color(0xFFD58700)),
+                  style: AppTextStyle.footnote(context.colors.textSecondary),
                 ),
                 const SizedBox(height: 8),
                 GestureDetector(
@@ -472,7 +473,7 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
                     AppStringKeys.aiSummaryRetry.l10n(context),
                     style: AppTextStyle.footnote(
                       AppTheme.brand,
-                      weight: FontWeight.w600,
+                      weight: FontWeight.w500,
                     ),
                   ),
                 ),
@@ -537,7 +538,7 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
         context,
         text: summary.overview,
         evidenceIds: summary.overviewEvidenceIds,
-        style: TextStyle(color: c.textSecondary, fontSize: 17, height: 1.58),
+        style: TextStyle(color: c.textPrimary, fontSize: 17, height: 1.58),
       ),
     );
   }
@@ -570,15 +571,15 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
           '$index. ${topic.title}',
           style: TextStyle(
             color: c.textPrimary,
-            fontSize: 18,
+            fontSize: 17,
             height: 1.35,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
           ),
         ),
         if (timeRange != null) ...[
           const SizedBox(height: 10),
           Text(
-            '• ${AppStringKeys.aiSummaryTopicTime.l10n(context)} · $timeRange',
+            timeRange,
             style: TextStyle(color: c.textSecondary, fontSize: 14, height: 1.4),
           ),
         ],
@@ -587,7 +588,7 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
           context,
           text: topic.summary,
           evidenceIds: topic.evidenceIds,
-          style: TextStyle(color: c.textSecondary, fontSize: 16, height: 1.55),
+          style: TextStyle(color: c.textPrimary, fontSize: 16, height: 1.55),
         ),
       ],
     );
@@ -607,14 +608,14 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
         evidenceIds: rant.evidenceIds,
         prefix: [
           TextSpan(
-            text: '${AppStringKeys.aiSummaryRant.l10n(context)}：',
+            text: '${AppStringKeys.aiSummaryRant.l10n(context)}  ',
             style: const TextStyle(
               color: Color(0xFF2EBF75),
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],
-        style: TextStyle(color: c.textSecondary, fontSize: 16, height: 1.58),
+        style: TextStyle(color: c.textPrimary, fontSize: 16, height: 1.58),
       ),
     );
   }
@@ -683,6 +684,8 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
     final canOpen = item.evidenceIds.isNotEmpty;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      // The numbers behind the text are the same links, with a name.
+      excludeFromSemantics: true,
       onTap: canOpen ? () => _openEvidence(item.evidenceIds.first) : null,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
@@ -754,7 +757,7 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
                     ),
                     padding: const EdgeInsets.symmetric(horizontal: 5),
                     decoration: BoxDecoration(
-                      color: context.colors.searchFill,
+                      color: AppTheme.brand.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(AppRadius.control),
                     ),
                     child: Text(
@@ -764,7 +767,7 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
                         color: context.colors.textSecondary,
                         fontSize: 10,
                         height: 1.8,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
@@ -834,7 +837,7 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
           style: TextStyle(
             color: color,
             fontSize: 14,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ),

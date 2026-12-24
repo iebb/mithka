@@ -83,7 +83,7 @@ class _SensitiveContentRevealPrompt extends StatelessWidget {
                       AppStringKeys.sensitiveContentUnblockTitle.l10n(context),
                       style: AppTextStyle.bodyLarge(
                         c.textPrimary,
-                        weight: AppTextWeight.semibold,
+                        weight: AppTextWeight.medium,
                       ),
                     ),
                   ),

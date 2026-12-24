@@ -1,8 +1,10 @@
 import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../components/app_interactive_surface.dart';
+import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 
@@ -129,7 +131,7 @@ class _InterfaceScaleControlState extends State<InterfaceScaleControl> {
               Text(
                 percent,
                 key: const ValueKey('interface-scale-value'),
-                style: AppTextStyle.body(colors.textSecondary),
+                style: SettingsMetrics.title(colors.textSecondary),
               ),
             ],
           ),

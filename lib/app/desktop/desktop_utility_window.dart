@@ -39,8 +39,11 @@ import '../../chats/chat_folder_tag_controller.dart';
 import '../../chats/local_folder_order_store.dart';
 import '../../chats/search_view.dart';
 import '../../components/confirm_dialog.dart';
+import '../../components/discard_guard.dart';
+import '../../components/error_toast.dart';
 import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
+import '../../components/ui_components.dart';
 import '../../config/build_flags.dart';
 import '../../history/message_history_settings.dart';
 import '../../history/message_history_store.dart';
@@ -98,9 +101,11 @@ class DesktopUtilityWindowService {
 
   void attachMainProxy({
     Future<void> Function()? onSettingsChanged,
+    DesktopAccountBackupHandler? onAccountBackup,
     int? Function(int accountSlot)? accountUserIdForSlot,
   }) => implementation.attachDesktopUtilityMainProxy(
     onSettingsChanged: onSettingsChanged,
+    onAccountBackup: onAccountBackup,
     accountUserIdForSlot: accountUserIdForSlot,
   );
 
@@ -133,8 +138,19 @@ class DesktopUtilityWindowService {
   Future<void> closeCurrentWindow() =>
       implementation.closeCurrentDesktopUtilityWindow();
 
+  /// Holds this window's close button until [mayClose] agrees; null lets go.
+  Future<void> setCloseGuard(Future<bool> Function()? mayClose) =>
+      implementation.setDesktopUtilityCloseGuard(mayClose);
+
   Future<void> notifySettingsChanged(DesktopUtilityWindowArguments arguments) =>
       implementation.notifyDesktopUtilitySettingsChanged(arguments);
+
+  /// Has the primary window, the only one that may touch an account's session,
+  /// do one piece of backup work for this settings window. Null when it could
+  /// not be reached.
+  Future<Map<Object?, Object?>?> requestAccountBackup(
+    Map<String, Object?> request,
+  ) => implementation.requestDesktopAccountBackup(request);
 
   Future<void> notifyHiddenSendersChanged() =>
       implementation.notifyDesktopUtilityHiddenSendersChanged();
@@ -225,6 +241,7 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
       chatId: widget.arguments.chatId!,
       title: widget.arguments.title,
       markReadOnOpen: false,
+      forumTopicId: widget.arguments.forumTopicId,
     )..onAppear();
     _composerPickerViewModel = created;
     return _withPanguPreferences(created);
@@ -236,10 +253,17 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
     ..panguOnSend = _theme.panguOnSend
     ..panguOnEdit = _theme.panguOnEdit;
 
+  void _syncCloseGuard() => unawaited(
+    DesktopUtilityWindowService.instance.setCloseGuard(
+      DiscardGuard.active.value?.mayClose,
+    ),
+  );
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    DiscardGuard.active.addListener(_syncCloseGuard);
     KeywordBlocker.shared.initialize(widget.prefs);
     LinkPreviewFixer.shared.initialize(widget.prefs);
     HiddenSenderStore.shared
@@ -480,6 +504,7 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    DiscardGuard.active.removeListener(_syncCloseGuard);
     HiddenSenderStore.shared.removeListener(_handleHiddenSendersChanged);
     DesktopUtilityWindowService.instance.detachChildPresentationReload();
     _settingsSyncDebounce?.cancel();
@@ -543,8 +568,10 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
 
   Locale? _effectiveLocale() => _locale.locale;
 
-  Future<void> _sendSearchedAudio(int sourceChatId, ChatMessage message) =>
-      _pickerViewModel.sendAudioFromMessage(sourceChatId, message);
+  Future<void> _sendSearchedAudio(int sourceChatId, ChatMessage message) async {
+    if (!await _confirmPaidSend() || !mounted) return;
+    await _pickerViewModel.sendAudioFromMessage(sourceChatId, message);
+  }
 
   Future<bool> _pickAndSendLocalAudio() async {
     final preferred = await FilePicker.platform.pickFiles(
@@ -579,10 +606,58 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
     return sent != false;
   }
 
+  bool _sending = false;
+
+  /// Runs one send from a composer window. A second click while it is under
+  /// way is ignored, a paid chat is asked about first, and the window closes
+  /// only once the message is really on its way, so nothing typed is lost.
+  Future<void> _sendOnce(Future<bool> Function() send) async {
+    if (_sending) return;
+    _sending = true;
+    try {
+      if (!await _confirmPaidSend()) return;
+      if (await send()) {
+        await _closePickerWindow();
+      } else if (mounted) {
+        showToast(context, AppStrings.t(AppStringKeys.chatSendFailedTitle));
+      }
+    } on Object catch (error) {
+      debugPrint('Composer window send failed: $error');
+      if (mounted) {
+        showToast(context, AppStrings.t(AppStringKeys.chatSendFailedTitle));
+      }
+    } finally {
+      _sending = false;
+    }
+  }
+
+  Future<bool> _confirmPaidSend() async {
+    if (!await _pickerViewModel.prepareMessageSend() || !mounted) return false;
+    if (!_pickerViewModel.requiresPaidMessage) return true;
+    return confirmDialog(
+      context,
+      title: AppStrings.t(AppStringKeys.composerSendPaidMessageQuestion),
+      message: AppStrings.t(AppStringKeys.composerPaidMessageCost, {
+        'value1': _pickerViewModel.paidMessageStarCount,
+      }),
+      confirmText: AppStrings.t(AppStringKeys.composerSend),
+    );
+  }
+
+  Map<String, dynamic>? get _topicRef =>
+      switch (widget.arguments.forumTopicId) {
+        final id? when id != 0 => {
+          '@type': 'messageTopicForum',
+          'forum_topic_id': id,
+        },
+        _ => null,
+      };
+
   Future<void> _sendPickedLocation(LocationShareResult result) =>
       TdClient.shared.query({
         '@type': 'sendMessage',
         'chat_id': widget.arguments.chatId,
+        'topic_id': ?_topicRef,
         'input_message_content': {
           '@type': 'inputMessageLocation',
           'location': {
@@ -594,22 +669,15 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
         },
       });
 
-  Future<void> _sendPickedContact(MessageContactCard contact) async {
-    if (await _pickerViewModel.sendContact(contact)) {
-      await _closePickerWindow();
-    }
-  }
+  Future<void> _sendPickedContact(MessageContactCard contact) =>
+      _sendOnce(() => _pickerViewModel.sendContact(contact));
 
-  Future<void> _sendPoll(PollComposerResult result) async {
-    if (await _pickerViewModel.sendPoll(result)) {
-      await _closePickerWindow();
-    }
-  }
+  Future<void> _sendPoll(PollComposerResult result) =>
+      _sendOnce(() => _pickerViewModel.sendPoll(result));
 
   Future<void> _sendChecklist(ChecklistComposerResult result) async {
     if (result.title.trim().isEmpty || result.tasks.isEmpty) return;
-    _pickerViewModel.sendChecklist(result);
-    await _closePickerWindow();
+    await _sendOnce(() => _pickerViewModel.sendChecklist(result));
   }
 
   Future<TelegramAiFormattedText> _loadComposerDraft() async {
@@ -648,19 +716,12 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
         result.segments.isEmpty) {
       return;
     }
+    // Preparing files or relaying takes seconds; a second click must not send
+    // the whole message again.
+    if (_sending) return;
+    _sending = true;
     try {
-      if (!await _pickerViewModel.prepareMessageSend() || !mounted) return;
-      if (_pickerViewModel.requiresPaidMessage) {
-        final confirmed = await confirmDialog(
-          context,
-          title: AppStrings.t(AppStringKeys.composerSendPaidMessageQuestion),
-          message: AppStrings.t(AppStringKeys.composerPaidMessageCost, {
-            'value1': _pickerViewModel.paidMessageStarCount,
-          }),
-          confirmText: AppStrings.t(AppStringKeys.composerSend),
-        );
-        if (!confirmed || !mounted) return;
-      }
+      if (!await _confirmPaidSend() || !mounted) return;
       var sentAny = false;
       if (result.sendsAsFormattedText) {
         // Inline formatting alone travels as an ordinary message (below).
@@ -716,6 +777,7 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
                 html: segment.html,
                 currentUserId: currentUserId,
                 targetChatId: widget.arguments.chatId!,
+                topicRef: _topicRef,
                 tdClient: TdClient.shared,
                 files: files,
                 blocks: segment.blocks,
@@ -741,7 +803,9 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
       }
       if (sentAny) await _closePickerWindow();
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
+    } finally {
+      _sending = false;
     }
   }
 
@@ -763,7 +827,7 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
       chatId: 0,
       title: widget.arguments.title,
       initialTab: 1,
-      displayTitle: AppStringKeys.topicPostContentFile,
+      displayTitle: AppStringKeys.searchTabFiles,
       showBackButton: false,
     ),
     DesktopUtilityWindowKind.stickerFinder => const ChatStickerPacksView(
@@ -830,7 +894,8 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
     ),
     DesktopUtilityWindowKind.scheduledMessages => ScheduledMessagesView(
       chatId: widget.arguments.chatId!,
-      chatTitle: widget.arguments.title,
+      // No chatTitle: the window title says "Scheduled Messages", not the
+      // chat's name, and read "Scheduled · Scheduled Messages".
       showBackButton: false,
     ),
     DesktopUtilityWindowKind.richTextComposer => _DesktopDraftUtilityRoot(
@@ -915,6 +980,7 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
             AppTheme.applyBrand(
               usesCloudTheme ? context.colors.linkBlue : _theme.brandColor,
               onAccent: usesCloudTheme ? context.colors.onAccent : null,
+              brightness: currentTheme.brightness,
             );
             final themedChild = Theme(
               data: _theme.applyAppTypography(
@@ -1014,12 +1080,7 @@ class _DesktopPollComposerRootState extends State<_DesktopPollComposerRoot> {
       if (maximumOptions == null) {
         return Scaffold(
           backgroundColor: context.colors.background,
-          body: const Center(
-            child: SizedBox.square(
-              dimension: 24,
-              child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-            ),
-          ),
+          body: const Center(child: AppActivityIndicator(size: 24)),
         );
       }
       return PollComposerView(
@@ -1060,13 +1121,10 @@ class _DesktopDraftUtilityRootState extends State<_DesktopDraftUtilityRoot> {
           body: Center(
             child: snapshot.hasError
                 ? Text(
-                    snapshot.error.toString(),
+                    friendlyErrorText(snapshot.error!),
                     style: TextStyle(color: context.colors.textSecondary),
                   )
-                : const SizedBox.square(
-                    dimension: 24,
-                    child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                  ),
+                : const AppActivityIndicator(size: 24),
           ),
         );
       }
@@ -1101,12 +1159,7 @@ class _DesktopLocationPickerRootState
       if (initial == null) {
         return Scaffold(
           backgroundColor: context.colors.background,
-          body: const Center(
-            child: SizedBox.square(
-              dimension: 24,
-              child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-            ),
-          ),
+          body: const Center(child: AppActivityIndicator(size: 24)),
         );
       }
       return LocationPickerView(

@@ -26,41 +26,44 @@ class _DesktopTitleBarPlusMenuOverlay extends StatelessWidget {
     final maxLeft = (screen.width - width).clamp(0.0, double.infinity);
     final left = (anchor.right - width).clamp(0.0, maxLeft);
 
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onDismiss,
-            child: const ColoredBox(color: Color(0x14000000)),
-          ),
-        ),
-        Positioned(
-          left: left,
-          top: anchor.bottom + _gap,
-          child: TweenAnimationBuilder<double>(
-            duration: AppMotion.duration(context, AppMotion.responsive),
-            curve: AppMotion.emphasized,
-            tween: Tween(begin: 0, end: 1),
+    return EscapeToDismiss.menu(
+      onDismiss: onDismiss,
+      child: Stack(
+        children: [
+          Positioned.fill(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () {},
-              child: child,
+              onTap: onDismiss,
+              child: const ColoredBox(color: Color(0x00000000)),
             ),
-            builder: (context, progress, child) => Opacity(
-              opacity: progress,
-              child: Transform.translate(
-                offset: Offset(0, -6 * (1 - progress)),
-                child: Transform.scale(
-                  alignment: Alignment.topRight,
-                  scale: 0.96 + 0.04 * progress,
-                  child: child,
+          ),
+          Positioned(
+            left: left,
+            top: anchor.bottom + _gap,
+            child: TweenAnimationBuilder<double>(
+              duration: AppMotion.duration(context, AppMotion.responsive),
+              curve: AppMotion.emphasized,
+              tween: Tween(begin: 0, end: 1),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {},
+                child: child,
+              ),
+              builder: (context, progress, child) => Opacity(
+                opacity: progress,
+                child: Transform.translate(
+                  offset: Offset(0, -6 * (1 - progress)),
+                  child: Transform.scale(
+                    alignment: Alignment.topRight,
+                    scale: 0.96 + 0.04 * progress,
+                    child: child,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -82,7 +85,7 @@ class _ChatRowPlaceholder extends StatelessWidget {
               width: AppMetric.avatarSize,
               height: AppMetric.avatarSize,
               decoration: BoxDecoration(
-                color: c.searchFill,
+                color: c.insetFill,
                 shape: BoxShape.circle,
               ),
             ),
@@ -94,18 +97,18 @@ class _ChatRowPlaceholder extends StatelessWidget {
                 children: [
                   FractionallySizedBox(
                     widthFactor: 0.34,
-                    child: _PlaceholderBar(height: 16, color: c.searchFill),
+                    child: _PlaceholderBar(height: 16, color: c.insetFill),
                   ),
                   const SizedBox(height: AppSpacing.md),
                   FractionallySizedBox(
                     widthFactor: 0.68,
-                    child: _PlaceholderBar(height: 13, color: c.searchFill),
+                    child: _PlaceholderBar(height: 13, color: c.insetFill),
                   ),
                 ],
               ),
             ),
             const SizedBox(width: AppSpacing.lg),
-            _PlaceholderBar(width: 44, height: 12, color: c.searchFill),
+            _PlaceholderBar(width: 44, height: 12, color: c.insetFill),
           ],
         ),
       ),
@@ -191,8 +194,8 @@ class PlusMenu extends StatelessWidget {
 
   static const _baseItems = [
     (HeroAppIcons.magnifyingGlass, AppStringKeys.topicChatSearch),
-    (HeroAppIcons.circlePlus, AppStringKeys.chatListCreateGroup),
-    (HeroAppIcons.grip, AppStringKeys.chatListCreateChannel),
+    (HeroAppIcons.users, AppStringKeys.chatListCreateGroup),
+    (HeroAppIcons.towerBroadcast, AppStringKeys.chatListCreateChannel),
     (HeroAppIcons.userPlus, AppStringKeys.chatListAddFriendOrGroup),
   ];
 
@@ -202,7 +205,10 @@ class PlusMenu extends StatelessWidget {
     _baseItems.first,
     if (showCommunities)
       (HeroAppIcons.objectGroup, AppStringKeys.communityTitle),
-    (HeroAppIcons.qrcode, AppStringKeys.chatListScanQrCode),
+    // The Mac app declares no camera use, and macOS ends an app that asks for
+    // the camera without having done so.
+    if (defaultTargetPlatform != TargetPlatform.macOS)
+      (HeroAppIcons.qrcode, AppStringKeys.chatListScanQrCode),
     ..._baseItems.skip(1),
   ];
 
@@ -233,8 +239,8 @@ class PlusMenu extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final item in _items)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              AppInteractiveSurface(
+                semanticLabel: item.$2.l10n(context),
                 onTap: () => onSelect(item.$2),
                 child: SizedBox(
                   height: AppMetric.popupMenuRowHeight(),
@@ -378,6 +384,13 @@ Offset desktopChatContextMenuTopLeft({
   );
 }
 
+/// Leaving a group is not deleting it, so the two do not share a trash can.
+AppIconData chatDeleteOrLeaveIcon(String label) => switch (label) {
+  AppStringKeys.topicChatLeaveChannel ||
+  AppStringKeys.chatInfoLeaveGroup => HeroAppIcons.rightFromBracket,
+  _ => HeroAppIcons.trash,
+};
+
 /// Compact, project-owned context menu used only by native desktop chat rows.
 class DesktopChatContextMenu extends StatelessWidget {
   const DesktopChatContextMenu({
@@ -432,7 +445,24 @@ class DesktopChatContextMenu extends StatelessWidget {
       builder: (context, constraints) {
         final viewport = Size(constraints.maxWidth, constraints.maxHeight);
         final resolvedWidth = math
-            .min(menuWidth, math.max(0.0, viewport.width - viewportMargin * 2))
+            .min(
+              menuWidthForLabels(
+                context,
+                labels: [
+                  AppStringKeys.channelDirectMessagesMarkRead.l10n(context),
+                  AppStringKeys.chatListMarkUnread.l10n(context),
+                  if (onOpenSeparateWindow != null)
+                    AppStringKeys.desktopChatOpenSeparate.l10n(context),
+                  AppStringKeys.chatListArchive.l10n(context),
+                  deleteOrLeaveLabel.l10n(context),
+                ],
+                style: const TextStyle(fontSize: AppTextSize.callout),
+                chrome:
+                    AppSpacing.lg * 2 + AppMetric.menuIconSlot + AppSpacing.md,
+                min: menuWidth,
+              ),
+              math.max(0.0, viewport.width - viewportMargin * 2),
+            )
             .toDouble();
         final menuSize = Size(resolvedWidth, _menuHeight);
         final topLeft = desktopChatContextMenuTopLeft(
@@ -440,109 +470,116 @@ class DesktopChatContextMenu extends StatelessWidget {
           viewport: viewport,
           menuSize: menuSize,
         );
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            GestureDetector(
-              key: const ValueKey('desktop-chat-context-barrier'),
-              behavior: HitTestBehavior.opaque,
-              onTap: onDismiss,
-              onSecondaryTap: onDismiss,
-              child: const ColoredBox(color: Colors.transparent),
-            ),
-            Positioned(
-              left: topLeft.dx,
-              top: topLeft.dy,
-              child: Container(
-                key: const ValueKey('desktop-chat-context-menu'),
-                width: resolvedWidth,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppRadius.control),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.2),
-                      blurRadius: 18,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.control),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: c.card,
-                      border: Border.all(color: c.divider, width: 0.5),
-                      borderRadius: BorderRadius.circular(AppRadius.control),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: verticalPadding,
+        return EscapeToDismiss.menu(
+          onDismiss: onDismiss,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              GestureDetector(
+                key: const ValueKey('desktop-chat-context-barrier'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onDismiss,
+                onSecondaryTap: onDismiss,
+                child: const ColoredBox(color: Colors.transparent),
+              ),
+              Positioned(
+                left: topLeft.dx,
+                top: topLeft.dy,
+                child: Container(
+                  key: const ValueKey('desktop-chat-context-menu'),
+                  width: resolvedWidth,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.2),
+                        blurRadius: 18,
+                        offset: const Offset(0, 6),
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _DesktopChatContextMenuItem(
-                            key: const ValueKey('desktop-chat-context-pin'),
-                            icon: HeroAppIcons.thumbtack,
-                            label: isPinned
-                                ? AppStringKeys.chatListUnpin
-                                : AppStringKeys.chatInfoPin,
-                            onTap: () => _select(onTogglePin),
-                          ),
-                          _DesktopChatContextMenuItem(
-                            key: const ValueKey('desktop-chat-context-read'),
-                            icon: hasUnread
-                                ? HeroAppIcons.circleCheck
-                                : HeroAppIcons.eyeSlash,
-                            label: hasUnread
-                                ? AppStringKeys.channelDirectMessagesMarkRead
-                                : AppStringKeys.chatListMarkUnread,
-                            onTap: () => _select(onToggleRead),
-                          ),
-                          if (onOpenSeparateWindow case final openSeparate?)
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: c.card,
+                        border: Border.all(color: c.divider, width: 0.5),
+                        borderRadius: BorderRadius.circular(AppRadius.control),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: verticalPadding,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _DesktopChatContextMenuItem(
+                              key: const ValueKey('desktop-chat-context-pin'),
+                              icon: HeroAppIcons.pin,
+                              label: isPinned
+                                  ? AppStringKeys.chatListUnpin
+                                  : AppStringKeys.chatInfoPin,
+                              onTap: () => _select(onTogglePin),
+                            ),
+                            _DesktopChatContextMenuItem(
+                              key: const ValueKey('desktop-chat-context-read'),
+                              icon: hasUnread
+                                  ? HeroAppIcons.circleCheck
+                                  : HeroAppIcons.envelope,
+                              label: hasUnread
+                                  ? AppStringKeys.channelDirectMessagesMarkRead
+                                  : AppStringKeys.chatListMarkUnread,
+                              onTap: () => _select(onToggleRead),
+                            ),
+                            if (onOpenSeparateWindow case final openSeparate?)
+                              _DesktopChatContextMenuItem(
+                                key: const ValueKey(
+                                  'desktop-chat-context-separate',
+                                ),
+                                icon: HeroAppIcons.pictureInPicture,
+                                label: AppStringKeys.desktopChatOpenSeparate,
+                                onTap: () => _select(openSeparate),
+                              ),
+                            _DesktopChatContextMenuItem(
+                              key: const ValueKey('desktop-chat-context-mute'),
+                              icon: isMuted
+                                  ? HeroAppIcons.bell
+                                  : HeroAppIcons.bellSlash,
+                              label: isMuted
+                                  ? AppStringKeys.chatUnmute
+                                  : AppStringKeys.callMute,
+                              onTap: () => _select(onToggleMute),
+                            ),
                             _DesktopChatContextMenuItem(
                               key: const ValueKey(
-                                'desktop-chat-context-separate',
+                                'desktop-chat-context-archive',
                               ),
-                              icon: HeroAppIcons.pictureInPicture,
-                              label: AppStringKeys.desktopChatOpenSeparate,
-                              onTap: () => _select(openSeparate),
+                              icon: HeroAppIcons.archiveBox,
+                              label: AppStringKeys.chatListArchive,
+                              onTap: () => _select(onArchive),
                             ),
-                          _DesktopChatContextMenuItem(
-                            key: const ValueKey('desktop-chat-context-mute'),
-                            icon: isMuted
-                                ? HeroAppIcons.bell
-                                : HeroAppIcons.bellSlash,
-                            label: isMuted
-                                ? AppStringKeys.chatUnmute
-                                : AppStringKeys.callMute,
-                            onTap: () => _select(onToggleMute),
-                          ),
-                          _DesktopChatContextMenuItem(
-                            key: const ValueKey('desktop-chat-context-archive'),
-                            icon: HeroAppIcons.archiveBox,
-                            label: AppStringKeys.chatListArchive,
-                            onTap: () => _select(onArchive),
-                          ),
-                          SizedBox(
-                            height: dividerHeight,
-                            child: ColoredBox(color: c.divider),
-                          ),
-                          _DesktopChatContextMenuItem(
-                            key: const ValueKey('desktop-chat-context-delete'),
-                            icon: HeroAppIcons.trash,
-                            label: deleteOrLeaveLabel,
-                            color: const Color(0xFFFA5151),
-                            onTap: () => _select(onDeleteOrLeave),
-                          ),
-                        ],
+                            SizedBox(
+                              height: dividerHeight,
+                              child: ColoredBox(color: c.divider),
+                            ),
+                            _DesktopChatContextMenuItem(
+                              key: const ValueKey(
+                                'desktop-chat-context-delete',
+                              ),
+                              icon: chatDeleteOrLeaveIcon(deleteOrLeaveLabel),
+                              label: deleteOrLeaveLabel,
+                              color: AppTheme.tagRed,
+                              onTap: () => _select(onDeleteOrLeave),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );

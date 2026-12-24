@@ -828,13 +828,14 @@ class _ChatMembersViewState extends State<ChatMembersView> {
                 hintText: AppStringKeys.chatMembersSearchHint,
                 controller: _search,
                 compact: true,
+                onWhite: true,
                 onChanged: _onSearchChanged,
               ),
             ),
           ],
           Expanded(
             child: _loading && _visibleMembers.isEmpty
-                ? const Center(child: CircularProgressIndicator())
+                ? const Center(child: AppActivityIndicator(size: 24))
                 : _visibleMembers.isEmpty
                 ? Center(
                     child: Text(
@@ -1356,7 +1357,7 @@ class _MemberRestrictSheetState extends State<_MemberRestrictSheet> {
               AppStrings.t(AppStringKeys.chatMembersRestrictTitle),
               style: TextStyle(
                 fontSize: 16,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 color: c.textPrimary,
               ),
             ),
@@ -1425,7 +1426,7 @@ class _MemberRestrictSheetState extends State<_MemberRestrictSheet> {
                       AppStringKeys.chatMembersRestrictApply.l10n(context),
                       style: TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         color: AppTheme.brand,
                       ),
                     ),

@@ -179,7 +179,7 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
       try {
         await vm.persistComposerDraft();
       } catch (error) {
-        if (mounted) showToast(context, error.toString());
+        if (mounted) showErrorToast(context, error);
         return;
       }
       if (!mounted) return;
@@ -650,10 +650,7 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
           _aiReplyProgressExpanded = false;
         });
         _notifyComposerGeometryChanged();
-        showToast(
-          context,
-          error is AiReplyException ? error.message : error.toString(),
-        );
+        showToast(context, friendlyErrorText(error));
       }
       return;
     } finally {
@@ -756,7 +753,7 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
       try {
         await vm.persistComposerDraft();
       } catch (error) {
-        if (mounted) showToast(context, error.toString());
+        if (mounted) showErrorToast(context, error);
         return;
       }
       if (!mounted) return;
@@ -789,6 +786,15 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
     await _sendRichTextResult(result);
   }
 
+  /// Every send that costs Stars asks first, whatever it is made of. Stickers,
+  /// GIFs and media used to be charged without a word.
+  Future<bool> _confirmPaidSend() async {
+    final allowed = await vm.prepareMessageSend();
+    if (!mounted || !allowed) return false;
+    if (!vm.requiresPaidMessage) return true;
+    return _confirmPaidMessageSend();
+  }
+
   Future<bool> _confirmPaidMessageSend() {
     return confirmDialog(
       context,
@@ -817,12 +823,14 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
           curve: Curves.easeOutCubic,
           reverseCurve: Curves.easeInCubic,
         );
-        return FadeTransition(
-          opacity: curved,
-          child: ScaleTransition(
+        return AppMotion.fadeWith(
+          context,
+          curved,
+          move: (child) => ScaleTransition(
             scale: Tween<double>(begin: 0.96, end: 1).animate(curved),
             child: child,
           ),
+          child: child,
         );
       },
     );
@@ -915,12 +923,14 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
           curve: Curves.easeOutCubic,
           reverseCurve: Curves.easeInCubic,
         );
-        return FadeTransition(
-          opacity: curved,
-          child: ScaleTransition(
+        return AppMotion.fadeWith(
+          context,
+          curved,
+          move: (child) => ScaleTransition(
             scale: Tween<double>(begin: 0.96, end: 1).animate(curved),
             child: child,
           ),
+          child: child,
         );
       },
     );

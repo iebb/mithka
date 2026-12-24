@@ -1020,7 +1020,7 @@ void main() {
 
     await tester.tap(row('go-to-message'));
     await tester.pumpAndSettle();
-    expect(find.text('Go to message'), findsWidgets);
+    expect(find.text('Go to message ID'), findsWidgets);
     expect(find.text('Enter message ID'), findsOneWidget);
 
     await tester.enterText(
@@ -1109,6 +1109,8 @@ void main() {
       find.byKey(const ValueKey('topic-draft-name')),
       'Release notes',
     );
+    // Save wakes up with the first letter.
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('topic-draft-save')));
     await tester.pumpAndSettle();
 
@@ -1135,6 +1137,8 @@ void main() {
       find.byKey(const ValueKey('topic-draft-name')),
       'New subject',
     );
+    // Save wakes up with the first letter.
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('topic-draft-save')));
     await tester.pumpAndSettle();
 
@@ -1208,7 +1212,7 @@ void main() {
     await openMenu(tester);
     final pinned = row('pinned-messages');
     expect(pinned, findsOneWidget);
-    expect(find.text('Pinned Messages'), findsOneWidget);
+    expect(find.text('Pinned messages'), findsOneWidget);
 
     await tester.tap(pinned);
     await tester.pumpAndSettle();

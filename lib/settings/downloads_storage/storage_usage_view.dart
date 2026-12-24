@@ -11,11 +11,13 @@ import '../../components/confirm_dialog.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
+import '../../l10n/byte_text.dart';
 import '../../platform/adaptive_platform.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/saved_messages_identity.dart';
 import '../network_proxy/network_usage_view.dart';
 import 'auto_download_settings_view.dart';
 import 'data_storage_service.dart';
@@ -316,10 +318,11 @@ class _StorageUsageViewState extends State<StorageUsageView> {
   Future<void> _resolveChat(int chatId) async {
     try {
       final chat = await widget.service.chat(chatId);
+      final summary = await flagOwnChat(TDParse.chat(chat));
       if (!mounted) return;
       setState(() {
         _chatIdentities[chatId] = _StorageChatIdentity(
-          title: chat.str('title') ?? '$chatId',
+          title: summary?.visibleTitle ?? chat.str('title') ?? '$chatId',
           photo: TDParse.smallPhoto(chat.obj('photo')),
         );
       });
@@ -443,7 +446,6 @@ class _StorageUsageViewState extends State<StorageUsageView> {
               value: formatStorageBytes(snapshot.cacheSize),
               action: AppStrings.t(AppStringKeys.appearanceManage),
               icon: HeroAppIcons.folder,
-              iconColor: const Color(0xFF16B8D4),
               desktopDense: desktopDense,
               enabled: !_working,
               onTap: _openManager,
@@ -462,7 +464,6 @@ class _StorageUsageViewState extends State<StorageUsageView> {
                   ? AppStrings.t(AppStringKeys.generalClearingCache)
                   : AppStrings.t(AppStringKeys.generalClearCache),
               icon: HeroAppIcons.compactDisc,
-              iconColor: const Color(0xFF7C5CFC),
               desktopDense: desktopDense,
               destructive: true,
               enabled: !_working,
@@ -470,11 +471,9 @@ class _StorageUsageViewState extends State<StorageUsageView> {
               onTap: _clearAllCache,
             ),
             SizedBox(height: desktopDense ? 10 : 12),
-            _otherDataCard(snapshot, desktopDense: desktopDense),
+            _policyCard(),
             SizedBox(height: desktopDense ? 10 : 12),
-            _policyCard(desktopDense: desktopDense),
-            SizedBox(height: desktopDense ? 10 : 12),
-            _relatedStorageCard(desktopDense: desktopDense),
+            _relatedStorageCard(),
             SizedBox(height: desktopDense ? 10 : 12),
             // The wide local wipe belongs where a reader looks for storage.
             // This page IS 数据与存储 (the settings hub routes here); the old
@@ -492,97 +491,12 @@ class _StorageUsageViewState extends State<StorageUsageView> {
     );
   }
 
-  Widget _otherDataCard(
-    StorageSnapshot snapshot, {
-    required bool desktopDense,
-  }) {
-    final c = context.colors;
-    final rows = [
-      (
-        AppStringKeys.storageDashboardDatabase,
-        snapshot.databaseSize,
-        const Color(0xFFB967E8),
-      ),
-      (
-        AppStringKeys.storageDashboardLanguagePacks,
-        snapshot.languagePackSize,
-        const Color(0xFFF3A83B),
-      ),
-      (
-        AppStringKeys.storageDashboardLogs,
-        snapshot.logSize,
-        const Color(0xFFEC6B91),
-      ),
-    ];
-    return SettingsPanel(
-      key: const ValueKey('storage-other-card'),
-      padding: EdgeInsets.all(desktopDense ? 14 : 17),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            AppStrings.t(AppStringKeys.storageDashboardOtherData),
-            style: TextStyle(
-              color: c.textPrimary,
-              fontSize: desktopDense ? 15 : 17,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            AppStrings.t(AppStringKeys.storageDashboardOtherDescription),
-            style: TextStyle(
-              color: c.textSecondary,
-              fontSize: desktopDense ? 12 : 14,
-              height: 1.35,
-            ),
-          ),
-          SizedBox(height: desktopDense ? 12 : 15),
-          for (var index = 0; index < rows.length; index++) ...[
-            if (index > 0) SizedBox(height: desktopDense ? 8 : 11),
-            Row(
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: rows[index].$3,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                    AppStrings.t(rows[index].$1),
-                    style: TextStyle(
-                      color: c.textPrimary,
-                      fontSize: desktopDense ? 13 : 15,
-                    ),
-                  ),
-                ),
-                Text(
-                  formatStorageBytes(rows[index].$2),
-                  style: TextStyle(
-                    color: c.textSecondary,
-                    fontSize: desktopDense ? 12 : 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _policyCard({required bool desktopDense}) {
-    final c = context.colors;
-    return SettingsCard(
-      children: [
+  Widget _policyCard() {
+    return SettingsCard.rows(
+      rows: [
         SettingsRow(
-          height: desktopDense ? 44 : 52,
           title: AppStrings.t(AppStringKeys.storageUsageKeepMedia),
+          leading: const SettingsLeadingIcon(icon: HeroAppIcons.clock),
           value: _retentionOptions[_retention] ?? '',
           onTap: _working
               ? null
@@ -595,9 +509,8 @@ class _StorageUsageViewState extends State<StorageUsageView> {
                   ),
                 ),
         ),
-        Divider(height: 1, color: c.divider),
         SettingsRow(
-          height: desktopDense ? 44 : 52,
+          leading: const SettingsLeadingIcon(icon: HeroAppIcons.database),
           title: AppStrings.t(AppStringKeys.storageUsageMaximumCacheSize),
           value: _limitOptions[_limit] ?? '',
           onTap: _working
@@ -617,96 +530,44 @@ class _StorageUsageViewState extends State<StorageUsageView> {
     );
   }
 
-  Widget _relatedStorageCard({required bool desktopDense}) {
-    final c = context.colors;
-    final destinations = <(String, AppIconData, Color, Widget)>[
+  Widget _relatedStorageCard() {
+    final destinations = <(String, AppIconData, Widget)>[
       if (Platform.isAndroid || isDesktopTargetPlatform())
         (
           AppStringKeys.storageDownloadLocation,
           HeroAppIcons.folder,
-          const Color(0xFF3C8CF0),
           Platform.isAndroid
               ? const DownloadLocationView()
               : const DesktopDownloadLocationView(),
         ),
       (
         AppStringKeys.generalAutoDownloadMedia,
-        HeroAppIcons.download,
-        const Color(0xFF16B0A0),
+        HeroAppIcons.cloudArrowDown,
         const AutoDownloadSettingsView(),
       ),
       (
         AppStringKeys.generalDownloads,
-        HeroAppIcons.folder,
-        const Color(0xFF3C8CF0),
+        HeroAppIcons.download,
         const DownloadsView(),
       ),
       (
         AppStringKeys.generalNetworkUsage,
         HeroAppIcons.networkWired,
-        const Color(0xFFFF9500),
         const NetworkUsageView(),
       ),
     ];
-    return SettingsPanel(
+    return SettingsCard.rows(
       key: const ValueKey('storage-related-settings'),
-      padding: EdgeInsets.symmetric(horizontal: desktopDense ? 12 : 15),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          for (var index = 0; index < destinations.length; index++) ...[
-            if (index > 0) Divider(height: 1, color: c.divider),
-            AppInteractiveSurface(
-              semanticLabel: AppStrings.t(destinations[index].$1),
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(builder: (_) => destinations[index].$4),
-              ),
-              child: Container(
-                constraints: BoxConstraints(minHeight: desktopDense ? 42 : 52),
-                padding: EdgeInsets.symmetric(
-                  horizontal: desktopDense ? 12 : 15,
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: desktopDense ? 28 : 34,
-                      height: desktopDense ? 28 : 34,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: destinations[index].$3.withValues(alpha: 0.13),
-                        borderRadius: BorderRadius.circular(
-                          desktopDense ? 7 : 9,
-                        ),
-                      ),
-                      child: AppIcon(
-                        destinations[index].$2,
-                        size: desktopDense ? 15 : 18,
-                        color: destinations[index].$3,
-                      ),
-                    ),
-                    SizedBox(width: desktopDense ? 10 : 12),
-                    Expanded(
-                      child: Text(
-                        AppStrings.t(destinations[index].$1),
-                        style: TextStyle(
-                          color: c.textPrimary,
-                          fontSize: desktopDense ? 13 : 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    AppIcon(
-                      HeroAppIcons.chevronRight,
-                      size: desktopDense ? 13 : 16,
-                      color: c.textTertiary,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
+      rows: [
+        for (final (title, icon, page) in destinations)
+          SettingsRow(
+            title: title,
+            leading: SettingsLeadingIcon(icon: icon),
+            onTap: () => Navigator.of(
+              context,
+            ).push<void>(MaterialPageRoute(builder: (_) => page)),
+          ),
+      ],
     );
   }
 
@@ -724,7 +585,6 @@ class _StorageUsageViewState extends State<StorageUsageView> {
         return SafeArea(
           top: false,
           child: SettingsPanel(
-            padding: const EdgeInsets.fromLTRB(16, 15, 16, 10),
             margin: const EdgeInsets.all(10),
             clipBehavior: Clip.antiAlias,
             child: Column(
@@ -746,12 +606,9 @@ class _StorageUsageViewState extends State<StorageUsageView> {
                 ),
                 for (var index = 0; index < options.length; index++) ...[
                   if (index > 0) Divider(height: 1, color: c.divider),
-                  SettingsRow(
+                  SettingsChoiceRow(
                     title: options.values.elementAt(index),
-                    showChevron: false,
-                    trailing: options.keys.elementAt(index) == selected
-                        ? const AppIcon(HeroAppIcons.check, size: 20)
-                        : null,
+                    selected: options.keys.elementAt(index) == selected,
                     onTap: () => Navigator.of(
                       sheetContext,
                     ).pop(options.keys.elementAt(index)),
@@ -955,7 +812,7 @@ class _LegendDot extends StatelessWidget {
         style: TextStyle(
           color: context.colors.textPrimary,
           fontSize: desktopDense ? 12 : 13,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w500,
         ),
       ),
     ],
@@ -1033,7 +890,6 @@ class _StorageActionCard extends StatelessWidget {
     required this.value,
     required this.action,
     required this.icon,
-    required this.iconColor,
     required this.desktopDense,
     required this.enabled,
     required this.onTap,
@@ -1046,7 +902,6 @@ class _StorageActionCard extends StatelessWidget {
   final String value;
   final String action;
   final AppIconData icon;
-  final Color iconColor;
   final bool desktopDense;
   final bool enabled;
   final VoidCallback onTap;
@@ -1058,53 +913,25 @@ class _StorageActionCard extends StatelessWidget {
     final c = context.colors;
     final actionColor = destructive ? AppTheme.tagRed : AppTheme.brand;
     return SettingsPanel(
-      padding: EdgeInsets.all(desktopDense ? 14 : 17),
+      padding: EdgeInsets.symmetric(
+        horizontal: SettingsMetrics.inset,
+        vertical: AppSpacing.md,
+      ),
       child: Row(
         children: [
-          Container(
-            width: desktopDense ? 34 : 42,
-            height: desktopDense ? 34 : 42,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: 0.13),
-              borderRadius: BorderRadius.circular(desktopDense ? 8 : 10),
-            ),
-            child: AppIcon(
-              icon,
-              size: desktopDense ? 17 : 21,
-              color: iconColor,
-            ),
-          ),
-          SizedBox(width: desktopDense ? 12 : 14),
+          SettingsLeadingIcon(icon: icon),
+          SizedBox(width: SettingsMetrics.gap),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: desktopDense ? 15 : 17,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                Text(title, style: SettingsMetrics.title(c.textPrimary)),
                 const SizedBox(height: 2),
                 Text(
-                  value,
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: desktopDense ? 14 : 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  description,
-                  style: TextStyle(
-                    color: c.textSecondary,
-                    fontSize: desktopDense ? 12 : 13,
-                    height: 1.3,
-                  ),
+                  '$value · $description',
+                  style: AppTextStyle.footnote(
+                    c.textTertiary,
+                  ).copyWith(height: 1.3),
                 ),
               ],
             ),
@@ -1134,7 +961,7 @@ class _StorageActionCard extends StatelessWidget {
                       style: TextStyle(
                         color: actionColor,
                         fontSize: desktopDense ? 12 : 14,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
             ),
@@ -1184,10 +1011,11 @@ class _StorageManagerViewState extends State<_StorageManagerView> {
   Future<void> _resolveChat(int chatId) async {
     try {
       final chat = await widget.service.chat(chatId);
+      final summary = await flagOwnChat(TDParse.chat(chat));
       if (!mounted) return;
       setState(() {
         _identities[chatId] = _StorageChatIdentity(
-          title: chat.str('title') ?? '$chatId',
+          title: summary?.visibleTitle ?? chat.str('title') ?? '$chatId',
           photo: TDParse.smallPhoto(chat.obj('photo')),
         );
       });
@@ -1364,7 +1192,7 @@ class _StorageManagerViewState extends State<_StorageManagerView> {
                   style: TextStyle(
                     color: c.textPrimary,
                     fontSize: desktopDense ? 13 : 15,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -1400,7 +1228,7 @@ class _StorageManagerViewState extends State<_StorageManagerView> {
                           style: TextStyle(
                             color: AppTheme.tagRed,
                             fontSize: desktopDense ? 11 : 13,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                 ),
@@ -1460,7 +1288,7 @@ class _StorageManagerViewState extends State<_StorageManagerView> {
           style: TextStyle(
             color: selected ? c.textPrimary : c.textSecondary,
             fontSize: desktopDense ? 11 : 12,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
           ),
         ),
       ),
@@ -1521,7 +1349,7 @@ class _StorageManagerViewState extends State<_StorageManagerView> {
                     style: TextStyle(
                       color: c.textPrimary,
                       fontSize: desktopDense ? 13 : 15,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                   if (!desktopDense)
@@ -1541,7 +1369,7 @@ class _StorageManagerViewState extends State<_StorageManagerView> {
               style: TextStyle(
                 color: c.textSecondary,
                 fontSize: desktopDense ? 12 : 14,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ],
@@ -1600,7 +1428,7 @@ class _StorageErrorState extends StatelessWidget {
             Text(
               AppStrings.t(AppStringKeys.storageLoadFailed),
               textAlign: TextAlign.center,
-              style: TextStyle(color: c.textSecondary, fontSize: 15),
+              style: SettingsMetrics.title(c.textSecondary),
             ),
             const SizedBox(height: 14),
             AppInteractiveSurface(
@@ -1620,7 +1448,7 @@ class _StorageErrorState extends StatelessWidget {
                   AppStrings.t(AppStringKeys.callsRetry),
                   style: TextStyle(
                     color: AppTheme.brand,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -1632,23 +1460,7 @@ class _StorageErrorState extends StatelessWidget {
   }
 }
 
-String formatStorageBytes(int bytes) {
-  final safeBytes = math.max(0, bytes);
-  if (safeBytes < 1024) return '$safeBytes B';
-  const units = ['KB', 'MB', 'GB', 'TB'];
-  var value = safeBytes / 1024;
-  var unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  final decimals = value >= 100
-      ? 0
-      : value >= 10
-      ? 1
-      : 2;
-  return '${value.toStringAsFixed(decimals)} ${units[unit]}';
-}
+String formatStorageBytes(int bytes) => formatByteSize(bytes);
 
 List<Map<String, dynamic>> _allReportedFileTypes(StorageSnapshot? snapshot) =>
     snapshot?.sizeByFileType.keys

@@ -106,8 +106,8 @@ class _MetadataRow extends StatelessWidget {
             AppStrings.t(entry.labelKey),
             style: AppTextStyle.footnote(c.textTertiary),
           ),
-          const Spacer(),
-          Flexible(
+          const SizedBox(width: AppSpacing.xxl),
+          Expanded(
             child: Text(
               entry.valueIsKey ? AppStrings.t(entry.value) : entry.value,
               textAlign: TextAlign.end,

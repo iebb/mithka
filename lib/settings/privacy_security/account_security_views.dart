@@ -1,9 +1,12 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../../components/app_icons.dart';
 import '../../components/confirm_dialog.dart';
+import '../../components/empty_state.dart';
+import '../../components/error_toast.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../tdlib/json_helpers.dart';
@@ -25,6 +28,8 @@ class _TwoStepPasswordViewState extends State<TwoStepPasswordView> {
   final _hint = TextEditingController();
   final _recoveryEmail = TextEditingController();
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
   bool _working = false;
   bool _hasPassword = false;
   bool _hasRecoveryEmail = false;
@@ -61,23 +66,41 @@ class _TwoStepPasswordViewState extends State<TwoStepPasswordView> {
         _loginEmailPattern = state.str('login_email_address_pattern') ?? '';
         _hint.text = state.str('password_hint') ?? '';
       });
+      _everLoaded = true;
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) {
+        if (!_everLoaded) {
+          setState(() => _loadFailed = true);
+          return;
+        }
+        showErrorToast(context, error);
+      }
     }
     if (mounted) setState(() => _loading = false);
   }
 
-  Future<void> _save() async {
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
+  }
+
+  /// An empty new password is how the server is told to REMOVE two-step
+  /// verification, so only the confirmed Remove action may send one. "Change
+  /// password" with the new fields left blank used to switch it off.
+  Future<void> _save({bool removing = false}) async {
     if (_working) return;
-    final next = _newPassword.text;
-    if (next != _confirmPassword.text) {
+    final next = removing ? '' : _newPassword.text;
+    if (!removing && next != _confirmPassword.text) {
       showToast(
         context,
         AppStrings.t(AppStringKeys.accountSecurityTheNewPasswordsDoNotMatch),
       );
       return;
     }
-    if (!_hasPassword && next.isEmpty) {
+    if (!removing && next.isEmpty) {
       showToast(
         context,
         AppStrings.t(AppStringKeys.accountSecurityEnterANewPassword),
@@ -114,7 +137,7 @@ class _TwoStepPasswordViewState extends State<TwoStepPasswordView> {
       );
       Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -133,7 +156,7 @@ class _TwoStepPasswordViewState extends State<TwoStepPasswordView> {
     if (!confirmed || !mounted) return;
     _newPassword.clear();
     _confirmPassword.clear();
-    await _save();
+    await _save(removing: true);
   }
 
   @override
@@ -143,6 +166,8 @@ class _TwoStepPasswordViewState extends State<TwoStepPasswordView> {
       onBack: () => Navigator.of(context).pop(),
       child: _loading
           ? const Center(child: AppActivityIndicator())
+          : _loadFailed
+          ? AppEmptyState.failed(onRetry: _retryLoad)
           : SettingsListView(
               children: [
                 _SecurityCard(
@@ -200,6 +225,11 @@ class _TwoStepPasswordViewState extends State<TwoStepPasswordView> {
                         : AppStringKeys.accountSecurityCreatePassword,
                   ),
                   working: _working,
+                  requires: [
+                    if (_hasPassword) _oldPassword,
+                    _newPassword,
+                    _confirmPassword,
+                  ],
                   onTap: _save,
                 ),
                 if (_hasPassword) ...[
@@ -292,7 +322,7 @@ class _RecoveryEmailViewState extends State<RecoveryEmailView> {
       }
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -322,6 +352,7 @@ class _RecoveryEmailViewState extends State<RecoveryEmailView> {
       _PrimarySecurityButton(
         label: AppStrings.t(AppStringKeys.accountSecuritySendVerificationCode),
         working: _working,
+        requires: [_email],
         onTap: _save,
       ),
     ],
@@ -360,7 +391,7 @@ class _RecoveryEmailCodeViewState extends State<RecoveryEmailCodeView> {
       );
       Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -391,6 +422,7 @@ class _RecoveryEmailCodeViewState extends State<RecoveryEmailCodeView> {
       _PrimarySecurityButton(
         label: AppStrings.t(AppStringKeys.loginVerify),
         working: _working,
+        requires: [_code],
         onTap: _verify,
       ),
       const SizedBox(height: 14),
@@ -409,7 +441,7 @@ class _RecoveryEmailCodeViewState extends State<RecoveryEmailCodeView> {
                   );
                 }
               } catch (error) {
-                if (context.mounted) showToast(context, error.toString());
+                if (context.mounted) showErrorToast(context, error);
               }
             },
           ),
@@ -464,7 +496,7 @@ class _PasswordRecoveryViewState extends State<PasswordRecoveryView> {
         _emailPattern = info.str('email_address_pattern') ?? '';
       });
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -493,7 +525,7 @@ class _PasswordRecoveryViewState extends State<PasswordRecoveryView> {
       );
       Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -550,6 +582,7 @@ class _PasswordRecoveryViewState extends State<PasswordRecoveryView> {
         _PrimarySecurityButton(
           label: AppStrings.t(AppStringKeys.accountSecurityRecoverPassword),
           working: _working,
+          requires: [_code],
           onTap: _recover,
         ),
       ],
@@ -591,7 +624,7 @@ class _ChangePhoneNumberViewState extends State<ChangePhoneNumberView> {
         _destination = info.str('phone_number') ?? phone;
       });
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -609,7 +642,7 @@ class _ChangePhoneNumberViewState extends State<ChangePhoneNumberView> {
       );
       Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -650,6 +683,7 @@ class _ChangePhoneNumberViewState extends State<ChangePhoneNumberView> {
               : AppStringKeys.accountSecuritySendCode,
         ),
         working: _working,
+        requires: [_sent ? _code : _phone],
         onTap: _sent ? _verify : _send,
       ),
       if (_sent) ...[
@@ -671,7 +705,7 @@ class _ChangePhoneNumberViewState extends State<ChangePhoneNumberView> {
                     );
                   }
                 } catch (error) {
-                  if (context.mounted) showToast(context, error.toString());
+                  if (context.mounted) showErrorToast(context, error);
                 }
               },
             ),
@@ -706,7 +740,7 @@ class _AccountInactivityViewState extends State<AccountInactivityView> {
       final ttl = await _service.accountTtl();
       if (mounted) setState(() => _days = ttl.integer('days'));
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     }
   }
 
@@ -717,7 +751,7 @@ class _AccountInactivityViewState extends State<AccountInactivityView> {
       await _service.setAccountTtl(days);
       if (mounted) setState(() => _days = days);
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -744,24 +778,12 @@ class _AccountInactivityViewState extends State<AccountInactivityView> {
     children: [
       _SecurityCard(
         children: [
-          // A single-choice list, not a set of destinations: no chevron, and
-          // the current value carries a trailing brand check the way every
-          // other picker in 设置 does. Swapping the leading glyph for a
-          // check-circle instead left all six rows reading alike.
           for (final days in _options)
-            SettingsRow(
+            SettingsChoiceRow(
               key: ValueKey('account-inactivity-$days'),
               title: _label(days),
-              leading: const SettingsLeadingIcon(icon: HeroAppIcons.clock),
-              showChevron: false,
+              selected: days == _days,
               onTap: _working ? null : () => _set(days),
-              trailing: days == _days
-                  ? AppIcon(
-                      HeroAppIcons.check,
-                      size: AppIconSize.lg,
-                      color: AppTheme.brand,
-                    )
-                  : null,
             ),
         ],
       ),
@@ -813,7 +835,7 @@ class _DeleteTelegramAccountViewState extends State<DeleteTelegramAccountView> {
         password: _password.text,
       );
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -911,22 +933,23 @@ class _SecurityField extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 54),
+      constraints: BoxConstraints(minHeight: SettingsMetrics.rowHeight),
       child: Row(
         children: [
-          const SizedBox(width: 15),
-          AppIcon(icon, size: 20, color: AppTheme.brand),
-          const SizedBox(width: 14),
+          SizedBox(width: SettingsMetrics.inset),
+          SettingsLeadingIcon(icon: icon),
+          SizedBox(width: SettingsMetrics.gap),
           Expanded(
             child: TextField(
               controller: controller,
               obscureText: obscureText,
               keyboardType: keyboardType,
-              style: TextStyle(fontSize: 15, color: c.textPrimary),
+              style: SettingsMetrics.title(c.textPrimary),
               decoration: InputDecoration(
                 border: InputBorder.none,
+                isCollapsed: true,
                 hintText: label,
-                hintStyle: TextStyle(fontSize: 15, color: c.textTertiary),
+                hintStyle: SettingsMetrics.title(c.textTertiary),
               ),
             ),
           ),
@@ -953,54 +976,17 @@ class _SecurityActionRow extends StatelessWidget {
   final bool destructive;
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final color = destructive ? AppTheme.unreadBadge : c.textPrimary;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 54),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
-          child: Row(
-            children: [
-              AppIcon(
-                icon,
-                size: 20,
-                color: destructive ? color : AppTheme.brand,
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(title, style: TextStyle(fontSize: 15, color: color)),
-                    if (subtitle.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: c.textTertiary),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (onTap != null)
-                AppIcon(
-                  HeroAppIcons.chevronRight,
-                  size: 15,
-                  color: c.textTertiary,
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SettingsRow(
+    title: title,
+    subtitle: subtitle,
+    titleColor: destructive ? AppTheme.tagRed : null,
+    leading: SettingsLeadingIcon(
+      icon: icon,
+      color: destructive ? AppTheme.tagRed : null,
+    ),
+    showChevron: onTap != null,
+    onTap: onTap,
+  );
 }
 
 class _PrimarySecurityButton extends StatelessWidget {
@@ -1009,6 +995,7 @@ class _PrimarySecurityButton extends StatelessWidget {
     required this.working,
     required this.onTap,
     this.destructive = false,
+    this.requires = const [],
   });
 
   final String label;
@@ -1016,34 +1003,29 @@ class _PrimarySecurityButton extends StatelessWidget {
   final VoidCallback onTap;
   final bool destructive;
 
+  /// Fields that must hold something. Until they do the button is dimmed; it
+  /// used to look ready and then ignore the click.
+  final List<TextEditingController> requires;
+
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: working ? null : onTap,
-    child: Container(
-      height: 48,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: working
-            ? context.colors.textTertiary
-            : destructive
-            ? AppTheme.unreadBadge
-            : context.colors.accentButton,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
-      child: working
-          ? AppActivityIndicator(
-              size: 20,
-              color: context.colors.accentButtonText,
-            )
-          : Text(
-              label,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: context.colors.accentButtonText,
-              ),
-            ),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge(requires),
+    builder: (context, _) => _button(
+      // The phone field starts with its plus.
+      requires.every(
+            (field) => field.text.replaceFirst('+', '').trim().isNotEmpty,
+          )
+          ? onTap
+          : null,
     ),
+  );
+
+  Widget _button(VoidCallback? onTap) => SettingsButton(
+    label: label,
+    busy: working,
+    onTap: onTap,
+    kind: destructive
+        ? SettingsButtonKind.destructive
+        : SettingsButtonKind.primary,
   );
 }

@@ -413,7 +413,7 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
                 ),
                 icon: _nonMutedOnly
                     ? HeroAppIcons.solidBell
-                    : HeroAppIcons.bellSlash,
+                    : HeroAppIcons.bell,
                 color: _nonMutedOnly ? AppTheme.brand : c.textPrimary,
                 onTap: _toggleNonMutedOnly,
               ),
@@ -449,7 +449,7 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
         child: Padding(
           padding: const EdgeInsets.all(8),
           child: AppIcon(
-            _nonMutedOnly ? HeroAppIcons.solidBell : HeroAppIcons.bellSlash,
+            _nonMutedOnly ? HeroAppIcons.solidBell : HeroAppIcons.bell,
             size: 22,
             color: _nonMutedOnly ? AppTheme.brand : c.textPrimary,
           ),
@@ -465,7 +465,7 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
         mainAxisSize: MainAxisSize.min,
         children: [
           _loading
-              ? const CircularProgressIndicator()
+              ? const AppActivityIndicator(size: 24)
               : AppIcon(HeroAppIcons.hashtag, size: 46, color: AppTheme.brand),
           const SizedBox(height: 12),
           Text(
@@ -537,7 +537,7 @@ class _TopicPostRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           color: c.textPrimary,
                         ),
                       ),
