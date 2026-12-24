@@ -885,4 +885,103 @@ void main() {
     await tester.pump();
     expect(localJumps, [6239]);
   });
+
+  testWidgets('hover time fits the gap above the next message', (tester) async {
+    // A tight run: the next bubble starts 10dp below this one, while the
+    // timestamp label is 12dp tall. The label lives in the overlay anchored
+    // to the row, so the bubble below can never paint over it.
+    SharedPreferences.setMockInitialValues(const {});
+    final theme = ThemeController(await SharedPreferences.getInstance());
+    addTearDown(theme.dispose);
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    ChatMessage incoming(int id, String text) => ChatMessage(
+      id: id,
+      isOutgoing: false,
+      text: text,
+      date: 1700000000,
+      contentType: 'messageText',
+      senderId: 2,
+      senderName: 'Alice',
+    );
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ThemeController>.value(
+        value: theme,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                MessageBubble(
+                  message: incoming(1, '127.0.0.1:7890'),
+                  peerTitle: 'Peer',
+                  isGroup: false,
+                  meId: 1,
+                ),
+                MessageBubble(
+                  message: incoming(2, '用户名和密码空着'),
+                  peerTitle: 'Peer',
+                  isGroup: false,
+                  meId: 1,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final timeFinder = find.byKey(const ValueKey('messageTappedTimestamp'));
+    expect(timeFinder, findsNothing);
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await gesture.moveTo(
+      tester.getCenter(find.byKey(const ValueKey('messageTextBubble-1'))),
+    );
+    await tester.pump();
+
+    expect(timeFinder, findsOneWidget);
+    final first = tester.getRect(
+      find.byKey(const ValueKey('messageTextBubble-1')),
+    );
+    final second = tester.getRect(
+      find.byKey(const ValueKey('messageTextBubble-2')),
+    );
+    final time = tester.getRect(timeFinder);
+    // The label sits inside the gap between the two bubbles instead of
+    // disappearing under the second one.
+    expect(time.top, greaterThanOrEqualTo(first.bottom - 1.5));
+    expect(time.bottom, lessThanOrEqualTo(second.top + 0.5));
+    // The label is drawn in the overlay above every row, so the bubble below
+    // can never paint over it.
+    final hoverPortal = tester.widget<OverlayPortal>(
+      find.ancestor(of: timeFinder, matching: find.byType(OverlayPortal)).first,
+    );
+    expect(hoverPortal.controller.isShowing, isTrue);
+
+    await gesture.moveTo(const Offset(5, 700));
+    await tester.pump();
+    expect(timeFinder, findsNothing);
+
+    // Tapping while hovering arms the in-flow label; the hover overlay
+    // stands down instead of doubling it, and leaving does not remove the
+    // tapped label.
+    await gesture.moveTo(
+      tester.getCenter(find.byKey(const ValueKey('messageTextBubble-1'))),
+    );
+    await tester.pump();
+    expect(timeFinder, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('messageTextBubble-1')));
+    await tester.pump();
+    expect(timeFinder, findsOneWidget);
+    expect(
+      find.ancestor(of: timeFinder, matching: find.byType(MessageBubble)),
+      findsOneWidget,
+    );
+    await gesture.moveTo(const Offset(5, 700));
+    await tester.pump();
+    expect(timeFinder, findsOneWidget);
+  });
 }
