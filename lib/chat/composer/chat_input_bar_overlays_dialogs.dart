@@ -397,7 +397,7 @@ class _LongMessagePromptAction extends StatelessWidget {
         height: 44,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: primary ? AppTheme.brand : c.searchFill,
+          color: primary ? AppTheme.brand : c.insetFill,
           borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Text(
@@ -406,7 +406,7 @@ class _LongMessagePromptAction extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 14,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
             color: primary ? Colors.white : c.textPrimary,
             decoration: TextDecoration.none,
           ),
@@ -430,6 +430,28 @@ enum _ComposerFormatAction {
   const _ComposerFormatAction(this.entityType);
 
   final String entityType;
+
+  /// The keyboard shortcut in the desktop message box.
+  DesktopHotkeyGesture? gesture(TargetPlatform platform) {
+    final (key, shift) = switch (this) {
+      bold => (LogicalKeyboardKey.keyB, false),
+      italic => (LogicalKeyboardKey.keyI, false),
+      underline => (LogicalKeyboardKey.keyU, false),
+      link => (LogicalKeyboardKey.keyK, false),
+      strikethrough => (LogicalKeyboardKey.keyX, true),
+      monospace => (LogicalKeyboardKey.keyM, true),
+      spoiler => (LogicalKeyboardKey.keyP, true),
+      quote || codeBlock => (null, false),
+    };
+    if (key == null) return null;
+    final mac = platform == TargetPlatform.macOS;
+    return DesktopHotkeyGesture(
+      key: key,
+      shift: shift,
+      meta: mac,
+      control: !mac,
+    );
+  }
 
   String get labelKey => switch (this) {
     quote => AppStringKeys.messageActionQuote,
@@ -457,6 +479,8 @@ class _ComposerFormatMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final platform = Theme.of(context).platform;
+    final shortcuts = isDesktopTargetPlatform(platform);
     final media = MediaQuery.of(context);
     final screen = media.size;
     // Keep the full menu on roomy screens; scroll within the safe viewport
@@ -524,13 +548,33 @@ class _ComposerFormatMenu extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 20,
                               ),
-                              child: Text(
-                                action.labelKey.l10n(context),
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  color: c.textPrimary,
-                                  decoration: TextDecoration.none,
-                                ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      action.labelKey.l10n(context),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        color: c.textPrimary,
+                                        decoration: TextDecoration.none,
+                                      ),
+                                    ),
+                                  ),
+                                  if (shortcuts
+                                          ? action.gesture(platform)
+                                          : null
+                                      case final gesture?)
+                                    Text(
+                                      gesture.label(platform: platform),
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: c.textTertiary,
+                                        decoration: TextDecoration.none,
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                           ),
@@ -591,7 +635,7 @@ class _ComposerLinkDialogState extends State<_ComposerLinkDialog> {
             const SizedBox(height: 14),
             Container(
               decoration: BoxDecoration(
-                color: c.searchFill,
+                color: c.insetFill,
                 borderRadius: BorderRadius.circular(AppRadius.control),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -652,7 +696,7 @@ class _ComposerLinkDialogState extends State<_ComposerLinkDialog> {
           label.l10n(context),
           style: TextStyle(
             fontSize: 15,
-            fontWeight: primary ? FontWeight.w600 : FontWeight.w400,
+            fontWeight: primary ? FontWeight.w500 : FontWeight.w400,
             color: primary ? AppTheme.brand : context.colors.textSecondary,
             decoration: TextDecoration.none,
           ),

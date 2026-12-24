@@ -98,12 +98,12 @@ void main() {
       13,
       reason: 'a 26dp chip rounds to a pill',
     );
-    // The chosen bucket is a solid accent pill; the count is 13sp bold in
+    // The chosen bucket is a solid accent pill; the count is 13sp medium in
     // white ink.
     expect(decoration.color, AppTheme.brand);
     final count = tester.widget<Text>(find.text('4'));
     expect(count.style?.fontSize, 13);
-    expect(count.style?.fontWeight, FontWeight.w700);
+    expect(count.style?.fontWeight, FontWeight.w500);
     expect(count.style?.color, Colors.white);
     // The emoji keeps the reference's 20dp glyph.
     expect(tester.widget<Text>(find.text('👍')).style?.fontSize, 20);

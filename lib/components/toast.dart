@@ -7,9 +7,27 @@
 //  works when called after an `await` (the originating widget may have unmounted).
 //
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
+
+/// How long [message] stays up: long enough to read, and at least [atLeast].
+///
+/// One time for every length left a two-line error on screen for as long as
+/// "Copied". A Chinese, Japanese or Korean character says about as much as two
+/// Latin letters.
+@visibleForTesting
+Duration toastReadingTime(String message, Duration atLeast) {
+  final units = message.runes.fold<int>(
+    0,
+    (sum, rune) => sum + (rune >= 0x2E80 ? 2 : 1),
+  );
+  final reading = Duration(milliseconds: (400 + units * 50).clamp(0, 6000));
+  return reading > atLeast ? reading : atLeast;
+}
 
 void showToast(
   BuildContext context,
@@ -59,22 +77,48 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
     duration: const Duration(milliseconds: 220),
   );
 
+  bool _announced = false;
+
   @override
   void initState() {
     super.initState();
     _run();
   }
 
+  /// Nothing moves the reader to a toast, so it has to speak up by itself.
+  /// Android has no announcements; there the live region below does it.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_announced || !SemanticsBinding.instance.semanticsEnabled) return;
+    _announced = true;
+    if (!MediaQuery.supportsAnnounceOf(context)) return;
+    unawaited(
+      SemanticsService.sendAnnouncement(
+        View.of(context),
+        widget.message,
+        Directionality.of(context),
+      ),
+    );
+  }
+
+  Timer? _hold;
+
   Future<void> _run() async {
     await _c.forward();
-    await Future.delayed(widget.visibleFor);
     if (!mounted) return;
-    await _c.reverse();
-    widget.onClose();
+    _hold = Timer(
+      toastReadingTime(widget.message, widget.visibleFor),
+      () async {
+        await _c.reverse();
+        widget.onClose();
+      },
+    );
   }
 
   @override
   void dispose() {
+    _hold?.cancel();
     _c.dispose();
     super.dispose();
   }
@@ -96,10 +140,13 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
                 color: Colors.black.withValues(alpha: 0.82),
                 borderRadius: BorderRadius.circular(AppRadius.control),
               ),
-              child: Text(
-                widget.message,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white, fontSize: 14),
+              child: Semantics(
+                liveRegion: !MediaQuery.supportsAnnounceOf(context),
+                child: Text(
+                  widget.message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                ),
               ),
             ),
           ),

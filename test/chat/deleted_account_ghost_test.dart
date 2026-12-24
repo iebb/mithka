@@ -69,7 +69,7 @@ void main() {
       date: 1,
       chatId: -10061,
       senderId: 910021,
-      senderName: 'Deleted Account',
+      senderName: 'Deleted account',
       senderIsDeleted: true,
     );
     ChatMessage refresh({int senderId = 910021}) => ChatMessage(
@@ -83,7 +83,7 @@ void main() {
 
     final sameSender = mergeChatMessages([cached()], [refresh()]).single;
     expect(sameSender.senderIsDeleted, isTrue);
-    expect(sameSender.senderName, 'Deleted Account');
+    expect(sameSender.senderName, 'Deleted account');
 
     // An edit cannot hand the message to another account; if it does, the old
     // sender's ghost must not follow it.
@@ -140,7 +140,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(queried, contains('getUser'));
-    expect(find.text('Deleted Account'), findsWidgets);
+    expect(find.text('Deleted account'), findsWidgets);
     expect(_ghosts(), findsWidgets);
     // Nothing here can reach the account: no composer, no call, no contact
     // management, and no history search that would open the dead chat.

@@ -22,23 +22,26 @@ class _ChatHeaderMenuButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return AppInteractiveSurface(
-      key: const ValueKey('chatHeaderMenu'),
-      semanticLabel: AppStringKeys.chatMenu.l10n(context),
-      onTap: () {
-        final box = context.findRenderObject() as RenderBox?;
-        if (box == null || !box.hasSize) return;
-        onPressed(box.localToGlobal(Offset.zero) & box.size);
-      },
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: SizedBox(
-        width: math.max(44, AppMetric.hitTarget),
-        height: math.max(44, AppMetric.hitTarget),
-        child: Center(
-          child: AppIcon(
-            HeroAppIcons.bars,
-            size: AppIconSize.nav,
-            color: c.textPrimary,
+    return DesktopTooltip(
+      message: AppStringKeys.chatMenu.l10n(context),
+      child: AppInteractiveSurface(
+        key: const ValueKey('chatHeaderMenu'),
+        semanticLabel: AppStringKeys.chatMenu.l10n(context),
+        onTap: () {
+          final box = context.findRenderObject() as RenderBox?;
+          if (box == null || !box.hasSize) return;
+          onPressed(box.localToGlobal(Offset.zero) & box.size);
+        },
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: SizedBox(
+          width: math.max(44, AppMetric.hitTarget),
+          height: math.max(44, AppMetric.hitTarget),
+          child: Center(
+            child: AppIcon(
+              HeroAppIcons.bars,
+              size: AppIconSize.nav,
+              color: c.textPrimary,
+            ),
           ),
         ),
       ),
@@ -137,8 +140,7 @@ extension _ChatViewHeaderMenu on _ChatViewState {
   List<AppMenuAction> _chatHeaderMenuActions() {
     final topic = _topicById(widget.forumTopicId);
     final canCallPeer =
-        !isOhosTarget &&
-        !isDesktopTargetPlatform(Theme.of(context).platform) &&
+        callsAvailableIn(context) &&
         !_vm.isGroup &&
         !_vm.peerIsBot &&
         !_vm.isSavedMessages &&
@@ -284,6 +286,26 @@ extension _ChatViewHeaderMenu on _ChatViewState {
           icon: HeroAppIcons.video,
           onSelected: () => unawaited(_startCall(true)),
         ),
+      if (canCallPeer && remoteAssistAvailableIn(context))
+        AppMenuAction(
+          key: 'remote-assist',
+          label: AppStrings.t(AppStringKeys.remoteAssistTitle),
+          icon: HeroAppIcons.computer,
+          children: [
+            AppMenuAction(
+              key: 'remote-assist-request',
+              label: AppStrings.t(AppStringKeys.remoteAssistRequestControl),
+              onSelected: () =>
+                  unawaited(_startRemoteAssist(RemoteAssistMode.control)),
+            ),
+            AppMenuAction(
+              key: 'remote-assist-invite',
+              label: AppStrings.t(AppStringKeys.remoteAssistInvite),
+              onSelected: () =>
+                  unawaited(_startRemoteAssist(RemoteAssistMode.invite)),
+            ),
+          ],
+        ),
       if (canChangeAutoDelete)
         AppMenuAction(
           key: 'auto-delete',
@@ -345,7 +367,7 @@ extension _ChatViewHeaderMenu on _ChatViewState {
         AppMenuAction(
           key: 'clear-history',
           label: AppStrings.t(AppStringKeys.chatInfoClearHistory),
-          icon: HeroAppIcons.trash,
+          icon: HeroAppIcons.circleMinus,
           destructive: true,
           sectionStart: true,
           onSelected: () => unawaited(_clearHistoryFromMenu()),
@@ -358,14 +380,14 @@ extension _ChatViewHeaderMenu on _ChatViewState {
                 ? AppStringKeys.topicChatLeaveChannel
                 : AppStringKeys.chatInfoLeaveGroup,
           ),
-          icon: HeroAppIcons.arrowRight,
+          icon: HeroAppIcons.rightFromBracket,
           destructive: true,
           onSelected: () => unawaited(_leaveFromMenu()),
         ),
       if (canDeleteChat)
         AppMenuAction(
           key: 'delete-chat',
-          label: AppStrings.t(AppStringKeys.chatDelete),
+          label: AppStrings.t(AppStringKeys.chatDeleteChat),
           icon: HeroAppIcons.trash,
           destructive: true,
           onSelected: () => unawaited(_deleteChatFromMenu()),
@@ -584,7 +606,7 @@ extension _ChatViewHeaderMenu on _ChatViewState {
       firstTitle: AppStrings.t(action),
       firstMessage: impact,
       firstConfirmText: AppStringKeys.confirmContinue,
-      finalTitle: AppStrings.t(AppStringKeys.chatDeleteFinalQuestion, {
+      finalTitle: AppStrings.t(AppStringKeys.chatLeaveFinalQuestion, {
         'value1': _chatDisplayTitle,
       }),
       finalMessage:
@@ -635,7 +657,7 @@ extension _ChatViewHeaderMenu on _ChatViewState {
       scope = await showTwoStepChatDeleteDialog(
         context,
         title: AppStringKeys.chatListDeleteChatQuestion,
-        selfOnlyDescription: AppStringKeys.chatInfoClearHistoryDescription.l10n(
+        selfOnlyDescription: AppStringKeys.chatDeleteForMeDescription.l10n(
           context,
         ),
         capabilities: capabilities,
@@ -677,7 +699,6 @@ extension _ChatViewHeaderMenu on _ChatViewState {
           ? AppStringKeys.chatLeaveHistoryCleanupFailedChannel
           : AppStringKeys.chatLeaveHistoryCleanupFailed,
     ),
-    TdError() => error.message,
-    _ => error.toString(),
+    _ => friendlyErrorText(error),
   };
 }

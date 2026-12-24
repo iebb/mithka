@@ -8,6 +8,7 @@
 //
 
 import 'package:flutter/material.dart';
+import '../chat/links_search/chat_search_query.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/photo_avatar.dart';
@@ -21,15 +22,11 @@ class SearchTokenHint {
     required this.token,
     required this.titleKey,
     required this.icon,
-    this.exampleKey,
   });
 
   final String token;
   final String titleKey;
   final AppIconData icon;
-
-  /// Values the token accepts, for a token whose vocabulary is closed.
-  final String? exampleKey;
 }
 
 const searchTokenFromHint = SearchTokenHint(
@@ -54,7 +51,6 @@ const searchTokenHasHint = SearchTokenHint(
   token: 'has:',
   titleKey: AppStringKeys.searchTokenHasTitle,
   icon: HeroAppIcons.link,
-  exampleKey: AppStringKeys.searchTokenHasExample,
 );
 
 /// What a field accepts, shown while it is focused and empty.
@@ -92,7 +88,7 @@ class SearchTokenHints extends StatelessWidget {
             AppStringKeys.searchTokenHintsTitle.l10n(context),
             style: AppTextStyle.footnote(
               c.textTertiary,
-              weight: AppTextWeight.semibold,
+              weight: AppTextWeight.medium,
             ),
           ),
         ),
@@ -135,7 +131,7 @@ class SearchTokenHints extends StatelessWidget {
                                 text: hint.token,
                                 style: AppTextStyle.caption(
                                   AppTheme.brand,
-                                  weight: AppTextWeight.semibold,
+                                  weight: AppTextWeight.medium,
                                 ),
                               ),
                               if (hint == searchTokenDateHint)
@@ -143,9 +139,12 @@ class SearchTokenHints extends StatelessWidget {
                                   text: 'YYYY-MM-DD before:YYYY-MM-DD',
                                   style: AppTextStyle.caption(c.textTertiary),
                                 ),
-                              if (hint.exampleKey case final example?)
+                              // The words the search reads, so they are the
+                              // same in every language.
+                              if (hint == searchTokenHasHint)
                                 TextSpan(
-                                  text: ' ${example.l10n(context)}',
+                                  text:
+                                      ' ${chatSearchHasSuggestions.map((kind) => kind.alias).join(', ')}',
                                   style: AppTextStyle.caption(c.textTertiary),
                                 ),
                             ],
@@ -206,7 +205,11 @@ class SearchTokenSuggestionList extends StatelessWidget {
           semanticLabel: suggestion.title,
           onTap: () => onPick(suggestion),
           child: SizedBox(
-            height: 48,
+            height: AppMetric.rowExtentFor(
+              context,
+              base: 48,
+              lines: const [14, 12],
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
               child: Row(
@@ -229,7 +232,7 @@ class SearchTokenSuggestionList extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyle.callout(
                             c.textPrimary,
-                            weight: AppTextWeight.semibold,
+                            weight: AppTextWeight.medium,
                           ),
                         ),
                         if (suggestion.subtitle case final subtitle?) ...[

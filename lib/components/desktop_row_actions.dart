@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import '../platform/adaptive_platform.dart';
 import '../theme/app_theme.dart';
 import 'app_icons.dart';
 import 'app_interactive_surface.dart';
+import 'desktop_affordances.dart';
 
 /// One command exposed by a native-desktop row context menu.
 class DesktopRowAction {
@@ -109,6 +109,7 @@ class DesktopRowActionButton extends StatelessWidget {
   Widget build(BuildContext context) => Builder(
     builder: (buttonContext) => Tooltip(
       message: semanticLabel.l10n(context),
+      excludeFromSemantics: true,
       child: AppInteractiveSurface(
         semanticLabel: semanticLabel.l10n(context),
         onTap: () {
@@ -225,11 +226,8 @@ class _DesktopRowActionMenuState extends State<DesktopRowActionMenu> {
             Positioned(
               left: topLeft.dx,
               top: topLeft.dy,
-              child: CallbackShortcuts(
-                bindings: <ShortcutActivator, VoidCallback>{
-                  const SingleActivator(LogicalKeyboardKey.escape):
-                      widget.onDismiss,
-                },
+              child: EscapeToDismiss.menu(
+                onDismiss: widget.onDismiss,
                 child: FocusTraversalGroup(
                   child: Container(
                     key: const ValueKey('desktop-row-action-menu'),

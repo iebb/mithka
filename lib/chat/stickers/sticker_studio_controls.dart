@@ -9,8 +9,11 @@
 //
 
 import 'dart:io';
+
 import 'package:flutter/material.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/ui_components.dart';
 import '../../theme/app_theme.dart';
 import 'sticker_set_management_service.dart';
 
@@ -23,6 +26,7 @@ class StickerStudioSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
+    width: double.infinity,
     clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
       color: context.colors.card,
@@ -70,57 +74,12 @@ class StickerStudioChoiceRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: TextStyle(fontSize: 15, color: colors.textPrimary),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    detail,
-                    style: TextStyle(fontSize: 12, color: colors.textSecondary),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: selected ? AppTheme.brand : Colors.transparent,
-                border: Border.all(
-                  color: selected ? AppTheme.brand : colors.textTertiary,
-                  width: 1.5,
-                ),
-              ),
-              child: selected
-                  ? const Center(
-                      child: AppIcon(
-                        HeroAppIcons.check,
-                        size: 14,
-                        color: Colors.white,
-                      ),
-                    )
-                  : null,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SettingsChoiceRow(
+    title: label,
+    subtitle: detail,
+    selected: selected,
+    onTap: onTap,
+  );
 }
 
 /// The studio's own switch (iOS-like pill), never a Material [Switch].
@@ -135,41 +94,8 @@ class StickerStudioToggle extends StatelessWidget {
   final ValueChanged<bool> onChanged;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: () => onChanged(!value),
-    child: AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
-      curve: Curves.easeOut,
-      width: 46,
-      height: 28,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: value ? AppTheme.brand : context.colors.textTertiary,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: AnimatedAlign(
-        duration: const Duration(milliseconds: 160),
-        curve: Curves.easeOut,
-        alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-        child: Container(
-          width: 24,
-          height: 24,
-          decoration: const BoxDecoration(
-            color: Color(0xFFFFFFFF),
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: Color(0x33000000),
-                blurRadius: 3,
-                offset: Offset(0, 1),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) =>
+      AppSwitch(value: value, onChanged: onChanged);
 }
 
 /// A labelled value readout with the studio's drag-to-set value track.
@@ -389,7 +315,7 @@ class StickerStudioDialogAction extends StatelessWidget {
           style: TextStyle(
             color: color ?? context.colors.textSecondary,
             fontSize: 15,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
             decoration: TextDecoration.none,
           ),
         ),
@@ -417,7 +343,7 @@ class StickerDraftPreview extends StatelessWidget {
     height: size,
     clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
-      color: context.colors.searchFill,
+      color: context.colors.insetFill,
       borderRadius: BorderRadius.circular(AppRadius.control),
     ),
     child: draft.format == StickerFileFormat.webp

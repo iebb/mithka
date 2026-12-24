@@ -254,7 +254,9 @@ Future<void> _drainFileOperations(
 ) async {
   // Widget futures run in fake async; real filesystem completions must be
   // drained between frames, not by an animation-only pumpAndSettle loop.
-  for (var attempt = 0; attempt < 100 && !complete(); attempt++) {
+  // The limit is real time, since a busy CI runner can take seconds to copy.
+  final waited = Stopwatch()..start();
+  while (!complete() && waited.elapsed < const Duration(seconds: 20)) {
     await tester.pump(const Duration(milliseconds: 20));
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 5)),

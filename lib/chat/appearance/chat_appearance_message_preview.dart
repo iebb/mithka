@@ -81,8 +81,7 @@ class ChatAppearancePreviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appearance = context.watch<ThemeController>();
-    final targetBrightness =
-        brightness ?? MediaQuery.platformBrightnessOf(context);
+    final targetBrightness = brightness ?? Theme.of(context).brightness;
     final cloudTheme = appearance.cloudThemeFor(targetBrightness);
     final colors = cloudTheme?.uiColors ?? context.colors;
     final incomingBubble =
@@ -117,6 +116,7 @@ class ChatAppearancePreviewCard extends StatelessWidget {
                 key: const ValueKey('appearance-preview-card-surface'),
                 height: 220,
                 child: ChatWallpaperBackground(
+                  measuresPhoto: true,
                   wallpaper: wallpaper,
                   fallbackColor: colors.chatBackground,
                   brightness: targetBrightness,
@@ -171,7 +171,7 @@ class ChatAppearancePreviewCard extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTextStyle.caption(
                                   servicePlateForeground(plate),
-                                ).copyWith(fontWeight: FontWeight.w600),
+                                ).copyWith(fontWeight: FontWeight.w500),
                               ),
                             ),
                           ),

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../chat/media/video_playback_preferences.dart';
-import '../components/app_icons.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import '../media/video_view_compatibility.dart';
@@ -164,13 +163,10 @@ class _VideoPlaybackSettingsViewState extends State<VideoPlaybackSettingsView> {
       dividerInset: AppMetric.settingsTextDividerInset,
       rows: [
         for (final value in values)
-          SettingsRow(
+          SettingsChoiceRow(
             title: label(value),
-            showChevron: false,
+            selected: value == selected,
             onTap: () => onSelected(value),
-            trailing: value == selected
-                ? const AppIcon(HeroAppIcons.check, size: 18)
-                : null,
           ),
       ],
     );

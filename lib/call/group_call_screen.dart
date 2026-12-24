@@ -1,15 +1,20 @@
 import 'dart:io' show Platform;
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../components/app_icons.dart';
+import '../components/desktop_affordances.dart';
 import '../components/photo_avatar.dart';
 import '../components/settings_window_chrome.dart';
+import '../components/ui_components.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import 'call_elapsed_text.dart';
+import 'desktop_call_media.dart';
 import 'group_call_controller.dart';
 
 class GroupCallScreen extends StatefulWidget {
@@ -142,7 +147,10 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
                 ),
                 if (participantCount > 0)
                   Text(
-                    '$participantCount',
+                    AppStrings.plural(
+                      AppStringKeys.chatMemberCount,
+                      participantCount,
+                    ),
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.66),
                       fontSize: 12,
@@ -189,14 +197,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(
-            width: 30,
-            height: 30,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.5,
-              color: Colors.white,
-            ),
-          ),
+          const AppActivityIndicator(size: 30, color: Colors.white),
           const SizedBox(height: 16),
           Text(
             AppStrings.t(AppStringKeys.callConnecting),
@@ -301,32 +302,34 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           _SquareCallButton(
-            icon: HeroAppIcons.bars,
-            background: Colors.white.withValues(alpha: 0.26),
-            onTap: _showParticipants,
-          ),
-          _SquareCallButton(
             icon: controller.isMuted
                 ? HeroAppIcons.microphoneSlash
                 : HeroAppIcons.microphone,
+            label: AppStringKeys.callMute,
+            toggled: controller.isMuted,
             background: controller.isMuted
                 ? Colors.white.withValues(alpha: 0.28)
                 : Colors.white,
             foreground: controller.isMuted ? Colors.white : Colors.black,
             onTap: controller.toggleMute,
           ),
-          _SquareCallButton(
-            icon: controller.isSpeaker
-                ? HeroAppIcons.volumeHigh
-                : HeroAppIcons.volumeXmark,
-            background: controller.isSpeaker
-                ? Colors.white
-                : Colors.white.withValues(alpha: 0.28),
-            foreground: controller.isSpeaker ? Colors.black : Colors.white,
-            onTap: controller.toggleSpeaker,
-          ),
+          // A desktop has no earpiece to switch from.
+          if (controller.desktop == null)
+            _SquareCallButton(
+              icon: controller.isSpeaker
+                  ? HeroAppIcons.volumeHigh
+                  : HeroAppIcons.volumeXmark,
+              label: AppStringKeys.callSpeakerphone,
+              toggled: controller.isSpeaker,
+              background: controller.isSpeaker
+                  ? Colors.white
+                  : Colors.white.withValues(alpha: 0.28),
+              foreground: controller.isSpeaker ? Colors.black : Colors.white,
+              onTap: controller.toggleSpeaker,
+            ),
           _SquareCallButton(
             icon: HeroAppIcons.phoneSlash,
+            label: AppStringKeys.callHangUp,
             background: const Color(0xFFFF3851),
             onTap: controller.end,
           ),
@@ -403,7 +406,12 @@ class _ParticipantTile extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           const ColoredBox(color: Colors.black),
-          if (Platform.isAndroid)
+          if (controller.desktop case final desktop?)
+            DesktopCallVideoView(
+              video: desktop.video(role),
+              mirror: participant.isCurrentUser,
+            )
+          else if (Platform.isAndroid)
             AndroidView(
               viewType: 'mithka/video_view',
               creationParams: {'role': role},
@@ -441,7 +449,7 @@ class _ParticipantTile extends StatelessWidget {
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 15,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
@@ -506,7 +514,11 @@ class _ParticipantTile extends StatelessWidget {
       height: 28,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: active ? const Color(0xFF31D17C) : const Color(0xFFFF5570),
+        color: participant.isMuted
+            ? const Color(0xFFFF5570)
+            : active
+            ? const Color(0xFF31D17C)
+            : const Color(0xFF5B6672),
         shape: BoxShape.circle,
         border: Border.all(color: Colors.white.withValues(alpha: 0.72)),
       ),
@@ -535,21 +547,24 @@ class _GlassButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: tooltip,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          width: 46,
-          height: 46,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.28),
-            borderRadius: BorderRadius.circular(AppRadius.card),
+    return DesktopTooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            width: 46,
+            height: 46,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.28),
+              borderRadius: BorderRadius.circular(AppRadius.card),
+            ),
+            child: AppIcon(icon, size: 23, color: Colors.white),
           ),
-          child: AppIcon(icon, size: 23, color: Colors.white),
         ),
       ),
     );
@@ -559,6 +574,8 @@ class _GlassButton extends StatelessWidget {
 class _SquareCallButton extends StatelessWidget {
   const _SquareCallButton({
     required this.icon,
+    required this.label,
+    this.toggled,
     required this.background,
     required this.onTap,
     this.foreground = Colors.white,
@@ -567,22 +584,35 @@ class _SquareCallButton extends StatelessWidget {
   final AppIconData icon;
   final Color background;
   final Color foreground;
+  final String label;
+
+  /// The on/off state for a control that keeps one name in both states.
+  final bool? toggled;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        width: 66,
-        height: 66,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
+    final name = label.l10n(context);
+    return DesktopTooltip(
+      message: name,
+      child: Semantics(
+        button: true,
+        toggled: toggled,
+        label: name,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            width: 66,
+            height: 66,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: BorderRadius.circular(AppRadius.xl),
+            ),
+            child: AppIcon(icon, size: 29, color: foreground),
+          ),
         ),
-        child: AppIcon(icon, size: 29, color: foreground),
       ),
     );
   }

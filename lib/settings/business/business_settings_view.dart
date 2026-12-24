@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
@@ -6,6 +8,8 @@ import 'package:mithka/l10n/app_localizations.dart';
 import '../../chat/composer/location_picker_view.dart';
 import '../../chat/stickers/sticker_item.dart';
 import '../../components/app_icons.dart';
+import '../../components/confirm_dialog.dart';
+import '../../components/empty_state.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../profile/emoji_status_picker.dart';
@@ -210,7 +214,7 @@ class _BusinessSettingsViewState extends State<BusinessSettingsView> {
                     ),
                   if (_supports('businessFeatureLocation') &&
                       _supports('businessFeatureOpeningHours'))
-                    const InsetDivider(leadingInset: 56),
+                    const SettingsDivider(),
                   if (_supports('businessFeatureOpeningHours'))
                     _row(
                       HeroAppIcons.clock,
@@ -225,7 +229,7 @@ class _BusinessSettingsViewState extends State<BusinessSettingsView> {
                   if ((_supports('businessFeatureLocation') ||
                           _supports('businessFeatureOpeningHours')) &&
                       _supports('businessFeatureStartPage'))
-                    const InsetDivider(leadingInset: 56),
+                    const SettingsDivider(),
                   if (_supports('businessFeatureStartPage'))
                     _row(
                       HeroAppIcons.message,
@@ -238,7 +242,6 @@ class _BusinessSettingsViewState extends State<BusinessSettingsView> {
                       ),
                     ),
                 ]),
-                const SizedBox(height: 22),
                 const SettingsSectionHeader(
                   AppStringKeys.businessSettingsTools,
                 ),
@@ -260,7 +263,7 @@ class _BusinessSettingsViewState extends State<BusinessSettingsView> {
                   if (_supports('businessFeatureQuickReplies') &&
                       (_supports('businessFeatureGreetingMessage') ||
                           _supports('businessFeatureAwayMessage')))
-                    const InsetDivider(leadingInset: 56),
+                    const SettingsDivider(),
                   if (_supports('businessFeatureGreetingMessage')) ...[
                     _literalRow(
                       HeroAppIcons.thumbsUp,
@@ -279,7 +282,7 @@ class _BusinessSettingsViewState extends State<BusinessSettingsView> {
                   ],
                   if (_supports('businessFeatureGreetingMessage') &&
                       _supports('businessFeatureAwayMessage'))
-                    const InsetDivider(leadingInset: 56),
+                    const SettingsDivider(),
                   if (_supports('businessFeatureAwayMessage')) ...[
                     _literalRow(
                       HeroAppIcons.moon,
@@ -300,7 +303,7 @@ class _BusinessSettingsViewState extends State<BusinessSettingsView> {
                           _supports('businessFeatureGreetingMessage') ||
                           _supports('businessFeatureAwayMessage')) &&
                       _supports('businessFeatureAccountLinks'))
-                    const InsetDivider(leadingInset: 56),
+                    const SettingsDivider(),
                   if (_supports('businessFeatureAccountLinks'))
                     _row(
                       HeroAppIcons.link,
@@ -319,10 +322,10 @@ class _BusinessSettingsViewState extends State<BusinessSettingsView> {
                           _supports('businessFeatureAwayMessage') ||
                           _supports('businessFeatureAccountLinks')) &&
                       _supports('businessFeatureBots'))
-                    const InsetDivider(leadingInset: 56),
+                    const SettingsDivider(),
                   if (_supports('businessFeatureBots'))
                     _literalRow(
-                      HeroAppIcons.code,
+                      HeroAppIcons.bot,
                       const Color(0xFF3288D6),
                       AppStrings.t(AppStringKeys.businessToolsConnectedBot),
                       AppStrings.t(
@@ -339,7 +342,7 @@ class _BusinessSettingsViewState extends State<BusinessSettingsView> {
                           _supports('businessFeatureAccountLinks') ||
                           _supports('businessFeatureBots')) &&
                       _supports('businessFeatureEmojiStatus'))
-                    const InsetDivider(leadingInset: 56),
+                    const SettingsDivider(),
                   if (_supports('businessFeatureEmojiStatus'))
                     _row(
                       HeroAppIcons.star,
@@ -529,7 +532,7 @@ class _BusinessLocationViewState extends State<_BusinessLocationView> {
               ),
               maxLength: 96,
               padding: const EdgeInsets.all(14),
-              style: TextStyle(fontSize: 16, color: c.textPrimary),
+              style: SettingsMetrics.title(c.textPrimary),
               placeholderStyle: TextStyle(color: c.textTertiary),
               decoration: const BoxDecoration(),
             ),
@@ -556,7 +559,7 @@ class _BusinessLocationViewState extends State<_BusinessLocationView> {
                                 AppStringKeys.businessSettingsSetOnMap,
                               )
                             : '${_latitude!.toStringAsFixed(5)}, ${_longitude!.toStringAsFixed(5)}',
-                        style: TextStyle(fontSize: 16, color: c.textPrimary),
+                        style: SettingsMetrics.title(c.textPrimary),
                       ),
                     ),
                     AppIcon(
@@ -571,15 +574,19 @@ class _BusinessLocationViewState extends State<_BusinessLocationView> {
           ),
           if (widget.initial != null) ...[
             const SizedBox(height: 16),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _save(remove: true),
-              child: Center(
-                child: Text(
-                  AppStrings.t(AppStringKeys.businessSettingsRemoveLocation),
-                  style: TextStyle(fontSize: 15, color: AppTheme.tagRed),
-                ),
-              ),
+            SettingsButton(
+              label: AppStringKeys.businessSettingsRemoveLocation,
+              kind: SettingsButtonKind.destructive,
+              onTap: () async {
+                final confirmed = await confirmDialog(
+                  context,
+                  title: AppStringKeys.businessSettingsRemoveLocation,
+                  message: AppStringKeys.chatDeleteFinalWarning,
+                  confirmText: AppStringKeys.businessSettingsRemoveLocation,
+                  destructive: true,
+                );
+                if (confirmed && mounted) await _save(remove: true);
+              },
             ),
           ],
         ],
@@ -867,15 +874,19 @@ class _BusinessOpeningHoursViewState extends State<_BusinessOpeningHoursView> {
           ],
           if (widget.initial != null) ...[
             const SizedBox(height: 16),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _save(remove: true),
-              child: Center(
-                child: Text(
-                  AppStrings.t(AppStringKeys.businessSettingsRemoveHours),
-                  style: TextStyle(fontSize: 15, color: AppTheme.tagRed),
-                ),
-              ),
+            SettingsButton(
+              label: AppStringKeys.businessSettingsRemoveHours,
+              kind: SettingsButtonKind.destructive,
+              onTap: () async {
+                final confirmed = await confirmDialog(
+                  context,
+                  title: AppStringKeys.businessSettingsRemoveHours,
+                  message: AppStringKeys.chatDeleteFinalWarning,
+                  confirmText: AppStringKeys.businessSettingsRemoveHours,
+                  destructive: true,
+                );
+                if (confirmed && mounted) await _save(remove: true);
+              },
             ),
           ],
         ],
@@ -892,7 +903,7 @@ class _BusinessOpeningHoursViewState extends State<_BusinessOpeningHoursView> {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 16, color: context.colors.textPrimary),
+            style: SettingsMetrics.title(context.colors.textPrimary),
           ),
         ),
         const SizedBox(width: 12),
@@ -916,7 +927,7 @@ class _BusinessOpeningHoursViewState extends State<_BusinessOpeningHoursView> {
                   AppStrings.t(_dayKeys[day]),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 15, color: c.textPrimary),
+                  style: SettingsMetrics.title(c.textPrimary),
                 ),
               ),
               AppSwitch(
@@ -983,7 +994,7 @@ class _BusinessOpeningHoursViewState extends State<_BusinessOpeningHoursView> {
     onTap: onTap,
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-      child: Text(value, style: TextStyle(fontSize: 15, color: AppTheme.brand)),
+      child: Text(value, style: SettingsMetrics.title(AppTheme.brand)),
     ),
   );
 }
@@ -1087,7 +1098,7 @@ class _BusinessStartPageViewState extends State<_BusinessStartPageView> {
               placeholder: AppStrings.t(
                 AppStringKeys.businessSettingsStartPageTitleHint,
               ),
-              style: TextStyle(fontSize: 16, color: c.textPrimary),
+              style: SettingsMetrics.title(c.textPrimary),
               placeholderStyle: TextStyle(color: c.textTertiary),
               decoration: const BoxDecoration(),
             ),
@@ -1104,7 +1115,7 @@ class _BusinessStartPageViewState extends State<_BusinessStartPageView> {
               placeholder: AppStrings.t(
                 AppStringKeys.businessSettingsStartPageMessageHint,
               ),
-              style: TextStyle(fontSize: 16, color: c.textPrimary),
+              style: SettingsMetrics.title(c.textPrimary),
               placeholderStyle: TextStyle(color: c.textTertiary),
               decoration: const BoxDecoration(),
             ),
@@ -1136,7 +1147,7 @@ class _BusinessStartPageViewState extends State<_BusinessStartPageView> {
                                 AppStringKeys
                                     .businessSettingsGreetingStickerSelected,
                               ),
-                        style: TextStyle(fontSize: 15, color: c.textPrimary),
+                        style: SettingsMetrics.title(c.textPrimary),
                       ),
                     ),
                     if (_stickerFileId != null)
@@ -1165,15 +1176,19 @@ class _BusinessStartPageViewState extends State<_BusinessStartPageView> {
           ),
           if (widget.initial != null) ...[
             const SizedBox(height: 16),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _save(remove: true),
-              child: Center(
-                child: Text(
-                  AppStrings.t(AppStringKeys.businessSettingsRemoveStartPage),
-                  style: TextStyle(fontSize: 15, color: AppTheme.tagRed),
-                ),
-              ),
+            SettingsButton(
+              label: AppStringKeys.businessSettingsRemoveStartPage,
+              kind: SettingsButtonKind.destructive,
+              onTap: () async {
+                final confirmed = await confirmDialog(
+                  context,
+                  title: AppStringKeys.businessSettingsRemoveStartPage,
+                  message: AppStringKeys.chatDeleteFinalWarning,
+                  confirmText: AppStringKeys.businessSettingsRemoveStartPage,
+                  destructive: true,
+                );
+                if (confirmed && mounted) await _save(remove: true);
+              },
             ),
           ],
         ],
@@ -1192,6 +1207,8 @@ class _BusinessChatLinksView extends StatefulWidget {
 class _BusinessChatLinksViewState extends State<_BusinessChatLinksView> {
   List<Map<String, dynamic>> _links = const [];
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
 
   @override
   void initState() {
@@ -1207,8 +1224,13 @@ class _BusinessChatLinksViewState extends State<_BusinessChatLinksView> {
       if (mounted) {
         setState(() => _links = result.objects('links') ?? const []);
       }
+      _everLoaded = true;
     } catch (_) {
       if (mounted) {
+        if (!_everLoaded) {
+          setState(() => _loadFailed = true);
+          return;
+        }
         showToast(
           context,
           AppStrings.t(AppStringKeys.businessSettingsSaveFailed),
@@ -1217,6 +1239,14 @@ class _BusinessChatLinksViewState extends State<_BusinessChatLinksView> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   Future<void> _edit(Map<String, dynamic>? link) async {
@@ -1242,11 +1272,13 @@ class _BusinessChatLinksViewState extends State<_BusinessChatLinksView> {
       ),
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))
+          : _loadFailed
+          ? AppEmptyState.failed(onRetry: _retryLoad)
           : _links.isEmpty
           ? Center(
               child: Text(
                 AppStrings.t(AppStringKeys.businessSettingsChatLinksEmpty),
-                style: TextStyle(fontSize: 15, color: c.textSecondary),
+                style: SettingsMetrics.title(c.textSecondary),
               ),
             )
           : ListView.separated(
@@ -1277,10 +1309,7 @@ class _BusinessChatLinksViewState extends State<_BusinessChatLinksView> {
                                   link.str('title') ?? '',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    color: c.textPrimary,
-                                  ),
+                                  style: SettingsMetrics.title(c.textPrimary),
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
@@ -1428,7 +1457,7 @@ class _BusinessChatLinkEditorState extends State<_BusinessChatLinkEditor> {
               placeholder: AppStrings.t(
                 AppStringKeys.businessSettingsLinkTitleHint,
               ),
-              style: TextStyle(fontSize: 16, color: c.textPrimary),
+              style: SettingsMetrics.title(c.textPrimary),
               placeholderStyle: TextStyle(color: c.textTertiary),
               decoration: const BoxDecoration(),
             ),
@@ -1445,22 +1474,26 @@ class _BusinessChatLinkEditorState extends State<_BusinessChatLinkEditor> {
               placeholder: AppStrings.t(
                 AppStringKeys.businessSettingsLinkDraftHint,
               ),
-              style: TextStyle(fontSize: 16, color: c.textPrimary),
+              style: SettingsMetrics.title(c.textPrimary),
               placeholderStyle: TextStyle(color: c.textTertiary),
               decoration: const BoxDecoration(),
             ),
           ),
           if (widget.initial != null) ...[
             const SizedBox(height: 16),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _delete,
-              child: Center(
-                child: Text(
-                  AppStrings.t(AppStringKeys.businessSettingsDeleteLink),
-                  style: TextStyle(fontSize: 15, color: AppTheme.tagRed),
-                ),
-              ),
+            SettingsButton(
+              label: AppStringKeys.businessSettingsDeleteLink,
+              kind: SettingsButtonKind.destructive,
+              onTap: () async {
+                final confirmed = await confirmDialog(
+                  context,
+                  title: AppStringKeys.businessSettingsDeleteLink,
+                  message: AppStringKeys.chatDeleteFinalWarning,
+                  confirmText: AppStringKeys.businessSettingsDeleteLink,
+                  destructive: true,
+                );
+                if (confirmed && mounted) await _delete();
+              },
             ),
           ],
         ],
@@ -1626,7 +1659,7 @@ class _TimeZoneSheet extends StatelessWidget {
                       Expanded(
                         child: Text(
                           zone.name,
-                          style: TextStyle(fontSize: 16, color: c.textPrimary),
+                          style: SettingsMetrics.title(c.textPrimary),
                         ),
                       ),
                       if (zone.id == selected)

@@ -184,7 +184,7 @@ class _ChatSearchDateJump extends StatelessWidget {
       onTap: () => unawaited(_pick(context)),
       borderRadius: BorderRadius.circular(AppRadius.pill),
       child: SizedBox.square(
-        dimension: 20,
+        dimension: 24,
         child: Center(
           child: AppIcon(
             HeroAppIcons.calendarDays,
@@ -209,7 +209,7 @@ class _ChatSearchSenderChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = AppTextStyle.caption(
       AppTheme.brand,
-      weight: AppTextWeight.semibold,
+      weight: AppTextWeight.medium,
     );
     return Container(
       key: const ValueKey('chatSearchSenderChip'),
@@ -246,7 +246,7 @@ class _ChatSearchSenderChip extends StatelessWidget {
             onTap: onRemove,
             borderRadius: BorderRadius.circular(AppRadius.sm),
             child: SizedBox.square(
-              dimension: 16,
+              dimension: 24,
               child: Center(
                 child: AppIcon(
                   HeroAppIcons.xmark,
@@ -352,7 +352,7 @@ class _ChatSearchField extends StatelessWidget {
       height: AppMetric.searchHeight,
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
       decoration: BoxDecoration(
-        color: c.searchFill,
+        color: c.insetFill,
         borderRadius: BorderRadius.circular(AppRadius.control),
         border: Border.all(
           color: controller.focusNode.hasFocus
@@ -418,7 +418,7 @@ class _ChatSearchField extends StatelessWidget {
               onTap: controller.clear,
               borderRadius: BorderRadius.circular(AppRadius.pill),
               child: SizedBox.square(
-                dimension: 20,
+                dimension: 24,
                 child: Center(
                   child: AppIcon(
                     HeroAppIcons.xmark,
@@ -688,7 +688,7 @@ class ChatSearchResultsPane extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.callout(
                           c.textPrimary,
-                          weight: AppTextWeight.semibold,
+                          weight: AppTextWeight.medium,
                         ),
                       ),
                     ),
@@ -828,7 +828,7 @@ class ChatSearchResultRow extends StatelessWidget {
                         query: query,
                         matchStyle: TextStyle(
                           color: AppTheme.brand,
-                          fontWeight: AppTextWeight.semibold,
+                          fontWeight: AppTextWeight.medium,
                         ),
                       ),
                     ),
@@ -888,7 +888,7 @@ Future<void> showChatSearchResultsSheet({
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.callout(
                       sheetContext.colors.textPrimary,
-                      weight: AppTextWeight.semibold,
+                      weight: AppTextWeight.medium,
                     ),
                   ),
                 ),

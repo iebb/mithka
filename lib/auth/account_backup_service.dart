@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../platform/ohos_support.dart';
@@ -40,7 +41,13 @@ class AccountBackupService {
     : _channel = channel ?? const MethodChannel('mithka/account_backup'),
       _platformEligible = platformEligible ?? supportsAccountBackup;
 
-  static bool get supportsAccountBackup => isOhosTarget || isMobilePlatform;
+  static bool get supportsAccountBackup =>
+      isOhosTarget || isMobilePlatform || isMac;
+
+  /// A Mac keeps backups in its keychain. Whether they can also sync depends
+  /// on how the build is signed, which only the native side can tell.
+  static bool get isMac =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
 
   static final AccountBackupService shared = AccountBackupService();
 
@@ -78,6 +85,11 @@ class AccountBackupService {
 
   Future<bool> get isLocalStorageSupported =>
       _probeSupport('isLocalStorageSupported');
+
+  /// Whether a session may be copied out or pasted in as text. Phones tie this
+  /// to synced backups; a Mac without them still has the device's own.
+  Future<bool> get canTransferSessions async =>
+      await isSupported || (isMac && await isLocalStorageSupported);
 
   /// Older hosts may not register a backup channel.
   Future<bool> _probeSupport(String method) async {
@@ -334,7 +346,7 @@ class AccountBackupService {
   }
 
   Future<AccountSessionBackup> exportActiveSession() async {
-    if (!await isSupported) {
+    if (!await canTransferSessions) {
       throw UnsupportedError(
         'Account session export is not available on this device',
       );

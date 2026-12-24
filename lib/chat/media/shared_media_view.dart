@@ -15,15 +15,17 @@ import 'package:mithka/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/adaptive_split_layout.dart';
-import '../../app/ipad_window_chrome.dart';
 import '../../app/primary_chat_launcher.dart';
 import '../../chats/search_view.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/document_file_icon.dart';
+import '../../components/error_toast.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/photo_avatar.dart';
-import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
+import '../../l10n/byte_text.dart';
 import '../../media/media_metadata.dart';
 import '../../settings/downloads_storage/data_storage_service.dart';
 import '../../settings/downloads_storage/desktop_document_download.dart';
@@ -156,7 +158,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
       true,
     ),
     _MediaTab(
-      AppStringKeys.topicPostContentFile,
+      AppStringKeys.searchTabFiles,
       'searchMessagesFilterDocument',
       false,
     ),
@@ -534,7 +536,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
       }
     } catch (error) {
       if (mounted && generation == _requestGeneration) {
-        showToast(context, error.toString());
+        showErrorToast(context, error);
       }
     } finally {
       if (mounted) setState(() => _loadingMore.remove(tab));
@@ -741,7 +743,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
           context,
           _desktopDocument(message)
               ? AppStringKeys.chatSaveToFolderFailed
-              : error.toString(),
+              : friendlyErrorText(error),
         );
       }
     } finally {
@@ -1095,7 +1097,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                   AppStrings.t(AppStringKeys.musicPlayerCreatePlaylist),
                   style: const TextStyle(
                     color: Color(0xFFFFFFFF),
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -1160,7 +1162,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         color: c.textPrimary,
                       ),
                     ),
@@ -1223,7 +1225,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
   }) {
     final c = context.colors;
     final selected = _musicHubTab == tab;
-    final color = selected ? musicPlayerAccent : c.textTertiary;
+    final color = selected ? AppTheme.brand : c.textTertiary;
     return Expanded(
       child: Semantics(
         button: true,
@@ -1243,7 +1245,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 11,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
                   color: color,
                 ),
               ),
@@ -1254,59 +1256,11 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     );
   }
 
-  Widget _header() {
-    final c = context.colors;
-    return Container(
-      key: const ValueKey('shared-media-inner-header'),
-      padding: headerChromePaddingOf(context),
-      decoration: BoxDecoration(
-        color: c.navBar,
-        border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
-      ),
-      child: SizedBox(
-        height: 48,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            if (widget.showBackButton)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Semantics(
-                  key: const ValueKey('shared-media-back-button'),
-                  button: true,
-                  label: MaterialLocalizations.of(context).backButtonTooltip,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => Navigator.of(context).pop(),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: AppIcon(
-                        HeroAppIcons.chevronLeft,
-                        size: 22,
-                        color: c.textPrimary,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            // The title carries the drag the missing title bar used to
-            // provide.
-            settingsWindowDragRegion(
-              context,
-              Text(
-                AppStrings.t(widget.displayTitle),
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: c.textPrimary,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _header() => NavHeader(
+    key: const ValueKey('shared-media-inner-header'),
+    title: widget.displayTitle,
+    onBack: widget.showBackButton ? () => Navigator.of(context).pop() : null,
+  );
 
   Widget _tabStrip() {
     final c = context.colors;
@@ -1337,7 +1291,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 14,
-                      fontWeight: _tab == i ? FontWeight.w600 : FontWeight.w400,
+                      fontWeight: _tab == i ? FontWeight.w500 : FontWeight.w400,
                       color: _tab == i ? AppTheme.brand : c.textSecondary,
                     ),
                   ),
@@ -1358,7 +1312,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
         height: 36,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: c.searchFill,
+          color: c.insetFill,
           borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Row(
@@ -1553,7 +1507,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
         height: height,
         padding: EdgeInsets.symmetric(horizontal: dense ? 10 : 12),
         decoration: BoxDecoration(
-          color: c.searchFill,
+          color: c.insetFill,
           borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Row(
@@ -1629,13 +1583,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
           ),
         );
       }
-      return const Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-        ),
-      );
+      return const Center(child: AppActivityIndicator(size: 24));
     }
     final filtered = _filteredItems(items);
     if (filtered.isEmpty) {
@@ -1822,7 +1770,17 @@ class _SharedMediaViewState extends State<SharedMediaView> {
 
   Widget _mediaTile(ChatMessage message, List<ChatMessage> media) {
     final video = message.video;
-    return GestureDetector(
+    return LabeledTap(
+      label: [
+        AppStrings.t(
+          video == null
+              ? AppStringKeys.historyKindPhoto
+              : AppStringKeys.historyKindVideo,
+        ),
+        DateText.listLabel(message.date),
+      ].join(', '),
+      explainOnHover: false,
+      borderRadius: BorderRadius.zero,
       onTap: () {
         if (video != null) {
           Navigator.of(context).push(
@@ -2086,7 +2044,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                         style: TextStyle(
                           fontSize: 14,
                           height: 1.2,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           color: c.textPrimary,
                         ),
                       ),
@@ -2174,7 +2132,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
         ),
         child: Row(
           children: [
-            _fileThumb(m, isVoice: isVoice, isLink: isLink),
+            _fileThumb(m),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -2262,13 +2220,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                     shape: BoxShape.circle,
                   ),
                   child: _voice.isLoading && active
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator.adaptive(
-                            strokeWidth: 2,
-                          ),
-                        )
+                      ? const AppActivityIndicator(size: 16)
                       : AppIcon(
                           active && _voice.isPlaying
                               ? HeroAppIcons.pause
@@ -2288,7 +2240,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 15,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           color: c.textPrimary,
                         ),
                       ),
@@ -2298,7 +2250,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                         child: LinearProgressIndicator(
                           value: fraction,
                           minHeight: 3,
-                          backgroundColor: c.searchFill,
+                          backgroundColor: c.insetFill,
                           valueColor: AlwaysStoppedAnimation<Color>(
                             AppTheme.brand,
                           ),
@@ -2381,8 +2333,8 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: active
-                              ? FontWeight.w600
-                              : FontWeight.w500,
+                              ? FontWeight.w500
+                              : FontWeight.w400,
                           color: c.textPrimary,
                         ),
                       ),
@@ -2536,7 +2488,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 15,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                               color: c.textPrimary,
                             ),
                           ),
@@ -2612,37 +2564,29 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     });
   }
 
-  Widget _fileThumb(
-    ChatMessage m, {
-    required bool isVoice,
-    required bool isLink,
-  }) {
+  Widget _fileThumb(ChatMessage m) {
     final c = context.colors;
     final state = _stateFor(m);
+    final document = m.document;
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: state?.completed == true
-                ? const Color(0xFF1ABC7B).withValues(alpha: 0.16)
-                : AppTheme.brand.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(AppRadius.control),
+        if (document != null)
+          DocumentFileIcon(
+            fileName: document.fileName,
+            extension: document.ext,
+            size: 44,
+          )
+        else
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: AppTheme.brand.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
+            child: AppIcon(HeroAppIcons.link, size: 21, color: AppTheme.brand),
           ),
-          child: Icon(
-            isVoice
-                ? HeroAppIcons.microphone.data
-                : isLink
-                ? HeroAppIcons.link.data
-                : HeroAppIcons.file.data,
-            size: 21,
-            color: state?.completed == true
-                ? const Color(0xFF1ABC7B)
-                : AppTheme.brand,
-          ),
-        ),
         if (state?.completed == true)
           Positioned(
             right: -4,
@@ -2678,10 +2622,10 @@ class _SharedMediaViewState extends State<SharedMediaView> {
       ),
       child: Text(
         AppStrings.t(AppStringKeys.sharedMediaFilterDownloaded),
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: Color(0xFF1ABC7B),
+          fontWeight: FontWeight.w500,
+          color: context.colors.textPrimary,
         ),
       ),
     );
@@ -2917,19 +2861,19 @@ class _SharedMediaViewState extends State<SharedMediaView> {
         : (state?.downloaded ?? 0);
     if (state?.completed == true) {
       return AppStrings.t(AppStringKeys.sharedMediaDownloadedSize, {
-        'value1': _fileSize(total),
+        'value1': formatByteSize(total),
       });
     }
     if (downloaded > 0) {
       final progress =
-          '${_fileSize(downloaded)} / ${total > 0 ? _fileSize(total) : '—'}';
+          '${formatByteSize(downloaded)} / ${total > 0 ? formatByteSize(total) : '—'}';
       return '${AppStrings.t(state?.active == true ? AppStringKeys.sharedMediaFilterDownloading : AppStringKeys.sharedMediaFilterPartial)}${multiline ? '\n' : ' · '}$progress';
     }
     if (state?.active == true) {
       return AppStrings.t(AppStringKeys.sharedMediaFilterDownloading);
     }
     return AppStrings.t(AppStringKeys.sharedMediaNotDownloadedSize, {
-      'value1': _fileSize(total),
+      'value1': formatByteSize(total),
     });
   }
 
@@ -3017,11 +2961,5 @@ class _SharedMediaViewState extends State<SharedMediaView> {
   _SharedFileState? _stateFor(ChatMessage message) {
     final id = _fileId(message);
     return id == null ? null : _files[id];
-  }
-
-  String _fileSize(int bytes) {
-    if (bytes >= 1 << 20) return '${(bytes / (1 << 20)).toStringAsFixed(1)} MB';
-    if (bytes >= 1 << 10) return '${(bytes / (1 << 10)).toStringAsFixed(0)} KB';
-    return '$bytes B';
   }
 }

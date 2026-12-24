@@ -7,10 +7,12 @@
 //  video over the negotiated relay servers using the agreed encryption key.
 //
 //  TDLib itself does NOT ship a media engine. Android and iOS use
-//  `TgcallsMediaEngine` through their native Telegram-call bridges;
-//  `NoopCallMediaEngine` remains the fallback on unsupported platforms.
+//  `TgcallsMediaEngine` through their native Telegram-call bridges, and the
+//  desktop apps use `DesktopCallMediaEngine`; `NoopCallMediaEngine` remains the
+//  fallback on unsupported platforms.
 //
 
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 /// Everything a media engine needs to bring up a call, distilled from TDLib's
@@ -109,4 +111,47 @@ class NoopCallMediaEngine implements CallMediaEngine {
 
   @override
   Future<Map<String, dynamic>?> queryProtocol() async => null;
+}
+
+/// TDLib `callServer` → the flat shape the native bridges turn into relays.
+/// TDLib JSON encodes int64 (`id`) as a string and bytes (`peer_tag`) as base64.
+Map<String, dynamic>? normalizeCallServer(Map<String, dynamic> s) {
+  final rawId = s['id'];
+  final id = rawId is String ? int.tryParse(rawId) : (rawId as num?)?.toInt();
+  if (id == null) return null;
+  final type = (s['type'] as Map?)?.cast<String, dynamic>();
+  final base = <String, dynamic>{
+    'id': id,
+    'ipv4': s['ip_address'] ?? '',
+    'ipv6': s['ipv6_address'] ?? '',
+    'port': (s['port'] as num?)?.toInt() ?? 0,
+  };
+  if (type?['@type'] == 'callServerTypeWebrtc') {
+    return {
+      ...base,
+      'username': type?['username'] ?? '',
+      'password': type?['password'] ?? '',
+      'turn': type?['supports_turn'] ?? false,
+      'stun': type?['supports_stun'] ?? false,
+      'tcp': false,
+      'peerTag': null,
+    };
+  }
+  // callServerTypeTelegramReflector
+  Uint8List? peerTag;
+  final pt = type?['peer_tag'];
+  if (pt is String && pt.isNotEmpty) {
+    try {
+      peerTag = base64.decode(pt);
+    } catch (_) {}
+  }
+  return {
+    ...base,
+    'username': '',
+    'password': '',
+    'turn': true,
+    'stun': false,
+    'tcp': type?['is_tcp'] ?? false,
+    'peerTag': peerTag,
+  };
 }

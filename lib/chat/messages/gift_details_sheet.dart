@@ -231,7 +231,7 @@ class GiftDetailsSheet extends StatelessWidget {
                             textAlign: TextAlign.center,
                             style: AppTextStyle.title(
                               c.textPrimary,
-                              weight: AppTextWeight.semibold,
+                              weight: AppTextWeight.medium,
                             ).copyWith(fontSize: _titleSize),
                           ),
                         ),

@@ -1,0 +1,315 @@
+diff --git a/ntgcalls/include/ntgcalls/io/audio_device_writer.hpp b/ntgcalls/include/ntgcalls/io/audio_device_writer.hpp
+index d52d0b0..6393370 100644
+--- a/ntgcalls/include/ntgcalls/io/audio_device_writer.hpp
++++ b/ntgcalls/include/ntgcalls/io/audio_device_writer.hpp
+@@ -6,16 +6,21 @@
+ 
+ #include <ntgcalls/io/base_writer.hpp>
+ #include <ntgcalls/media/base_sink.hpp>
++#include <ntgcalls/media/echo_canceller.hpp>
+ 
+ namespace ntgcalls::io {
+ 
+     class AudioDeviceWriter: public BaseWriter {
++        std::shared_ptr<media::EchoCanceller> echo_canceller_;
++
+     protected:
+         virtual void on_data(bytes::unique_binary data, size_t size) = 0;
+ 
+     public:
+         explicit AudioDeviceWriter(media::BaseSink* sink);
+ 
++        void set_echo_canceller(std::shared_ptr<media::EchoCanceller> echo_canceller);
++
+         void send_frames(std::vector<wrtc::models::Frame> frames) override;
+     };
+ 
+diff --git a/ntgcalls/include/ntgcalls/media/audio_sink.hpp b/ntgcalls/include/ntgcalls/media/audio_sink.hpp
+index 6381ce3..cfa1228 100644
+--- a/ntgcalls/include/ntgcalls/media/audio_sink.hpp
++++ b/ntgcalls/include/ntgcalls/media/audio_sink.hpp
+@@ -23,10 +23,9 @@ namespace ntgcalls::media {
+         std::shared_ptr<const AudioDescription> description_;
+         mutable std::mutex description_mutex_;
+ 
+-    protected:
++    public:
+         std::shared_ptr<const AudioDescription> description() const;
+ 
+-    public:
+         bool set_config(const std::optional<AudioDescription>& desc);
+ 
+         std::optional<AudioDescription> get_config() const;
+diff --git a/ntgcalls/include/ntgcalls/media/echo_canceller.hpp b/ntgcalls/include/ntgcalls/media/echo_canceller.hpp
+new file mode 100644
+index 0000000..24b019b
+--- /dev/null
++++ b/ntgcalls/include/ntgcalls/media/echo_canceller.hpp
+@@ -0,0 +1,38 @@
++//
++// Removes the sound of the speaker from the microphone of the same call.
++//
++
++#pragma once
++
++#include <mutex>
++#include <optional>
++#include <api/audio/audio_processing.h>
++#include <api/scoped_refptr.h>
++#include <ntgcalls/media/audio_sink.hpp>
++
++namespace ntgcalls::media {
++
++    // The speaker and the microphone call this from their own threads.
++    class EchoCanceller {
++        // The canceller measures the real delay itself and only starts from this
++        // one. Starting too low costs nothing, too high lets the first second through.
++        static constexpr int kStartingDelayMs = 0;
++
++        mutable std::mutex mutex_;
++        webrtc::scoped_refptr<webrtc::AudioProcessing> processing_;
++
++        webrtc::scoped_refptr<webrtc::AudioProcessing> processing() const;
++
++        // The format of 10 ms of the sink, or nothing when the block is shorter.
++        static std::optional<webrtc::StreamConfig> block_format(size_t size, const AudioSink& sink);
++
++    public:
++        void set_enabled(bool enabled);
++
++        // Playback is only read. Capture is cleaned in place, so `size` must be real.
++        void process_playback(uint8_t* samples, size_t size, const AudioSink& sink) const;
++
++        void process_capture(uint8_t* samples, size_t size, const AudioSink& sink) const;
++    };
++
++} // ntgcalls::media
+diff --git a/ntgcalls/include/ntgcalls/media/stream_manager.hpp b/ntgcalls/include/ntgcalls/media/stream_manager.hpp
+index 9e255e7..8b942b9 100644
+--- a/ntgcalls/include/ntgcalls/media/stream_manager.hpp
++++ b/ntgcalls/include/ntgcalls/media/stream_manager.hpp
+@@ -11,6 +11,7 @@
+ #include <ntgcalls/io/base_reader.hpp>
+ #include <ntgcalls/io/base_writer.hpp>
+ #include <ntgcalls/media/base_sink.hpp>
++#include <ntgcalls/media/echo_canceller.hpp>
+ #include <ntgcalls/media/media_description.hpp>
+ #include <ntgcalls/media/media_state.hpp>
+ #include <wrtc/interfaces/network_interface.hpp>
+@@ -111,6 +112,7 @@ namespace ntgcalls::media {
+         std::vector<std::pair<Device, std::unique_ptr<io::BaseReader>>> removed_readers_;
+         std::map<Device, std::unique_ptr<io::BaseWriter>> writers_;
+         std::shared_mutex writers_mutex_;
++        const std::shared_ptr<EchoCanceller> echo_canceller_ = std::make_shared<EchoCanceller>();
+         std::set<Device> external_writers_;
+         std::set<Device> external_readers_;
+         std::vector<Device> deferred_readers_;
+@@ -204,6 +206,10 @@ namespace ntgcalls::media {
+ 
+         bool has_device_internal(Mode mode, Device device) const;
+ 
++        bool uses_audio_device(Mode mode) const;
++
++        void update_echo_canceller() const;
++
+         static Type get_stream_type(Device device);
+ 
+         static std::string device_name(Device device);
+diff --git a/ntgcalls/src/io/audio_device_writer.cpp b/ntgcalls/src/io/audio_device_writer.cpp
+index d90d3ac..b4095c6 100644
+--- a/ntgcalls/src/io/audio_device_writer.cpp
++++ b/ntgcalls/src/io/audio_device_writer.cpp
+@@ -8,9 +8,17 @@
+ namespace ntgcalls::io {
+     AudioDeviceWriter::AudioDeviceWriter(media::BaseSink* sink): BaseWriter(sink) {}
+ 
++    void AudioDeviceWriter::set_echo_canceller(std::shared_ptr<media::EchoCanceller> echo_canceller) {
++        echo_canceller_ = std::move(echo_canceller);
++    }
++
+     void AudioDeviceWriter::send_frames(const std::vector<wrtc::models::Frame> frames) {
+         if (!sink_) return;
+         const auto frame_size = sink_->frame_size();
+-        on_data(media::mixers::AudioMixer::mix_pcm(frames, frame_size), frame_size);
++        auto data = media::mixers::AudioMixer::mix_pcm(frames, frame_size);
++        if (const auto* audio_sink = dynamic_cast<const media::AudioSink*>(sink_); echo_canceller_ && audio_sink) {
++            echo_canceller_->process_playback(data.get(), frame_size, *audio_sink);
++        }
++        on_data(std::move(data), frame_size);
+     }
+ } // ntgcalls::io
+diff --git a/ntgcalls/src/media/devices/pulse_device_module.cpp b/ntgcalls/src/media/devices/pulse_device_module.cpp
+index e8a5372..48e9353 100644
+--- a/ntgcalls/src/media/devices/pulse_device_module.cpp
++++ b/ntgcalls/src/media/devices/pulse_device_module.cpp
+@@ -64,10 +64,11 @@ namespace ntgcalls::media::devices {
+     void PulseDeviceModule::open() {
+         if (running_) return;
+         running_ = true;
+-        pulse_connection_->start(sink_->frame_size());
++        const auto block_size = sink_->frame_size();
++        pulse_connection_->start(block_size);
+         if (is_capture_) {
+-            pulse_connection_->on_data([this](bytes::unique_binary data) {
+-                data_callback_(std::move(data), sink_->frame_size(), {});
++            pulse_connection_->on_data([this, block_size](bytes::unique_binary data) {
++                data_callback_(std::move(data), block_size, {});
+             });
+         }
+     }
+diff --git a/ntgcalls/src/media/echo_canceller.cpp b/ntgcalls/src/media/echo_canceller.cpp
+new file mode 100644
+index 0000000..cd98335
+--- /dev/null
++++ b/ntgcalls/src/media/echo_canceller.cpp
+@@ -0,0 +1,66 @@
++//
++// Removes the sound of the speaker from the microphone of the same call.
++//
++
++#include <api/audio/builtin_audio_processing_builder.h>
++#include <ntgcalls/media/echo_canceller.hpp>
++#include <wrtc/interfaces/peer_connection/peer_connection_factory.hpp>
++
++namespace ntgcalls::media {
++    webrtc::scoped_refptr<webrtc::AudioProcessing> EchoCanceller::processing() const {
++        const std::lock_guard lock(mutex_);
++        return processing_;
++    }
++
++    void EchoCanceller::set_enabled(const bool enabled) {
++        if (enabled == static_cast<bool>(processing())) {
++            return;
++        }
++        // Created and destroyed outside the lock, which the audio threads wait for.
++        webrtc::scoped_refptr<webrtc::AudioProcessing> next;
++        if (enabled) {
++            webrtc::AudioProcessing::Config config;
++            // The default of 32 kHz would remove everything above 16 kHz.
++            config.pipeline.maximum_internal_processing_rate = 48000;
++            config.echo_canceller.enabled = true;
++            config.high_pass_filter.enabled = true;
++            config.noise_suppression.enabled = true;
++            config.noise_suppression.level = webrtc::AudioProcessing::Config::NoiseSuppression::kModerate;
++            // No automatic gain: it also raises what is left of the echo, by 15 dB.
++            next = webrtc::BuiltinAudioProcessingBuilder(config).Build(wrtc::interfaces::peer_connection::PeerConnectionFactory::environment());
++        }
++        const std::lock_guard lock(mutex_);
++        processing_.swap(next);
++    }
++
++    std::optional<webrtc::StreamConfig> EchoCanceller::block_format(const size_t size, const AudioSink& sink) {
++        const auto description = sink.description();
++        if (!description || size < static_cast<size_t>(AudioSink::frame_size_of(*description))) {
++            return std::nullopt;
++        }
++        return webrtc::StreamConfig(static_cast<int>(description->sample_rate), description->channel_count);
++    }
++
++    void EchoCanceller::process_playback(uint8_t* samples, const size_t size, const AudioSink& sink) const {
++        const auto processing = this->processing();
++        if (!processing) {
++            return;
++        }
++        if (const auto format = block_format(size, sink)) {
++            const auto pcm = reinterpret_cast<int16_t*>(samples);
++            processing->ProcessReverseStream(pcm, *format, *format, pcm);
++        }
++    }
++
++    void EchoCanceller::process_capture(uint8_t* samples, const size_t size, const AudioSink& sink) const {
++        const auto processing = this->processing();
++        if (!processing) {
++            return;
++        }
++        if (const auto format = block_format(size, sink)) {
++            const auto pcm = reinterpret_cast<int16_t*>(samples);
++            processing->set_stream_delay_ms(kStartingDelayMs);
++            processing->ProcessStream(pcm, *format, *format, pcm);
++        }
++    }
++} // ntgcalls::media
+diff --git a/ntgcalls/src/media/stream_manager.cpp b/ntgcalls/src/media/stream_manager.cpp
+index def6c52..ac703a6 100644
+--- a/ntgcalls/src/media/stream_manager.cpp
++++ b/ntgcalls/src/media/stream_manager.cpp
+@@ -5,6 +5,7 @@
+ #include <algorithm>
+ #include <ranges>
+ #include <ntgcalls/exceptions.hpp>
++#include <ntgcalls/io/audio_device_writer.hpp>
+ #include <ntgcalls/io/threaded_reader.hpp>
+ #include <ntgcalls/media/audio_receiver.hpp>
+ #include <ntgcalls/media/audio_sink.hpp>
+@@ -92,6 +93,8 @@ namespace ntgcalls::media {
+             maybe_reconfigure_device<VideoSink, VideoDescription>(mode, Camera, desc.camera);
+             maybe_reconfigure_device<VideoSink, VideoDescription>(mode, Screen, desc.screen);
+ 
++            update_echo_canceller();
++
+             if (mode == Capture && initialized_) {
+                 check_upgrade();
+             }
+@@ -388,6 +391,20 @@ namespace ntgcalls::media {
+         return writers_.contains(device) || external_writers_.contains(device);
+     }
+ 
++    bool StreamManager::uses_audio_device(const Mode mode) const {
++        // What others say arrives as the microphone in playback mode.
++        const auto stream = streams_.find(StreamId(mode, Microphone));
++        if (stream == streams_.end() || !(mode == Capture ? readers_.contains(Microphone) : writers_.contains(Microphone))) {
++            return false;
++        }
++        const auto description = dynamic_cast<AudioSink*>(stream->second.get())->description();
++        return description && description->media_source == BaseMediaDescription::MediaSource::Device;
++    }
++
++    void StreamManager::update_echo_canceller() const {
++        echo_canceller_->set_enabled(uses_audio_device(Capture) && uses_audio_device(Playback));
++    }
++
+     StreamManager::Type StreamManager::get_stream_type(const Device device) {
+         switch (device) {
+         case Microphone:
+@@ -652,8 +669,9 @@ namespace ntgcalls::media {
+         const auto& device = id.second;
+         const std::weak_ptr weak(shared_from_this());
+         auto* reader = readers_[device].get();
++        const auto* audio_sink = dynamic_cast<AudioSink*>(streams_[id].get());
+ 
+-        reader->on_data([weak, id, stream_type, is_shared, reader](const bytes::unique_binary& data, const size_t size, wrtc::models::FrameData frame_data) {
++        reader->on_data([weak, id, stream_type, is_shared, reader, audio_sink](const bytes::unique_binary& data, const size_t size, wrtc::models::FrameData frame_data) {
+             const auto strong = weak.lock();
+             if (!strong) {
+                 return;
+@@ -675,6 +693,9 @@ namespace ntgcalls::media {
+                     }
+                 }
+             }
++            if (id.second == Microphone) {
++                strong->echo_canceller_->process_capture(data.get(), size, *audio_sink);
++            }
+             std::vector<wrtc::models::Frame> frames_to_emit;
+             {
+                 const std::lock_guard lock(strong->mutex_);
+@@ -706,6 +727,7 @@ namespace ntgcalls::media {
+                 {
+                     const std::lock_guard lock(strong_thread->mutex_);
+                     strong_thread->remove_reader(device);
++                    strong_thread->update_echo_canceller();
+                 }
+                 strong_thread->destroy_removed_readers();
+                 (void) strong_thread->on_eof_(get_stream_type(device), device);
+@@ -735,7 +757,11 @@ namespace ntgcalls::media {
+                 dynamic_cast<AudioReceiver*>(streams_[id].get())->set_max_delay(desc.max_delay_ms);
+             }
+             if (!is_external) {
+-                replace_writer(device, MediaSourceFactory::from_output(desc, streams_[id].get()));
++                auto writer = MediaSourceFactory::from_output(desc, streams_[id].get());
++                if (auto* device_writer = dynamic_cast<io::AudioDeviceWriter*>(writer.get()); device_writer && device == Microphone) {
++                    device_writer->set_echo_canceller(echo_canceller_);
++                }
++                replace_writer(device, std::move(writer));
+             }
+             setup_audio_playback_callbacks(id, is_external);
+         } else {

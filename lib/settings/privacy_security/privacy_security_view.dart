@@ -14,6 +14,9 @@ import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 
 import '../../auth/telegram_passkey_service.dart';
+import '../../call/remote_assist/remote_assist_actions.dart';
+import '../../call/remote_assist/remote_assist_contacts.dart';
+import '../../call/remote_assist/remote_assist_controller.dart';
 import '../../chat/group_scheduled_deletion.dart';
 import '../../components/app_icons.dart';
 import '../../components/toast.dart';
@@ -28,6 +31,7 @@ import 'auto_delete_view.dart';
 import 'passkeys_view.dart';
 import 'privacy_detail_views.dart';
 import 'privacy_rule_options.dart';
+import 'remote_assist_contacts_view.dart';
 import 'sensitive_content_controller.dart';
 
 class PrivacySecurityView extends StatefulWidget {
@@ -231,6 +235,20 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
   Future<void> _open(Widget screen) =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
 
+  Future<void> _openRemoteAssist() async {
+    final assist = context.read<RemoteAssistController?>();
+    final RemoteAssistContacts contacts;
+    if (assist == null) {
+      contacts = const BridgedRemoteAssistContacts();
+    } else {
+      final me = await _client.query({'@type': 'getMe'});
+      final userId = me.int64('id');
+      if (userId == null || !mounted) return;
+      contacts = LocalRemoteAssistContacts(assist.trust, userId);
+    }
+    await _open(RemoteAssistContactsView(contacts: contacts));
+  }
+
   /// Trailing label of the scheduled-deletion row: the chosen delay while the
   /// feature is on, blank while it is off.
   String get _scheduledDeletionValue {
@@ -250,7 +268,7 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
       showToast(
         context,
         AppStrings.t(AppStringKeys.sensitiveContentUnblockFailed, {
-          'value1': error.toString(),
+          'value1': error,
         }),
       );
     }
@@ -297,11 +315,18 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
               () => _open(const ChangePhoneNumberView()),
             ),
             _Row(
-              HeroAppIcons.networkWired,
+              HeroAppIcons.computer,
               AppStrings.t(AppStringKeys.privacyLoggedInDevices),
               '',
               () => _open(const ActiveSessionsView()),
             ),
+            if (remoteAssistAvailableIn(context))
+              _Row(
+                HeroAppIcons.cursor,
+                AppStrings.t(AppStringKeys.remoteAssistTitle),
+                '',
+                () => unawaited(_openRemoteAssist()),
+              ),
             if (_passkeyCount != null)
               _Row(
                 HeroAppIcons.key,

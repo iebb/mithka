@@ -561,6 +561,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   );
 
   bool _failed = false;
+  String _failureMessageKey = AppStringKeys.videoPlayerLoadFailed;
 
   bool _moreMenuVisible = false;
 
@@ -3819,18 +3820,41 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
           )
         else
           const ColoredBox(color: Color(0xFF111113)),
+        // The message has to read over any picture.
+        if (_failed && widget.thumb != null)
+          const ColoredBox(color: Color(0xA6000000)),
         Center(
           child: Semantics(
             label: _failed
-                ? AppStringKeys.videoPlayerLoadFailed.l10n(context)
+                ? null
                 : AppStringKeys.videoPlayerLoading.l10n(context),
             child: _failed
-                ? _FocusableVideoTextButton(
-                    text: AppStringKeys.callsRetry.l10n(context),
-                    label: AppStringKeys.callsRetry.l10n(context),
-                    onPressed: () => unawaited(_retryPlayback()),
-                    size: const Size(96, 40),
-                    fontSize: 14,
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const AppIcon(
+                        HeroAppIcons.triangleExclamation,
+                        size: 28,
+                        color: Color(0xB3FFFFFF),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        _failureMessageKey.l10n(context),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Color(0xE6FFFFFF),
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      _FocusableVideoTextButton(
+                        text: AppStringKeys.callsRetry.l10n(context),
+                        label: AppStringKeys.callsRetry.l10n(context),
+                        onPressed: () => unawaited(_retryPlayback()),
+                        size: const Size(96, 40),
+                        fontSize: 14,
+                      ),
+                    ],
                   )
                 : const _VideoLoadingRing(size: 44),
           ),

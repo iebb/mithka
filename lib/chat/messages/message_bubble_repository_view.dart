@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
+import '../../components/app_icons.dart';
+import '../../components/empty_state.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -169,7 +171,13 @@ class _MessageBubbleRepositoryViewState
             ),
           Expanded(
             child: bubbles.isEmpty && !_vm.initialLoaded
-                ? const Center(child: CircularProgressIndicator())
+                ? const Center(child: AppActivityIndicator(size: 24))
+                : bubbles.isEmpty
+                ? const AppEmptyState(
+                    icon: HeroAppIcons.message,
+                    title: AppStringKeys.messageBubbleRepoEmpty,
+                    message: AppStringKeys.messageBubbleRepoSizeRule,
+                  )
                 : NotificationListener<ScrollEndNotification>(
                     onNotification: (notification) {
                       if (notification.metrics.extentAfter < 320 &&
@@ -217,13 +225,7 @@ class _MessageBubbleRepositoryViewState
                             ),
                             child: applying
                                 ? const Center(
-                                    child: SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    ),
+                                    child: AppActivityIndicator(size: 18),
                                   )
                                 : _RepositoryBubbleThumbnail(message: message),
                           ),
@@ -321,7 +323,7 @@ class _RepositoryBubbleThumbnailState
                         color: Color(processed.foregroundColorValue),
                         fontSize: 10.5,
                         height: 1.08,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),

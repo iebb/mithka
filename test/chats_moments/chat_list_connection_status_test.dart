@@ -52,7 +52,7 @@ void main() {
     await _pump(tester, status: ChatListConnectionStatus.online, width: 900);
     final label = find.byKey(ChatListConnectionStatusView.labelKey);
     expect(tester.getSize(label).width, greaterThanOrEqualTo(20));
-    expect(tester.widget<Text>(label).data, 'online');
+    expect(tester.widget<Text>(label).data, 'Online');
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

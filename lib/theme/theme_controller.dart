@@ -30,6 +30,7 @@ import 'emoji_font_catalog.dart';
 import 'google_font_weights.dart';
 import 'message_bubble_background.dart';
 import 'platform_font_defaults.dart';
+import 'saved_messages_identity.dart';
 import 'system_font_catalog.dart';
 import 'telegram_cloud_theme.dart';
 import 'text_theme_mapping.dart';
@@ -75,10 +76,10 @@ enum UnreadBadgeOverflowMode {
 
   /// Formats one unread count.
   ///
-  /// With [round] enabled, counts of 1000 or more use whole units.
-  /// Smaller counts follow the selected overflow mode.
+  /// With [round] enabled, counts of 1000 or more use whole units and smaller
+  /// ones stay exact. Capping those too made 999 read "99+" and 1000 "1K".
   String format(int count, {bool round = false}) {
-    if (round && count >= 1000) return formatShortCount(count);
+    if (round) return formatShortCount(count);
     return switch (this) {
       UnreadBadgeOverflowMode.capped => count > 99 ? '99+' : '$count',
       UnreadBadgeOverflowMode.exact => '$count',
@@ -1186,7 +1187,9 @@ class ThemeController extends ChangeNotifier {
         _prefs.getBool(_showAvatarOnlineStatusKey) ?? false;
     _avatarPreviewMenuEnabled =
         _prefs.getBool(_avatarPreviewMenuEnabledKey) ?? false;
-    _enterToSend = _prefs.getBool(_enterToSendKey) ?? false;
+    // At a computer keyboard Enter sends until the user says otherwise; on a
+    // phone the same key starts a new line.
+    _enterToSend = _prefs.getBool(_enterToSendKey) ?? isDesktopTargetPlatform();
     _openChatsAtLatest = _prefs.getBool(_openChatsAtLatestKey) ?? false;
     // Wide chats show the group context pane on arrival; this opts out.
     _hideChatContextPane = _prefs.getBool(_hideChatContextPaneKey) ?? false;
@@ -1196,6 +1199,7 @@ class ThemeController extends ChangeNotifier {
     );
     _showSavedMessagesIdentity =
         _prefs.getBool(_showSavedMessagesIdentityKey) ?? false;
+    SavedMessagesIdentity.enabled = _showSavedMessagesIdentity;
     _preserveSenderWhenRepeating =
         _prefs.getBool(_preserveSenderWhenRepeatingKey) ?? true;
     // Markdown detection is heuristic, so rich-text forwarding stays opt-in.
@@ -1927,7 +1931,7 @@ class ThemeController extends ChangeNotifier {
       : AppStrings.t(_monospaceFontChoice.label);
   String get effectiveFontChainLabel {
     if (_fontFallbackChain.isEmpty) {
-      return AppStrings.t(AppStringKeys.groupManagementNotSet);
+      return AppStrings.t(AppStringKeys.emojiFontCatalogSystemDefault);
     }
     final displayChain = _fontFallbackChain
         .map(displayStoredFontFamily)
@@ -2283,13 +2287,19 @@ class ThemeController extends ChangeNotifier {
                 'CupertinoSystemDisplay',
               }.contains(_fontFallbackChain.single)));
 
+  /// Material's text theme adds 0.1-0.5pt of tracking drawn for Roboto. Apple's
+  /// system face and its CJK companions are already spaced for their sizes, so
+  /// both Apple platforms drop it.
+  bool get _dropsMaterialTracking =>
+      usesIosSystemTypography || defaultTargetPlatform == TargetPlatform.macOS;
+
   TextStyle _computeAppTextStyle(TextStyle base, {bool boldText = false}) {
     final families = effectiveFontFamilyChain(base);
     final weightedBase = base.copyWith(
       locale: base.locale ?? effectiveTypographyLocale,
       // Explicit tracking belongs to the caller. Material theme tracking is
       // removed at the theme boundary below, not from arbitrary rich text.
-      letterSpacing: usesIosSystemTypography
+      letterSpacing: _dropsMaterialTracking
           ? (base.letterSpacing ?? 0)
           : base.letterSpacing,
       fontWeight: AppTextWeight.forSystemBoldText(
@@ -2341,7 +2351,7 @@ class ThemeController extends ChangeNotifier {
     TextStyle? apply(TextStyle? style, TextStyle? geometryStyle) {
       if (style == null) return null;
       final result = applyAppTextStyle(
-        usesIosSystemTypography ? style.copyWith(letterSpacing: 0) : style,
+        _dropsMaterialTracking ? style.copyWith(letterSpacing: 0) : style,
         boldText: boldText,
       );
       if (!usesIosSystemTypography || style.fontSize != null) return result;
@@ -2404,6 +2414,15 @@ class ThemeController extends ChangeNotifier {
   /// the bold-text-aware copy its builder installs.
   ThemeData applyAppTypography(ThemeData base, {bool boldText = false}) =>
       base.copyWith(
+        // A field that names no placeholder style of its own gets the app's
+        // placeholder grey instead of the platform's.
+        inputDecorationTheme: switch (base.extension<AppColors>()) {
+          final colors? => base.inputDecorationTheme.copyWith(
+            hintStyle: TextStyle(color: colors.textTertiary),
+            labelStyle: TextStyle(color: colors.textTertiary),
+          ),
+          null => base.inputDecorationTheme,
+        },
         textTheme: applyAppTextTheme(base.textTheme, boldText: boldText),
         primaryTextTheme: applyAppTextTheme(
           base.primaryTextTheme,
@@ -3314,6 +3333,7 @@ class ThemeController extends ChangeNotifier {
   set showSavedMessagesIdentity(bool value) {
     if (_showSavedMessagesIdentity == value) return;
     _showSavedMessagesIdentity = value;
+    SavedMessagesIdentity.enabled = value;
     _prefs.setBool(_showSavedMessagesIdentityKey, value);
     notifyListeners();
   }

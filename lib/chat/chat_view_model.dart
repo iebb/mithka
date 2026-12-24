@@ -1226,7 +1226,8 @@ class ChatViewModel extends ChangeNotifier {
   bool get canSendWhenOnline => !isGroup && !peerIsBot;
 
   /// The chat is the account's own Saved Messages.
-  bool get isSavedMessages => peerUserId != null && peerUserId == meId;
+  bool get isSavedMessages =>
+      peerUserId != null && peerUserId == (meId ?? _accountUserId);
 
   /// Telegram accepts View Once and self-destructing media only in one-on-one
   /// chats with another person: not groups, channels, bots, Saved Messages or
@@ -1510,13 +1511,11 @@ class ChatViewModel extends ChangeNotifier {
   /// request and consumes the reply only after the send actually
   /// succeeded — and only if the user hasn't selected a newer reply in
   /// the meantime. A failed send keeps the reply for retry.
-  void _submitPanelMessage(Map<String, dynamic> request) {
+  Future<bool> _submitPanelMessage(Map<String, dynamic> request) async {
     final stamped = _withReplyAnchor(request);
-    unawaited(
-      _submitMessageRequest(stamped.request).then((sent) {
-        if (sent) _consumeReplyAnchorIfCurrent(stamped.revision);
-      }),
-    );
+    final sent = await _submitMessageRequest(stamped.request);
+    if (sent) _consumeReplyAnchorIfCurrent(stamped.revision);
+    return sent;
   }
 
   void _submitMessageRequestWithoutWaiting(Map<String, dynamic> request) {
@@ -2602,9 +2601,9 @@ class ChatViewModel extends ChangeNotifier {
   }
 
   /// 清单: send a checklist (to-do list). Creating checklists needs Premium.
-  void sendChecklist(ChecklistComposerResult draft) {
-    if (draft.title.trim().isEmpty || draft.tasks.isEmpty) return;
-    _submitPanelMessage({
+  Future<bool> sendChecklist(ChecklistComposerResult draft) async {
+    if (draft.title.trim().isEmpty || draft.tasks.isEmpty) return false;
+    return _submitPanelMessage({
       '@type': 'sendMessage',
       'chat_id': chatId,
       'input_message_content': {
@@ -3393,17 +3392,29 @@ class ChatViewModel extends ChangeNotifier {
     });
   }
 
-  Future<void> deleteMessage(int id) {
-    return deleteMessages([id]);
+  Future<void> deleteMessage(int id, {bool forEveryone = true}) {
+    return deleteMessages([id], forEveryone: forEveryone);
   }
 
-  Future<void> deleteMessages(List<int> ids) async {
+  /// The other person of a one-to-one chat, whose copy a deletion can spare.
+  /// Null in groups, channels, secret chats and the chat with oneself, where
+  /// there is no such choice.
+  String? get deletionPeerName =>
+      isGroup ||
+          isChannel ||
+          isSecretChat ||
+          peerUserId == null ||
+          peerUserId == meId
+      ? null
+      : peerTitle;
+
+  Future<void> deleteMessages(List<int> ids, {bool forEveryone = true}) async {
     if (ids.isEmpty) return;
     await _client.query({
       '@type': 'deleteMessages',
       'chat_id': chatId,
       'message_ids': ids,
-      'revoke': true,
+      'revoke': forEveryone,
     });
     _removeMessages(ids);
   }

@@ -102,6 +102,9 @@ dependencies:
   video_player_ohos: 1.0.0
   mithka_sticker:
     path: packages/mithka_sticker
+  # Desktop call media, screen capture and remote input.
+  mithka_call:
+    path: packages/mithka_call
   # The app also uses DragToMoveArea outside the player.
   multi_window_manager: ^1.3.0
   # Story video preparation: native 60-second segmentation and mobile-friendly

@@ -1,0 +1,100 @@
+name: Call engine build
+
+# Builds the desktop call engine with Mithka's patches, which remote assistance
+# needs, and proves each one by connecting two engines to each other. Nothing is
+# published: the libraries are artifacts of the run, to be downloaded into
+# native-libs/ntgcalls.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: call-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: windows-x64, os: windows-2022, library: ntgcalls.dll}
+          - {target: linux-x64, os: ubuntu-24.04, library: libntgcalls.so}
+          - {target: linux-arm64, os: ubuntu-24.04-arm, library: libntgcalls.so}
+          - {target: macos-arm64, os: macos-26, library: libntgcalls.dylib}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Make room for the build image
+        # The image is 9 GB unpacked, and a runner promises 14 GB.
+        if: runner.os == 'Linux'
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          df -h /
+
+      - name: Install Media Foundation
+        # Windows Server leaves out media libraries that the engine loads.
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          if ((Get-WindowsFeature Server-Media-Foundation).InstallState -ne 'Installed') {
+            Install-WindowsFeature Server-Media-Foundation
+          }
+
+      - name: Build the patched engine
+        # Windows limits paths to 260 characters and WebRTC uses most of them.
+        run: scripts/build-ntgcalls.sh "$RUNNER_TEMP/engine"
+
+      - name: Record the checksum
+        run: |
+          cd 'native-libs/ntgcalls/${{ matrix.target }}'
+          python -c "import hashlib,sys;sys.stdout.buffer.write((hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest()+'  '+sys.argv[1]+'\n').encode())" \
+            '${{ matrix.library }}' > '${{ matrix.library }}.sha256'
+          cat '${{ matrix.library }}.sha256'
+
+      - uses: subosito/flutter-action@v2
+        if: matrix.target != 'linux-arm64'
+        with:
+          flutter-version: '3.44.2'
+          channel: stable
+          cache: true
+      - name: Install Flutter on Linux arm64
+        # Flutter publishes no archive for it.
+        if: matrix.target == 'linux-arm64'
+        run: |
+          git clone --depth 1 --branch 3.44.2 --config advice.detachedHead=false \
+            https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          "$RUNNER_TEMP/flutter/bin/flutter" --version
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Connect two engines to each other
+        # This also compiles Mithka's own call layer with the system's compiler.
+        run: |
+          cp lib/config/secrets_example.dart lib/config/secrets.dart
+          flutter pub get
+          flutter test --no-pub --reporter expanded \
+            test/native/desktop_call_engine_test.dart | tee "$RUNNER_TEMP/loopback.log"
+          # Without a usable engine the tests are skipped, not failed.
+          grep -q 'All tests passed!' "$RUNNER_TEMP/loopback.log"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ntgcalls-${{ matrix.target }}-${{ github.sha }}
+          path: |
+            native-libs/ntgcalls/${{ matrix.target }}/${{ matrix.library }}
+            native-libs/ntgcalls/${{ matrix.target }}/${{ matrix.library }}.sha256
+          if-no-files-found: error
+          retention-days: 30

@@ -444,7 +444,7 @@ void main() {
       });
       await tester.pump();
       expect(resume, findsOneWidget);
-      expect(find.textContaining('200.00MB'), findsOneWidget);
+      expect(find.textContaining('200 MB'), findsOneWidget);
       expect(backend.calls('toggleDownloadIsPaused'), isEmpty);
       await tester.tap(resume);
       await tester.pump();
@@ -452,7 +452,7 @@ void main() {
       // Registration's stale initial state must not erase the pause.
       pending.complete(_file(501, size: 310 * mb, active: true));
       await tester.pump();
-      expect(find.textContaining('200.00MB'), findsOneWidget);
+      expect(find.textContaining('200 MB'), findsOneWidget);
       expect(backend.calls('toggleDownloadIsPaused').single, {
         '@type': 'toggleDownloadIsPaused',
         'file_id': 501,
@@ -466,7 +466,7 @@ void main() {
       progress(300 * mb);
       await tester.pump();
       expect(resume, findsNothing);
-      expect(find.textContaining('300.00MB'), findsOneWidget);
+      expect(find.textContaining('300 MB'), findsOneWidget);
       // File-only updates are all TDLib emits before the task list is opened.
       progress(300 * mb, active: false);
       await tester.pump();

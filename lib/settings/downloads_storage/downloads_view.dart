@@ -9,8 +9,12 @@ import '../../chat/media/media_download_service.dart';
 import '../../chat/media/shared_media_view.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/confirm_dialog.dart';
+import '../../components/empty_state.dart';
+import '../../components/error_toast.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
+import '../../l10n/byte_text.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -187,7 +191,7 @@ class _DownloadsViewState extends State<DownloadsView> {
       });
     } catch (error) {
       if (mounted && generation == _generation) {
-        showToast(context, error.toString());
+        showErrorToast(context, error);
       }
     } finally {
       if (mounted && generation == _generation) {
@@ -449,7 +453,7 @@ class _DownloadsViewState extends State<DownloadsView> {
           context,
           item.desktopDocument
               ? AppStringKeys.chatSaveToFolderFailed
-              : error.toString(),
+              : friendlyErrorText(error),
         );
       }
     } finally {
@@ -466,7 +470,6 @@ class _DownloadsViewState extends State<DownloadsView> {
         return SafeArea(
           top: false,
           child: SettingsPanel(
-            padding: const EdgeInsets.fromLTRB(16, 15, 16, 10),
             margin: const EdgeInsets.all(10),
             clipBehavior: Clip.antiAlias,
             child: Column(
@@ -535,17 +538,27 @@ class _DownloadsViewState extends State<DownloadsView> {
         item.revision.dispose();
       }
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     }
   }
 
   Future<void> _clear(bool active, bool completed) async {
     Navigator.of(context).pop();
+    final title = active
+        ? AppStringKeys.downloadsClearActiveDownloads
+        : AppStringKeys.downloadsClearCompletedDownloads;
+    final confirmed = await confirmDialog(
+      context,
+      title: title,
+      confirmText: title,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
     try {
       await _service.clearDownloads(active: active, completed: completed);
       await _load(reset: true);
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     }
   }
 
@@ -586,7 +599,7 @@ class _DownloadsViewState extends State<DownloadsView> {
                       await _service.toggleAllDownloads(paused: paused);
                       await _load(reset: true);
                     } catch (error) {
-                      if (mounted) showToast(context, error.toString());
+                      if (mounted) showErrorToast(context, error);
                     }
                   },
                 ),
@@ -736,14 +749,10 @@ class _DownloadsViewState extends State<DownloadsView> {
                   : _items.isEmpty
                   ? ListView(
                       children: [
-                        const SizedBox(height: 160),
-                        Center(
-                          child: Text(
-                            AppStrings.t(
-                              AppStringKeys.downloadsNoDownloadsFound,
-                            ),
-                            style: TextStyle(color: c.textSecondary),
-                          ),
+                        const SizedBox(height: 120),
+                        const AppEmptyState(
+                          icon: HeroAppIcons.download,
+                          title: AppStringKeys.downloadsNoDownloadsFound,
                         ),
                         if (_nextOffset.isNotEmpty) _loadMoreButton(),
                       ],
@@ -779,7 +788,7 @@ class _DownloadsViewState extends State<DownloadsView> {
                 style: TextStyle(
                   color: AppTheme.brand,
                   fontSize: 14,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
       ),
@@ -1025,16 +1034,5 @@ class _DownloadsViewState extends State<DownloadsView> {
     );
   }
 
-  static String _bytes(int value) {
-    if (value <= 0) return '—';
-    if (value < 1024) return '$value B';
-    const units = ['KB', 'MB', 'GB'];
-    var size = value / 1024;
-    var unit = 0;
-    while (size >= 1024 && unit < units.length - 1) {
-      size /= 1024;
-      unit++;
-    }
-    return '${size.toStringAsFixed(size >= 10 ? 0 : 1)} ${units[unit]}';
-  }
+  static String _bytes(int value) => value <= 0 ? '—' : formatByteSize(value);
 }

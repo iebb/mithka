@@ -141,7 +141,7 @@ class ChatFirstContactCard extends StatelessWidget {
                                       style: TextStyle(
                                         color: AppTheme.brand,
                                         fontSize: 12,
-                                        fontWeight: FontWeight.w600,
+                                        fontWeight: FontWeight.w500,
                                       ),
                                     ),
                                   ),
@@ -280,7 +280,7 @@ class ChatFirstContactCard extends StatelessWidget {
                           style: TextStyle(
                             color: c.textPrimary,
                             fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),

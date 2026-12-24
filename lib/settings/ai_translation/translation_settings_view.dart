@@ -5,11 +5,13 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 
 import '../../components/app_icons.dart';
+import '../../components/confirm_dialog.dart';
 import '../../components/settings_selection_row.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -116,9 +118,7 @@ class _AiTranslationPromptEditorViewState
             onTap: () => setState(
               () => _prompt.text = defaultAiTranslationPrompt.trim(),
             ),
-            backgroundColor: c.card,
-            foregroundColor: AppTheme.brand,
-            borderColor: AppTheme.brand,
+            kind: SettingsButtonKind.secondary,
           ),
         ],
       ),
@@ -128,33 +128,8 @@ class _AiTranslationPromptEditorViewState
   Widget _actionButton({
     required String label,
     required VoidCallback onTap,
-    Color? backgroundColor,
-    Color? foregroundColor,
-    Color? borderColor,
-  }) => Semantics(
-    button: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        height: 48,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: backgroundColor ?? AppTheme.brand,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: borderColor == null ? null : Border.all(color: borderColor),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: foregroundColor ?? const Color(0xFFFFFFFF),
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-    ),
-  );
+    SettingsButtonKind kind = SettingsButtonKind.primary,
+  }) => SettingsButton(label: label, onTap: onTap, kind: kind);
 
   void _save() {
     if (_prompt.text.trim().isEmpty) {
@@ -329,7 +304,7 @@ class _GoogleCloudTranslationProviderEditorViewState
               label: AppStringKeys.aiDeleteProvider.l10n(context),
               saving: _saving,
               onTap: _loadingApiKey ? null : _delete,
-              backgroundColor: const Color(0xFFDC3C3C),
+              kind: SettingsButtonKind.destructive,
             ),
           ],
         ],
@@ -376,6 +351,14 @@ class _GoogleCloudTranslationProviderEditorViewState
   Future<void> _delete() async {
     final provider = widget.provider;
     if (provider == null || _saving || _loadingApiKey) return;
+    final confirmed = await confirmDialog(
+      context,
+      title: AppStringKeys.aiDeleteProvider,
+      message: AppStringKeys.chatDeleteFinalWarning,
+      confirmText: AppStringKeys.aiDeleteProvider,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _saving = true);
     try {
       await context.read<TranslationController>().deleteGoogleCloudProvider(
@@ -432,13 +415,13 @@ Widget _googleCloudInputField(
                   obscureText: obscureText,
                   autocorrect: false,
                   enableSuggestions: false,
-                  style: AppTextStyle.body(colors.textPrimary),
+                  style: SettingsMetrics.title(colors.textPrimary),
                   cursorColor: AppTheme.brand,
                   decoration: InputDecoration(
                     border: InputBorder.none,
                     isCollapsed: true,
                     hintText: hint,
-                    hintStyle: AppTextStyle.body(colors.textTertiary),
+                    hintStyle: SettingsMetrics.title(colors.textTertiary),
                   ),
                 ),
               ],
@@ -452,45 +435,18 @@ Widget _googleCloudInputField(
 }
 
 Widget _googleCloudActionButton(
-  BuildContext context, {
+  BuildContext _, {
   required Key key,
   required String label,
   required bool saving,
   required VoidCallback? onTap,
-  Color? backgroundColor,
-}) => Semantics(
-  button: true,
-  enabled: !saving && onTap != null,
-  child: GestureDetector(
-    key: key,
-    behavior: HitTestBehavior.opaque,
-    onTap: saving ? null : onTap,
-    child: AnimatedOpacity(
-      duration: const Duration(milliseconds: 140),
-      opacity: saving || onTap == null ? 0.55 : 1,
-      child: Container(
-        height: 48,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: backgroundColor ?? AppTheme.brand,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-        ),
-        child: saving
-            ? AppActivityIndicator(
-                size: 20,
-                color: readableForeground(backgroundColor ?? AppTheme.brand),
-              )
-            : Text(
-                label,
-                style: TextStyle(
-                  color: readableForeground(backgroundColor ?? AppTheme.brand),
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-      ),
-    ),
-  ),
+  SettingsButtonKind kind = SettingsButtonKind.primary,
+}) => SettingsButton(
+  key: key,
+  label: label,
+  busy: saving,
+  onTap: onTap,
+  kind: kind,
 );
 
 class _TranslationOptionDescriptor {
@@ -527,7 +483,7 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
     final translation = context.watch<TranslationController>();
     final ai = context.watch<AiSettingsController>();
     return SettingsPageScaffold(
-      title: AppStrings.t(AppStringKeys.messageActionTranslate),
+      title: AppStrings.t(AppStringKeys.translationSettingsTitle),
       onBack: () => Navigator.of(context).pop(),
       child: SettingsListView(
         children: [
@@ -667,6 +623,7 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
               context,
             ),
           ),
+          const SizedBox(height: AppSpacing.xxl),
           SettingsSection(
             rows: [
               SettingsRow(
@@ -685,6 +642,7 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
               ),
             ],
           ),
+          const SizedBox(height: AppSpacing.xxl),
           SettingsSection(
             rows: [
               SettingsRow(
@@ -830,17 +788,20 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
   ) {
     final colors = context.colors;
     final enabled = translation.isTranslationOptionEnabled(option.id);
-    return SizedBox(
-      height: option.subtitle == null ? 58 : 68,
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: SettingsMetrics.rowHeight),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+        padding: EdgeInsets.symmetric(
+          horizontal: SettingsMetrics.inset,
+          vertical: AppSpacing.sm,
+        ),
         child: Row(
           children: [
             ReorderableDragStartListener(
               index: index,
               child: SizedBox(
-                width: 30,
-                height: 44,
+                width: 24,
+                height: 28,
                 child: Center(
                   child: AppIcon(
                     HeroAppIcons.bars,
@@ -854,11 +815,9 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
             AppIcon(
               option.icon,
               size: AppIconSize.lg,
-              color: option.available
-                  ? colors.textSecondary
-                  : colors.textTertiary,
+              color: option.available ? AppTheme.brand : colors.textTertiary,
             ),
-            const SizedBox(width: AppSpacing.lg),
+            SizedBox(width: SettingsMetrics.gap),
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -868,12 +827,10 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
                     option.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: option.available
+                    style: SettingsMetrics.title(
+                      option.available
                           ? colors.textPrimary
                           : colors.textTertiary,
-                      fontSize: AppTextSize.body,
-                      fontWeight: FontWeight.w500,
                     ),
                   ),
                   if (option.subtitle case final subtitle?) ...[

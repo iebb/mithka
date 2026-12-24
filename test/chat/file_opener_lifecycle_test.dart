@@ -127,7 +127,7 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('open')));
       await tester.pump();
-      await tester.tap(find.text('Open Settings'));
+      await tester.tap(find.text('Open settings'));
       await tester.pump();
       await tester.pumpWidget(const SizedBox());
       permission.complete(true);
@@ -246,7 +246,7 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('open')));
     await tester.pump();
-    await tester.tap(find.text('Open Settings'));
+    await tester.tap(find.text('Open settings'));
     await tester.pump();
     // The request future resolved false before the settings activity's result
     // was readable; the short re-read is what finds the grant.
@@ -270,7 +270,7 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('open')));
     await tester.pump();
-    await tester.tap(find.text('Open Settings'));
+    await tester.tap(find.text('Open settings'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(gate.requests, 1);

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 class GroupCallJoinPayload {
@@ -155,4 +157,17 @@ class UnsupportedGroupCallMediaEngine implements GroupCallMediaEngine {
 
 void logGroupCallMediaError(String operation, Object error) {
   debugPrint('👥 [group-media] $operation failed: $error');
+}
+
+/// The audio source id inside an ntgcalls join payload, as the signed 32-bit
+/// number TDLib expects.
+int? groupCallAudioSource(String payload) {
+  try {
+    final decoded = jsonDecode(payload);
+    final ssrc = decoded is Map ? decoded['ssrc'] : null;
+    if (ssrc is! num || ssrc == 0) return null;
+    return ssrc.toInt().toSigned(32);
+  } on FormatException {
+    return null;
+  }
 }

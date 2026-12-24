@@ -261,7 +261,7 @@ void main() {
 
     final row = find.byKey(_settingsRow);
     expect(row, findsOneWidget);
-    expect(find.text('Show AI Button in Message Box'), findsOneWidget);
+    expect(find.text('Show AI button in message box'), findsOneWidget);
     expect(
       find.text(
         'Turn off to remove the sparkle button next to the message field.',

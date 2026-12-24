@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../chat/messages/quick_reaction_choice.dart';
 import '../chat/stickers/custom_emoji.dart';
 import '../chat/stickers/emoji_store.dart';
 import '../components/app_icons.dart';
+import '../components/labeled_tap.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
@@ -193,6 +195,7 @@ class _QuickReactionSettingsViewState extends State<QuickReactionSettingsView> {
               children: [
                 _tabButton(
                   'standard',
+                  AppStrings.t(AppStringKeys.composerEmoji),
                   AppIcon(
                     _tab == 'standard'
                         ? HeroAppIcons.solidFaceSmile
@@ -206,6 +209,7 @@ class _QuickReactionSettingsViewState extends State<QuickReactionSettingsView> {
                 for (final pack in packs)
                   _tabButton(
                     pack.id.toString(),
+                    pack.title,
                     pack.emoji.isEmpty
                         ? Text(
                             pack.title.isEmpty
@@ -229,10 +233,11 @@ class _QuickReactionSettingsViewState extends State<QuickReactionSettingsView> {
     );
   }
 
-  Widget _tabButton(String id, Widget child) {
+  Widget _tabButton(String id, String label, Widget child) {
     final active = _tab == id;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return LabeledTap(
+      label: label,
+      selected: active,
       onTap: () => setState(() => _tab = id),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),

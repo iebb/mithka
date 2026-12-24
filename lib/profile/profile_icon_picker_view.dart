@@ -1,7 +1,9 @@
 import 'package:flutter/widgets.dart';
+
 import '../chat/stickers/custom_emoji.dart';
 import '../chat/stickers/emoji_store.dart';
 import '../components/app_icons.dart';
+import '../components/labeled_tap.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import '../media/looping_media_playback.dart';
@@ -178,7 +180,7 @@ class _ProfileIconPickerViewState extends State<ProfileIconPickerView> {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 13,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w500,
           color: context.colors.textSecondary,
         ),
       ),
@@ -197,7 +199,7 @@ class _ProfileIconPickerViewState extends State<ProfileIconPickerView> {
         ),
         delegate: SliverChildBuilderDelegate((context, index) {
           if (includeNone && index == 0) return _clearChoice();
-          return _emojiChoice(ids[index - leading]);
+          return _emojiChoice(ids[index - leading], index - leading + 1);
         }, childCount: ids.length + leading),
       ),
     );
@@ -235,11 +237,14 @@ class _ProfileIconPickerViewState extends State<ProfileIconPickerView> {
     );
   }
 
-  Widget _emojiChoice(int id) {
+  Widget _emojiChoice(int id, int position) {
     final c = context.colors;
-    return GestureDetector(
+    return LabeledTap(
       key: ValueKey('profile-icon-emoji-$id'),
-      behavior: HitTestBehavior.opaque,
+      label: '${AppStrings.t(AppStringKeys.composerEmoji)} $position',
+      selected: widget.selectedId == id,
+      explainOnHover: false,
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: () => Navigator.of(context).pop(id),
       child: Container(
         decoration: BoxDecoration(

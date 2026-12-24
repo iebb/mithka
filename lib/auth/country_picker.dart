@@ -8,11 +8,15 @@
 //
 
 import 'dart:async';
+
 import 'package:dlibphonenumber/dlibphonenumber.dart';
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/country_flag.dart';
+import '../components/ui_components.dart';
 import '../theme/app_theme.dart';
 import 'telegram_country_names.dart';
 
@@ -437,24 +441,12 @@ class _CountryPickerViewState extends State<CountryPickerView> {
     final c = context.colors;
     return Scaffold(
       backgroundColor: c.groupedBackground,
-      appBar: AppBar(
-        backgroundColor: c.navBar,
-        title: Text(
-          AppStringKeys.countryPickerSelectCountryOrRegion.l10n(context),
-          style: TextStyle(fontSize: 17, color: c.textPrimary),
-        ),
-        centerTitle: true,
-        leading: TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(
-            AppStringKeys.countryPickerCancel.l10n(context),
-            style: TextStyle(color: AppTheme.brand),
-          ),
-        ),
-        leadingWidth: 64,
-      ),
       body: Column(
         children: [
+          NavHeader(
+            title: AppStringKeys.countryPickerSelectCountryOrRegion,
+            onBack: () => Navigator.of(context).pop(),
+          ),
           Container(
             color: c.background,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -462,7 +454,7 @@ class _CountryPickerViewState extends State<CountryPickerView> {
               height: 38,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(
-                color: c.searchFill,
+                color: c.insetFill,
                 borderRadius: BorderRadius.circular(AppRadius.control),
               ),
               child: Row(
@@ -481,6 +473,7 @@ class _CountryPickerViewState extends State<CountryPickerView> {
                       decoration: InputDecoration(
                         hintText: AppStringKeys.countryPickerSearchPlaceholder
                             .l10n(context),
+                        hintStyle: TextStyle(color: c.textTertiary),
                         border: InputBorder.none,
                         isCollapsed: true,
                       ),
@@ -509,7 +502,7 @@ class _CountryPickerViewState extends State<CountryPickerView> {
                 itemCount: _results.length,
                 itemBuilder: (context, i) {
                   final country = _results[i];
-                  return InkWell(
+                  return AppInteractiveSurface(
                     onTap: () {
                       widget.onSelect(country);
                       Navigator.of(context).pop();
@@ -526,19 +519,13 @@ class _CountryPickerViewState extends State<CountryPickerView> {
                               _displayName(country),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 17,
-                                color: c.textPrimary,
-                              ),
+                              style: AppTextStyle.body(c.textPrimary),
                             ),
                           ),
                           const SizedBox(width: 8),
                           Text(
                             '+${country.dial}',
-                            style: TextStyle(
-                              fontSize: 16,
-                              color: c.textSecondary,
-                            ),
+                            style: AppTextStyle.body(c.textSecondary),
                           ),
                         ],
                       ),

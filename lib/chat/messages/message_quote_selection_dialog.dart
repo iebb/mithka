@@ -122,7 +122,7 @@ class _MessageQuoteSelectionDialogState
                     AppStringKeys.messageActionQuote.l10n(context),
                     style: AppTextStyle.bodyLarge(
                       quote == null ? colors.textTertiary : colors.dialogButton,
-                      weight: AppTextWeight.semibold,
+                      weight: AppTextWeight.medium,
                     ),
                   ),
                 ),

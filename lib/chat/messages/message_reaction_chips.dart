@@ -188,6 +188,9 @@ class _MessageReactionChipsState extends State<MessageReactionChips> {
       onLongPress: widget.canSeeReactorList && onShow != null
           ? () => onShow(widget.message, r)
           : null,
+      onSecondaryTap: widget.canSeeReactorList && onShow != null
+          ? () => onShow(widget.message, r)
+          : null,
       child: Container(
         height: 26,
         // A lone emoji closes at the reference's 31pt, but with equal sides:
@@ -315,7 +318,7 @@ class _MessageReactionChipsState extends State<MessageReactionChips> {
           '${r.count}',
           style: TextStyle(
             fontSize: 13,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w500,
             color: color,
           ),
         ),

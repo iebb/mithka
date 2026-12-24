@@ -91,7 +91,7 @@ class TopicListRowView extends StatelessWidget {
         onSecondaryTapDown: onSecondaryTapDown,
         child: Container(
           height: rowHeight,
-          color: selected ? c.searchFill : null,
+          color: selected ? c.insetFill : null,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Row(
             children: [
@@ -120,9 +120,7 @@ class TopicListRowView extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: AppTextSize.chatListTitle(),
-                            fontWeight: selected
-                                ? FontWeight.w600
-                                : FontWeight.w500,
+                            fontWeight: FontWeight.w500,
                             color: selected ? AppTheme.brand : c.textPrimary,
                           ),
                         ),
@@ -201,11 +199,17 @@ class TopicListRowView extends StatelessWidget {
             Positioned(
               right: 0,
               top: 0,
-              child: UnreadBadge(
-                key: ValueKey('topic-navigation-unread-${item.id}'),
-                count: item.unreadCount,
-                muted: item.isMuted,
-                onClear: onClearUnread,
+              child: Semantics(
+                label: AppStrings.t(AppStringKeys.chatUnreadMessagesCount, {
+                  'value1': item.unreadCount,
+                }),
+                excludeSemantics: true,
+                child: UnreadBadge(
+                  key: ValueKey('topic-navigation-unread-${item.id}'),
+                  count: item.unreadCount,
+                  muted: item.isMuted,
+                  onClear: onClearUnread,
+                ),
               ),
             ),
         ],

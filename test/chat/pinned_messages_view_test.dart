@@ -211,7 +211,7 @@ void main() {
     await pumpPage(tester);
     expect(find.text('2 Pinned Messages'), findsOneWidget);
     expect(find.byType(MessageBubble), findsNWidgets(2));
-    expect(find.text('Unpin all Messages'), findsOneWidget);
+    expect(find.text('Unpin all messages'), findsOneWidget);
     expect(find.byType(TimeSeparator), findsOneWidget);
   });
 
@@ -230,7 +230,7 @@ void main() {
   ) async {
     await pumpPage(tester, as: _Seat.adminCanPin);
     expect(
-      find.text('Unpin all Messages'),
+      find.text('Unpin all messages'),
       findsOneWidget,
       reason: 'chat.permissions is the member default, not the admin right',
     );
@@ -238,15 +238,15 @@ void main() {
 
   testWidgets('a private chat follows can_pin_message', (tester) async {
     await pumpPage(tester, as: _Seat.privateCanPin);
-    expect(find.text('Unpin all Messages'), findsOneWidget);
+    expect(find.text('Unpin all messages'), findsOneWidget);
   });
 
   testWidgets('an account that may not pin gets the hide action', (
     tester,
   ) async {
     final result = await pumpPage(tester, as: _Seat.memberCannotPin);
-    expect(find.text('Hide pinned Messages'), findsOneWidget);
-    expect(find.text('Unpin all Messages'), findsNothing);
+    expect(find.text('Hide pinned messages'), findsOneWidget);
+    expect(find.text('Unpin all messages'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('pinnedMessagesBottomAction')));
     await tester.pumpAndSettle();
     expect(find.byType(PinnedMessagesView), findsNothing);
@@ -256,6 +256,13 @@ void main() {
   testWidgets('unpinning calls TDLib and closes the list', (tester) async {
     await pumpPage(tester);
     await tester.tap(find.byKey(const ValueKey('pinnedMessagesBottomAction')));
+    await tester.pumpAndSettle();
+    expect(
+      queries.any((q) => q['@type'] == 'unpinAllChatMessages'),
+      isFalse,
+      reason: 'nothing is unpinned before the question is answered',
+    );
+    await tester.tap(find.text('Unpin all messages').last);
     await tester.pumpAndSettle();
     expect(find.byType(PinnedMessagesView), findsNothing);
     expect(

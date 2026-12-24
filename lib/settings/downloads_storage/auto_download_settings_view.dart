@@ -1,10 +1,11 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../../components/app_icons.dart';
+import '../../components/error_toast.dart';
 import '../../components/settings_selection_row.dart';
-import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../platform/adaptive_platform.dart';
 import '../../theme/app_theme.dart';
@@ -76,7 +77,7 @@ class _AutoDownloadSettingsViewState extends State<AutoDownloadSettingsView> {
     try {
       await _controller.setProfile(_network, profile);
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     }
   }
 
@@ -239,7 +240,7 @@ class _AutoDownloadSettingsViewState extends State<AutoDownloadSettingsView> {
                           ? AppTheme.brand
                           : c.textSecondary,
                       fontWeight: _network == entry.key
-                          ? FontWeight.w600
+                          ? FontWeight.w500
                           : FontWeight.w400,
                     ),
                   ),

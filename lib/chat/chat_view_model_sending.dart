@@ -27,6 +27,36 @@ extension ChatViewModelSending on ChatViewModel {
     notifyListeners();
   }
 
+  /// The newest text message of one's own that is loaded and already sent.
+  ChatMessage? get newestOwnTextMessage {
+    ChatMessage? newest;
+    for (final message in messages) {
+      if (!message.isOutgoing ||
+          message.contentType != 'messageText' ||
+          message.isSending ||
+          message.isSendFailed) {
+        continue;
+      }
+      if (newest == null || message.id > newest.id) newest = message;
+    }
+    return newest;
+  }
+
+  /// Opens [newestOwnTextMessage] for editing, if the server would still take a
+  /// change to it.
+  Future<void> editNewestOwnMessage() async {
+    final message = newestOwnTextMessage;
+    if (message == null || editingMessage != null) return;
+    final properties = await _client.query({
+      '@type': 'getMessageProperties',
+      'chat_id': message.chatId ?? chatId,
+      'message_id': message.id,
+    });
+    if (properties.boolean('can_be_edited') != true) return;
+    if (editingMessage != null || draft.trim().isNotEmpty) return;
+    beginMessageEdit(message);
+  }
+
   void cancelMessageEdit() {
     if (editingMessage == null) return;
     _restoreComposerAfterMessageEdit();
@@ -743,6 +773,29 @@ extension ChatViewModelSending on ChatViewModel {
   @visibleForTesting
   bool isPendingMessageDiscardedForTest(int pendingMessageId) =>
       _discardedPendingMessageIds.contains(pendingMessageId);
+
+  /// Sends a message again that ended in an error. TDLib deletes the failed
+  /// copy and answers with the new one.
+  Future<void> resendMessage(ChatMessage message) async {
+    if (!message.isSendFailed || !message.canRetrySend) return;
+    final response = await _client.query({
+      '@type': 'resendMessages',
+      'chat_id': chatId,
+      'message_ids': [message.id],
+      'paid_message_star_count': paidMessageStarCount,
+    });
+    final sent = [
+      for (final raw
+          in response.objects('messages') ?? const <Map<String, dynamic>>[])
+        ?_parseMessage(raw),
+    ];
+    if (sent.isEmpty) return;
+    _removeMessages([message.id]);
+    _merge(sent);
+    _resolveSendersIfNeeded(sent);
+    _resolveRepliesIfNeeded(sent);
+    notifyListeners();
+  }
 
   void _discardPendingMessage(int pendingMessageId) {
     _acknowledgedPendingMessageIds.remove(pendingMessageId);

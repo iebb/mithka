@@ -12,6 +12,10 @@ String createDesktopUtilityWindowInstanceId() {
       '$_desktopUtilityWindowInstanceSequence';
 }
 
+/// Does one piece of account backup work for a settings window.
+typedef DesktopAccountBackupHandler =
+    Future<Map<String, Object?>> Function(Map<Object?, Object?> request);
+
 enum DesktopUtilityWindowKind {
   calls('calls'),
   savedMessages('saved-messages'),
@@ -79,11 +83,16 @@ class DesktopUtilityWindowKey {
     this.userId,
     this.query,
     this.instanceId,
+    this.forumTopicId,
   });
 
   final int accountSlot;
   final DesktopUtilityWindowKind kind;
   final int? chatId;
+
+  /// Part of the identity: a composer window opened from one topic must never
+  /// be reused to send into another.
+  final int? forumTopicId;
   final int? userId;
   final String? query;
   final String? instanceId;
@@ -96,11 +105,19 @@ class DesktopUtilityWindowKey {
       other.chatId == chatId &&
       other.userId == userId &&
       other.query == query &&
-      other.instanceId == instanceId;
+      other.instanceId == instanceId &&
+      other.forumTopicId == forumTopicId;
 
   @override
-  int get hashCode =>
-      Object.hash(accountSlot, kind, chatId, userId, query, instanceId);
+  int get hashCode => Object.hash(
+    accountSlot,
+    kind,
+    chatId,
+    userId,
+    query,
+    instanceId,
+    forumTopicId,
+  );
 }
 
 /// Pure registry that keeps at most one root utility window for each account
@@ -187,6 +204,7 @@ class DesktopUtilityWindowArguments {
     this.initialQuery,
     this.initialSearchTab,
     this.instanceId,
+    this.forumTopicId,
   });
 
   final DesktopUtilityWindowKind kind;
@@ -204,6 +222,10 @@ class DesktopUtilityWindowArguments {
   final String? initialSearchTab;
   final String? instanceId;
 
+  /// The forum topic a composer window was opened from; null outside topics.
+  /// Without it everything sent from the window landed in General.
+  final int? forumTopicId;
+
   DesktopUtilityWindowKey get key => DesktopUtilityWindowKey(
     accountSlot: accountSlot,
     kind: kind,
@@ -215,6 +237,7 @@ class DesktopUtilityWindowArguments {
     instanceId: kind == DesktopUtilityWindowKind.search
         ? normalizeInstanceId(instanceId)
         : null,
+    forumTopicId: kind.requiresChatId ? forumTopicId : null,
   );
 
   String encode() => jsonEncode({
@@ -224,6 +247,7 @@ class DesktopUtilityWindowArguments {
     'accountSlot': accountSlot,
     'accountUserId': accountUserId,
     if (kind.requiresChatId) 'chatId': chatId,
+    if (kind.requiresChatId) 'forumTopicId': ?forumTopicId,
     if (kind.requiresUserId) 'userId': userId,
     'title': normalizeTitle(title),
     'localeTag': normalizeLocaleTag(localeTag),
@@ -243,6 +267,7 @@ class DesktopUtilityWindowArguments {
     'kind': kind.id,
     'accountSlot': accountSlot,
     if (kind.requiresChatId) 'chatId': chatId,
+    if (kind.requiresChatId) 'forumTopicId': ?forumTopicId,
     if (kind.requiresUserId) 'userId': userId,
     if (kind == DesktopUtilityWindowKind.search)
       'query': normalizeSearchQuery(initialQuery),
@@ -279,6 +304,9 @@ class DesktopUtilityWindowArguments {
             : null,
         chatId: kind.requiresChatId ? chatId as int : null,
         userId: kind.requiresUserId ? userId as int : null,
+        forumTopicId: kind.requiresChatId && decoded['forumTopicId'] is int
+            ? decoded['forumTopicId']! as int
+            : null,
         title: normalizeTitle(decoded['title'] as String?),
         localeTag: normalizeLocaleTag(decoded['localeTag'] as String?),
         dark: decoded['dark'] is bool ? decoded['dark']! as bool : false,

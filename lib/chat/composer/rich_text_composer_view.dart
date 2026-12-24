@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
@@ -8,8 +9,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
+
 import '../../components/app_icons.dart';
 import '../../components/app_text_selection_toolbar.dart';
+import '../../components/discard_guard.dart';
 import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
 import '../../media/app_asset_picker.dart';
@@ -26,8 +29,8 @@ import 'outgoing_attachment.dart';
 import 'rich_message_source.dart';
 import 'rich_text_format.dart';
 
-part 'rich_text_composer_models.dart';
 part 'rich_text_composer_menus.dart';
+part 'rich_text_composer_models.dart';
 
 class RichTextComposerResult {
   const RichTextComposerResult({
@@ -185,7 +188,16 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
       ...widget.initialMedia.map(_attachmentFromPickedMedia),
     ].take(_maxAttachments);
     _blocks.addAll(initialAttachments.map(_RichContentBlock.attachment));
+    _initialContent = _content;
   }
+
+  late final String _initialContent;
+
+  /// Enough of the document to tell an edited one from the one it opened with.
+  String get _content => [
+    for (final block in _blocks)
+      block.text?.controller.text ?? '\u0000${block.id}',
+  ].join('\n');
 
   @override
   void dispose() {
@@ -451,7 +463,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
       unawaited(Future<void>.sync(callback));
       return;
     }
-    Navigator.of(context).pop();
+    unawaited(Navigator.of(context).maybePop());
   }
 
   int _documentTextCharacterCount() {
@@ -1040,6 +1052,14 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
         ],
       ),
     );
+    return DiscardGuard(
+      hasContent: () => !_isEmptyDraft && _content != _initialContent,
+      rebuildsWhileTyping: false,
+      child: _surface(c, content),
+    );
+  }
+
+  Widget _surface(AppColors c, Widget content) {
     if (!widget.asSheet) {
       return Scaffold(backgroundColor: c.background, body: content);
     }
@@ -1306,7 +1326,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
         padding: const EdgeInsets.fromLTRB(2, 2, 12, 2),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: c.searchFill,
+            color: c.insetFill,
             borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(color: c.divider, width: 0.5),
           ),
@@ -1362,7 +1382,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
               decoration: BoxDecoration(
                 color: selected
                     ? AppTheme.brand.withValues(alpha: 0.14)
-                    : c.searchFill,
+                    : c.insetFill,
                 borderRadius: BorderRadius.circular(AppRadius.md),
                 border: Border.all(
                   color: selected ? AppTheme.brand : c.divider,
@@ -1373,7 +1393,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
                 'H$level',
                 style: AppTextStyle.caption(
                   selected ? AppTheme.brand : c.textSecondary,
-                ).copyWith(fontWeight: FontWeight.w600),
+                ).copyWith(fontWeight: FontWeight.w500),
               ),
             ),
           );
@@ -1565,7 +1585,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
                     AppStringKeys.richTextBlockButtonRow.l10n(context),
                     style: AppTextStyle.callout(
                       c.textPrimary,
-                      weight: AppTextWeight.semibold,
+                      weight: AppTextWeight.medium,
                     ),
                   ),
                 ),
@@ -1627,7 +1647,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
                         row.buttons.length >= 8
                             ? c.textTertiary
                             : AppTheme.brand,
-                      ).copyWith(fontWeight: FontWeight.w600),
+                      ).copyWith(fontWeight: FontWeight.w500),
                     ),
                   ],
                 ),
@@ -1678,7 +1698,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
       key: ValueKey('rich-button-item-$index'),
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: c.searchFill,
+        color: c.insetFill,
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Column(
@@ -1784,7 +1804,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
           style.labelKey.l10n(context),
           style: AppTextStyle.caption(
             selected ? Colors.white : accent,
-          ).copyWith(fontWeight: FontWeight.w600),
+          ).copyWith(fontWeight: FontWeight.w500),
         ),
       ),
     );
@@ -1831,7 +1851,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
                     block.kind.labelKey.l10n(context),
                     style: AppTextStyle.callout(
                       c.textPrimary,
-                      weight: AppTextWeight.semibold,
+                      weight: AppTextWeight.medium,
                     ),
                   ),
                 ),
@@ -1958,7 +1978,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
                       _RichBlockKind.map.labelKey.l10n(context),
                       style: AppTextStyle.callout(
                         c.textPrimary,
-                        weight: AppTextWeight.semibold,
+                        weight: AppTextWeight.medium,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -1994,7 +2014,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: c.searchFill,
+        color: c.insetFill,
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: TextField(
@@ -2037,7 +2057,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
                     group.kind.labelKey.l10n(context),
                     style: AppTextStyle.callout(
                       c.textPrimary,
-                      weight: AppTextWeight.semibold,
+                      weight: AppTextWeight.medium,
                     ),
                   ),
                 ),
@@ -2144,7 +2164,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
                   'LaTeX',
                   style: AppTextStyle.callout(
                     c.textPrimary,
-                    weight: AppTextWeight.semibold,
+                    weight: AppTextWeight.medium,
                   ),
                 ),
                 const Spacer(),
@@ -2167,8 +2187,11 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
               style: AppTextStyle.callout(c.textPrimary),
               decoration: InputDecoration(
                 filled: true,
-                fillColor: c.searchFill,
-                border: InputBorder.none,
+                fillColor: c.insetFill,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.control),
+                  borderSide: BorderSide.none,
+                ),
                 contentPadding: const EdgeInsets.all(10),
               ),
             ),
@@ -2230,7 +2253,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
               builder: (context, constraints) {
                 final titleStyle = AppTextStyle.callout(
                   c.textPrimary,
-                  weight: AppTextWeight.semibold,
+                  weight: AppTextWeight.medium,
                 );
                 final titleText = table.title.text.isEmpty
                     ? AppStringKeys.richTextComposerInsertTable.l10n(context)
@@ -2433,7 +2456,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
         color: isHeader
             ? AppTheme.brand.withValues(alpha: 0.1)
             : stripedFill
-            ? c.searchFill
+            ? c.insetFill
             : c.background,
         border: Border(
           right: borderSide,
@@ -2592,7 +2615,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
           decoration: BoxDecoration(
             color: selected
                 ? AppTheme.brand.withValues(alpha: 0.14)
-                : c.searchFill,
+                : c.insetFill,
             borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(
               color: selected
@@ -2606,7 +2629,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
                   text!,
                   style: AppTextStyle.caption(
                     foreground,
-                  ).copyWith(fontWeight: FontWeight.w600),
+                  ).copyWith(fontWeight: FontWeight.w500),
                 ),
         ),
       ),
@@ -2742,14 +2765,14 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 7),
         decoration: BoxDecoration(
-          color: c.searchFill,
+          color: c.insetFill,
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
         child: Text(
           label,
           style: AppTextStyle.caption(
             onTap == null ? c.textTertiary : c.textPrimary,
-          ).copyWith(fontWeight: FontWeight.w600),
+          ).copyWith(fontWeight: FontWeight.w500),
         ),
       ),
     );
@@ -2792,7 +2815,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
               height: 32,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: c.searchFill,
+                color: c.insetFill,
                 shape: BoxShape.circle,
               ),
               child: AppIcon(
@@ -2807,15 +2830,23 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
     );
   }
 
+  /// Nothing written, attached or inserted yet.
+  bool get _isEmptyDraft =>
+      _attachmentCount == 0 &&
+      !_hasAnyText &&
+      _blocks.every((block) => block.text != null);
+
   Widget _headerSubmitButton({double height = 44}) {
+    final enabled = !_isEmptyDraft;
     return Semantics(
       button: true,
+      enabled: enabled,
       label: widget.submitText.l10n(context),
       excludeSemantics: true,
       child: GestureDetector(
         key: const ValueKey('richTextComposerSubmit'),
         behavior: HitTestBehavior.opaque,
-        onTap: _submit,
+        onTap: enabled ? _submit : null,
         child: SizedBox(
           height: height,
           child: Center(
@@ -2824,7 +2855,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: AppTheme.brand,
+                color: AppTheme.brand.withValues(alpha: enabled ? 1 : 0.4),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Text(
@@ -2832,7 +2863,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
                 maxLines: 1,
                 style: const TextStyle(
                   fontSize: 15,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: Colors.white,
                   decoration: TextDecoration.none,
                 ),
@@ -3143,7 +3174,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
         child: Container(
           height: 190,
           decoration: BoxDecoration(
-            color: c.searchFill,
+            color: c.insetFill,
             borderRadius: BorderRadius.circular(AppRadius.control),
             border: Border.all(color: c.divider),
           ),
@@ -3210,7 +3241,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
         constraints: const BoxConstraints(minHeight: 86),
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: c.searchFill,
+          color: c.insetFill,
           borderRadius: BorderRadius.circular(AppRadius.control),
           border: Border.all(color: c.divider),
         ),
@@ -3236,7 +3267,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.callout(
                       c.textPrimary,
-                      weight: AppTextWeight.semibold,
+                      weight: AppTextWeight.medium,
                     ),
                   ),
                   const SizedBox(height: 3),

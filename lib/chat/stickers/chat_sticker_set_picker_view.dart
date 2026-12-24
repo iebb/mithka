@@ -86,7 +86,7 @@ class _ChatStickerSetPickerViewState extends State<ChatStickerSetPickerView> {
                 : ListView.separated(
                     padding: const EdgeInsets.fromLTRB(12, 14, 12, 24),
                     itemCount: _sets.length + 1,
-                    separatorBuilder: (_, _) => const SizedBox(height: 1),
+                    separatorBuilder: (_, _) => const SizedBox(height: 6),
                     itemBuilder: (context, index) {
                       if (index == 0) {
                         return _row(
@@ -110,49 +110,29 @@ class _ChatStickerSetPickerViewState extends State<ChatStickerSetPickerView> {
     );
   }
 
-  Widget _row({required int id, required String title, TdFileRef? thumbnail}) {
-    final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => Navigator.of(context).pop(id),
-      child: Container(
-        height: 58,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          color: c.card,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-        ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 38,
-              height: 38,
+  Widget _row({required int id, required String title, TdFileRef? thumbnail}) =>
+      SettingsCard(
+        children: [
+          SettingsChoiceRow(
+            title: title,
+            leading: SizedBox(
+              width: 32,
+              height: 32,
               child: thumbnail == null
                   ? AppIcon(
                       id == 0
                           ? HeroAppIcons.circleXmark
                           : HeroAppIcons.faceSmile,
-                      size: 24,
-                      color: c.textTertiary,
+                      size: 22,
+                      color: context.colors.textTertiary,
                     )
                   : TDImage(photo: thumbnail),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 16, color: c.textPrimary),
-              ),
-            ),
-            if (widget.selectedId == id)
-              AppIcon(HeroAppIcons.check, size: 20, color: c.linkBlue),
-          ],
-        ),
-      ),
-    );
-  }
+            selected: widget.selectedId == id,
+            onTap: () => Navigator.of(context).pop(id),
+          ),
+        ],
+      );
 }
 
 class _StickerSetChoice {

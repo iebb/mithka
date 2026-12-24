@@ -108,14 +108,14 @@ void main() {
   testWidgets('an online bot shows no online status', (tester) async {
     isBot = true;
     await pumpProfile(tester);
-    expect(find.text('online'), findsNothing);
+    expect(find.text('Online'), findsNothing);
     while (tester.takeException() != null) {}
   });
 
   testWidgets('an online regular user still shows online', (tester) async {
     isBot = false;
     await pumpProfile(tester);
-    expect(find.text('online'), findsOneWidget);
+    expect(find.text('Online'), findsOneWidget);
     while (tester.takeException() != null) {}
   });
 }

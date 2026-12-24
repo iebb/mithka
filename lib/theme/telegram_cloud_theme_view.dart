@@ -64,8 +64,13 @@ class TelegramCloudThemePreviewView extends StatelessWidget {
             weight: AppTextWeight.semibold,
           ),
         ),
-        const SizedBox(height: AppSpacing.xs),
-        Text(theme.slug, style: AppTextStyle.footnote(colors.textSecondary)),
+        if (!theme.isBuiltIn) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            theme.shareAddress,
+            style: AppTextStyle.footnote(colors.textSecondary),
+          ),
+        ],
       ],
     ),
   );
@@ -155,8 +160,8 @@ class TelegramCloudThemePreviewView extends StatelessWidget {
           child: Text(
             AppStringKeys.cloudThemeApply.l10n(context),
             style: AppTextStyle.bodyLarge(
-              readableForeground(theme.accentColor),
-              weight: AppTextWeight.bold,
+              accentForeground(theme.accentColor),
+              weight: AppTextWeight.medium,
             ),
           ),
         ),

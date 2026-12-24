@@ -10,7 +10,7 @@
 import 'package:flutter/material.dart';
 
 import '../../components/app_icons.dart';
-import '../../components/app_interactive_surface.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
@@ -71,20 +71,12 @@ class _EditNameViewState extends State<EditNameView> {
     return SettingsPageScaffold(
       title: AppStrings.t(AppStringKeys.editProfileChangeName),
       onBack: () => Navigator.of(context).pop(),
-      trailing: AppInteractiveSurface(
-        semanticLabel: AppStrings.t(AppStringKeys.accentColorPickerSave),
-        onTap: _save,
-        borderRadius: BorderRadius.circular(AppRadius.control),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-          child: Text(
-            AppStrings.t(AppStringKeys.accentColorPickerSave),
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.brand,
-            ),
-          ),
+      trailing: ListenableBuilder(
+        listenable: _first,
+        builder: (context, _) => SettingsHeaderAction(
+          label: AppStringKeys.accentColorPickerSave,
+          enabled: _first.text.trim().isNotEmpty,
+          onTap: _save,
         ),
       ),
       child: SettingsListView(
@@ -150,7 +142,8 @@ class _EditNameViewState extends State<EditNameView> {
             valueListenable: controller,
             builder: (context, value, _) => value.text.isEmpty
                 ? const SizedBox.shrink()
-                : GestureDetector(
+                : LabeledTap(
+                    label: AppStrings.t(AppStringKeys.searchHistoryClearAction),
                     onTap: () => controller.clear(),
                     child: Padding(
                       padding: const EdgeInsets.only(left: 8),

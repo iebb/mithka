@@ -5,6 +5,7 @@ const supportsDesktopUtilityWindows = false;
 
 void attachDesktopUtilityMainProxy({
   Future<void> Function()? onSettingsChanged,
+  DesktopAccountBackupHandler? onAccountBackup,
   int? Function(int accountSlot)? accountUserIdForSlot,
 }) {}
 
@@ -34,9 +35,17 @@ Future<void> configureDesktopUtilityChildProxy(
 
 Future<void> closeCurrentDesktopUtilityWindow() async {}
 
+Future<void> setDesktopUtilityCloseGuard(
+  Future<bool> Function()? mayClose,
+) async {}
+
 Future<void> notifyDesktopUtilitySettingsChanged(
   DesktopUtilityWindowArguments arguments,
 ) async {}
+
+Future<Map<Object?, Object?>?> requestDesktopAccountBackup(
+  Map<String, Object?> request,
+) async => null;
 
 Future<void> notifyDesktopUtilityHiddenSendersChanged() async {}
 

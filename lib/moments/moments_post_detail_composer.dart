@@ -363,8 +363,8 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           child: Row(
             children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              LabeledTap(
+                label: AppStrings.t(AppStringKeys.navigationBack),
                 onTap: () => Navigator.of(context).pop(),
                 child: Padding(
                   padding: const EdgeInsets.only(right: 10),
@@ -380,7 +380,7 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
                   height: 34,
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   decoration: BoxDecoration(
-                    color: c.searchFill,
+                    color: c.insetFill,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
@@ -445,13 +445,7 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
       );
     }
     if (_loading && _results.isEmpty) {
-      return const Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-        ),
-      );
+      return const Center(child: AppActivityIndicator(size: 24));
     }
     if (_query.trim().isEmpty) {
       return Center(
@@ -546,7 +540,7 @@ Future<void> showChannelPostMenu(BuildContext context, ChannelPost post) {
             SizedBox(
               width: AppMetric.menuIconSlot,
               child: AppIcon(
-                HeroAppIcons.rightFromBracket,
+                HeroAppIcons.arrowTopRight,
                 size: AppIconSize.lg + 1,
                 color: context.colors.textPrimary,
               ),
@@ -982,8 +976,8 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
                 : null,
             trailing: Builder(
               builder: (menuContext) {
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                return LabeledTap(
+                  label: AppStrings.t(AppStringKeys.momentsMore),
                   onTap: () => showChannelPostMenu(menuContext, post),
                   child: Padding(
                     padding: const EdgeInsets.all(4),
@@ -1008,6 +1002,7 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
                     meName: '',
                     showInlineReply: false,
                     showInlineComments: false,
+                    showMenu: false,
                   ),
                 ),
                 const SliverToBoxAdapter(child: InsetDivider(leadingInset: 14)),
@@ -1015,7 +1010,7 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
                   const SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.symmetric(vertical: 32),
-                      child: Center(child: CircularProgressIndicator()),
+                      child: Center(child: AppActivityIndicator(size: 24)),
                     ),
                   )
                 else
@@ -1117,11 +1112,17 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
                     onTap: _sendReply,
                     child: Padding(
                       padding: const EdgeInsets.only(left: 10),
-                      child: AppIcon(
-                        HeroAppIcons.paperPlane,
-                        size: 21,
-                        color: AppTheme.brand.withValues(
-                          alpha: _sending ? 0.45 : 1,
+                      child: ListenableBuilder(
+                        listenable: _replyController,
+                        builder: (context, _) => AppIcon(
+                          HeroAppIcons.paperPlane,
+                          size: 21,
+                          color: AppTheme.brand.withValues(
+                            alpha:
+                                _sending || _replyController.text.trim().isEmpty
+                                ? 0.4
+                                : 1,
+                          ),
                         ),
                       ),
                     ),
@@ -1374,7 +1375,7 @@ class _DetailCommentTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                             color: c.linkBlue,
                           ),
                         ),
@@ -1509,22 +1510,26 @@ class _ChannelPostComposerViewState extends State<ChannelPostComposerView> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Scaffold(
-      backgroundColor: c.groupedBackground,
-      body: Column(
-        children: [
-          _header(),
-          Expanded(
-            child: ListView(
-              padding: AppInsets.composerScreen,
-              children: [
-                _editorCard(),
-                const SizedBox(height: AppSpacing.xl),
-                _publishSettingsCard(),
-              ],
+    return DiscardGuard(
+      hasContent: () =>
+          _controller.text.trim().isNotEmpty || _attachments.isNotEmpty,
+      child: Scaffold(
+        backgroundColor: c.groupedBackground,
+        body: Column(
+          children: [
+            _header(),
+            Expanded(
+              child: ListView(
+                padding: AppInsets.composerScreen,
+                children: [
+                  _editorCard(),
+                  const SizedBox(height: AppSpacing.xl),
+                  _publishSettingsCard(),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1541,7 +1546,7 @@ class _ChannelPostComposerViewState extends State<ChannelPostComposerView> {
         children: [
           GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => Navigator.of(context).pop(false),
+            onTap: () => unawaited(Navigator.of(context).maybePop()),
             child: Text(
               AppStringKeys.countryPickerCancel.l10n(context),
               style: AppTextStyle.bodyLarge(c.textPrimary),
@@ -1556,30 +1561,11 @@ class _ChannelPostComposerViewState extends State<ChannelPostComposerView> {
             ),
           ),
           const Spacer(),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _sending ? null : _send,
-            child: Container(
-              height: AppMetric.composerPublishButtonHeight,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.xxl + AppSpacing.xxs,
-              ),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppTheme.brand.withValues(alpha: _canSend ? 1 : 0.45),
-                borderRadius: BorderRadius.circular(AppRadius.md + 1),
-              ),
-              child: Text(
-                (_sending
-                        ? AppStringKeys.momentsSending
-                        : AppStringKeys.momentsPostAction)
-                    .l10n(context),
-                style: AppTextStyle.bodyLarge(
-                  Colors.white,
-                  weight: AppTextWeight.medium,
-                ),
-              ),
-            ),
+          SettingsHeaderAction(
+            label: AppStringKeys.momentsPostAction,
+            enabled: _canSend,
+            working: _sending,
+            onTap: _send,
           ),
         ],
       ),
@@ -1703,7 +1689,7 @@ class _ChannelPostComposerViewState extends State<ChannelPostComposerView> {
     return Container(
       width: AppMetric.mediaTile,
       height: AppMetric.mediaTile,
-      color: c.searchFill,
+      color: c.insetFill,
       alignment: Alignment.center,
       child: AppIcon(switch (attachment.kind) {
         OutgoingAttachmentKind.photo => HeroAppIcons.image,
@@ -1725,23 +1711,26 @@ class _ChannelPostComposerViewState extends State<ChannelPostComposerView> {
         width: AppMetric.mediaTile,
         height: AppMetric.mediaTile,
         decoration: BoxDecoration(
-          color: c.searchFill,
+          color: c.insetFill,
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            AppIcon(
-              HeroAppIcons.image,
-              size: AppIconSize.add,
-              color: c.textTertiary,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              AppStringKeys.richTextComposerPhotoVideo.l10n(context),
-              style: AppTextStyle.footnote(c.textTertiary),
-            ),
-          ],
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AppIcon(
+                HeroAppIcons.image,
+                size: AppIconSize.add,
+                color: c.textTertiary,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                AppStringKeys.richTextComposerPhotoVideo.l10n(context),
+                style: AppTextStyle.footnote(c.textTertiary),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1759,7 +1748,7 @@ class _ChannelPostComposerViewState extends State<ChannelPostComposerView> {
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: c.searchFill,
+              color: c.insetFill,
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: Row(
@@ -1775,7 +1764,7 @@ class _ChannelPostComposerViewState extends State<ChannelPostComposerView> {
                   AppStringKeys.composerRichText.l10n(context),
                   style: AppTextStyle.body(
                     c.textPrimary,
-                    weight: AppTextWeight.semibold,
+                    weight: AppTextWeight.medium,
                   ),
                 ),
               ],

@@ -4,6 +4,8 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/widgets.dart';
 
 import '../../components/app_icons.dart';
+import '../../components/labeled_tap.dart';
+import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import '../stickers/custom_emoji.dart';
 import '../stickers/emoji_store.dart';
@@ -180,6 +182,7 @@ class _ExpandedReactionPickerState extends State<ExpandedReactionPicker> {
         children: [
           _tab(
             null,
+            AppStrings.t(AppStringKeys.composerEmoji),
             AppIcon(
               HeroAppIcons.faceSmile,
               size: 22,
@@ -189,6 +192,7 @@ class _ExpandedReactionPickerState extends State<ExpandedReactionPicker> {
           for (final pack in packs)
             _tab(
               pack.id,
+              pack.title,
               pack.emoji.isNotEmpty && pack.emoji.first.customEmojiId != 0
                   ? CustomEmojiView(
                       id: pack.emoji.first.customEmojiId,
@@ -201,9 +205,9 @@ class _ExpandedReactionPickerState extends State<ExpandedReactionPicker> {
                       color: palette.foreground.withValues(alpha: 0.7),
                     ),
             ),
-          GestureDetector(
+          LabeledTap(
             key: const ValueKey('quick-reaction-settings'),
-            behavior: HitTestBehavior.opaque,
+            label: AppStrings.t(AppStringKeys.quickReactionsTitle),
             onTap: widget.onSettings,
             child: SizedBox(
               width: 40,
@@ -222,18 +226,19 @@ class _ExpandedReactionPickerState extends State<ExpandedReactionPicker> {
     );
   }
 
-  Widget _tab(int? id, Widget child) {
+  Widget _tab(int? id, String label, Widget child) {
     final selected = _packId == id;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return LabeledTap(
       key: ValueKey('reaction-tab-${id ?? "standard"}'),
+      label: label,
+      selected: selected,
       onTap: () => setState(() => _packId = id),
       child: Container(
         width: 40,
         margin: const EdgeInsets.symmetric(horizontal: 2),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF4A4A4E) : null,
+          color: selected ? AppTheme.brand.withValues(alpha: 0.18) : null,
           borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: SizedBox(width: 28, height: 28, child: Center(child: child)),

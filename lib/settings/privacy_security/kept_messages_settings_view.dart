@@ -23,6 +23,7 @@ import '../../config/build_flags.dart';
 import '../../history/message_history_settings.dart';
 import '../../history/message_history_store.dart';
 import '../../l10n/app_localizations.dart';
+import '../../l10n/byte_text.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
 import '../local_premium.dart';
@@ -301,7 +302,7 @@ class _ClearDatabaseRowState extends State<_ClearDatabaseRow> {
   Future<void> _refreshSize() async {
     final bytes = await MessageHistoryStore.shared.databaseBytes();
     if (!mounted) return;
-    setState(() => _sizeLabel = _formatBytes(bytes));
+    setState(() => _sizeLabel = formatByteSize(bytes));
   }
 
   Future<void> _clear() async {
@@ -322,19 +323,6 @@ class _ClearDatabaseRowState extends State<_ClearDatabaseRow> {
     // The rescan is pure accounting for the value column: the wipe has
     // already happened, so the toast must not wait behind file I/O.
     unawaited(_refreshSize());
-  }
-
-  /// Same unit family as the storage screens' size values.
-  static String _formatBytes(int bytes) {
-    const units = ['B', 'KB', 'MB', 'GB'];
-    var value = bytes.toDouble();
-    var unit = 0;
-    while (value >= 1024 && unit < units.length - 1) {
-      value /= 1024;
-      unit++;
-    }
-    if (unit == 0) return '$bytes ${units[unit]}';
-    return '${value.toStringAsFixed(value >= 10 ? 1 : 2)} ${units[unit]}';
   }
 
   @override

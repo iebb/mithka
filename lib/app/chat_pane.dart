@@ -80,10 +80,15 @@ class _ChatPaneState extends State<ChatPane> {
   }
 
   @override
-  Widget build(BuildContext context) => Navigator(
-    key: _navigatorKey,
-    pages: [_ChatPanePage(child: _replacement ?? widget.child)],
-    onDidRemovePage: (_) {},
+  Widget build(BuildContext context) => Semantics(
+    // A route hides everything painted before it from screen readers. Without
+    // its own container that took the chat list beside the pane along.
+    container: true,
+    child: Navigator(
+      key: _navigatorKey,
+      pages: [_ChatPanePage(child: _replacement ?? widget.child)],
+      onDidRemovePage: (_) {},
+    ),
   );
 }
 

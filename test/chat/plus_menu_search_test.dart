@@ -72,13 +72,13 @@ void main() {
     final selected = <String>[];
     await pumpMenu(tester, onSelect: selected.add);
     final searchRect = tester.getTopLeft(find.text('Search'));
-    final qrRect = tester.getTopLeft(find.text('Scan QR Code'));
+    final qrRect = tester.getTopLeft(find.text('Scan QR code'));
     expect(searchRect.dy, lessThan(qrRect.dy));
     expect(
       qrRect.dy,
       lessThan(tester.getTopLeft(find.text('Create group')).dy),
     );
-    await tester.tap(find.text('Scan QR Code'));
+    await tester.tap(find.text('Scan QR code'));
     expect(selected.single, AppStringKeys.chatListScanQrCode);
   });
 
@@ -110,7 +110,7 @@ void main() {
       lessThan(communityRect.dy),
       reason: 'search stays first',
     );
-    final nextRow = tester.getTopLeft(find.text('Scan QR Code'));
+    final nextRow = tester.getTopLeft(find.text('Scan QR code'));
     expect(
       nextRow.dy,
       lessThan(tester.getTopLeft(find.text('Create group')).dy),

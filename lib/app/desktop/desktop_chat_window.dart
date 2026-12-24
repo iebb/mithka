@@ -42,6 +42,7 @@ import '../chat_deep_link_controller.dart';
 import '../detail_content_reveal.dart';
 import '../global_video_split_host.dart';
 import '../scaled_app_view.dart';
+import 'desktop_call_bridge.dart';
 import 'desktop_chat_window_models.dart';
 import 'desktop_chat_window_stub.dart'
     if (dart.library.io) 'desktop_chat_window_io.dart'
@@ -159,7 +160,9 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
   late final ChatFolderTagController _folderTags = ChatFolderTagController(
     widget.prefs,
   );
-  late final CallManager _calls = CallManager()..start();
+  late final CallManager _calls = CallManager.forwarding(
+    DesktopCallBridge.requestCall,
+  );
   bool _presentationReloading = false;
   bool _presentationReloadQueued = false;
 
@@ -398,6 +401,7 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
             AppTheme.applyBrand(
               usesCloudTheme ? context.colors.linkBlue : _theme.brandColor,
               onAccent: usesCloudTheme ? context.colors.onAccent : null,
+              brightness: currentTheme.brightness,
             );
             final themedChild = Theme(
               data: _theme.applyAppTypography(
