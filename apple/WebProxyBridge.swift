@@ -4,18 +4,53 @@ import FlutterMacOS
 import Flutter
 #endif
 import WebKit
+import CFNetwork
 
 /// Transport-only views have an isolated data store and no application UI.
 /// Never propagate WebKit errors: their descriptions can contain the capability URL.
 final class WebProxyBridge {
+  private let systemProxy: FlutterMethodChannel
   private let channel: FlutterMethodChannel
   private var carriers: [String: WebProxyCarrier] = [:]
 
   init(messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(name: "mithka/web_proxy", binaryMessenger: messenger)
+    systemProxy = FlutterMethodChannel(name: "mithka/system_proxy", binaryMessenger: messenger)
+    systemProxy.setMethodCallHandler { call, result in
+      guard call.method == "resolve" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      // Ask CFNetwork for its route without making a request or evaluating PAC.
+      guard let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue(),
+            let routes = CFNetworkCopyProxiesForURL(
+              URL(string: "https://telegram.org/")! as CFURL, settings
+            ).takeRetainedValue() as? [[String: Any]], let route = routes.first else {
+        result(nil)
+        return
+      }
+      result(WebProxyBridge.endpoint(route))
+    }
     channel.setMethodCallHandler { [weak self] call, result in
       self?.handle(call, result: result)
     }
+  }
+
+  static func endpoint(_ route: [String: Any]) -> String? {
+    guard let type = route[kCFProxyTypeKey as String] as? String else { return nil }
+    if type == kCFProxyTypeNone as String { return "direct://" }
+    let scheme: String
+    if type == kCFProxyTypeHTTP as String || type == kCFProxyTypeHTTPS as String {
+      scheme = "http"
+    } else if type == kCFProxyTypeSOCKS as String {
+      scheme = "socks5"
+    } else {
+      return nil
+    }
+    guard let host = route[kCFProxyHostNameKey as String] as? String,
+          let port = route[kCFProxyPortNumberKey as String] as? Int else { return nil }
+    let address = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
+    return "\(scheme)://\(address):\(port)"
   }
 
   static func contentRules(origin: URL, prefix: String) -> [[String: Any]] {

@@ -1,6 +1,7 @@
 #include "flutter_window.h"
 
 #include <flutter/standard_method_codec.h>
+#include <winhttp.h>
 #include <optional>
 #include <variant>
 #include <vector>
@@ -87,6 +88,34 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   fonts_channel_ =
       SystemFontsChannel::Register(flutter_controller_->engine()->messenger());
+  system_proxy_ = std::make_unique<flutter::MethodChannel<Value>>(
+      flutter_controller_->engine()->messenger(), "mithka/system_proxy",
+      &flutter::StandardMethodCodec::GetInstance());
+  system_proxy_->SetMethodCallHandler([](const auto& call, auto result) {
+    if (call.method_name() != "resolve") {
+      result->NotImplemented();
+      return;
+    }
+    WINHTTP_CURRENT_USER_IE_PROXY_CONFIG config{};
+    if (!WinHttpGetIEProxyConfigForCurrentUser(&config)) {
+      if (GetLastError() == ERROR_FILE_NOT_FOUND) {
+        result->Success(Value("direct://"));
+      } else {
+        result->Error("proxy_settings");
+      }
+      return;
+    }
+    const auto proxy = Utf8FromUtf16(config.lpszProxy);
+    const bool script = config.lpszAutoConfigUrl != nullptr;
+    GlobalFree(config.lpszAutoConfigUrl);
+    GlobalFree(config.lpszProxy);
+    GlobalFree(config.lpszProxyBypass);
+    if (script) {
+      result->Error("proxy_script");
+    } else {
+      result->Success(Value(proxy.empty() ? "direct://" : "win:" + proxy));
+    }
+  });
   clipboard_ = std::make_unique<flutter::MethodChannel<Value>>(
       flutter_controller_->engine()->messenger(), "mithka/clipboard",
       &flutter::StandardMethodCodec::GetInstance());
@@ -129,6 +158,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   appearance_.reset();
+  system_proxy_.reset();
   clipboard_.reset();
   fonts_channel_.reset();
 

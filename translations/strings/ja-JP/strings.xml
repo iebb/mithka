@@ -3110,6 +3110,12 @@
     <string name="proxyDeleteUnavailable">利用できないプロキシを削除</string>
     <string name="proxyDeleteUnavailableMessage">最後のテストに失敗したプロキシをすべて削除しますか？この操作は元に戻せません。</string>
     <string name="proxyDescription">プロキシは Telegram への接続にのみ使用され、接続速度が低下する場合があります。</string>
+    <string name="proxyPreferIpv6">IPv6 での接続を試す</string>
+    <string name="proxySystem">システムのプロキシ設定を使う</string>
+    <string name="proxyCustom">カスタムプロキシを使う</string>
+    <string name="proxyChooseSaved">下のリストからプロキシを選んでください。</string>
+    <string name="proxyChangeFailed">接続設定を変更できませんでした。</string>
+    <string name="proxySystemUnavailable">システム設定を適用できませんでした。カスタムの HTTP または SOCKS5 プロキシをお試しください。</string>
     <string name="proxyDisabled">プロキシを使用しない</string>
     <string name="proxyHostOrIp">ホストまたは IP</string>
     <string name="proxyOptional">任意</string>

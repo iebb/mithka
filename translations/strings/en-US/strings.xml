@@ -3126,6 +3126,12 @@
     <string name="proxyDeleteUnavailable">Delete unavailable proxies</string>
     <string name="proxyDeleteUnavailableMessage">Remove every proxy whose last test failed? This cannot be undone.</string>
     <string name="proxyDescription">The proxy is only used to connect to Telegram and may slow down your connection.</string>
+    <string name="proxyPreferIpv6">Try connecting over IPv6</string>
+    <string name="proxySystem">Use system proxy settings</string>
+    <string name="proxyCustom">Use a custom proxy</string>
+    <string name="proxyChooseSaved">Choose a proxy from the list below.</string>
+    <string name="proxyChangeFailed">Could not change connection settings.</string>
+    <string name="proxySystemUnavailable">Could not apply system settings. Try a custom HTTP or SOCKS5 proxy.</string>
     <string name="proxyDisabled">No proxy</string>
     <string name="proxyHostOrIp">Host or IP</string>
     <string name="proxyOptional">Optional</string>

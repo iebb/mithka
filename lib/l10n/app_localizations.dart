@@ -3225,6 +3225,12 @@ abstract final class AppStringKeys {
   static const proxyDeleteUnavailable = 'proxyDeleteUnavailable';
   static const proxyDeleteUnavailableMessage = 'proxyDeleteUnavailableMessage';
   static const proxyDescription = 'proxyDescription';
+  static const proxyPreferIpv6 = 'proxyPreferIpv6';
+  static const proxySystem = 'proxySystem';
+  static const proxyCustom = 'proxyCustom';
+  static const proxyChooseSaved = 'proxyChooseSaved';
+  static const proxyChangeFailed = 'proxyChangeFailed';
+  static const proxySystemUnavailable = 'proxySystemUnavailable';
   static const proxyDisabled = 'proxyDisabled';
   static const proxyHostOrIp = 'proxyHostOrIp';
   static const proxyOptional = 'proxyOptional';

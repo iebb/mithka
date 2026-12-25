@@ -1,4 +1,5 @@
 import Foundation
+import CFNetwork
 import WebKit
 
 /// Compiles the production rules in WebKit, whose regex subset differs from
@@ -6,6 +7,15 @@ import WebKit
 @main
 struct WebProxyBridgeTest {
   static func main() {
+    let key = kCFProxyTypeKey as String
+    precondition(WebProxyBridge.endpoint([key: kCFProxyTypeNone]) == "direct://")
+    precondition(WebProxyBridge.endpoint([key: kCFProxyTypeAutoConfigurationURL]) == nil)
+    for (type, scheme) in [(kCFProxyTypeHTTPS, "http"), (kCFProxyTypeSOCKS, "socks5")] {
+      let route: [String: Any] = [
+        key: type, kCFProxyHostNameKey as String: "::1", kCFProxyPortNumberKey as String: 8080,
+      ]
+      precondition(WebProxyBridge.endpoint(route) == "\(scheme)://[::1]:8080")
+    }
     let cases = [
       ("https://relay.example", "/"),
       ("https://relay.example:443", "/relay/v2/"),

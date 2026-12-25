@@ -3110,6 +3110,12 @@
     <string name="proxyDeleteUnavailable">删除不可用的代理</string>
     <string name="proxyDeleteUnavailableMessage">删除所有最近检测失败的代理？此操作无法撤销。</string>
     <string name="proxyDescription">代理仅用于连接 Telegram，可能会降低连接速度。</string>
+    <string name="proxyPreferIpv6">尝试通过 IPv6 连接</string>
+    <string name="proxySystem">使用系统代理设置</string>
+    <string name="proxyCustom">使用自定义代理</string>
+    <string name="proxyChooseSaved">请从下方列表中选择代理。</string>
+    <string name="proxyChangeFailed">无法更改连接设置。</string>
+    <string name="proxySystemUnavailable">无法应用系统设置，请尝试自定义 HTTP 或 SOCKS5 代理。</string>
     <string name="proxyDisabled">不使用代理</string>
     <string name="proxyHostOrIp">主机或 IP</string>
     <string name="proxyOptional">可选</string>
