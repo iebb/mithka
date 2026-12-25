@@ -32,6 +32,7 @@ class GithubPackagesTest(unittest.TestCase):
             RELEASE_NAME="Mithka",
             ARTIFACT_LABEL=LABEL,
             MACOS_ONLY="false",
+            PRERELEASE="false",
         )
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -72,12 +73,16 @@ class GithubPackagesTest(unittest.TestCase):
         PACK.publish_group(self.release["tag_name"], LABEL, name, self.root, self.read)
 
     def test_open_both_public_channels_without_moving_latest(self):
-        for tag, nightly in [(TAG, False), (TAG + "-nightly.20261220.aaaaaaa", True)]:
+        tag = TAG
+        for nightly in (False, True):
+            os.environ["PRERELEASE"] = str(nightly).lower()
             self.release = None
             self.assertEqual(PACK.open_release(tag, SOURCE), 7)
             self.assertEqual(PACK.open_release(tag, SOURCE), 7)
             self.assertFalse(self.release["draft"])
             self.assertEqual(self.release["prerelease"], nightly)
+            self.assertEqual(self.release["tag_name"], TAG)
+            self.assertEqual(self.release["target_commitish"], "nightly" if nightly else "master")
             self.assertEqual(self.release["make_latest"], "false")
             self.assertEqual(self.release["assets"], [])
             for key, value in (
@@ -116,21 +121,34 @@ class GithubPackagesTest(unittest.TestCase):
         with patch.dict(os.environ, MACOS_ONLY="true"):
             PACK.finish(TAG, SOURCE, "7", LABEL, self.root, "notes", self.read)
 
+    def test_plain_tag_cannot_change_channel_or_accept_invalid_configuration(self):
+        PACK.open_release(TAG, SOURCE)
+        for flag in ("true", "", "maybe"):
+            with patch.dict(os.environ, PRERELEASE=flag), self.assertRaises(ValueError):
+                PACK.open_release(TAG, SOURCE)
+        self.assertIsNone(PACK.TAG.fullmatch(TAG + "-nightly.20261220.aaaaaaa"))
+
     def test_upload_requires_the_matching_version_and_nightly_commit(self):
-        tag = TAG + "-nightly.20261220.aaaaaaa"
+        nightly = "1.16.11-nightly-20261220-aaaaaaa"
         with patch.object(PACK, "publish_group") as publish:
-            for invalid in (tag, "v1.16.12"):
-                with self.assertRaises(ValueError):
-                    PACK.main("upload", invalid, SOURCE, "linux-arm64")
+            for channel, label in [
+                ("false", nightly), ("true", LABEL),
+                ("true", nightly.replace("aaaaaaa", "bbbbbbb")),
+                ("true", nightly.replace("1.16.11", "1.16.12")),
+                ("false", LABEL.replace("1.16.11", "1.16.12")),
+            ]:
+                with patch.dict(os.environ, PRERELEASE=channel, ARTIFACT_LABEL=label):
+                    with self.assertRaises(ValueError):
+                        PACK.main("upload", TAG, SOURCE, "linux-arm64")
             publish.assert_not_called()
-            with patch.dict(
-                os.environ, ARTIFACT_LABEL="1.16.11-nightly-20261220-aaaaaaa"
-            ):
-                PACK.main("upload", tag, SOURCE, "linux-arm64")
+            with patch.dict(os.environ, PRERELEASE="true", ARTIFACT_LABEL=nightly):
+                PACK.main("upload", TAG, SOURCE, "linux-arm64")
             publish.assert_called_once()
 
     def test_finalization_uses_original_id_and_only_promotes_verified_stable(self):
-        for tag, nightly in [(TAG, False), (TAG + "-nightly.20261220.aaaaaaa", True)]:
+        tag = TAG
+        for nightly in (False, True):
+            os.environ["PRERELEASE"] = str(nightly).lower()
             self.release = None
             PACK.open_release(tag, SOURCE)
             self.calls.clear()

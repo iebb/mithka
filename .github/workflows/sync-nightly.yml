@@ -140,7 +140,17 @@ jobs:
           else
             nightly_patch=$((master_patch + 1))
           fi
-          nightly_version="$master_major.$master_minor.$nightly_patch"
+          # Stable releases and nightlies share one public tag namespace.
+          # Skip versions already reserved by an independent store build.
+          prefix="$master_major.$master_minor."
+          while read -r reserved; do
+            version="${reserved#*v}"
+            patch="${version#"$prefix"}"
+            if [[ "$patch" =~ ^[0-9]+$ ]] && (( 10#$patch >= nightly_patch )); then
+              nightly_patch=$((10#$patch + 1))
+            fi
+          done < <(git tag --list "v$prefix*" "store-v$prefix*")
+          nightly_version="$prefix$nightly_patch"
           case "$master_raw" in
             *+*) nightly_raw="$nightly_version+${master_raw#*+}" ;;
             *) nightly_raw="$nightly_version" ;;
@@ -172,7 +182,9 @@ jobs:
           fi
           git diff --check --cached
           git commit -m "chore: sync nightly $nightly_version"
-          git push origin HEAD:nightly
+          tag="v$nightly_version"
+          git tag -a "$tag" HEAD -m "Mithka $tag"
+          git push --atomic origin HEAD:nightly "refs/tags/$tag"
           {
             echo "changed=true"
             echo "nightly_commit=$(git rev-parse HEAD)"
@@ -180,19 +192,17 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "nightly now contains master at app version $nightly_raw; Android version code $android_version_code"
 
-      - name: Open the dated prerelease for this sync
+      - name: Open the versioned prerelease for this sync
         if: steps.sync.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_COMMIT: ${{ steps.sync.outputs.nightly_commit }}
           VERSION: ${{ steps.sync.outputs.nightly_version }}
+          PRERELEASE: 'true'
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
-          day="$(TZ=UTC git show -s --format=%cd --date=format-local:%Y%m%d HEAD)"
-          tag="v$VERSION-nightly.$day.${SOURCE_COMMIT::7}"
-          git tag -a "$tag" "$SOURCE_COMMIT" -m "Mithka $tag"
-          git push origin "refs/tags/$tag"
+          tag="v$VERSION"
           python3 scripts/github_packages.py open "$tag" "$SOURCE_COMMIT"
 
       - name: Dispatch nightly releases

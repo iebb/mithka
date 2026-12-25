@@ -42,6 +42,7 @@ jobs:
           python-version: '3.12'
       - name: Coordinate the pinned store release
         env:
+          PRERELEASE: 'false'
           GH_TOKEN: ${{ github.token }}
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}

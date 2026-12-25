@@ -1121,6 +1121,9 @@ class WeeklyReleaseTest(unittest.TestCase):
                     RELEASE.command("git", "tag", "store-v1.8.9")
                     self.assertEqual(RELEASE.prepare("2026-10-30", state, play)["version"], "1.8.10")
                     RELEASE.command("git", "tag", "-d", "store-v1.8.9")
+                    RELEASE.command("git", "tag", "v1.8.10")
+                    self.assertEqual(RELEASE.prepare("2026-10-30", state, play)["version"], "1.8.11")
+                    RELEASE.command("git", "tag", "-d", "v1.8.10")
                     for platform in ("IOS", "TV_OS"):
                         with (
                             self.subTest(platform=platform),

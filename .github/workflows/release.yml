@@ -148,10 +148,10 @@ jobs:
           else
             case "$branch_name" in
             nightly)
-              # Anchor the tag to the sync commit even across UTC midnight.
+              # Anchor package filenames to the sync commit even across UTC midnight.
               release_title_date="$(TZ=UTC git show -s --format=%cd --date=format-local:%Y-%m-%d HEAD)"
               release_date="${release_title_date//-/}"
-              release_tag="v${app_version}-nightly.${release_date}.${short_sha}"
+              release_tag="v$app_version"
               release_name="v${app_version} Nightly ${release_title_date} (${short_sha})"
               release_channel="nightly pre-release"
               artifact_label="${app_version}-nightly-${release_date}-${short_sha}"
@@ -234,6 +234,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
           # A pinned store checkout can predate the publishing helper.
           if ! git cat-file -e "$GITHUB_WORKFLOW_SHA:scripts/github_packages.py" 2>/dev/null; then
@@ -453,6 +454,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
           RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
           ARTIFACT_LABEL: ${{ needs.prepare.outputs.artifact_label }}
           PACKAGE_GROUP: android-${{ matrix.abi }}
@@ -871,6 +873,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
           RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
           ARTIFACT_LABEL: ${{ needs.prepare.outputs.artifact_label }}
           PACKAGE_GROUP: ${{ matrix.platform }}-${{ matrix.architecture }}
@@ -1411,6 +1414,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
           RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
           ARTIFACT_LABEL: ${{ needs.prepare.outputs.artifact_label }}
         run: python3 scripts/github_packages.py upload "$RELEASE_TAG" "$SOURCE_COMMIT" ohos-arm64
@@ -1532,9 +1536,9 @@ jobs:
           : > release-notes.md
           if [ "$PRERELEASE" = "true" ]; then
             previous_tag="$(
-              git tag --list 'v*-nightly.*' --sort=-creatordate \
+              git tag --merged "$SOURCE_COMMIT" --list 'v*' --sort=-creatordate \
                 | awk -v current="$RELEASE_TAG" \
-                  '$0 != current && !found { print; found=1 }'
+                  '$0 != current && !found && /^v[0-9]+\.[0-9]+\.[0-9]+(-nightly\.[0-9]+\.[a-f0-9]+)?$/ { print; found=1 }'
             )"
             if [ -n "$previous_tag" ] && \
               git merge-base --is-ancestor "$previous_tag" "$GITHUB_SHA"; then
@@ -1575,6 +1579,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
           RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
           ARTIFACT_LABEL: ${{ needs.prepare.outputs.artifact_label }}
           RELEASE_NAME: ${{ needs.prepare.outputs.release_name }}

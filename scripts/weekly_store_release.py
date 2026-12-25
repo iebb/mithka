@@ -426,11 +426,11 @@ def prepare(key, state, play, apply=False, base_validator=None, *, existing_only
     if not match:
         raise Error("master has no normal version and numeric build metadata")
     used = [item["version"] for item in state["versions"] + state["trains"]]
-    # AppGallery-only builds also have immutable store tags. Do not reuse
-    # their versions even when the other stores have not seen them.
+    # The public version tag reserves a patch even before store APIs see
+    # the build. Include older store-only snapshot markers as well.
     used.extend(
-        tag.removeprefix("store-v") for tag in tags
-        if re.fullmatch(r"store-v\d+\.\d+\.\d+", tag)
+        tag.removeprefix("store-").removeprefix("v") for tag in tags
+        if re.fullmatch(r"(?:store-)?v\d+\.\d+\.\d+", tag)
     )
     nightly_raw = command("git", "show", "origin/nightly:pubspec.yaml")
     nightly_version = re.search(
