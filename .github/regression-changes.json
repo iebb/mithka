@@ -47,5 +47,19 @@
     "after": "af718b89f24f18e56e929f99bac3e1b9c8fe72a2",
     "replacement": "test/chat/composer_split_bottom_edge_test.dart",
     "reason": "The composer's icon strip now uses 6pt bottom padding instead of 8pt (and the input row drops its duplicate bottom inset when the strip follows), so the distance from the icon cell bottom to the reported 34pt inset edge changes from 42pt to 40pt. Both the split-pane and ordinary phone cases pin 34 + 6 = 40."
+  },
+  {
+    "path": "test/chat/message_mention_tap_test.dart",
+    "before": "c88682ba5def265475a6fe87264a4e74b803c32b",
+    "after": "458a489ea9e8aff8d98e7fe668e7c3a84e4e029d",
+    "replacement": "test/chat/message_mention_tap_test.dart",
+    "reason": "User links and mentions now open the resolved user's profile instead of creating a private chat, so the updated test asserts ProfileDetailView and no pending chat deep link, including the tg:// fallback path; the fully failed mention still never launches a browser."
+  },
+  {
+    "path": "test/chat/message_button_deep_link_test.dart",
+    "before": "c9ae15fd2934c1c418981dad4bc08f7880d307a3",
+    "after": "3c657118487d9ef99b23920d8c02bb4efc7744d5",
+    "replacement": "test/chat/message_button_deep_link_test.dart",
+    "reason": "The fake searchPublicChat response for the default channel lookup returned chatTypePrivate for both usernames, so the new private-username-opens-profile rule sent the channel URL to a profile. The fixture now returns a channel chatTypeSupergroup {supergroup_id: 9999, is_channel: true} named Announcements for the channel lookup while verify_gate_bot remains a private user chat; all assertions are unchanged."
   }
 ]

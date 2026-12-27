@@ -100,13 +100,22 @@ void main() {
               },
               _ => {'@type': 'internalLinkTypeUnknownDeepLink'},
             },
+            'searchPublicChat' when request['username'] == 'verify_gate_bot' =>
+              {
+                '@type': 'chat',
+                'id': 6001,
+                'title': 'Verify gate bot',
+                'type': {'@type': 'chatTypePrivate', 'user_id': 6002},
+              },
             'searchPublicChat' => {
               '@type': 'chat',
-              'id': request['username'] == 'verify_gate_bot' ? 6001 : -1009999,
-              'title': request['username'] == 'verify_gate_bot'
-                  ? 'Verify gate bot'
-                  : 'Announcements',
-              'type': {'@type': 'chatTypePrivate', 'user_id': 6002},
+              'id': -1009999,
+              'title': 'Announcements',
+              'type': {
+                '@type': 'chatTypeSupergroup',
+                'supergroup_id': 9999,
+                'is_channel': true,
+              },
             },
             'getOption' => {'@type': 'optionValueInteger', 'value': '1024'},
             'getCountries' => {'@type': 'countries', 'countries': const []},
