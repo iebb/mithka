@@ -2020,6 +2020,7 @@
     <string name="groupAdministrationValue1JoinedMembers">{value1} joined members</string>
     <string name="groupAdministrationValue1Pending">{value1} pending</string>
     <string name="groupAdministrationValue1PurchaseOptions">{value1} purchase options</string>
+    <string name="groupAdministrationValue1ReadyToLaunch">{value1} ready to launch</string>
     <string name="groupAdministrationViaSharedFolder">Via shared folder</string>
     <string name="groupAppearanceAutomaticTranslation">Automatic translation</string>
     <string name="groupAppearanceBoostLevel">Current boost level: {value1}</string>

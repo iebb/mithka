@@ -2012,6 +2012,7 @@
     <string name="groupAdministrationValue1JoinedMembers">参加メンバー {value1} 人</string>
     <string name="groupAdministrationValue1Pending">承認待ち {value1} 人</string>
     <string name="groupAdministrationValue1PurchaseOptions">購入オプション {value1} 件</string>
+    <string name="groupAdministrationValue1ReadyToLaunch">{value1} 件開始可能</string>
     <string name="groupAdministrationViaSharedFolder">共有フォルダー経由</string>
     <string name="groupAppearanceAutomaticTranslation">自動翻訳</string>
     <string name="groupAppearanceBoostLevel">現在のブーストレベル: {value1}</string>
