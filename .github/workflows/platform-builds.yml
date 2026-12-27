@@ -19,6 +19,11 @@ on:
       - 'android/settings.gradle.kts'
       - 'linux/runner/**'
       - 'packages/mithka_call/**'
+      - 'scripts/build-ntgcalls.sh'
+      - 'scripts/ntgcalls-manifest.json'
+      - 'scripts/build-linux-appimage.sh'
+      - 'scripts/test-linux-appimage.sh'
+      - 'linux/appimage/**'
       - 'packages/mithka_sticker/**'
       - 'pubspec.lock'
       - 'third_party/video_player_avfoundation/**'
@@ -227,12 +232,26 @@ jobs:
               exit 1
             fi
           done
+      - name: Cache patched Linux call engine
+        if: matrix.platform == 'linux'
+        id: linux-calls
+        uses: actions/cache@v6
+        with:
+          path: native-libs/ntgcalls
+          key: ntgcalls-${{ matrix.platform }}-${{ matrix.architecture }}-${{ hashFiles('scripts/ntgcalls-manifest.json', 'scripts/build-ntgcalls.sh', 'packages/mithka_call/patches/*') }}
+      - name: Build the same call engine as the Linux packages
+        if: matrix.platform == 'linux' && steps.linux-calls.outputs.cache-hit != 'true'
+        run: |
+          # The pinned container needs 9 GB unpacked on this disposable runner.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          scripts/build-ntgcalls.sh "$RUNNER_TEMP/engine"
       - name: Build Linux release
         if: matrix.platform == 'linux'
         run: |
           flutter build linux --release --target-platform=linux-${{ matrix.architecture }} \
             --dart-define=I_DONT_FUCKING_CARE_ABOUT_TOS=false
           bundle='build/linux/${{ matrix.architecture }}/release/bundle'
+          test -s "$bundle/lib/libntgcalls.so"
           # Check the tarball launcher too, before linuxdeploy rewrites RUNPATH.
           readelf -d "$bundle/mithka" | awk '
             /NEEDED.*\[libgcc_s[.]so[.]1\]/ {gcc=NR}
@@ -261,7 +280,7 @@ jobs:
           timeout 40s dbus-run-session -- xvfb-run -a gdb -nx -batch \
             -ex 'set print frame-arguments none' -ex 'set debuginfod enabled off' \
             -ex 'set print thread-events off' -ex 'set breakpoint pending on' \
-            -ex 'break std::terminate()' -ex run -ex 'bt 40' \
+            -ex 'break std::terminate()' -ex run -ex 'bt 40' -ex 'info sharedlibrary libgobject' \
             --args /bin/bash "$PWD/squashfs-root/AppRun"
 
       - name: Build macOS release
