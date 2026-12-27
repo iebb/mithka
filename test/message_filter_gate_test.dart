@@ -646,7 +646,7 @@ void main() {
     test('a rule pack downloaded and enabled filters text', () async {
       final prefs = await SharedPreferences.getInstance();
       const body = '# targeted-vpn\nre:vpn\nre:airport\n';
-      final packs = [
+      const packs = [
         FilterRulePack(
           id: 'targeted-vpn',
           name: 'VPN',
