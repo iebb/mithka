@@ -192,7 +192,7 @@ jobs:
             libkeybinder-3.0-dev libsecret-1-dev libpulse0 \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good gstreamer1.0-libav \
             libgirepository1.0-dev librsvg2-dev patchelf \
-            desktop-file-utils ninja-build pkg-config xvfb xdotool
+            desktop-file-utils ninja-build pkg-config xvfb xdotool gdb
       - name: Select Xcode 26
         # Pengram.icon is an Icon Composer asset; only Xcode 26+ compiles it.
         if: matrix.platform == 'macos'
@@ -237,6 +237,24 @@ jobs:
           install -m 0755 native-libs/libtdjson.so "$bundle/lib/libtdjson.so"
           scripts/build-linux-appimage.sh '${{ matrix.architecture }}' "$bundle" "$RUNNER_TEMP/mithka.AppImage"
           scripts/test-linux-appimage.sh "$RUNNER_TEMP/mithka.AppImage"
+      - name: Trace a failed credential-free Linux startup
+        if: failure() && matrix.platform == 'linux'
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          test -x ./mithka.AppImage || exit 0
+          ./mithka.AppImage --appimage-extract > /dev/null
+          HOME="$(mktemp -d)"
+          export HOME LIBGL_ALWAYS_SOFTWARE=1
+          export XDG_CONFIG_HOME="$HOME/config" XDG_DATA_HOME="$HOME/data" XDG_CACHE_HOME="$HOME/cache"
+          # Reproduce through AppRun with the same bundled libraries. Never
+          # dump arguments, locals, process memory or an environment listing.
+          timeout 40s dbus-run-session -- xvfb-run -a gdb -nx -batch \
+            -ex 'set print frame-arguments none' -ex 'set debuginfod enabled off' \
+            -ex 'set print thread-events off' -ex 'set breakpoint pending on' \
+            -ex 'break std::terminate()' -ex run -ex 'bt 40' \
+            --args /bin/bash "$PWD/squashfs-root/AppRun"
+
       - name: Build macOS release
         if: matrix.platform == 'macos'
         run: |
