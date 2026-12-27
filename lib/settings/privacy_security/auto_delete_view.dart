@@ -75,7 +75,10 @@ class _AutoDeleteViewState extends State<AutoDeleteView> {
     } catch (error) {
       if (mounted) {
         if (!_everLoaded) {
-          setState(() => _loadFailed = true);
+          setState(() {
+            _loadFailed = true;
+            _loading = false;
+          });
           return;
         }
         showErrorToast(context, error);
