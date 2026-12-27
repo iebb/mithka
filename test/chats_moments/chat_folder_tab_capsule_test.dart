@@ -2,8 +2,9 @@
 // icon and label (the reference client's tab selector), not an underline bar.
 // The pill is 28dp tall with a 14dp corner radius, the accent at ~20% alpha
 // (50/255) and a 1dp accent stroke; fill and stroke follow the same highlight
-// a folder swipe animates. The unread badge is coloured by mute state (accent
-// only when the folder holds an unmuted unread chat), not by selection.
+// a folder swipe animates. The unread badge is coloured by selection (accent
+// on the selected folder, grey elsewhere), not by mute state, and its fill
+// lerps with that same highlight so it fades in step with the swipe.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -106,14 +107,13 @@ Future<void> _pumpChatList(
       'chat': {
         ..._chat(200 + i),
         'title': 'Folder chat $i',
+        // A muted unread chat: the badge must still take the accent when its
+        // folder is selected (selection, not mute, drives the colour).
         'unread_count': 3,
-        // Folder 1 holds an UNMUTED unread chat (accent badge); folders 2
-        // and 3 hold MUTED unread chats (grey badges), regardless of which
-        // folder is selected.
         'notification_settings': {
           '@type': 'chatNotificationSettings',
           'use_default_mute_for': false,
-          'mute_for': i == 1 ? 0 : 2147483647,
+          'mute_for': 2147483647,
         },
         'positions': [
           {
@@ -238,14 +238,14 @@ void main() {
         .color!;
   }
 
-  testWidgets('the unread badge is coloured by mute state, not selection', (
+  testWidgets('the unread badge is coloured by selection, not mute', (
     tester,
   ) async {
     await _pumpChatList(tester, updates);
     final grey = AppColors.light.textTertiary;
 
-    // Folder 1 holds an unmuted unread chat, folder 2 a muted one. The badge
-    // colour follows mute state and must not change when selection moves.
+    // Every folder holds a MUTED unread chat. The old mute-based colour left
+    // all of them grey forever; the badge must follow the selected folder.
     await tester.tap(find.text('Folder 1'));
     await tester.pumpAndSettle();
     expect(badgeColor(tester, '1'), AppTheme.brand);
@@ -253,10 +253,72 @@ void main() {
 
     await tester.tap(find.text('Folder 2'));
     await tester.pumpAndSettle();
-    expect(badgeColor(tester, '1'), AppTheme.brand);
-    expect(badgeColor(tester, '2'), grey);
+    expect(badgeColor(tester, '2'), AppTheme.brand);
+    expect(badgeColor(tester, '1'), grey);
 
     await _dispose(tester);
+  });
+
+  testWidgets('the unread badge fades with the swipe, not snaps at landing', (
+    tester,
+  ) async {
+    await _pumpChatList(tester, updates);
+    final grey = AppColors.light.textTertiary;
+
+    // "All" is selected on open, so Folder 1's badge starts grey.
+    expect(badgeColor(tester, '1'), grey);
+
+    await tester.tap(find.text('Folder 1'));
+    await tester.pump(); // start the settle slide
+    await tester.pump(const Duration(milliseconds: 80)); // mid-flight
+
+    // Mid-swipe the badge sits between grey and the accent: it lerps with the
+    // capsule highlight while the list is still travelling. A boolean
+    // `accent: selected` would keep it grey until the switch commits.
+    final mid = badgeColor(tester, '1');
+    expect(mid, isNot(grey));
+    expect(mid, isNot(AppTheme.brand));
+
+    await tester.pumpAndSettle();
+    expect(badgeColor(tester, '1'), AppTheme.brand);
+
+    await _dispose(tester);
+  });
+
+  testWidgets('FolderUnreadBadge lerps its fill with the highlight', (
+    tester,
+  ) async {
+    Future<Color> pumpBadge(double? highlight, {bool accent = false}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(extensions: [AppColors.light]),
+          home: Scaffold(
+            body: Center(
+              child: FolderUnreadBadge(
+                label: '3',
+                accent: accent,
+                highlight: highlight,
+              ),
+            ),
+          ),
+        ),
+      );
+      final container = find
+          .descendant(
+            of: find.byType(FolderUnreadBadge),
+            matching: find.byType(Container),
+          )
+          .first;
+      return (tester.widget<Container>(container).decoration! as BoxDecoration)
+          .color!;
+    }
+
+    final grey = AppColors.light.textTertiary;
+    expect(await pumpBadge(0), grey);
+    expect(await pumpBadge(1), AppTheme.brand);
+    expect(await pumpBadge(0.5), Color.lerp(grey, AppTheme.brand, 0.5));
+    // The continuous highlight wins over the static accent bool.
+    expect(await pumpBadge(0, accent: true), grey);
   });
 
   testWidgets('a folder tab keeps a 44pt hit target around its capsule', (
@@ -275,7 +337,7 @@ void main() {
   });
 
   testWidgets(
-    'the hit lane stays transparent below the painted strip and the search pill keeps the strip gap',
+    'the tab lane is one painted surface with its bottom divider and a compact 4pt search gap',
     (tester) async {
       await _pumpChatList(tester, updates);
       final lane = tester.getRect(
@@ -285,11 +347,12 @@ void main() {
         find.byKey(const ValueKey('chat-folder-tabs-visual')),
       );
       expect(lane.height, greaterThanOrEqualTo(44));
-      expect(visual.height, lessThan(40));
-      expect(lane.bottom, greaterThan(visual.bottom));
-      // The lane is a plain height box, not a painted surface: only the 38pt
-      // visual strip carries the header wash and its divider, so no tinted
-      // band shows below the hairline above the rows.
+      expect(visual.height, closeTo(lane.height, 0.5));
+      expect(visual.bottom, moreOrLessEquals(lane.bottom));
+      expect(visual.top, moreOrLessEquals(lane.top));
+      // One DecoratedBox paints the whole lane's header wash with the single
+      // hairline divider at the lane bottom — no divider floating above a
+      // background-coloured tail.
       final laneBox = tester.widget<SizedBox>(
         find.byKey(const ValueKey('chat-folder-tabs-lane')),
       );
@@ -300,13 +363,17 @@ void main() {
       final visualDeco = visualBox.decoration as BoxDecoration;
       expect(visualDeco.color, AppColors.light.listHeaderTint);
       expect(visualDeco.border!.bottom.color, AppColors.light.divider);
+      expect(visualDeco.border!.bottom.width, 0.5);
+      final searchBox = tester.widget<Container>(
+        find.byKey(const ValueKey('chat-list-inline-search')),
+      );
+      expect(searchBox.color, AppColors.light.listHeaderTint);
       final searchHit = tester.getRect(
         find.byKey(const ValueKey('chat-list-search-hit')),
       );
-      // Original 38pt-strip gap: the 44pt hit lane tucks into the search
-      // slot so the pill stays ~8.5pt below the painted strip, not 14.5pt.
-      expect(searchHit.top - visual.bottom, lessThan(10));
-      expect(searchHit.top - visual.bottom, greaterThan(6));
+      // Compact uniform breathing room below the single lane divider.
+      expect(searchHit.top - visual.bottom, closeTo(4, 0.5));
+      expect(searchHit.top - visual.bottom, lessThan(6));
       await _dispose(tester);
     },
   );
