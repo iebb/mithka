@@ -264,7 +264,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Use the original SDK for snapshots predating .fvmrc
         if: inputs.source_commit != ''

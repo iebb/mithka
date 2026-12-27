@@ -15,6 +15,9 @@ on:
     paths:
       - '.github/workflows/platform-builds.yml'
       - '.fvmrc'
+      - 'android/gradle/wrapper/gradle-wrapper.properties'
+      - 'android/settings.gradle.kts'
+      - 'linux/runner/**'
       - 'packages/mithka_call/**'
       - 'packages/mithka_sticker/**'
       - 'pubspec.lock'
@@ -107,7 +110,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: subosito/flutter-action@v2
         with:
           flutter-version-file: .fvmrc
