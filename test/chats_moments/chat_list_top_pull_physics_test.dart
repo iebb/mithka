@@ -235,53 +235,49 @@ void main() {
 
   group('archive pull physics', _archivePullParallaxTests);
 
-  testWidgets(
-    'no archive: top pull does not rubber-band the chat list',
-    (tester) async {
-      await _pump(
-        tester,
-        updates,
-        chats: [_chat(1, order: 300), _chat(2, order: 200), _chat(3)],
-      );
-      final pixels = await _pullDownFromTop(tester, fingersDown: 200);
-      expect(
-        pixels,
-        0.0,
-        reason:
-            'without a pull-down archive the top edge follows the platform '
-            'default — no long elastic drag with nothing to reveal',
-      );
-      await _dispose(tester);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testWidgets('no archive: top pull does not rubber-band the chat list', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      updates,
+      chats: [_chat(1, order: 300), _chat(2, order: 200), _chat(3)],
+    );
+    final pixels = await _pullDownFromTop(tester, fingersDown: 200);
+    expect(
+      pixels,
+      0.0,
+      reason:
+          'without a pull-down archive the top edge follows the platform '
+          'default — no long elastic drag with nothing to reveal',
+    );
+    await _dispose(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets(
-    'with archive: top pull keeps revealing the archive slot',
-    (tester) async {
-      await _pump(
-        tester,
-        updates,
-        chats: [
-          _chat(1, order: 300),
-          _chat(2, order: 200),
-          _chat(3),
-          _chat(101, list: 'chatListArchive', order: 50),
-        ],
-      );
-      expect(
-        find.byType(ChatListPullDownArchiveSlot),
-        findsOneWidget,
-        reason: 'fixture must mount the pull-down archive slot',
-      );
-      final pixels = await _pullDownFromTop(tester, fingersDown: 200);
-      expect(
-        pixels,
-        lessThan(0),
-        reason: 'the archive reveal keeps its elastic negative offset',
-      );
-      await _dispose(tester);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testWidgets('with archive: top pull keeps revealing the archive slot', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      updates,
+      chats: [
+        _chat(1, order: 300),
+        _chat(2, order: 200),
+        _chat(3),
+        _chat(101, list: 'chatListArchive', order: 50),
+      ],
+    );
+    expect(
+      find.byType(ChatListPullDownArchiveSlot),
+      findsOneWidget,
+      reason: 'fixture must mount the pull-down archive slot',
+    );
+    final pixels = await _pullDownFromTop(tester, fingersDown: 200);
+    expect(
+      pixels,
+      lessThan(0),
+      reason: 'the archive reveal keeps its elastic negative offset',
+    );
+    await _dispose(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }

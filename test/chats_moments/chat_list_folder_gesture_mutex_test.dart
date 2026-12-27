@@ -142,50 +142,48 @@ void main() {
     await updates.close();
   });
 
-  testWidgets(
-    'a folder drag cancels the vertical scroll it started as',
-    (tester) async {
-      await _pumpFolderPager(
-        tester,
-        updates,
-        prefs: {'chatListSwipeMode.v1': 'switchFolders'},
-      );
-      final firstRow = tester.getTopLeft(find.text('Chat 991')).dy;
-      final gesture = await tester.startGesture(Offset(200, firstRow + 60));
-      await tester.pump(const Duration(milliseconds: 40));
-      // Scroll the list upward first — the drag is owned by the vertical
-      // scrollable at this point.
-      for (var i = 0; i < 6; i++) {
-        await gesture.moveBy(const Offset(0, -30));
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      final scrolled = _chatListPixels(tester);
-      expect(scrolled, greaterThan(0), reason: 'the list scrolls first');
-      // Now bend the same contact sideways into a folder swipe.
-      for (var i = 0; i < 8; i++) {
-        await gesture.moveBy(const Offset(-40, 0));
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      final duringFolderDrag = _chatListPixels(tester);
-      await gesture.up();
+  testWidgets('a folder drag cancels the vertical scroll it started as', (
+    tester,
+  ) async {
+    await _pumpFolderPager(
+      tester,
+      updates,
+      prefs: {'chatListSwipeMode.v1': 'switchFolders'},
+    );
+    final firstRow = tester.getTopLeft(find.text('Chat 991')).dy;
+    final gesture = await tester.startGesture(Offset(200, firstRow + 60));
+    await tester.pump(const Duration(milliseconds: 40));
+    // Scroll the list upward first — the drag is owned by the vertical
+    // scrollable at this point.
+    for (var i = 0; i < 6; i++) {
+      await gesture.moveBy(const Offset(0, -30));
       await tester.pump(const Duration(milliseconds: 16));
-      final afterUp = _chatListPixels(tester);
-      expect(
-        duringFolderDrag,
-        moreOrLessEquals(scrolled, epsilon: 1),
-        reason:
-            'once the folder drag owns the contact the list must stop '
-            'scrolling instead of stacking both axes',
-      );
-      expect(
-        afterUp,
-        moreOrLessEquals(scrolled, epsilon: 1),
-        reason: 'the list does not inherit leftover drag travel',
-      );
-      await _dispose(tester);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+    }
+    final scrolled = _chatListPixels(tester);
+    expect(scrolled, greaterThan(0), reason: 'the list scrolls first');
+    // Now bend the same contact sideways into a folder swipe.
+    for (var i = 0; i < 8; i++) {
+      await gesture.moveBy(const Offset(-40, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final duringFolderDrag = _chatListPixels(tester);
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 16));
+    final afterUp = _chatListPixels(tester);
+    expect(
+      duringFolderDrag,
+      moreOrLessEquals(scrolled, epsilon: 1),
+      reason:
+          'once the folder drag owns the contact the list must stop '
+          'scrolling instead of stacking both axes',
+    );
+    expect(
+      afterUp,
+      moreOrLessEquals(scrolled, epsilon: 1),
+      reason: 'the list does not inherit leftover drag travel',
+    );
+    await _dispose(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets(
     'scrolling up carries the revealed archive row and the search row out as '

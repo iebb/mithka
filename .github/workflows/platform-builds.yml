@@ -4,11 +4,17 @@ name: Release build verification
 # release/tag creation, or real Telegram credentials. Native Firebase client
 # files identify the existing public SDK apps; they are checked against Dart.
 on:
+  workflow_call:
+    inputs:
+      flutter_upgrade:
+        type: boolean
+        default: false
   workflow_dispatch:
   push:
     branches: [master]
     paths:
       - '.github/workflows/platform-builds.yml'
+      - '.fvmrc'
       - 'packages/mithka_call/**'
       - 'packages/mithka_sticker/**'
       - 'pubspec.lock'
@@ -24,7 +30,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: platform-builds-${{ github.ref }}
+  group: platform-builds-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -37,12 +43,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/apply-flutter-upgrade
+        if: inputs.flutter_upgrade == true
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.2'
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
       - name: Prepare release SDK and native dependencies
@@ -94,13 +102,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/apply-flutter-upgrade
+        if: inputs.flutter_upgrade == true
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.2'
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
       - name: Prepare credential-free app and both shipping Android ABIs
@@ -147,10 +157,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/apply-flutter-upgrade
+        if: inputs.flutter_upgrade == true
       - uses: subosito/flutter-action@v2
         if: matrix.flutter_source == 'archive'
         with:
-          flutter-version: '3.44.2'
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
       - name: Install Flutter on arm64
@@ -164,7 +176,7 @@ jobs:
             flutter_install="$RUNNER_TEMP/flutter"
             flutter_bin="$flutter_install/bin"
           fi
-          git clone --depth 1 --branch 3.44.2 --config advice.detachedHead=false \
+          git clone --depth 1 --branch "$(jq -er .flutter .fvmrc)" --config advice.detachedHead=false \
             https://github.com/flutter/flutter.git "$flutter_install"
           "$flutter_install/bin/flutter" --version
           echo "$flutter_bin" >> "$GITHUB_PATH"

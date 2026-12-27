@@ -197,128 +197,120 @@ void main() {
     await updates.close();
   });
 
-  testWidgets(
-    'the archive row fades in and its halo blooms then dies',
-    (tester) async {
-      await _pump(tester, updates);
-      final gesture = await _revealArchive(tester);
+  testWidgets('the archive row fades in and its halo blooms then dies', (
+    tester,
+  ) async {
+    await _pump(tester, updates);
+    final gesture = await _revealArchive(tester);
 
+    expect(
+      find.byType(ChatListPullDownArchiveReveal),
+      findsOneWidget,
+      reason: 'the reveal transition must wrap the arriving row',
+    );
+    expect(
+      _contentOpacity(tester),
+      lessThan(0.05),
+      reason:
+          'the row arrives empty: its background is the list colour, so the '
+          'first frame must not cut the content in',
+    );
+
+    await tester.pump(const Duration(milliseconds: 180));
+    final midOpacity = _contentOpacity(tester);
+    final midGlow = _glowProgress(tester);
+    expect(
+      midOpacity,
+      allOf(greaterThan(0.0), lessThan(1.0)),
+      reason: 'the content is mid-fade at 180ms',
+    );
+    expect(
+      midGlow,
+      greaterThan(0.0),
+      reason: 'the halo is lit while the row fills its slot',
+    );
+
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      _contentOpacity(tester),
+      1.0,
+      reason: 'the row is fully in by the end of the transition',
+    );
+    expect(
+      _glowProgress(tester),
+      0.0,
+      reason: 'the halo is a passing light, not a permanent state',
+    );
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(_contentOpacity(tester), 1.0);
+    expect(_glowProgress(tester), 0.0);
+    expect(find.byType(ArchivedChatsRow), findsOneWidget);
+
+    await _dispose(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('the arrival light falls from the top edge of the row', (
+    tester,
+  ) async {
+    await _pump(tester, updates);
+    final gesture = await _revealArchive(tester);
+    // Peak of the light, row fully in.
+    await tester.pump(const Duration(milliseconds: 180));
+
+    final row = tester.getRect(find.byType(ArchivedChatsRow));
+    final bytes = await _capture(tester);
+    final width =
+        tester.view.physicalSize.width ~/ tester.view.devicePixelRatio;
+    // From 12% down: the row's first few pixels sit under the pinned search
+    // row while the slot is still growing.
+    final bands = [
+      for (final fraction in [0.12, 0.35, 0.58, 0.8])
+        _bandWarmth(bytes, width, row, fraction, 0.08),
+    ];
+    for (var i = 1; i < bands.length; i++) {
       expect(
-        find.byType(ChatListPullDownArchiveReveal),
-        findsOneWidget,
-        reason: 'the reveal transition must wrap the arriving row',
-      );
-      expect(
-        _contentOpacity(tester),
-        lessThan(0.05),
+        bands[i],
+        lessThan(bands[i - 1] - 1),
         reason:
-            'the row arrives empty: its background is the list colour, so the '
-            'first frame must not cut the content in',
+            'band $i (${bands.map((b) => b.toStringAsFixed(1)).toList()}) '
+            'must be dimmer than the one above it: the light comes from the '
+            'row\'s top edge, not from around the avatar or across the row',
       );
+    }
+    expect(
+      bands.first - bands.last,
+      greaterThan(10),
+      reason:
+          'the top of the row is clearly lit and its bottom is not — '
+          'measured ${bands.first.toStringAsFixed(1)} vs '
+          '${bands.last.toStringAsFixed(1)}',
+    );
 
-      await tester.pump(const Duration(milliseconds: 180));
-      final midOpacity = _contentOpacity(tester);
-      final midGlow = _glowProgress(tester);
-      expect(
-        midOpacity,
-        allOf(greaterThan(0.0), lessThan(1.0)),
-        reason: 'the content is mid-fade at 180ms',
-      );
-      expect(
-        midGlow,
-        greaterThan(0.0),
-        reason: 'the halo is lit while the row fills its slot',
-      );
+    await gesture.up();
+    await tester.pumpAndSettle();
+    await _dispose(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(
-        _contentOpacity(tester),
-        1.0,
-        reason: 'the row is fully in by the end of the transition',
-      );
-      expect(
-        _glowProgress(tester),
-        0.0,
-        reason: 'the halo is a passing light, not a permanent state',
-      );
+  testWidgets('reduced motion shows the row settled, with no fade or halo', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await _pump(tester, updates);
 
-      await gesture.up();
-      await tester.pumpAndSettle();
-      expect(_contentOpacity(tester), 1.0);
-      expect(_glowProgress(tester), 0.0);
-      expect(find.byType(ArchivedChatsRow), findsOneWidget);
+    final gesture = await _revealArchive(tester);
+    expect(
+      _contentOpacity(tester),
+      1.0,
+      reason: 'a reduced-motion session never sees a half-faded row',
+    );
+    expect(_glowProgress(tester), 0.0);
 
-      await _dispose(tester);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
-
-  testWidgets(
-    'the arrival light falls from the top edge of the row',
-    (tester) async {
-      await _pump(tester, updates);
-      final gesture = await _revealArchive(tester);
-      // Peak of the light, row fully in.
-      await tester.pump(const Duration(milliseconds: 180));
-
-      final row = tester.getRect(find.byType(ArchivedChatsRow));
-      final bytes = await _capture(tester);
-      final width =
-          tester.view.physicalSize.width ~/ tester.view.devicePixelRatio;
-      // From 12% down: the row's first few pixels sit under the pinned search
-      // row while the slot is still growing.
-      final bands = [
-        for (final fraction in [0.12, 0.35, 0.58, 0.8])
-          _bandWarmth(bytes, width, row, fraction, 0.08),
-      ];
-      for (var i = 1; i < bands.length; i++) {
-        expect(
-          bands[i],
-          lessThan(bands[i - 1] - 1),
-          reason:
-              'band $i (${bands.map((b) => b.toStringAsFixed(1)).toList()}) '
-              'must be dimmer than the one above it: the light comes from the '
-              'row\'s top edge, not from around the avatar or across the row',
-        );
-      }
-      expect(
-        bands.first - bands.last,
-        greaterThan(10),
-        reason:
-            'the top of the row is clearly lit and its bottom is not — '
-            'measured ${bands.first.toStringAsFixed(1)} vs '
-            '${bands.last.toStringAsFixed(1)}',
-      );
-
-      await gesture.up();
-      await tester.pumpAndSettle();
-      await _dispose(tester);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
-
-  testWidgets(
-    'reduced motion shows the row settled, with no fade or halo',
-    (tester) async {
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
-      await _pump(tester, updates);
-
-      final gesture = await _revealArchive(tester);
-      expect(
-        _contentOpacity(tester),
-        1.0,
-        reason: 'a reduced-motion session never sees a half-faded row',
-      );
-      expect(_glowProgress(tester), 0.0);
-
-      await gesture.up();
-      await tester.pumpAndSettle();
-      await _dispose(tester);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+    await gesture.up();
+    await tester.pumpAndSettle();
+    await _dispose(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }

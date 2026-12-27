@@ -171,11 +171,11 @@ void main() {
     }
 
     expect(model.initialLoaded, isTrue, reason: 'the transcript must open');
-    expect(
-      model.messages.map((message) => message.id),
-      [100, 200, 300],
-      reason: 'only this topic, painted from the local database',
-    );
+    expect(model.messages.map((message) => message.id), [
+      100,
+      200,
+      300,
+    ], reason: 'only this topic, painted from the local database');
     expect(model.forumTopicName, 'Releases');
     expect(
       topicRequests,

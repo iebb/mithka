@@ -31,44 +31,42 @@ void main() {
     await updates.close();
   });
 
-  testWidgets(
-    'overscrolling a folder tab pins the inline search row',
-    (tester) async {
-      await _pumpFolderChatList(tester, updates);
-      final searchTop = tester
-          .getTopLeft(find.byKey(const ValueKey('chat-list-inline-search')))
-          .dy;
-      final firstRowTop = tester.getTopLeft(find.text('Chat 1')).dy;
+  testWidgets('overscrolling a folder tab pins the inline search row', (
+    tester,
+  ) async {
+    await _pumpFolderChatList(tester, updates);
+    final searchTop = tester
+        .getTopLeft(find.byKey(const ValueKey('chat-list-inline-search')))
+        .dy;
+    final firstRowTop = tester.getTopLeft(find.text('Chat 1')).dy;
 
-      final gesture = await tester.startGesture(Offset(200, firstRowTop + 40));
-      for (final delta in const [20.0, 24.0, 28.0]) {
-        await gesture.moveBy(Offset(0, delta));
-        await tester.pump(const Duration(milliseconds: 16));
-        expect(
-          tester
-              .getTopLeft(find.byKey(const ValueKey('chat-list-inline-search')))
-              .dy,
-          moreOrLessEquals(searchTop, epsilon: 0.1),
-          reason:
-              'the search row stays with the folder strip while the '
-              'viewport rubber-bands below it',
-        );
-      }
-      final stretchedRowTop = tester.getTopLeft(find.text('Chat 1')).dy;
-      expect(stretchedRowTop, greaterThan(firstRowTop));
-
-      await gesture.up();
-      await tester.pumpAndSettle();
+    final gesture = await tester.startGesture(Offset(200, firstRowTop + 40));
+    for (final delta in const [20.0, 24.0, 28.0]) {
+      await gesture.moveBy(Offset(0, delta));
+      await tester.pump(const Duration(milliseconds: 16));
       expect(
         tester
             .getTopLeft(find.byKey(const ValueKey('chat-list-inline-search')))
             .dy,
         moreOrLessEquals(searchTop, epsilon: 0.1),
+        reason:
+            'the search row stays with the folder strip while the '
+            'viewport rubber-bands below it',
       );
-      await _dispose(tester);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+    }
+    final stretchedRowTop = tester.getTopLeft(find.text('Chat 1')).dy;
+    expect(stretchedRowTop, greaterThan(firstRowTop));
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .getTopLeft(find.byKey(const ValueKey('chat-list-inline-search')))
+          .dy,
+      moreOrLessEquals(searchTop, epsilon: 0.1),
+    );
+    await _dispose(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }
 
 Future<void> _pumpFolderChatList(

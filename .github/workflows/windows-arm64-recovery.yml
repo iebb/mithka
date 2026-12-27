@@ -87,7 +87,8 @@ jobs:
       - name: Install pinned Flutter arm64
         shell: bash
         run: |
-          git clone --depth 1 --branch 3.44.2 https://github.com/flutter/flutter.git /c/flutter
+          if [ ! -f .fvmrc ]; then echo '{"flutter":"3.44.2"}' > .fvmrc; fi
+          git clone --depth 1 --branch "$(jq -er .flutter .fvmrc)" https://github.com/flutter/flutter.git /c/flutter
           printf '%s\n' 'C:\flutter\bin' >> "$GITHUB_PATH"
           /c/flutter/bin/flutter --version
           test "$(/c/flutter/bin/cache/dart-sdk/bin/dart --version 2>&1 | head -1 | grep -c 'windows_arm64')" -eq 1

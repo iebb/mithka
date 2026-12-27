@@ -468,7 +468,7 @@ Future<TelegramMiniAppLaunch?> _resolveMiniAppLaunch(
       // messages.requestWebView call with from_bot_menu set. Stripping the
       // marker turns BotFather's internal menu into a different request and
       // produces BOT_INVALID.
-      return _openAuthorizedWebApp(
+      return await _openAuthorizedWebApp(
         chatId: chatId,
         botUserId: botUserId,
         url: url,
@@ -527,7 +527,7 @@ Future<TelegramMiniAppLaunch?> _resolveMiniAppLaunch(
         // reply-keyboard button. The regular Web App request remains signed
         // and keeps the Mini App functional in that case.
       }
-      return _openAuthorizedWebApp(
+      return await _openAuthorizedWebApp(
         title: title,
         botUserId: botUserId,
         chatId: chatId,
@@ -538,7 +538,7 @@ Future<TelegramMiniAppLaunch?> _resolveMiniAppLaunch(
       );
     }
 
-    return _openAuthorizedWebApp(
+    return await _openAuthorizedWebApp(
       chatId: chatId,
       botUserId: botUserId,
       url: url,

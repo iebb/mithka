@@ -26,25 +26,23 @@ class _Accounts extends AccountStore {
 void main() {
   final desktop = TargetPlatformVariant.only(TargetPlatform.macOS);
 
-  testWidgets(
-    'the desktop account row carries the emoji status and the mark',
-    (tester) async {
-      // A Premium account shows the emoji status control and the supporter
-      // mark beside it, exactly as the mobile surfaces do.
-      await _pump(tester);
-      final status = find.byKey(const ValueKey('desktop-title-bar-status'));
-      expect(status, findsOneWidget);
-      final badge = find.byKey(const ValueKey('desktop-title-bar-vip'));
-      expect(badge, findsOneWidget);
-      expect(tester.getSize(badge), const Size.square(18));
-      expect(
-        tester.getRect(badge).left,
-        greaterThan(tester.getRect(status).right),
-      );
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-    variant: desktop,
-  );
+  testWidgets('the desktop account row carries the emoji status and the mark', (
+    tester,
+  ) async {
+    // A Premium account shows the emoji status control and the supporter
+    // mark beside it, exactly as the mobile surfaces do.
+    await _pump(tester);
+    final status = find.byKey(const ValueKey('desktop-title-bar-status'));
+    expect(status, findsOneWidget);
+    final badge = find.byKey(const ValueKey('desktop-title-bar-vip'));
+    expect(badge, findsOneWidget);
+    expect(tester.getSize(badge), const Size.square(18));
+    expect(
+      tester.getRect(badge).left,
+      greaterThan(tester.getRect(status).right),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: desktop);
 
   testWidgets('non-Premium and signed-out identities have no mark', (
     tester,

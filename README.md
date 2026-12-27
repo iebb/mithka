@@ -44,7 +44,7 @@ The GitHub Mac ZIPs are ad-hoc signed and unnotarized.
 
 ## Build from source
 
-Use Flutter 3.44.2, Python 3 and the toolchain for your platform.
+Use the [pinned Flutter SDK](.fvmrc), Python 3 and the toolchain for your platform.
 Start in a fresh checkout. For sign-in, get your own credentials from
 [my.telegram.org](https://my.telegram.org) and fill in the ignored copy of
 `lib/config/secrets.dart`. The example values are enough for tests.
@@ -71,7 +71,7 @@ Self-builds can point the updater at another public GitHub repository. Set
 variable. GitHub release builds read the `MITHKA_UPDATE_REPOSITORY` Actions
 variable from the repository running the workflow. The default is `iebb/mithka`.
 
-To test the checkout, run `flutter analyze` and `flutter test`.
+To test the checkout, run `python3 scripts/analyze_flutter.py` and `flutter test`.
 
 [Native setup](NATIVE.md) · [HarmonyOS](ohos/README.md) · [Tests](test/README.md) · [Localization](docs/localization.md) · [Contributing](AGENTS.md)
 

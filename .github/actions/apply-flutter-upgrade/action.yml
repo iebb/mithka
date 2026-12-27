@@ -1,0 +1,16 @@
+name: Apply tested Flutter upgrade
+description: Stage only the SDK pin and dependency lock from this workflow run
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v8
+      with:
+        name: flutter-upgrade
+        path: ${{ runner.temp }}/flutter-upgrade
+    - shell: bash
+      run: |
+        set -euo pipefail
+        git apply --index --include=.fvmrc --include=pubspec.lock "$RUNNER_TEMP/flutter-upgrade/sdk.patch"
+        git diff --cached --check
+        git diff --cached --name-only | grep -Fx .fvmrc
+        jq -er '.flutter | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' .fvmrc

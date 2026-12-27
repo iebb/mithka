@@ -42,7 +42,7 @@ GitHub 上的 Mac ZIP 使用临时签名，未经 Apple 公证。
 
 ## 从源码构建
 
-准备 Flutter 3.44.2、Python 3 和目标平台的开发工具。在新克隆的仓库中执行以下命令。
+准备[指定版本的 Flutter](.fvmrc)、Python 3 和目标平台的开发工具。在新克隆的仓库中执行以下命令。
 如需登录，请从 [my.telegram.org](https://my.telegram.org) 获取自己的 API 凭据，
 填入 Git 忽略的 `lib/config/secrets.dart`。仅运行测试时可保留示例值。
 
@@ -61,7 +61,7 @@ flutter pub get
 ./scripts/build-tdjson-desktop.sh windows native-libs/tdjson.dll x64
 ```
 
-执行 `flutter analyze` 和 `flutter test` 检查源码。
+执行 `python3 scripts/analyze_flutter.py` 和 `flutter test` 检查源码。
 
 [原生依赖](NATIVE.md) · [鸿蒙](ohos/README.md) · [测试](test/README.md) · [本地化](docs/localization.md) · [贡献指南](AGENTS.md)
 

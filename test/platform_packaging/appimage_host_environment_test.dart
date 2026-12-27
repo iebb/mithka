@@ -142,66 +142,57 @@ void main() {
       expect(ShellExecutor.global, same(previous));
     });
 
-    test(
-      'installs the host environment executor once for the AppImage',
-      () {
-        useAppImageHostEnvironmentForShellCommands(
-          environment: _appImageEnvironment(),
-        );
-        final installed = ShellExecutor.global;
-        useAppImageHostEnvironmentForShellCommands(
-          environment: _appImageEnvironment(),
-        );
+    test('installs the host environment executor once for the AppImage', () {
+      useAppImageHostEnvironmentForShellCommands(
+        environment: _appImageEnvironment(),
+      );
+      final installed = ShellExecutor.global;
+      useAppImageHostEnvironmentForShellCommands(
+        environment: _appImageEnvironment(),
+      );
 
-        expect(installed, isA<AppImageHostShellExecutor>());
-        expect(ShellExecutor.global, same(installed));
-        expect(
-          (installed as AppImageHostShellExecutor).hostEnvironment,
-          appImageHostEnvironment(_appImageEnvironment()),
-        );
-      },
-      skip: Platform.isLinux ? false : 'AppImages only run on Linux',
-    );
+      expect(installed, isA<AppImageHostShellExecutor>());
+      expect(ShellExecutor.global, same(installed));
+      expect(
+        (installed as AppImageHostShellExecutor).hostEnvironment,
+        appImageHostEnvironment(_appImageEnvironment()),
+      );
+    }, skip: Platform.isLinux ? false : 'AppImages only run on Linux');
   });
 
-  group(
-    'AppImageHostShellExecutor',
-    () {
-      final executor = AppImageHostShellExecutor(const {
-        'PATH': '/usr/bin:/bin',
-        'MITHKA_HOST': 'host',
-      });
-      List<String> lines(Object? output) =>
-          (output as String).trim().split('\n');
+  group('AppImageHostShellExecutor', () {
+    final executor = AppImageHostShellExecutor(const {
+      'PATH': '/usr/bin:/bin',
+      'MITHKA_HOST': 'host',
+    });
+    List<String> lines(Object? output) => (output as String).trim().split('\n');
 
-      test('runs programs with only the host environment', () async {
-        final result = await executor.exec(
-          'env',
-          const [],
-          environment: {'MITHKA_CALL': 'call'},
-        );
+    test('runs programs with only the host environment', () async {
+      final result = await executor.exec(
+        'env',
+        const [],
+        environment: {'MITHKA_CALL': 'call'},
+      );
 
-        expect(result.exitCode, 0);
-        expect(
-          lines(result.stdout),
-          unorderedEquals([
-            'PATH=/usr/bin:/bin',
-            'MITHKA_HOST=host',
-            'MITHKA_CALL=call',
-          ]),
-        );
-      });
+      expect(result.exitCode, 0);
+      expect(
+        lines(result.stdout),
+        unorderedEquals([
+          'PATH=/usr/bin:/bin',
+          'MITHKA_HOST=host',
+          'MITHKA_CALL=call',
+        ]),
+      );
+    });
 
-      test('runs synchronous programs with only the host environment', () {
-        final result = executor.execSync('env', const []);
+    test('runs synchronous programs with only the host environment', () {
+      final result = executor.execSync('env', const []);
 
-        expect(result.exitCode, 0);
-        expect(
-          lines(result.stdout),
-          unorderedEquals(['PATH=/usr/bin:/bin', 'MITHKA_HOST=host']),
-        );
-      });
-    },
-    skip: Platform.isLinux ? false : 'AppImages only run on Linux',
-  );
+      expect(result.exitCode, 0);
+      expect(
+        lines(result.stdout),
+        unorderedEquals(['PATH=/usr/bin:/bin', 'MITHKA_HOST=host']),
+      );
+    });
+  }, skip: Platform.isLinux ? false : 'AppImages only run on Linux');
 }

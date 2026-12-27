@@ -131,35 +131,31 @@ void main() {
   // Mithka claims tg:// itself, so a tapped tg:// link it cannot route is
   // offered to other apps through the native bridge, which excludes Mithka.
   // url_launcher is never used there: the system could pick Mithka again.
-  testWidgets(
-    'tapped tg:// links go to another app through the bridge',
-    (tester) async {
-      final outcome = await _openLink(
-        tester,
-        _unroutedLink,
-        keepTelegramInApp: false,
-      );
-      expect(outcome.bridged, [_unroutedLink]);
-      expect(outcome.launched, isEmpty);
-      expect(outcome.noticeShown, isFalse);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testWidgets('tapped tg:// links go to another app through the bridge', (
+    tester,
+  ) async {
+    final outcome = await _openLink(
+      tester,
+      _unroutedLink,
+      keepTelegramInApp: false,
+    );
+    expect(outcome.bridged, [_unroutedLink]);
+    expect(outcome.launched, isEmpty);
+    expect(outcome.noticeShown, isFalse);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets(
-    'macOS hands tapped tg:// links to the bridge too',
-    (tester) async {
-      final outcome = await _openLink(
-        tester,
-        _unroutedLink,
-        keepTelegramInApp: false,
-      );
-      expect(outcome.bridged, [_unroutedLink]);
-      expect(outcome.launched, isEmpty);
-      expect(outcome.noticeShown, isFalse);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
-  );
+  testWidgets('macOS hands tapped tg:// links to the bridge too', (
+    tester,
+  ) async {
+    final outcome = await _openLink(
+      tester,
+      _unroutedLink,
+      keepTelegramInApp: false,
+    );
+    expect(outcome.bridged, [_unroutedLink]);
+    expect(outcome.launched, isEmpty);
+    expect(outcome.noticeShown, isFalse);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets(
     'a tg:// link no other app handles ends with a notice, not a loop',
@@ -195,20 +191,18 @@ void main() {
   );
 
   // iOS cannot exclude Mithka from tg:// handlers, so it never relaunches.
-  testWidgets(
-    'iOS shows a notice instead of relaunching tapped tg:// links',
-    (tester) async {
-      final outcome = await _openLink(
-        tester,
-        _unroutedLink,
-        keepTelegramInApp: false,
-      );
-      expect(outcome.bridged, isEmpty);
-      expect(outcome.launched, isEmpty);
-      expect(outcome.noticeShown, isTrue);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-  );
+  testWidgets('iOS shows a notice instead of relaunching tapped tg:// links', (
+    tester,
+  ) async {
+    final outcome = await _openLink(
+      tester,
+      _unroutedLink,
+      keepTelegramInApp: false,
+    );
+    expect(outcome.bridged, isEmpty);
+    expect(outcome.launched, isEmpty);
+    expect(outcome.noticeShown, isTrue);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   // Linux and Windows have no bridge and Mithka registers no tg:// handler
   // there, so url_launcher cannot bring the link back: it stays the fallback.

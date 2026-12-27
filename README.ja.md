@@ -42,7 +42,7 @@ GitHub の Mac 用 ZIP はアドホック署名で、Apple の公証を受けて
 
 ## ソースからビルド
 
-Flutter 3.44.2、Python 3、対象プラットフォームの開発環境を用意し、クローン直後のリポジトリで実行します。
+[指定バージョンの Flutter](.fvmrc)、Python 3、対象プラットフォームの開発環境を用意し、クローン直後のリポジトリで実行します。
 ログインするには [my.telegram.org](https://my.telegram.org) で自分の API 認証情報を取得し、Git の管理対象外の `lib/config/secrets.dart` に記入します。テストにはサンプルの値を使えます。
 
 ```sh
@@ -60,7 +60,7 @@ flutter pub get
 ./scripts/build-tdjson-desktop.sh windows native-libs/tdjson.dll x64
 ```
 
-コードの検証には `flutter analyze` と `flutter test` を使います。
+コードの検証には `python3 scripts/analyze_flutter.py` と `flutter test` を使います。
 
 [ネイティブ環境](NATIVE.md) · [HarmonyOS](ohos/README.md) · [テスト](test/README.md) · [翻訳](docs/localization.md) · [貢献ガイド](AGENTS.md)
 

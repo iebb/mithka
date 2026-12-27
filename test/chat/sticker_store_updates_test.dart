@@ -141,11 +141,9 @@ void main() {
       );
       await _settle();
 
-      expect(
-        EmojiStore.shared.customPacks.map((pack) => pack.id),
-        [7001],
-        reason: 'the reload must repopulate the same packs',
-      );
+      expect(EmojiStore.shared.customPacks.map((pack) => pack.id), [
+        7001,
+      ], reason: 'the reload must repopulate the same packs');
     },
   );
 }

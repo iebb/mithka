@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+// The HarmonyOS SDK still exports ScrollCacheExtent only from rendering.
+// ignore: unnecessary_import
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/widgets.dart';
 

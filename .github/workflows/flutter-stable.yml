@@ -1,0 +1,84 @@
+name: Monthly Flutter stable upgrade
+
+on:
+  schedule:
+    - cron: '17 0 5 * *' # 09:17 Tokyo, between store release days
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-stable
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository == 'iebb/mithka' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.stable.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the official stable channel across build hosts
+        id: stable
+        run: python3 scripts/flutter_stable.py >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        if: steps.stable.outputs.version != ''
+        with:
+          channel: stable
+          flutter-version-file: .fvmrc
+      - name: Resolve only dependencies required by the new SDK
+        if: steps.stable.outputs.version != ''
+        run: |
+          set -euo pipefail
+          cp lib/config/secrets_example.dart lib/config/secrets.dart
+          flutter pub get
+          git diff --exit-code -- . ':(exclude).fvmrc' ':(exclude)pubspec.lock'
+          git diff --binary -- .fvmrc pubspec.lock > "$RUNNER_TEMP/sdk.patch"
+      - uses: actions/upload-artifact@v7
+        if: steps.stable.outputs.version != ''
+        with:
+          name: flutter-upgrade
+          path: ${{ runner.temp }}/sdk.patch
+          if-no-files-found: error
+          retention-days: 3
+
+  quality:
+    needs: prepare
+    if: needs.prepare.outputs.version != ''
+    uses: ./.github/workflows/quality.yml
+    with:
+      flutter_upgrade: true
+
+  builds:
+    needs: prepare
+    if: needs.prepare.outputs.version != ''
+    uses: ./.github/workflows/platform-builds.yml
+    with:
+      flutter_upgrade: true
+
+  publish:
+    needs: [prepare, quality, builds]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/apply-flutter-upgrade
+      - name: Fast-forward only the tested master revision
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          test "$(jq -er .flutter .fvmrc)" = "$VERSION"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin refs/heads/master | cut -f1)" = "$GITHUB_SHA"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Upgrade Flutter stable to $VERSION"
+          git push origin HEAD:refs/heads/master

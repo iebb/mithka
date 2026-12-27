@@ -3,6 +3,7 @@ name: Android PR verification
 on:
   pull_request:
     paths:
+      - '.fvmrc'
       - 'android/**'
       - 'pubspec.*'
       - 'scripts/android-build.py'
@@ -48,7 +49,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.2'
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
 
