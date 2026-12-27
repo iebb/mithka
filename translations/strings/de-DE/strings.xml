@@ -4599,4 +4599,8 @@
     <string name="profileDetailCopyLinkAndroid">Link kopieren (Android)</string>
     <string name="profileDetailCopyLinkIos">Link kopieren (iOS)</string>
     <string name="profileDetailChannel">Kanal</string>
+    <string name="pushAutoStartNote">Einige Systeme (MIUI/HyperOS, EMUI, ColorOS) blockieren den Selbststart von Apps. Erlaube ihn, damit Benachrichtigungen auch nach dem Wegwischen der App oder einem Neustart ankommen.</string>
+    <string name="pushAutoStartSection">Autostart</string>
+    <string name="pushAutoStartTitle">Autostart erlauben</string>
+    <string name="pushAutoStartValue">Nicht erlaubt</string>
 </resources>

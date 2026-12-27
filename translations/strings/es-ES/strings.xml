@@ -4599,4 +4599,8 @@
     <string name="profileDetailCopyLinkAndroid">Copiar enlace (Android)</string>
     <string name="profileDetailCopyLinkIos">Copiar enlace (iOS)</string>
     <string name="profileDetailChannel">Canal</string>
+    <string name="pushAutoStartNote">Algunos sistemas (MIUI/HyperOS, EMUI, ColorOS) bloquean el inicio automático de las apps. Permítelo para seguir recibiendo notificaciones tras cerrar la app o reiniciar el teléfono.</string>
+    <string name="pushAutoStartSection">Inicio automático</string>
+    <string name="pushAutoStartTitle">Permitir inicio automático</string>
+    <string name="pushAutoStartValue">No permitido</string>
 </resources>

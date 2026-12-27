@@ -4575,4 +4575,8 @@
     <string name="profileDetailCopyLinkAndroid">リンクをコピー (Android)</string>
     <string name="profileDetailCopyLinkIos">リンクをコピー (iOS)</string>
     <string name="profileDetailChannel">チャンネル</string>
+    <string name="pushAutoStartNote">一部のシステム（MIUI/HyperOS、EMUI、ColorOS）はアプリの自動起動を禁止しています。許可すると、アプリを終了したり端末を再起動した後も通知が届きます。</string>
+    <string name="pushAutoStartSection">自動起動</string>
+    <string name="pushAutoStartTitle">自動起動を許可</string>
+    <string name="pushAutoStartValue">未許可</string>
 </resources>

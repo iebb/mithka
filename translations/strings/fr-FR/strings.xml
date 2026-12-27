@@ -4599,4 +4599,8 @@
     <string name="profileDetailCopyLinkAndroid">Copier le lien (Android)</string>
     <string name="profileDetailCopyLinkIos">Copier le lien (iOS)</string>
     <string name="profileDetailChannel">Chaîne</string>
+    <string name="pushAutoStartNote">Certains systèmes (MIUI/HyperOS, EMUI, ColorOS) bloquent le démarrage automatique des applications. Autorisez-le pour continuer à recevoir des notifications après avoir fermé l’app ou redémarré le téléphone.</string>
+    <string name="pushAutoStartSection">Démarrage automatique</string>
+    <string name="pushAutoStartTitle">Autoriser le démarrage automatique</string>
+    <string name="pushAutoStartValue">Non autorisé</string>
 </resources>

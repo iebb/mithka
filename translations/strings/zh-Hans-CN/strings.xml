@@ -4575,4 +4575,8 @@
     <string name="profileDetailCopyLinkAndroid">复制链接 (Android)</string>
     <string name="profileDetailCopyLinkIos">复制链接 (iOS)</string>
     <string name="profileDetailChannel">频道</string>
+    <string name="pushAutoStartNote">部分系统（MIUI、HyperOS、EMUI、ColorOS）默认禁止应用自启动；允许后，清理后台或重启手机后仍能收到通知。</string>
+    <string name="pushAutoStartSection">自启动</string>
+    <string name="pushAutoStartTitle">允许自启动</string>
+    <string name="pushAutoStartValue">未允许</string>
 </resources>

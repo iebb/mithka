@@ -78,6 +78,12 @@ class PushServiceBridge(
                 result.success(null)
             }
 
+            "autoStartState" -> result.success(AutoStartSettings.state(context))
+
+            "openAutoStartSettings" -> {
+                result.success(AutoStartSettings.open(activity))
+            }
+
             "consumeNotificationTap" -> {
                 result.success(mapOf("payload" to PushServiceStore.takePendingTap(context)))
             }
