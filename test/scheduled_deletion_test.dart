@@ -782,9 +782,22 @@ void main() {
   testWidgets('settings page keeps the explicit enable switch and delay rows', (
     tester,
   ) async {
-    // No TDLib proxy here: the default-timer load fails harmlessly without a
-    // client (the page catches it), and the file's privacy test owns the
-    // single configureProxy call.
+    // The default-timer read must succeed so the server-side section renders;
+    // a failed first read shows the retry state instead of the radio choices.
+    final updates = StreamController<Map<String, dynamic>>.broadcast();
+    addTearDown(updates.close);
+    TdClient.shared.configureProxy(
+      TdClientProxyTransport(
+        accountSlot: 0,
+        query: (request) async =>
+            request['@type'] == 'getDefaultMessageAutoDeleteTime'
+            ? <String, dynamic>{'@type': 'messageAutoDeleteTime', 'time': 0}
+            : <String, dynamic>{'@type': 'ok'},
+        send: (_) async {},
+        updates: updates.stream,
+      ),
+    );
+    addTearDown(TdClient.shared.closeProxy);
     GroupScheduledDeletionController.shared.resetForTesting();
     GroupScheduledDeletionController.shared.initialize(prefs);
     addTearDown(GroupScheduledDeletionController.shared.resetForTesting);
