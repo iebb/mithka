@@ -170,7 +170,8 @@ void main() {
     ) async {
       final search = ChatMessageSearchController(chatId: 42);
       addTearDown(search.dispose);
-      search.open(initialQuery: 'receipt before:2026-04-02 has:video');
+      search.open(initialQuery: 'receipt before:2026-04-02');
+      search.setFilter(ChatSearchFilter.videos);
       await tester.pump(const Duration(milliseconds: 320));
       final anchor = requests.firstWhere(
         (r) => r['@type'] == 'getChatMessageByDate',

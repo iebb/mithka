@@ -54,5 +54,12 @@
     "after": "a644c143cc6aab6ce0602afd8fbbbf5ecce125cf",
     "replacement": "test/chat/chat_floating_topic_test.dart",
     "reason": "The floating topic plate now lingers 1200 ms with the date plate and stays mounted while it fades out, keeping its last topic instead of popping off the tree when the topmost message loses its topic. The suite's timing and fade expectations were updated to match and now cover the keep-last-topic fade."
+  },
+  {
+    "path": "test/chat/im_workflows_test.dart",
+    "before": "2c09bf99d65c25b1671c2575614cb99075427200",
+    "after": "77370db0e71a1fb6af012391ec6feee353e474a6",
+    "replacement": "test/chat/im_workflows_test.dart",
+    "reason": "The in-chat search now uses the kind-chip filter (ChatSearchFilter.videos) instead of the removed typed has:video token; scoped anchor + video filter behavior is pinned by the updated case and chat_search_filters_test.dart."
   }
 ]
