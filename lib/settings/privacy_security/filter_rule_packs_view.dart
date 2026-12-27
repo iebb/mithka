@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import '../../components/app_icons.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
+import '../../config/build_flags.dart';
 import '../../l10n/app_localizations.dart';
 import '../../media/media_metadata.dart';
 import '../../theme/app_theme.dart';
@@ -40,6 +41,7 @@ class _FilterRulePacksViewState extends State<FilterRulePacksView> {
   @override
   void initState() {
     super.initState();
+    if (!allowTelegramTosViolations) return;
     _store.addListener(_onChanged);
     if (!_store.catalogLoaded) {
       unawaited(_store.loadCatalog());
@@ -48,7 +50,9 @@ class _FilterRulePacksViewState extends State<FilterRulePacksView> {
 
   @override
   void dispose() {
-    _store.removeListener(_onChanged);
+    if (allowTelegramTosViolations) {
+      _store.removeListener(_onChanged);
+    }
     super.dispose();
   }
 
@@ -106,6 +110,7 @@ class _FilterRulePacksViewState extends State<FilterRulePacksView> {
 
   @override
   Widget build(BuildContext context) {
+    if (!allowTelegramTosViolations) return const SizedBox.shrink();
     final targeted = _store.packs.where((p) => p.isTargeted).toList();
     final broad = _store.packs.where((p) => !p.isTargeted).toList();
     return SettingsPageScaffold(
