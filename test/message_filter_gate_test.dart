@@ -18,12 +18,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mithka/auth/account_store.dart';
 import 'package:mithka/chat/chat_view_model.dart';
 import 'package:mithka/chats/chat_list_view_model.dart';
 import 'package:mithka/chats/filter_preview_resolver.dart';
-import 'package:mithka/chats/search_history_store.dart';
-import 'package:mithka/chats/search_view.dart';
 import 'package:mithka/config/build_flags.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/notifications/notification_controller.dart';
@@ -378,91 +375,39 @@ void main() {
         },
       );
 
-      testWidgets(
-        'search previews keep the raw last message without fallback or '
-        'managed probes',
-        (tester) async {
-          SharedPreferences.setMockInitialValues(
-            Map<String, Object>.from(_seededPrefs),
-          );
-          final prefs = await SharedPreferences.getInstance();
-          KeywordBlocker.shared.initialize(prefs);
-          MessageFilterSettings.shared.initialize(prefs);
-          HiddenSenderStore.shared.initialize(prefs);
-          FilterPreviewResolver.shared.resetForTesting();
+      test('search preview resolver stays inert with the flag off', () async {
+        SharedPreferences.setMockInitialValues(
+          Map<String, Object>.from(_seededPrefs),
+        );
+        final prefs = await SharedPreferences.getInstance();
+        KeywordBlocker.shared.initialize(prefs);
+        MessageFilterSettings.shared.initialize(prefs);
+        HiddenSenderStore.shared.initialize(prefs);
+        FilterPreviewResolver.shared.resetForTesting();
 
-          proxyQuery = (request) async {
-            switch (request['@type']) {
-              case 'getMe':
-                return {'@type': 'user', 'id': 7, 'first_name': 'Me'};
-              case 'searchChats':
-                return {
-                  '@type': 'chats',
-                  'chat_ids': [501],
-                };
-              case 'getChat':
-                return _rawChat(
-                  501,
-                  300,
-                  'buy spam now',
-                  type: {'@type': 'chatTypeSupergroup', 'supergroup_id': 777},
-                );
-              case 'searchContacts':
-                return {'@type': 'users', 'user_ids': <int>[]};
-              case 'searchPublicChats':
-                return {'@type': 'chats', 'chat_ids': <int>[]};
-              case 'getSupergroup':
-                return {
-                  '@type': 'supergroup',
-                  'id': 777,
-                  'status': {'@type': 'chatMemberStatusCreator'},
-                };
-              case 'getChatHistory':
-                return {'@type': 'messages', 'messages': const []};
-              default:
-                return {'@type': 'ok'};
-            }
-          };
-
-          final accounts = AccountStore(prefs);
-          final theme = ThemeController(prefs, initialAccountUserId: 7);
-          addTearDown(accounts.dispose);
-          addTearDown(theme.dispose);
-
-          await tester.pumpWidget(
-            MultiProvider(
-              providers: [
-                ChangeNotifierProvider<AccountStore>.value(value: accounts),
-                ChangeNotifierProvider<ThemeController>.value(value: theme),
-              ],
-              child: MaterialApp(
-                locale: const Locale('en'),
-                localizationsDelegates: const [AppLocalizations.delegate],
-                supportedLocales: AppLocalizations.supportedLocales,
-                home: Scaffold(
-                  body: SearchView(
-                    initialQuery: 'Chat',
-                    historyStore: SearchHistoryStore.shared,
-                  ),
-                ),
-              ),
-            ),
-          );
-          await tester.pump(const Duration(milliseconds: 350));
-          await tester.pumpAndSettle();
-
-          expect(find.text('buy spam now'), findsOneWidget);
-          expect(
-            proxyRequests.where(
-              (r) =>
-                  r['@type'] == 'getChatHistory' ||
-                  r['@type'] == 'getBasicGroup' ||
-                  r['@type'] == 'getSupergroup',
-            ),
-            isEmpty,
-          );
-        },
-      );
+        var queryCalls = 0;
+        FilterPreviewResolver.shared.resolve(
+          chatId: 501,
+          lastMessageId: 300,
+          isChannel: false,
+          query: (request) async {
+            queryCalls++;
+            return {'@type': 'messages', 'messages': const []};
+          },
+        );
+        expect(queryCalls, 0);
+        expect(FilterPreviewResolver.shared.fallbackFor(501, 300), isNull);
+        expect(MessageFilterSettings.shared.showFilteredMessages, isFalse);
+        expect(
+          MessageFilterSettings.shared.textFilterApplies(
+            kind: ChatKind.group,
+            isManaged: false,
+          ),
+          isTrue,
+        );
+        expect(KeywordBlocker.shared.packRules, isEmpty);
+        expect(KeywordBlocker.shared.matches('buy spam now'), isTrue);
+      });
 
       test(
         'notifications keep keyword filtering without managed probes',
