@@ -8,6 +8,7 @@
 
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -18,8 +19,10 @@ import '../app/ipad_window_chrome.dart';
 import '../app/top_corner_cluster.dart';
 import '../l10n/app_localizations.dart';
 import '../platform/adaptive_platform.dart';
+import '../platform/reduced_motion.dart';
 import '../platform/system_ui.dart';
 import '../tdlib/td_models.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../theme/content_size.dart';
 import '../theme/date_text.dart';
@@ -2140,6 +2143,118 @@ class _ActivityRingPainter extends CustomPainter {
   @override
   bool shouldRepaint(_ActivityRingPainter oldDelegate) =>
       oldDelegate.color != color;
+}
+
+/// A frosted glass medallion painted above the transcript while a message
+/// jump waits on TDLib to load history around the target: a 56pt circular
+/// plate of blurred backdrop, translucent card tint, and a hairline rim around
+/// a 26pt brand-colored ring. It appears only after the wait is real -
+/// [ChatJumpWaitingController.showThreshold] - so instant jumps never flash
+/// it, and it is taken down the moment the jump lands or fails, so it never
+/// sits under the message the reader asked for. It stays non-blocking for
+/// touches and paints a single semantics label. With reduced motion (either
+/// [ReducedMotion.shared] or `MediaQuery.disableAnimations`) the ring stops
+/// spinning and the entrance settle is skipped.
+class AppJumpWaitingIndicator extends StatelessWidget {
+  const AppJumpWaitingIndicator({super.key});
+
+  static const double _plateSize = 56;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: ReducedMotion.shared,
+      builder: (context, _) {
+        final reduced =
+            ReducedMotion.shared.value || AppMotion.isReduced(context);
+        final c = context.colors;
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return IgnorePointer(
+          // Taps must pass straight through to whatever stands behind it: the
+          // plate is only feedback, never a gate.
+          child: Semantics(
+            label: AppStrings.t(AppStringKeys.topicChatLoading),
+            child: SizedBox(
+              width: _plateSize,
+              height: _plateSize,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0, end: 1),
+                duration: reduced
+                    ? Duration.zero
+                    : AppMotion.duration(context, AppMotion.responsive),
+                curve: AppMotion.emphasized,
+                builder: (context, t, child) => Opacity(
+                  opacity: t.clamp(0.0, 1.0),
+                  child: Transform.scale(scale: 0.92 + 0.08 * t, child: child),
+                ),
+                child: DecoratedBox(
+                  // Shadow-only outer layer: a fill here would sit under the
+                  // backdrop blur and block sampling the transcript behind it.
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: isDark ? 0.26 : 0.08,
+                        ),
+                        blurRadius: 24,
+                        offset: const Offset(0, 6),
+                      ),
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.06),
+                        blurRadius: 5,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: ClipOval(
+                    child: BackdropFilter(
+                      filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: c.card.withValues(alpha: isDark ? 0.74 : 0.70),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.12)
+                                : c.divider.withValues(alpha: 0.7),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Center(
+                          child: ExcludeSemantics(
+                            child: reduced
+                                ? _StaticWaitingRing(color: AppTheme.brand)
+                                : AppActivityIndicator(color: AppTheme.brand),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The same activity ring as [AppActivityIndicator], without any motion: used
+/// when the system asks for reduced motion.
+class _StaticWaitingRing extends StatelessWidget {
+  const _StaticWaitingRing({this.color});
+
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      size: const Size.square(26),
+      painter: _ActivityRingPainter(color ?? context.colors.linkBlue),
+    ),
+  );
 }
 
 /// Project-owned determinate progress track.

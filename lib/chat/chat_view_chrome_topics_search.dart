@@ -421,20 +421,22 @@ extension _ChatViewChrome on _ChatViewState {
     }
   }
 
-  Future<void> _scrollToMessage(
+  Future<bool> _scrollToMessage(
     int messageId, {
     bool pinnedJump = false,
     double? alignment,
     bool forceAlignment = false,
     bool Function()? isCancelled,
+    bool trackJumpWaiting = true,
   }) async {
     _claimTranscriptViewport();
-    await _scrollToMessageAndReport(
+    return _scrollToMessageAndReport(
       messageId,
       pinnedJump: pinnedJump,
       alignment: alignment,
       forceAlignment: forceAlignment,
       isCancelled: isCancelled,
+      trackJumpWaiting: trackJumpWaiting,
     );
   }
 
@@ -513,6 +515,11 @@ extension _ChatViewChrome on _ChatViewState {
     bool forceAlignment = false,
     bool alignUnreadDivider = false,
     bool Function()? isCancelled,
+
+    /// Whether this call owns the shared jump-waiting state. The first-unread
+    /// jump tracks the whole operation itself and relays here with this off,
+    /// so nested tracking can't hide the indicator mid-jump.
+    bool trackJumpWaiting = true,
   }) async {
     if (isCancelled?.call() ?? false) return false;
     if (!mounted) return false;
@@ -525,13 +532,38 @@ extension _ChatViewChrome on _ChatViewState {
     bool targetCancelled() =>
         !_isCurrentScrollTarget(messageId, navigationGeneration) ||
         (isCancelled?.call() ?? false);
-    // The target key moves to the requested row during layout. Waiting for
-    // that frame prevents an already-loaded jump from reusing the previous
-    // pinned row's context.
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || targetCancelled()) return false;
-    if (_vm.messages.any((m) => m.id == messageId)) {
-      return _ensureMessageVisibleAndReport(
+    final jumpGeneration = trackJumpWaiting
+        ? _jumpWaiting.beginJump(messageId)
+        : null;
+    var didReach = false;
+    try {
+      // The target key moves to the requested row during layout. Waiting for
+      // that frame prevents an already-loaded jump from reusing the previous
+      // pinned row's context.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || targetCancelled()) return false;
+      if (_vm.messages.any((m) => m.id == messageId)) {
+        didReach = await _ensureMessageVisibleAndReport(
+          messageId,
+          navigationGeneration: navigationGeneration,
+          pinnedJump: pinnedJump,
+          alignment: alignment,
+          forceAlignment: forceAlignment,
+          alignUnreadDivider: alignUnreadDivider,
+          towardNewer: towardNewer,
+          isCancelled: targetCancelled,
+        );
+        return didReach;
+      }
+      final loaded = await _vm.loadAroundMessage(
+        messageId,
+        scrollToTarget: false,
+        isCancelled: targetCancelled,
+      );
+      if (!loaded || !mounted || targetCancelled()) return false;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || targetCancelled()) return false;
+      didReach = await _ensureMessageVisibleAndReport(
         messageId,
         navigationGeneration: navigationGeneration,
         pinnedJump: pinnedJump,
@@ -541,25 +573,17 @@ extension _ChatViewChrome on _ChatViewState {
         towardNewer: towardNewer,
         isCancelled: targetCancelled,
       );
+      return didReach;
+    } finally {
+      if (jumpGeneration != null) {
+        _jumpWaiting.endJump(generation: jumpGeneration);
+        // The wait is over: if it did not land and nothing superseded it,
+        // say so instead of leaving the reader in silence.
+        if (!didReach && mounted && !targetCancelled()) {
+          _reportJumpFailure();
+        }
+      }
     }
-    final loaded = await _vm.loadAroundMessage(
-      messageId,
-      scrollToTarget: false,
-      isCancelled: targetCancelled,
-    );
-    if (!loaded || !mounted || targetCancelled()) return false;
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || targetCancelled()) return false;
-    return _ensureMessageVisibleAndReport(
-      messageId,
-      navigationGeneration: navigationGeneration,
-      pinnedJump: pinnedJump,
-      alignment: alignment,
-      forceAlignment: forceAlignment,
-      alignUnreadDivider: alignUnreadDivider,
-      towardNewer: towardNewer,
-      isCancelled: targetCancelled,
-    );
   }
 
   void _openHashtagSearch(String hashtag) {
@@ -618,6 +642,49 @@ extension _ChatViewChrome on _ChatViewState {
   Future<void> _jumpToDateMessage(ChatMessage message) async {
     _search.focusNode.unfocus();
     await _scrollToMessage(message.id, alignment: 0.38, forceAlignment: true);
+  }
+
+  /// Runs the whole calendar jump under one waiting generation: the date
+  /// lookup can outlast the indicator threshold long before a target message
+  /// id exists, and the landing scroll must not restart or drop that window.
+  Future<void> _jumpToDate(DateTime date) async {
+    final session = _search.sessionToken;
+    if (session == 0) return;
+    bool isCancelled() => !mounted || !_search.isCurrentSession(session);
+    if (isCancelled()) return;
+
+    final jumpGeneration = _jumpWaiting.beginJump();
+    _search.focusNode.unfocus();
+    var didReach = false;
+    try {
+      final lookup = await _search.messageAtDate(date);
+      if (!lookup.current || isCancelled()) return;
+      final message = lookup.message;
+      if (message == null) {
+        if (isCancelled()) return;
+        if (!mounted) return;
+        showToast(
+          context,
+          lookup.emptyDay
+              ? AppStringKeys.chatSearchNoMessagesAtDate.l10n(context)
+              : AppStringKeys.chatSearchDateJumpFailed.l10n(context),
+        );
+        return;
+      }
+
+      didReach = await _scrollToMessage(
+        message.id,
+        alignment: 0.38,
+        forceAlignment: true,
+        isCancelled: isCancelled,
+        trackJumpWaiting: false,
+      );
+      if (didReach || isCancelled()) return;
+      if (!mounted) return;
+      showToast(context, AppStringKeys.chatSearchDateJumpFailed.l10n(context));
+    } finally {
+      if (mounted) _jumpWaiting.endJump(generation: jumpGeneration);
+    }
   }
 
   Future<void> _ensureMessageVisible(
