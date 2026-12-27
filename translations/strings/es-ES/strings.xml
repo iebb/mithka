@@ -1060,6 +1060,8 @@
     <string name="chatFolderManagementFolderNamesMustContain112Characters">Los nombres de las carpetas deben contener entre 1 y 12 caracteres.</string>
     <string name="chatFolderManagementFolderTags">Etiquetas de carpeta</string>
     <string name="chatFolderManagementFolders">Carpetas</string>
+    <string name="chatFolderManagementHideMutedUnreadBadge">Ocultar el indicador de no leídos de los chats silenciados</string>
+    <string name="chatFolderManagementHideMutedUnreadBadgeHint">Los chats silenciados permanecen en la carpeta pero no cuentan para su indicador de no leídos.</string>
     <string name="chatFolderManagementIncludeBots">Bots</string>
     <string name="chatFolderManagementIncludeChannels">Canales</string>
     <string name="chatFolderManagementIncludeContacts">Contactos</string>
@@ -1083,6 +1085,7 @@
     <string name="chatFolderManagementSectionName">Nombre</string>
     <string name="chatFolderManagementSectionSharing">Compartir</string>
     <string name="chatFolderManagementSectionTagColor">Color de la etiqueta</string>
+    <string name="chatFolderManagementSectionUnreadBadge">Indicador de no leídos</string>
     <string name="chatFolderManagementSelectAtLeastOneGroupOrChannel">Selecciona al menos un grupo o canal</string>
     <string name="chatFolderManagementShowFolderTagsInChatList">Mostrar las etiquetas de carpeta en la lista de chats</string>
     <string name="chatFolderManagementThisFolderHasNoChatsThatCanBe">Esta carpeta no tiene chats que se puedan compartir.</string>

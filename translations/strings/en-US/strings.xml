@@ -1060,6 +1060,8 @@
     <string name="chatFolderManagementFolderNamesMustContain112Characters">Folder names must contain 1–12 characters</string>
     <string name="chatFolderManagementFolderTags">Folder tags</string>
     <string name="chatFolderManagementFolders">Folders</string>
+    <string name="chatFolderManagementHideMutedUnreadBadge">Hide muted unread badge</string>
+    <string name="chatFolderManagementHideMutedUnreadBadgeHint">Muted chats stay in the folder but don’t count toward its unread badge.</string>
     <string name="chatFolderManagementIncludeBots">Bots</string>
     <string name="chatFolderManagementIncludeChannels">Channels</string>
     <string name="chatFolderManagementIncludeContacts">Contacts</string>
@@ -1083,6 +1085,7 @@
     <string name="chatFolderManagementSectionName">Name</string>
     <string name="chatFolderManagementSectionSharing">Sharing</string>
     <string name="chatFolderManagementSectionTagColor">Tag color</string>
+    <string name="chatFolderManagementSectionUnreadBadge">Unread badge</string>
     <string name="chatFolderManagementSelectAtLeastOneGroupOrChannel">Select at least one group or channel</string>
     <string name="chatFolderManagementShowFolderTagsInChatList">Show folder tags in the chat list</string>
     <string name="chatFolderManagementThisFolderHasNoChatsThatCanBe">This folder has no chats that can be shared</string>

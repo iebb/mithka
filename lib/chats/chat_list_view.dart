@@ -2093,6 +2093,17 @@ class _ChatListViewState extends State<ChatListView>
     final useFilterMenu =
         theme.chatFolderDisplayMode == ChatFolderDisplayMode.menu;
     final activeFilter = _model.selectedFilter;
+    // The folder tab strip renders directly under this row in the same tint;
+    // its own top inset is the only breathing room the tabs need, so the
+    // header drops its bottom padding instead of stacking a second blank
+    // segment over the strip. On a Duo the row rides beside the corner
+    // cluster and the + moves into the tab row: keep the usual row gap so
+    // the 44pt + target clears the cluster and the avatar row.
+    final tabsFollow =
+        !duoHeader &&
+        !_foldersInSideRail &&
+        theme.chatFolderDisplayMode == ChatFolderDisplayMode.tabs &&
+        _model.filters.length > 1;
     final showFilterTitle = useFilterMenu && !activeFilter.isAll;
     final filterTitle = showFilterTitle
         ? ConstrainedBox(
@@ -2109,7 +2120,12 @@ class _ChatListViewState extends State<ChatListView>
             ),
           )
         : null;
-    const rowPadding = RootTabHeaderMetrics.rowPadding;
+    final rowPadding = EdgeInsets.only(
+      left: RootTabHeaderMetrics.horizontalInset,
+      right: RootTabHeaderMetrics.horizontalInset,
+      top: RootTabHeaderMetrics.verticalInset,
+      bottom: tabsFollow ? 0 : RootTabHeaderMetrics.verticalInset,
+    );
     final row = Row(
       children: [
         RootTabAvatar(
@@ -2519,15 +2535,8 @@ class _ChatListViewState extends State<ChatListView>
     final showBadges = theme.showFolderUnreadBadges;
     final formatBadge = theme.formatUnreadCount;
     final selectedFolderId = _model.selectedFilter.folderId;
-    // Hug the label: 38 holds the callout row (about 20) inside a 28dp capsule
-    // with a little breathing room above and below — the old 44 left a blank
-    // band between the avatar row and the tabs. The gesture hit region stays
-    // 44pt tall so taps near the strip's edges still select a folder.
-    final visualHeight = AppMetric.rowExtentFor(
-      context,
-      base: 38,
-      lines: const [AppTextSize.callout],
-    );
+    // The painted tab lane and its gesture region share the 44pt extent so
+    // taps near the strip's edges still select a folder.
     final hitHeight = AppMetric.rowExtentFor(
       context,
       base: 44,
@@ -2553,7 +2562,6 @@ class _ChatListViewState extends State<ChatListView>
             _chatFolderTabItem(
               _model.filters[index],
               tabHeight: hitHeight,
-              visualHeight: visualHeight,
               selectedFolderId: selectedFolderId,
               showBadges: showBadges,
               formatBadge: formatBadge,
@@ -2567,21 +2575,17 @@ class _ChatListViewState extends State<ChatListView>
       color: c.listHeaderTint,
       border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
     );
-    final content = withAddButton
-        ? _tabsWithAddButton(tabs, visualHeight)
-        : tabs;
-    // Only the visual strip carries the header wash and its divider; the
-    // extra hit height below stays transparent.
+    final content = withAddButton ? _tabsWithAddButton(tabs, hitHeight) : tabs;
+    // The whole 44pt lane is one painted tab-bar surface: one header wash
+    // and one hairline divider at its bottom edge, with no transparent tail
+    // or second divider between the tabs and the search bar below. Tab
+    // labels and capsules center on the lane midline.
     return SizedBox(
       key: const ValueKey('chat-folder-tabs-lane'),
       height: hitHeight,
       child: Stack(
         children: [
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            height: visualHeight,
+          Positioned.fill(
             child: DecoratedBox(
               key: const ValueKey('chat-folder-tabs-visual'),
               decoration: decoration,
@@ -2595,9 +2599,9 @@ class _ChatListViewState extends State<ChatListView>
 
   // Keep the button outside the scroll viewport so swiping to a distant
   // folder brings its label fully into view. Center the 44pt target on the
-  // visual strip's axis (its labels sit on that midline); the extra hit
-  // height below stays transparent.
-  Widget _tabsWithAddButton(Widget tabs, double visualHeight) {
+  // full lane's axis (its labels sit on that midline); its bottom stays
+  // well clear of the search pill's tap target below the lane.
+  Widget _tabsWithAddButton(Widget tabs, double laneHeight) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return Row(
       children: [
@@ -2621,7 +2625,7 @@ class _ChatListViewState extends State<ChatListView>
           child: Transform.translate(
             offset: Offset(
               0,
-              visualHeight / 2 - AppMetric.chatHeaderHitTarget() / 2,
+              laneHeight / 2 - AppMetric.chatHeaderHitTarget() / 2,
             ),
             child: _addButton(anchorMenu: true),
           ),
@@ -2634,7 +2638,6 @@ class _ChatListViewState extends State<ChatListView>
   Widget _chatFolderTabItem(
     ChatFilterOption filter, {
     required double tabHeight,
-    required double visualHeight,
     required int? selectedFolderId,
     required bool showBadges,
     required String Function(int count) formatBadge,
@@ -2652,93 +2655,89 @@ class _ChatListViewState extends State<ChatListView>
       child: SizedBox(
         key: ValueKey('chat-folder-tab-hit-${filter.folderId ?? 'all'}'),
         height: tabHeight,
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: SizedBox(
-            height: visualHeight,
-            child: Center(
-              child: AnimatedBuilder(
-                animation: _folderDrag,
-                builder: (context, _) {
-                  final highlight = _folderTabHighlight(
-                    selected: selected,
-                    peeked: peeked,
-                  );
-                  final accent = Color.lerp(
-                    c.textSecondary,
-                    AppTheme.brand,
-                    highlight,
-                  );
-                  // The selected folder wears a capsule behind its icon and
-                  // label (the reference client's tab selector): a 28dp pill,
-                  // 14dp corner radius, the accent at ~20% alpha (50/255) with
-                  // a 1dp accent stroke. The fill and stroke follow the same
-                  // highlight the swipe animates. The capsule grows with its
-                  // content so scaled labels are not clipped.
-                  return Container(
-                    key: ValueKey(
-                      'chat-folder-tab-capsule-${filter.folderId ?? 'all'}',
+        child: Center(
+          child: AnimatedBuilder(
+            animation: _folderDrag,
+            builder: (context, _) {
+              final highlight = _folderTabHighlight(
+                selected: selected,
+                peeked: peeked,
+              );
+              final accent = Color.lerp(
+                c.textSecondary,
+                AppTheme.brand,
+                highlight,
+              );
+              // The selected folder wears a capsule behind its icon and
+              // label (the reference client's tab selector): a 28dp pill,
+              // 14dp corner radius, the accent at ~20% alpha (50/255) with
+              // a 1dp accent stroke. The fill and stroke follow the same
+              // highlight the swipe animates. The capsule grows with its
+              // content so scaled labels are not clipped.
+              return Container(
+                key: ValueKey(
+                  'chat-folder-tab-capsule-${filter.folderId ?? 'all'}',
+                ),
+                constraints: const BoxConstraints(minHeight: 28),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: AppTheme.brand.withValues(
+                    alpha: (50 / 255) * highlight,
+                  ),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                // The stroke rides the rim as a foreground so it never
+                // insets the label; its alpha tracks the highlight, so an
+                // unselected tab carries no visible outline.
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppTheme.brand.withValues(alpha: highlight),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ChatFolderIcon(
+                      filter.isAll ? 'All' : filter.iconName,
+                      size: 17,
+                      color: accent ?? c.textSecondary,
                     ),
-                    constraints: const BoxConstraints(minHeight: 28),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: AppTheme.brand.withValues(
-                        alpha: (50 / 255) * highlight,
-                      ),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    // The stroke rides the rim as a foreground so it never
-                    // insets the label; its alpha tracks the highlight, so an
-                    // unselected tab carries no visible outline.
-                    foregroundDecoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: AppTheme.brand.withValues(alpha: highlight),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ChatFolderIcon(
-                          filter.isAll ? 'All' : filter.iconName,
-                          size: 17,
-                          color: accent ?? c.textSecondary,
+                    const SizedBox(width: AppSpacing.xs + 1),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 168),
+                      child: Text(
+                        filter.title.l10n(context),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppTextSize.callout,
+                          fontWeight: selected
+                              ? FontWeight.w500
+                              : FontWeight.w400,
+                          color: c.textPrimary,
                         ),
-                        const SizedBox(width: AppSpacing.xs + 1),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 168),
-                          child: Text(
-                            filter.title.l10n(context),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: AppTextSize.callout,
-                              fontWeight: selected
-                                  ? FontWeight.w500
-                                  : FontWeight.w400,
-                              color: c.textPrimary,
-                            ),
-                          ),
-                        ),
-                        if (showBadges &&
-                            !filter.isAll &&
-                            filter.unreadChatCount > 0) ...[
-                          const SizedBox(width: 5),
-                          // The badge takes the accent only when the folder
-                          // holds an unmuted unread chat; an all-muted folder
-                          // stays grey whether selected or not, matching
-                          // Telegram's inactive folder badges.
-                          FolderUnreadBadge(
-                            label: formatBadge(filter.unreadChatCount),
-                            accent: filter.hasUnmutedUnread,
-                          ),
-                        ],
-                      ],
+                      ),
                     ),
-                  );
-                },
-              ),
-            ),
+                    if (showBadges &&
+                        !filter.isAll &&
+                        filter.unreadChatCount > 0) ...[
+                      const SizedBox(width: 5),
+                      // The reference client colours a tab's unread badge
+                      // by selection, not by mute state: the selected
+                      // folder's badge wears the accent, every other
+                      // folder's stays grey. A mute-based colour left
+                      // all-mute folders grey forever, reading as a locked
+                      // badge.
+                      FolderUnreadBadge(
+                        label: formatBadge(filter.unreadChatCount),
+                        highlight: highlight,
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -2749,39 +2748,26 @@ class _ChatListViewState extends State<ChatListView>
 
   // The pill's geometry lives with the pill: the archive draws the same one,
   // so measuring here would let the two screens drift.
-  /// The folder strip's hit lane is taller than its painted strip; the search
-  /// slot tucks under that transparent extension so the visual gap from the
-  /// strip and the rows below stay where the 38pt strip put them.
-  double get _folderTabStripOverlap {
-    if (widget.desktopSidebar || _foldersInSideRail) return 0;
+  /// Whether the folder tab strip renders directly above the search slot.
+  bool get _showsFolderTabStrip {
     final theme = context.read<ThemeController>();
-    if (theme.chatFolderDisplayMode != ChatFolderDisplayMode.tabs ||
-        _model.filters.length < 2) {
-      return 0;
-    }
-    return AppMetric.rowExtentFor(
-          context,
-          base: 44,
-          lines: const [AppTextSize.callout],
-        ) -
-        AppMetric.rowExtentFor(
-          context,
-          base: 38,
-          lines: const [AppTextSize.callout],
-        );
+    return !widget.desktopSidebar &&
+        !_foldersInSideRail &&
+        theme.chatFolderDisplayMode == ChatFolderDisplayMode.tabs &&
+        _model.filters.length > 1;
   }
 
-  double _searchSlotExtent() =>
-      ChatListSearchMetrics.slotExtent(
-        context,
-        desktopSidebar: widget.desktopSidebar,
-      ) -
-      _folderTabStripOverlap;
+  double _searchSlotExtent() => _showsFolderTabStrip
+      ? ChatListSearchMetrics.underTabsSlotExtent(context)
+      : ChatListSearchMetrics.slotExtent(
+          context,
+          desktopSidebar: widget.desktopSidebar,
+        );
 
   Widget _searchPill() {
     if (!widget.desktopSidebar) {
       return ChatListSearchPill(
-        topOverlap: _folderTabStripOverlap,
+        underFolderTabs: _showsFolderTabStrip,
         onTap: () => Navigator.of(
           context,
         ).push(MaterialPageRoute(builder: (_) => const SearchView())),

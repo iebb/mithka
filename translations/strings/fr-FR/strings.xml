@@ -1060,6 +1060,8 @@
     <string name="chatFolderManagementFolderNamesMustContain112Characters">Les noms de dossiers doivent contenir de 1 à 12 caractères</string>
     <string name="chatFolderManagementFolderTags">Balises de dossier</string>
     <string name="chatFolderManagementFolders">Dossiers</string>
+    <string name="chatFolderManagementHideMutedUnreadBadge">Masquer le badge des discussions en sourdine</string>
+    <string name="chatFolderManagementHideMutedUnreadBadgeHint">Les discussions en sourdine restent dans le dossier mais ne comptent pas dans son badge de non-lus.</string>
     <string name="chatFolderManagementIncludeBots">Bots</string>
     <string name="chatFolderManagementIncludeChannels">Chaînes</string>
     <string name="chatFolderManagementIncludeContacts">Contacts</string>
@@ -1083,6 +1085,7 @@
     <string name="chatFolderManagementSectionName">Nom</string>
     <string name="chatFolderManagementSectionSharing">Partage</string>
     <string name="chatFolderManagementSectionTagColor">Couleur de la balise</string>
+    <string name="chatFolderManagementSectionUnreadBadge">Badge de non-lus</string>
     <string name="chatFolderManagementSelectAtLeastOneGroupOrChannel">Sélectionnez au moins un groupe ou une chaîne</string>
     <string name="chatFolderManagementShowFolderTagsInChatList">Afficher les balises de dossier dans la liste des discussions</string>
     <string name="chatFolderManagementThisFolderHasNoChatsThatCanBe">Ce dossier ne contient aucune discussion pouvant être partagée</string>
