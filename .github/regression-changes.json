@@ -33,5 +33,26 @@
     "after": "62b8a8904e8cebfa9b487e48c2d086fb2509b615",
     "replacement": "test/native/desktop_call_engine_test.dart",
     "reason": "'a share that fails to start is not shown as running' pinned a side effect: the engine ended the running share before it tried the next one, which left the peer on a frozen picture while the system's dialog was open. The running share now goes on until the new one takes over and stays when that fails, so the app must keep showing it. The two-engine test covers this with a share that cannot start: pictures keep arriving and the peer is never told that sharing ended. A share that cannot be restored is reported as ended by the engine."
+  },
+  {
+    "path": "test/chat/chat_search_date_jump_test.dart",
+    "before": "530d97735731c1d4d364facec9a94d623cf6daff",
+    "after": "7af75a786f3a233e5f726b39efbf0591ea19cd50",
+    "replacement": "test/chat/chat_search_date_jump_test.dart",
+    "reason": "The calendar date jump now uses a pessimistic day probe: a day is tappable only when a getChatMessageByDate anchor proves it has messages or, with allowUnprovenDays, a 404/unresolved probe does not prove it empty; only a settled anchor outside the day proves an empty day. Confirming re-validates the day and a stalled backward walk lands on the day anchor instead of failing. The old test asserted NOT_FOUND meant empty and asserted bounded stall failure, so its expectations are replaced by the updated suite plus the new chat_search_date_picker_disabled_test.dart and chat_date_jump_waiting_test.dart, which pin probing/retry, empty-day rejection, confirm-time lookup and anchor fallback."
+  },
+  {
+    "path": "test/chat/chat_floating_date_test.dart",
+    "before": "c357f5803c58053cb38e0cfa4424141c65c1ebca",
+    "after": "378c201531a6d5dabf4a04dfc1122fc95328f583",
+    "replacement": "test/chat/chat_floating_date_test.dart",
+    "reason": "The floating date plate now lingers 1200 ms after scrolling stops instead of 500 ms and fades out asymmetrically (240 ms exit vs 150 ms entrance). Timing assertions that expected the 500 ms hide and the old instant exit were rewritten; the same suite adds coverage for the linger, the slower exit fade, cancel-on-scroll and reduced motion."
+  },
+  {
+    "path": "test/chat/chat_floating_topic_test.dart",
+    "before": "b08ed4ed516df21f5751c20db2e1ac17dce20310",
+    "after": "a644c143cc6aab6ce0602afd8fbbbf5ecce125cf",
+    "replacement": "test/chat/chat_floating_topic_test.dart",
+    "reason": "The floating topic plate now lingers 1200 ms with the date plate and stays mounted while it fades out, keeping its last topic instead of popping off the tree when the topmost message loses its topic. The suite's timing and fade expectations were updated to match and now cover the keep-last-topic fade."
   }
 ]
