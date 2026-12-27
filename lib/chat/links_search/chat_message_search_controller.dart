@@ -19,7 +19,6 @@ import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
 import 'chat_search_query.dart';
-import 'telegram_link.dart';
 
 /// Width of the trailing results pane in a wide chat.
 const double chatSearchResultsPaneWidth = 300;
@@ -62,19 +61,41 @@ List<InlineSpan> chatSearchHighlightSpans({
   return spans.isEmpty ? [TextSpan(text: text)] : spans;
 }
 
+/// The tri-state answer of a day probe: whether a local day holds any
+/// message, as a single `getChatMessageByDate` anchor can prove it.
+enum DateDayProbe {
+  /// The anchor settled on a message inside the day: the day has messages.
+  hasMessages,
+
+  /// The anchor settled on a message from before the day: the day provably
+  /// has no messages.
+  empty,
+
+  /// The anchor could not settle — an error (NOT_FOUND included, as TDLib
+  /// answers for any date it cannot yet resolve), a non-message answer, or a
+  /// closed session. Not proof of anything, never cached as final, and
+  /// always re-probeable.
+  unresolved,
+}
+
 /// What one `date:` lookup established, for the search header's calendar jump.
 ///
-/// Three outcomes are deliberately distinct, because they mean different
+/// Four outcomes are deliberately distinct, because they mean different
 /// things to the user:
 /// - [current] is false when the lookup was superseded (search closed,
 ///   disposal, a newer pick, a results restart). The answer was abandoned, so
 ///   the caller must neither land nor toast.
 /// - [emptyDay] is true only when the picked day provably has no messages:
-///   TDLib answered NOT_FOUND, or its day-boundary anchor fell outside the
-///   day. It is never used for a history walk that failed or stopped early.
+///   its day-boundary anchor settled outside the day — the only empty-day
+///   proof this lookup has. NOT_FOUND and any other error are not proof, so
+///   they never set it. It is never used for a history walk that failed or
+///   stopped early.
 /// - [message], when non-null, is the first message of the picked day as
 ///   proven by a complete backward walk (see
-///   [ChatMessageSearchController.messageAtDate]).
+///   [ChatMessageSearchController.messageAtDate]). When the walk exhausted
+///   its stall budget for a day the predicate already proved has messages,
+///   [message] is the day's ANCHOR — its latest message — so the jump still
+///   lands inside the day instead of failing; [anchorFallback] reports that.
 ///
 /// When [current] is true, [emptyDay] is false and [message] is null, the walk
 /// could not prove which message began the day — a transport failure, a page
@@ -85,6 +106,7 @@ typedef DateLookupResult = ({
   bool current,
   bool emptyDay,
   ChatMessage? message,
+  bool anchorFallback,
 });
 
 /// One step of the backward history walk. Only
@@ -104,8 +126,9 @@ enum _DateHistoryStep {
   /// message: it returned only newer ids (ignoring the inclusive upper bound),
   /// nothing usable, or the cursor's own message alone. TDLib chooses its own
   /// page length, so a short page proves nothing about what lies before it:
-  /// the cursor is retried a bounded number of times, then the walk fails
-  /// closed instead of reading this as the beginning of the day.
+  /// the cursor is retried a bounded number of times with a delay between
+  /// retries, then the walk falls back to the anchor message instead of
+  /// reading the short page as the beginning of the day.
   stalled,
 }
 
@@ -144,6 +167,27 @@ enum ChatSearchFilter {
     ChatSearchFilter.music => 'searchMessagesFilterAudio',
     ChatSearchFilter.voice => 'searchMessagesFilterVoiceNote',
   };
+
+  /// Whether [message] belongs to this kind, mirroring TDLib's message index
+  /// mask for the same filter. Used when the server rejects a combination the
+  /// client has to narrow itself (a sender plus a kind).
+  bool matches(ChatMessage message) => switch (this) {
+    ChatSearchFilter.all => true,
+    ChatSearchFilter.media =>
+      message.contentType == 'messagePhoto' ||
+          message.contentType == 'messageVideo',
+    ChatSearchFilter.photos => message.contentType == 'messagePhoto',
+    ChatSearchFilter.videos => message.contentType == 'messageVideo',
+    ChatSearchFilter.links => message.textEntities.any(_isLinkEntity),
+    ChatSearchFilter.files => message.contentType == 'messageDocument',
+    ChatSearchFilter.music => message.contentType == 'messageAudio',
+    ChatSearchFilter.voice => message.contentType == 'messageVoiceNote',
+  };
+
+  static bool _isLinkEntity(MessageTextEntity entity) =>
+      entity.type == 'textEntityTypeUrl' ||
+      entity.type == 'textEntityTypeEmailAddress' ||
+      entity.type == 'textEntityTypeTextUrl';
 }
 
 /// Sender identity for a hit, resolved once per sender and shared by every
@@ -166,9 +210,7 @@ class ChatMessageSearchController extends ChangeNotifier {
     TdClient? client,
     this.onActivateResult,
     this.autoActivateFirstResult = true,
-  }) : _client = client ?? TdClient.shared {
-    textController.addListener(_handleSelectionChanged);
-  }
+  }) : _client = client ?? TdClient.shared;
 
   static const Duration _debounceDelay = Duration(milliseconds: 280);
   static const int _pageSize = 40;
@@ -196,12 +238,22 @@ class ChatMessageSearchController extends ChangeNotifier {
 
   final Map<int, _SearchSender> _senders = {};
   Timer? _debounce;
-  Timer? _suggestDebounce;
   int _runId = 0;
 
   /// Ownership token for calendar-jump lookups; a newer pick (or any run
   /// invalidation) abandons the older one so a stale response never lands.
   int _datePickId = 0;
+
+  /// Per-day probe answers for the date-jump picker, keyed by the day's
+  /// local-midnight epoch seconds. Only SETTLED answers are cached — a proven
+  /// `hasMessages` or a proven `empty`. An unresolved answer (error, 404
+  /// included, a non-message response, a closed session) is never cached, so
+  /// a later probe can retry it after TDLib finishes loading that region.
+  final Map<int, bool> _dateHasMessages = {};
+
+  /// In-flight day probes, so the picker's probe round, its re-probe round and
+  /// a concurrent confirm share one query per day instead of stacking them.
+  final Map<int, Future<DateDayProbe>> _dateProbesInFlight = {};
 
   /// Monotonic session counter bumped by [open] and [close], so a picker sheet
   /// or lookup started in an older session is dropped after close/reopen.
@@ -224,18 +276,13 @@ class ChatMessageSearchController extends ChangeNotifier {
   int _activeIndex = -1;
   List<ChatMessage> _results = const [];
   ChatSearchFilter _filter = ChatSearchFilter.all;
-  ChatSearchTokens _tokens = const ChatSearchTokens(text: '');
-  _SearchSenderFilter? _senderFilter;
   late final ChatSearchTokenSuggester _suggester = ChatSearchTokenSuggester(
     client: _client,
   );
-  ChatSearchActiveToken? _activeToken;
 
-  /// Picked from the suggestion list rather than typed; it outlives the text,
-  /// because its token has been taken out of it.
+  /// The sender narrowed to from the From picker; independent of the message
+  /// kind filter and the typed text, so all three combine.
   _SearchSenderFilter? _committedSender;
-  List<ChatSearchTokenSuggestion> _suggestions = const [];
-  int _suggestRunId = 0;
 
   bool get isActive => _active;
   String get query => _query;
@@ -247,20 +294,13 @@ class ChatMessageSearchController extends ChangeNotifier {
       : null;
   int? get activeMessageId => activeResult?.id;
 
-  /// The filter in force: a `has:` token wins over the chip while it is typed,
-  /// because it is the more specific thing the user just said.
-  ChatSearchFilter get filter => _tokens.filter ?? _filter;
+  /// The message-kind filter in force, independent of the sender filter and
+  /// the typed text.
+  ChatSearchFilter get filter => _filter;
 
-  /// The resolved `from:` sender, once a member matched the token.
-  int? get senderUserId => (_committedSender ?? _senderFilter)?.userId;
-  String? get senderName => (_committedSender ?? _senderFilter)?.name;
-
-  /// The `from:` text as typed, resolved or not.
-  String? get senderQuery => _tokens.fromQuery;
-
-  /// The token the caret is in, if it is one that offers suggestions.
-  ChatSearchActiveToken? get activeToken => _activeToken;
-  List<ChatSearchTokenSuggestion> get suggestions => _suggestions;
+  /// The sender picked from the From picker, if any.
+  int? get senderUserId => _committedSender?.userId;
+  String? get senderName => _committedSender?.name;
 
   /// A run is in flight, or one is queued behind the debounce.
   bool get isLoading => _loading || _debounce?.isActive == true;
@@ -271,18 +311,9 @@ class ChatMessageSearchController extends ChangeNotifier {
   /// its own — "every photo Bob sent" is a useful result set with no words
   /// typed.
   bool get hasSearch =>
-      _tokens.text.trim().isNotEmpty ||
+      _query.trim().isNotEmpty ||
       filter != ChatSearchFilter.all ||
-      _tokens.fromQuery != null ||
       _committedSender != null;
-
-  /// Whether the field itself states a search, leaving out a sender committed
-  /// as a badge: the hint card stays available beside the badge so `has:` can
-  /// still be combined with it.
-  bool get _hasFieldSearch =>
-      _tokens.text.trim().isNotEmpty ||
-      filter != ChatSearchFilter.all ||
-      _tokens.fromQuery != null;
   bool get hasResults => _results.isNotEmpty;
   bool get hasMore => _nextFromMessageId != 0;
 
@@ -329,24 +360,45 @@ class ChatMessageSearchController extends ChangeNotifier {
     _active = true;
     _sessionId++;
     _query = '';
-    _tokens = const ChatSearchTokens(text: '');
     _filter = ChatSearchFilter.all;
-    _senderFilter = null;
-    _activeToken = null;
     _committedSender = _SearchSenderFilter(
-      query: name,
       userId: senderId,
       name: name,
       isChat: isChat,
     );
-    _suggestions = const [];
-    _suggestDebounce?.cancel();
-    _suggestDebounce = null;
-    _suggestRunId++;
     textController.clear();
     notifyListeners();
     _restart();
   }
+
+  /// Sets the sender filter from the From picker, keeping the typed text and
+  /// the message-kind filter so all three combine.
+  void setSender({
+    required int userId,
+    required String name,
+    bool isChat = false,
+  }) {
+    if (_disposed) return;
+    _committedSender = _SearchSenderFilter(
+      userId: userId,
+      name: name,
+      isChat: isChat,
+    );
+    _restart();
+  }
+
+  /// Sender candidates for the From picker; an empty query lists the chat's
+  /// members, falling back to its recent authors when members cannot be read.
+  Future<List<ChatSearchTokenSuggestion>> suggestSenders(String query) =>
+      _suggester.suggest(
+        ChatSearchActiveToken(
+          kind: ChatSearchTokenKind.from,
+          value: query.trim(),
+          start: 0,
+          end: 0,
+        ),
+        scopeChatId: chatId,
+      );
 
   void close() {
     if (_disposed || !_active) return;
@@ -361,14 +413,9 @@ class ChatMessageSearchController extends ChangeNotifier {
     _loading = false;
     _loadingMore = false;
     _filter = ChatSearchFilter.all;
-    _tokens = const ChatSearchTokens(text: '');
-    _senderFilter = null;
-    _activeToken = null;
     _committedSender = null;
-    _suggestions = const [];
-    _suggestDebounce?.cancel();
-    _suggestDebounce = null;
-    _suggestRunId++;
+    _dateHasMessages.clear();
+    _dateProbesInFlight.clear();
     textController.clear();
     focusNode.unfocus();
     notifyListeners();
@@ -377,130 +424,7 @@ class ChatMessageSearchController extends ChangeNotifier {
   void updateQuery(String value) {
     if (_disposed) return;
     _query = value;
-    _tokens = parseChatSearchQuery(value);
-    final caret = textController.selection.baseOffset;
-    // `in:` means nothing inside one chat — the chat is already decided — so
-    // only a sender token offers suggestions here.
-    final token = activeChatSearchToken(
-      value,
-      caret < 0 ? value.length : caret,
-    );
-    _activeToken =
-        token?.kind == ChatSearchTokenKind.from ||
-            token?.kind == ChatSearchTokenKind.has
-        ? token
-        : null;
-    // A sender resolved for a different token no longer applies.
-    if (_senderFilter?.query != _tokens.fromQuery) _senderFilter = null;
-    _startSuggestions();
     _restart();
-  }
-
-  void _handleSelectionChanged() {
-    if (_disposed || !_active || textController.text != _query) return;
-    final caret = textController.selection.baseOffset;
-    final candidate = activeChatSearchToken(
-      _query,
-      caret < 0 ? _query.length : caret,
-    );
-    final next =
-        candidate?.kind == ChatSearchTokenKind.from ||
-            candidate?.kind == ChatSearchTokenKind.has
-        ? candidate
-        : null;
-    final previous = _activeToken;
-    if ((next?.kind, next?.value, next?.start, next?.end) ==
-        (previous?.kind, previous?.value, previous?.start, previous?.end)) {
-      return;
-    }
-    _activeToken = next;
-    _startSuggestions();
-    notifyListeners();
-  }
-
-  void _startSuggestions() {
-    _suggestDebounce?.cancel();
-    final token = _activeToken;
-    final runId = ++_suggestRunId;
-    if (token == null) {
-      _suggestions = const [];
-      return;
-    }
-    // Every keystroke inside a `from:` token fans out into searchChatMembers
-    // plus one round trip per candidate id, so coalesce it the way the message
-    // search itself is. An empty token is the affordance shown the moment
-    // `from:` is typed, and it has nothing to coalesce, so it stays immediate.
-    if (token.value.isEmpty) {
-      _fetchSuggestions(token, runId);
-      return;
-    }
-    _suggestDebounce = Timer(const Duration(milliseconds: 240), () {
-      if (_disposed || runId != _suggestRunId) return;
-      _fetchSuggestions(token, runId);
-    });
-  }
-
-  void _fetchSuggestions(ChatSearchActiveToken token, int runId) {
-    unawaited(() async {
-      final results = await _suggester.suggest(token, scopeChatId: chatId);
-      if (_disposed || runId != _suggestRunId) return;
-      _suggestions = results;
-      notifyListeners();
-    }());
-  }
-
-  /// Whether the field is asking to be taught its syntax: focused, with no
-  /// search of its own stated.
-  ///
-  /// A committed sender does not close the lesson — `has:` still combines with
-  /// it — but results on the pane outrank the lesson, and any typed word,
-  /// filter, or `from:` token closes it outright.
-  bool get showsTokenHints =>
-      focusNode.hasFocus && !_hasFieldSearch && _results.isEmpty;
-
-  /// Starts a token in the field from the hint list.
-  void startToken(String token) {
-    if (_disposed) return;
-    final text = _query.isEmpty || _query.endsWith(' ')
-        ? '$_query$token'
-        : '$_query $token';
-    textController.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
-    focusNode.requestFocus();
-    updateQuery(text);
-  }
-
-  /// Commits a picked suggestion to a badge and takes its text out of the
-  /// field, so the filter is stated once rather than twice.
-  void applySuggestion(ChatSearchTokenSuggestion suggestion) {
-    final token = _activeToken;
-    if (_disposed || token == null) return;
-    if (token.kind == ChatSearchTokenKind.has) {
-      // A `has:` kind is complete text, not a badge — the field keeps the
-      // token so the stated filter stays visible and editable.
-      final applied = applyChatSearchToken(_query, token, suggestion.token);
-      textController.value = TextEditingValue(
-        text: applied.text,
-        selection: TextSelection.collapsed(offset: applied.caret),
-      );
-      focusNode.requestFocus();
-      updateQuery(applied.text);
-      return;
-    }
-    _committedSender = _SearchSenderFilter(
-      query: suggestion.token,
-      userId: suggestion.id,
-      name: suggestion.title,
-    );
-    final applied = removeChatSearchToken(_query, token);
-    textController.value = TextEditingValue(
-      text: applied.text,
-      selection: TextSelection.collapsed(offset: applied.caret),
-    );
-    focusNode.requestFocus();
-    updateQuery(applied.text);
   }
 
   /// Narrows the search to one kind of message, keeping whatever is typed.
@@ -508,6 +432,87 @@ class ChatMessageSearchController extends ChangeNotifier {
     if (_disposed || filter == _filter) return;
     _filter = filter;
     _restart();
+  }
+
+  /// Whether [date] (local day) holds any message, for the date-jump picker's
+  /// selectable-day predicate.
+  ///
+  /// Returns a [DateDayProbe], never a bool: the answer is tri-state because
+  /// it decides whether the picker renders a day tappable.
+  /// - [DateDayProbe.hasMessages] — the day-boundary anchor settled on a
+  ///   message inside the day: the day provably has messages.
+  /// - [DateDayProbe.empty] — the anchor settled on a message from before the
+  ///   day: the day provably has none.
+  /// - [DateDayProbe.unresolved] — the anchor could not settle: an error
+  ///   (NOT_FOUND included), a non-message answer, or a closed session.
+  ///   TDLib answers `getChatMessageByDate` with a null message (which reaches
+  ///   the client as error 404) both for days that provably hold nothing and
+  ///   for any date it cannot yet settle a message at or before — an earlier
+  ///   day whose history is not loaded is exactly such a date. An unresolved
+  ///   answer is therefore never proof, is never cached, and never enables a
+  ///   day: the picker keeps the day grey and retries later, and old history
+  ///   progressively becomes tappable as those retries settle.
+  ///
+  /// This is a single anchor query, not the full backward walk
+  /// [ChatMessageSearchController.messageAtDate] performs after a confirm.
+  /// Settled answers are cached for the rest of the session, so reopening the
+  /// picker does not re-probe a month it already proved.
+  Future<DateDayProbe> probeDayMessages(DateTime date) async {
+    final dayStart =
+        DateTime(date.year, date.month, date.day).millisecondsSinceEpoch ~/
+        1000;
+    if (_disposed || !_active) return DateDayProbe.unresolved;
+    final cached = _dateHasMessages[dayStart];
+    if (cached != null) {
+      return cached ? DateDayProbe.hasMessages : DateDayProbe.empty;
+    }
+    final pending = _dateProbesInFlight[dayStart];
+    if (pending != null) return pending;
+    final probe = _registerDateProbe(dayStart, _probeDayMessages(dayStart));
+    _dateProbesInFlight[dayStart] = probe;
+    return probe;
+  }
+
+  /// Marks [probe] as the in-flight query for [dayStart] and returns it, so
+  /// the awaiting caller still sees the value while the map owns the future.
+  Future<DateDayProbe> _registerDateProbe(
+    int dayStart,
+    Future<DateDayProbe> probe,
+  ) => probe;
+
+  Future<DateDayProbe> _probeDayMessages(int dayStart) async {
+    final dayEnd = dayStart + 86400;
+    DateDayProbe answer;
+    try {
+      final response = await _client.query({
+        '@type': 'getChatMessageByDate',
+        'chat_id': chatId,
+        'date': dayEnd - 1,
+      });
+      // The anchor is the latest message at or before the day's last second:
+      // inside the day means the day has messages; before the day means the
+      // day provably has none. A non-message answer proves nothing.
+      final parsed = TDParse.message(response);
+      answer = parsed == null
+          ? DateDayProbe.unresolved
+          : (parsed.date >= dayStart
+                ? DateDayProbe.hasMessages
+                : DateDayProbe.empty);
+    } catch (_) {
+      // NOT_FOUND proves nothing: TDLib answers it both for days that
+      // provably hold nothing and for any date it cannot settle a message at
+      // or before — history not loaded, a channel difference in flight, a
+      // page of only unusable messages. The answer stays unresolved, is
+      // never cached, and the picker retries it.
+      answer = DateDayProbe.unresolved;
+    }
+    // The removed entry's future is the very probe completing here; it is
+    // ignored rather than awaited — this method already returned its value.
+    _dateProbesInFlight.remove(dayStart)?.ignore();
+    if (answer != DateDayProbe.unresolved && !_disposed && _active) {
+      _dateHasMessages[dayStart] = answer == DateDayProbe.hasMessages;
+    }
+    return answer;
   }
 
   /// The first message sent on [date] (local-time day bounds `[dayStart, dayEnd)`),
@@ -519,8 +524,10 @@ class ChatMessageSearchController extends ChangeNotifier {
   /// - If the anchor is outside `[dayStart, dayEnd)` (e.g. an older message
   ///   from a previous day, or a `dayEnd` next-midnight message), the picked
   ///   day has no messages and [DateLookupResult.emptyDay] is set. A success
-  ///   response that is not a message is unresolved, not evidence of an empty
-  ///   day.
+  ///   response that is not a message is unresolved, not evidence of an
+  ///   empty day, and so is an errored query — NOT_FOUND included: TDLib
+  ///   answers it for any date it cannot settle a message at or before,
+  ///   which an earlier day whose history is not loaded can be.
   /// - Otherwise `getChatHistory` pages backwards from the anchor while
   ///   messages remain in `[dayStart, dayEnd)`, tracking the earliest message
   ///   on [date] so a multi-message day lands on its first message rather than
@@ -550,6 +557,11 @@ class ChatMessageSearchController extends ChangeNotifier {
   /// continues from its oldest message. There is deliberately no fixed page
   /// budget: a busy day is walked to its actual first message, and a cut-off
   /// walk is reported as unresolved instead of returning a mid-day message.
+  /// The one deliberate exception is the stall budget (see
+  /// [DateLookupResult.anchorFallback]): a day whose in-range anchor proved it
+  /// has messages never fails closed when the walk exhausts its retries — it
+  /// lands on the anchor instead, because the day is exactly where the user
+  /// asked to go.
   ///
   /// `current` is false when the lookup was superseded — closed search
   /// session, disposal, a results restart, or a newer pick — and the caller
@@ -558,7 +570,12 @@ class ChatMessageSearchController extends ChangeNotifier {
   /// checked at every await seam here.
   Future<DateLookupResult> messageAtDate(DateTime date) async {
     if (_disposed || !_active) {
-      return (current: false, emptyDay: false, message: null);
+      return (
+        current: false,
+        emptyDay: false,
+        message: null,
+        anchorFallback: false,
+      );
     }
     final dayStart =
         DateTime(date.year, date.month, date.day).millisecondsSinceEpoch ~/
@@ -578,21 +595,48 @@ class ChatMessageSearchController extends ChangeNotifier {
     bool inPickedDay(ChatMessage message) =>
         message.date >= dayStart && message.date < dayEnd;
     DateLookupResult superseded() =>
-        (current: false, emptyDay: false, message: null);
+        (current: false, emptyDay: false, message: null, anchorFallback: false);
     DateLookupResult unresolved() =>
-        (current: true, emptyDay: false, message: null);
+        (current: true, emptyDay: false, message: null, anchorFallback: false);
     DateLookupResult emptyDay() =>
-        (current: true, emptyDay: true, message: null);
-    DateLookupResult found(ChatMessage message) =>
-        (current: true, emptyDay: false, message: message);
+        (current: true, emptyDay: true, message: null, anchorFallback: false);
+    DateLookupResult found(ChatMessage message) => (
+      current: true,
+      emptyDay: false,
+      message: message,
+      anchorFallback: false,
+    );
+    // The predicate proved this day has messages, so the jump must not fail
+    // closed: the anchor (the day's latest message) is returned and
+    // [DateLookupResult.anchorFallback] reports the compromise.
+    DateLookupResult anchored(ChatMessage anchor) =>
+        (current: true, emptyDay: false, message: anchor, anchorFallback: true);
 
-    final ChatMessage anchor;
-    try {
-      final response = await _client.query({
-        '@type': 'getChatMessageByDate',
-        'chat_id': chatId,
-        'date': dayEnd - 1,
-      });
+    // The anchor query for an old date can 404 while TDLib has not loaded
+    // that region yet — but the query itself loads history as a side effect,
+    // so a bounded retry can settle where the first attempt could not. The
+    // budget is small and fixed: never an open-ended loop.
+    const maxAnchorAttempts = 4;
+    const anchorRetryDelay = Duration(milliseconds: 300);
+    ChatMessage? anchor;
+    for (var attempt = 0; attempt < maxAnchorAttempts; attempt++) {
+      if (!isStillCurrent()) return superseded();
+      Map<String, dynamic> response;
+      try {
+        response = await _client.query({
+          '@type': 'getChatMessageByDate',
+          'chat_id': chatId,
+          'date': dayEnd - 1,
+        });
+      } catch (_) {
+        if (!isStillCurrent()) return superseded();
+        if (attempt + 1 >= maxAnchorAttempts) return unresolved();
+        // Wait for the background load the failed query triggered instead of
+        // hammering the same anchor in a tight loop.
+        await Future<void>.delayed(anchorRetryDelay);
+        if (!isStillCurrent()) return superseded();
+        continue;
+      }
       if (!isStillCurrent()) return superseded();
       final parsed = TDParse.message(response);
       if (parsed == null) {
@@ -606,15 +650,9 @@ class ChatMessageSearchController extends ChangeNotifier {
         return emptyDay();
       }
       anchor = parsed;
-    } catch (error) {
-      if (!isStillCurrent()) return superseded();
-      // TDLib answers NOT_FOUND for a day without messages at or before it —
-      // a real empty answer, not a stale one. Anything else is transport or
-      // client noise: unresolved, so the caller can say the jump failed
-      // instead of claiming the day is empty.
-      final notFound = error is TdError && error.code == 404;
-      return notFound ? emptyDay() : unresolved();
+      break;
     }
+    if (anchor == null) return unresolved(); // every non-break path returns
 
     var earliest = anchor;
     // The cursor is always a message id TDLib returned — the anchor first,
@@ -626,11 +664,18 @@ class ChatMessageSearchController extends ChangeNotifier {
     // non-positive).
     var cursor = anchor.id;
     // A page that does not move the cursor backwards is retried this many
-    // times in total before the walk fails closed: TDLib may return fewer
-    // messages than requested while it loads the older ones in the
-    // background, so one cursor-only page does not end the chat's history.
+    // times in total before the walk gives up on proving the day's first
+    // message: TDLib may return fewer messages than requested — even only
+    // the cursor's own message — while it loads the older ones in the
+    // background, and old history can need several load rounds before a page
+    // starts moving. Each retry waits [stallRetryDelay] so the TDLib load has
+    // time to land instead of burning the budget in a tight loop; when the
+    // budget is finally exhausted the walk falls back to the anchor (see
+    // [DateLookupResult.anchorFallback]) rather than failing the jump for a
+    // day the in-range anchor already proved has messages.
     var attempts = 0;
-    const maxAttemptsPerCursor = 3;
+    const maxAttemptsPerCursor = 16;
+    const stallRetryDelay = Duration(milliseconds: 120);
     // The smallest server message id: no chat can hold an older message, so
     // a page that returns it proves nothing precedes it.
     const firstServerMessageId = 1 << 20;
@@ -716,8 +761,27 @@ class ChatMessageSearchController extends ChangeNotifier {
           return found(earliest);
         case _DateHistoryStep.stalled:
           attempts++;
-          if (attempts < maxAttemptsPerCursor) continue;
-          return unresolved();
+          if (attempts < maxAttemptsPerCursor) {
+            // Await the TDLib load behind the stall instead of hammering the
+            // same cursor in a tight loop: the delay is what turns retries
+            // into load rounds.
+            await Future<void>.delayed(stallRetryDelay);
+            if (!isStillCurrent()) return superseded();
+            continue;
+          }
+          // The budget is exhausted. The day was proven to have messages —
+          // the anchor sits inside it — so failing closed would only
+          // produce a "jump failed" toast for a day the user was told they
+          // could jump to. Landing on the anchor (the day's latest message)
+          // is the correct compromise: the jump stays inside the picked day,
+          // and the fallback is reported rather than mistaken for a proven
+          // first message.
+          debugPrint(
+            'chat date jump: day ${DateTime.fromMillisecondsSinceEpoch(dayStart * 1000).toIso8601String()} walk stalled after '
+            '$maxAttemptsPerCursor attempts at the same cursor; '
+            'landing on the day anchor message',
+          );
+          return anchored(anchor);
         case _DateHistoryStep.advanced:
           cursor = oldestOlderId!;
           attempts = 0;
@@ -742,17 +806,16 @@ class ChatMessageSearchController extends ChangeNotifier {
       final runId = _runId;
       _debounce = Timer(
         _debounceDelay,
-        () => _runFirstPage(_tokens.text.trim(), runId),
+        () => _runFirstPage(_query.trim(), runId),
       );
     }
     notifyListeners();
   }
 
-  /// Drops the committed `from:` badge.
+  /// Drops the sender filter picked from the From chip.
   void clearSender() {
     if (_disposed || _committedSender == null) return;
     _committedSender = null;
-    focusNode.requestFocus();
     _restart();
   }
 
@@ -796,7 +859,7 @@ class ChatMessageSearchController extends ChangeNotifier {
 
   Future<void> loadMore() async {
     if (_disposed || _loadingMore || !hasMore || !hasSearch) return;
-    final trimmed = _tokens.text.trim();
+    final trimmed = _query.trim();
     final runId = _runId;
     _loadingMore = true;
     notifyListeners();
@@ -814,10 +877,6 @@ class ChatMessageSearchController extends ChangeNotifier {
     if (_disposed || runId != _runId) return;
     _loading = true;
     notifyListeners();
-    // The sender has to be resolved before the first page, or the page would
-    // be run unfiltered and then replaced a moment later.
-    await _resolveSenderFilter(runId);
-    if (_disposed || runId != _runId) return;
     final page = await _fetchPage(trimmed, from: 0);
     if (_disposed || runId != _runId) return;
     _loading = false;
@@ -841,9 +900,15 @@ class ChatMessageSearchController extends ChangeNotifier {
     final grew = merged.length > _results.length;
     _results = List<ChatMessage>.unmodifiable(merged);
     _totalCount = page.totalCount;
-    // A page that adds nothing new cannot advance the cursor, so treat it as
-    // the end of the results rather than paging the same window forever.
-    _nextFromMessageId = grew ? page.nextFromMessageId : 0;
+    // Keep the cursor only while it moved: a stalled or repeating page would
+    // otherwise be paged forever. A client-filtered scan may add no match on a
+    // page whose cursor did advance (the matches sit on a later page).
+    final cursorAdvanced =
+        page.nextFromMessageId != 0 &&
+        page.nextFromMessageId != _nextFromMessageId;
+    _nextFromMessageId = cursorAdvanced && (grew || _filtersKindOnClient)
+        ? page.nextFromMessageId
+        : 0;
     notifyListeners();
     unawaited(_hydrateSenders(page.messages, runId));
     // Typing lands on the newest hit so the transcript follows the query
@@ -853,21 +918,75 @@ class ChatMessageSearchController extends ChangeNotifier {
     }
   }
 
+  /// Whether the kind filter has to run on the client: TDLib forwards a
+  /// sender plus a media filter to the server, which rejects the combination
+  /// with `INPUT_FILTER_INVALID` (official clients never send both). The
+  /// sender's messages are fetched unfiltered and narrowed here instead.
+  bool get _filtersKindOnClient =>
+      _committedSender != null && _filter != ChatSearchFilter.all;
+
+  /// How many server pages one client-side kind scan may walk. Enough for a
+  /// busy sender's recent history without ever looping over a huge chat.
+  static const int _clientFilterScanPages = 20;
+  static const int _clientFilterPageSize = 100;
+
   Future<_SearchPage?> _fetchPage(String query, {required int from}) async {
-    final sender = _committedSender ?? _senderFilter;
-    final dates = MessageDateQuery.parse(query);
-    final tdFilter = filter.tdlibFilter;
+    if (!_filtersKindOnClient) {
+      return _requestPage(query, from: from, requestFilter: _filter);
+    }
     final run = _runId;
+    final matched = <ChatMessage>[];
+    var cursor = from;
+    var next = 0;
+    for (var scanned = 0; scanned < _clientFilterScanPages; scanned++) {
+      final page = await _requestPage(
+        query,
+        from: cursor,
+        requestFilter: ChatSearchFilter.all,
+        limit: _clientFilterPageSize,
+      );
+      if (_disposed || run != _runId) return null;
+      if (page == null) {
+        if (matched.isEmpty && scanned == 0) return null;
+        return _SearchPage(
+          messages: List<ChatMessage>.unmodifiable(matched),
+          totalCount: matched.length,
+          nextFromMessageId: next,
+        );
+      }
+      matched.addAll(page.messages.where(_filter.matches));
+      next = page.nextFromMessageId;
+      if (matched.isNotEmpty || next == 0) break;
+      cursor = next;
+    }
+    return _SearchPage(
+      messages: List<ChatMessage>.unmodifiable(matched),
+      totalCount: matched.length,
+      nextFromMessageId: next,
+    );
+  }
+
+  Future<_SearchPage?> _requestPage(
+    String query, {
+    required int from,
+    required ChatSearchFilter requestFilter,
+    int limit = _pageSize,
+  }) async {
+    final sender = _committedSender;
+    final dates = MessageDateQuery.parse(query);
+    final tdFilter = requestFilter.tdlibFilter;
+    final run = _runId;
+    var fromMessageId = from;
     try {
       if (dates.emptyRange) return null;
-      if (from == 0 && dates.maxDate != 0) {
+      if (fromMessageId == 0 && dates.maxDate != 0) {
         final anchor = await _client.query({
           '@type': 'getChatMessageByDate',
           'chat_id': chatId,
           'date': dates.maxDate,
         });
-        from = anchor.int64('id') ?? 0;
-        if (_disposed || run != _runId || from == 0) return null;
+        fromMessageId = anchor.int64('id') ?? 0;
+        if (_disposed || run != _runId || fromMessageId == 0) return null;
       }
       final response = await _client.query({
         '@type': 'searchChatMessages',
@@ -881,9 +1000,9 @@ class ChatMessageSearchController extends ChangeNotifier {
                     : 'messageSenderUser',
                 sender.isChat ? 'chat_id' : 'user_id': sender.userId,
               },
-        'from_message_id': from,
+        'from_message_id': fromMessageId,
         'offset': 0,
-        'limit': _pageSize,
+        'limit': limit,
         'filter': {'@type': tdFilter},
       });
       final raw =
@@ -895,11 +1014,14 @@ class ChatMessageSearchController extends ChangeNotifier {
           .where((message) => !message.isService)
           .toList(growable: false);
       // A zero cursor means TDLib reached the beginning of the chat. Without
-      // one, the oldest hit in the page is the only usable cursor, and a short
-      // page is the only proof that paging is done.
+      // one, the oldest message in the page is the only usable cursor, and a
+      // short page is the only proof that paging is done.
       final nextFromMessageId =
           response.int64('next_from_message_id') ??
-          (raw.length < _pageSize ? 0 : (messages.lastOrNull?.id ?? 0));
+          (raw.length < limit
+              ? 0
+              : (raw.lastOrNull?.integer('id') ??
+                    (messages.lastOrNull?.id ?? 0)));
       return _SearchPage(
         messages: messages,
         totalCount: dates.bounded
@@ -916,70 +1038,18 @@ class ChatMessageSearchController extends ChangeNotifier {
     }
   }
 
-  /// Turns the `from:` text into a member of this chat.
-  ///
-  /// TDLib matches names and usernames itself, so the token behaves like the
-  /// member picker rather than an exact-name match. An unresolvable name
-  /// leaves the filter off — the search still runs on the remaining words.
-  Future<void> _resolveSenderFilter(int runId) async {
-    if (_committedSender != null) return;
-    final query = _tokens.fromQuery;
-    if (query == null) {
-      _senderFilter = null;
-      return;
-    }
-    if (_senderFilter?.query == query) return;
-    final lookupUserId = telegramUserIdFromQuery(query);
-    if (lookupUserId != null) {
-      final resolved = await _resolveSender(lookupUserId);
-      if (_disposed || runId != _runId) return;
-      _senderFilter = _SearchSenderFilter(
-        query: query,
-        userId: lookupUserId,
-        name: resolved?.name ?? '$lookupUserId',
-      );
-      return;
-    }
-    try {
-      final response = await _client.query({
-        '@type': 'searchChatMembers',
-        'chat_id': chatId,
-        'query': query,
-        'limit': 1,
-        'filter': null,
-      });
-      if (_disposed || runId != _runId) return;
-      final member = (response.objects('members') ?? const []).firstOrNull;
-      final sender = member?.obj('member_id');
-      final userId = sender?.type == 'messageSenderUser'
-          ? sender?.int64('user_id')
-          : null;
-      if (userId == null || userId == 0) {
-        _senderFilter = null;
-        return;
-      }
-      final resolved = await _resolveSender(userId);
-      if (_disposed || runId != _runId) return;
-      _senderFilter = _SearchSenderFilter(
-        query: query,
-        userId: userId,
-        name: resolved?.name ?? query,
-      );
-    } catch (_) {
-      if (!_disposed && runId == _runId) _senderFilter = null;
-    }
-  }
-
   /// Search hits arrive without a resolved sender, so a group would otherwise
-  /// attribute every row to the chat itself.
+  /// attribute every row to the chat itself. Every hit names its author —
+  /// including our own outgoing messages, which a result row still attributes
+  /// to a person — so a custom title (sender_tag / author_signature) never
+  /// stands in for the sender's name.
   Future<void> _hydrateSenders(List<ChatMessage> batch, int runId) async {
     var changed = false;
     for (final message in batch) {
       if (_disposed || runId != _runId) return;
       final senderId = message.senderId;
       if (senderId == null || senderId == 0) continue;
-      if (message.isOutgoing && !message.senderIsChat) continue;
-      if (message.senderName != null) continue;
+      if (message.senderName != null && message.senderPhoto != null) continue;
       var sender = _senders[senderId];
       if (sender == null) {
         sender = await _resolveSender(senderId);
@@ -1036,25 +1106,20 @@ class ChatMessageSearchController extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     _cancelRun();
-    _suggestDebounce?.cancel();
-    _suggestDebounce = null;
     textController.dispose();
     focusNode.dispose();
     super.dispose();
   }
 }
 
-/// A `from:` token that resolved to a real member.
+/// The sender picked from the From picker.
 class _SearchSenderFilter {
   const _SearchSenderFilter({
-    required this.query,
     required this.userId,
     required this.name,
     this.isChat = false,
   });
 
-  /// The token text this was resolved from, so a retyped name re-resolves.
-  final String query;
   final int userId;
   final String name;
   final bool isChat;

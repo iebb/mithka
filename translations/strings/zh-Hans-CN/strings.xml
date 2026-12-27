@@ -1332,6 +1332,9 @@
     <string name="chatSearchJumpToDate">跳转到日期</string>
     <string name="chatSearchNoMessagesAtDate">该日期没有消息</string>
     <string name="chatSearchDateJumpFailed">无法加载该日期的消息</string>
+    <string name="chatSearchFromClear">清除发送者筛选</string>
+    <string name="chatSearchFromFilter">来自</string>
+    <string name="chatSearchFromSearchHint">搜索成员或 @用户名</string>
     <string name="chatSearchOlderMatch">较旧的结果</string>
     <plurals name="chatSearchResultCount">
         <item quantity="other">{count} 条结果</item>

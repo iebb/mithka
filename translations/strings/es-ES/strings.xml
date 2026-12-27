@@ -1335,6 +1335,9 @@
     <string name="chatSearchJumpToDate">Ir a la fecha</string>
     <string name="chatSearchNoMessagesAtDate">No hay mensajes en esa fecha</string>
     <string name="chatSearchDateJumpFailed">No se pudieron cargar los mensajes de ese día</string>
+    <string name="chatSearchFromClear">Quitar filtro de remitente</string>
+    <string name="chatSearchFromFilter">De</string>
+    <string name="chatSearchFromSearchHint">Buscar miembros o @usuario</string>
     <string name="chatSearchOlderMatch">Resultado más antiguo</string>
     <plurals name="chatSearchResultCount">
         <item quantity="one">{count} resultado</item>

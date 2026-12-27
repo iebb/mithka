@@ -1332,6 +1332,9 @@
     <string name="chatSearchJumpToDate">날짜로 이동</string>
     <string name="chatSearchNoMessagesAtDate">해당 날짜의 메시지가 없습니다</string>
     <string name="chatSearchDateJumpFailed">해당 날짜의 메시지를 불러오지 못했습니다</string>
+    <string name="chatSearchFromClear">보낸 사람 필터 제거</string>
+    <string name="chatSearchFromFilter">보낸 사람</string>
+    <string name="chatSearchFromSearchHint">멤버 또는 @사용자 이름 검색</string>
     <string name="chatSearchOlderMatch">이전 결과</string>
     <plurals name="chatSearchResultCount">
         <item quantity="other">결과 {count}개</item>

@@ -1561,6 +1561,9 @@ abstract final class AppStringKeys {
   static const chatSearchSearching = 'chatSearchSearching';
   static const chatSearchTokenFrom = 'chatSearchTokenFrom';
   static const chatSearchTokenHint = 'chatSearchTokenHint';
+  static const chatSearchFromFilter = 'chatSearchFromFilter';
+  static const chatSearchFromClear = 'chatSearchFromClear';
+  static const chatSearchFromSearchHint = 'chatSearchFromSearchHint';
   static const chatSelectedMessagesCount = 'chatSelectedMessagesCount';
   static const chatSelectUntilHere = 'chatSelectUntilHere';
   static const chatsSearchBots = 'chatsSearchBots';
