@@ -236,68 +236,66 @@ void main() {
     }
   });
 
-  testWidgets(
-    'HorizontalSafeViewport hands out geometry in view units',
-    (tester) async {
-      tester.view.physicalSize = const Size(466, 1000);
-      tester.view.devicePixelRatio = 1;
-      tester.view.padding = const FakeViewPadding(top: 82);
-      addTearDown(tester.view.reset);
-      const channel = MethodChannel('mithka/window_geometry');
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
-        call,
-      ) async {
-        return switch (call.method) {
-          'sideNavigationGeometry' => {'topFraction': 0.5},
-          'topOcclusionGeometry' => {
-            'safeTop': 82.0,
-            'statusBarBottom': 2.0,
-            'width': 466.0,
-            'regions': [
-              [266.0, 0.0, 200.0, 82.0],
-            ],
-          },
-          _ => null,
-        };
-      });
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          channel,
-          null,
-        ),
-      );
-      const s = 1.483;
-      TopOcclusionData? seen;
-      await tester.pumpWidget(
-        MediaQuery(
-          data: MediaQueryData.fromView(tester.view),
-          child: Directionality(
-            textDirection: TextDirection.ltr,
-            child: ScaledAppView(
-              textScale: 1,
-              interfaceScale: s,
-              child: HorizontalSafeViewport(
-                sideNavigation: true,
-                child: Builder(
-                  builder: (context) {
-                    seen = TopOcclusionGeometry.maybeOf(context);
-                    return const SizedBox.expand();
-                  },
-                ),
+  testWidgets('HorizontalSafeViewport hands out geometry in view units', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(466, 1000);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 82);
+    addTearDown(tester.view.reset);
+    const channel = MethodChannel('mithka/window_geometry');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      return switch (call.method) {
+        'sideNavigationGeometry' => {'topFraction': 0.5},
+        'topOcclusionGeometry' => {
+          'safeTop': 82.0,
+          'statusBarBottom': 2.0,
+          'width': 466.0,
+          'regions': [
+            [266.0, 0.0, 200.0, 82.0],
+          ],
+        },
+        _ => null,
+      };
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    const s = 1.483;
+    TopOcclusionData? seen;
+    await tester.pumpWidget(
+      MediaQuery(
+        data: MediaQueryData.fromView(tester.view),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: ScaledAppView(
+            textScale: 1,
+            interfaceScale: s,
+            child: HorizontalSafeViewport(
+              sideNavigation: true,
+              child: Builder(
+                builder: (context) {
+                  seen = TopOcclusionGeometry.maybeOf(context);
+                  return const SizedBox.expand();
+                },
               ),
             ),
           ),
         ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pump();
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
 
-      expect(seen, isNotNull);
-      expect(seen!.scale, s);
-      expect(seen!.safeTop, moreOrLessEquals(82 / s));
-      expect(seen!.compactTop! * s, moreOrLessEquals(24));
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-  );
+    expect(seen, isNotNull);
+    expect(seen!.scale, s);
+    expect(seen!.safeTop, moreOrLessEquals(82 / s));
+    expect(seen!.compactTop! * s, moreOrLessEquals(24));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }

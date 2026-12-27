@@ -50,8 +50,10 @@
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Mithka uses the camera when you turn on video in a call.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Mithka uses the microphone to record voice messages you choose to send.</string>
+	<string>Mithka uses the microphone for calls you take part in and voice messages you choose to send.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Mithka needs permission to save images and videos to Photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

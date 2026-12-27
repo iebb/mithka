@@ -10,7 +10,7 @@ import sys
 import time
 
 REPO = "iebb/mithka"
-TAG = re.compile(r"v(\d+\.\d+\.\d+)(-nightly\.\d{8}\.[a-f0-9]{7})?")
+TAG = re.compile(r"v(\d+\.\d+\.\d+)")
 GROUPS = {
     "android-arm64-v8a": ["android-arm64-v8a.apk"],
     "android-armeabi-v7a": ["android-armeabi-v7a.apk"],
@@ -62,11 +62,20 @@ def pending(source):
     )
 
 
+def is_nightly():
+    # The tag identifies the version only. Every publication step must
+    # explicitly agree on the channel, including retries and store recovery.
+    channel = os.environ.get("PRERELEASE")
+    if channel not in ("true", "false"):
+        raise ValueError("missing or invalid release channel")
+    return channel == "true"
+
+
 def check(release, tag, source, release_id=None):
     if (
         release["tag_name"] != tag
         or release["draft"]
-        or release["prerelease"] != ("-nightly." in tag)
+        or release["prerelease"] != is_nightly()
         or (release_id and str(release["id"]) != release_id)
         or pending(source) not in (release["body"] or "").replace("\r\n", "\n")
     ):
@@ -76,19 +85,15 @@ def check(release, tag, source, release_id=None):
 
 def open_release(tag, source):
     verify_tag(tag, source)
+    nightly = is_nightly()
     release = api(f"tags/{tag}", missing_ok=True)
     if release is None:
-        nightly = "-nightly." in tag
         release = api(
             "",
             {
                 "tag_name": tag,
                 "target_commitish": "nightly" if nightly else "master",
-                "name": (
-                    tag.replace("-nightly.", " Nightly ")
-                    if nightly
-                    else f"Mithka {tag[1:]}"
-                ),
+                "name": f"{tag} Nightly" if nightly else f"Mithka {tag[1:]}",
                 "body": pending(source),
                 "draft": False,
                 "prerelease": nightly,
@@ -193,13 +198,9 @@ def main(action, tag, source, *args):
         return
     verify_tag(tag, source)
     release_id, label = os.environ["RELEASE_ID"], os.environ["ARTIFACT_LABEL"]
-    version, nightly = TAG.fullmatch(tag).groups()
-    if nightly:
-        valid = label == version + nightly.replace(".", "-") and tag.endswith(
-            "." + source[:7]
-        )
-    else:
-        valid = re.fullmatch(re.escape(version) + r"-[0-9]{8}", label)
+    version = re.escape(TAG.fullmatch(tag)[1])
+    suffix = rf"-nightly-[0-9]{{8}}-{source[:7]}" if is_nightly() else r"-[0-9]{8}"
+    valid = re.fullmatch(version + suffix, label)
     if not release_id.isdigit() or not valid:
         raise ValueError("invalid release ID or artifact label")
 

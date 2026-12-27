@@ -34,6 +34,7 @@ import '../platform/process_engine.dart';
 import '../settings/downloads_storage/download_storage.dart';
 import '../settings/network_proxy/api_credentials_config.dart';
 import '../settings/network_proxy/proxy_config.dart';
+import '../settings/network_proxy/system_proxy.dart';
 import '../settings/network_proxy/transfer_boost_config.dart';
 import 'avatar_animation_index.dart';
 import 'forum_topic_index.dart';
@@ -414,11 +415,21 @@ class TdClient {
   final Map<int, Map<String, dynamic>> _latestTextCompositionStylesByClient =
       {};
 
-  /// Last `updateUnreadChatCount` per client. TDLib pushes it only when the
-  /// counts change and there is no request that returns them again, so an
-  /// account whose only update arrived before a listener attached would look
-  /// like it had no unread chats at all.
-  final Map<int, Map<String, dynamic>> _latestUnreadChatCountByClient = {};
+  /// Last `updateUnreadChatCount` per client, keyed by chat list so every list
+  /// keeps its own counters. TDLib pushes it only when the counts change and
+  /// there is no request that returns them again, so an account whose only
+  /// update arrived before a listener attached would look like it had no
+  /// unread chats at all.
+  ///
+  /// Every chat list (main, archive, folders) shares this update type and
+  /// each carries only its own totals. A single entry per account used to let
+  /// a folder or archive update displace the main list's — a seed then read
+  /// the folder's counters and treated the account as having no main-list
+  /// total. Every list is kept here and updated on its own; a reader that adds
+  /// them up must leave out the folders, whose chats are in the main list or
+  /// the archive as well.
+  final Map<int, Map<String, Map<String, dynamic>>> _unreadChatCountsByClient =
+      {};
   final Map<int, Map<int, Map<String, dynamic>>> _latestCommunitiesByClient =
       {};
 
@@ -436,6 +447,11 @@ class TdClient {
   /// each treat the other's fresh client as the account's existing slot.
   Future<void> _unknownAccountImports = Future<void>.value();
   final Set<int> _proxyAppliedClients = {};
+  final Map<int, Object> _proxyChanges = {};
+  final Set<int> _systemProxyFailed = {};
+
+  bool systemProxyUnavailable(int clientId) =>
+      _systemProxyFailed.contains(clientId);
   int _activeClientId = 0;
   int _activeSlot = 0;
   List<int> _slots = [0];
@@ -540,7 +556,42 @@ class TdClient {
   Map<String, dynamic>? latestConnectionStateUpdateForClient(int clientId) =>
       _latestConnectionStateByClient[clientId];
   Map<String, dynamic>? latestUnreadChatCountUpdateForClient(int clientId) =>
-      _latestUnreadChatCountByClient[clientId];
+      _unreadChatCountsByClient[clientId]?['chatListMain'];
+
+  /// The cached `updateUnreadChatCount` of one chat list for [clientId]: the
+  /// main list, the archive, or a folder (`chatListFolder:<id>`).
+  Map<String, dynamic>? latestUnreadChatCountUpdateForList(
+    int clientId,
+    String chatListKey,
+  ) => _unreadChatCountsByClient[clientId]?[chatListKey];
+
+  /// Every chat list's last unread total for [clientId], by stable list key
+  /// (`chatListMain`, `chatListArchive`, `chatListFolder:<id>`).
+  Map<String, Map<String, dynamic>> latestUnreadChatCountUpdatesForClient(
+    int clientId,
+  ) => _unreadChatCountsByClient[clientId] ?? const {};
+
+  /// Keeps the cached unread total of the chat list the update names. TDLib
+  /// sends one update per list with only that list's counters, so they are
+  /// stored side by side instead of overwriting one another.
+  void _cacheUnreadChatCount(Map<String, dynamic> object, int clientId) {
+    final key = _unreadChatListKey(object.obj('chat_list'));
+    if (key == null) return;
+    _unreadChatCountsByClient.putIfAbsent(clientId, () => {})[key] = object;
+  }
+
+  /// Stable cache key for a TDLib `chatList` object: the main list, the
+  /// archive, or a folder by its id.
+  static String? _unreadChatListKey(Map<String, dynamic>? chatList) {
+    return switch (chatList?.type) {
+      'chatListMain' => 'chatListMain',
+      'chatListArchive' => 'chatListArchive',
+      'chatListFolder' =>
+        'chatListFolder:${chatList?.integer('chat_folder_id') ?? 0}',
+      _ => null,
+    };
+  }
+
   Map<String, dynamic>? get latestTextCompositionStylesUpdate =>
       _latestTextCompositionStylesByClient[_activeClientId];
   Map<String, dynamic>? latestTextCompositionStylesUpdateForClient(
@@ -601,7 +652,7 @@ class TdClient {
       _latestConnectionStateByClient[_activeClientId] = object;
     }
     if (object.type == 'updateUnreadChatCount') {
-      _latestUnreadChatCountByClient[_activeClientId] = object;
+      _cacheUnreadChatCount(object, _activeClientId);
     }
     if (object.type == 'updateTextCompositionStyles') {
       _latestTextCompositionStylesByClient[_activeClientId] = object;
@@ -1382,9 +1433,11 @@ class TdClient {
     _latestAccentColorsByClient.remove(oldClientId);
     _latestProfileAccentColorsByClient.remove(oldClientId);
     _latestConnectionStateByClient.remove(oldClientId);
-    _latestUnreadChatCountByClient.remove(oldClientId);
+    _unreadChatCountsByClient.remove(oldClientId);
     _latestCommunitiesByClient.remove(oldClientId);
     _proxyAppliedClients.remove(oldClientId);
+    _proxyChanges.remove(oldClientId);
+    _systemProxyFailed.remove(oldClientId);
     await deleteSlotData(slot);
 
     _ensureAcceptingNewClients();
@@ -1958,8 +2011,13 @@ class TdClient {
     _activeSlot = slot;
     _activeClientId = cid;
     _persist();
-    if (!_botApiBackendForClient.containsKey(cid)) {
-      _applySavedProxyToClientOnce(cid);
+    // A slot without parameters will pick up the latest preferences when
+    // its database opens. Re-read on a switch after another slot changed them.
+    if (changed &&
+        _parametersSent.contains(cid) &&
+        !_botApiBackendForClient.containsKey(cid)) {
+      _sendIpv6Preference(cid);
+      unawaited(_applySavedProxyToClient(cid).catchError((Object _) {}));
     }
     if (changed) _activeSlotChanges.add(slot);
   }
@@ -2254,10 +2312,12 @@ class TdClient {
       _latestAccentColorsByClient.remove(cid);
       _latestProfileAccentColorsByClient.remove(cid);
       _latestConnectionStateByClient.remove(cid);
-      _latestUnreadChatCountByClient.remove(cid);
+      _unreadChatCountsByClient.remove(cid);
       _latestTextCompositionStylesByClient.remove(cid);
       _latestCommunitiesByClient.remove(cid);
       _proxyAppliedClients.remove(cid);
+      _proxyChanges.remove(cid);
+      _systemProxyFailed.remove(cid);
       return true;
     }
     final existingWaiter = _clientClosedWaiters[cid];
@@ -2288,10 +2348,12 @@ class TdClient {
       _latestAccentColorsByClient.remove(cid);
       _latestProfileAccentColorsByClient.remove(cid);
       _latestConnectionStateByClient.remove(cid);
-      _latestUnreadChatCountByClient.remove(cid);
+      _unreadChatCountsByClient.remove(cid);
       _latestTextCompositionStylesByClient.remove(cid);
       _latestCommunitiesByClient.remove(cid);
       _proxyAppliedClients.remove(cid);
+      _proxyChanges.remove(cid);
+      _systemProxyFailed.remove(cid);
       unawaited(_persistLiveClientIds());
     }
     if (didClose) _unconfirmedSlotForClient.remove(cid);
@@ -2442,7 +2504,7 @@ class TdClient {
       _latestConnectionStateByClient[clientId] = object;
     }
     if (object.type == 'updateUnreadChatCount') {
-      _latestUnreadChatCountByClient[clientId] = object;
+      _cacheUnreadChatCount(object, clientId);
     }
     if (object.type == 'updateTextCompositionStyles') {
       _latestTextCompositionStylesByClient[clientId] = object;
@@ -2612,8 +2674,18 @@ class TdClient {
     // emits updateMessageSendAcknowledged only while this option is enabled;
     // without it the delivery indicator must wait for the slower final result.
     _bindings.send(clientId, jsonEncode(quickAckTdlibOptionRequest()));
-    if (clientId == _activeClientId) {
-      _applySavedProxyToClientOnce(clientId);
+    _sendIpv6Preference(clientId);
+    _applySavedProxyToClientOnce(clientId);
+  }
+
+  void _sendIpv6Preference(int clientId) {
+    if (_prefs.containsKey(ProxyConfig.ipv6Key)) {
+      _bindings.send(
+        clientId,
+        jsonEncode(
+          ProxyConfig.ipv6Request(_prefs.getBool(ProxyConfig.ipv6Key) ?? false),
+        ),
+      );
     }
   }
 
@@ -2671,11 +2743,66 @@ class TdClient {
 
   void _applySavedProxyToClientOnce(int clientId) {
     if (!_proxyAppliedClients.add(clientId)) return;
-    unawaited(_applySavedProxyToClient(clientId));
+    unawaited(_applySavedProxyToClient(clientId).catchError((Object _) {}));
   }
 
-  Future<void> _applySavedProxyToClient(int clientId) async {
-    final config = await ProxyConfig.load();
+  void refreshSystemProxy() {
+    if (isShuttingDown ||
+        !_isRunning ||
+        _proxyTransport != null ||
+        ProxyConfig.mode(_prefs) != ProxyMode.system) {
+      return;
+    }
+    for (final id in _parametersSent) {
+      if (_slotForClient.containsKey(id) &&
+          !_botApiBackendForClient.containsKey(id)) {
+        unawaited(_applySavedProxyToClient(id).catchError((Object _) {}));
+      }
+    }
+  }
+
+  Future<void> selectSystemProxy(int clientId) =>
+      _applySavedProxyToClient(clientId, explicitSystem: true);
+
+  Future<void> _applySavedProxyToClient(
+    int clientId, {
+    bool explicitSystem = false,
+  }) async {
+    final slot = _slotForClient[clientId];
+    if (slot == null || _botApiBackendForClient.containsKey(clientId)) return;
+    final change = _proxyChanges[clientId] = Object();
+    bool current() =>
+        !isShuttingDown &&
+        _clientForSlot[slot] == clientId &&
+        _proxyChanges[clientId] == change &&
+        (!explicitSystem || clientId == _activeClientId);
+    final prefs = await SharedPreferences.getInstance();
+    if (!current()) return;
+    if (explicitSystem || ProxyConfig.mode(prefs) == ProxyMode.system) {
+      bool stillSystem() =>
+          current() &&
+          (explicitSystem || ProxyConfig.mode(prefs) == ProxyMode.system);
+      try {
+        final route = await SystemProxy.resolve();
+        if (!stillSystem()) return;
+        await SystemProxy.apply(
+          prefs: prefs,
+          slot: slot,
+          route: route,
+          current: stillSystem,
+          explicit: explicitSystem,
+          query: (request) =>
+              queryTo(request, clientId, timeout: const Duration(seconds: 8)),
+        );
+        if (current()) _systemProxyFailed.remove(clientId);
+      } catch (_) {
+        if (current()) _systemProxyFailed.add(clientId);
+        rethrow;
+      }
+      return;
+    }
+    final config = await ProxyConfig.load(preferences: prefs);
+    if (!current()) return;
     if (config.type == 'web' && !ProxyConfig.supportsWebProxy) {
       // Saved settings can arrive from another platform. Keep the account
       // usable when this host has no WebView transport.
@@ -2690,6 +2817,7 @@ class TdClient {
     int clientId,
   ) async {
     if (!config.configured) return;
+    final change = _proxyChanges[clientId] = Object();
     if (config.enabled &&
         config.type == 'web' &&
         !ProxyConfig.supportsWebProxy) {
@@ -2711,6 +2839,7 @@ class TdClient {
       final proxies = await queryTo({
         '@type': 'getProxies',
       }, clientId).timeout(const Duration(seconds: 8));
+      if (_proxyChanges[clientId] != change) return;
       Map<String, dynamic>? existing;
       for (final proxy
           in proxies.objects('proxies') ?? const <Map<String, dynamic>>[]) {
@@ -2725,12 +2854,17 @@ class TdClient {
               clientId,
             ).timeout(const Duration(seconds: 8))
           : null;
+      if (_proxyChanges[clientId] != change) return;
       final id = existing?.integer('id') ?? added?.integer('id');
       if (id != null) {
         await queryTo({
           '@type': 'enableProxy',
           'proxy_id': id,
         }, clientId).timeout(const Duration(seconds: 8));
+        final slot = _slotForClient[clientId];
+        if (slot != null && _proxyChanges[clientId] == change) {
+          await SystemProxy.keepCustom(slot, config);
+        }
         unawaited(
           queryTo({'@type': 'pingProxy', 'proxy': config.tdProxy}, clientId)
               .then((result) {

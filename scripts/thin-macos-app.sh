@@ -25,6 +25,13 @@ esac
 mkdir -p "$(dirname "$out_app")"
 ditto "$source_app" "$out_app"
 
+# The call engine exists for Apple silicon only. Without it the Intel app
+# simply reports calls as unavailable, which beats a library it cannot load.
+engine="$out_app/Contents/Frameworks/ntgcalls.framework"
+if [[ -d "$engine" ]] && ! lipo "$engine/ntgcalls" -verify_arch "$arch"; then
+  rm -rf "$engine"
+fi
+
 # Thin every fat Mach-O in place. A missing slice is a hard error rather than
 # a silently larger or broken download.
 while IFS= read -r -d '' file; do

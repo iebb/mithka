@@ -344,7 +344,11 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
   Widget _fileRow(BuildContext context, _FontCacheEntry entry) {
     final c = context.colors;
     return SizedBox(
-      height: AppMetric.menuRowHeight + AppSpacing.md,
+      height: AppMetric.rowExtentFor(
+        context,
+        base: AppMetric.menuRowHeight + AppSpacing.md,
+        lines: const [15, 13],
+      ),
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: SettingsMetrics.inset),
         child: Row(
@@ -1019,7 +1023,11 @@ class TextFontView extends StatelessWidget {
     final displayFamily = displayStoredFontFamily(family);
 
     return SizedBox(
-      height: AppMetric.menuRowHeight + AppSpacing.md,
+      height: AppMetric.rowExtentFor(
+        context,
+        base: AppMetric.menuRowHeight + AppSpacing.md,
+        lines: const [15, 13],
+      ),
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: SettingsMetrics.inset),
         child: Row(
@@ -1398,7 +1406,11 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(
-          height: AppMetric.menuRowHeight + AppSpacing.md,
+          height: AppMetric.rowExtentFor(
+            context,
+            base: AppMetric.menuRowHeight + AppSpacing.md,
+            lines: const [15, 13],
+          ),
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: SettingsMetrics.inset),
             child: Row(
@@ -1937,7 +1949,11 @@ class _FontAddViewState extends State<FontAddView> {
       behavior: HitTestBehavior.opaque,
       onTap: () => _selectFont(context, font),
       child: SizedBox(
-        height: AppMetric.menuRowHeight + AppSpacing.md,
+        height: AppMetric.rowExtentFor(
+          context,
+          base: AppMetric.menuRowHeight + AppSpacing.md,
+          lines: const [15, 13],
+        ),
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: SettingsMetrics.inset),
           child: Row(
@@ -2478,7 +2494,11 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: SizedBox(
-        height: AppMetric.menuRowHeight + AppSpacing.md,
+        height: AppMetric.rowExtentFor(
+          context,
+          base: AppMetric.menuRowHeight + AppSpacing.md,
+          lines: const [15, 13],
+        ),
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: SettingsMetrics.inset),
           child: Row(

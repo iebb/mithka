@@ -17,12 +17,12 @@ Mithka はスマートフォン、タブレット、パソコンで使える独�
 
 | プラットフォーム | 安定版 | ベータ版とナイトリー |
 | --- | --- | --- |
-| Android | [Google Play](https://play.google.com/store/apps/details?id=ad.neko.mithka) · [APK](https://github.com/iebb/mithka/releases/latest) | [オープンテスト](https://play.google.com/apps/testing/ad.neko.mithka) · [APK](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
-| iPhone · iPad | [App Store](https://apps.apple.com/us/app/mithka/id6783830742) | [TestFlight](https://testflight.apple.com/join/tVC8WkbW) |
-| macOS 12+ | [Mac App Store](https://apps.apple.com/us/app/mithka/id6783830742?platform=mac) · [ZIP](https://github.com/iebb/mithka/releases/latest) | [TestFlight](https://testflight.apple.com/join/tVC8WkbW) · [ZIP](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
-| Windows · x64 / ARM64 | [EXE · ZIP](https://github.com/iebb/mithka/releases/latest) | [ナイトリー](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
-| Linux · x64 / ARM64 | [AppImage · tar.gz](https://github.com/iebb/mithka/releases/latest) | [ナイトリー](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
-| HarmonyOS NEXT | [AppGallery](https://appgallery.huawei.com/app/detail?id=ad.neko.mithka) · [HAP](https://github.com/iebb/mithka/releases/latest) | [ナイトリー](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
+| <img src="docs/images/platforms/android.svg" alt="" width="18" height="18" align="center"> Android | [Google Play](https://play.google.com/store/apps/details?id=ad.neko.mithka) · [APK](https://github.com/iebb/mithka/releases/latest) | [オープンテスト](https://play.google.com/apps/testing/ad.neko.mithka) · [APK](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
+| <img src="docs/images/platforms/ios.svg" alt="" width="18" height="18" align="center"> iPhone · iPad | [App Store](https://apps.apple.com/us/app/mithka/id6783830742) | [TestFlight](https://testflight.apple.com/join/tVC8WkbW) |
+| <img src="docs/images/platforms/macos.svg" alt="" width="18" height="18" align="center"> macOS 12+ | [Mac App Store](https://apps.apple.com/us/app/mithka/id6783830742?platform=mac) · [ZIP](https://github.com/iebb/mithka/releases/latest) | [TestFlight](https://testflight.apple.com/join/tVC8WkbW) · [ZIP](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
+| <img src="docs/images/platforms/windows.svg" alt="" width="18" height="18" align="center"> Windows · x64 / ARM64 | [EXE · ZIP](https://github.com/iebb/mithka/releases/latest) | [ナイトリー](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
+| <img src="docs/images/platforms/linux.svg" alt="" width="18" height="18" align="center"> Linux · x64 / ARM64 | [AppImage · tar.gz](https://github.com/iebb/mithka/releases/latest) | [ナイトリー](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
+| <img src="docs/images/platforms/harmonyos.svg" alt="" width="18" height="18" align="center"> HarmonyOS NEXT | [AppGallery](https://appgallery.huawei.com/app/detail?id=ad.neko.mithka) · [HAP](https://github.com/iebb/mithka/releases/latest) | [ナイトリー](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
 
 macOS では自動更新に対応する **Mac App Store** 版がおすすめです。Windows ではインストーラーとポータブル ZIP、Linux では AppImage と tar.gz を選べます。Ubuntu での動画再生には
 `gstreamer1.0-plugins-base`、`gstreamer1.0-plugins-good`、`gstreamer1.0-libav` をインストールしてください。
@@ -42,7 +42,7 @@ GitHub の Mac 用 ZIP はアドホック署名で、Apple の公証を受けて
 
 ## ソースからビルド
 
-Flutter 3.44.2、Python 3、対象プラットフォームの開発環境を用意し、クローン直後のリポジトリで実行します。
+[指定バージョンの Flutter](.fvmrc)、Python 3、対象プラットフォームの開発環境を用意し、クローン直後のリポジトリで実行します。
 ログインするには [my.telegram.org](https://my.telegram.org) で自分の API 認証情報を取得し、Git の管理対象外の `lib/config/secrets.dart` に記入します。テストにはサンプルの値を使えます。
 
 ```sh
@@ -60,7 +60,7 @@ flutter pub get
 ./scripts/build-tdjson-desktop.sh windows native-libs/tdjson.dll x64
 ```
 
-コードの検証には `flutter analyze` と `flutter test` を使います。
+コードの検証には `python3 scripts/analyze_flutter.py` と `flutter test` を使います。
 
 [ネイティブ環境](NATIVE.md) · [HarmonyOS](ohos/README.md) · [テスト](test/README.md) · [翻訳](docs/localization.md) · [貢献ガイド](AGENTS.md)
 

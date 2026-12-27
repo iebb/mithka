@@ -407,11 +407,9 @@ void main() {
 
         platform.releasePlaybackSpeed(2.0);
         await flushNative(tester);
-        expect(
-          platform.nativeRates,
-          [2.0],
-          reason: 'the held completion is followed by the restore',
-        );
+        expect(platform.nativeRates, [
+          2.0,
+        ], reason: 'the held completion is followed by the restore');
         platform.releasePlaybackSpeed(1.0);
         await flushNative(tester);
         expect(
@@ -505,11 +503,9 @@ void main() {
         await tester.pump();
         // The held request still owns the wire, so the newest rate is only
         // desired: the restore and the step both wait behind it.
-        expect(
-          platform.playbackSpeeds,
-          [2.0],
-          reason: 'the chrome speed step goes through the same serializer',
-        );
+        expect(platform.playbackSpeeds, [
+          2.0,
+        ], reason: 'the chrome speed step goes through the same serializer');
 
         // The held request settles. The restore it would have been followed by
         // is already superseded, so the next write is the chrome's 1.25 and

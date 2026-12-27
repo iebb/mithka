@@ -27,6 +27,12 @@ class IOSCommunicationNotificationBridge {
   Future<void> setBadge(int count) =>
       channel.invokeMethod<void>('setBadge', {'count': count});
 
+  /// Names the account the app-icon badge follows, so the notification service
+  /// extension can tell which pushes happened to that account while the app
+  /// was suspended and leave the icon alone for the others.
+  Future<void> setBadgeAccountSlot(int accountSlot) => channel
+      .invokeMethod<void>('setBadgeAccountSlot', {'account_slot': accountSlot});
+
   Future<void> show({
     required int id,
     required String title,

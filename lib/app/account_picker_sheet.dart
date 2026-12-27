@@ -146,7 +146,11 @@ class _AccountPickerRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: onTap,
         child: Container(
-          height: 50,
+          height: AppMetric.rowExtentFor(
+            context,
+            base: 50,
+            lines: const [13, 11],
+          ),
           padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             color: selected

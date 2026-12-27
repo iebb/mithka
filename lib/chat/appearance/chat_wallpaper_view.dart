@@ -1174,27 +1174,30 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
                         color: const Color(0xC57D4DE8),
                         borderRadius: BorderRadius.circular(AppRadius.control),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const AppIcon(
-                            HeroAppIcons.lock,
-                            size: 12,
-                            color: Color(0xFFFFFFFF),
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            context.l10n.t(
-                              AppStringKeys.chatWallpaperBoostLevel,
-                              {'value1': access.requiredLevel},
-                            ),
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w500,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const AppIcon(
+                              HeroAppIcons.lock,
+                              size: 12,
                               color: Color(0xFFFFFFFF),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 3),
+                            Text(
+                              context.l10n.t(
+                                AppStringKeys.chatWallpaperBoostLevel,
+                                {'value1': access.requiredLevel},
+                              ),
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFFFFFFFF),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

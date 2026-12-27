@@ -83,6 +83,7 @@ import '../app_root_text_style.dart';
 import '../chat_deep_link_controller.dart';
 import '../global_video_split_host.dart';
 import '../scaled_app_view.dart';
+import 'desktop_call_bridge.dart';
 import 'desktop_utility_window_models.dart';
 import 'desktop_utility_window_stub.dart'
     if (dart.library.io) 'desktop_utility_window_io.dart'
@@ -224,7 +225,9 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
   late final SensitiveContentController _sensitiveContent =
       SensitiveContentController.shared;
   late final LocalAppLockController _appLock = LocalAppLockController.shared;
-  late final CallManager _calls = CallManager()..start();
+  late final CallManager _calls = CallManager.forwarding(
+    DesktopCallBridge.requestCall,
+  );
   DesktopHotkeyController? _desktopHotkeys;
   final Map<ChangeNotifier, VoidCallback> _settingsSyncSources = {};
   Timer? _settingsSyncDebounce;

@@ -183,11 +183,72 @@ echo "Filename: $prefix$name" > "$name.zsync"
         self.assertIn('finish "$RELEASE_TAG" "$SOURCE_COMMIT"', final)
         self.assertNotIn("delete-asset", WORKFLOW)
         sync = (ROOT / ".github/workflows/sync-nightly.yml").read_text()
-        opening = sync.split("Open the dated prerelease")[1].split(
+        opening = sync.split("Open the versioned prerelease")[1].split(
             "Dispatch nightly releases"
         )[0]
         self.assertIn("if: steps.sync.outputs.changed == 'true'", opening)
         self.assertIn('github_packages.py open "$tag" "$SOURCE_COMMIT"', opening)
+        self.assertIn('tag="v$VERSION"', opening)
+        self.assertIn("PRERELEASE: 'true'", opening)
+        self.assertIn("PRERELEASE: ${{ steps.version.outputs.prerelease }}", prepare)
+        for job in (android, desktop, publisher, final):
+            self.assertIn("PRERELEASE: ${{ needs.prepare.outputs.prerelease }}", job)
+        store = (ROOT / ".github/workflows/weekly-store-release.yml").read_text()
+        self.assertIn("PRERELEASE: 'false'", store)
+
+    def test_sync_pins_plain_tag_with_nightly_and_skips_reserved_patches(self):
+        sync = (ROOT / ".github/workflows/sync-nightly.yml").read_text()
+        script = textwrap.dedent(sync.split("id: sync\n        run: |\n")[1].split(
+            "\n      - name: Open the versioned prerelease"
+        )[0])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            repo = root / "work"
+            repo.mkdir()
+            output = root / "output"
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", *args], cwd=repo, text=True, stderr=subprocess.PIPE
+                ).strip()
+
+            def run_sync():
+                output.write_text("")
+                result = subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", script], cwd=repo,
+                    env=dict(os.environ, GITHUB_OUTPUT=str(output)),
+                    text=True, capture_output=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                return dict(line.split("=", 1) for line in output.read_text().splitlines())
+
+            git("init", "-b", "master")
+            git("init", "--bare", str(root / "origin"))
+            git("remote", "add", "origin", str(root / "origin"))
+            git("config", "user.name", "Test")
+            git("config", "user.email", "test@example.invalid")
+            (repo / "android").mkdir()
+            (repo / "android/version-code.txt").write_text("100\n")
+            (repo / "scripts").mkdir()
+            (repo / "scripts/android-version-code.sh").write_text("cat android/version-code.txt\n")
+            version = repo / "pubspec.yaml"
+            version.write_text("version: 1.8.4+123\n")
+            git("add", ".")
+            git("commit", "-m", "previous build")
+            git("push", "origin", "master:nightly")
+            for tag in ("v1.8.5", "store-v1.8.6", "v1.9.1-beta"):
+                git("tag", tag)
+            for master, expected in [("1.8.0", "1.8.7"), ("1.9.0", "1.9.0")]:
+                git("checkout", "master")
+                version.write_text(f"version: {master}+123\n")
+                git("commit", "-am", "new changes")
+                git("push", "origin", "master")
+                result = run_sync()
+                self.assertEqual(result["nightly_version"], expected)
+                self.assertEqual(git("rev-parse", "origin/nightly"), result["nightly_commit"])
+                remote = git("ls-remote", "origin", f"refs/tags/v{expected}^{{}}")
+                self.assertEqual(remote.split()[0], result["nightly_commit"])
+                self.assertEqual(run_sync()["changed"], "false")
 
     def run_program(self, name, overrides=None):
         with tempfile.TemporaryDirectory() as directory:
@@ -271,7 +332,9 @@ esac
             },
         )
         self.assertEqual(code, 0)
-        self.assertEqual(output["release_tag"], "v1.8.8-nightly.20261220.bbbbbbb")
+        self.assertEqual(output["release_tag"], "v1.8.8")
+        self.assertEqual(output["artifact_label"], "1.8.8-nightly-20261220-bbbbbbb")
+        self.assertEqual(output["make_latest"], "false")
         self.assertEqual(output["prerelease"], "true")
         self.assertEqual(output["short_sha"], CONTROLLER[:7])
 

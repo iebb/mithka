@@ -1391,7 +1391,7 @@ class _DesktopInlineMiniAppAction extends StatelessWidget {
     semanticLabel: app.displayTitle,
     onTap: onOpen,
     child: SizedBox(
-      height: 56,
+      height: AppMetric.rowExtentFor(context, base: 56, lines: const [14, 12]),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(
@@ -2262,7 +2262,7 @@ class _SearchViewState extends State<SearchView> {
     final c = context.colors;
     final thumb = _hitThumb(hit);
     return Container(
-      height: 66,
+      height: AppMetric.rowExtentFor(context, base: 66, lines: const [16, 13]),
       padding: const EdgeInsets.symmetric(horizontal: 14),
       color: c.background,
       child: Row(

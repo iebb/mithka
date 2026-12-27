@@ -1590,7 +1590,11 @@ class _StoryManagementViewState extends State<StoryManagementView> {
       behavior: HitTestBehavior.opaque,
       onTap: _createAlbum,
       child: Container(
-        height: 92,
+        height: AppMetric.rowExtentFor(
+          context,
+          base: 92,
+          lines: const [15, 12],
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
           color: context.colors.background,

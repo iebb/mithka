@@ -205,7 +205,11 @@ class SearchTokenSuggestionList extends StatelessWidget {
           semanticLabel: suggestion.title,
           onTap: () => onPick(suggestion),
           child: SizedBox(
-            height: 48,
+            height: AppMetric.rowExtentFor(
+              context,
+              base: 48,
+              lines: const [14, 12],
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
               child: Row(

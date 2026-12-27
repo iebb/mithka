@@ -141,31 +141,29 @@ void main() {
     );
   }
 
-  testWidgets(
-    'Android back closes the drawer, then returns to messages',
-    (tester) async {
-      await _setSurfaceSize(tester, const Size(390, 844));
-      await _pumpMainShell(tester, reducedMotion: true);
-      final context = tester.element(find.byType(ChatListView));
-      final drawer = context.read<dc.DrawerController>();
-      context.read<ThemeController>().hideBottomBar = true;
-      drawer.open();
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('drawer-tab-2')));
-      await tester.pump();
-      drawer.open();
-      await tester.pump();
-      await tester.binding.handlePopRoute();
-      await tester.pump();
-      expect(drawer.isOpen, isFalse);
-      expect(find.byType(ContactsView), findsOneWidget);
-      await tester.binding.handlePopRoute();
-      await tester.pump();
-      expect(find.byType(ChatListView), findsOneWidget);
-      await _disposeShell(tester);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testWidgets('Android back closes the drawer, then returns to messages', (
+    tester,
+  ) async {
+    await _setSurfaceSize(tester, const Size(390, 844));
+    await _pumpMainShell(tester, reducedMotion: true);
+    final context = tester.element(find.byType(ChatListView));
+    final drawer = context.read<dc.DrawerController>();
+    context.read<ThemeController>().hideBottomBar = true;
+    drawer.open();
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('drawer-tab-2')));
+    await tester.pump();
+    drawer.open();
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(drawer.isOpen, isFalse);
+    expect(find.byType(ContactsView), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(ChatListView), findsOneWidget);
+    await _disposeShell(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('simultaneous shells own independent navigator keys', (
     tester,

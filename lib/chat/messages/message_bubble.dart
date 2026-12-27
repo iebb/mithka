@@ -426,6 +426,10 @@ bool isMessageDoubleTap({
       travel <= kTouchSlop * 2;
 }
 
+/// Strength of times, sizes and other secondary text on a coloured bubble. The
+/// bubble's own colour leaves little contrast to give away.
+const double _onBubbleSecondary = 0.85;
+
 class _MessageBubbleState extends State<_ScopedMessageBubble>
     with TickerProviderStateMixin {
   /// The previous tap, as seen by the raw [Listener]: the bubble's own tap
@@ -481,10 +485,15 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   Widget? _pendingBandTimestamp;
   bool _bandTimestampShown = false;
 
-  // Hover feeds nothing but the 10px timestamp, so it rides a notifier: a
-  // setState here rebuilt the entire bubble on every pointer crossing, and on
-  // desktop the cursor crosses a bubble boundary on most scroll frames.
-  final ValueNotifier<bool> _hoveringTimestamp = ValueNotifier(false);
+  // Hover feeds nothing but the 10px timestamp. It is painted through an
+  // overlay portal anchored to the row's bottom edge so the next transcript
+  // row can never paint over it; a setState here would instead rebuild the
+  // entire bubble on every pointer crossing, and on desktop the cursor
+  // crosses a bubble boundary on most scroll frames.
+  final LayerLink _hoverTimestampLink = LayerLink();
+  final OverlayPortalController _hoverTimestampPortal =
+      OverlayPortalController();
+  bool _hoverTimestampAllowed = false;
 
   double? _layoutWidth;
 
@@ -971,7 +980,13 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     _lastTapUpPosition = isTap ? event.position : null;
   }
 
-  void _setTimestampHover(bool hovering) => _hoveringTimestamp.value = hovering;
+  void _setTimestampHover(bool hovering) {
+    if (hovering && _hoverTimestampAllowed) {
+      _hoverTimestampPortal.show();
+    } else if (_hoverTimestampPortal.isShowing) {
+      _hoverTimestampPortal.hide();
+    }
+  }
 
   void _handleTap(bool alwaysShowTime) {
     if (!alwaysShowTime) {
@@ -1219,7 +1234,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   Color _messageReplyTextColor(bool outgoing) {
     if (_usesDecorativeBubbleBackground) {
       final foreground = outgoing ? _outgoingTextColor : _incomingTextColor;
-      return foreground.withValues(alpha: 0.72);
+      return foreground.withValues(alpha: _onBubbleSecondary);
     }
     final colors = _messageColors;
     if (colors == null) {
@@ -1270,12 +1285,12 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   Color _messageTimeColor(bool outgoing) {
     if (_usesDecorativeBubbleBackground) {
       final foreground = outgoing ? _outgoingTextColor : _incomingTextColor;
-      return foreground.withValues(alpha: 0.65);
+      return foreground.withValues(alpha: _onBubbleSecondary);
     }
     final colors = _messageColors;
     if (colors == null) {
       return outgoing
-          ? _outgoingTextColor.withValues(alpha: 0.65)
+          ? _outgoingTextColor.withValues(alpha: _onBubbleSecondary)
           : _colors.textTertiary;
     }
     return outgoing ? colors.outgoingTime : colors.incomingTime;
@@ -1631,7 +1646,6 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     _sensitiveContentController.removeListener(_handleSensitiveContentChange);
     _swipe.dispose();
     _contentFlash.dispose();
-    _hoveringTimestamp.dispose();
     _voice.dispose();
     for (final r in _linkRecognizers) {
       r.dispose();
@@ -1937,33 +1951,55 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     // in from the avatar side, hanging 5dp past the bubble's bottom edge, 10pt
     // tertiary ink — on hover, after a tap, or always when the theme asks.
     //
-    // The Stack and the Positioned stay put whatever the timestamp does: a tap
+    // The Stack and the portal stay put whatever the timestamp does: a tap
     // toggles `_showTappedTimestamp` and a late sender name flips
     // `timeInSenderHeader`, and dropping either wrapper would re-parent the
     // whole bubble and re-inflate every child element (spoilers, inline video,
-    // map thumbnails). Hover therefore only ever swaps the Positioned's child.
+    // map thumbnails). Hover therefore only shows or hides the portal's
+    // overlay child. The hover label lives in the overlay rather than the
+    // row's Stack: a Stack child paints before the following transcript row,
+    // so hanging the label past the row's box let the next bubble cover it.
+    // The portal keeps the label above every row while staying anchored to
+    // this row's bottom edge, so it follows the list while scrolling.
+    _hoverTimestampAllowed =
+        !_bandTimestampShown && !clockInside && !showDetailTime;
+    // Surface bubbles seat the label in the gap between this row and the
+    // next: it touches the bubble above and ends at the next bubble's top
+    // edge. A bare artwork keeps its 2dp air under the picture, and a chip
+    // band already fills this row's own gap.
+    final hoverTimestampDy = _bandChipsShown
+        ? -1.0
+        : _drawsOnCanvas
+        ? -3.0
+        : -7.0;
     final row = MouseRegion(
       onEnter: (_) => _setTimestampHover(true),
       onExit: (_) => _setTimestampHover(false),
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          messageRow,
-          if (!_bandTimestampShown && !clockInside && !showDetailTime)
-            Positioned(
-              left: outgoing ? null : 58,
-              right: outgoing ? 58 : null,
-              // Inside the reserved strip for a bare sticker, so the label is
-              // centred in the gap; otherwise it hangs just past the row, low
-              // enough that its top clears the artwork instead of grazing it.
-              bottom: -(_detailTimeHeight - 5 + _outsideBandAir),
-              child: ValueListenableBuilder<bool>(
-                valueListenable: _hoveringTimestamp,
-                builder: (context, hovering, _) => hovering
-                    ? IgnorePointer(child: _messageDetailTimestamp())
-                    : const SizedBox.shrink(),
-              ),
-            ),
+          CompositedTransformTarget(
+            link: _hoverTimestampLink,
+            child: messageRow,
+          ),
+          OverlayPortal(
+            controller: _hoverTimestampPortal,
+            overlayChildBuilder: (context) {
+              if (!_hoverTimestampAllowed) return const SizedBox.shrink();
+              return CompositedTransformFollower(
+                link: _hoverTimestampLink,
+                showWhenUnlinked: false,
+                targetAnchor: outgoing
+                    ? Alignment.bottomRight
+                    : Alignment.bottomLeft,
+                followerAnchor: outgoing
+                    ? Alignment.topRight
+                    : Alignment.topLeft,
+                offset: Offset(outgoing ? -58 : 58, hoverTimestampDy),
+                child: IgnorePointer(child: _messageDetailTimestamp()),
+              );
+            },
+          ),
         ],
       ),
     );
@@ -2176,7 +2212,9 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     late final specialForeground = outgoing
         ? _outgoingTextColor
         : _incomingTextColor;
-    late final specialSecondary = specialForeground.withValues(alpha: 0.68);
+    late final specialSecondary = specialForeground.withValues(
+      alpha: _onBubbleSecondary,
+    );
     if (message.contact != null) {
       body = MessageContactCardContent(
         contact: message.contact!,
@@ -2622,7 +2660,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final tickColor = _messageColors != null && !usesMediaOverlayColor
         ? _messageTimeColor(outgoing)
         : outgoing
-        ? _outgoingTextColor.withValues(alpha: 0.72)
+        ? _outgoingTextColor.withValues(alpha: _onBubbleSecondary)
         : _colors.textTertiary;
     return Stack(
       clipBehavior: Clip.none,
@@ -2678,11 +2716,11 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
 
   /// The floating send time under the bubble: `09:59:00`, never a date.
   ///
-  /// It floats over whatever the chat wallpaper is, and over the next message
-  /// of a tight group, so it carries its own backing instead of relying on the
-  /// ink alone.
-  /// The backing is painted outside the label's own box, so the digits still
-  /// line up with the edge of the bubble or artwork above them.
+  /// It is painted in the app overlay above every transcript row, so the next
+  /// message of a tight group can never cover it; it carries its own backing
+  /// instead of relying on the ink alone over the wallpaper or the bubble
+  /// below. The backing is painted outside the label's own box, so the digits
+  /// still line up with the edge of the bubble or artwork above them.
   Widget _messageDetailTimestamp() => Stack(
     clipBehavior: Clip.none,
     children: [
@@ -2723,8 +2761,6 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   /// the band's 4dp.
   static const double _artworkBandAir = 2;
 
-  /// The height of the floating clock label: 10pt of ink at 1.2 line height.
-  static const double _detailTimeHeight = 12;
   static const double _bandChipGap = 4;
 
   /// The air this message's outside band keeps from the message itself: a
@@ -2750,7 +2786,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     // the ghost's deleted chip share colors, so they read as one family
     // whichever of them a bubble carries.
     final chipForeground = outgoing
-        ? _outgoingTextColor.withValues(alpha: 0.78)
+        ? _outgoingTextColor.withValues(alpha: _onBubbleSecondary)
         : _colors.textSecondary;
     final chipBackground = outgoing
         ? _outgoingBubbleColor.withValues(alpha: 0.82)
@@ -3064,7 +3100,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             info: message.suggestedPostInfo!,
             background: outgoing ? _outgoingBubbleColor : _incomingBubbleColor,
             foreground: foreground,
-            secondary: foreground.withValues(alpha: 0.68),
+            secondary: foreground.withValues(alpha: _onBubbleSecondary),
             borderRadius: _messageBorderRadius(9),
           )
         : null;
@@ -3118,7 +3154,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         : AppStrings.plural(AppStringKeys.momentsCommentCount, count);
     final fg = outgoing ? _outgoingTextColor : _incomingTextColor;
     final sub = outgoing
-        ? _outgoingTextColor.withValues(alpha: 0.72)
+        ? _outgoingTextColor.withValues(alpha: _onBubbleSecondary)
         : c.linkBlue;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -4620,7 +4656,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final c = _colors;
     final base = outgoing ? _outgoingTextColor : _incomingTextColor;
     final secondary = outgoing
-        ? _outgoingTextColor.withValues(alpha: 0.72)
+        ? _outgoingTextColor.withValues(alpha: _onBubbleSecondary)
         : c.textSecondary;
     final link = _messageLinkColor(outgoing);
     final border = outgoing
@@ -4760,7 +4796,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final c = _colors;
     final base = outgoing ? _outgoingTextColor : _incomingTextColor;
     final secondary = outgoing
-        ? _outgoingTextColor.withValues(alpha: 0.70)
+        ? _outgoingTextColor.withValues(alpha: _onBubbleSecondary)
         : c.textSecondary;
     final link = _messageLinkColor(outgoing);
     return Container(
@@ -4834,7 +4870,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final c = _colors;
     final base = outgoing ? _outgoingTextColor : _incomingTextColor;
     final secondary = outgoing
-        ? _outgoingTextColor.withValues(alpha: 0.70)
+        ? _outgoingTextColor.withValues(alpha: _onBubbleSecondary)
         : c.textSecondary;
     final link = _messageLinkColor(outgoing);
     if (source.isTranslating) {
@@ -4936,7 +4972,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final c = _colors;
     final base = outgoing ? _outgoingTextColor : _incomingTextColor;
     final secondary = outgoing
-        ? _outgoingTextColor.withValues(alpha: 0.75)
+        ? _outgoingTextColor.withValues(alpha: _onBubbleSecondary)
         : c.textSecondary;
     final link = _messageLinkColor(outgoing);
     final previewLine = _messagePreviewLineColor(outgoing);
@@ -7022,7 +7058,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     final surface = themed ? messageSurface : c.card;
     final itemText = themed ? messageText : _incomingTextColor;
     final secondary = themed
-        ? messageText.withValues(alpha: 0.70)
+        ? messageText.withValues(alpha: _onBubbleSecondary)
         : c.textSecondary;
     final divider = themed ? messageText.withValues(alpha: 0.16) : c.divider;
     final captionText = themed ? messageText : c.textPrimary;

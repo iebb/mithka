@@ -133,90 +133,80 @@ void main() {
     );
   }
 
-  testWidgets(
-    'Duo geometry off iOS keeps the original header',
-    (tester) async {
-      await _pumpChatList(
-        tester,
-        updates,
-        folders: true,
-        size: const Size(466, 1000),
-        topInset: 82,
-        occlusion: _closedDuo,
-      );
-      expect(find.byType(ShaderMask), findsNothing);
-      expect(
-        tester.getCenter(_add).dy,
-        moreOrLessEquals(tester.getCenter(_avatar).dy, epsilon: 0.5),
-      );
-      await _dispose(tester);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testWidgets('Duo geometry off iOS keeps the original header', (tester) async {
+    await _pumpChatList(
+      tester,
+      updates,
+      folders: true,
+      size: const Size(466, 1000),
+      topInset: 82,
+      occlusion: _closedDuo,
+    );
+    expect(find.byType(ShaderMask), findsNothing);
+    expect(
+      tester.getCenter(_add).dy,
+      moreOrLessEquals(tester.getCenter(_avatar).dy, epsilon: 0.5),
+    );
+    await _dispose(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   for (final (name, occlusion) in const [
     ('closed', _closedDuo),
     ('opened', _openedDuo),
   ]) {
-    testWidgets(
-      '$name Duo: the + sits at the end of the tab row',
-      (tester) async {
-        final width = occlusion.windowWidth;
-        await _pumpChatList(
-          tester,
-          updates,
-          folders: true,
-          size: Size(width, occlusion == _closedDuo ? 1000 : 669),
-          topInset: 82,
-          occlusion: occlusion,
-        );
-        final add = tester.getRect(_add);
-        expect(add.size, const Size(44, 44));
-        expect(add.right, moreOrLessEquals(width - 16));
-        expect(
-          add.center.dy,
-          moreOrLessEquals(tester.getCenter(find.text('Work')).dy, epsilon: 1),
-        );
-        expect(add.top, greaterThan(tester.getRect(_avatar).bottom));
-        expect(tester.getRect(_tabs).right, lessThanOrEqualTo(add.left));
-        // The tabs fade out before they reach the +.
-        expect(find.byType(ShaderMask), findsOneWidget);
-
-        await tester.tap(_add);
-        await tester.pumpAndSettle();
-        expect(find.text('Create group'), findsOneWidget);
-        expect(
-          tester.getTopLeft(find.byType(PlusMenu)).dy,
-          moreOrLessEquals(add.bottom - 6),
-        );
-        await _dispose(tester);
-      },
-      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-    );
-  }
-
-  testWidgets(
-    'without folders the + stays on the profile row',
-    (tester) async {
+    testWidgets('$name Duo: the + sits at the end of the tab row', (
+      tester,
+    ) async {
+      final width = occlusion.windowWidth;
       await _pumpChatList(
         tester,
         updates,
-        folders: false,
-        size: const Size(466, 1000),
+        folders: true,
+        size: Size(width, occlusion == _closedDuo ? 1000 : 669),
         topInset: 82,
-        occlusion: _closedDuo,
+        occlusion: occlusion,
       );
-      expect(tester.getCenter(_avatar).dy, moreOrLessEquals(47.8, epsilon: 1));
-      expect(tester.getRect(_add).right, lessThanOrEqualTo(258));
-      expect(find.byType(ShaderMask), findsNothing);
+      final add = tester.getRect(_add);
+      expect(add.size, const Size(44, 44));
+      expect(add.right, moreOrLessEquals(width - 16));
       expect(
-        tester.getCenter(_add).dy,
-        moreOrLessEquals(tester.getCenter(_avatar).dy, epsilon: 0.5),
+        add.center.dy,
+        moreOrLessEquals(tester.getCenter(find.text('Work')).dy, epsilon: 1),
+      );
+      expect(add.top, greaterThan(tester.getRect(_avatar).bottom));
+      expect(tester.getRect(_tabs).right, lessThanOrEqualTo(add.left));
+      // The tabs fade out before they reach the +.
+      expect(find.byType(ShaderMask), findsOneWidget);
+
+      await tester.tap(_add);
+      await tester.pumpAndSettle();
+      expect(find.text('Create group'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byType(PlusMenu)).dy,
+        moreOrLessEquals(add.bottom - 6),
       );
       await _dispose(tester);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-  );
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  }
+
+  testWidgets('without folders the + stays on the profile row', (tester) async {
+    await _pumpChatList(
+      tester,
+      updates,
+      folders: false,
+      size: const Size(466, 1000),
+      topInset: 82,
+      occlusion: _closedDuo,
+    );
+    expect(tester.getCenter(_avatar).dy, moreOrLessEquals(47.8, epsilon: 1));
+    expect(tester.getRect(_add).right, lessThanOrEqualTo(258));
+    expect(find.byType(ShaderMask), findsNothing);
+    expect(
+      tester.getCenter(_add).dy,
+      moreOrLessEquals(tester.getCenter(_avatar).dy, epsilon: 0.5),
+    );
+    await _dispose(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   for (final scale in const [1.0, 1.483]) {
     testWidgets(
@@ -385,21 +375,19 @@ void main() {
     );
   }
 
-  testWidgets(
-    'without a cluster the header keeps the safe-area top',
-    (tester) async {
-      await _pumpChatList(
-        tester,
-        updates,
-        folders: true,
-        size: const Size(466, 1000),
-        topInset: 82,
-      );
-      expect(tester.getRect(_avatar).top, greaterThanOrEqualTo(82));
-      await _dispose(tester);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-  );
+  testWidgets('without a cluster the header keeps the safe-area top', (
+    tester,
+  ) async {
+    await _pumpChatList(
+      tester,
+      updates,
+      folders: true,
+      size: const Size(466, 1000),
+      topInset: 82,
+    );
+    expect(tester.getRect(_avatar).top, greaterThanOrEqualTo(82));
+    await _dispose(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }
 
 Future<void> _pumpChatList(

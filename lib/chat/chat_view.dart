@@ -33,7 +33,10 @@ import '../app/top_corner_cluster.dart';
 import '../app/video_split_controller.dart';
 import '../auth/account_store.dart';
 import '../auth/telegram_country_names.dart';
+import '../call/call_availability.dart';
 import '../call/call_manager.dart';
+import '../call/remote_assist/remote_assist_actions.dart';
+import '../call/remote_assist/remote_assist_protocol.dart';
 import '../channels/bot_topic_prompt.dart';
 import '../channels/topic_list_actions.dart';
 import '../channels/topic_list_host.dart';
@@ -4543,9 +4546,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
                   if (wideGroupHeader)
                     WideGroupChatHeaderActions(
                       onStartCall: (isVideo) => unawaited(_startCall(isVideo)),
-                      showCallActions:
-                          !isOhosTarget &&
-                          Theme.of(context).platform != TargetPlatform.macOS,
+                      showCallActions: callsAvailableIn(context),
                       isChannel: _vm.isChannel,
                       onToggleContext: widget.onInfoPressed == null
                           ? null

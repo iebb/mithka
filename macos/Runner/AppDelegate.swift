@@ -162,6 +162,25 @@ final class ApplicationTerminationBridge {
   }
 }
 
+/// Carries menu bar commands to the primary engine, which owns the accounts
+/// and opens the app's windows.
+final class ApplicationMenuBridge {
+  static let shared = ApplicationMenuBridge()
+  private var channel: FlutterMethodChannel?
+
+  func registerPrimary(messenger: FlutterBinaryMessenger) {
+    guard channel == nil else { return }
+    channel = FlutterMethodChannel(
+      name: "mithka/application_menu",
+      binaryMessenger: messenger
+    )
+  }
+
+  func openSettings() {
+    channel?.invokeMethod("openSettings", arguments: nil)
+  }
+}
+
 @main
 class AppDelegate: FlutterAppDelegate {
   private var rightControlMonitor: Any?
@@ -215,6 +234,10 @@ class AppDelegate: FlutterAppDelegate {
     window.isReleasedWhenClosed = false
     retainedMainWindow = window
     return window
+  }
+
+  @IBAction func openMithkaSettings(_ sender: Any?) {
+    ApplicationMenuBridge.shared.openSettings()
   }
 
   private func installStatusItem() {

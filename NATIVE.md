@@ -65,6 +65,25 @@ executable (or under `Mithka.app/Contents/Frameworks` on macOS). Local builds
 need the same final copy in the built bundle before the app starts. The macOS
 app archive is ad-hoc signed and is not notarized.
 
+### Desktop calls
+
+Calls on macOS, Windows and Linux use [ntgcalls](https://github.com/pytgcalls/ntgcalls)
+4 with Mithka's patches, through
+[`packages/mithka_call`](packages/mithka_call/README.md). Build the engine once
+before building the app; the app bundles it when it is there and reports calls as
+unavailable when it is not:
+
+```sh
+./scripts/build-ntgcalls.sh
+```
+
+Do not use the published binaries instead. On Linux and Windows they leak memory
+to the other side of a call.
+
+There is no engine for Intel Macs or Windows on ARM, and the macOS one needs
+macOS 14. The Mac App Store build ships without it, and without the camera
+permission only calls use (`ci_scripts/macos_post_clone.sh`).
+
 ### Standalone macOS updates
 
 Only GitHub ZIP builds embed Sparkle. The Mac App Store target keeps its original

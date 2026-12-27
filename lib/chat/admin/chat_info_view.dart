@@ -1289,7 +1289,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
     try {
       await _vm.setAutoDeleteTime(selected);
     } catch (error) {
-      if (mounted) showToast(context, '$error');
+      if (mounted) showErrorToast(context, error);
     }
   }
 
@@ -2052,6 +2052,22 @@ class _ChatFolderPromptAction extends StatelessWidget {
 
 class ChatInfoViewModel extends ChangeNotifier {
   ChatInfoViewModel({required this.chatId, required this.title});
+
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  /// Loads, member resolves and toggle rollbacks complete after awaits; the
+  /// page may already be gone by then. Notifying a disposed ChangeNotifier
+  /// throws, so late results stay silent instead of crashing the zone.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
 
   final int chatId;
   String title;

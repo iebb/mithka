@@ -225,7 +225,11 @@ class _ContactSharePickerViewState extends State<ContactSharePickerView> {
                           semanticLabel: contact.card.displayName,
                           onTap: () => _select(contact.card),
                           child: Container(
-                            height: 64,
+                            height: AppMetric.rowExtentFor(
+                              context,
+                              base: 64,
+                              lines: const [15, 13],
+                            ),
                             color: c.card,
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             child: Row(

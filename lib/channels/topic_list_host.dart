@@ -231,7 +231,11 @@ class _ForumTopicListPaneState extends State<ForumTopicListPane> {
               border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
             ),
             child: SizedBox(
-              height: 48,
+              height: AppMetric.rowExtentFor(
+                context,
+                base: 48,
+                lines: const [16, 12],
+              ),
               child: Row(
                 children: [
                   GestureDetector(

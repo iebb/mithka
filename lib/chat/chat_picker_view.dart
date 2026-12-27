@@ -511,7 +511,11 @@ class _ChatPickerViewState extends State<ChatPickerView> {
       semanticLabel: title,
       onTap: () => _pick(entry),
       child: Container(
-        height: 60,
+        height: AppMetric.rowExtentFor(
+          context,
+          base: 60,
+          lines: const [16, 12],
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 14),
         color: c.background,
         child: Row(

@@ -140,8 +140,7 @@ extension _ChatViewHeaderMenu on _ChatViewState {
   List<AppMenuAction> _chatHeaderMenuActions() {
     final topic = _topicById(widget.forumTopicId);
     final canCallPeer =
-        !isOhosTarget &&
-        !isDesktopTargetPlatform(Theme.of(context).platform) &&
+        callsAvailableIn(context) &&
         !_vm.isGroup &&
         !_vm.peerIsBot &&
         !_vm.isSavedMessages &&
@@ -286,6 +285,26 @@ extension _ChatViewHeaderMenu on _ChatViewState {
           label: AppStrings.t(AppStringKeys.composerVideoCall),
           icon: HeroAppIcons.video,
           onSelected: () => unawaited(_startCall(true)),
+        ),
+      if (canCallPeer && remoteAssistAvailableIn(context))
+        AppMenuAction(
+          key: 'remote-assist',
+          label: AppStrings.t(AppStringKeys.remoteAssistTitle),
+          icon: HeroAppIcons.computer,
+          children: [
+            AppMenuAction(
+              key: 'remote-assist-request',
+              label: AppStrings.t(AppStringKeys.remoteAssistRequestControl),
+              onSelected: () =>
+                  unawaited(_startRemoteAssist(RemoteAssistMode.control)),
+            ),
+            AppMenuAction(
+              key: 'remote-assist-invite',
+              label: AppStrings.t(AppStringKeys.remoteAssistInvite),
+              onSelected: () =>
+                  unawaited(_startRemoteAssist(RemoteAssistMode.invite)),
+            ),
+          ],
         ),
       if (canChangeAutoDelete)
         AppMenuAction(

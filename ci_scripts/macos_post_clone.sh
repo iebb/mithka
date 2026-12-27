@@ -16,7 +16,6 @@
 
 set -eu
 
-FLUTTER_VERSION="3.44.2"
 COCOAPODS_VERSION="1.17.0"
 
 retry() {
@@ -55,6 +54,7 @@ ensure_cocoapods() {
 
 REPO="${CI_PRIMARY_REPOSITORY_PATH:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$REPO"
+FLUTTER_VERSION="$(plutil -extract flutter raw .fvmrc)"
 
 if [ -n "${MITHKA_CI_PLATFORM:-}" ] && [ "$MITHKA_CI_PLATFORM" != "macos" ]; then
   echo "error: macOS setup invoked for platform $MITHKA_CI_PLATFORM" >&2
@@ -112,6 +112,14 @@ PY
 
 echo "Preparing manifest-pinned universal macOS TDLib"
 "$REPO/scripts/build-tdjson-desktop.sh" macos native-libs/libtdjson.dylib
+
+# The App Store build ships without the call engine: that library is Apple
+# silicon only and needs macOS 14, below which this universal app still runs.
+# App Review rejects capabilities an app does not use, so the camera goes too.
+/usr/libexec/PlistBuddy -c 'Delete :com.apple.security.device.camera' \
+  macos/Runner/Release.entitlements
+/usr/libexec/PlistBuddy -c 'Delete :NSCameraUsageDescription' \
+  macos/Runner/Info.plist
 
 flutter config --enable-swift-package-manager
 flutter precache --macos

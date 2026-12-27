@@ -56,88 +56,82 @@ void main() {
     downloadedFileOpen = OpenFilex.open;
   });
 
-  testWidgets(
-    'APK MIME gates an extensionless Android cache path',
-    (tester) async {
-      final gate = _Gate(status: Future.value(false));
-      installPackagesGateway = gate;
-      await tester.pumpWidget(
-        _app((context) {
-          unawaited(
-            openDownloadedFile(context, '/tmp/cache/42', mimeType: apkMime),
-          );
-        }),
-      );
-      await tester.tap(find.byKey(const ValueKey('open')));
-      await tester.pump();
-      final prompted = find.text('Allow app installs?').evaluate().isNotEmpty;
-      if (prompted) {
-        await tester.tap(find.text('Cancel'));
-        await tester.pumpAndSettle();
-      }
-      expect(prompted, isTrue);
-      expect(gate.checks, 1);
-      expect(opened, isEmpty);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testWidgets('APK MIME gates an extensionless Android cache path', (
+    tester,
+  ) async {
+    final gate = _Gate(status: Future.value(false));
+    installPackagesGateway = gate;
+    await tester.pumpWidget(
+      _app((context) {
+        unawaited(
+          openDownloadedFile(context, '/tmp/cache/42', mimeType: apkMime),
+        );
+      }),
+    );
+    await tester.tap(find.byKey(const ValueKey('open')));
+    await tester.pump();
+    final prompted = find.text('Allow app installs?').evaluate().isNotEmpty;
+    if (prompted) {
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    }
+    expect(prompted, isTrue);
+    expect(gate.checks, 1);
+    expect(opened, isEmpty);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets(
-    'disposal during initial status check prevents opening',
-    (tester) async {
-      final status = Completer<bool>();
-      installPackagesGateway = _Gate(status: status.future);
-      Object? error;
-      await tester.pumpWidget(
-        _app((context) {
-          unawaited(
-            openDownloadedFile(context, '/tmp/cache/review.apk').catchError((
-              Object e,
-            ) {
-              error = e;
-              return false;
-            }),
-          );
-        }),
-      );
-      await tester.tap(find.byKey(const ValueKey('open')));
-      await tester.pumpWidget(const SizedBox());
-      status.complete(true);
-      await tester.pump();
-      expect(error, isNull);
-      expect(opened, isEmpty);
-      expect(tester.takeException(), isNull);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testWidgets('disposal during initial status check prevents opening', (
+    tester,
+  ) async {
+    final status = Completer<bool>();
+    installPackagesGateway = _Gate(status: status.future);
+    Object? error;
+    await tester.pumpWidget(
+      _app((context) {
+        unawaited(
+          openDownloadedFile(context, '/tmp/cache/review.apk').catchError((
+            Object e,
+          ) {
+            error = e;
+            return false;
+          }),
+        );
+      }),
+    );
+    await tester.tap(find.byKey(const ValueKey('open')));
+    await tester.pumpWidget(const SizedBox());
+    status.complete(true);
+    await tester.pump();
+    expect(error, isNull);
+    expect(opened, isEmpty);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets(
-    'disposal while returning from settings prevents opening',
-    (tester) async {
-      final permission = Completer<bool>();
-      final gate = _Gate(
-        status: Future.value(false),
-        permission: permission.future,
-      );
-      installPackagesGateway = gate;
-      await tester.pumpWidget(
-        _app((context) {
-          unawaited(openDownloadedFile(context, '/tmp/cache/review.apk'));
-        }),
-      );
-      await tester.tap(find.byKey(const ValueKey('open')));
-      await tester.pump();
-      await tester.tap(find.text('Open settings'));
-      await tester.pump();
-      await tester.pumpWidget(const SizedBox());
-      permission.complete(true);
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(gate.requests, 1);
-      expect(opened, isEmpty);
-      expect(tester.takeException(), isNull);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testWidgets('disposal while returning from settings prevents opening', (
+    tester,
+  ) async {
+    final permission = Completer<bool>();
+    final gate = _Gate(
+      status: Future.value(false),
+      permission: permission.future,
+    );
+    installPackagesGateway = gate;
+    await tester.pumpWidget(
+      _app((context) {
+        unawaited(openDownloadedFile(context, '/tmp/cache/review.apk'));
+      }),
+    );
+    await tester.tap(find.byKey(const ValueKey('open')));
+    await tester.pump();
+    await tester.tap(find.text('Open settings'));
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    permission.complete(true);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(gate.requests, 1);
+    expect(opened, isEmpty);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('an xml file reaches the OS with its MIME and a chooser', (
     tester,

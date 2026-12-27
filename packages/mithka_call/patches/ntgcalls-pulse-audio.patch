@@ -1,0 +1,216 @@
+diff --git a/ntgcalls/include/ntgcalls/utils/pulse_connection.hpp b/ntgcalls/include/ntgcalls/utils/pulse_connection.hpp
+index 887db53..94d8469 100644
+--- a/ntgcalls/include/ntgcalls/utils/pulse_connection.hpp
++++ b/ntgcalls/include/ntgcalls/utils/pulse_connection.hpp
+@@ -8,6 +8,7 @@
+ #include <atomic>
+ #include <map>
+ #include <string>
++#include <vector>
+ #include <pulse/pulseaudio.h>
+ #include <wrtc/utils/binary.hpp>
+ #include <wrtc/utils/synchronized_callback.hpp>
+@@ -25,6 +26,15 @@ namespace ntgcalls::utils {
+         std::map<std::string, std::string> play_devices_, record_devices_;
+         wrtc::utils::synchronized_callback<void(bytes::unique_binary)> data_callback_;
+         bool is_capture_ = false;
++        size_t frame_size_ = 0;
++        std::vector<uint8_t> pending_;
++        uint32_t source_index_ = PA_INVALID_INDEX;
++        bool hears_microphone_ = false;
++        bool draining_ = false;
++
++        // How much playback waits in the server, in blocks of 10 ms.
++        static constexpr uint32_t kStartBlocks = 4;
++        static constexpr uint32_t kFullBlocks = 20;
+ 
+         void connect();
+ 
+@@ -50,6 +60,8 @@ namespace ntgcalls::utils {
+ 
+         static void pa_source_info_callback(pa_context*, const pa_source_info* i, int eol, void* p_this);
+ 
++        static void pa_recorded_source_callback(pa_context*, const pa_source_info* i, int eol, void* p_this);
++
+     public:
+         PulseConnection();
+ 
+@@ -69,7 +81,7 @@ namespace ntgcalls::utils {
+ 
+         void on_data(const std::function<void(bytes::unique_binary)>& callback);
+ 
+-        void write_data(const bytes::unique_binary& data, size_t size) const;
++        void write_data(const bytes::unique_binary& data, size_t size);
+     };
+ 
+ } // ntgcalls::utils
+diff --git a/ntgcalls/src/utils/pulse_connection.cpp b/ntgcalls/src/utils/pulse_connection.cpp
+index f8327d8..e550bb0 100644
+--- a/ntgcalls/src/utils/pulse_connection.cpp
++++ b/ntgcalls/src/utils/pulse_connection.cpp
+@@ -3,6 +3,7 @@
+ //
+ 
+ #ifdef IS_LINUX
++#include <algorithm>
+ #include <modules/audio_device/linux/audio_device_pulse_linux.h>
+ #include <ntgcalls/exceptions.hpp>
+ #include <ntgcalls/utils/pulse_connection.hpp>
+@@ -152,6 +153,13 @@ namespace ntgcalls::utils {
+         thiz->record_devices_[i->name] = i->description;
+     }
+ 
++    void PulseConnection::pa_recorded_source_callback(pa_context*, const pa_source_info* i, const int eol, void* p_this) {
++        const auto thiz = static_cast<PulseConnection*>(p_this);
++        if (!eol && i->index == thiz->source_index_) {
++            thiz->hears_microphone_ = i->monitor_of_sink == PA_INVALID_INDEX;
++        }
++    }
++
+     std::map<std::string, std::string> PulseConnection::get_play_devices() {
+         pa_lock();
+         play_devices_.clear();
+@@ -174,11 +182,19 @@ namespace ntgcalls::utils {
+         data_callback_ = callback;
+     }
+ 
+-    void PulseConnection::write_data(const bytes::unique_binary& data, const size_t size) const {
++    void PulseConnection::write_data(const bytes::unique_binary& data, const size_t size) {
+         if (!running_) return;
+         pa_lock();
+-        if (LATE(pa_stream_write)(stream_, data.get(), size, nullptr, static_cast<int64_t>(0), PA_SEEK_RELATIVE) != PA_OK) {
+-            throw MediaDeviceError("Failed to write data to stream, err=" + std::to_string(LATE(pa_context_errno)(pa_context_)));
++        // Without room, sound has piled up after a stall. Dropping frames until the
++        // queue is back where it began keeps that delay from lasting for the rest of
++        // the call. Dropping just one would leave it full, and every later drop moves
++        // the echo under the canceller. A stream that died with its server reports an
++        // error here, and the call goes on without sound.
++        const auto room = LATE(pa_stream_writable_size)(stream_);
++        draining_ = room == 0 || (draining_ && room < (kFullBlocks - kStartBlocks) * size);
++        if (room != static_cast<size_t>(-1) && !draining_
++            && LATE(pa_stream_write)(stream_, data.get(), size, nullptr, static_cast<int64_t>(0), PA_SEEK_RELATIVE) != PA_OK) {
++            RTC_LOG(LS_ERROR) << "Failed to write data to stream, err=" << LATE(pa_context_errno)(pa_context_);
+         }
+         pa_unlock();
+     }
+@@ -189,27 +205,42 @@ namespace ntgcalls::utils {
+ 
+     void PulseConnection::pa_stream_read_callback(pa_stream*, const size_t size, void* p_this) {
+         const auto thiz = static_cast<PulseConnection*>(p_this);
++        // Without a microphone, or once it is unplugged, the server records what the
++        // speaker plays instead. The peer gets silence until this is a microphone.
++        if (const auto source = LATE(pa_stream_get_device_index)(thiz->stream_); source != thiz->source_index_) {
++            thiz->source_index_ = source;
++            thiz->hears_microphone_ = false;
++            if (auto* operation = LATE(pa_context_get_source_info_by_index)(thiz->pa_context_, source, pa_recorded_source_callback, thiz)) {
++                LATE(pa_operation_unref)(operation);
++            }
++        }
++        auto& pending = thiz->pending_;
+         size_t n_bytes = size;
+         while (n_bytes > 0) {
+             size_t count = n_bytes;
+             const void* audio_data;
+-            const int result = LATE(pa_stream_peek)(thiz->stream_, &audio_data, &count);
+-            if (count == 0) {
+-                return;
+-            }
+-            if (audio_data == nullptr) {
+-                LATE(pa_stream_drop)(thiz->stream_);
+-                return;
++            if (LATE(pa_stream_peek)(thiz->stream_, &audio_data, &count) != PA_OK || count == 0) {
++                break;
+             }
+-            auto buffer = bytes::make_unique_binary(n_bytes);
+-            std::memcpy(buffer.get(), audio_data, count);
+-            thiz->data_callback_(std::move(buffer));
+-            if (result != 0) {
+-                return;
++            if (audio_data == nullptr || !thiz->hears_microphone_) {
++                // Nothing to pass on, but keep its length, so timing holds.
++                pending.resize(pending.size() + count);
++            } else {
++                const auto* begin = static_cast<const uint8_t*>(audio_data);
++                pending.insert(pending.end(), begin, begin + count);
+             }
+             LATE(pa_stream_drop)(thiz->stream_);
+-            n_bytes -= count;
++            n_bytes -= std::min(count, n_bytes);
+         }
++        // The server delivers pieces of any size, while the receiver reads exactly
++        // one frame from each buffer.
++        size_t sent = 0;
++        for (; pending.size() - sent >= thiz->frame_size_; sent += thiz->frame_size_) {
++            auto buffer = bytes::make_unique_binary(thiz->frame_size_);
++            std::memcpy(buffer.get(), pending.data() + sent, thiz->frame_size_);
++            thiz->data_callback_(std::move(buffer));
++        }
++        pending.erase(pending.begin(), pending.begin() + static_cast<std::ptrdiff_t>(sent));
+     }
+ 
+     void PulseConnection::disconnect() {
+@@ -222,12 +253,9 @@ namespace ntgcalls::utils {
+             running_ = false;
+         }
+         if (stream_) {
+-            if (LATE(pa_stream_get_state)(stream_) != PA_STREAM_UNCONNECTED) {
+-                if (LATE(pa_stream_disconnect)(stream_) != PA_OK) {
+-                    pa_unlock();
+-                    throw MediaDeviceError("Failed to disconnect stream, err=" + std::to_string(LATE(pa_context_errno)(pa_context_)));
+-                }
+-                RTC_LOG(LS_VERBOSE) << "Disconnected recording";
++            // Destructors end up here, so a stream its server already dropped must not throw.
++            if (PA_STREAM_IS_GOOD(LATE(pa_stream_get_state)(stream_)) && LATE(pa_stream_disconnect)(stream_) != PA_OK) {
++                RTC_LOG(LS_ERROR) << "Failed to disconnect stream, err=" << LATE(pa_context_errno)(pa_context_);
+             }
+             LATE(pa_stream_unref)(stream_);
+             stream_ = nullptr;
+@@ -258,25 +286,37 @@ namespace ntgcalls::utils {
+         if (device_id_.empty()) {
+             throw MediaDeviceError("No device selected");
+         }
++        // The recording callback cuts blocks of this size and would never finish.
++        if (buffer_size <= 0) {
++            throw MediaDeviceError("Invalid audio frame size");
++        }
+         pa_lock();
++        frame_size_ = buffer_size;
++        pending_.clear();
++        source_index_ = PA_INVALID_INDEX;
++        hears_microphone_ = false;
++        // Left to the server, playback runs about two seconds behind.
+         pa_buffer_attr buffer_attr;
+         buffer_attr.maxlength = -1;
+-        buffer_attr.tlength = -1;
+-        buffer_attr.prebuf = -1;
+-        buffer_attr.minreq = -1;
++        buffer_attr.tlength = buffer_size * kFullBlocks;
++        buffer_attr.prebuf = buffer_size * kStartBlocks;
++        buffer_attr.minreq = buffer_size;
+         buffer_attr.fragsize = buffer_size;
+-        if (is_capture_) {
+-            if (LATE(pa_stream_connect_record)(stream_, device_id_.c_str(), &buffer_attr, PA_STREAM_NOFLAGS) != PA_OK) {
+-                throw MediaDeviceError("cannot connect to stream");
+-            }
+-        } else {
+-            if (LATE(pa_stream_connect_playback)(stream_, device_id_.c_str(), &buffer_attr, PA_STREAM_NOFLAGS, nullptr, nullptr) != PA_OK) {
+-                throw MediaDeviceError("cannot connect to stream");
+-            }
++        const auto connected = is_capture_
++            ? LATE(pa_stream_connect_record)(stream_, device_id_.c_str(), &buffer_attr, PA_STREAM_ADJUST_LATENCY)
++            : LATE(pa_stream_connect_playback)(stream_, device_id_.c_str(), &buffer_attr, PA_STREAM_EARLY_REQUESTS, nullptr, nullptr);
++        if (connected != PA_OK) {
++            pa_unlock();
++            throw MediaDeviceError("cannot connect to stream");
+         }
+ 
+         RTC_LOG(LS_VERBOSE) << "Connecting stream";
+         while (LATE(pa_stream_get_state)(stream_) != PA_STREAM_READY) {
++            // The server refuses, for one, when it has no device to offer.
++            if (!PA_STREAM_IS_GOOD(LATE(pa_stream_get_state)(stream_))) {
++                pa_unlock();
++                throw MediaDeviceError("stream refused, err=" + std::to_string(LATE(pa_context_errno)(pa_context_)));
++            }
+             LATE(pa_threaded_mainloop_wait)(pa_main_loop_);
+         }
+         RTC_LOG(LS_VERBOSE) << "Connected stream";

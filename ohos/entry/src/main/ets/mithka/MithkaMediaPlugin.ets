@@ -31,6 +31,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { camera, cameraPicker } from '@kit.CameraKit';
 import { fileIo as fs, fileUri } from '@kit.CoreFileKit';
 import { media } from '@kit.MediaKit';
+import { connection } from '@kit.NetworkKit';
 import { scanBarcode, scanCore } from '@kit.ScanKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 
@@ -62,6 +63,7 @@ class PlayerSlot {
 
 export default class MithkaMediaPlugin implements FlutterPlugin, MethodCallHandler, AbilityAware {
   private channel: MethodChannel | null = null;
+  private systemProxy: MethodChannel | null = null;
   private context: common.UIAbilityContext | null = null;
   private recorder: media.AVRecorder | null = null;
   private recordFile: fs.File | null = null;
@@ -75,11 +77,15 @@ export default class MithkaMediaPlugin implements FlutterPlugin, MethodCallHandl
   onAttachedToEngine(binding: FlutterPluginBinding): void {
     this.channel = new MethodChannel(binding.getBinaryMessenger(), CHANNEL);
     this.channel.setMethodCallHandler(this);
+    this.systemProxy = new MethodChannel(binding.getBinaryMessenger(), 'mithka/system_proxy');
+    this.systemProxy.setMethodCallHandler(this);
   }
 
   onDetachedFromEngine(binding: FlutterPluginBinding): void {
     this.channel?.setMethodCallHandler(null);
     this.channel = null;
+    this.systemProxy?.setMethodCallHandler(null);
+    this.systemProxy = null;
     this.releaseRecorder(true);
     for (const id of Array.from(this.players.keys())) {
       this.releasePlayer(id);
@@ -104,6 +110,12 @@ export default class MithkaMediaPlugin implements FlutterPlugin, MethodCallHandl
 
   private async handle(call: MethodCall): Promise<Object | null> {
     switch (call.method) {
+      case 'resolve': {
+        const proxy = await connection.getDefaultHttpProxy();
+        if (!proxy.host) return 'direct://';
+        const host = proxy.host.includes(':') && !proxy.host.startsWith('[') ? '[' + proxy.host + ']' : proxy.host;
+        return 'http://' + host + ':' + proxy.port;
+      }
       case 'pickMedia':
         return this.pickMedia(call.argument('kind') as string, call.argument('maxCount') as number);
       case 'paste':

@@ -560,7 +560,11 @@ class _StoriesViewState extends State<StoriesView> {
       behavior: HitTestBehavior.opaque,
       onTap: () => _openGroup(group),
       child: Container(
-        height: 64,
+        height: AppMetric.rowExtentFor(
+          context,
+          base: 64,
+          lines: const [14, 12],
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: AppTheme.brand.withValues(alpha: 0.08),
@@ -693,7 +697,11 @@ class _StoriesViewState extends State<StoriesView> {
       behavior: HitTestBehavior.opaque,
       onTap: () => _openGroup(group),
       child: Container(
-        height: 78,
+        height: AppMetric.rowExtentFor(
+          context,
+          base: 78,
+          lines: const [16, 12],
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 12),
         foregroundDecoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AppRadius.lg),

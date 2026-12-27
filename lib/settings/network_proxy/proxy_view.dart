@@ -2,7 +2,7 @@
 //  proxy_view.dart
 //
 //  代理 — connection proxy settings backed by TDLib (getProxies / addProxy /
-//  enableProxy / disableProxy / removeProxy / testProxy). A "不使用代理" row plus
+//  enableProxy / disableProxy / removeProxy / testProxy). System, direct and custom modes plus
 //  the list of configured proxies (tap to enable; the active one carries a
 //  brand checkmark; every row carries its own availability chip), a 测试全部
 //  action that probes each saved proxy, a 删除不可用的代理 action once a probe
@@ -28,6 +28,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../components/app_confirm_dialog.dart';
 import '../../components/app_dialog.dart';
@@ -41,6 +42,7 @@ import '../../tdlib/td_client.dart';
 import '../../theme/app_theme.dart';
 import 'proxy_config.dart';
 import 'proxy_status.dart';
+import 'system_proxy.dart';
 
 /// The concrete TDLib client a proxy page's rows belong to.
 ///
@@ -157,6 +159,9 @@ class _ProxyViewState extends State<ProxyView> {
   StreamSubscription<int>? _slotSub;
   List<Map<String, dynamic>> _proxies = [];
   bool _loading = true;
+  ProxyMode _mode = ProxyMode.system;
+  bool _preferIpv6 = false;
+  bool _changing = false;
 
   /// False until a getProxies read actually answered. The list lives inside
   /// the TDLib client, and a client still opening its database — the fresh
@@ -275,7 +280,18 @@ class _ProxyViewState extends State<ProxyView> {
       if (!mounted || generation != _loadGeneration || !owner.isCurrent) {
         return;
       }
-      final list = res.objects('proxies') ?? const <Map<String, dynamic>>[];
+      final prefs = await SharedPreferences.getInstance();
+      final slot = widget.accounts.registry.slotForClient(owner.clientId);
+      if (slot == null ||
+          generation != _loadGeneration ||
+          !_isOwnerCurrent(owner, ownerGeneration)) {
+        return;
+      }
+      final list = SystemProxy.customRows(
+        prefs,
+        slot,
+        res.objects('proxies') ?? const <Map<String, dynamic>>[],
+      );
       // One pool for the whole app: this account's TDLib rows feed the pool,
       // and pool rows this account has never seen are added here (disabled).
       final reconciled = await _reconcileProxyPool(
@@ -300,7 +316,14 @@ class _ProxyViewState extends State<ProxyView> {
         } else {
           _owner = owner;
         }
-        _proxies = list;
+        _proxies = reconciled;
+        _preferIpv6 = prefs.getBool(ProxyConfig.ipv6Key) ?? false;
+        _mode = ProxyConfig.mode(
+          prefs,
+          legacyEnabled: reconciled.any(
+            (row) => row.boolean('is_enabled') ?? false,
+          ),
+        );
         _clientReady = true;
         _loading = false;
         // A proxy that is gone must not leave a verdict behind for an id
@@ -381,10 +404,19 @@ class _ProxyViewState extends State<ProxyView> {
         generation != _loadGeneration) {
       return null;
     }
-    return res.objects('proxies') ?? const <Map<String, dynamic>>[];
+    final prefs = await SharedPreferences.getInstance();
+    final slot = widget.accounts.registry.slotForClient(owner.clientId);
+    if (slot == null ||
+        generation != _loadGeneration ||
+        !_isOwnerCurrent(owner, ownerGeneration)) {
+      return null;
+    }
+    return SystemProxy.customRows(
+      prefs,
+      slot,
+      res.objects('proxies') ?? const <Map<String, dynamic>>[],
+    );
   }
-
-  bool get _anyEnabled => _proxies.any((p) => p.boolean('is_enabled') ?? false);
 
   /// Only a probe's own verdict counts as unavailable here. A live link that
   /// merely cannot be reached right now is not evidence a proxy is dead, and
@@ -414,22 +446,46 @@ class _ProxyViewState extends State<ProxyView> {
     unawaited(_load());
   }
 
-  Future<void> _disable() async {
+  Future<void> _change({ProxyMode? mode, bool? ipv6}) async {
     final owner = _owner;
-    if (owner == null || !owner.isCurrent) return;
-    final ownerGeneration = _ownerGeneration;
+    if (_changing || owner == null || !owner.isCurrent) return;
+    final generation = _ownerGeneration;
+    setState(() => _changing = true);
     try {
-      await owner.query({'@type': 'disableProxy'});
-    } catch (_) {}
-    if (_isOwnerCurrent(owner, ownerGeneration)) {
-      try {
+      if (ipv6 != null) {
+        await owner.query(ProxyConfig.ipv6Request(ipv6));
+        final prefs = await SharedPreferences.getInstance();
+        if (!_isOwnerCurrent(owner, generation)) return;
+        await prefs.setBool(ProxyConfig.ipv6Key, ipv6);
+      } else if (mode == ProxyMode.system) {
+        await widget.accounts.registry.selectSystemProxy(owner.clientId);
+      } else if (mode == ProxyMode.disabled) {
+        await owner.query({'@type': 'disableProxy'});
+        if (!_isOwnerCurrent(owner, generation)) return;
         await ProxyConfig.disable();
-      } catch (_) {}
-      try {
         await owner.applySavedProxy();
-      } catch (_) {}
+      } else if (_proxies.isEmpty) {
+        await _add();
+      } else {
+        final saved = await ProxyConfig.load();
+        if (!mounted || !_isOwnerCurrent(owner, generation)) return;
+        final match =
+            _proxies.where(saved.matchesTdProxy).firstOrNull ??
+            (_proxies.length == 1 ? _proxies.single : null);
+        if (match == null) {
+          showToast(context, AppStrings.t(AppStringKeys.proxyChooseSaved));
+        } else {
+          await _enable(match);
+        }
+      }
+    } catch (_) {
+      if (mounted && _isOwnerCurrent(owner, generation)) {
+        showToast(context, AppStrings.t(AppStringKeys.proxyChangeFailed));
+      }
+    } finally {
+      if (mounted) setState(() => _changing = false);
+      if (_isOwnerCurrent(owner, generation)) unawaited(_load());
     }
-    unawaited(_load());
   }
 
   Future<void> _remove(int id) async {
@@ -440,7 +496,8 @@ class _ProxyViewState extends State<ProxyView> {
       (proxy) => proxy.integer('id') == id,
       orElse: () => const <String, dynamic>{},
     );
-    final wasEnabled = removed.boolean('is_enabled') ?? false;
+    final wasEnabled =
+        _mode == ProxyMode.custom && (removed.boolean('is_enabled') ?? false);
     final ok = await showAppConfirmDialog(
       context,
       title: AppStringKeys.proxyDeleteProxy,
@@ -467,6 +524,12 @@ class _ProxyViewState extends State<ProxyView> {
         pool.remove(ProxyConfig.fromTdProxy(removed));
         await pool.save();
       } catch (_) {}
+    }
+    if (removedNow &&
+        _mode == ProxyMode.system &&
+        (removed.boolean('is_enabled') ?? false) &&
+        _isOwnerCurrent(owner, ownerGeneration)) {
+      await owner.applySavedProxy();
     }
     if (removedNow && wasEnabled && _isOwnerCurrent(owner, ownerGeneration)) {
       try {
@@ -538,7 +601,11 @@ class _ProxyViewState extends State<ProxyView> {
     } catch (_) {}
     // The saved config and its re-apply belong to the account whose enabled
     // row was actually removed, never to the account now in the foreground.
-    if (removedEnabled && _isOwnerCurrent(owner, ownerGeneration)) {
+    if (removedEnabled &&
+        _mode == ProxyMode.system &&
+        _isOwnerCurrent(owner, ownerGeneration)) {
+      await owner.applySavedProxy();
+    } else if (removedEnabled && _isOwnerCurrent(owner, ownerGeneration)) {
       try {
         await ProxyConfig.disable();
       } catch (_) {}
@@ -728,7 +795,23 @@ class _ProxyViewState extends State<ProxyView> {
           ? const Center(child: AppActivityIndicator(size: 24))
           : SettingsListView(
               children: [
-                _card([_noneRow()], key: const ValueKey('proxy-disabled-card')),
+                _card([
+                  SettingsRow(
+                    key: const ValueKey('proxy-ipv6'),
+                    title: AppStrings.t(AppStringKeys.proxyPreferIpv6),
+                    showChevron: false,
+                    enabled: !_changing,
+                    leading: AppCheckbox(
+                      value: _preferIpv6,
+                      enabled: !_changing,
+                      onChanged: (value) => _change(ipv6: value),
+                    ),
+                    onTap: () => _change(ipv6: !_preferIpv6),
+                  ),
+                  _modeRow(ProxyMode.disabled, AppStringKeys.proxyDisabled),
+                  _modeRow(ProxyMode.system, AppStringKeys.proxySystem),
+                  _modeRow(ProxyMode.custom, AppStringKeys.proxyCustom),
+                ], key: const ValueKey('proxy-disabled-card')),
                 const SizedBox(height: AppSpacing.lg),
                 if (_proxies.isNotEmpty) ...[
                   _card([
@@ -757,14 +840,48 @@ class _ProxyViewState extends State<ProxyView> {
     );
   }
 
-  Widget _noneRow() {
-    return SettingsRow(
-      title: AppStrings.t(AppStringKeys.proxyDisabled),
-      showChevron: false,
-      trailing: !_anyEnabled
-          ? AppIcon(HeroAppIcons.check, size: 18, color: AppTheme.brand)
-          : null,
-      onTap: _anyEnabled ? _disable : null,
+  Widget _modeRow(ProxyMode mode, String title) {
+    final selected = _mode == mode;
+    final failed =
+        mode == ProxyMode.system &&
+        _owner != null &&
+        widget.accounts.registry.systemProxyUnavailable(_owner!.clientId);
+    return Semantics(
+      checked: selected,
+      inMutuallyExclusiveGroup: true,
+      child: SettingsRow(
+        key: ValueKey('proxy-mode-${mode.name}'),
+        title: AppStrings.t(title),
+        subtitle: failed
+            ? AppStrings.t(AppStringKeys.proxySystemUnavailable)
+            : null,
+        subtitleMaxLines: null,
+        enabled: !_changing,
+        showChevron: false,
+        leading: Container(
+          width: 22,
+          height: 22,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              width: 2,
+              color: selected ? AppTheme.brand : context.colors.textSecondary,
+            ),
+          ),
+          child: selected
+              ? Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppTheme.brand,
+                  ),
+                )
+              : null,
+        ),
+        onTap: () => _change(mode: mode),
+      ),
     );
   }
 
@@ -782,7 +899,8 @@ class _ProxyViewState extends State<ProxyView> {
   Widget _proxyRow(Map<String, dynamic> proxy) {
     final details = ProxyConfig.tdProxyDetails(proxy);
     final id = proxy.integer('id') ?? 0;
-    final enabled = proxy.boolean('is_enabled') ?? false;
+    final enabled =
+        _mode == ProxyMode.custom && (proxy.boolean('is_enabled') ?? false);
     final server = details.str('server') ?? '';
     final port = details.integer('port') ?? 0;
     final check = _stateFor(proxy);

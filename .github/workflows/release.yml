@@ -56,7 +56,6 @@ permissions:
 
 env:
   MITHKA_UPDATE_REPOSITORY: ${{ vars.MITHKA_UPDATE_REPOSITORY || 'iebb/mithka' }}
-  FLUTTER_VERSION: '3.44.2'
   SOURCE_COMMIT: ${{ inputs.source_commit || github.sha }}
   CI_COMMIT: ${{ inputs.source_commit || github.sha }}
 
@@ -148,10 +147,10 @@ jobs:
           else
             case "$branch_name" in
             nightly)
-              # Anchor the tag to the sync commit even across UTC midnight.
+              # Anchor package filenames to the sync commit even across UTC midnight.
               release_title_date="$(TZ=UTC git show -s --format=%cd --date=format-local:%Y-%m-%d HEAD)"
               release_date="${release_title_date//-/}"
-              release_tag="v${app_version}-nightly.${release_date}.${short_sha}"
+              release_tag="v$app_version"
               release_name="v${app_version} Nightly ${release_title_date} (${short_sha})"
               release_channel="nightly pre-release"
               artifact_label="${app_version}-nightly-${release_date}-${short_sha}"
@@ -234,6 +233,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
           # A pinned store checkout can predate the publishing helper.
           if ! git cat-file -e "$GITHUB_WORKFLOW_SHA:scripts/github_packages.py" 2>/dev/null; then
@@ -264,11 +264,17 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
+
+      - name: Use the original SDK for snapshots predating .fvmrc
+        if: inputs.source_commit != ''
+        shell: bash
+        run: |
+          if [ ! -f .fvmrc ]; then echo '{"flutter":"3.44.2"}' > .fvmrc; fi
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
 
@@ -453,6 +459,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
           RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
           ARTIFACT_LABEL: ${{ needs.prepare.outputs.artifact_label }}
           PACKAGE_GROUP: android-${{ matrix.abi }}
@@ -478,10 +485,16 @@ jobs:
         with:
           ref: ${{ inputs.source_commit || github.sha }}
 
+      - name: Use the original SDK for snapshots predating .fvmrc
+        if: inputs.source_commit != ''
+        shell: bash
+        run: |
+          if [ ! -f .fvmrc ]; then echo '{"flutter":"3.44.2"}' > .fvmrc; fi
+
       - uses: subosito/flutter-action@v2
         if: matrix.flutter_source == 'archive'
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
 
@@ -501,7 +514,7 @@ jobs:
             flutter_home="$HOME/flutter"
             path_entry="$flutter_home/bin"
           fi
-          git clone --depth 1 --branch "$FLUTTER_VERSION" \
+          git clone --depth 1 --branch "$(jq -er .flutter .fvmrc)" \
             --config advice.detachedHead=false \
             https://github.com/flutter/flutter.git "$flutter_home"
           "$flutter_home/bin/flutter" --version
@@ -540,6 +553,44 @@ jobs:
             "${{ matrix.platform }}" \
             "native-libs/${{ matrix.library }}" \
             "${{ matrix.architecture }}"
+
+      # The published engine sends stray memory to the other side of a call on
+      # Linux and Windows, so it is always built from source with Mithka's
+      # patches. If that fails, the release ships without calls.
+      - name: Cache desktop call engine
+        id: call-engine
+        if: matrix.platform != 'windows' || matrix.architecture != 'arm64'
+        uses: actions/cache@v6
+        with:
+          path: native-libs/ntgcalls
+          key: ntgcalls-${{ matrix.platform }}-${{ matrix.architecture }}-${{ hashFiles('scripts/ntgcalls-manifest.json', 'scripts/build-ntgcalls.sh', 'packages/mithka_call/patches/*') }}
+
+      - name: Install Media Foundation for the call engine
+        # Windows Server leaves out media libraries that the engine loads.
+        if: matrix.platform == 'windows' && matrix.architecture != 'arm64' && steps.call-engine.outputs.cache-hit != 'true'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          if ((Get-WindowsFeature Server-Media-Foundation).InstallState -ne 'Installed') {
+            Install-WindowsFeature Server-Media-Foundation
+          }
+
+      - name: Build desktop call engine
+        if: (matrix.platform != 'windows' || matrix.architecture != 'arm64') && steps.call-engine.outputs.cache-hit != 'true'
+        # Every desktop build must succeed before anything is published, so a
+        # build that hangs must not take the release down with it.
+        continue-on-error: true
+        timeout-minutes: 120
+        shell: bash
+        run: |
+          if [[ "${{ matrix.platform }}" == linux ]]; then
+            # The build image is 9 GB unpacked, and a runner promises 14 GB.
+            sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          fi
+          if ! scripts/build-ntgcalls.sh "$RUNNER_TEMP/engine"; then
+            rm -rf native-libs/ntgcalls
+            echo '::warning::The call engine did not build; this release has no calls.'
+          fi
 
       - name: Enable Swift Package Manager for macOS
         if: matrix.platform == 'macos'
@@ -833,6 +884,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
           RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
           ARTIFACT_LABEL: ${{ needs.prepare.outputs.artifact_label }}
           PACKAGE_GROUP: ${{ matrix.platform }}-${{ matrix.architecture }}
@@ -1373,6 +1425,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
           RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
           ARTIFACT_LABEL: ${{ needs.prepare.outputs.artifact_label }}
         run: python3 scripts/github_packages.py upload "$RELEASE_TAG" "$SOURCE_COMMIT" ohos-arm64
@@ -1494,9 +1547,9 @@ jobs:
           : > release-notes.md
           if [ "$PRERELEASE" = "true" ]; then
             previous_tag="$(
-              git tag --list 'v*-nightly.*' --sort=-creatordate \
+              git tag --merged "$SOURCE_COMMIT" --list 'v*' --sort=-creatordate \
                 | awk -v current="$RELEASE_TAG" \
-                  '$0 != current && !found { print; found=1 }'
+                  '$0 != current && !found && /^v[0-9]+\.[0-9]+\.[0-9]+(-nightly\.[0-9]+\.[a-f0-9]+)?$/ { print; found=1 }'
             )"
             if [ -n "$previous_tag" ] && \
               git merge-base --is-ancestor "$previous_tag" "$GITHUB_SHA"; then
@@ -1537,6 +1590,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
           RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
           ARTIFACT_LABEL: ${{ needs.prepare.outputs.artifact_label }}
           RELEASE_NAME: ${{ needs.prepare.outputs.release_name }}

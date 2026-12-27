@@ -10,6 +10,7 @@ import '../../settings/privacy_security/hidden_sender_store.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../chat_deep_link_controller.dart';
+import 'desktop_call_bridge.dart';
 import 'desktop_child_window_startup.dart';
 import 'desktop_document_bridge.dart';
 import 'desktop_utility_window_models.dart';
@@ -174,6 +175,7 @@ Future<void> configureDesktopUtilityChildProxy(
   );
   await proxy.subscribe();
   if (Platform.isWindows) bindDocumentChild(arguments.toIpcJson());
+  DesktopCallBridge.bindChild(arguments.toIpcJson());
 }
 
 Future<void> closeCurrentDesktopUtilityWindow() async {
@@ -600,6 +602,15 @@ class _DesktopUtilityMainBridge with WindowListener {
       case desktopDocumentMethod:
         return acceptDocumentRequest(
           fromWindowId,
+          _accountLeasesByWindow[fromWindowId],
+          arguments,
+        );
+      case desktopRemoteAssistContactsMethod
+          when registered.kind != DesktopUtilityWindowKind.settings:
+        return const {'ok': false};
+      case desktopCallMethod || desktopRemoteAssistContactsMethod:
+        return DesktopCallBridge.answer(
+          eventName,
           _accountLeasesByWindow[fromWindowId],
           arguments,
         );

@@ -405,6 +405,29 @@ class MainActivity : FlutterFragmentActivity() {
                 }
             }
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mithka/system_proxy")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "resolve") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                try {
+                    val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                    val proxy = manager.defaultProxy
+                    val host = proxy?.host.orEmpty()
+                    when {
+                        proxy == null -> result.success("direct://")
+                        proxy.pacFileUrl != android.net.Uri.EMPTY || host.isEmpty() ->
+                            result.error("proxy_settings", null, null)
+                        else -> {
+                            val address = if (':' in host && !host.startsWith("[")) "[$host]" else host
+                            result.success("http://$address:${proxy.port}")
+                        }
+                    }
+                } catch (_: SecurityException) {
+                    result.error("proxy_settings", null, null)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "mithka/app_info")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

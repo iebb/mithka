@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../platform/ohos_support.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
+import 'desktop_call_media.dart';
+import 'desktop_call_media_engine.dart';
 import 'group_call_media_engine.dart';
 import 'live_communication_bridge.dart';
 import 'tgcalls_group_media_engine.dart';
@@ -160,10 +163,21 @@ class GroupCallController extends ChangeNotifier {
     : _engine = engine ?? _defaultEngine(),
       _client = client ?? TdClient.shared;
 
-  static GroupCallMediaEngine _defaultEngine() =>
-      Platform.isAndroid || Platform.isIOS
-      ? TgcallsGroupMediaEngine()
-      : UnsupportedGroupCallMediaEngine();
+  static GroupCallMediaEngine _defaultEngine() {
+    if (Platform.isAndroid || Platform.isIOS) return TgcallsGroupMediaEngine();
+    final desktop =
+        !isOhosTarget &&
+        (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
+    return desktop
+        ? DesktopCallMediaEngine.shared
+        : UnsupportedGroupCallMediaEngine();
+  }
+
+  /// Pictures the desktop engine hands to Flutter; null elsewhere.
+  DesktopCallMedia? get desktop => switch (_engine) {
+    final DesktopCallMedia media => media,
+    _ => null,
+  };
 
   final TdClient _client;
   final GroupCallMediaEngine _engine;
@@ -790,6 +804,8 @@ class GroupCallController extends ChangeNotifier {
   }
 
   Future<void> _ensurePermissions(bool video) async {
+    // The desktop engine asks for its own while it prepares the join payload.
+    if (desktop != null) return;
     await <Permission>[
       Permission.microphone,
       if (video) Permission.camera,

@@ -11,6 +11,7 @@
 - From the next day on, each daily build with new master changes raises the patch once: `X.Y.1`, `X.Y.2`, and so on. A day without new master commits produces no build. TestFlight and Google Play show that exact version; never rewrite the patch to `.0`. `scripts/apple_marketing_version.sh` keeps the exact `X.Y.Z` on every branch and tag.
 - A store release submits the exact version of the build it ships: a nonzero patch above every version already used on that minor, built from its `store-vX.Y.Z` tag. Afterwards master moves to `X.(Y+1).0` and the immediate-update rule applies again.
 - The Apple build number is always the Git commit height (`scripts/apple_ci_build_number.sh`). Android keeps its own always-increasing version code in `android/version-code.txt`, because Google Play rejects a code that goes down.
+- Public GitHub releases and nightly prereleases both use exactly `vX.Y.Z`. The GitHub prerelease flag identifies nightlies. Package filenames can still include dates and commit hashes. Internal store snapshot and recovery markers remain separate.
 - Releases run only through the owner's existing workflows: the daily build (`sync-nightly.yml`, 00:00 UTC = 09:00 Tokyo) and the store release on the 1st, 10th, and 20th of each month at 09:00 Tokyo (`weekly-store-release.yml`). A one-off run, rerun, or dispatch happens only when the owner asks.
 
 ## Contributions and agentic PR review

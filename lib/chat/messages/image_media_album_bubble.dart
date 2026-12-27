@@ -535,7 +535,7 @@ class ImageMediaAlbumBubble extends StatelessWidget {
         !showComments;
     final showsBandTime = showsTime && !showsInsideClock;
     final insideClockColor = outgoing
-        ? outgoingText.withValues(alpha: 0.65)
+        ? outgoingText.withValues(alpha: 0.85)
         : themedMessageColors?.incomingTime ?? colors.textTertiary;
     final showCompactReplies =
         isGroup &&

@@ -76,7 +76,10 @@ class NetworkChangeMonitor with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Interface changes that happened while the app was paused are only
     // visible now; a background timer can also have been throttled.
-    if (state == AppLifecycleState.resumed) unawaited(poll());
+    if (state == AppLifecycleState.resumed) {
+      TdClient.shared.refreshSystemProxy();
+      unawaited(poll());
+    }
   }
 
   /// Samples the interface set once, then re-dials on a change or a stall.
@@ -115,6 +118,7 @@ class NetworkChangeMonitor with WidgetsBindingObserver {
   void _redial() {
     _diallingSince = null;
     _lastRefreshAt = _now();
+    TdClient.shared.refreshSystemProxy();
     _refreshNetwork();
   }
 

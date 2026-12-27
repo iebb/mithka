@@ -141,38 +141,36 @@ void main() {
     await updates.close();
   });
 
-  testWidgets(
-    'a quick flick over the top edge never reveals the archive',
-    (tester) async {
-      await _pump(tester, updates);
+  testWidgets('a quick flick over the top edge never reveals the archive', (
+    tester,
+  ) async {
+    await _pump(tester, updates);
 
-      final gesture = await _startPull(tester);
-      for (var i = 0; i < _pullSteps; i++) {
-        await gesture.moveBy(const Offset(0, _pullStepPixels));
-        await tester.pump(const Duration(milliseconds: 8));
-      }
-      expect(
-        find.byType(ArchivedChatsRow),
-        findsNothing,
-        reason:
-            'the pull is deep enough by distance but only lasted ~64ms; the '
-            'reference client needs 200ms before it shows the archive',
-      );
+    final gesture = await _startPull(tester);
+    for (var i = 0; i < _pullSteps; i++) {
+      await gesture.moveBy(const Offset(0, _pullStepPixels));
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    expect(
+      find.byType(ArchivedChatsRow),
+      findsNothing,
+      reason:
+          'the pull is deep enough by distance but only lasted ~64ms; the '
+          'reference client needs 200ms before it shows the archive',
+    );
 
-      await gesture.up();
-      await tester.pumpAndSettle();
-      expect(
-        find.byType(ArchivedChatsRow),
-        findsNothing,
-        reason:
-            'the spring-back after the flick must not arm the reveal once the '
-            'frame clock finally passes the minimum pulling time',
-      );
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(
+      find.byType(ArchivedChatsRow),
+      findsNothing,
+      reason:
+          'the spring-back after the flick must not arm the reveal once the '
+          'frame clock finally passes the minimum pulling time',
+    );
 
-      await _dispose(tester);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+    await _dispose(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets(
     'the same pull reveals the archive once it outlasts the minimum time',

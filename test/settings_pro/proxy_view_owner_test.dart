@@ -18,12 +18,14 @@ import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/settings/network_proxy/proxy_config.dart';
 import 'package:mithka/settings/network_proxy/proxy_status.dart';
 import 'package:mithka/settings/network_proxy/proxy_view.dart';
+import 'package:mithka/settings/network_proxy/system_proxy.dart';
 import 'package:mithka/tdlib/td_bindings.dart';
 import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/theme/app_theme.dart';
@@ -128,6 +130,27 @@ final class _Harness {
           'total_count': list.length,
           'proxies': list,
         };
+      case 'addProxy':
+        // These fixtures only simulate adding a route for immediate use.
+        // Keep the original per-account lists for background pool sync.
+        if (request['enable'] != true) return {'@type': 'ok'};
+        final entry = <String, dynamic>{
+          '@type': 'addedProxy',
+          'id': 90 + listFor(clientId).length,
+          'proxy': request['proxy'],
+          'is_enabled': request['enable'],
+        };
+        for (final row in listFor(clientId)) {
+          row['is_enabled'] = false;
+        }
+        proxies[clientId] = [...listFor(clientId), entry];
+        return entry;
+      case 'enableProxy':
+      case 'disableProxy':
+        for (final row in listFor(clientId)) {
+          row['is_enabled'] = row['id'] == request['proxy_id'];
+        }
+        return {'@type': 'ok'};
       case 'testProxy':
         final details = request['proxy'] as Map<String, dynamic>? ?? const {};
         final port = details['port'] as int? ?? 0;
@@ -264,6 +287,152 @@ void main() {
     await tester.tap(find.text(AppStrings.t(AppStringKeys.chatDelete)));
     await settle(tester);
   }
+
+  const channel = MethodChannel('mithka/system_proxy');
+  void mockRoute(Future<String?> Function() resolve) {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) {
+      expectSync(call.method, 'resolve');
+      return resolve();
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  }
+
+  test(
+    'system endpoints use CONNECT or SOCKS5 and reject unsupported routes',
+    () {
+      expect(SystemProxy.parse('direct://'), isNull);
+      expect(SystemProxy.parse('http://localhost:80')!.port, 80);
+      final win = SystemProxy.parse(
+        'win:http=one:81;https=two:82;socks=three:83',
+      )!;
+      expect(win.server, 'two');
+      expect(win.port, 82);
+      expect(win.tdType['http_only'], isFalse);
+      final socks = SystemProxy.parse('win:socks=[::1]:1080')!;
+      expect(socks.server, '::1');
+      expect(socks.type, 'socks5');
+      for (final bad in [
+        null,
+        '',
+        'http://host:65536',
+        'http://user@host:80',
+        'https://unsupported:443',
+        'socks4://host:1080',
+        'http://host/proxy.pac',
+      ]) {
+        expect(() => SystemProxy.parse(bad), throwsFormatException);
+      }
+    },
+  );
+
+  testWidgets(
+    'system is the default, stays out of the pool and follows route changes',
+    (tester) async {
+      final h = await _prepare();
+      var route = 'socks5://[::1]:1080';
+      mockRoute(() async => route);
+      expect(ProxyConfig.mode(h.prefs), ProxyMode.system);
+      await h.client.applySavedProxyToActive();
+      await h.client.applySavedProxyToActive();
+      expect(h.requestsTo(1, 'addProxy'), hasLength(1));
+      expect(h.requestsTo(100, 'addProxy'), isEmpty);
+      expect(h.listFor(1).single['is_enabled'], true);
+      await pumpView(tester, h.client);
+      expect(find.byKey(const ValueKey('proxy-configured-card')), findsNothing);
+      expect((await ProxyPool.load()).entries, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('proxy-ipv6')));
+      await settle(tester);
+      expect(h.requestsTo(1, 'setOption').single, {
+        '@type': 'setOption',
+        'name': 'prefer_ipv6',
+        'value': {'@type': 'optionValueBoolean', 'value': true},
+      });
+      expect(h.prefs.getBool(ProxyConfig.ipv6Key), true);
+      route = 'http://other.invalid:1234';
+      await h.client.applySavedProxyToActive();
+      expect(h.listFor(1).single['proxy']['server'], 'other.invalid');
+      route = 'direct://';
+      await h.client.applySavedProxyToActive();
+      expect(h.listFor(1), isEmpty);
+      expect(h.requestsTo(1, 'disableProxy'), hasLength(1));
+    },
+  );
+
+  testWidgets('startup preserves a legacy route and never owns a reused row', (
+    tester,
+  ) async {
+    final h = await _prepare();
+    seedCollidingRows(h);
+    h.listFor(1).last['proxy']['type'] = {'@type': 'proxyTypeSocks5'};
+    var route = 'socks5://good.invalid:1142';
+    mockRoute(() async => route);
+    h.client.sendParametersForActiveClient();
+    await settle(tester);
+    expect(h.requestsTo(1, 'getProxies'), hasLength(1));
+    expect(h.requestsTo(1, 'enableProxy'), isEmpty);
+    expect(h.listFor(1).first['is_enabled'], isTrue);
+    await h.client.selectSystemProxy(1);
+    expect(h.requestsTo(1, 'enableProxy').single['proxy_id'], 43);
+    expect(h.requestsTo(1, 'addProxy'), isEmpty);
+    route = 'direct://';
+    await h.client.applySavedProxyToActive();
+    expect(h.requestsTo(1, 'disableProxy'), hasLength(1));
+    expect(h.removeCalls, isEmpty);
+    expect(h.listFor(1), hasLength(2));
+  });
+
+  testWidgets(
+    'switching modes keeps the last custom endpoint and explicit opt-out',
+    (tester) async {
+      final h = await _prepare();
+      seedCollidingRows(h);
+      final custom = ProxyConfig.fromTdProxy(h.listFor(1).first);
+      await ProxyConfig.save(custom);
+      mockRoute(() async => 'http://localhost:1234');
+      await pumpView(tester, h.client);
+      Future<void> select(String mode) async {
+        await tester.tap(find.byKey(ValueKey('proxy-mode-$mode')));
+        await settle(tester);
+      }
+
+      await select('system');
+      expect(ProxyConfig.mode(h.prefs), ProxyMode.system);
+      expect(h.listFor(1).last['is_enabled'], isTrue);
+      await select('disabled');
+      expect(ProxyConfig.mode(h.prefs), ProxyMode.disabled);
+      expect(h.listFor(1).any((row) => row['is_enabled'] == true), isFalse);
+      await select('custom');
+      expect(ProxyConfig.mode(h.prefs), ProxyMode.custom);
+      expect(h.listFor(1).first['is_enabled'], true);
+      expect((await ProxyConfig.load()).server, custom.server);
+      expect(h.requestsTo(100, 'enableProxy'), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'late or failed system lookup cannot replace a selected custom route',
+    (tester) async {
+      final h = await _prepare();
+      seedCollidingRows(h);
+      await ProxyConfig.save(ProxyConfig.fromTdProxy(h.listFor(1).first));
+      final pending = Completer<String?>();
+      mockRoute(() => pending.future);
+      final applying = h.client.selectSystemProxy(1);
+      await tester.pump();
+      h.client.setActive(h.betaSlot);
+      pending.complete('http://localhost:1234');
+      await applying;
+      expect(h.requestsTo(1, 'addProxy'), isEmpty);
+      expect(h.requestsTo(100, 'addProxy'), isEmpty);
+      h.client.setActive(h.alphaSlot);
+      mockRoute(() async => null);
+      await expectLater(h.client.selectSystemProxy(1), throwsFormatException);
+      expect(h.requestsTo(1, 'disableProxy'), isEmpty);
+      expect(ProxyConfig.mode(h.prefs), ProxyMode.custom);
+    },
+  );
 
   testWidgets(
     'switching accounts while the bulk confirmation is open drops the batch',

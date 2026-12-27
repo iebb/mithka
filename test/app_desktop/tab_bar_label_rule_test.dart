@@ -27,40 +27,38 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   final android = TargetPlatformVariant.only(TargetPlatform.android);
 
-  testWidgets(
-    'full-width host names each tab and grows with the label line',
-    (tester) async {
-      await _pump(tester, reserveBottomInset: true);
-      final bar = find.byType(LiquidGlassBottomBar);
-      expect(bar, findsOneWidget);
-      for (final tab in _tabs) {
-        final slot = find.byKey(ValueKey('bottom-tab-${tab.index}'));
-        expect(
-          find.descendant(of: slot, matching: find.text(tab.label)),
-          findsOneWidget,
-        );
-        // The name sits under the icon inside the slot's own capsule.
-        final label = tester.getRect(
-          find.descendant(of: slot, matching: find.text(tab.label)),
-        );
-        final icon = tester.getRect(
-          find.descendant(of: slot, matching: find.byType(AppIcon)),
-        );
-        expect(label.top, greaterThanOrEqualTo(icon.bottom));
-        expect(label.bottom, lessThanOrEqualTo(tester.getRect(slot).bottom));
-      }
-      final unscaled = tester.getRect(bar).height;
-      await _pump(tester, reserveBottomInset: true, textScale: 2);
+  testWidgets('full-width host names each tab and grows with the label line', (
+    tester,
+  ) async {
+    await _pump(tester, reserveBottomInset: true);
+    final bar = find.byType(LiquidGlassBottomBar);
+    expect(bar, findsOneWidget);
+    for (final tab in _tabs) {
+      final slot = find.byKey(ValueKey('bottom-tab-${tab.index}'));
       expect(
-        tester.getRect(bar).height,
-        greaterThan(unscaled),
-        reason: 'the label line the host reserved grows with the text scale',
+        find.descendant(of: slot, matching: find.text(tab.label)),
+        findsOneWidget,
       );
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-    variant: android,
-  );
+      // The name sits under the icon inside the slot's own capsule.
+      final label = tester.getRect(
+        find.descendant(of: slot, matching: find.text(tab.label)),
+      );
+      final icon = tester.getRect(
+        find.descendant(of: slot, matching: find.byType(AppIcon)),
+      );
+      expect(label.top, greaterThanOrEqualTo(icon.bottom));
+      expect(label.bottom, lessThanOrEqualTo(tester.getRect(slot).bottom));
+    }
+    final unscaled = tester.getRect(bar).height;
+    await _pump(tester, reserveBottomInset: true, textScale: 2);
+    expect(
+      tester.getRect(bar).height,
+      greaterThan(unscaled),
+      reason: 'the label line the host reserved grows with the text scale',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: android);
 
   testWidgets('a docked column with room names its tabs too', (tester) async {
     // The split shell's sidebar column is a docked host, but at a tablet's
@@ -79,45 +77,43 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: android);
 
-  testWidgets(
-    'a column too narrow for a square labelled cell goes icon-only',
-    (tester) async {
-      // 180px across four tabs leaves 35px each: below the 44pt tap target, and
-      // far below what a label line needs inside a square cell. The bar centres
-      // the glyph rather than stacking a tall thin sliver.
-      await _pump(tester, reserveBottomInset: false, hostWidth: 180);
-      final bar = find.byType(LiquidGlassBottomBar);
-      expect(bar, findsOneWidget);
-      for (final tab in _tabs) {
-        final slot = find.byKey(ValueKey('bottom-tab-${tab.index}'));
-        expect(
-          find.descendant(of: slot, matching: find.text(tab.label)),
-          findsNothing,
-        );
-        expect(
-          find.descendant(of: slot, matching: find.byType(AppIcon)),
-          findsOneWidget,
-        );
-        final rect = tester.getRect(slot);
-        expect(rect.width, greaterThanOrEqualTo(rect.height));
-      }
-      final unscaled = tester.getRect(bar).height;
-      await _pump(
-        tester,
-        reserveBottomInset: false,
-        hostWidth: 180,
-        textScale: 2,
+  testWidgets('a column too narrow for a square labelled cell goes icon-only', (
+    tester,
+  ) async {
+    // 180px across four tabs leaves 35px each: below the 44pt tap target, and
+    // far below what a label line needs inside a square cell. The bar centres
+    // the glyph rather than stacking a tall thin sliver.
+    await _pump(tester, reserveBottomInset: false, hostWidth: 180);
+    final bar = find.byType(LiquidGlassBottomBar);
+    expect(bar, findsOneWidget);
+    for (final tab in _tabs) {
+      final slot = find.byKey(ValueKey('bottom-tab-${tab.index}'));
+      expect(
+        find.descendant(of: slot, matching: find.text(tab.label)),
+        findsNothing,
       );
       expect(
-        tester.getRect(bar).height,
-        unscaled,
-        reason: 'the icon-only row never reserves label height',
+        find.descendant(of: slot, matching: find.byType(AppIcon)),
+        findsOneWidget,
       );
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-    variant: android,
-  );
+      final rect = tester.getRect(slot);
+      expect(rect.width, greaterThanOrEqualTo(rect.height));
+    }
+    final unscaled = tester.getRect(bar).height;
+    await _pump(
+      tester,
+      reserveBottomInset: false,
+      hostWidth: 180,
+      textScale: 2,
+    );
+    expect(
+      tester.getRect(bar).height,
+      unscaled,
+      reason: 'the icon-only row never reserves label height',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: android);
 
   testWidgets('every cell stays square-or-wider as the host narrows', (
     tester,
