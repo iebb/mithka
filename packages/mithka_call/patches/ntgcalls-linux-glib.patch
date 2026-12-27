@@ -7,9 +7,9 @@ diff --git a/cmake/Linux.cmake b/cmake/Linux.cmake
      endif ()
 +
 +    # GTK already has a live GType registry when the app loads ntgcalls.
-+    # Bind the engine's static GLib family locally, including its constructors.
++    # wrtc is static. Pass the archive visibility flags to the final link.
 +    foreach(archive IN ITEMS gio gobject gmodule glib)
-+        target_link_options(${target_name} PRIVATE
++        target_link_options(${target_name} INTERFACE
 +            "-Wl,--exclude-libs=lib${archive}-2.0.a")
 +    endforeach()
  
