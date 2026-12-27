@@ -326,6 +326,7 @@ class ChannelDirectMessagesService extends ChangeNotifier {
   bool loading = false;
   bool hasMore = true;
   String? error;
+  bool _disposed = false;
 
   List<DirectMessagesTopic> get topics {
     final result = _topics.values.where((topic) => topic.order != 0).toList();
@@ -513,9 +514,18 @@ class ChannelDirectMessagesService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _client.send({'@type': 'closeChat', 'chat_id': chatId});
     _subscription?.cancel();
     super.dispose();
+  }
+
+  /// loadMore / sender resolves complete after awaits; the view may already
+  /// be gone. Notifying a disposed ChangeNotifier throws, so late results
+  /// stay silent instead of crashing the zone.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
   }
 }
 
@@ -537,6 +547,7 @@ class ChannelDirectMessageTopicController extends ChangeNotifier {
   bool sending = false;
   bool hasOlder = true;
   String? error;
+  bool _disposed = false;
   int? meId;
   String meName = '';
   TdFileRef? mePhoto;
@@ -922,7 +933,17 @@ class ChannelDirectMessageTopicController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _subscription?.cancel();
     super.dispose();
+  }
+
+  /// History loads, hydration and the dispose-time draft save complete after
+  /// awaits; the topic view may already be gone. Notifying a disposed
+  /// ChangeNotifier throws, so late results stay silent instead of crashing
+  /// the zone.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
   }
 }

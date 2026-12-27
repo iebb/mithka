@@ -50,7 +50,6 @@ class _GroupAdvancedAdministrationViewState
   final _service = GroupAdministrationService();
   bool _loading = true;
   bool _loadFailed = false;
-  bool _everLoaded = false;
   bool _isChannel = false;
   bool _protectedContent = false;
   bool _hiddenMembers = false;
@@ -68,6 +67,15 @@ class _GroupAdvancedAdministrationViewState
   String _description = '';
   int _slowMode = 0;
   int _linkedChatId = 0;
+
+  /// The account's own administrator rights, loaded progressively like the
+  /// management hub does. Every mutation on this page needs a specific
+  /// right; until the probe lands (or when it fails) the controls stay
+  /// disabled so a tap can never dispatch a change TDLib would reject.
+  bool _canChangeInfo = false;
+  bool _canRestrictMembers = false;
+  bool _canDeleteMessages = false;
+  bool _canPostMessages = false;
 
   /// Lifecycle of the full-info-backed values. The page renders from the
   /// local database immediately, but description, slow mode, the linked
@@ -97,6 +105,10 @@ class _GroupAdvancedAdministrationViewState
   }
 
   Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
     try {
       // getChat and getSupergroup are local database reads, so the page
       // renders as soon as they land. getSupergroupFullInfo refetches from the
@@ -127,14 +139,12 @@ class _GroupAdvancedAdministrationViewState
         _isPublic = activeUsernames is List && activeUsernames.isNotEmpty;
         _loading = false;
       });
-      _everLoaded = true;
     } catch (error) {
       if (!mounted) return;
-      setState(() => _loading = false);
-      if (!_everLoaded) {
-        setState(() => _loadFailed = true);
-        return;
-      }
+      setState(() {
+        _loading = false;
+        _loadFailed = true;
+      });
       showToast(
         context,
         context.l10n.t(AppStringKeys.groupAdminErrorLoad, {'value1': error}),
@@ -142,14 +152,33 @@ class _GroupAdvancedAdministrationViewState
       return;
     }
     unawaited(_loadFullInfo());
+    unawaited(_loadSelfRights());
   }
 
-  void _retryLoad() {
-    setState(() {
-      _loading = true;
-      _loadFailed = false;
-    });
-    unawaited(_load());
+  Future<void> _loadSelfRights() async {
+    try {
+      final me = await _service.myId();
+      final member = await _service.getChatMember(widget.chatId, me);
+      if (!mounted) return;
+      final status = member.obj('status');
+      setState(() {
+        if (status?.type == 'chatMemberStatusCreator') {
+          _canChangeInfo = true;
+          _canRestrictMembers = true;
+          _canDeleteMessages = true;
+          _canPostMessages = true;
+        } else if (status?.type == 'chatMemberStatusAdministrator') {
+          final rights = status?.obj('rights');
+          _canChangeInfo = rights?.boolean('can_change_info') ?? false;
+          _canRestrictMembers =
+              rights?.boolean('can_restrict_members') ?? false;
+          _canDeleteMessages = rights?.boolean('can_delete_messages') ?? false;
+          _canPostMessages = rights?.boolean('can_post_messages') ?? false;
+        }
+      });
+    } catch (_) {
+      // Rights unknown: the controls stay disabled (fail closed).
+    }
   }
 
   Future<void> _loadFullInfo() async {
@@ -537,7 +566,7 @@ class _GroupAdvancedAdministrationViewState
     child: _loading
         ? const Center(child: AppActivityIndicator())
         : _loadFailed
-        ? AppEmptyState.failed(onRetry: _retryLoad)
+        ? _AdminLoadError(onRetry: _load)
         : SettingsListView(
             children: [
               _AdminSection(
@@ -551,8 +580,11 @@ class _GroupAdvancedAdministrationViewState
                     leading: const SettingsLeadingIcon(icon: HeroAppIcons.font),
                     // The current description is only known from full
                     // info; editing before it arrives would save a blank
-                    // value over the real one.
-                    onTap: _fullInfoKnown ? _editDescription : null,
+                    // value over the real one. Editing also needs the
+                    // can_change_info right.
+                    onTap: _fullInfoKnown && _canChangeInfo
+                        ? _editDescription
+                        : null,
                   ),
                   _AdminNavRow(
                     title: _hasPhoto
@@ -563,7 +595,9 @@ class _GroupAdvancedAdministrationViewState
                     ),
                     // Whether a photo exists at all comes from full info;
                     // the remove action would misfire without it.
-                    onTap: _fullInfoKnown ? _changePhoto : null,
+                    onTap: _fullInfoKnown && _canChangeInfo
+                        ? _changePhoto
+                        : null,
                   ),
                   if (_hasPhoto)
                     SettingsRow(
@@ -573,8 +607,7 @@ class _GroupAdvancedAdministrationViewState
                         icon: HeroAppIcons.trash,
                         color: AppTheme.tagRed,
                       ),
-                      showChevron: false,
-                      onTap: _removePhoto,
+                      onTap: _canChangeInfo ? _removePhoto : null,
                     ),
                 ],
               ),
@@ -585,26 +618,32 @@ class _GroupAdvancedAdministrationViewState
                     _AdminNavRow(
                       title: AppStringKeys.groupAdminSlowMode.l10n(context),
                       value: _slowModeLabel(context, _slowMode),
-                      // The current delay is only known from full info.
-                      onTap: _fullInfoKnown ? _pickSlowMode : null,
+                      // The current delay is only known from full info;
+                      // changing it needs can_restrict_members.
+                      onTap: _fullInfoKnown && _canRestrictMembers
+                          ? _pickSlowMode
+                          : null,
                     ),
                   _AdminSwitchRow(
                     title: AppStringKeys.groupAdminProtectContent.l10n(context),
                     value: _protectedContent,
-                    onChanged: _setProtected,
+                    // TDLib requires can_change_info AND can_delete_messages.
+                    onChanged: _canChangeInfo && _canDeleteMessages
+                        ? _setProtected
+                        : null,
                   ),
                   _AdminNavRow(
                     title: AppStringKeys.groupAdminAvailableReactions.l10n(
                       context,
                     ),
                     value: _reactionSummary(context, _availableReactions),
-                    onTap: _openReactions,
+                    onTap: _canChangeInfo ? _openReactions : null,
                   ),
                   if (_isChannel)
                     _AdminSwitchRow(
                       title: AppStringKeys.groupAdminSignMessages.l10n(context),
                       value: _signMessages,
-                      onChanged: _setSignMessages,
+                      onChanged: _canPostMessages ? _setSignMessages : null,
                     ),
                   if (_isChannel && _signMessages)
                     _AdminSwitchRow(
@@ -612,7 +651,9 @@ class _GroupAdvancedAdministrationViewState
                         context,
                       ),
                       value: _showMessageSender,
-                      onChanged: _setShowMessageSender,
+                      onChanged: _canPostMessages
+                          ? _setShowMessageSender
+                          : null,
                     ),
                 ],
               ),
@@ -628,8 +669,10 @@ class _GroupAdvancedAdministrationViewState
                           ? AppStringKeys.groupAdminNotLinked.l10n(context)
                           : AppStringKeys.groupAdminLinked.l10n(context),
                       // Which group is linked is only known from full
-                      // info.
-                      onTap: _fullInfoKnown ? _openDiscussion : null,
+                      // info; relinking needs can_change_info.
+                      onTap: _fullInfoKnown && _canChangeInfo
+                          ? _openDiscussion
+                          : null,
                     ),
                   if (_canHideMembers)
                     _AdminSwitchRow(
@@ -651,7 +694,7 @@ class _GroupAdvancedAdministrationViewState
                         context,
                       ),
                       value: _automaticTranslation,
-                      onChanged: _setTranslation,
+                      onChanged: _canChangeInfo ? _setTranslation : null,
                     ),
                   if (_historyToggleApplies)
                     _AdminSwitchRow(
@@ -661,20 +704,22 @@ class _GroupAdvancedAdministrationViewState
                       value: _allHistoryAvailable,
                       // The current availability is only known from full
                       // info; flipping it blind would rewrite the group's
-                      // history setting.
-                      onChanged: _fullInfoKnown ? _setHistory : null,
+                      // history setting. Changing it needs can_change_info.
+                      onChanged: _fullInfoKnown && _canChangeInfo
+                          ? _setHistory
+                          : null,
                     ),
                   if (_forumToggleApplies)
                     _AdminSwitchRow(
                       title: AppStringKeys.groupAdminTopics.l10n(context),
                       value: _isForum,
-                      onChanged: _setForum,
+                      onChanged: _canChangeInfo ? _setForum : null,
                     ),
                   if (_forumToggleApplies && _isForum)
                     _AdminSwitchRow(
                       title: AppStringKeys.groupAdminTopicTabs.l10n(context),
                       value: _hasForumTabs,
-                      onChanged: _setForumTabs,
+                      onChanged: _canChangeInfo ? _setForumTabs : null,
                     ),
                   if (_fullInfoFailed)
                     Padding(
@@ -1005,8 +1050,7 @@ class _DiscussionGroupPickerViewState extends State<DiscussionGroupPickerView> {
   final Map<int, String> _titles = {};
   List<int> _ids = const [];
   bool _loading = true;
-  bool _loadFailed = false;
-  bool _everLoaded = false;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -1015,13 +1059,23 @@ class _DiscussionGroupPickerViewState extends State<DiscussionGroupPickerView> {
   }
 
   Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
     try {
       final ids = await widget.service.suitableDiscussionChats();
       await Future.wait([
         for (final id in ids)
           widget.service
               .getChat(id)
-              .then((chat) => _titles[id] = chat.str('title') ?? 'Chat $id'),
+              .then(
+                (chat) => _titles[id] =
+                    chat.str('title') ??
+                    AppStrings.t(AppStringKeys.groupAdministrationChatValue1, {
+                      'value1': id,
+                    }),
+              ),
       ]);
       if (mounted) {
         setState(() {
@@ -1029,14 +1083,12 @@ class _DiscussionGroupPickerViewState extends State<DiscussionGroupPickerView> {
           _loading = false;
         });
       }
-      _everLoaded = true;
     } catch (error) {
       if (!mounted) return;
-      setState(() => _loading = false);
-      if (!_everLoaded) {
-        setState(() => _loadFailed = true);
-        return;
-      }
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
       showToast(
         context,
         AppStrings.t(
@@ -1045,14 +1097,6 @@ class _DiscussionGroupPickerViewState extends State<DiscussionGroupPickerView> {
         ),
       );
     }
-  }
-
-  void _retryLoad() {
-    setState(() {
-      _loading = true;
-      _loadFailed = false;
-    });
-    unawaited(_load());
   }
 
   Future<void> _select(int id) async {
@@ -1077,8 +1121,8 @@ class _DiscussionGroupPickerViewState extends State<DiscussionGroupPickerView> {
     title: AppStrings.t(AppStringKeys.groupAdminDiscussionGroup),
     child: _loading
         ? const Center(child: AppActivityIndicator())
-        : _loadFailed
-        ? AppEmptyState.failed(onRetry: _retryLoad)
+        : _failed
+        ? _AdminLoadError(onRetry: _load)
         : SettingsListView(
             children: [
               _AdminSection(
@@ -1443,13 +1487,13 @@ class _ChatInviteLinkEditorViewState extends State<ChatInviteLinkEditorView> {
               ),
               onTap: () => Navigator.of(sheetContext).pop(0),
             ),
-            for (final option in const [
-              (86400, '1 day'),
-              (604800, '1 week'),
-              (2592000, '1 month'),
+            for (final option in [
+              (86400, AppStringKeys.autoDeleteAfterOneDay),
+              (604800, AppStringKeys.autoDeleteAfterOneWeek),
+              (2592000, AppStringKeys.autoDeleteAfterOneMonth),
             ])
               _AdminNavRow(
-                title: option.$2,
+                title: option.$2.l10n(sheetContext),
                 onTap: () => Navigator.of(sheetContext).pop(now + option.$1),
               ),
           ],
@@ -1597,8 +1641,7 @@ class _InviteLinkAnalyticsViewState extends State<InviteLinkAnalyticsView> {
   List<Map<String, dynamic>> _members = const [];
   final Map<int, String> _names = {};
   bool _loading = true;
-  bool _loadFailed = false;
-  bool _everLoaded = false;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -1607,6 +1650,10 @@ class _InviteLinkAnalyticsViewState extends State<InviteLinkAnalyticsView> {
   }
 
   Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
     try {
       final members = await widget.service.inviteLinkMembers(
         widget.chatId,
@@ -1631,14 +1678,12 @@ class _InviteLinkAnalyticsViewState extends State<InviteLinkAnalyticsView> {
           _loading = false;
         });
       }
-      _everLoaded = true;
     } catch (error) {
       if (!mounted) return;
-      setState(() => _loading = false);
-      if (!_everLoaded) {
-        setState(() => _loadFailed = true);
-        return;
-      }
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
       showToast(
         context,
         AppStrings.t(
@@ -1649,21 +1694,13 @@ class _InviteLinkAnalyticsViewState extends State<InviteLinkAnalyticsView> {
     }
   }
 
-  void _retryLoad() {
-    setState(() {
-      _loading = true;
-      _loadFailed = false;
-    });
-    unawaited(_load());
-  }
-
   @override
   Widget build(BuildContext context) => _AdminPage(
     title: AppStrings.t(AppStringKeys.groupAdministrationInviteLinkAnalytics),
     child: _loading
         ? const Center(child: AppActivityIndicator())
-        : _loadFailed
-        ? AppEmptyState.failed(onRetry: _retryLoad)
+        : _failed
+        ? _AdminLoadError(onRetry: _load)
         : CustomScrollView(
             slivers: [
               SliverPadding(
@@ -1692,7 +1729,10 @@ class _InviteLinkAnalyticsViewState extends State<InviteLinkAnalyticsView> {
                           return _AdminNavRow(
                             title:
                                 _names[member.int64('user_id')] ??
-                                'User ${member.int64('user_id') ?? ''}',
+                                AppStrings.t(
+                                  AppStringKeys.groupAdministrationUserValue1,
+                                  {'value1': member.int64('user_id') ?? 0},
+                                ),
                             value:
                                 member.boolean('via_chat_folder_invite_link') ==
                                     true
@@ -1742,12 +1782,10 @@ class _ChatJoinRequestsAdministrationViewState
   }
 
   Future<void> _load() async {
-    if (_failed) {
-      setState(() {
-        _loading = true;
-        _failed = false;
-      });
-    }
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
     try {
       final requests = await _service.joinRequests(widget.chatId);
       await Future.wait([
@@ -1771,11 +1809,17 @@ class _ChatJoinRequestsAdministrationViewState
       }
     } catch (error) {
       if (!mounted) return;
-      debugPrint('Loading join requests failed: $error');
       setState(() {
         _loading = false;
         _failed = true;
       });
+      showToast(
+        context,
+        AppStrings.t(
+          AppStringKeys.groupAdministrationCouldnTLoadJoinRequestsValue1,
+          {'value1': error},
+        ),
+      );
     }
   }
 
@@ -1851,7 +1895,7 @@ class _ChatJoinRequestsAdministrationViewState
     child: _loading
         ? const Center(child: AppActivityIndicator())
         : _failed
-        ? AppEmptyState.failed(onRetry: _load)
+        ? _AdminLoadError(onRetry: _load)
         : CustomScrollView(
             slivers: [
               SliverPadding(
@@ -2004,16 +2048,44 @@ class _ForumTopicsAdministrationViewState
   final _service = GroupAdministrationService();
   List<Map<String, dynamic>> _topics = const [];
   bool _loading = true;
-  bool _loadFailed = false;
-  bool _everLoaded = false;
+  bool _failed = false;
+
+  /// Topic mutations (create/edit/delete/pin/reorder) all require the
+  /// can_manage_topics administrator right; the list itself stays readable
+  /// without it. Fail closed until the rights probe lands.
+  bool _canManageTopics = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+    unawaited(_loadSelfRights());
+  }
+
+  Future<void> _loadSelfRights() async {
+    try {
+      final me = await _service.myId();
+      final member = await _service.getChatMember(widget.chatId, me);
+      if (!mounted) return;
+      final status = member.obj('status');
+      setState(() {
+        _canManageTopics =
+            status?.type == 'chatMemberStatusCreator' ||
+            (status?.type == 'chatMemberStatusAdministrator' &&
+                (status?.obj('rights')?.boolean('can_manage_topics') ?? false));
+      });
+    } catch (_) {
+      // Rights unknown: the mutation affordances stay hidden.
+    }
   }
 
   Future<void> _load() async {
+    // A reload after a mutation keeps the current list on screen (no spinner
+    // flash); only the initial load / a retry from an empty list shows one.
+    setState(() {
+      _failed = false;
+      if (_topics.isEmpty) _loading = true;
+    });
     try {
       final topics = await _service.forumTopics(widget.chatId);
       if (mounted) {
@@ -2022,14 +2094,12 @@ class _ForumTopicsAdministrationViewState
           _loading = false;
         });
       }
-      _everLoaded = true;
     } catch (error) {
       if (!mounted) return;
-      setState(() => _loading = false);
-      if (!_everLoaded) {
-        setState(() => _loadFailed = true);
-        return;
-      }
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
       showToast(
         context,
         AppStrings.t(
@@ -2038,14 +2108,6 @@ class _ForumTopicsAdministrationViewState
         ),
       );
     }
-  }
-
-  void _retryLoad() {
-    setState(() {
-      _loading = true;
-      _loadFailed = false;
-    });
-    unawaited(_load());
   }
 
   Future<_ForumTopicDraft?> _askTopic(
@@ -2070,6 +2132,7 @@ class _ForumTopicsAdministrationViewState
   );
 
   Future<void> _create() async {
+    if (!_canManageTopics) return;
     final draft = await _askTopic(
       AppStrings.t(AppStringKeys.groupAdministrationNewTopic),
       initialName: '',
@@ -2100,6 +2163,7 @@ class _ForumTopicsAdministrationViewState
   }
 
   Future<void> _edit(Map<String, dynamic> topic) async {
+    if (!_canManageTopics) return;
     final info = topic.obj('info');
     final id = info?.integer('forum_topic_id');
     if (id == null || info?.boolean('is_general') == true) return;
@@ -2134,6 +2198,7 @@ class _ForumTopicsAdministrationViewState
   }
 
   Future<void> _delete(Map<String, dynamic> topic) async {
+    if (!_canManageTopics) return;
     final info = topic.obj('info');
     final id = info?.integer('forum_topic_id');
     if (id == null || info?.boolean('is_general') == true) return;
@@ -2167,6 +2232,7 @@ class _ForumTopicsAdministrationViewState
   }
 
   Future<void> _togglePinned(Map<String, dynamic> topic) async {
+    if (!_canManageTopics) return;
     final id = topic.obj('info')?.integer('forum_topic_id');
     if (id == null) return;
     try {
@@ -2189,6 +2255,7 @@ class _ForumTopicsAdministrationViewState
   }
 
   Future<void> _reorder(int oldIndex, int newIndex) async {
+    if (!_canManageTopics) return;
     final pinned = _topics
         .where((topic) => topic.boolean('is_pinned') == true)
         .toList();
@@ -2228,18 +2295,23 @@ class _ForumTopicsAdministrationViewState
         .toList();
     return _AdminPage(
       title: AppStrings.t(AppStringKeys.groupAdministrationForumTopics),
-      trailing: LabeledTap(
-        label: AppStrings.t(AppStringKeys.groupAdministrationNewTopic),
-        onTap: _create,
+      trailing: GestureDetector(
+        onTap: _canManageTopics ? _create : null,
         child: Padding(
           padding: const EdgeInsets.all(6),
-          child: AppIcon(HeroAppIcons.plus, size: 23, color: AppTheme.brand),
+          child: AppIcon(
+            HeroAppIcons.plus,
+            size: 23,
+            color: _canManageTopics
+                ? AppTheme.brand
+                : context.colors.textTertiary,
+          ),
         ),
       ),
       child: _loading
           ? const Center(child: AppActivityIndicator())
-          : _loadFailed
-          ? AppEmptyState.failed(onRetry: _retryLoad)
+          : _failed
+          ? _AdminLoadError(onRetry: _load)
           : SettingsListView(
               children: [
                 if (pinned.isNotEmpty) ...[
@@ -2299,7 +2371,7 @@ class _ForumTopicsAdministrationViewState
           Expanded(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => _edit(topic),
+              onTap: _canManageTopics ? () => _edit(topic) : null,
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
@@ -2313,7 +2385,7 @@ class _ForumTopicsAdministrationViewState
             ),
           ),
           GestureDetector(
-            onTap: () => _togglePinned(topic),
+            onTap: _canManageTopics ? () => _togglePinned(topic) : null,
             child: Padding(
               padding: const EdgeInsets.all(7),
               child: AppIcon(
@@ -2323,7 +2395,7 @@ class _ForumTopicsAdministrationViewState
               ),
             ),
           ),
-          if (!general)
+          if (!general && _canManageTopics)
             GestureDetector(
               onTap: () => _delete(topic),
               child: const Padding(
@@ -2335,7 +2407,7 @@ class _ForumTopicsAdministrationViewState
                 ),
               ),
             ),
-          if (index != null)
+          if (index != null && _canManageTopics)
             ReorderableDragStartListener(
               index: index,
               child: Padding(
@@ -2380,18 +2452,25 @@ class _ChatStatisticsAdministrationViewState
   final _service = GroupAdministrationService();
   Map<String, dynamic>? _statistics;
   bool _loading = true;
-  bool _requested = false;
+  bool _failed = false;
 
   /// The request names the theme, which [initState] cannot read yet.
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_requested) return;
-    _requested = true;
-    _load();
+  void initState() {
+    super.initState();
+    // The is_dark probe reads the theme (an inherited lookup), which is only
+    // legal after the first frame — calling it inside initState throws in
+    // debug and would leave the page permanently "unavailable".
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
   }
 
   Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
     try {
       final stats = await _service.statistics(
         widget.chatId,
@@ -2405,7 +2484,10 @@ class _ChatStatisticsAdministrationViewState
       }
     } catch (error) {
       if (!mounted) return;
-      setState(() => _loading = false);
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
       showToast(
         context,
         AppStrings.t(
@@ -2421,6 +2503,8 @@ class _ChatStatisticsAdministrationViewState
     title: AppStrings.t(AppStringKeys.groupAdministrationStatistics),
     child: _loading
         ? const Center(child: AppActivityIndicator())
+        : _failed
+        ? _AdminLoadError(onRetry: _load)
         : _statistics == null
         ? const AppEmptyState(
             icon: HeroAppIcons.chartBar,
@@ -2530,6 +2614,10 @@ class _ChatBoostsAdministrationViewState
   }
 
   Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
     try {
       final values = await Future.wait([
         _service.boostStatus(widget.chatId),
@@ -2545,11 +2633,16 @@ class _ChatBoostsAdministrationViewState
       });
     } catch (error) {
       if (!mounted) return;
-      debugPrint('Loading boosts failed: $error');
       setState(() {
         _loading = false;
         _failed = true;
       });
+      showToast(
+        context,
+        AppStrings.t(AppStringKeys.groupAdministrationCouldnTLoadBoostsValue1, {
+          'value1': error,
+        }),
+      );
     }
   }
 
@@ -2572,15 +2665,7 @@ class _ChatBoostsAdministrationViewState
       child: _loading
           ? const Center(child: AppActivityIndicator())
           : _failed
-          ? AppEmptyState.failed(
-              onRetry: () {
-                setState(() {
-                  _loading = true;
-                  _failed = false;
-                });
-                unawaited(_load());
-              },
-            )
+          ? _AdminLoadError(onRetry: _load)
           : SettingsListView(
               children: [
                 _AdminSection(
@@ -2631,8 +2716,14 @@ class _ChatBoostsAdministrationViewState
                         title: AppStrings.t(
                           AppStringKeys.groupAdministrationPrepaidGiveaways,
                         ),
-                        value:
-                            '${status?.objects('prepaid_giveaways')?.length}',
+                        value: AppStrings.t(
+                          AppStringKeys.groupAdministrationValue1ReadyToLaunch,
+                          {
+                            'value1':
+                                status?.objects('prepaid_giveaways')?.length ??
+                                0,
+                          },
+                        ),
                       ),
                     ],
                   ),
@@ -2991,6 +3082,45 @@ class _AdminEmptyRow extends StatelessWidget {
       text,
       textAlign: TextAlign.center,
       style: SettingsMetrics.title(context.colors.textSecondary),
+    ),
+  );
+}
+
+/// A failed list query is not an empty list: show the failure with a retry
+/// instead of the "no results" empty state, which would read as a real empty
+/// group and offer no way back. Mirrors the member list's load-error card.
+class _AdminLoadError extends StatelessWidget {
+  const _AdminLoadError({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            AppStrings.t(AppStringKeys.groupManagementLoadFailed),
+            textAlign: TextAlign.center,
+            style: AppTextStyle.body(context.colors.textSecondary),
+          ),
+          const SizedBox(height: 12),
+          GestureDetector(
+            key: const ValueKey('admin-load-retry'),
+            behavior: HitTestBehavior.opaque,
+            onTap: onRetry,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+              child: Text(
+                AppStrings.t(AppStringKeys.groupManagementRetry),
+                style: AppTextStyle.bodyLarge(AppTheme.brand),
+              ),
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }
