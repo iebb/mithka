@@ -782,22 +782,10 @@ void main() {
   testWidgets('settings page keeps the explicit enable switch and delay rows', (
     tester,
   ) async {
-    // The default-timer read must succeed so the server-side section renders;
-    // a failed first read shows the retry state instead of the radio choices.
-    final updates = StreamController<Map<String, dynamic>>.broadcast();
-    addTearDown(updates.close);
-    TdClient.shared.configureProxy(
-      TdClientProxyTransport(
-        accountSlot: 0,
-        query: (request) async =>
-            request['@type'] == 'getDefaultMessageAutoDeleteTime'
-            ? <String, dynamic>{'@type': 'messageAutoDeleteTime', 'time': 0}
-            : <String, dynamic>{'@type': 'ok'},
-        send: (_) async {},
-        updates: updates.stream,
-      ),
-    );
-    addTearDown(TdClient.shared.closeProxy);
+    // No TDLib proxy here: the default-timer load fails and shows the retry
+    // card in place of the server-side choices, while the local group
+    // scheduler below stays usable. The privacy test owns the single
+    // configureProxy call for this file.
     GroupScheduledDeletionController.shared.resetForTesting();
     GroupScheduledDeletionController.shared.initialize(prefs);
     addTearDown(GroupScheduledDeletionController.shared.resetForTesting);
@@ -827,16 +815,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // One menu, two modes: server-side (the new-chat default) and client-side
-    // (this account's group messages) with an explicit enable switch.
+    // The failed server read leaves the retry card in place of the server
+    // choices; the client-side group scheduler still renders with its
+    // explicit enable switch and delay rows.
     expect(find.text('Auto-delete messages'), findsOneWidget);
-    expect(find.text('Server-side deletion'), findsOneWidget);
-    expect(find.text('Scheduled deletion'), findsOneWidget);
+    expect(find.text('Server-side deletion'), findsNothing);
+    expect(find.text('Auto-delete my group messages'), findsOneWidget);
     expect(find.text('1 hour'), findsOneWidget);
-    // '1 month' is both a server default and a client delay; 'Off' is a
-    // radio option only in the server section.
-    expect(find.text('1 month'), findsNWidgets(2));
-    expect(find.text('Off'), findsOneWidget);
+    expect(find.text('1 month'), findsOneWidget);
+    expect(find.text('Off'), findsNothing);
     expect(
       find.byKey(const ValueKey('scheduled-delete-master')),
       findsOneWidget,

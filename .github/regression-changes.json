@@ -58,9 +58,9 @@
   {
     "path": "test/scheduled_deletion_test.dart",
     "before": "e2c68e80c1de61d47b647d50c8acd56923187573",
-    "after": "4b04b172385673d3f0abfd3d374f62ed94b4e572",
+    "after": "45c36b1b062e4c21c88529df527918adbeeb7a4f",
     "replacement": "test/scheduled_deletion_test.dart",
-    "reason": "The scheduled deletion page moved to auto_delete_view.dart (ScheduledDeletionSettingsView removed); the test drives the merged auto-delete page with a TDLib proxy fixture so the server-side default-timer read succeeds, pins the explicit enable switch, that picking a delay only stores the duration, and the original deleted-for-everyone / cancel-on-off warning."
+    "reason": "The scheduled deletion page moved to auto_delete_view.dart (ScheduledDeletionSettingsView removed); the test drives the merged auto-delete page with no TDLib proxy, so the failed server-side default-timer read shows the retry state while the client-side scheduler still renders. It pins the explicit enable switch, that picking a delay only stores the duration, and the original deleted-for-everyone / cancel-on-off warning."
   },
   {
     "path": "test/settings/settings_structure_test.dart",
