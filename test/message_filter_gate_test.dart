@@ -399,10 +399,7 @@ void main() {
         expect(FilterPreviewResolver.shared.fallbackFor(501, 300), isNull);
         expect(MessageFilterSettings.shared.showFilteredMessages, isFalse);
         expect(
-          MessageFilterSettings.shared.textFilterApplies(
-            kind: ChatKind.group,
-            isManaged: false,
-          ),
+          MessageFilterSettings.shared.textFilterApplies(kind: ChatKind.group),
           isTrue,
         );
         expect(KeywordBlocker.shared.packRules, isEmpty);
