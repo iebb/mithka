@@ -143,6 +143,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
         peerSupergroupId = null;
         peerUserId = type?.int64('user_id');
         final uid = peerUserId;
+        Map<String, dynamic>? peerUser;
         if (uid != null) {
           try {
             final user = await _client.query({
@@ -150,6 +151,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
               'user_id': uid,
             });
             if (_chatOpenWorkIsStale) return;
+            peerUser = user;
             final restrictionReason = TDParse.restrictionReasonFor(user);
             if (restrictionReason != null &&
                 TDParse.isBlockingRestriction(user)) {
@@ -181,6 +183,13 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
           }
           if (type?.type == 'chatTypePrivate') {
             unawaited(_loadPrivatePaidMessageInfo(uid));
+            if (peerUser != null &&
+                TDParse.isBotUser(peerUser) &&
+                TDParse.botUserTopicsAreUnresolved(peerUser)) {
+              // The cached user predates the bot's topic capabilities: the
+              // flags would stay false with nothing left to correct them.
+              unawaited(_resolvePendingPeerBotCapabilities(uid));
+            }
             if (peerIsBot) {
               await _loadBotInfo(uid);
               if (_chatOpenWorkIsStale) return;
@@ -1329,7 +1338,15 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     Map<String, dynamic> user, {
     bool notify = true,
   }) {
-    if (user.int64('id') != peerUserId) return;
+    if (_mergePeerBotCapabilities(user) && notify) notifyListeners();
+  }
+
+  /// Merges a user object's bot-topic capability flags into this header's
+  /// state. Returns true when any flag changed; the caller decides whether
+  /// the change is notified on its own (the chat-open path batches it into
+  /// the header's final notify) or immediately (the live updateUser path).
+  bool _mergePeerBotCapabilities(Map<String, dynamic> user) {
+    if (user.int64('id') != peerUserId) return false;
     final nextIsBot = TDParse.isBotUser(user);
     final nextSupportsTopics = TDParse.botUserHasTopics(user);
     final nextBotTopicsManageable =
@@ -1338,7 +1355,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     if (peerIsBot == nextIsBot &&
         supportsBotTopics == nextSupportsTopics &&
         botTopicsManageable == nextBotTopicsManageable) {
-      return;
+      return false;
     }
     peerIsBot = nextIsBot;
     supportsBotTopics = nextSupportsTopics;
@@ -1347,7 +1364,38 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       forumTopicsLoading = false;
       forumTopics = const [];
     }
-    if (notify) notifyListeners();
+    return true;
+  }
+
+  /// Re-resolves the peer bot's topic capabilities when the user object the
+  /// chat-open getUser returned carried no `has_topics` field at all — a
+  /// partial cached user, not the server's authoritative "no topics". The
+  /// getUserFullInfo round trip refreshes TDLib's user cache, so the
+  /// follow-up getUser answers with the real bot; when the flags then land
+  /// they are applied and notified, so the new-topic island mounts without
+  /// waiting for an unrelated updateUser.
+  Future<void> _resolvePendingPeerBotCapabilities(int userId) async {
+    if (_chatOpenWorkIsStale || peerUserId != userId) return;
+    try {
+      await _client.query({'@type': 'getUserFullInfo', 'user_id': userId});
+    } catch (_) {
+      // Offline the refresh is unavailable; a later updateUser (or the next
+      // chat open) still corrects the flags.
+      return;
+    }
+    if (_chatOpenWorkIsStale || peerUserId != userId) return;
+    Map<String, dynamic> user;
+    try {
+      user = await _client.query({'@type': 'getUser', 'user_id': userId});
+    } catch (_) {
+      return;
+    }
+    if (_chatOpenWorkIsStale || peerUserId != userId) return;
+    if (!_mergePeerBotCapabilities(user)) return;
+    if (supportsTopics && forumTopics.isEmpty && !forumTopicsLoading) {
+      unawaited(loadForumTopics());
+    }
+    notifyListeners();
   }
 
   /// Applies a live `updateUser` for the private-chat peer. A peer that
