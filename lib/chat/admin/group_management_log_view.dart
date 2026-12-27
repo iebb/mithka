@@ -58,6 +58,7 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
     final generation = ++_loadGeneration;
     setState(() {
       _loading = true;
+      _loadingMore = false;
       _failed = false;
       _hasMore = false;
     });

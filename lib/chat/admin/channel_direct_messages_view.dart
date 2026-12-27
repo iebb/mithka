@@ -372,11 +372,14 @@ class _ChannelDirectMessageTopicViewState
     // Only a genuinely new newest message should pull the reader down. When
     // older history is prepended the count grows but the newest id does not,
     // so scrolling to bottom there would yank the reader away from the page
-    // they just loaded. Messages are sorted ascending by id.
+    // they just loaded. Pending sends use temporary negative ids.
     final messages = _controller.messages;
     final newestId = messages.isEmpty ? 0 : messages.last.id;
-    if (newestId > _lastNewestMessageId) {
-      _lastNewestMessageId = newestId;
+    final previous = _lastNewestMessageId;
+    _lastNewestMessageId = newestId;
+    if (newestId != 0 &&
+        newestId != previous &&
+        (previous == 0 || messages.any((message) => message.id == previous))) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
     }
   }

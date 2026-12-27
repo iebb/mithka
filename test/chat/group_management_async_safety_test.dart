@@ -208,6 +208,13 @@ void main() {
                 'features': const <Object>[],
               };
             case 'sendMessage':
+              if (pagedHistory) {
+                return {
+                  ..._topicMessage(-10),
+                  'is_outgoing': true,
+                  'sending_state': {'@type': 'messageSendingStatePending'},
+                };
+              }
               if (sendFail) {
                 return {'@type': 'error', 'code': 400, 'message': 'blocked'};
               }
@@ -706,6 +713,32 @@ void main() {
       lessThan(50),
       reason: 'prepending older history must not scroll the reader to bottom',
     );
+  });
+
+  testWidgets('a pending outgoing message is shown below confirmed history', (
+    tester,
+  ) async {
+    pagedHistory = true;
+    await pumpPage(
+      tester,
+      ChannelDirectMessageTopicView(
+        service: ChannelDirectMessagesService(chatId: 10),
+        topic: _testTopic,
+        channelTitle: 'Channel',
+      ),
+    );
+    await tester.pumpAndSettle();
+    final scroll = tester.widget<ListView>(find.byType(ListView)).controller!;
+    scroll.jumpTo(0);
+    await tester.enterText(find.byType(TextField), 'pending');
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is AppIcon && w.icon == HeroAppIcons.paperPlane,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(scroll.position.pixels, greaterThan(0));
+    expect(find.byKey(const ValueKey('direct-message--10')), findsOneWidget);
   });
 
   testWidgets('a failed revenue load offers retry instead of loading forever', (

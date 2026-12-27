@@ -125,6 +125,7 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
   late final Map<String, bool> _rights;
   late String _customTitle;
   String _initialTitle = '';
+  bool _titleEdited = false;
   bool _saving = false;
   bool _isSelf = false;
 
@@ -211,7 +212,7 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
               .trim();
       if (title.isNotEmpty) {
         setState(() {
-          _customTitle = title;
+          if (!_titleEdited) _customTitle = title;
           _initialTitle = title;
         });
       }
@@ -248,7 +249,11 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
         ),
       ),
     );
-    if (mounted && value != null) setState(() => _customTitle = value.trim());
+    if (!mounted || value == null) return;
+    setState(() {
+      _titleEdited = true;
+      _customTitle = value.trim();
+    });
   }
 
   Future<void> _save() async {

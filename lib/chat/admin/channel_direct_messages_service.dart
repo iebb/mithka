@@ -577,7 +577,9 @@ class ChannelDirectMessageTopicController extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final from = older && _messages.isNotEmpty ? _messages.first.id : 0;
+      final from = older
+          ? _messages.where((m) => m.id > 0).firstOrNull?.id ?? 0
+          : 0;
       final knownIds = _messages.map((message) => message.id).toSet();
       final response = await _client.query(
         directMessagesTopicHistoryRequest(
@@ -876,7 +878,8 @@ class ChannelDirectMessageTopicController extends ChangeNotifier {
         GhostModeController.shared.shouldBlockRead(chatId).isBlock) {
       return;
     }
-    final latest = _messages.last.id;
+    final latest = _messages.reversed.where((m) => m.id > 0).firstOrNull?.id;
+    if (latest == null || _disposed) return;
     await _client.query({
       '@type': 'viewMessages',
       'chat_id': chatId,
@@ -896,6 +899,17 @@ class ChannelDirectMessageTopicController extends ChangeNotifier {
         _merge([message]);
         unawaited(_hydrate([message]));
         unawaited(_markRead());
+      case 'updateMessageSendSucceeded':
+      case 'updateMessageSendFailed':
+        final raw = update.obj('message');
+        if (!_belongsToTopic(raw)) return;
+        final message = TDParse.message(raw!);
+        if (message == null) return;
+        final previous = update.int64('old_message_id');
+        _messages.removeWhere((item) => item.id == previous);
+        capabilities.remove(previous);
+        _merge([message]);
+        unawaited(_hydrate([message]));
       case 'updateMessageSuggestedPostInfo':
       case 'updateMessageContent':
       case 'updateMessageEdited':
@@ -924,10 +938,13 @@ class ChannelDirectMessageTopicController extends ChangeNotifier {
     for (final message in incoming) {
       byId[message.id] = message;
     }
+    // Negative local echoes follow confirmed history in insertion order.
+    // They are not server history cursors or read receipts.
     _messages
       ..clear()
-      ..addAll(byId.values)
-      ..sort((a, b) => a.id.compareTo(b.id));
+      ..addAll(byId.values.where((message) => message.id > 0))
+      ..sort((a, b) => a.id.compareTo(b.id))
+      ..addAll(byId.values.where((message) => message.id <= 0));
     notifyListeners();
   }
 

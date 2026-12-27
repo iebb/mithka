@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +25,7 @@ void main() {
 
   final requests = <Map<String, dynamic>>[];
   var actorMode = false;
+  Completer<void>? heldPage;
 
   setUpAll(() {
     TdClient.shared.configureProxy(
@@ -46,6 +49,7 @@ void main() {
                 };
               }
               if (from == 951) {
+                await heldPage?.future;
                 return {
                   '@type': 'chatEvents',
                   'events': [event(950), event(949), event(948)],
@@ -71,6 +75,7 @@ void main() {
   setUp(() {
     requests.clear();
     actorMode = false;
+    heldPage = null;
   });
 
   Future<void> pumpView(WidgetTester tester) async {
@@ -115,6 +120,25 @@ void main() {
       hasLength(1),
       reason: 'the log must continue past the first 50 events',
     );
+    expect(rowCount(tester), 53);
+  });
+
+  testWidgets('refresh supersedes a pending page and restores pagination', (
+    tester,
+  ) async {
+    heldPage = Completer<void>();
+    await pumpView(tester);
+    await tester.drag(find.byType(ListView), const Offset(0, -4000));
+    await tester.pump();
+    expect(rowCount(tester), 51);
+    await tester
+        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+        .onRefresh();
+    heldPage!.complete();
+    await tester.pumpAndSettle();
+    expect(rowCount(tester), 50);
+    await tester.drag(find.byType(ListView), const Offset(0, -4000));
+    await tester.pumpAndSettle();
     expect(rowCount(tester), 53);
   });
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +21,7 @@ void main() {
   Map<String, dynamic>? existingRights;
   var meId = 33;
   String? memberTag;
+  Completer<void>? prefill;
 
   setUpAll(() {
     TdClient.shared.configureProxy(
@@ -29,6 +32,7 @@ void main() {
             case 'getMe':
               return {'@type': 'user', 'id': meId};
             case 'getChatMember':
+              await prefill?.future;
               return {
                 '@type': 'chatMember',
                 'member_id': {'@type': 'messageSenderUser', 'user_id': 42},
@@ -60,6 +64,7 @@ void main() {
   setUp(() {
     meId = 33;
     memberTag = null;
+    prefill = null;
     savedStatuses.clear();
     savedTags.clear();
   });
@@ -329,6 +334,25 @@ void main() {
       expect(savedStatuses, isEmpty);
     },
   );
+
+  testWidgets('a late member tag cannot overwrite a confirmed edit', (
+    tester,
+  ) async {
+    memberTag = 'Previous';
+    prefill = Completer<void>();
+    await pumpEditor(tester, canEdit: false, canManageTags: true);
+    await tester.tap(find.text('Member tag'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Draft');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    prefill!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Draft'), findsOneWidget);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(savedTags.single['tag'], 'Draft');
+  });
 
   testWidgets('rights save calls setChatMemberStatus without custom_title', (
     tester,
