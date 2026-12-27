@@ -32,6 +32,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  // Every TDLib request the stores issue, so a test can prove a load was
+  // kicked off (or not) without opening the panel.
+  final queries = <String>[];
+
   setUpAll(() async {
     // Opening the media panel drives the real emoji/sticker/gif stores; give
     // the client a synthetic registry whose queries answer with empty sets so
@@ -48,18 +52,21 @@ void main() {
       prefs: prefs,
       supportDir: supportDir.path,
       bindings: _FakeBindings(),
-      queryOverride: (request, clientId) async => switch (request['@type']) {
-        'getOption' => {'@type': 'optionValueBoolean', 'value': false},
-        'getInstalledStickerSets' => {'@type': 'stickerSets', 'sets': []},
-        'getRecentStickers' => {
-          '@type': 'stickers',
-          'stickers': <Map<String, dynamic>>[],
-        },
-        'getSavedAnimations' => {
-          '@type': 'animations',
-          'animations': <Map<String, dynamic>>[],
-        },
-        _ => {'@type': 'ok'},
+      queryOverride: (request, clientId) async {
+        queries.add(request['@type'] as String);
+        return switch (request['@type']) {
+          'getOption' => {'@type': 'optionValueBoolean', 'value': false},
+          'getInstalledStickerSets' => {'@type': 'stickerSets', 'sets': []},
+          'getRecentStickers' => {
+            '@type': 'stickers',
+            'stickers': <Map<String, dynamic>>[],
+          },
+          'getSavedAnimations' => {
+            '@type': 'animations',
+            'animations': <Map<String, dynamic>>[],
+          },
+          _ => {'@type': 'ok'},
+        };
       },
     );
     final slot = TdClient.shared.addSlot();
@@ -70,6 +77,36 @@ void main() {
   tearDown(() {
     StickerStore.shared.reset();
     GifStore.shared.replaceItemsForTest(const []);
+    queries.clear();
+  });
+
+  testWidgets('the restored segment pre-warms its data before the first open', (
+    tester,
+  ) async {
+    await _pumpComposer(tester, initialMediaKind: 'sticker');
+    await tester.pumpAndSettle();
+
+    // No panel has been opened: the composer mount must already have started
+    // the sticker load so the first open is not a cold TDLib round trip.
+    expect(queries, contains('getRecentStickers'));
+    expect(find.byKey(const ValueKey('composerMediaPanel')), findsNothing);
+  });
+
+  testWidgets('tapping a standard emoji still inserts it into the composer', (
+    tester,
+  ) async {
+    await _pumpComposer(tester);
+    await tester.tap(find.byKey(const ValueKey('composerMediaAction')));
+    await tester.pumpAndSettle();
+
+    // The first catalog emoji; tapping it must insert despite the cell's pop
+    // animation now being created lazily on first use.
+    await tester.tap(find.text('😀').first);
+    await tester.pump();
+    final field = tester.widget<TextField>(find.byType(TextField).first);
+    expect(field.controller!.text, contains('😀'));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 6));
   });
 
   testWidgets('opening shows the emoji panel with its own strip', (

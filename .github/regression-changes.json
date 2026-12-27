@@ -40,5 +40,12 @@
     "after": "591275c215c71474c5e546cbfe12b526636e2bb5",
     "replacement": "test/media/media_spoiler_test.dart",
     "reason": "Masked members of the selected album now page alongside the opened item like ordinary album media, while standalone spoilers and spoilers from other albums remain hidden. The updated expectations pin both directions within the album and the negative cases outside it."
+  },
+  {
+    "path": "test/chat/composer_split_bottom_edge_test.dart",
+    "before": "9ee9ab5a147cd54fc2ae4d2cd946fe0a568f8d61",
+    "after": "af718b89f24f18e56e929f99bac3e1b9c8fe72a2",
+    "replacement": "test/chat/composer_split_bottom_edge_test.dart",
+    "reason": "The composer's icon strip now uses 6pt bottom padding instead of 8pt (and the input row drops its duplicate bottom inset when the strip follows), so the distance from the icon cell bottom to the reported 34pt inset edge changes from 42pt to 40pt. Both the split-pane and ordinary phone cases pin 34 + 6 = 40."
   }
 ]
