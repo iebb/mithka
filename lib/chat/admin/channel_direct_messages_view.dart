@@ -235,8 +235,8 @@ class _DirectMessagesTopicRow extends StatelessWidget {
                             color: colors.textPrimary,
                             fontSize: 15,
                             fontWeight: unread
-                                ? FontWeight.w500
-                                : FontWeight.w400,
+                                ? FontWeight.w600
+                                : FontWeight.w500,
                           ),
                         ),
                       ),
@@ -355,7 +355,7 @@ class _ChannelDirectMessageTopicViewState
   final ScrollController _scroll = ScrollController();
   ChatMessage? _replyTo;
   Timer? _draftTimer;
-  int _lastMessageCount = 0;
+  int _lastNewestMessageId = 0;
 
   @override
   void initState() {
@@ -369,8 +369,17 @@ class _ChannelDirectMessageTopicViewState
   void _changed() {
     if (!mounted) return;
     setState(() {});
-    if (_controller.messages.length > _lastMessageCount) {
-      _lastMessageCount = _controller.messages.length;
+    // Only a genuinely new newest message should pull the reader down. When
+    // older history is prepended the count grows but the newest id does not,
+    // so scrolling to bottom there would yank the reader away from the page
+    // they just loaded. Pending sends use temporary negative ids.
+    final messages = _controller.messages;
+    final newestId = messages.isEmpty ? 0 : messages.last.id;
+    final previous = _lastNewestMessageId;
+    _lastNewestMessageId = newestId;
+    if (newestId != 0 &&
+        newestId != previous &&
+        (previous == 0 || messages.any((message) => message.id == previous))) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
     }
   }
@@ -440,6 +449,33 @@ class _ChannelDirectMessageTopicViewState
     final messages = _controller.messages;
     if (messages.isEmpty && _controller.loading) {
       return const Center(child: AppActivityIndicator(size: 24));
+    }
+    // A failed history load is not an empty conversation: show the failure
+    // with a reload instead of "start the conversation".
+    if (messages.isEmpty && _controller.error != null) {
+      final colors = context.colors;
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _controller.error!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: colors.textSecondary, fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              _TextAction(
+                key: const ValueKey('direct-message-history-retry'),
+                label: AppStringKeys.channelDirectMessagesReload,
+                icon: HeroAppIcons.arrowsRotate,
+                onTap: () => _controller.loadHistory(),
+              ),
+            ],
+          ),
+        ),
+      );
     }
     if (messages.isEmpty) {
       return Center(
@@ -650,7 +686,11 @@ class _ChannelDirectMessageTopicViewState
     try {
       await _controller.sendText(value, replyToMessageId: replyToMessageId);
     } catch (error) {
-      if (mounted) showErrorToast(context, error);
+      if (!mounted) return;
+      // A failed send must not swallow the composed message: put it back
+      // unless the user already started typing a new one.
+      if (_text.text.isEmpty) _text.text = value;
+      showToast(context, error.toString());
     }
   }
 
@@ -1504,6 +1544,7 @@ class _DirectMessagesTopicSettingsSheet extends StatefulWidget {
 class _DirectMessagesTopicSettingsSheetState
     extends State<_DirectMessagesTopicSettingsSheet> {
   int? _revenue;
+  bool _revenueFailed = false;
   bool _working = false;
 
   @override
@@ -1513,10 +1554,15 @@ class _DirectMessagesTopicSettingsSheetState
   }
 
   Future<void> _loadRevenue() async {
+    setState(() => _revenueFailed = false);
     try {
       final value = await widget.service.revenue(widget.topic.id);
       if (mounted) setState(() => _revenue = value);
-    } catch (_) {}
+    } catch (_) {
+      // Without a failure state the subtitle would read "Loading revenue…"
+      // forever; show the failure with a retry instead.
+      if (mounted) setState(() => _revenueFailed = true);
+    }
   }
 
   @override
@@ -1562,21 +1608,55 @@ class _DirectMessagesTopicSettingsSheetState
                         ),
                       ),
                       const SizedBox(height: 3),
-                      Text(
-                        _revenue == null
-                            ? AppStrings.t(
-                                AppStringKeys
-                                    .channelDirectMessagesRevenueLoading,
-                              )
-                            : AppStrings.t(
-                                AppStringKeys.channelDirectMessagesRevenue,
-                                {'value1': _revenue},
+                      if (_revenueFailed)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                AppStrings.t(
+                                  AppStringKeys.groupManagementLoadFailed,
+                                ),
+                                style: TextStyle(
+                                  color: colors.textSecondary,
+                                  fontSize: 12,
+                                ),
                               ),
-                        style: TextStyle(
-                          color: colors.textSecondary,
-                          fontSize: 12,
+                            ),
+                            GestureDetector(
+                              key: const ValueKey(
+                                'direct-message-revenue-retry',
+                              ),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _loadRevenue,
+                              child: Text(
+                                AppStrings.t(
+                                  AppStringKeys.groupManagementRetry,
+                                ),
+                                style: TextStyle(
+                                  color: AppTheme.brand,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        Text(
+                          _revenue == null
+                              ? AppStrings.t(
+                                  AppStringKeys
+                                      .channelDirectMessagesRevenueLoading,
+                                )
+                              : AppStrings.t(
+                                  AppStringKeys.channelDirectMessagesRevenue,
+                                  {'value1': _revenue},
+                                ),
+                          style: TextStyle(
+                            color: colors.textSecondary,
+                            fontSize: 12,
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
@@ -1822,4 +1902,45 @@ class _DirectMessagesTopicSettingsSheetState
       }
     }
   }
+}
+
+class _TextAction extends StatelessWidget {
+  const _TextAction({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String label;
+  final AppIconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: onTap,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+      decoration: BoxDecoration(
+        color: AppTheme.brand.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppRadius.control),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppIcon(icon, size: 16, color: AppTheme.brand),
+          const SizedBox(width: 6),
+          Text(
+            AppStrings.t(label),
+            style: TextStyle(
+              color: AppTheme.brand,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

@@ -37,7 +37,7 @@ class _AddMembersViewState extends State<AddMembersView> {
   List<Contact> _contacts = [];
   final Set<int> _selected = {};
   bool _loading = true;
-  bool _failed = false;
+  bool _loadFailed = false;
   bool _adding = false;
 
   @override
@@ -47,12 +47,10 @@ class _AddMembersViewState extends State<AddMembersView> {
   }
 
   Future<void> _loadContacts() async {
-    if (_failed) {
-      setState(() {
-        _loading = true;
-        _failed = false;
-      });
-    }
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
     try {
       final loaded = await fetchSortedContacts(_client);
       if (!mounted) return;
@@ -60,13 +58,13 @@ class _AddMembersViewState extends State<AddMembersView> {
         _contacts = loaded;
         _loading = false;
       });
-    } catch (error) {
-      debugPrint('Loading contacts failed: $error');
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _failed = true;
-      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadFailed = true;
+        });
+      }
     }
   }
 
@@ -121,7 +119,12 @@ class _AddMembersViewState extends State<AddMembersView> {
   );
 
   Widget _list() {
-    if (_failed) return AppEmptyState.failed(onRetry: _loadContacts);
+    if (_loadFailed) {
+      return AppEmptyState.failed(
+        onRetry: _loadContacts,
+        actionKey: const ValueKey('add-members-load-retry'),
+      );
+    }
     if (_loading) {
       return const Center(child: AppActivityIndicator(size: 24));
     }
