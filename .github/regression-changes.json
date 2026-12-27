@@ -33,5 +33,12 @@
     "after": "62b8a8904e8cebfa9b487e48c2d086fb2509b615",
     "replacement": "test/native/desktop_call_engine_test.dart",
     "reason": "'a share that fails to start is not shown as running' pinned a side effect: the engine ended the running share before it tried the next one, which left the peer on a frozen picture while the system's dialog was open. The running share now goes on until the new one takes over and stays when that fails, so the app must keep showing it. The two-engine test covers this with a share that cannot start: pictures keep arriving and the peer is never told that sharing ended. A share that cannot be restored is reported as ended by the engine."
+  },
+  {
+    "path": "test/media/media_spoiler_test.dart",
+    "before": "1cb7c093aa3e60405b7c885872198acecce7c15a",
+    "after": "591275c215c71474c5e546cbfe12b526636e2bb5",
+    "replacement": "test/media/media_spoiler_test.dart",
+    "reason": "Masked members of the selected album now page alongside the opened item like ordinary album media, while standalone spoilers and spoilers from other albums remain hidden. The updated expectations pin both directions within the album and the negative cases outside it."
   }
 ]
