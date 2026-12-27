@@ -245,6 +245,25 @@ jobs:
           # The pinned container needs 9 GB unpacked on this disposable runner.
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
           scripts/build-ntgcalls.sh "$RUNNER_TEMP/engine"
+      - name: Load the Linux call engine alongside GTK
+        if: matrix.platform == 'linux'
+        run: |
+          python3 - "native-libs/ntgcalls/linux-${{ matrix.architecture }}/libntgcalls.so" <<'PYTHON'
+          import ctypes
+          import sys
+
+          # A separate process turns an abort in a native initializer into
+          # an explicit test failure before the more expensive Flutter build.
+          gtk = ctypes.CDLL("libgtk-3.so.0", mode=ctypes.RTLD_GLOBAL)
+          gtk.g_type_from_name.argtypes = [ctypes.c_char_p]
+          gtk.g_type_from_name.restype = ctypes.c_size_t
+          original = gtk.g_type_from_name(b"gchar")
+          engine = ctypes.CDLL(sys.argv[1])
+          if not original or gtk.g_type_from_name(b"gchar") != original:
+              sys.exit("Call engine disturbed GTK's type registry")
+          if not engine.ntg_get_version or not engine.ntg_send_data_message:
+              sys.exit("Missing call engine entry points")
+          PYTHON
       - name: Build Linux release
         if: matrix.platform == 'linux'
         run: |
