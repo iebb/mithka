@@ -16,12 +16,12 @@ Mithka 是一款独立开发的 Telegram 客户端，支持手机、平板和电
 
 | 平台 | 正式版 | 测试版与每夜构建 |
 | --- | --- | --- |
-| Android | [Google Play](https://play.google.com/store/apps/details?id=ad.neko.mithka) · [APK](https://github.com/iebb/mithka/releases/latest) | [公开测试](https://play.google.com/apps/testing/ad.neko.mithka) · [APK](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
-| iPhone · iPad | [App Store](https://apps.apple.com/us/app/mithka/id6783830742) | [TestFlight](https://testflight.apple.com/join/tVC8WkbW) |
-| macOS 12+ | [Mac App Store](https://apps.apple.com/us/app/mithka/id6783830742?platform=mac) · [ZIP](https://github.com/iebb/mithka/releases/latest) | [TestFlight](https://testflight.apple.com/join/tVC8WkbW) · [ZIP](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
-| Windows · x64 / ARM64 | [EXE · ZIP](https://github.com/iebb/mithka/releases/latest) | [每夜构建](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
-| Linux · x64 / ARM64 | [AppImage · tar.gz](https://github.com/iebb/mithka/releases/latest) | [每夜构建](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
-| HarmonyOS NEXT | [AppGallery](https://appgallery.huawei.com/app/detail?id=ad.neko.mithka) · [HAP](https://github.com/iebb/mithka/releases/latest) | [每夜构建](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
+| <img src="docs/images/platforms/android.svg" alt="" width="18" height="18" align="center"> Android | [Google Play](https://play.google.com/store/apps/details?id=ad.neko.mithka) · [APK](https://github.com/iebb/mithka/releases/latest) | [公开测试](https://play.google.com/apps/testing/ad.neko.mithka) · [APK](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
+| <img src="docs/images/platforms/ios.svg" alt="" width="18" height="18" align="center"> iPhone · iPad | [App Store](https://apps.apple.com/us/app/mithka/id6783830742) | [TestFlight](https://testflight.apple.com/join/tVC8WkbW) |
+| <img src="docs/images/platforms/macos.svg" alt="" width="18" height="18" align="center"> macOS 12+ | [Mac App Store](https://apps.apple.com/us/app/mithka/id6783830742?platform=mac) · [ZIP](https://github.com/iebb/mithka/releases/latest) | [TestFlight](https://testflight.apple.com/join/tVC8WkbW) · [ZIP](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
+| <img src="docs/images/platforms/windows.svg" alt="" width="18" height="18" align="center"> Windows · x64 / ARM64 | [EXE · ZIP](https://github.com/iebb/mithka/releases/latest) | [每夜构建](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
+| <img src="docs/images/platforms/linux.svg" alt="" width="18" height="18" align="center"> Linux · x64 / ARM64 | [AppImage · tar.gz](https://github.com/iebb/mithka/releases/latest) | [每夜构建](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
+| <img src="docs/images/platforms/harmonyos.svg" alt="" width="18" height="18" align="center"> HarmonyOS NEXT | [AppGallery](https://appgallery.huawei.com/app/detail?id=ad.neko.mithka) · [HAP](https://github.com/iebb/mithka/releases/latest) | [每夜构建](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
 
 macOS 推荐从 **Mac App Store** 安装，方便自动更新。Windows 提供安装包和便携 ZIP。
 Linux 提供 AppImage 和 tar.gz。在 Ubuntu 上播放视频时，请安装

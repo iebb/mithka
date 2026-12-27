@@ -17,12 +17,12 @@ or see two panes when you unfold an [iPhone Duo](docs/iphone-duo.md).
 
 | Platform | Stable | Beta and nightly |
 | --- | --- | --- |
-| Android | [Google Play](https://play.google.com/store/apps/details?id=ad.neko.mithka) · [APK](https://github.com/iebb/mithka/releases/latest) | [Open testing](https://play.google.com/apps/testing/ad.neko.mithka) · [APK](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
-| iPhone · iPad | [App Store](https://apps.apple.com/us/app/mithka/id6783830742) | [TestFlight](https://testflight.apple.com/join/tVC8WkbW) |
-| macOS 12+ | [Mac App Store](https://apps.apple.com/us/app/mithka/id6783830742?platform=mac) · [ZIP](https://github.com/iebb/mithka/releases/latest) | [TestFlight](https://testflight.apple.com/join/tVC8WkbW) · [ZIP](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
-| Windows · x64 / ARM64 | [EXE · ZIP](https://github.com/iebb/mithka/releases/latest) | [Nightly](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
-| Linux · x64 / ARM64 | [AppImage · tar.gz](https://github.com/iebb/mithka/releases/latest) | [Nightly](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
-| HarmonyOS NEXT | [AppGallery](https://appgallery.huawei.com/app/detail?id=ad.neko.mithka) · [HAP](https://github.com/iebb/mithka/releases/latest) | [Nightly](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
+| <img src="docs/images/platforms/android.svg" alt="" width="18" height="18" align="center"> Android | [Google Play](https://play.google.com/store/apps/details?id=ad.neko.mithka) · [APK](https://github.com/iebb/mithka/releases/latest) | [Open testing](https://play.google.com/apps/testing/ad.neko.mithka) · [APK](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
+| <img src="docs/images/platforms/ios.svg" alt="" width="18" height="18" align="center"> iPhone · iPad | [App Store](https://apps.apple.com/us/app/mithka/id6783830742) | [TestFlight](https://testflight.apple.com/join/tVC8WkbW) |
+| <img src="docs/images/platforms/macos.svg" alt="" width="18" height="18" align="center"> macOS 12+ | [Mac App Store](https://apps.apple.com/us/app/mithka/id6783830742?platform=mac) · [ZIP](https://github.com/iebb/mithka/releases/latest) | [TestFlight](https://testflight.apple.com/join/tVC8WkbW) · [ZIP](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
+| <img src="docs/images/platforms/windows.svg" alt="" width="18" height="18" align="center"> Windows · x64 / ARM64 | [EXE · ZIP](https://github.com/iebb/mithka/releases/latest) | [Nightly](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
+| <img src="docs/images/platforms/linux.svg" alt="" width="18" height="18" align="center"> Linux · x64 / ARM64 | [AppImage · tar.gz](https://github.com/iebb/mithka/releases/latest) | [Nightly](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
+| <img src="docs/images/platforms/harmonyos.svg" alt="" width="18" height="18" align="center"> HarmonyOS NEXT | [AppGallery](https://appgallery.huawei.com/app/detail?id=ad.neko.mithka) · [HAP](https://github.com/iebb/mithka/releases/latest) | [Nightly](https://github.com/iebb/mithka/releases?q=prerelease%3Atrue) |
 
 Choose the **Mac App Store** for automatic updates. On Windows, use the
 installer for Start menu shortcuts or the ZIP for a portable copy. Linux
