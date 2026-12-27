@@ -233,6 +233,15 @@ jobs:
           flutter build linux --release --target-platform=linux-${{ matrix.architecture }} \
             --dart-define=I_DONT_FUCKING_CARE_ABOUT_TOS=false
           bundle='build/linux/${{ matrix.architecture }}/release/bundle'
+          # Check the tarball launcher too, before linuxdeploy rewrites RUNPATH.
+          readelf -d "$bundle/mithka" | awk '
+            /NEEDED.*\[libgcc_s[.]so[.]1\]/ {gcc=NR}
+            /NEEDED.*libflutter_linux_gtk[.]so/ {flutter=NR}
+            END {if (!gcc || !flutter || gcc >= flutter) {
+              print "Expected libgcc_s before Flutter in the Linux launcher"
+              exit 1
+            }}
+          '
           python3 scripts/check-player.py "$bundle"
           install -m 0755 native-libs/libtdjson.so "$bundle/lib/libtdjson.so"
           scripts/build-linux-appimage.sh '${{ matrix.architecture }}' "$bundle" "$RUNNER_TEMP/mithka.AppImage"
