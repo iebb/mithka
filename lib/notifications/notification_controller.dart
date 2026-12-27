@@ -76,6 +76,15 @@ bool notificationMessageIsRead({
   required int lastReadInboxMessageId,
 }) => messageId <= lastReadInboxMessageId;
 
+/// Whether a read boundary retires the notification posted for
+/// [notifiedMessageId]. The read can land on another client; the boundary is
+/// the only thing this account receives, so it has to decide for both.
+@visibleForTesting
+bool notificationReadCovers({
+  required int notifiedMessageId,
+  required int lastReadMessageId,
+}) => notifiedMessageId > 0 && lastReadMessageId >= notifiedMessageId;
+
 class InAppNotificationBannerData {
   const InAppNotificationBannerData({
     required this.target,
@@ -144,6 +153,10 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
   final Map<(int, int), Map<String, dynamic>> _chatNotificationSettings = {};
   final Map<int, int> _accountUserIdsByClient = {};
   final Map<(int, int), int> _lastReadInboxMessageIds = {};
+
+  /// The newest message each chat's system notification displays, so a read
+  /// boundary can tell whether it covers what is on screen.
+  final Map<(int, int), int> _notifiedMessageIds = {};
   final Map<(int, int), Map<String, dynamic>> _backlogMessages = {};
   final Map<int, Timer> _backlogTimers = {};
   final Set<int> _syncedClients = {};
@@ -551,6 +564,7 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
         : title;
 
     final notificationId = _notificationIdFor(clientId, chatId);
+    _notifiedMessageIds[(clientId, chatId)] = messageId;
     try {
       if (defaultTargetPlatform == TargetPlatform.iOS) {
         await _iosCommunicationNotifications.show(
@@ -943,6 +957,19 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
       _lastReadInboxMessageIds[key] = lastReadMessageId;
     }
 
+    // Reading on another device must also retire the shade entry, exactly as
+    // reading here would: the notification otherwise outlives the message and
+    // keeps claiming unread content.
+    final notified = _notifiedMessageIds[key];
+    if (notified != null &&
+        notificationReadCovers(
+          notifiedMessageId: notified,
+          lastReadMessageId: lastReadMessageId,
+        )) {
+      _notifiedMessageIds.remove(key);
+      unawaited(_dismissChatNotification(clientId: clientId, chatId: chatId));
+    }
+
     final held = _backlogMessages[key]?.obj('message')?.int64('id');
     if (held != null &&
         notificationMessageIsRead(
@@ -964,6 +991,17 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
           lastReadInboxMessageId: lastReadMessageId,
         )) {
       dismissInAppBanner();
+    }
+  }
+
+  Future<void> _dismissChatNotification({
+    required int clientId,
+    required int chatId,
+  }) async {
+    try {
+      await _plugin.cancel(id: _notificationIdFor(clientId, chatId));
+    } on PlatformException catch (error) {
+      debugPrint('Notification cancel failed: $error');
     }
   }
 
@@ -1050,6 +1088,20 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
   }
 
   @visibleForTesting
+  void markChatNotificationForTesting({
+    required int chatId,
+    required int messageId,
+    int? clientId,
+  }) {
+    _notifiedMessageIds[(clientId ?? _client.activeClientId, chatId)] =
+        messageId;
+  }
+
+  @visibleForTesting
+  int notificationIdForTesting(int clientId, int chatId) =>
+      _notificationIdFor(clientId, chatId);
+
+  @visibleForTesting
   void applyChatReadInboxUpdateForTesting(Map<String, dynamic> update) {
     _applyChatReadInboxUpdate(
       update,
@@ -1117,6 +1169,7 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
     _backlogTimers.clear();
     _backlogMessages.clear();
     _lastReadInboxMessageIds.clear();
+    _notifiedMessageIds.clear();
     _syncedClients.clear();
     _unreadChatCountByClient.clear();
     _unreadChatsByListForClient.clear();
