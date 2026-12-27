@@ -1609,26 +1609,28 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                                 ],
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            LabeledTap(
-                              label: AppStrings.t(
-                                AppStringKeys.privacyPhoneNumber,
-                              ),
-                              selected: !_hideIdentity,
-                              onTap: () => setState(
-                                () => _hideIdentity = !_hideIdentity,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(4),
-                                child: Icon(
-                                  _hideIdentity
-                                      ? HeroAppIcons.eye.data
-                                      : HeroAppIcons.eyeSlash.data,
-                                  size: 17,
-                                  color: c.textTertiary,
+                            // The eye only hides the phone row in the info
+                            // card; without a phone number there is nothing
+                            // to hide, so the toggle must not render.
+                            if (_phone.isNotEmpty) ...[
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => setState(
+                                  () => _hideIdentity = !_hideIdentity,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(4),
+                                  child: Icon(
+                                    _hideIdentity
+                                        ? HeroAppIcons.eye.data
+                                        : HeroAppIcons.eyeSlash.data,
+                                    size: 17,
+                                    color: c.textTertiary,
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ],
