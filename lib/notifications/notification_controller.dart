@@ -17,9 +17,11 @@ import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/platform/app_haptics.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../app/chat_deep_link_controller.dart';
+import '../config/build_flags.dart';
 import '../settings/privacy_security/country_chat_blocker.dart';
 import '../settings/privacy_security/hidden_sender_store.dart';
 import '../settings/privacy_security/keyword_blocker.dart';
+import '../settings/privacy_security/message_filter_settings.dart';
 import '../tdlib/chat_membership.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
@@ -437,11 +439,31 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
       return;
     }
 
+    final kind = TDParse.chatKind(chat);
     final messageText = _notificationText(
       content,
-      isChannel: TDParse.chatKind(chat) == ChatKind.channel,
+      isChannel: kind == ChatKind.channel,
     );
-    if (KeywordBlocker.shared.matches(messageText)) return;
+    if (allowTelegramTosViolations) {
+      // The exemption policy gates ONLY keyword/pack text filtering; the
+      // hidden-sender check below stays active in every chat.
+      final filterSettings = MessageFilterSettings.shared;
+      final isManaged =
+          filterSettings.exemptManagedChats &&
+              (kind == ChatKind.group || kind == ChatKind.channel)
+          ? await isManagedGroupOrChannelChat(
+              chatId,
+              chat: chat,
+              clientId: clientId,
+            )
+          : false;
+      if (filterSettings.textFilterApplies(kind: kind, isManaged: isManaged) &&
+          KeywordBlocker.shared.matches(messageText)) {
+        return;
+      }
+    } else if (KeywordBlocker.shared.matches(messageText)) {
+      return;
+    }
     // Same id space as ChatMessage.senderId: users positive, chats negative.
     final sender = raw.obj('sender_id');
     final senderId = sender?.int64('user_id') ?? sender?.int64('chat_id');
