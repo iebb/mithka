@@ -86,12 +86,14 @@ class AppDialogAction extends StatelessWidget {
     required this.onTap,
     this.primary = false,
     this.destructive = false,
+    this.enabled = true,
   });
 
   final String label;
   final VoidCallback onTap;
   final bool primary;
   final bool destructive;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -104,17 +106,18 @@ class AppDialogAction extends StatelessWidget {
     return Expanded(
       child: Semantics(
         button: true,
+        enabled: enabled,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: onTap,
+          onTap: enabled ? onTap : null,
           child: Center(
             child: Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppTextStyle.bodyLarge(
-                color,
-                weight: AppTextWeight.semibold,
+                enabled ? color : color.withValues(alpha: 0.4),
+                weight: AppTextWeight.medium,
               ),
             ),
           ),
@@ -248,7 +251,7 @@ class _AppTextEntryDialogState extends State<_AppTextEntryDialog> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 2),
             decoration: BoxDecoration(
-              color: context.colors.searchFill,
+              color: context.colors.insetFill,
               borderRadius: BorderRadius.circular(AppRadius.card),
               border: Border.all(color: context.colors.divider),
             ),

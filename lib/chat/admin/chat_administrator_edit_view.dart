@@ -67,7 +67,7 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
     'can_invite_users': AppStringKeys.addMembersInviteMembersTitle,
     'can_restrict_members': AppStringKeys.chatAdminRestrictMembers,
     'can_pin_messages': AppStringKeys.groupManagementPermissionPinMessages,
-    'can_manage_topics': AppStringKeys.groupManagementPermissionCreateTopics,
+    'can_manage_topics': AppStringKeys.chatAdministratorManageTopics,
     'can_manage_video_chats': AppStringKeys.chatAdminManageVideoChats,
     'can_promote_members': AppStringKeys.chatAdminPromoteMembers,
     'can_post_stories': AppStringKeys.chatAdminPermissionPostStories,
@@ -272,7 +272,7 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
                         AppStrings.t(AppStringKeys.chatMembersAdminSave),
                         style: TextStyle(
                           fontSize: 15,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           color: _saving ? c.textTertiary : AppTheme.brand,
                         ),
                       ),

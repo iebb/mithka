@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' show Brightness, Theme;
 import 'package:flutter/widgets.dart';
 
 import '../../app/desktop/desktop_image_preview_window.dart';
+import '../../components/desktop_affordances.dart';
 import '../../media/media_metadata.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_motion.dart';
@@ -65,19 +66,22 @@ Future<void> openImagePreview(
       // instead of the live gallery freezes the first frames of the entrance:
       // the first tap or swipe looks ignored until the route settles.
       allowSnapshotting: false,
-      pageBuilder: (_, _, _) => FullImageViewer(
-        items: items,
-        startIndex: index,
-        primaryActionLabel: primaryActionLabel,
-        onPrimaryAction: onPrimaryAction,
-        onMore: onMore,
-        messageActions: messageActions,
-        metadata: metadata,
-        animations: animations,
-        videoPages: videoPages,
-        accountSlot: accountSlot,
-        videoTitles: videoTitles,
-        onOpenPlayer: onOpenPlayer,
+      pageBuilder: (context, _, _) => EscapeToDismiss(
+        onDismiss: () => Navigator.of(context).pop(),
+        child: FullImageViewer(
+          items: items,
+          startIndex: index,
+          primaryActionLabel: primaryActionLabel,
+          onPrimaryAction: onPrimaryAction,
+          onMore: onMore,
+          messageActions: messageActions,
+          metadata: metadata,
+          animations: animations,
+          videoPages: videoPages,
+          accountSlot: accountSlot,
+          videoTitles: videoTitles,
+          onOpenPlayer: onOpenPlayer,
+        ),
       ),
     ),
   );

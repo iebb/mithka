@@ -170,12 +170,15 @@ class _RevisionBubble extends StatelessWidget {
     final text = revision.text.trim();
     final media = _snapshotPath;
     final kindLabel = _kindLabel(context);
+    void copy() {
+      if (text.isEmpty) return;
+      Clipboard.setData(ClipboardData(text: text));
+      showToast(context, AppStringKeys.topicPostContentCopied.l10n(context));
+    }
+
     return AppInteractiveSurface(
-      onLongPress: () {
-        if (text.isEmpty) return;
-        Clipboard.setData(ClipboardData(text: text));
-        showToast(context, AppStringKeys.topicPostContentCopied.l10n(context));
-      },
+      onLongPress: copy,
+      onSecondaryTap: copy,
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         padding: const EdgeInsets.all(12),

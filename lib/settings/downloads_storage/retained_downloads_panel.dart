@@ -192,9 +192,8 @@ class _RetainedDownloadsPanelState extends State<RetainedDownloadsPanel> {
                                           item.title,
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 15,
-                                            color: c.textPrimary,
+                                          style: SettingsMetrics.title(
+                                            c.textPrimary,
                                           ),
                                         ),
                                         const SizedBox(height: 4),

@@ -1,7 +1,11 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/confirm_dialog.dart';
+import '../../components/error_toast.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../theme/app_motion.dart';
@@ -17,7 +21,7 @@ Widget _aiTapLabel(
   bool destructive = false,
 }) {
   final color = destructive
-      ? const Color(0xFFE34B4B)
+      ? AppTheme.tagRed
       : onTap == null
       ? context.colors.textTertiary
       : AppTheme.brand;
@@ -35,7 +39,7 @@ Widget _aiTapLabel(
           style: TextStyle(
             color: color,
             fontSize: 15,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ),
@@ -77,7 +81,7 @@ Widget _aiPrimaryButton(
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
                 if (badge != null) ...[
@@ -100,7 +104,7 @@ Widget _aiPrimaryButton(
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         height: 1,
                       ),
                     ),
@@ -138,14 +142,7 @@ Widget _aiRow(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      color: c.textPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+                  Text(title, style: SettingsMetrics.title(c.textPrimary)),
                   if (subtitle != null && subtitle.isNotEmpty) ...[
                     const SizedBox(height: 3),
                     Text(
@@ -187,7 +184,7 @@ Widget _aiToggleRow(
     height: 28,
     padding: const EdgeInsets.all(3),
     decoration: BoxDecoration(
-      color: value ? AppTheme.brand : context.colors.searchFill,
+      color: value ? AppTheme.brand : context.colors.insetFill,
       borderRadius: BorderRadius.circular(14),
       border: Border.all(color: context.colors.divider, width: 0.5),
     ),
@@ -375,7 +372,7 @@ class _TelegramAiEditorViewState extends State<TelegramAiEditorView> {
           visibleFor: const Duration(seconds: 4),
         );
       } else {
-        showToast(context, error.toString());
+        showErrorToast(context, error);
       }
     } finally {
       if (mounted) setState(() => _working = false);
@@ -528,7 +525,7 @@ class _TelegramAiEditorViewState extends State<TelegramAiEditorView> {
                   label,
                   style: TextStyle(
                     fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: c.textSecondary,
                   ),
                 ),
@@ -575,18 +572,16 @@ class _TelegramAiEditorViewState extends State<TelegramAiEditorView> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AppIcon(
-                _addEmojis ? HeroAppIcons.circleCheck : HeroAppIcons.circle,
-                size: 18,
-                color: _addEmojis ? AppTheme.brand : c.textTertiary,
-              ),
-              const SizedBox(width: 5),
               Text(
                 AppStrings.t(AppStringKeys.telegramAiEditorAddEmoji),
-                style: TextStyle(
-                  color: _addEmojis ? AppTheme.brand : c.textSecondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+                style: TextStyle(color: c.textSecondary, fontSize: 12),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              IgnorePointer(
+                child: AppSwitch(
+                  value: _addEmojis,
+                  enabled: !_working,
+                  onChanged: (_) {},
                 ),
               ),
             ],
@@ -666,7 +661,7 @@ class _TelegramAiEditorViewState extends State<TelegramAiEditorView> {
                   style: TextStyle(
                     color: selected ? AppTheme.brand : c.textSecondary,
                     fontSize: 13,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w600,
+                    fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
                   ),
                 ),
               ],
@@ -744,7 +739,7 @@ class _TelegramAiEditorViewState extends State<TelegramAiEditorView> {
             style: TextStyle(
               color: c.textPrimary,
               fontSize: 15,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
             ),
           ),
           const SizedBox(height: 11),
@@ -815,7 +810,7 @@ class _TelegramAiEditorViewState extends State<TelegramAiEditorView> {
           decoration: BoxDecoration(
             color: selected
                 ? AppTheme.brand.withValues(alpha: 0.12)
-                : c.searchFill,
+                : c.insetFill,
             borderRadius: BorderRadius.circular(AppRadius.lg),
             border: Border.all(
               color: selected
@@ -839,7 +834,7 @@ class _TelegramAiEditorViewState extends State<TelegramAiEditorView> {
                 style: TextStyle(
                   color: selected ? AppTheme.brand : c.textPrimary,
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ],
@@ -874,7 +869,7 @@ class _TelegramAiEditorViewState extends State<TelegramAiEditorView> {
                       style: TextStyle(
                         color: c.textSecondary,
                         fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
@@ -1143,22 +1138,16 @@ class _TelegramAiStylesViewState extends State<TelegramAiStylesView> {
   }
 
   Future<void> _delete(TelegramAiStyle style) async {
-    final confirmed = await _aiChoiceSheet<bool>(
+    final confirmed = await confirmDialog(
       context,
       title: AppStrings.t(AppStringKeys.passkeysDeleteMessage, {
         'value1': style.title,
       }),
-      choices: [
-        (false, AppStrings.t(AppStringKeys.telegramAiEditorKeepStyle), null),
-        (
-          true,
-          AppStrings.t(AppStringKeys.telegramAiEditorDeleteStyle),
-          AppStrings.t(AppStringKeys.telegramAiEditorCannotBeUndone),
-        ),
-      ],
-      selected: false,
+      message: AppStringKeys.telegramAiEditorCannotBeUndone,
+      confirmText: AppStringKeys.telegramAiEditorDeleteStyle,
+      destructive: true,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     await _run(
       () => style.isCreator
           ? widget.service.deleteStyle(style.name)
@@ -1172,7 +1161,7 @@ class _TelegramAiStylesViewState extends State<TelegramAiStylesView> {
     try {
       await action();
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -1195,24 +1184,41 @@ class _TelegramAiStylesViewState extends State<TelegramAiStylesView> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Row(
+            padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
+            child: SettingsCard(
               children: [
-                Expanded(
-                  child: TextField(
-                    controller: _search,
-                    decoration: InputDecoration(
-                      hintText: AppStrings.t(
-                        AppStringKeys.telegramAiEditorPasteAStyleNameFromALink,
-                      ),
+                Padding(
+                  padding: EdgeInsets.only(left: SettingsMetrics.inset),
+                  child: ListenableBuilder(
+                    listenable: _search,
+                    builder: (context, _) => Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _search,
+                            style: SettingsMetrics.title(c.textPrimary),
+                            cursorColor: AppTheme.brand,
+                            decoration: InputDecoration(
+                              isCollapsed: true,
+                              border: InputBorder.none,
+                              hintText: AppStrings.t(
+                                AppStringKeys
+                                    .telegramAiEditorPasteAStyleNameFromALink,
+                              ),
+                              hintStyle: SettingsMetrics.title(c.textTertiary),
+                            ),
+                            onSubmitted: (_) => _install(),
+                          ),
+                        ),
+                        SettingsHeaderAction(
+                          label: AppStringKeys.imageEditAdd,
+                          enabled: !_working && _search.text.trim().isNotEmpty,
+                          onTap: _install,
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                _aiTapLabel(
-                  context,
-                  label: AppStrings.t(AppStringKeys.imageEditAdd),
-                  onTap: _working ? null : _install,
                 ),
               ],
             ),
@@ -1233,49 +1239,49 @@ class _TelegramAiStylesViewState extends State<TelegramAiStylesView> {
                     ),
                   );
                 }
-                return ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-                  itemCount: styles.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (context, index) {
-                    final style = styles[index];
-                    return Container(
-                      decoration: BoxDecoration(
-                        color: c.card,
-                        borderRadius: BorderRadius.circular(AppRadius.card),
-                        border: Border.all(color: c.divider, width: 0.5),
-                      ),
-                      child: _aiRow(
-                        context,
-                        title: style.title,
-                        subtitle: style.prompt.isEmpty
-                            ? style.isCustom
-                                  ? AppStrings.t(
-                                      AppStringKeys.telegramAiEditorCustomStyle,
-                                    )
-                                  : AppStrings.t(
-                                      AppStringKeys
-                                          .telegramAiEditorTelegramStyle,
-                                    )
-                            : style.prompt,
-                        onTap: widget.pickOnAdd
-                            ? () => Navigator.of(context).pop(style)
-                            : style.isCreator
-                            ? () => _createOrEdit(style)
-                            : null,
-                        trailing: style.isCustom && !widget.pickOnAdd
-                            ? GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: _working ? null : () => _delete(style),
-                                child: const Padding(
-                                  padding: EdgeInsets.all(8),
-                                  child: AppIcon(HeroAppIcons.trash, size: 19),
-                                ),
-                              )
-                            : null,
-                      ),
-                    );
-                  },
+                return SettingsListView(
+                  children: [
+                    SettingsCard.rows(
+                      rows: [
+                        for (final style in styles)
+                          SettingsRow(
+                            title: style.title,
+                            subtitle: style.prompt.isEmpty
+                                ? style.isCustom
+                                      ? AppStrings.t(
+                                          AppStringKeys
+                                              .telegramAiEditorCustomStyle,
+                                        )
+                                      : AppStrings.t(
+                                          AppStringKeys
+                                              .telegramAiEditorTelegramStyle,
+                                        )
+                                : style.prompt,
+                            onTap: widget.pickOnAdd
+                                ? () => Navigator.of(context).pop(style)
+                                : style.isCreator
+                                ? () => _createOrEdit(style)
+                                : null,
+                            trailing: style.isCustom && !widget.pickOnAdd
+                                ? GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: _working
+                                        ? null
+                                        : () => _delete(style),
+                                    child: const Padding(
+                                      padding: EdgeInsets.all(8),
+                                      child: AppIcon(
+                                        HeroAppIcons.trash,
+                                        size: 19,
+                                      ),
+                                    ),
+                                  )
+                                : null,
+                            showChevron: style.isCreator && !widget.pickOnAdd,
+                          ),
+                      ],
+                    ),
+                  ],
                 );
               },
             ),

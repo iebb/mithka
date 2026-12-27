@@ -199,7 +199,7 @@ void main() {
     );
     expect(material.color, isNot(Colors.transparent));
 
-    expect(find.text('Reply to Message'), findsOneWidget);
+    expect(find.text('Reply to message'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('composerReplyOptionQuote')),
       findsOneWidget,
@@ -282,7 +282,7 @@ void main() {
     expect(marked.single.text, 'message body');
 
     // And the panel is in quote mode with the range marked.
-    expect(find.text('Update Quote'), findsOneWidget);
+    expect(find.text('Update quote'), findsOneWidget);
   });
 
   testWidgets('quote row with no selection selects the full text', (
@@ -315,7 +315,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     // Full text auto-selected as the quote and the header flipped.
-    expect(find.text('Update Quote'), findsOneWidget);
+    expect(find.text('Update quote'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('composerReplyOptionClearQuote')),
       findsOneWidget,
@@ -413,15 +413,15 @@ void main() {
     );
     await tester.pump();
 
-    // With a quote attached the header switches to "Update Quote" and the
-    // quote row becomes "Clear Quote".
-    expect(find.text('Update Quote'), findsOneWidget);
+    // With a quote attached the header switches to "Update quote" and the
+    // quote row becomes "Clear quote".
+    expect(find.text('Update quote'), findsOneWidget);
     await tester.tap(
       find.byKey(const ValueKey('composerReplyOptionClearQuote')),
     );
     await tester.pump();
-    expect(find.text('Update Quote'), findsNothing);
-    expect(find.text('Reply to Message'), findsOneWidget);
+    expect(find.text('Update quote'), findsNothing);
+    expect(find.text('Reply to message'), findsOneWidget);
   });
 
   testWidgets('banner alternates the tap hint before the first session', (
@@ -431,10 +431,10 @@ void main() {
     vm.setReply(_replyTarget());
     await tester.pump();
 
-    expect(find.text('Tap here for reply options'), findsNothing);
+    expect(find.text('Reply options'), findsNothing);
     await tester.pump(const Duration(seconds: 6));
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.text('Tap here for reply options'), findsOneWidget);
+    expect(find.text('Reply options'), findsOneWidget);
     await tester.pump(const Duration(seconds: 6));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Original message body'), findsOneWidget);

@@ -255,7 +255,7 @@ class _VersionPair extends StatelessWidget {
           latest,
           style: AppTextStyle.body(
             colors.linkBlue,
-            weight: AppTextWeight.semibold,
+            weight: AppTextWeight.medium,
           ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
         ),
       ],
@@ -295,10 +295,7 @@ class _UpdateAction extends StatelessWidget {
           child: Text(
             label,
             textAlign: TextAlign.center,
-            style: AppTextStyle.bodyLarge(
-              color,
-              weight: AppTextWeight.semibold,
-            ),
+            style: AppTextStyle.bodyLarge(color, weight: AppTextWeight.medium),
           ),
         ),
       ),

@@ -175,7 +175,7 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
       _plainRow(
         context,
         AppStrings.t(AppStringKeys.appearanceTotalSize),
-        _formatBytes(data.totalBytes),
+        formatByteSize(data.totalBytes),
       ),
       _plainRow(
         context,
@@ -227,13 +227,10 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
     final c = context.colors;
     if (data.entries.isEmpty) {
       return SettingsPanel(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xxl,
-          vertical: AppSpacing.xxl,
-        ),
+        padding: EdgeInsets.all(SettingsMetrics.inset),
         child: Text(
           AppStrings.t(AppStringKeys.appearanceNoDownloadedFontCache),
-          style: TextStyle(fontSize: AppTextSize.body, color: c.textSecondary),
+          style: SettingsMetrics.title(c.textSecondary),
         ),
       );
     }
@@ -254,39 +251,8 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
     );
   }
 
-  Widget _plainRow(BuildContext context, String label, String value) {
-    final c = context.colors;
-    return SizedBox(
-      height: AppMetric.menuRowHeight + AppSpacing.xxs,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
-        child: Row(
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: AppTextSize.bodyLarge,
-                color: c.textPrimary,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.lg),
-            Expanded(
-              child: Text(
-                value,
-                textAlign: TextAlign.right,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: AppTextSize.body,
-                  color: c.textTertiary,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _plainRow(BuildContext context, String label, String value) =>
+      SettingsRow(title: label, value: value, showChevron: false);
 
   Widget _actionRow(
     BuildContext context,
@@ -299,38 +265,32 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
   }) {
     final c = context.colors;
     final enabled = onTap != null && !busy;
-    final color = destructive ? AppTheme.unreadBadge : AppTheme.brand;
+    final color = destructive ? AppTheme.tagRed : AppTheme.brand;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: enabled ? onTap : null,
       child: SizedBox(
-        height: AppMetric.menuRowHeight + AppSpacing.xxs,
+        height: SettingsMetrics.rowHeight,
         child: Opacity(
           opacity: enabled || busy || status != null ? 1 : 0.35,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+            padding: EdgeInsets.symmetric(horizontal: SettingsMetrics.inset),
             child: Row(
               children: [
                 Icon(icon, size: AppIconSize.xl, color: color),
-                const SizedBox(width: AppSpacing.lg),
+                SizedBox(width: SettingsMetrics.gap),
                 Text(
                   title,
                   style: TextStyle(
-                    fontSize: AppTextSize.bodyLarge,
+                    fontSize: SettingsMetrics.title(c.textPrimary).fontSize,
                     color: color,
                   ),
                 ),
                 const Spacer(),
                 if (busy)
-                  SizedBox(
-                    width: AppIconSize.lg,
-                    height: AppIconSize.lg,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: destructive
-                          ? AppTheme.unreadBadge
-                          : AppTheme.brand,
-                    ),
+                  AppActivityIndicator(
+                    size: AppIconSize.lg,
+                    color: destructive ? AppTheme.unreadBadge : AppTheme.brand,
                   )
                 else if (status != null)
                   Text(
@@ -339,14 +299,6 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
                       fontSize: AppTextSize.footnote,
                       color: c.textTertiary,
                     ),
-                  )
-                else
-                  AppIcon(
-                    HeroAppIcons.chevronRight,
-                    size: AppIconSize.lg,
-                    color: enabled && !destructive
-                        ? c.textTertiary
-                        : Colors.transparent,
                   ),
               ],
             ),
@@ -359,9 +311,13 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
   Widget _fileRow(BuildContext context, _FontCacheEntry entry) {
     final c = context.colors;
     return SizedBox(
-      height: AppMetric.menuRowHeight + AppSpacing.md,
+      height: AppMetric.rowExtentFor(
+        context,
+        base: AppMetric.menuRowHeight + AppSpacing.md,
+        lines: const [15, 13],
+      ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+        padding: EdgeInsets.symmetric(horizontal: SettingsMetrics.inset),
         child: Row(
           children: [
             Expanded(
@@ -374,14 +330,14 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: AppTextSize.bodyLarge,
+                      fontSize: SettingsMetrics.title(c.textPrimary).fontSize,
                       color: c.textPrimary,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${_formatBytes(entry.bytes)} · ${entry.modifiedLabel}',
+                    '${formatByteSize(entry.bytes)} · ${entry.modifiedLabel}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -487,18 +443,6 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
         _operation = null;
       });
     });
-  }
-
-  String _formatBytes(int bytes) {
-    const units = ['B', 'KB', 'MB', 'GB'];
-    var value = bytes.toDouble();
-    var unit = 0;
-    while (value >= 1024 && unit < units.length - 1) {
-      value /= 1024;
-      unit++;
-    }
-    if (unit == 0) return '$bytes ${units[unit]}';
-    return '${value.toStringAsFixed(value >= 10 ? 1 : 2)} ${units[unit]}';
   }
 }
 
@@ -854,17 +798,11 @@ class _FontEmptyOrErrorPanel extends StatelessWidget {
       padding: AppInsets.screen.copyWith(top: AppSpacing.sm),
       children: [
         SettingsPanel(
-          padding: const EdgeInsets.all(AppSpacing.xxl),
+          padding: EdgeInsets.all(SettingsMetrics.inset),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                message,
-                style: TextStyle(
-                  fontSize: AppTextSize.body,
-                  color: c.textSecondary,
-                ),
-              ),
+              Text(message, style: SettingsMetrics.title(c.textSecondary)),
               if (onRetry != null || onSwitchOnline != null) ...[
                 const SizedBox(height: AppSpacing.md),
                 Wrap(
@@ -1016,13 +954,10 @@ class TextFontView extends StatelessWidget {
     final c = context.colors;
     if (fonts.isEmpty) {
       return SettingsPanel(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xxl,
-          vertical: AppSpacing.xxl,
-        ),
+        padding: EdgeInsets.all(SettingsMetrics.inset),
         child: Text(
           AppStrings.t(AppStringKeys.appearanceTextFontUnsetHint),
-          style: TextStyle(fontSize: AppTextSize.body, color: c.textSecondary),
+          style: SettingsMetrics.title(c.textSecondary),
         ),
       );
     }
@@ -1055,9 +990,13 @@ class TextFontView extends StatelessWidget {
     final displayFamily = displayStoredFontFamily(family);
 
     return SizedBox(
-      height: AppMetric.menuRowHeight + AppSpacing.md,
+      height: AppMetric.rowExtentFor(
+        context,
+        base: AppMetric.menuRowHeight + AppSpacing.md,
+        lines: const [15, 13],
+      ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+        padding: EdgeInsets.symmetric(horizontal: SettingsMetrics.inset),
         child: Row(
           children: [
             ReorderableDragStartListener(
@@ -1081,7 +1020,7 @@ class TextFontView extends StatelessWidget {
                     style: _fontTitleStyle(
                       family,
                       TextStyle(
-                        fontSize: AppTextSize.bodyLarge,
+                        fontSize: SettingsMetrics.title(c.textPrimary).fontSize,
                         color: c.textPrimary,
                         fontWeight: FontWeight.w500,
                       ),
@@ -1175,26 +1114,29 @@ class TextFontView extends StatelessWidget {
     bool destructive = false,
   }) {
     final c = context.colors;
-    final color = destructive ? AppTheme.unreadBadge : AppTheme.brand;
+    final color = destructive ? AppTheme.tagRed : AppTheme.brand;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: SizedBox(
-        height: AppMetric.menuRowHeight + AppSpacing.xxs,
+        height: SettingsMetrics.rowHeight,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+          padding: EdgeInsets.symmetric(horizontal: SettingsMetrics.inset),
           child: Row(
             children: [
               Icon(icon, size: AppIconSize.xl, color: color),
-              const SizedBox(width: AppSpacing.lg),
+              SizedBox(width: SettingsMetrics.gap),
               Text(
                 title,
-                style: TextStyle(fontSize: AppTextSize.bodyLarge, color: color),
+                style: TextStyle(
+                  fontSize: SettingsMetrics.title(c.textPrimary).fontSize,
+                  color: color,
+                ),
               ),
               const Spacer(),
               AppIcon(
                 HeroAppIcons.chevronRight,
-                size: AppIconSize.lg,
+                size: AppIconSize.sm,
                 color: destructive ? Colors.transparent : c.textTertiary,
               ),
             ],
@@ -1287,7 +1229,7 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
               child: Text(
                 AppStrings.t(AppStringKeys.appearanceFontLoadFailed),
                 style: TextStyle(
-                  fontSize: AppTextSize.bodyLarge,
+                  fontSize: SettingsMetrics.title(c.textPrimary).fontSize,
                   color: c.textSecondary,
                 ),
               ),
@@ -1449,9 +1391,13 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(
-          height: AppMetric.menuRowHeight + AppSpacing.md,
+          height: AppMetric.rowExtentFor(
+            context,
+            base: AppMetric.menuRowHeight + AppSpacing.md,
+            lines: const [15, 13],
+          ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+            padding: EdgeInsets.symmetric(horizontal: SettingsMetrics.inset),
             child: Row(
               children: [
                 SizedBox(
@@ -1473,7 +1419,9 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: AppTextSize.bodyLarge,
+                          fontSize: SettingsMetrics.title(
+                            c.textPrimary,
+                          ).fontSize,
                           color: c.textPrimary,
                           fontWeight: FontWeight.w500,
                         ),
@@ -1529,17 +1477,6 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
   /// Keys the bundled asset map never heard of get no bundled picture —
   /// they preview through the channel image or the system 🐧 emoji.
   String? _previewAssetForKey(String key) => _previewAssets[key];
-}
-
-/// Formats a byte count the way the update dialog does (1 KB / 9.8 MB …).
-String formatByteSize(int bytes) {
-  if (bytes < 1024) return '$bytes B';
-  final kb = bytes / 1024;
-  if (kb < 1024) return '${kb.toStringAsFixed(kb < 10 ? 1 : 0)} KB';
-  final mb = kb / 1024;
-  if (mb < 1024) return '${mb.toStringAsFixed(mb < 10 ? 1 : 0)} MB';
-  final gb = mb / 1024;
-  return '${gb.toStringAsFixed(gb < 10 ? 1 : 0)} GB';
 }
 
 /// One row of the emoji font list: swipe LEFT on a downloaded pack to reveal
@@ -1653,7 +1590,7 @@ class _EmojiFontSwipeRowState extends State<_EmojiFontSwipeRow>
                     },
                     child: Container(
                       width: _buttonWidth,
-                      color: const Color(0xFFFA5151),
+                      color: AppTheme.tagRed,
                       alignment: Alignment.center,
                       child: Text(
                         AppStrings.t(AppStringKeys.chatDelete),
@@ -1995,9 +1932,13 @@ class _FontAddViewState extends State<FontAddView> {
       behavior: HitTestBehavior.opaque,
       onTap: () => _selectFont(context, font),
       child: SizedBox(
-        height: AppMetric.menuRowHeight + AppSpacing.md,
+        height: AppMetric.rowExtentFor(
+          context,
+          base: AppMetric.menuRowHeight + AppSpacing.md,
+          lines: const [15, 13],
+        ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+          padding: EdgeInsets.symmetric(horizontal: SettingsMetrics.inset),
           child: Row(
             children: [
               Expanded(
@@ -2012,7 +1953,9 @@ class _FontAddViewState extends State<FontAddView> {
                       style: font.titleStyle(
                         context,
                         TextStyle(
-                          fontSize: AppTextSize.bodyLarge,
+                          fontSize: SettingsMetrics.title(
+                            c.textPrimary,
+                          ).fontSize,
                           color: c.textPrimary,
                           fontWeight: FontWeight.w500,
                         ),
@@ -2534,9 +2477,13 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: SizedBox(
-        height: AppMetric.menuRowHeight + AppSpacing.md,
+        height: AppMetric.rowExtentFor(
+          context,
+          base: AppMetric.menuRowHeight + AppSpacing.md,
+          lines: const [15, 13],
+        ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+          padding: EdgeInsets.symmetric(horizontal: SettingsMetrics.inset),
           child: Row(
             children: [
               Expanded(
@@ -2551,7 +2498,9 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
                       style: font.titleStyle(
                         context,
                         TextStyle(
-                          fontSize: AppTextSize.bodyLarge,
+                          fontSize: SettingsMetrics.title(
+                            c.textPrimary,
+                          ).fontSize,
                           color: c.textPrimary,
                           fontWeight: FontWeight.w500,
                         ),

@@ -70,7 +70,7 @@ class BotTopicNewThreadPrompt extends StatelessWidget {
               Text(
                 AppStringKeys.topicChatBotNewThreadTitle.l10n(context),
                 textAlign: TextAlign.center,
-                style: AppTextStyle.callout(ink, weight: FontWeight.bold),
+                style: AppTextStyle.callout(ink, weight: FontWeight.w500),
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
@@ -134,7 +134,7 @@ double botTopicIslandCardHeight(BuildContext context) {
 
   final titleHeight = textHeight(
     AppStringKeys.topicChatBotNewThreadTitle,
-    AppTextStyle.callout(Colors.black, weight: FontWeight.bold),
+    AppTextStyle.callout(Colors.black, weight: FontWeight.w500),
   );
   final bodyHeight = textHeight(
     AppStringKeys.topicChatBotNewThreadBody,
@@ -219,7 +219,7 @@ class BotTopicNewTopicButton extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: AppTextStyle.body(
                   c.textPrimary,
-                  weight: FontWeight.w600,
+                  weight: FontWeight.w500,
                 ),
               ),
               const SizedBox(height: AppSpacing.xs),

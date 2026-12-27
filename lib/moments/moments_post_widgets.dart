@@ -11,6 +11,7 @@ class ChannelPostRow extends StatelessWidget {
     this.albumTileBuilder,
     this.showInlineReply = true,
     this.showInlineComments = true,
+    this.showMenu = true,
   });
 
   final ChannelPost post;
@@ -21,6 +22,9 @@ class ChannelPostRow extends StatelessWidget {
   final Widget Function(ChatMessage, Widget)? albumTileBuilder;
   final bool showInlineReply;
   final bool showInlineComments;
+
+  /// Off where the page header already carries the same menu.
+  final bool showMenu;
 
   ChatSummary get channel => post.channel;
   ChatMessage get message => post.message;
@@ -63,12 +67,12 @@ class ChannelPostRow extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 15,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
                                 color: c.linkBlue,
                               ),
                             ),
                           ),
-                          _ChannelPostOverflowButton(post: post),
+                          if (showMenu) _ChannelPostOverflowButton(post: post),
                         ],
                       ),
                       Row(
@@ -330,12 +334,9 @@ class _PostMusicCard extends StatelessWidget {
                             ),
                             child: Center(
                               child: loading
-                                  ? const SizedBox.square(
-                                      dimension: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
+                                  ? const AppActivityIndicator(
+                                      size: 20,
+                                      color: Colors.white,
                                     )
                                   : AppIcon(
                                       playing
@@ -364,7 +365,7 @@ class _PostMusicCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       color: colors.textPrimary,
                     ),
                   ),
@@ -683,7 +684,7 @@ class _PostImageGroup extends StatelessWidget {
     // sizeOf, not of: depending on the whole MediaQueryData rebuilt every
     // album in the viewport on each frame of the keyboard animation.
     final width = MediaQuery.sizeOf(context).width - 28;
-    final visible = messages.take(9).toList();
+    final visible = messages;
     if (visible.isEmpty) return const SizedBox.shrink();
     final layout = buildTelegramMediaAlbumLayout(
       items: [
@@ -717,9 +718,6 @@ class _PostImageGroup extends StatelessWidget {
                     width: layout.tiles[i].width,
                     height: layout.tiles[i].height,
                     accountSlot: accountSlot,
-                    extraCount: i == visible.length - 1
-                        ? math.max(0, messages.length - visible.length)
-                        : 0,
                   ),
                 ),
               ),
@@ -750,10 +748,24 @@ class _PostImageGroup extends StatelessWidget {
   void _openMedia(BuildContext context, ChatMessage message) {
     final video = message.video;
     if (video != null) {
+      final queue = _videoQueue(message);
+      if (supportsDesktopVideoWindows) {
+        // Its own window, as in a chat; it used to cover the whole app.
+        unawaited(
+          DesktopVideoWindowService.instance
+              .open(VideoSplitSession.fromQueue(queue))
+              .then((opened) {
+                if (!opened && context.mounted) {
+                  showToast(context, AppStringKeys.videoPlayerLoadFailed);
+                }
+              }),
+        );
+        return;
+      }
       Navigator.of(context, rootNavigator: true).push(
         MaterialPageRoute(
           fullscreenDialog: true,
-          builder: (_) => VideoOnDemandPlayerView(queue: _videoQueue(message)),
+          builder: (_) => VideoOnDemandPlayerView(queue: queue),
         ),
       );
       return;
@@ -820,14 +832,12 @@ class _PostImageTile extends StatelessWidget {
     required this.width,
     required this.height,
     required this.accountSlot,
-    this.extraCount = 0,
   });
 
   final ChatMessage message;
   final double width;
   final double height;
   final int accountSlot;
-  final int extraCount;
 
   @override
   Widget build(BuildContext context) {
@@ -862,19 +872,6 @@ class _PostImageTile extends StatelessWidget {
                     HeroAppIcons.play,
                     color: Colors.white,
                     size: 24,
-                  ),
-                ),
-              ),
-            if (extraCount > 0)
-              Container(
-                color: Colors.black.withValues(alpha: 0.42),
-                alignment: Alignment.center,
-                child: Text(
-                  '+$extraCount',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -933,6 +930,7 @@ class _PostActions extends StatelessWidget {
           _actionButton(
             context,
             HeroAppIcons.comment,
+            label: AppStrings.t(AppStringKeys.messageLeaveAComment),
             onTap: () => onComment(post),
           ),
         ],
@@ -940,6 +938,7 @@ class _PostActions extends StatelessWidget {
         _actionButton(
           context,
           HeroAppIcons.forward,
+          label: AppStrings.t(AppStringKeys.storyViewerShare),
           onTap: () => _forward(context),
         ),
       ],
@@ -949,10 +948,11 @@ class _PostActions extends StatelessWidget {
   Widget _actionButton(
     BuildContext context,
     AppIconData icon, {
+    required String label,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return LabeledTap(
+      label: label,
       onTap: onTap,
       child: SizedBox.square(
         dimension: _actionSize,
@@ -1159,6 +1159,7 @@ class _MomentsReactionControlState extends State<_MomentsReactionControl> {
           ? () => unawaited(_sendReaction(_thumbsUp))
           : () => unawaited(_openSelector()),
       onLongPress: _sending ? null : () => unawaited(_openSelector()),
+      onSecondaryTap: _sending ? null : () => unawaited(_openSelector()),
       child: widget.contentBuilder(context, icon),
     );
   }

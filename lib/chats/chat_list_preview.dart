@@ -14,6 +14,7 @@ import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
+import '../theme/saved_messages_identity.dart';
 
 typedef ChatListPreviewQuery =
     Future<Map<String, dynamic>> Function(Map<String, dynamic> request);
@@ -600,29 +601,38 @@ final class _ChatListPreviewSurfaceState extends State<ChatListPreviewSurface> {
               ) ??
               widget.chat.title
         : widget.chat.title;
+    final showsSavedMessages = SavedMessagesIdentity.shownFor(
+      context,
+      isOwnChat: widget.chat.isSavedMessages,
+    );
     return Container(
       height: 62,
       padding: const EdgeInsets.symmetric(horizontal: 14),
       color: c.navBar,
       child: Row(
         children: [
-          PhotoAvatar(
-            title: title,
-            photo: widget.chat.photo,
-            size: 40,
-            square: widget.chat.usesSquareAvatar,
-            allowAnimation: false,
-          ),
+          if (showsSavedMessages)
+            const SavedMessagesAvatar(size: 40)
+          else
+            PhotoAvatar(
+              title: title,
+              photo: widget.chat.photo,
+              size: 40,
+              square: widget.chat.usesSquareAvatar,
+              allowAnimation: false,
+            ),
           const SizedBox(width: 11),
           Expanded(
             child: Text(
-              title,
+              showsSavedMessages
+                  ? AppStrings.t(AppStringKeys.savedMessages)
+                  : title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: c.textPrimary,
                 fontSize: AppTextSize.bodyLarge,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 decoration: TextDecoration.none,
               ),
             ),

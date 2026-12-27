@@ -14,6 +14,8 @@ import 'package:mithka/l10n/app_localizations.dart';
 
 import '../../chat/group_scheduled_deletion.dart';
 import '../../components/app_icons.dart';
+import '../../components/empty_state.dart';
+import '../../components/error_toast.dart';
 import '../../components/ui_components.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
@@ -42,8 +44,12 @@ class AutoDeleteView extends StatefulWidget {
 
 class _AutoDeleteViewState extends State<AutoDeleteView> {
   final TdClient _client = TdClient.shared;
-  int _selected = 0;
+
+  /// Null while the current value is unknown, so a failed load never reads Off.
+  int? _selected;
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
 
   @override
   void initState() {
@@ -65,20 +71,44 @@ class _AutoDeleteViewState extends State<AutoDeleteView> {
           0;
       final known = _options.map((o) => o.seconds).contains(seconds);
       if (mounted) setState(() => _selected = known ? seconds : 0);
-    } catch (_) {}
+      _everLoaded = true;
+    } catch (error) {
+      if (mounted) {
+        if (!_everLoaded) {
+          setState(() => _loadFailed = true);
+          return;
+        }
+        showErrorToast(context, error);
+      }
+    }
     if (mounted) setState(() => _loading = false);
   }
 
-  void _set(int seconds) {
-    if (seconds == _selected) return;
-    setState(() => _selected = seconds);
-    _client.send({
-      '@type': 'setDefaultMessageAutoDeleteTime',
-      'message_auto_delete_time': {
-        '@type': 'messageAutoDeleteTime',
-        'time': seconds,
-      },
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
     });
+    unawaited(_load());
+  }
+
+  Future<void> _set(int seconds) async {
+    if (seconds == _selected) return;
+    final previous = _selected;
+    setState(() => _selected = seconds);
+    try {
+      await _client.query({
+        '@type': 'setDefaultMessageAutoDeleteTime',
+        'message_auto_delete_time': {
+          '@type': 'messageAutoDeleteTime',
+          'time': seconds,
+        },
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _selected = previous);
+      showErrorToast(context, error);
+    }
   }
 
   @override
@@ -91,23 +121,27 @@ class _AutoDeleteViewState extends State<AutoDeleteView> {
           ? const Center(child: AppActivityIndicator(size: 24))
           : SettingsListView(
               children: [
-                SettingsSection(
-                  titleKey: AppStringKeys.autoDeleteNewChatsSection,
-                  rows: [
-                    for (final option in _options)
-                      SettingsRow(
-                        title: option.title,
-                        showChevron: false,
-                        onTap: () => _set(option.seconds),
-                        trailing: _selected == option.seconds
-                            ? const AppIcon(HeroAppIcons.check, size: 18)
-                            : null,
-                      ),
-                  ],
-                ),
-                SettingsNote(
-                  text: AppStrings.t(AppStringKeys.autoDeleteDescription),
-                ),
+                // The server-backed default can fail while the local group
+                // scheduler below is still usable: show the failed load in
+                // place of the server choices only.
+                if (_loadFailed)
+                  AppEmptyState.failed(onRetry: _retryLoad)
+                else ...[
+                  SettingsSection(
+                    titleKey: AppStringKeys.autoDeleteNewChatsSection,
+                    rows: [
+                      for (final option in _options)
+                        SettingsChoiceRow(
+                          title: option.title,
+                          selected: _selected == option.seconds,
+                          onTap: () => unawaited(_set(option.seconds)),
+                        ),
+                    ],
+                  ),
+                  SettingsNote(
+                    text: AppStrings.t(AppStringKeys.autoDeleteDescription),
+                  ),
+                ],
                 ListenableBuilder(
                   listenable: controller,
                   builder: (context, _) => SettingsSection(
@@ -127,18 +161,15 @@ class _AutoDeleteViewState extends State<AutoDeleteView> {
                       for (final seconds
                           in GroupScheduledDeletionController
                               .durationOptionsSeconds)
-                        SettingsRow(
+                        SettingsChoiceRow(
                           key: ValueKey('scheduled-delete-$seconds'),
                           title:
                               GroupScheduledDeletionController.durationLabelKey(
                                 seconds,
                               ),
-                          showChevron: false,
+                          selected: controller.durationSeconds == seconds,
                           onTap: () =>
                               unawaited(controller.setDurationSeconds(seconds)),
-                          trailing: controller.durationSeconds == seconds
-                              ? const AppIcon(HeroAppIcons.check, size: 18)
-                              : null,
                         ),
                     ],
                   ),

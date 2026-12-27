@@ -133,7 +133,6 @@ class _MessageBubbleSettingsViewState extends State<MessageBubbleSettingsView> {
             outgoingTextColor: cloudTheme?.outgoingTextColor,
           ),
           if (showBubbleCustomization) ...[
-            const SizedBox(height: 16),
             _applicationScopeCard(context, theme),
             const SizedBox(height: 16),
             SettingsPanel(
@@ -148,11 +147,7 @@ class _MessageBubbleSettingsViewState extends State<MessageBubbleSettingsView> {
                       Expanded(
                         child: Text(
                           '@msgbubble repository',
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: SettingsMetrics.title(c.textPrimary),
                         ),
                       ),
                     ],
@@ -184,48 +179,11 @@ class _MessageBubbleSettingsViewState extends State<MessageBubbleSettingsView> {
                     ),
                   ],
                   const SizedBox(height: 15),
-                  GestureDetector(
+                  SettingsButton(
                     key: const ValueKey('messageBubbleOpenRepository'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _opening ? null : _openRepository,
-                    child: Container(
-                      height: 46,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: AppTheme.brand,
-                        borderRadius: BorderRadius.circular(AppRadius.card),
-                      ),
-                      child: _opening
-                          ? SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppTheme.onBrand,
-                              ),
-                            )
-                          : Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                AppIcon(
-                                  HeroAppIcons.share,
-                                  size: 17,
-                                  color: AppTheme.onBrand,
-                                ),
-                                const SizedBox(width: 7),
-                                Text(
-                                  AppStrings.t(
-                                    AppStringKeys.messageBubbleSettingsOpenRepo,
-                                  ),
-                                  style: TextStyle(
-                                    color: AppTheme.onBrand,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                    ),
+                    label: AppStringKeys.messageBubbleSettingsOpenRepo,
+                    busy: _opening,
+                    onTap: _openRepository,
                   ),
                 ],
               ),
@@ -237,64 +195,28 @@ class _MessageBubbleSettingsViewState extends State<MessageBubbleSettingsView> {
   }
 
   Widget _applicationScopeCard(BuildContext context, ThemeController theme) {
-    final c = context.colors;
-    Widget choice(String label, MessageBubbleApplicationScope scope) {
-      final selected = theme.messageBubbleApplicationScope == scope;
-      return GestureDetector(
-        key: ValueKey('message-bubble-scope-${scope.name}'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => theme.messageBubbleApplicationScope = scope,
-        child: SizedBox(
-          height: 48,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    label,
-                    style: TextStyle(fontSize: 15, color: c.textPrimary),
-                  ),
-                ),
-                AppIcon(
-                  selected ? HeroAppIcons.circleCheck : HeroAppIcons.circle,
-                  size: 19,
-                  color: selected ? AppTheme.brand : c.textTertiary,
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
+    SettingsChoiceRow choice(
+      String label,
+      MessageBubbleApplicationScope scope,
+    ) => SettingsChoiceRow(
+      key: ValueKey('message-bubble-scope-${scope.name}'),
+      title: label,
+      selected: theme.messageBubbleApplicationScope == scope,
+      onTap: () => theme.messageBubbleApplicationScope = scope,
+    );
 
-    return SettingsPanel(
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 13, 14, 5),
-            child: Text(
-              AppStrings.t(AppStringKeys.messageBubbleSettingsApplyTo),
-              style: TextStyle(
-                color: c.textSecondary,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          choice(
-            AppStrings.t(AppStringKeys.messageBubbleSettingsOwnMessages),
-            MessageBubbleApplicationScope.ownMessages,
-          ),
-          Divider(height: 0.5, thickness: 0.5, color: c.divider),
-          choice(
-            AppStrings.t(AppStringKeys.messageBubbleSettingsAllMessages),
-            MessageBubbleApplicationScope.allMessages,
-          ),
-        ],
-      ),
+    return SettingsSection(
+      titleKey: AppStringKeys.messageBubbleSettingsApplyTo,
+      rows: [
+        choice(
+          AppStringKeys.messageBubbleSettingsOwnMessages,
+          MessageBubbleApplicationScope.ownMessages,
+        ),
+        choice(
+          AppStringKeys.messageBubbleSettingsAllMessages,
+          MessageBubbleApplicationScope.allMessages,
+        ),
+      ],
     );
   }
 }

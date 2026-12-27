@@ -23,6 +23,7 @@ import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/content_size.dart';
 import '../theme/date_text.dart';
+import '../theme/saved_messages_identity.dart';
 import '../theme/theme_controller.dart';
 import 'chat_folder_tag_controller.dart';
 import 'chat_row_metrics.dart';
@@ -190,10 +191,7 @@ class ChatRowView extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: titleFontSize,
-                        fontWeight:
-                            chat.peerIsPremium && !showSavedMessagesIdentity
-                            ? FontWeight.w600
-                            : FontWeight.w500,
+                        fontWeight: FontWeight.w500,
                         color: nameColor,
                       ),
                     ),
@@ -356,16 +354,9 @@ class ChatRowView extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           if (showSavedMessagesIdentity)
-            AvatarSurface(
+            SavedMessagesAvatar(
               key: const ValueKey('saved-messages-avatar'),
               size: avatarSize,
-              background: AppTheme.brand,
-              centerChild: true,
-              child: const AppIcon(
-                HeroAppIcons.bookmark,
-                size: 48 * 0.46,
-                color: Colors.white,
-              ),
             )
           else
             avatarBuilder?.call(avatarSize) ??
@@ -387,11 +378,18 @@ class ChatRowView extends StatelessWidget {
             Positioned(
               right: 0,
               top: 0,
-              child: UnreadBadge(
-                count: chat.unreadCount,
-                muted: archived || chat.isMuted,
-                onClear: onClearUnread,
-                chatAvatar: isTouchTargetPlatform(),
+              // Read out as "3 unread messages", not a bare number.
+              child: Semantics(
+                label: AppStrings.t(AppStringKeys.chatUnreadMessagesCount, {
+                  'value1': chat.unreadCount,
+                }),
+                excludeSemantics: true,
+                child: UnreadBadge(
+                  count: chat.unreadCount,
+                  muted: archived || chat.isMuted,
+                  onClear: onClearUnread,
+                  chatAvatar: isTouchTargetPlatform(),
+                ),
               ),
             )
           else if (chat.isMarkedUnread)
@@ -400,8 +398,8 @@ class ChatRowView extends StatelessWidget {
               top: 0,
               child: Container(
                 padding: const EdgeInsets.all(AppMetric.badgeOutlinePadding),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
+                decoration: BoxDecoration(
+                  color: context.colors.background,
                   shape: BoxShape.circle,
                 ),
                 child: RedDot(
@@ -453,11 +451,14 @@ class ChatRowView extends StatelessWidget {
             color: c.textTertiary,
           ),
         if (chat.isMuted)
-          AppIcon(
-            HeroAppIcons.bellSlash,
-            key: const ValueKey('chat-row-muted'),
-            size: AppIconSize.sm,
-            color: c.textTertiary,
+          Semantics(
+            label: AppStrings.t(AppStringKeys.notificationExceptionMuted),
+            child: AppIcon(
+              HeroAppIcons.bellSlash,
+              key: const ValueKey('chat-row-muted'),
+              size: AppIconSize.sm,
+              color: c.textTertiary,
+            ),
           ),
         if (showTrailingIndicator) ?trailingIndicator,
       ],
@@ -483,6 +484,7 @@ class _UnreadActivityBadge extends StatelessWidget {
     final colors = context.colors;
     return Semantics(
       label: '$label: $countLabel',
+      excludeSemantics: true,
       child: Container(
         constraints: const BoxConstraints(minHeight: AppMetric.unreadBadgeMin),
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
@@ -500,7 +502,7 @@ class _UnreadActivityBadge extends StatelessWidget {
               style: TextStyle(
                 color: colors.badgeText,
                 fontSize: 10,
-                fontWeight: AppTextWeight.semibold,
+                fontWeight: AppTextWeight.medium,
                 height: 1,
               ),
             ),

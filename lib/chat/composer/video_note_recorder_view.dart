@@ -887,7 +887,7 @@ class _VideoNoteRecorderViewState extends State<VideoNoteRecorderView>
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ),
@@ -1068,7 +1068,7 @@ class _VideoNoteRecorderViewState extends State<VideoNoteRecorderView>
             // Full-strength red while the disc is the record affordance; the
             // accent square replaces it once the recording is locked and the
             // press becomes "stop".
-            color: locked ? AppTheme.brand : const Color(0xFFE53935),
+            color: locked ? AppTheme.brand : AppTheme.tagRed,
             shape: locked ? BoxShape.rectangle : BoxShape.circle,
             borderRadius: locked
                 ? BorderRadius.circular(AppRadius.control)

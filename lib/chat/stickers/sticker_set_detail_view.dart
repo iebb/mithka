@@ -9,10 +9,11 @@
 
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/toast.dart';
-import '../../components/ui_components.dart' show AppActivityIndicator;
+import '../../components/ui_components.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../theme/app_theme.dart';
@@ -312,17 +313,7 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
               children: [
                 _header(c),
                 if (_loading && widget.finder == null)
-                  const Expanded(
-                    child: Center(
-                      child: SizedBox(
-                        width: 26,
-                        height: 26,
-                        child: CircularProgressIndicator.adaptive(
-                          strokeWidth: 2,
-                        ),
-                      ),
-                    ),
-                  )
+                  const Expanded(child: Center(child: AppActivityIndicator()))
                 else
                   Expanded(
                     // A shrinkWrap grid under a ListView gets unbounded height
@@ -393,7 +384,7 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
                   style: TextStyle(
                     color: c.textPrimary,
                     fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
                 const SizedBox(height: 15),
@@ -403,7 +394,7 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
                     key: const ValueKey('sticker-set-export-progress-bar'),
                     value: progress,
                     minHeight: 6,
-                    backgroundColor: c.searchFill,
+                    backgroundColor: c.insetFill,
                     valueColor: AlwaysStoppedAnimation(AppTheme.brand),
                   ),
                 ),
@@ -426,83 +417,54 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
     return _owned && (slot == null || slot == TdClient.shared.activeSlot);
   }
 
-  Widget _header(dynamic c) {
-    return SizedBox(
-      height: 52,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Text(
-            AppStrings.t(AppStringKeys.stickerSetDetailTitle),
-            style: TextStyle(fontSize: 17, color: c.textPrimary),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onClose ?? () => Navigator.of(context).pop(),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: AppIcon(
-                  HeroAppIcons.chevronLeft,
-                  size: 24,
-                  color: c.textPrimary,
+  Widget _header(AppColors c) => NavHeader(
+    title: AppStringKeys.stickerSetDetailTitle,
+    onBack: widget.onClose ?? () => Navigator.of(context).pop(),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_canManage)
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () async {
+              if (!_canManage) return;
+              await Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => StickerSetManageView(setId: widget.setId),
                 ),
+              );
+              await _load();
+            },
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              child: AppIcon(
+                HeroAppIcons.penToSquare,
+                size: AppIconSize.lg,
+                color: c.textPrimary,
               ),
             ),
           ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_canManage)
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () async {
-                      if (!_canManage) return;
-                      await Navigator.of(context).push<void>(
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              StickerSetManageView(setId: widget.setId),
-                        ),
-                      );
-                      await _load();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: AppIcon(
-                        HeroAppIcons.penToSquare,
-                        size: 22,
-                        color: c.textPrimary,
-                      ),
-                    ),
-                  ),
-                CompositedTransformTarget(
-                  link: _menuLink,
-                  child: GestureDetector(
-                    key: const ValueKey('sticker-set-export-menu-button'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _loading || _exporting || _stickers.isEmpty
-                        ? null
-                        : _toggleMenu,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: AppIcon(
-                        HeroAppIcons.ellipsis,
-                        size: 24,
-                        color: _exporting ? c.textTertiary : c.textPrimary,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+        CompositedTransformTarget(
+          link: _menuLink,
+          child: GestureDetector(
+            key: const ValueKey('sticker-set-export-menu-button'),
+            behavior: HitTestBehavior.opaque,
+            onTap: _loading || _exporting || _stickers.isEmpty
+                ? null
+                : _toggleMenu,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              child: AppIcon(
+                HeroAppIcons.ellipsis,
+                size: AppIconSize.lg,
+                color: _exporting ? c.textTertiary : c.textPrimary,
+              ),
             ),
           ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ),
+  );
 
   ChatUsedPack? get _cached => _stickers.isEmpty ? widget.finder?.pack : null;
 
@@ -549,7 +511,7 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 16,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: c.textPrimary,
                   ),
                 ),
@@ -598,17 +560,16 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
-          color: _installed ? c.searchFill : AppTheme.brand,
+          // Removing was white on a white card in the light theme.
+          color: _installed
+              ? AppTheme.tagRed.withValues(alpha: 0.12)
+              : AppTheme.brand,
           borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
         child: _working
-            ? SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation(AppTheme.onBrand),
-                ),
+            ? AppActivityIndicator(
+                size: 16,
+                color: _installed ? AppTheme.tagRed : AppTheme.onBrand,
               )
             : Text(
                 _installed
@@ -616,8 +577,8 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
                     : AppStrings.t(AppStringKeys.imageEditAdd),
                 style: TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: _installed ? c.textSecondary : AppTheme.onBrand,
+                  fontWeight: FontWeight.w500,
+                  color: _installed ? AppTheme.tagRed : AppTheme.onBrand,
                 ),
               ),
       ),

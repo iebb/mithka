@@ -9,6 +9,7 @@ on:
     branches: [master]
     paths:
       - '.github/workflows/platform-builds.yml'
+      - 'packages/mithka_call/**'
       - 'packages/mithka_sticker/**'
       - 'pubspec.lock'
       - 'third_party/video_player_avfoundation/**'

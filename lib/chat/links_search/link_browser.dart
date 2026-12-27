@@ -198,7 +198,7 @@ Future<LinkOpenTarget?> showLinkBrowserChooser(BuildContext context) {
                 AppStringKeys.linkBrowserOpenLinkWith.l10n(sheetContext),
                 style: AppTextStyle.callout(
                   c.textSecondary,
-                ).copyWith(fontWeight: AppTextWeight.semibold),
+                ).copyWith(fontWeight: AppTextWeight.medium),
               ),
             ),
             const SettingsDivider(),

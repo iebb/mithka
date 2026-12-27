@@ -426,11 +426,11 @@ def prepare(key, state, play, apply=False, base_validator=None, *, existing_only
     if not match:
         raise Error("master has no normal version and numeric build metadata")
     used = [item["version"] for item in state["versions"] + state["trains"]]
-    # AppGallery-only builds also have immutable store tags. Do not reuse
-    # their versions even when the other stores have not seen them.
+    # The public version tag reserves a patch even before store APIs see
+    # the build. Include older store-only snapshot markers as well.
     used.extend(
-        tag.removeprefix("store-v") for tag in tags
-        if re.fullmatch(r"store-v\d+\.\d+\.\d+", tag)
+        tag.removeprefix("store-").removeprefix("v") for tag in tags
+        if re.fullmatch(r"(?:store-)?v\d+\.\d+\.\d+", tag)
     )
     nightly_raw = command("git", "show", "origin/nightly:pubspec.yaml")
     nightly_version = re.search(
@@ -930,8 +930,20 @@ def package_intent(
     if failed_build is not None:
         if sha != os.environ["GITHUB_SHA"]:
             raise Error("master advanced before recording the build retry")
-        if github_release(f"v{plan['version']}") is not None:
+    if publication_run is None:
+        # Open before recording dispatch intent. A failed release API call
+        # cannot leave an ambiguous build attempt. Only an empty page with
+        # our exact source marker can be reused before a new dispatch.
+        existing = github_release(f"v{plan['version']}")
+        if existing is not None and existing.get("assets") != []:
             raise Error("a release already exists for this version")
+        command(
+            sys.executable,
+            "scripts/github_packages.py",
+            "open",
+            f"v{plan['version']}",
+            plan["source_sha"],
+        )
     if retry_controller is not None and sha != retry_controller:
         raise Error("master advanced before recording the publication retry")
     data = {
@@ -1071,6 +1083,15 @@ def verify_github_packages(release, manifest, plan):
             for name in files
         )
 
+    if any(name.endswith(".xml") for name in files):
+        for arch in ("arm64", "x64"):
+            feed = f"macos-{arch}.xml"
+            if count(feed) != 1 or any(
+                name.endswith(feed) and name[:-4] + ".zip" not in files for name in files
+            ):
+                raise Error("missing macOS ZIP or signed update feed")
+            common.append(feed)
+
     # Releases packaged before the macOS download split carry one universal
     # archive; a resumed store snapshot must still verify against its own set.
     # The HarmonyOS package is optional and appears at most once.
@@ -1109,6 +1130,13 @@ def optional_package_failure_only(run_id):
     )
 
 
+def start_github_packages(plan):
+    # Dispatch once as soon as the source is pinned. The coordinator waits
+    # for this same run and verifies its manifest after the store submissions.
+    intent, new = package_intent(plan)
+    package_run(plan, intent, new)
+
+
 def package_run(plan, intent, new_intent):
     candidates = [
         run
@@ -1120,7 +1148,7 @@ def package_run(plan, intent, new_intent):
         raise Error("multiple GitHub package builds need reconciliation")
     if candidates:
         run = candidates[0]
-    elif new_intent and github_release(f"v{plan['version']}") is None:
+    elif new_intent:
         if api("git/ref/heads/master")["object"]["sha"] != intent["workflow_sha"]:
             raise Error("master advanced before GitHub package dispatch")
         run = dispatch(
@@ -1262,6 +1290,7 @@ def main():
         )
     print(json.dumps(plan, indent=2), flush=True)
     if args.operation == "release":
+        start_github_packages(plan)
         result = submit(plan)
         advance_development_version(plan)
         request_immediate_update()

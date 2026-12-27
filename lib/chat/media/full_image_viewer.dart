@@ -846,7 +846,7 @@ class _FullImageViewerState extends State<FullImageViewer> {
                                 style: TextStyle(
                                   color: AppTheme.onBrand,
                                   fontSize: 16,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                       ),

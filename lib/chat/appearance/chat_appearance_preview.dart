@@ -4,6 +4,7 @@ import '../../components/ui_components.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/theme_controller.dart';
+import 'chat_wallpaper.dart';
 
 /// A compact, realistic conversation sample used by appearance pickers.
 ///
@@ -63,6 +64,47 @@ class ChatAppearancePreview extends StatelessWidget {
           outgoing: true,
         ),
       ],
+    );
+  }
+}
+
+/// The chat's name at the foot of a wallpaper or theme preview.
+class WallpaperPreviewTitle extends StatelessWidget {
+  const WallpaperPreviewTitle(
+    this.title, {
+    super.key,
+    required this.wallpaper,
+    required this.background,
+  });
+
+  final String title;
+  final ChatWallpaper? wallpaper;
+
+  /// What is behind the preview when it shows no wallpaper.
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    final plain =
+        wallpaper == null || wallpaper!.kind == ChatWallpaperKind.theme;
+    final behind =
+        ChatBackdropTone.maybeOf(context) ?? (plain ? background : null);
+    return Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: behind != null
+          ? AppTextStyle.caption(
+              readableForeground(behind).withValues(alpha: 0.75),
+            )
+          // Nothing is known about the picture, so the letters bring their
+          // own contrast.
+          : const TextStyle(
+              color: Color(0xEFFFFFFF),
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              shadows: [Shadow(color: Color(0x66000000), blurRadius: 6)],
+            ),
     );
   }
 }
@@ -140,11 +182,19 @@ class SenderIdentityPills extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedColor = senderNameReadabilityColor(
+    final blendedColor = senderNameReadabilityColor(
       mode: readabilityMode,
       senderColor: nameStyle.color ?? const Color(0xFF000000),
       textColor: textColor ?? nameStyle.color ?? const Color(0xFF000000),
     );
+    // The blend suits the bubbles. On a dark wallpaper in the light theme it
+    // left dark names on a dark picture.
+    final backdrop = readabilityMode == SenderNameReadabilityMode.blend
+        ? ChatBackdropTone.maybeOf(context)
+        : null;
+    final resolvedColor = backdrop == null
+        ? blendedColor
+        : readableLinkColor(background: backdrop, preferred: blendedColor);
     final effectiveNameStyle = nameStyle.copyWith(
       fontWeight: FontWeight.w500,
       color: resolvedColor,

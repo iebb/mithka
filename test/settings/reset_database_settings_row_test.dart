@@ -72,7 +72,7 @@ void main() {
     expect(find.textContaining('应用会完全退出'), findsOneWidget);
     await tester.tap(
       find.text(
-        AppStringKeys.historyClearAction.l10n(
+        AppStringKeys.settingsResetAction.l10n(
           tester.element(find.byType(ResetDatabaseSettingsRow)),
         ),
       ),

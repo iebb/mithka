@@ -108,7 +108,7 @@ class _DownloadLocationViewState extends State<DownloadLocationView> {
                   for (var i = 0; i < _locations.length; i++) ...[
                     if (i > 0)
                       Divider(height: 1, color: context.colors.divider),
-                    SettingsRow(
+                    SettingsChoiceRow(
                       key: ValueKey('download-location-$i'),
                       title: AppStrings.t(
                         i == _locations.length - 1
@@ -116,17 +116,8 @@ class _DownloadLocationViewState extends State<DownloadLocationView> {
                             : AppStringKeys.storageDownloadShared,
                       ),
                       subtitle: _locations[i],
-                      height: 84,
-                      showChevron: false,
                       enabled: !_working,
-                      trailing: AppIcon(
-                        _selected == _locations[i]
-                            ? HeroAppIcons.circleCheck
-                            : HeroAppIcons.circle,
-                        color: _selected == _locations[i]
-                            ? AppTheme.brand
-                            : context.colors.textSecondary,
-                      ),
+                      selected: _selected == _locations[i],
                       onTap: () => _select(_locations[i]),
                     ),
                   ],

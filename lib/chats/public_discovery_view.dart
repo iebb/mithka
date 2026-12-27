@@ -6,6 +6,7 @@ import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
+import '../l10n/error_text.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
@@ -122,7 +123,7 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
       }
     } catch (error) {
       if (mounted && generation == _generation) {
-        setState(() => _error = error.toString());
+        setState(() => _error = friendlyErrorText(error));
       }
     }
     if (!mounted || generation != _generation) return;
@@ -231,7 +232,7 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
     try {
       await _loadPosts(_searchController.text.trim(), generation, reset: true);
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = friendlyErrorText(error));
     }
     if (mounted && generation == _generation) {
       setState(() => _loading = false);
@@ -359,8 +360,8 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: _tab == tab
-                                ? FontWeight.w600
-                                : FontWeight.w500,
+                                ? FontWeight.w500
+                                : FontWeight.w400,
                             color: _tab == tab
                                 ? AppTheme.brand
                                 : c.textSecondary,
@@ -395,7 +396,7 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
         height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: c.searchFill,
+          color: c.insetFill,
           borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Row(
@@ -485,7 +486,7 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
                 AppStrings.t(filter.labelKey),
                 style: TextStyle(
                   fontSize: 13,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
                   color: selected ? AppTheme.brand : c.textSecondary,
                 ),
               ),
@@ -585,7 +586,7 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
                       title,
                       style: TextStyle(
                         fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         color: c.textSecondary,
                       ),
                     ),
@@ -645,7 +646,7 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 15,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: c.textPrimary,
                 ),
               ),
@@ -700,10 +701,10 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
                   ),
                   child: Text(
                     AppStrings.t(AppStringKeys.confirmContinue),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
+                      fontWeight: FontWeight.w500,
+                      color: AppTheme.onBrand,
                     ),
                   ),
                 ),
@@ -772,7 +773,7 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                             color: c.textPrimary,
                           ),
                         ),
@@ -830,7 +831,7 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
                 AppStrings.t(AppStringKeys.publicDiscoveryLoadMore),
                 style: TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: AppTheme.brand,
                 ),
               ),

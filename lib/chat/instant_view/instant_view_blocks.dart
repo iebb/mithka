@@ -103,7 +103,7 @@ class IvBlockView extends StatelessWidget {
           style: ctx.typography.base.copyWith(
             fontSize: 27,
             height: 1.22,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
             color: ctx.textColor,
           ),
           ctx: ctx,
@@ -152,7 +152,7 @@ class IvBlockView extends StatelessWidget {
           style: ctx.typography.base.copyWith(
             fontSize: 22,
             height: 1.3,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
             color: ctx.textColor,
           ),
           ctx: ctx,
@@ -182,7 +182,7 @@ class IvBlockView extends StatelessWidget {
           style: ctx.typography.base.copyWith(
             fontSize: fontSize,
             height: 1.3,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w500,
             color: ctx.textColor,
           ),
           ctx: ctx,
@@ -193,7 +193,7 @@ class IvBlockView extends StatelessWidget {
           style: ctx.typography.base.copyWith(
             fontSize: 13,
             height: 1.3,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w500,
             letterSpacing: 0.4,
             color: ctx.typography.accent,
           ),
@@ -644,10 +644,13 @@ class _IvList extends StatelessWidget {
     if (item.hasCheckbox) {
       return Padding(
         padding: const EdgeInsets.only(left: 2),
-        child: Icon(
-          item.isChecked ? Icons.check_box : Icons.check_box_outline_blank,
-          size: 18,
-          color: item.isChecked ? AppTheme.brand : c.textTertiary,
+        child: Semantics(
+          checked: item.isChecked,
+          child: AppIcon(
+            item.isChecked ? HeroAppIcons.circleCheck : HeroAppIcons.circle,
+            size: 18,
+            color: item.isChecked ? AppTheme.brand : c.textTertiary,
+          ),
         ),
       );
     }
@@ -663,7 +666,7 @@ class _IvList extends StatelessWidget {
       label,
       style: ctx.typography.base.copyWith(
         fontSize: 15,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w500,
         color: c.textSecondary,
       ),
     );
@@ -773,7 +776,7 @@ class _IvExpandableQuoteState extends State<_IvExpandableQuote> {
                   ),
                   style: AppTextStyle.caption(
                     AppTheme.brand,
-                  ).copyWith(fontWeight: FontWeight.w600),
+                  ).copyWith(fontWeight: FontWeight.w500),
                 ),
               ),
             ),
@@ -874,7 +877,7 @@ class _IvButtonRow extends StatelessWidget {
             Material(
               color: button.isActionable
                   ? AppTheme.brand.withValues(alpha: 0.12)
-                  : c.searchFill.withValues(alpha: 0.9),
+                  : c.insetFill.withValues(alpha: 0.9),
               borderRadius: BorderRadius.circular(AppRadius.control),
               child: InkWell(
                 borderRadius: BorderRadius.circular(AppRadius.control),
@@ -890,7 +893,7 @@ class _IvButtonRow extends StatelessWidget {
                     button.text,
                     style: AppTextStyle.callout(
                       button.isActionable ? AppTheme.brand : c.textSecondary,
-                    ).copyWith(fontWeight: FontWeight.w600),
+                    ).copyWith(fontWeight: FontWeight.w500),
                   ),
                 ),
               ),
@@ -983,9 +986,9 @@ class _IvTable extends StatelessWidget {
     final striped = block.isStriped && rowIndex.isOdd;
     final header = cell.isHeader;
     final background = header
-        ? c.searchFill.withValues(alpha: 0.9)
+        ? c.insetFill.withValues(alpha: 0.9)
         : striped
-        ? c.searchFill.withValues(alpha: 0.4)
+        ? c.insetFill.withValues(alpha: 0.4)
         : Colors.transparent;
     final border = block.isBordered
         ? Border(
@@ -1043,7 +1046,7 @@ class _IvDetailsState extends State<_IvDetails> {
     final c = context.colors;
     return Container(
       decoration: BoxDecoration(
-        color: c.searchFill.withValues(alpha: 0.4),
+        color: c.insetFill,
         borderRadius: BorderRadius.circular(8),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1062,7 +1065,7 @@ class _IvDetailsState extends State<_IvDetails> {
                     style: widget.ctx.typography.copyWith(
                       base: widget.ctx.typography.base.copyWith(
                         fontSize: 15,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         color: widget.ctx.textColor,
                       ),
                     ),
@@ -1126,7 +1129,7 @@ class _IvRelatedArticles extends StatelessWidget {
               style: ctx.typography.copyWith(
                 base: ctx.typography.base.copyWith(
                   fontSize: 17,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   color: ctx.textColor,
                 ),
               ),
@@ -1137,7 +1140,7 @@ class _IvRelatedArticles extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Material(
-              color: c.searchFill.withValues(alpha: 0.5),
+              color: c.insetFill,
               borderRadius: BorderRadius.circular(10),
               child: InkWell(
                 borderRadius: BorderRadius.circular(10),
@@ -1175,7 +1178,7 @@ class _IvRelatedArticles extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 14,
                                   height: 1.3,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w500,
                                   color: ctx.textColor,
                                 ),
                               ),

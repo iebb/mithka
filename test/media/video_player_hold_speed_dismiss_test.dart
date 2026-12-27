@@ -356,8 +356,8 @@ void main() {
         await tester.pump();
         await tester.tap(_semanticsWidget('More'));
         await tester.pump();
-        expect(find.text('Playback Speed 1x'), findsOneWidget);
-        expect(find.text('Playback Speed 2x'), findsNothing);
+        expect(find.text('Playback speed 1x'), findsOneWidget);
+        expect(find.text('Playback speed 2x'), findsNothing);
         await settle(tester);
       } finally {
         VideoPlayerPlatform.instance = previousPlatform;
@@ -428,8 +428,8 @@ void main() {
         await tester.pump();
         await tester.tap(_semanticsWidget('More'));
         await tester.pump();
-        expect(find.text('Playback Speed 1x'), findsOneWidget);
-        expect(find.text('Playback Speed 2x'), findsNothing);
+        expect(find.text('Playback speed 1x'), findsOneWidget);
+        expect(find.text('Playback speed 2x'), findsNothing);
         await settle(tester);
       } finally {
         VideoPlayerPlatform.instance = previousPlatform;
@@ -1099,7 +1099,7 @@ Future<void> _pumpUntilPlayerReady(WidgetTester tester) async {
   );
   for (
     var attempt = 0;
-    attempt < 40 && find.byType(FVideoPlayer).evaluate().isEmpty;
+    attempt < 40 && find.byType(Cineplay).evaluate().isEmpty;
     attempt++
   ) {
     await tester.runAsync(

@@ -58,7 +58,7 @@ class TelegramLinkDetailsView extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: AppTextStyle.title(
                     c.textPrimary,
-                    weight: AppTextWeight.bold,
+                    weight: AppTextWeight.semibold,
                   ).copyWith(fontSize: 21),
                 ),
                 if (subtitle.trim().isNotEmpty) ...[

@@ -61,11 +61,7 @@ class _AppIconSettingsViewState extends State<AppIconSettingsView> {
   Widget _heading(String key, String textKey) => Text(
     AppStrings.t(textKey),
     key: ValueKey(key),
-    style: TextStyle(
-      fontSize: 15,
-      fontWeight: FontWeight.w600,
-      color: context.colors.textPrimary,
-    ),
+    style: AppTextStyle.footnote(context.colors.textSecondary),
   );
 
   // Rows hug their tallest actual label; no nested scrollable, implicit
@@ -270,7 +266,7 @@ class _RetainedAppIconStatus extends StatelessWidget {
                     heading,
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       color: c.textPrimary,
                     ),
                   ),
@@ -549,11 +545,7 @@ class _AppIconArt extends StatelessWidget {
                 ),
                 alignment: Alignment.center,
                 child: switching
-                    ? const SizedBox(
-                        width: 13,
-                        height: 13,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
+                    ? const AppActivityIndicator(size: 13)
                     : AppIcon(
                         selected ? HeroAppIcons.check : HeroAppIcons.lock,
                         size: 13,

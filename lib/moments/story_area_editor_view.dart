@@ -1,8 +1,14 @@
 import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../components/app_icons.dart';
 import '../components/ui_components.dart';
+import '../platform/adaptive_platform.dart';
 import '../theme/app_theme.dart';
 import 'story_service.dart';
 
@@ -83,20 +89,9 @@ class _StoryAreaEditorViewState extends State<StoryAreaEditorView> {
           NavHeader(
             title: AppStrings.t(AppStringKeys.storyAreaEditorArrangeStoryAreas),
             onBack: () => Navigator.of(context).pop(),
-            trailing: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            trailing: SettingsHeaderAction(
+              label: AppStringKeys.addMembersDone,
               onTap: _done,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                child: Text(
-                  AppStrings.t(AppStringKeys.addMembersDone),
-                  style: TextStyle(
-                    color: AppTheme.brand,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
             ),
           ),
           Expanded(
@@ -136,6 +131,7 @@ class _StoryAreaEditorViewState extends State<StoryAreaEditorView> {
             ),
           ),
           Container(
+            width: double.infinity,
             color: c.background,
             padding: EdgeInsets.fromLTRB(
               14,
@@ -148,7 +144,10 @@ class _StoryAreaEditorViewState extends State<StoryAreaEditorView> {
               children: [
                 Text(
                   AppStrings.t(
-                    AppStringKeys.storyAreaEditorDragToMovePinchToResizeTwistTo,
+                    isDesktopTargetPlatform()
+                        ? AppStringKeys.storyAreaEditorDesktopHint
+                        : AppStringKeys
+                              .storyAreaEditorDragToMovePinchToResizeTwistTo,
                   ),
                   style: TextStyle(color: c.textSecondary, fontSize: 13),
                 ),
@@ -175,7 +174,7 @@ class _StoryAreaEditorViewState extends State<StoryAreaEditorView> {
                                 decoration: BoxDecoration(
                                   color: index == _selected
                                       ? AppTheme.brand
-                                      : c.searchFill,
+                                      : c.insetFill,
                                   borderRadius: BorderRadius.circular(
                                     AppRadius.xl,
                                   ),
@@ -187,7 +186,7 @@ class _StoryAreaEditorViewState extends State<StoryAreaEditorView> {
                                         ? Colors.white
                                         : c.textPrimary,
                                     fontSize: 12,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
                               ),
@@ -247,6 +246,29 @@ class _StoryAreaEditorViewState extends State<StoryAreaEditorView> {
     );
   }
 
+  /// The mouse's version of pinch and twist: the wheel resizes, and with
+  /// Shift held it turns.
+  void _onPointerSignal(int index, PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || _canvasSize.isEmpty) return;
+    final turn = HardwareKeyboard.instance.isShiftPressed;
+    // macOS sends a Shift scroll sideways.
+    final delta = event.scrollDelta.dy != 0
+        ? event.scrollDelta.dy
+        : event.scrollDelta.dx;
+    setState(() {
+      _selected = index;
+      _areas[index] = _areas[index].copyWith(
+        position: applyStoryAreaGesture(
+          initial: _areas[index].position,
+          movement: Offset.zero,
+          canvasSize: _canvasSize,
+          scale: turn ? 1 : math.exp(-delta / 300),
+          rotationRadians: turn ? delta / 200 : 0,
+        ),
+      );
+    });
+  }
+
   Widget _area(int index, Size size) {
     final area = _areas[index];
     final position = area.position;
@@ -262,50 +284,55 @@ class _StoryAreaEditorViewState extends State<StoryAreaEditorView> {
       height: height,
       child: Transform.rotate(
         angle: position.rotationAngle * 3.141592653589793 / 180,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _selected = index),
-          onScaleStart: (details) {
-            setState(() => _selected = index);
-            _gestureStartPosition = _areas[index].position;
-            _gestureStartFocalPoint = details.focalPoint;
-          },
-          onScaleUpdate: (details) {
-            final initial = _gestureStartPosition;
-            final focal = _gestureStartFocalPoint;
-            if (initial == null || focal == null || _canvasSize.isEmpty) return;
-            setState(() {
-              _areas[index] = _areas[index].copyWith(
-                position: applyStoryAreaGesture(
-                  initial: initial,
-                  movement: details.focalPoint - focal,
-                  canvasSize: _canvasSize,
-                  scale: details.scale,
-                  rotationRadians: details.rotation,
+        child: Listener(
+          onPointerSignal: (event) => _onPointerSignal(index, event),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _selected = index),
+            onScaleStart: (details) {
+              setState(() => _selected = index);
+              _gestureStartPosition = _areas[index].position;
+              _gestureStartFocalPoint = details.focalPoint;
+            },
+            onScaleUpdate: (details) {
+              final initial = _gestureStartPosition;
+              final focal = _gestureStartFocalPoint;
+              if (initial == null || focal == null || _canvasSize.isEmpty) {
+                return;
+              }
+              setState(() {
+                _areas[index] = _areas[index].copyWith(
+                  position: applyStoryAreaGesture(
+                    initial: initial,
+                    movement: details.focalPoint - focal,
+                    canvasSize: _canvasSize,
+                    scale: details.scale,
+                    rotationRadians: details.rotation,
+                  ),
+                );
+              });
+            },
+            child: Container(
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: selected ? 0.58 : 0.4),
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                border: Border.all(
+                  color: selected ? AppTheme.brand : Colors.white54,
+                  width: selected ? 2 : 1,
                 ),
-              );
-            });
-          },
-          child: Container(
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: selected ? 0.58 : 0.4),
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              border: Border.all(
-                color: selected ? AppTheme.brand : Colors.white54,
-                width: selected ? 2 : 1,
               ),
-            ),
-            child: Text(
-              storyAreaDraftLabel(area),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
+              child: Text(
+                storyAreaDraftLabel(area),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           ),

@@ -199,10 +199,7 @@ class _DialogAction extends StatelessWidget {
           child: Text(
             label,
             textAlign: TextAlign.center,
-            style: AppTextStyle.bodyLarge(
-              color,
-              weight: AppTextWeight.semibold,
-            ),
+            style: AppTextStyle.bodyLarge(color, weight: AppTextWeight.medium),
           ),
         ),
       ),

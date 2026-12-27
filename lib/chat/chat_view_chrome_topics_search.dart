@@ -381,7 +381,7 @@ extension _ChatViewChrome on _ChatViewState {
                         style: TextStyle(
                           color: current ? AppTheme.brand : c.textPrimary,
                           fontSize: 16,
-                          fontWeight: current ? FontWeight.w600 : null,
+                          fontWeight: current ? FontWeight.w500 : null,
                         ),
                       ),
                       // The centered sheet variant lays tiles out at a narrow

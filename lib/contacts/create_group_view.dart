@@ -6,13 +6,19 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
-import '../app/ipad_window_chrome.dart';
+
 import '../app/primary_chat_launcher.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
+import '../components/desktop_affordances.dart';
+import '../components/empty_state.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
+import '../components/ui_components.dart';
+import '../platform/adaptive_platform.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
@@ -29,9 +35,11 @@ class CreateGroupView extends StatefulWidget {
 class _CreateGroupViewState extends State<CreateGroupView> {
   final TdClient _client = TdClient.shared;
   final _titleController = TextEditingController();
+  final _titleFocus = FocusNode();
   List<Contact> _contacts = [];
   final Set<int> _selected = {};
   bool _loading = true;
+  bool _failed = false;
   bool _creating = false;
 
   @override
@@ -43,19 +51,31 @@ class _CreateGroupViewState extends State<CreateGroupView> {
   @override
   void dispose() {
     _titleController.dispose();
+    _titleFocus.dispose();
     super.dispose();
   }
 
   Future<void> _loadContacts() async {
+    if (_failed) {
+      setState(() {
+        _loading = true;
+        _failed = false;
+      });
+    }
     try {
-      final loaded = await fetchSortedContacts(_client, limit: 300);
+      final loaded = await fetchSortedContacts(_client);
       if (!mounted) return;
       setState(() {
         _contacts = loaded;
         _loading = false;
       });
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
+    } catch (error) {
+      debugPrint('Loading contacts failed: $error');
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
     }
   }
 
@@ -109,69 +129,19 @@ class _CreateGroupViewState extends State<CreateGroupView> {
     );
   }
 
-  Widget _header() {
-    final c = context.colors;
-    final canCreate = _selected.isNotEmpty && !_creating;
-    return Container(
-      padding: headerChromePaddingOf(context),
-      decoration: BoxDecoration(
-        color: c.navBar,
-        border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
-      ),
-      child: SizedBox(
-        height: 48,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => Navigator.of(context).pop(),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: AppIcon(
-                    HeroAppIcons.chevronLeft,
-                    size: 22,
-                    color: c.textPrimary,
-                  ),
-                ),
-              ),
-            ),
-            Text(
-              AppStrings.t(AppStringKeys.createGroupStartGroupChat),
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: c.textPrimary,
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: canCreate ? _create : null,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Text(
-                    _selected.isEmpty
-                        ? AppStrings.t(AppStringKeys.addMembersDone)
-                        : '${AppStrings.t(AppStringKeys.addMembersDone)} '
-                              '(${_selected.length})',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: canCreate ? AppTheme.brand : c.textTertiary,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _header() => NavHeader(
+    title: AppStringKeys.createGroupStartGroupChat,
+    onBack: () => Navigator.of(context).pop(),
+    trailing: SettingsHeaderAction(
+      // It creates the group; "Done" said nothing about that.
+      label: _selected.isEmpty
+          ? AppStrings.t(AppStringKeys.chatInfoCreate)
+          : '${AppStrings.t(AppStringKeys.chatInfoCreate)} (${_selected.length})',
+      enabled: _selected.isNotEmpty,
+      working: _creating,
+      onTap: _create,
+    ),
+  );
 
   Widget _titleField() {
     final c = context.colors;
@@ -191,6 +161,8 @@ class _CreateGroupViewState extends State<CreateGroupView> {
           Expanded(
             child: TextField(
               controller: _titleController,
+              focusNode: _titleFocus,
+              autofocus: isDesktopTargetPlatform(),
               style: TextStyle(fontSize: 15, color: c.textPrimary),
               decoration: InputDecoration(
                 hintText: AppStrings.t(AppStringKeys.createGroupOptionalLabel),
@@ -205,27 +177,32 @@ class _CreateGroupViewState extends State<CreateGroupView> {
   }
 
   Widget _list() {
+    if (_failed) return AppEmptyState.failed(onRetry: _loadContacts);
     if (_loading) {
-      return const Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-        ),
+      return const Center(child: AppActivityIndicator(size: 24));
+    }
+    if (_contacts.isEmpty) {
+      return const AppEmptyState(
+        icon: HeroAppIcons.users,
+        title: AppStringKeys.contactsNoContacts,
       );
     }
-    return ListView.builder(
-      padding: EdgeInsets.zero,
-      itemCount: _contacts.length,
-      itemBuilder: (context, i) => _row(_contacts[i]),
+    return ResultsUnderField(
+      field: _titleFocus,
+      child: ListView.builder(
+        padding: EdgeInsets.zero,
+        itemCount: _contacts.length,
+        itemBuilder: (context, i) => _row(_contacts[i]),
+      ),
     );
   }
 
   Widget _row(Contact u) {
     final c = context.colors;
     final selected = _selected.contains(u.id);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      semanticLabel: u.name,
+      checked: selected,
       onTap: () => setState(() {
         if (selected) {
           _selected.remove(u.id);
@@ -238,10 +215,8 @@ class _CreateGroupViewState extends State<CreateGroupView> {
         color: c.background,
         child: Row(
           children: [
-            Icon(
-              selected
-                  ? HeroAppIcons.circleCheck.data
-                  : HeroAppIcons.circle.data,
+            AppIcon(
+              selected ? HeroAppIcons.circleCheck : HeroAppIcons.circle,
               size: 22,
               color: selected ? AppTheme.brand : c.textTertiary,
             ),

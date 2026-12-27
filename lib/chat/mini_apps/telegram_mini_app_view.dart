@@ -9,6 +9,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -26,12 +27,14 @@ import '../../auth/account_store.dart';
 import '../../chats/qr_scanner_view.dart';
 import '../../components/app_confirm_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/error_toast.dart';
 import '../../components/toast.dart';
 import '../../moments/story_authoring_view.dart';
 import '../../platform/ohos_support.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
+import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
 import '../chat_picker_view.dart';
 import '../links_search/link_handler.dart';
@@ -239,15 +242,17 @@ Future<bool> openTelegramMiniApp(
           parent: animation,
           curve: Curves.easeOutCubic,
         );
-        return FadeTransition(
-          opacity: curve,
-          child: SlideTransition(
+        return AppMotion.fadeWith(
+          context,
+          curve,
+          move: (child) => SlideTransition(
             position: Tween<Offset>(
               begin: const Offset(0, 1),
               end: Offset.zero,
             ).animate(curve),
             child: child,
           ),
+          child: child,
         );
       },
     ),
@@ -1252,12 +1257,14 @@ class _TelegramMiniAppViewState extends State<TelegramMiniAppView>
         buttons: buttons,
         colors: colors,
       ),
-      transitionBuilder: (_, animation, _, child) => FadeTransition(
-        opacity: animation,
-        child: ScaleTransition(
+      transitionBuilder: (context, animation, _, child) => AppMotion.fadeWith(
+        context,
+        animation,
+        move: (child) => ScaleTransition(
           scale: Tween<double>(begin: 0.96, end: 1).animate(animation),
           child: child,
         ),
+        child: child,
       ),
     );
   }
@@ -1345,7 +1352,7 @@ class _TelegramMiniAppViewState extends State<TelegramMiniAppView>
         ),
       );
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       _storySharePending = false;
     }
@@ -1710,9 +1717,13 @@ class _TelegramMiniAppViewState extends State<TelegramMiniAppView>
     if (mounted) {
       granted = await showAppConfirmDialog(
         context,
-        title: reason.isEmpty
-            ? '${widget.launch.title} wants to use biometrics.'
-            : reason,
+        // The reason is the mini app's own words, so it never replaces the
+        // question itself.
+        title: AppStrings.t(
+          AppStringKeys.telegramMiniAppAllowValue1ToUseBiometrics,
+          {'value1': widget.launch.title},
+        ),
+        message: reason.isEmpty ? null : reason,
         confirmText: AppStringKeys.confirmContinue,
       );
     }
@@ -2352,7 +2363,7 @@ class _MiniAppNativeDialogAction extends StatelessWidget {
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: AppTextStyle.bodyLarge(color, weight: AppTextWeight.semibold),
+          style: AppTextStyle.bodyLarge(color, weight: AppTextWeight.medium),
         ),
       ),
     ),
@@ -2588,7 +2599,7 @@ class _MiniAppBottomButton extends StatelessWidget {
                               ? foreground.withValues(alpha: 0.72)
                               : foreground,
                           fontSize: 16,
-                          fontWeight: context.appFontWeight(FontWeight.w600),
+                          fontWeight: context.appFontWeight(FontWeight.w500),
                         ),
                       ),
                     ),

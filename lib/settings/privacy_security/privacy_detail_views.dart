@@ -9,6 +9,7 @@
 
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
@@ -18,6 +19,8 @@ import '../../chat/media/image_edit_view.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
+import '../../components/empty_state.dart';
+import '../../components/error_toast.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -27,6 +30,7 @@ import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/date_text.dart';
 import '../../theme/theme_controller.dart';
 import '../profile_account/qr_login_scanner_view.dart';
 import 'keyword_blocker.dart';
@@ -568,7 +572,7 @@ class _PrivacyRuleViewState extends State<PrivacyRuleView> {
       if (mounted &&
           _isCurrentSave(clientId, accountGeneration, saveGeneration)) {
         setState(rollback);
-        showToast(context, error.toString());
+        showErrorToast(context, error);
       }
     } finally {
       if (_isCurrentSave(clientId, accountGeneration, saveGeneration)) {
@@ -938,7 +942,7 @@ class _PrivacyRuleViewState extends State<PrivacyRuleView> {
       }
     } catch (error) {
       if (mounted && _isCurrentAccount(clientId, accountGeneration)) {
-        showToast(context, error.toString());
+        showErrorToast(context, error);
       }
     }
   }
@@ -966,8 +970,7 @@ class _PrivacyRuleViewState extends State<PrivacyRuleView> {
                   _card([
                     for (var i = 0; i < _labels.length; i++) ...[
                       _visibilityRow(i),
-                      if (i < _labels.length - 1)
-                        const InsetDivider(leadingInset: 16),
+                      if (i < _labels.length - 1) const SettingsDivider.text(),
                     ],
                   ]),
                   if (_isPhoneNumber) ...[
@@ -990,7 +993,6 @@ class _PrivacyRuleViewState extends State<PrivacyRuleView> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 14),
                   _privacySectionLabel(
                     AppStrings.t(AppStringKeys.privacyAddExceptions),
                   ),
@@ -1007,7 +1009,7 @@ class _PrivacyRuleViewState extends State<PrivacyRuleView> {
                             PrivacyVisibilityOption.contacts &&
                         _allowExceptions.isNotEmpty &&
                         _restrictExceptions.isNotEmpty)
-                      const InsetDivider(leadingInset: 16),
+                      const SettingsDivider.text(),
                     if (_selection.visibility != PrivacyVisibilityOption.nobody)
                       _exceptionGroup(
                         label: AppStringKeys.privacyNeverShareWith,
@@ -1019,7 +1021,6 @@ class _PrivacyRuleViewState extends State<PrivacyRuleView> {
                   if (_isPhoneNumber &&
                       _selection.visibility ==
                           PrivacyVisibilityOption.nobody) ...[
-                    const SizedBox(height: 14),
                     _privacySectionLabel(
                       AppStrings.t(AppStringKeys.privacyWhoCanFindByPhone),
                     ),
@@ -1030,7 +1031,7 @@ class _PrivacyRuleViewState extends State<PrivacyRuleView> {
                         selected: _phoneDiscovery,
                         onTap: _setPhoneDiscovery,
                       ),
-                      const InsetDivider(leadingInset: 16),
+                      const SettingsDivider.text(),
                       _auxiliaryVisibilityRow(
                         label: AppStringKeys.privacyVisibilityContacts,
                         value: PrivacyVisibilityOption.contacts,
@@ -1073,7 +1074,7 @@ class _PrivacyRuleViewState extends State<PrivacyRuleView> {
                     _card([
                       _publicPhotoAction(),
                       if (_publicPhoto != null) ...[
-                        const InsetDivider(leadingInset: 56),
+                        const SettingsDivider(),
                         _removePublicPhotoAction(),
                       ],
                     ]),
@@ -1096,7 +1097,7 @@ class _PrivacyRuleViewState extends State<PrivacyRuleView> {
             Text(
               AppStrings.t(AppStringKeys.privacyLoadFailed),
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 15, color: c.textSecondary),
+              style: SettingsMetrics.title(c.textSecondary),
             ),
             const SizedBox(height: 14),
             GestureDetector(
@@ -1113,10 +1114,10 @@ class _PrivacyRuleViewState extends State<PrivacyRuleView> {
                 ),
                 child: Text(
                   AppStrings.t(AppStringKeys.privacyRetry),
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: AppTheme.onBrand,
                     fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -1132,57 +1133,11 @@ class _PrivacyRuleViewState extends State<PrivacyRuleView> {
       _selection.restrictUserIds.isNotEmpty ||
       _selection.restrictChatIds.isNotEmpty;
 
-  Widget _visibilityRow(int index) {
-    final c = context.colors;
-    final selected =
-        _selection.visibility == PrivacyVisibilityOption.values[index];
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _select(index),
-      child: SizedBox(
-        height: 54,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  AppStrings.t(_labels[index]),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 16, color: c.textPrimary),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                width: 23,
-                height: 23,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: selected ? AppTheme.brand : c.textTertiary,
-                    width: selected ? 2.5 : 2,
-                  ),
-                ),
-                child: selected
-                    ? Center(
-                        child: Container(
-                          width: 11,
-                          height: 11,
-                          decoration: BoxDecoration(
-                            color: AppTheme.brand,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      )
-                    : null,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _visibilityRow(int index) => SettingsChoiceRow(
+    title: _labels[index],
+    selected: _selection.visibility == PrivacyVisibilityOption.values[index],
+    onTap: () => _select(index),
+  );
 
   Widget _exceptionGroup({
     required String label,
@@ -1192,40 +1147,15 @@ class _PrivacyRuleViewState extends State<PrivacyRuleView> {
     final c = context.colors;
     return Column(
       children: [
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        SettingsRow(
+          title: label,
+          value: entries.isEmpty
+              ? AppStringKeys.privacyAddUsers
+              : '${entries.length}',
           onTap: () => _addException(allow: allow),
-          child: SizedBox(
-            height: 56,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      AppStrings.t(label),
-                      style: TextStyle(fontSize: 16, color: c.textPrimary),
-                    ),
-                  ),
-                  Text(
-                    entries.isEmpty
-                        ? AppStrings.t(AppStringKeys.privacyAddUsers)
-                        : '${entries.length}',
-                    style: TextStyle(fontSize: 16, color: AppTheme.brand),
-                  ),
-                  const SizedBox(width: 5),
-                  AppIcon(
-                    HeroAppIcons.chevronRight,
-                    size: 14,
-                    color: c.textTertiary,
-                  ),
-                ],
-              ),
-            ),
-          ),
         ),
         for (final entry in entries) ...[
-          const InsetDivider(leadingInset: 56),
+          const SettingsDivider(),
           SizedBox(
             height: 54,
             child: Padding(
@@ -1244,7 +1174,7 @@ class _PrivacyRuleViewState extends State<PrivacyRuleView> {
                       entry.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 15, color: c.textPrimary),
+                      style: SettingsMetrics.title(c.textPrimary),
                     ),
                   ),
                   GestureDetector(
@@ -1273,206 +1203,47 @@ class _PrivacyRuleViewState extends State<PrivacyRuleView> {
     required PrivacyVisibilityOption value,
     required PrivacyVisibilityOption selected,
     required ValueChanged<PrivacyVisibilityOption> onTap,
-  }) {
-    final c = context.colors;
-    final isSelected = selected == value;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => onTap(value),
-      child: SizedBox(
-        height: 54,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  AppStrings.t(label),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 16, color: c.textPrimary),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                width: 23,
-                height: 23,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: isSelected ? AppTheme.brand : c.textTertiary,
-                    width: isSelected ? 2.5 : 2,
-                  ),
-                ),
-                child: isSelected
-                    ? Center(
-                        child: Container(
-                          width: 11,
-                          height: 11,
-                          decoration: BoxDecoration(
-                            color: AppTheme.brand,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      )
-                    : null,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  }) => SettingsChoiceRow(
+    title: label,
+    selected: selected == value,
+    onTap: () => onTap(value),
+  );
 
   Widget _navigationAction({
     required String label,
     required String value,
     required VoidCallback onTap,
-  }) {
-    final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(
-        height: 56,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  AppStrings.t(label),
-                  style: TextStyle(fontSize: 16, color: c.textPrimary),
-                ),
-              ),
-              const SizedBox(width: 12),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 150),
-                child: Text(
-                  AppStrings.t(value),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.right,
-                  style: TextStyle(fontSize: 14, color: c.textSecondary),
-                ),
-              ),
-              const SizedBox(width: 5),
-              AppIcon(
-                HeroAppIcons.chevronRight,
-                size: 14,
-                color: c.textTertiary,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  }) => SettingsRow(title: label, value: value, onTap: onTap);
 
   Widget _toggleAction({
     required String label,
     required bool value,
     required ValueChanged<bool> onChanged,
-  }) {
-    final c = context.colors;
-    return SizedBox(
-      height: 56,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                AppStrings.t(label),
-                style: TextStyle(fontSize: 16, color: c.textPrimary),
-              ),
-            ),
-            AppSwitch(value: value, onChanged: onChanged),
-          ],
-        ),
-      ),
-    );
-  }
+  }) => SettingsSwitchRow(title: label, value: value, onChanged: onChanged);
 
-  Widget _publicPhotoAction() {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _updatePublicPhoto,
-      child: SizedBox(
-        height: 58,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              AppIcon(HeroAppIcons.camera, size: 24, color: AppTheme.brand),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  AppStrings.t(AppStringKeys.privacyUpdatePublicPhoto),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 16, color: AppTheme.brand),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _removePublicPhotoAction() {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _removePublicPhoto,
-      child: SizedBox(
-        height: 58,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              PhotoAvatar(
-                title: AppStrings.t(AppStringKeys.privacyProfilePhoto),
-                photo: _publicPhotoRef,
-                size: 34,
-              ),
-              const SizedBox(width: 10),
-              Text(
-                AppStrings.t(AppStringKeys.privacyRemovePublicPhoto),
-                style: const TextStyle(fontSize: 16, color: Color(0xffe53935)),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _privacySectionLabel(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 0, 16, 7),
-    child: Align(
-      alignment: Alignment.centerLeft,
-      child: Text(
-        text,
-        style: TextStyle(
-          color: AppTheme.brand,
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    ),
+  Widget _publicPhotoAction() => SettingsRow(
+    title: AppStringKeys.privacyUpdatePublicPhoto,
+    titleColor: AppTheme.brand,
+    leading: const SettingsLeadingIcon(icon: HeroAppIcons.camera),
+    showChevron: false,
+    onTap: _updatePublicPhoto,
   );
 
-  Widget _hint(String text) {
-    final c = context.colors;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Text(
-        text,
-        style: TextStyle(fontSize: 13, height: 1.35, color: c.textTertiary),
-      ),
-    );
-  }
+  Widget _removePublicPhotoAction() => SettingsRow(
+    title: AppStringKeys.privacyRemovePublicPhoto,
+    titleColor: AppTheme.tagRed,
+    leading: PhotoAvatar(
+      title: AppStrings.t(AppStringKeys.privacyProfilePhoto),
+      photo: _publicPhotoRef,
+      size: AppIconSize.xl,
+    ),
+    showChevron: false,
+    onTap: _removePublicPhoto,
+  );
+
+  Widget _privacySectionLabel(String text) => SettingsSectionHeader.text(text);
+
+  Widget _hint(String text) => SettingsNote(text: text);
 
   Widget _card(List<Widget> children) {
     return SettingsCard(children: children);
@@ -1510,6 +1281,8 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
   Map<String, dynamic>? _current;
   List<Map<String, dynamic>> _others = [];
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
 
   @override
   void initState() {
@@ -1532,10 +1305,25 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
           _others.add(s);
         }
       }
+      _everLoaded = true;
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) {
+        if (!_everLoaded) {
+          setState(() => _loadFailed = true);
+          return;
+        }
+        showErrorToast(context, error);
+      }
     }
     if (mounted) setState(() => _loading = false);
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   Future<void> _terminate(Map<String, dynamic> session) async {
@@ -1555,7 +1343,7 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
       await _client.query({'@type': 'terminateSession', 'session_id': id});
       setState(() => _others.removeWhere((s) => s.int64('id') == id));
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     }
   }
 
@@ -1571,7 +1359,7 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
       await _client.query({'@type': 'terminateAllOtherSessions'});
       setState(() => _others = []);
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     }
   }
 
@@ -1607,49 +1395,20 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
             ),
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))
+          : _loadFailed
+          ? AppEmptyState.failed(onRetry: _retryLoad)
           : SettingsListView(
               children: [
-                if (!isOhosTarget) ...[
+                if (!isOhosTarget && !Platform.isMacOS) ...[
                   _card([
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _scanLoginQr,
-                      child: SizedBox(
-                        height: 54,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Row(
-                            children: [
-                              AppIcon(
-                                HeroAppIcons.qrcode,
-                                size: 22,
-                                color: AppTheme.brand,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  AppStrings.t(
-                                    AppStringKeys.privacyScanLoginQr,
-                                  ),
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    color: c.textPrimary,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                              AppIcon(
-                                HeroAppIcons.chevronRight,
-                                size: 14,
-                                color: c.textTertiary,
-                              ),
-                            ],
-                          ),
-                        ),
+                    SettingsRow(
+                      title: AppStringKeys.privacyScanLoginQr,
+                      leading: const SettingsLeadingIcon(
+                        icon: HeroAppIcons.qrcode,
                       ),
+                      onTap: _scanLoginQr,
                     ),
                   ]),
-                  const SizedBox(height: 14),
                 ],
                 if (_current != null) ...[
                   const SettingsSectionHeader(
@@ -1659,35 +1418,25 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
                   const SizedBox(height: 14),
                 ],
                 if (_others.isNotEmpty) ...[
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _terminateAll,
-                    child: _card([
-                      SizedBox(
-                        height: 50,
-                        child: Center(
-                          child: Text(
-                            AppStrings.t(
-                              AppStringKeys.privacyTerminateAllOtherSessions,
-                            ),
-                            style: TextStyle(
-                              fontSize: 16,
-                              color: AppTheme.tagRed,
-                            ),
-                          ),
-                        ),
+                  _card([
+                    SettingsRow(
+                      title: AppStringKeys.privacyTerminateAllOtherSessions,
+                      titleColor: AppTheme.tagRed,
+                      leading: SettingsLeadingIcon(
+                        icon: HeroAppIcons.rightFromBracket,
+                        color: AppTheme.tagRed,
                       ),
-                    ]),
-                  ),
-                  const SizedBox(height: 14),
+                      showChevron: false,
+                      onTap: _terminateAll,
+                    ),
+                  ]),
                   const SettingsSectionHeader(
                     AppStringKeys.privacyOtherDevices,
                   ),
                   _card([
                     for (var i = 0; i < _others.length; i++) ...[
                       _sessionRow(_others[i]),
-                      if (i < _others.length - 1)
-                        const InsetDivider(leadingInset: 16),
+                      if (i < _others.length - 1) const SettingsDivider.text(),
                     ],
                   ]),
                 ] else ...[
@@ -1720,36 +1469,48 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
     final c = context.colors;
     final app = _sessionTitle(s);
     final device = s.str('device_model') ?? '';
-    final platform = s.str('platform') ?? '';
+    // `platform` describes how the app was registered with Telegram, not the
+    // device: every Mithka reads "iOS" there. The system version is the
+    // device's own, and the last-active date tells equal devices apart.
+    final system = s.str('system_version') ?? '';
     final location = s.str('location') ?? '';
-    final subtitle = [
-      device,
-      platform,
+    final lastActive = s.integer('last_active_date') ?? 0;
+    final subtitle = [device, system].where((e) => e.isNotEmpty).join(' · ');
+    final activity = [
       location,
+      if (!current && lastActive > 0)
+        AppStrings.t(AppStringKeys.privacyDeviceLastActive, {
+          'value1': DateText.listLabel(lastActive),
+        }),
     ].where((e) => e.isNotEmpty).join(' · ');
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: current ? null : () => _terminate(s),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: EdgeInsets.symmetric(
+          horizontal: SettingsMetrics.inset,
+          vertical: AppSpacing.md,
+        ),
         child: Row(
           children: [
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    app,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                      color: c.textPrimary,
-                    ),
-                  ),
+                  Text(app, style: SettingsMetrics.title(c.textPrimary)),
                   if (subtitle.isNotEmpty) ...[
                     const SizedBox(height: 3),
                     Text(
                       subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: c.textSecondary),
+                    ),
+                  ],
+                  if (activity.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      activity,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 13, color: c.textSecondary),
@@ -1761,7 +1522,7 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
             if (!current)
               Text(
                 AppStrings.t(AppStringKeys.privacyTerminateSession),
-                style: TextStyle(fontSize: 14, color: AppTheme.tagRed),
+                style: SettingsMetrics.title(AppTheme.tagRed),
               ),
           ],
         ),
@@ -1771,11 +1532,21 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
 
   String _sessionTitle(Map<String, dynamic> session) {
     final app = session.str('application_name') ?? '';
-    return app.isEmpty ? AppStrings.t(AppStringKeys.privacyDeviceApp) : app;
+    final version = session.str('application_version') ?? '';
+    if (app.isEmpty) return AppStrings.t(AppStringKeys.privacyDeviceApp);
+    return version.isEmpty ? app : '$app $version';
   }
 }
 
 // MARK: - Block list
+
+/// [sender] is the TDLib `MessageSender` to pass back when unblocking.
+typedef _BlockedSender = ({
+  Map<String, dynamic> sender,
+  int? userId,
+  String name,
+  TdFileRef? photo,
+});
 
 class BlockedUsersView extends StatefulWidget {
   const BlockedUsersView({super.key});
@@ -1786,8 +1557,9 @@ class BlockedUsersView extends StatefulWidget {
 
 class _BlockedUsersViewState extends State<BlockedUsersView> {
   final TdClient _client = TdClient.shared;
-  List<Contact> _blocked = [];
+  List<_BlockedSender> _blocked = [];
   bool _loading = true;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -1797,48 +1569,75 @@ class _BlockedUsersViewState extends State<BlockedUsersView> {
 
   Future<void> _load() async {
     try {
-      final res = await _client.query({
-        '@type': 'getBlockedMessageSenders',
-        'block_list': {'@type': 'blockListMain'},
-        'offset': 0,
-        'limit': 100,
-      });
-      final senders = res.objects('senders') ?? const <Map<String, dynamic>>[];
-      final loaded = <Contact>[];
-      for (final s in senders) {
-        final uid = s.int64('user_id');
-        if (uid == null) continue;
-        try {
-          final user = await _client.query({
-            '@type': 'getUser',
-            'user_id': uid,
-          });
-          loaded.add(
-            Contact(
-              id: uid,
-              name: TDParse.userName(user),
-              username: user.obj('usernames')?.str('editable_username'),
-              statusText: '',
-              photo: TDParse.smallPhoto(user.obj('profile_photo')),
-            ),
-          );
-        } catch (_) {}
+      final loaded = <_BlockedSender>[];
+      const limit = 100;
+      for (var offset = 0; ; offset += limit) {
+        final res = await _client.query({
+          '@type': 'getBlockedMessageSenders',
+          'block_list': {'@type': 'blockListMain'},
+          'offset': offset,
+          'limit': limit,
+        });
+        final senders =
+            res.objects('senders') ?? const <Map<String, dynamic>>[];
+        final page = await Future.wait(senders.map(_resolve));
+        loaded.addAll(page.nonNulls);
+        if (senders.length < limit) break;
       }
       _blocked = loaded;
-    } catch (_) {}
+      _failed = false;
+    } catch (error) {
+      debugPrint('Loading blocked users failed: $error');
+      _failed = true;
+    }
     if (mounted) setState(() => _loading = false);
   }
 
-  Future<void> _unblock(Contact u) async {
+  /// Null when the account behind the sender can no longer be read.
+  Future<_BlockedSender?> _resolve(Map<String, dynamic> sender) async {
+    final chatId = sender.int64('chat_id');
+    try {
+      if (chatId != null) {
+        // Channels and anonymous admins are blocked as chats.
+        final chat = await _client.query({
+          '@type': 'getChat',
+          'chat_id': chatId,
+        });
+        return (
+          sender: sender,
+          userId: null,
+          name: chat.str('title') ?? '',
+          photo: TDParse.smallPhoto(chat.obj('photo')),
+        );
+      }
+      final userId = sender.int64('user_id');
+      if (userId == null) return null;
+      final user = await _client.query({'@type': 'getUser', 'user_id': userId});
+      return (
+        sender: sender,
+        userId: userId,
+        name: TDParse.userName(user),
+        photo: TDParse.smallPhoto(user.obj('profile_photo')),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _unblock(_BlockedSender blocked) async {
     try {
       await _client.query({
         '@type': 'setMessageSenderBlockList',
-        'sender_id': {'@type': 'messageSenderUser', 'user_id': u.id},
+        'sender_id': blocked.sender,
         'block_list': null,
       });
-      KeywordBlocker.shared.removeBlockedSender(u.id);
-      setState(() => _blocked.removeWhere((x) => x.id == u.id));
-    } catch (_) {}
+      if (blocked.userId case final userId?) {
+        KeywordBlocker.shared.removeBlockedSender(userId);
+      }
+      if (mounted) setState(() => _blocked.remove(blocked));
+    } catch (error) {
+      if (mounted) showErrorToast(context, error);
+    }
   }
 
   @override
@@ -1849,6 +1648,14 @@ class _BlockedUsersViewState extends State<BlockedUsersView> {
       onBack: () => Navigator.of(context).pop(),
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))
+          // "No blocked users" after a failed load would be a false all-clear.
+          : _failed
+          ? AppEmptyState.failed(
+              onRetry: () {
+                setState(() => _loading = true);
+                unawaited(_load());
+              },
+            )
           : _blocked.isEmpty
           ? Center(
               child: Text(
@@ -1867,7 +1674,7 @@ class _BlockedUsersViewState extends State<BlockedUsersView> {
     );
   }
 
-  Widget _row(Contact u) {
+  Widget _row(_BlockedSender u) {
     return SettingsRow(
       title: u.name,
       leading: PhotoAvatar(title: u.name, photo: u.photo, size: 36),

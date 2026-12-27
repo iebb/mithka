@@ -10,6 +10,15 @@ import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/date_text.dart';
 
+/// The accent for controls drawn on [background].
+///
+/// The default outgoing bubble is the brand colour itself, so a brand coloured
+/// tick, border or percentage on it was there but could not be seen.
+Color messageCardAccent(Color background, Color foreground) =>
+    contrastRatio(AppTheme.brand, background) >= 1.8
+    ? AppTheme.brand
+    : foreground;
+
 class MessageContactCardContent extends StatelessWidget {
   const MessageContactCardContent({
     super.key,
@@ -56,6 +65,7 @@ class MessageContactCardContent extends StatelessWidget {
               title: contact.displayName,
               initials: initials,
               accountSlot: accountSlot,
+              accent: messageCardAccent(background, foreground),
             ),
             const SizedBox(width: 11),
             Expanded(
@@ -68,14 +78,14 @@ class MessageContactCardContent extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       color: foreground,
                     ),
                   ),
                   if (contact.phoneNumber.isNotEmpty) ...[
                     const SizedBox(height: 3),
                     Text(
-                      contact.phoneNumber,
+                      TDParse.formatPhone(contact.phoneNumber),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 13, color: secondary),
@@ -107,12 +117,14 @@ class _ContactCardAvatar extends StatefulWidget {
     required this.title,
     required this.initials,
     this.accountSlot,
+    required this.accent,
   });
 
   final int userId;
   final String title;
   final String initials;
   final int? accountSlot;
+  final Color accent;
 
   @override
   State<_ContactCardAvatar> createState() => _ContactCardAvatarState();
@@ -155,17 +167,17 @@ class _ContactCardAvatarState extends State<_ContactCardAvatar> {
       height: 44,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: AppTheme.brand.withValues(alpha: 0.16),
+        color: widget.accent.withValues(alpha: 0.16),
         shape: BoxShape.circle,
       ),
       child: widget.initials.isEmpty
-          ? AppIcon(HeroAppIcons.idBadge, size: 22, color: AppTheme.brand)
+          ? AppIcon(HeroAppIcons.idBadge, size: 22, color: widget.accent)
           : Text(
               widget.initials.toUpperCase(),
               style: TextStyle(
                 fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.brand,
+                fontWeight: FontWeight.w500,
+                color: widget.accent,
               ),
             ),
     );
@@ -230,7 +242,7 @@ class MessagePollContent extends StatelessWidget {
                       : poll.question,
                   style: TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: foreground,
                   ),
                 ),
@@ -250,6 +262,7 @@ class MessagePollContent extends StatelessWidget {
                     enabled: !poll.isClosed && onVote != null,
                     foreground: foreground,
                     secondary: secondary,
+                    accent: messageCardAccent(background, foreground),
                     onTap: () => onVote?.call(option.index),
                   ),
                   if (option != poll.options.last) const SizedBox(height: 7),
@@ -292,8 +305,8 @@ class MessagePollContent extends StatelessWidget {
                             AppStringKeys.messagePollStop.l10n(context),
                             style: TextStyle(
                               fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.brand,
+                              fontWeight: FontWeight.w500,
+                              color: messageCardAccent(background, foreground),
                             ),
                           ),
                         ),
@@ -310,6 +323,7 @@ class MessagePollContent extends StatelessWidget {
                           label: AppStrings.t(
                             AppStringKeys.pollComposerAddOption,
                           ),
+                          accent: messageCardAccent(background, foreground),
                           onTap: onAddOption,
                         ),
                       if (poll.canAddOption && poll.canGetVoters)
@@ -320,6 +334,7 @@ class MessagePollContent extends StatelessWidget {
                           label: AppStrings.t(
                             AppStringKeys.messageSpecialContentViewResults,
                           ),
+                          accent: messageCardAccent(background, foreground),
                           onTap: onShowResults,
                         ),
                     ],
@@ -335,7 +350,14 @@ class MessagePollContent extends StatelessWidget {
 }
 
 class _PollTextAction extends StatelessWidget {
-  const _PollTextAction({super.key, required this.label, required this.onTap});
+  const _PollTextAction({
+    super.key,
+    required this.label,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final Color accent;
 
   final String label;
   final VoidCallback? onTap;
@@ -350,8 +372,8 @@ class _PollTextAction extends StatelessWidget {
         label,
         style: TextStyle(
           fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: AppTheme.brand,
+          fontWeight: FontWeight.w500,
+          color: accent,
         ),
       ),
     ),
@@ -366,6 +388,7 @@ class _PollOptionRow extends StatelessWidget {
     required this.enabled,
     required this.foreground,
     required this.secondary,
+    required this.accent,
     required this.onTap,
   });
 
@@ -375,6 +398,7 @@ class _PollOptionRow extends StatelessWidget {
   final bool enabled;
   final Color foreground;
   final Color secondary;
+  final Color accent;
   final VoidCallback onTap;
 
   @override
@@ -392,7 +416,7 @@ class _PollOptionRow extends StatelessWidget {
               child: FractionallySizedBox(
                 alignment: Alignment.centerLeft,
                 widthFactor: percentage / 100,
-                child: Container(color: AppTheme.brand.withValues(alpha: 0.13)),
+                child: Container(color: accent.withValues(alpha: 0.13)),
               ),
             ),
           ),
@@ -403,7 +427,7 @@ class _PollOptionRow extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(
                 color: option.isChosen
-                    ? AppTheme.brand
+                    ? accent
                     : secondary.withValues(alpha: 0.3),
                 width: option.isChosen ? 1.2 : 0.7,
               ),
@@ -420,7 +444,7 @@ class _PollOptionRow extends StatelessWidget {
                               ? HeroAppIcons.square
                               : HeroAppIcons.circle),
                     size: 18,
-                    color: option.isChosen ? AppTheme.brand : secondary,
+                    color: option.isChosen ? accent : secondary,
                   ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -435,8 +459,8 @@ class _PollOptionRow extends StatelessWidget {
                     '$percentage%',
                     style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: option.isChosen ? AppTheme.brand : secondary,
+                      fontWeight: FontWeight.w500,
+                      color: option.isChosen ? accent : secondary,
                     ),
                   ),
                 ],
@@ -489,7 +513,7 @@ class MessageChecklistContent extends StatelessWidget {
                 : checklist.title,
             style: TextStyle(
               fontSize: 15,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               color: foreground,
             ),
           ),
@@ -554,15 +578,15 @@ class MessageChecklistContent extends StatelessWidget {
                       AppIcon(
                         HeroAppIcons.plus,
                         size: 15,
-                        color: AppTheme.brand,
+                        color: messageCardAccent(background, foreground),
                       ),
                       const SizedBox(width: 3),
                       Text(
                         AppStringKeys.messageChecklistAdd.l10n(context),
                         style: TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.brand,
+                          fontWeight: FontWeight.w500,
+                          color: messageCardAccent(background, foreground),
                         ),
                       ),
                     ],
@@ -606,7 +630,10 @@ class MessageStoryContent extends StatelessWidget {
         color: background,
         borderRadius: borderRadius ?? BorderRadius.circular(AppRadius.control),
         border: Border.all(
-          color: AppTheme.brand.withValues(alpha: 0.35),
+          color: messageCardAccent(
+            background,
+            foreground,
+          ).withValues(alpha: 0.35),
           width: 0.8,
         ),
       ),
@@ -621,7 +648,7 @@ class MessageStoryContent extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppRadius.card),
             ),
             child: const AppIcon(
-              HeroAppIcons.circleNotch,
+              HeroAppIcons.images,
               size: 23,
               color: Colors.white,
             ),
@@ -635,7 +662,7 @@ class MessageStoryContent extends StatelessWidget {
                   AppStringKeys.messageStoryShared.l10n(context),
                   style: TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: foreground,
                   ),
                 ),
@@ -721,7 +748,10 @@ class MessageSummaryCardContent extends StatelessWidget {
                 height: 38,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppTheme.brand.withValues(alpha: 0.15),
+                  color: messageCardAccent(
+                    background,
+                    foreground,
+                  ).withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: AppIcon(_icon, size: 20, color: AppTheme.brand),
@@ -737,7 +767,7 @@ class MessageSummaryCardContent extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         color: foreground,
                       ),
                     ),
@@ -758,8 +788,8 @@ class MessageSummaryCardContent extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.brand,
+                          fontWeight: FontWeight.w500,
+                          color: messageCardAccent(background, foreground),
                         ),
                       ),
                     ],
@@ -823,7 +853,7 @@ class MessageSuggestedPostStatusContent extends StatelessWidget {
                   style: TextStyle(
                     color: foreground,
                     fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
                 if (detail.isNotEmpty) ...[

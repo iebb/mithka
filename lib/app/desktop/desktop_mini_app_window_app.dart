@@ -149,6 +149,7 @@ class _DesktopMiniAppWindowAppState extends State<DesktopMiniAppWindowApp>
             AppTheme.applyBrand(
               usesCloudTheme ? context.colors.linkBlue : _theme.brandColor,
               onAccent: usesCloudTheme ? context.colors.onAccent : null,
+              brightness: currentTheme.brightness,
             );
             return AppKeyboardDismissOnTap(
               child: Theme(

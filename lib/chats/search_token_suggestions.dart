@@ -15,6 +15,7 @@ import '../l10n/app_localizations.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
+import '../theme/saved_messages_identity.dart';
 
 /// One row in the token suggestion list.
 class ChatSearchTokenSuggestion {
@@ -110,8 +111,8 @@ class ChatSearchTokenSuggester {
         out.add(
           ChatSearchTokenSuggestion(
             id: ids[i],
-            title: chat.title,
-            token: chat.title,
+            title: chat.visibleTitle,
+            token: chat.visibleTitle,
             photo: chat.photo,
           ),
         );
@@ -125,7 +126,7 @@ class ChatSearchTokenSuggester {
   Future<ChatSummary?> _chatSummary(int chatId) async {
     try {
       final chat = await _client.query({'@type': 'getChat', 'chat_id': chatId});
-      return TDParse.chat(chat);
+      return await flagOwnChat(TDParse.chat(chat));
     } catch (_) {
       return null;
     }

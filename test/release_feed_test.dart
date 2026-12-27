@@ -10,8 +10,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/update/release_feed.dart';
 
 void main() {
-  test('feed points at the Mithka repo', () {
-    expect(releasesPageUrl, 'https://github.com/iebb/mithka/releases');
+  test('update API and browser fallback use the same GitHub repository', () {
+    const repository = String.fromEnvironment(
+      'MITHKA_UPDATE_REPOSITORY',
+      defaultValue: 'iebb/mithka',
+    );
+    expect(releasesPageUrl, 'https://github.com/$repository/releases');
+    expect(
+      releasesApiUrl,
+      'https://api.github.com/repos/$repository/releases?per_page=10',
+    );
   });
 
   test('parseReleaseList takes the newest entry with its assets', () {

@@ -7,7 +7,6 @@
 //
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'package:apple_maps_flutter/apple_maps_flutter.dart' as amap;
 import 'package:flutter/material.dart';
@@ -18,6 +17,7 @@ import '../../components/app_icons.dart';
 import '../../components/ui_components.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
+import '../reverse_geocode.dart';
 
 class LocationDetailView extends StatefulWidget {
   const LocationDetailView({super.key, required this.location});
@@ -40,7 +40,7 @@ class _LocationDetailViewState extends State<LocationDetailView> {
     final t = widget.location.title?.trim();
     if (t != null && t.isNotEmpty) return t;
     final resolved = _resolvedAddress.trim();
-    if (resolved.isNotEmpty) return resolved.split('，').first;
+    if (resolved.isNotEmpty) return resolved.split(RegExp('[,，]')).first.trim();
     return AppStrings.t(AppStringKeys.composerLocation);
   }
 
@@ -67,30 +67,15 @@ class _LocationDetailViewState extends State<LocationDetailView> {
 
   Future<void> _reverseGeocode() async {
     setState(() => _geocoding = true);
-    try {
-      final uri = Uri.https('nominatim.openstreetmap.org', '/reverse', {
-        'format': 'jsonv2',
-        'lat': widget.location.latitude.toStringAsFixed(6),
-        'lon': widget.location.longitude.toStringAsFixed(6),
-        'accept-language': 'zh',
-        'zoom': '18',
-      });
-      final client = HttpClient();
-      final req = await client.getUrl(uri);
-      req.headers.set(HttpHeaders.userAgentHeader, 'Mithka/1.0');
-      final res = await req.close();
-      final body = await res.transform(utf8.decoder).join();
-      client.close();
-      final json = jsonDecode(body);
-      final name = (json is Map ? json['display_name'] : null) as String?;
-      if (!mounted) return;
-      setState(() {
-        _resolvedAddress = name ?? '';
-        _geocoding = false;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _geocoding = false);
-    }
+    final address = await reverseGeocode(
+      widget.location.latitude,
+      widget.location.longitude,
+    );
+    if (!mounted) return;
+    setState(() {
+      _resolvedAddress = address;
+      _geocoding = false;
+    });
   }
 
   Widget _mapWidget() {
@@ -194,7 +179,7 @@ class _LocationDetailViewState extends State<LocationDetailView> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           color: c.textPrimary,
                         ),
                       ),

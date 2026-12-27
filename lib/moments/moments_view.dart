@@ -19,7 +19,9 @@ import 'package:visibility_detector/visibility_detector.dart';
 import '../app/app_navigator.dart';
 import '../app/bottom_bar_layout.dart';
 import '../app/chat_deep_link_controller.dart';
+import '../app/desktop/desktop_video_window.dart';
 import '../app/ipad_window_chrome.dart';
+import '../app/video_split_controller.dart';
 import '../chat/chat_picker_view.dart';
 import '../chat/chat_view.dart';
 import '../chat/composer/outgoing_attachment.dart';
@@ -47,8 +49,11 @@ import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/app_text_selection_toolbar.dart';
 import '../components/desktop_content_constraint.dart';
+import '../components/discard_guard.dart';
 import '../components/drawer_avatar.dart';
+import '../components/labeled_tap.dart';
 import '../components/photo_avatar.dart';
+import '../components/root_tab_header.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../components/vip_badge.dart';
@@ -348,6 +353,17 @@ class _FeedPosition {
 // Keep the position and message until its channel can be resolved.
 typedef _FeedEntry = ({ChatMessage message, ChannelPost? post});
 
+@visibleForTesting
+bool isNativeMomentsFeedUnavailable(Object error) {
+  if (error is! TdError) return false;
+  final message = error.message.toUpperCase();
+  return error.code == 403 ||
+      message.contains('ACCESS_DENIED') ||
+      message.contains('PREMIUM_ACCOUNT_REQUIRED') ||
+      message.contains('METHOD_INVALID') ||
+      message.contains('UNKNOWN CLASS');
+}
+
 class _MomentsHistorySnapshot {
   const _MomentsHistorySnapshot(
     this.posts,
@@ -357,8 +373,14 @@ class _MomentsHistorySnapshot {
     this.nextOffset,
     this.hasMore,
     this.readPosition,
-    this.recommendationHead,
-  );
+    this.recommendationHead, {
+    this.useChannelHistoryFallback = false,
+    this.fallbackLoadedChannels = const {},
+    this.fallbackExhaustedChannels = const {},
+    this.fallbackOldestMessageByChannel = const {},
+    this.fallbackOldestDateByChannel = const {},
+    this.fallbackRecommendedChannels = const [],
+  });
 
   final Map<(int, int), _FeedEntry> posts;
   final double offset;
@@ -368,6 +390,12 @@ class _MomentsHistorySnapshot {
   final bool hasMore;
   final _FeedPosition? readPosition;
   final Set<(int, int)> recommendationHead;
+  final bool useChannelHistoryFallback;
+  final Set<int> fallbackLoadedChannels;
+  final Set<int> fallbackExhaustedChannels;
+  final Map<int, int> fallbackOldestMessageByChannel;
+  final Map<int, int> fallbackOldestDateByChannel;
+  final List<ChatSummary> fallbackRecommendedChannels;
 }
 
 class ChannelPostComment {
@@ -649,9 +677,10 @@ class _MomentsViewState extends State<MomentsView> {
       child: Column(
         children: [
           if (!widget.desktopSidebar)
-            NavHeader(
-              title: AppStringKeys.tabMoments,
+            RootTabHeader(
+              key: const ValueKey('moments-root-header'),
               leading: theme.hideBottomBar ? const DrawerAvatar() : null,
+              title: AppStrings.t(AppStringKeys.tabMoments),
             ),
           Expanded(
             child: ListView(
@@ -773,7 +802,7 @@ class _MomentsViewState extends State<MomentsView> {
                     icon: HeroAppIcons.star,
                     iconColor: const Color(0xFFFFBE00),
                     title: AppStringKeys.tabFriendMoments.l10n(context),
-                    trailing: _channelActivity(),
+                    trailing: _channelActivity(compact: true),
                     onTap: _openChannelMoments,
                   ),
                   _desktopMenuRow(
@@ -923,22 +952,37 @@ class _MomentsViewState extends State<MomentsView> {
     );
   }
 
-  Widget _channelActivity() {
+  /// [compact] is the desktop column: there the full "11 new posts" squeezed
+  /// the row's own title into an ellipsis, so only the number stays visible and
+  /// the sentence moves to the tooltip and screen readers.
+  Widget _channelActivity({bool compact = false}) {
     final unread = _unreadChannels;
     if (unread.isEmpty) return const SizedBox.shrink();
     final c = context.colors;
     final avatars = unread.take(2).toList();
+    final newPosts = AppLocalizations.of(
+      context,
+    ).format(AppStringKeys.momentsNewPostsCount, '$_newPostCount');
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          AppLocalizations.of(
-            context,
-          ).format(AppStringKeys.momentsNewPostsCount, '$_newPostCount'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 14, color: c.textSecondary),
-        ),
+        if (compact)
+          Tooltip(
+            message: newPosts,
+            child: Text(
+              '$_newPostCount',
+              semanticsLabel: newPosts,
+              maxLines: 1,
+              style: TextStyle(fontSize: 13, color: c.textSecondary),
+            ),
+          )
+        else
+          Text(
+            newPosts,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 14, color: c.textSecondary),
+          ),
         const SizedBox(width: AppSpacing.sm),
         SizedBox(
           width: avatars.length == 1 ? 30 : 48,
@@ -1056,6 +1100,14 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
   bool _hasMore = true;
   bool _loadFailed = false;
   bool _failedLoadingOlder = false;
+  bool _useChannelHistoryFallback = false;
+  bool _pendingFallbackModelReload = false;
+  final Set<int> _fallbackLoadedChannels = {};
+  final Set<int> _fallbackExhaustedChannels = {};
+  final Set<int> _fallbackFailedChannels = {};
+  final Map<int, int> _fallbackOldestMessageByChannel = {};
+  final Map<int, int> _fallbackOldestDateByChannel = {};
+  List<ChatSummary> _fallbackRecommendedChannels = const [];
   final Set<String> _loadingLikeNames = {};
   final Set<String> _loadingComments = {};
   final Set<String> _loadingReplyQuotes = {};
@@ -1082,6 +1134,12 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
   static const _perChannelPageSize = 30;
   static const _metadataHydrationLimit = 60;
   static const _feedLimit = 500;
+  static const _fallbackBatchChannels = 24;
+  static const _fallbackOlderChannels = 8;
+  static const _fallbackConcurrency = 6;
+  static const _fallbackInitialWanted = 10;
+  static const _fallbackOlderWanted = 15;
+  static const _fallbackMaxPages = 3;
 
   ChatSummary? get _scopedChannel => view.channel;
 
@@ -1110,6 +1168,14 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
       _recommendationHead = saved.recommendationHead;
       _nonMutedOnly = saved.nonMutedOnly;
       _postableChannels = saved.postableChannels;
+      _useChannelHistoryFallback = saved.useChannelHistoryFallback;
+      _fallbackLoadedChannels.addAll(saved.fallbackLoadedChannels);
+      _fallbackExhaustedChannels.addAll(saved.fallbackExhaustedChannels);
+      _fallbackOldestMessageByChannel.addAll(
+        saved.fallbackOldestMessageByChannel,
+      );
+      _fallbackOldestDateByChannel.addAll(saved.fallbackOldestDateByChannel);
+      _fallbackRecommendedChannels = List.of(saved.fallbackRecommendedChannels);
       _lastScrollOffset = saved.offset;
       _pendingScrollOffset = null;
     }
@@ -1164,6 +1230,12 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
         _hasMore,
         _readPosition,
         _recommendationHead,
+        useChannelHistoryFallback: _useChannelHistoryFallback,
+        fallbackLoadedChannels: Set.of(_fallbackLoadedChannels),
+        fallbackExhaustedChannels: Set.of(_fallbackExhaustedChannels),
+        fallbackOldestMessageByChannel: Map.of(_fallbackOldestMessageByChannel),
+        fallbackOldestDateByChannel: Map.of(_fallbackOldestDateByChannel),
+        fallbackRecommendedChannels: List.of(_fallbackRecommendedChannels),
       ),
       identifier: _scrollSessionKey,
     );
@@ -1197,6 +1269,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
   bool get _canReport =>
       _current &&
       _following &&
+      !_useChannelHistoryFallback &&
       _activeRoute &&
       !_seekingAnchor &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
@@ -1383,6 +1456,13 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
     _invalidateFeed();
     if (mounted) setState(() {});
     _loadPostableChannels();
+    if (_useChannelHistoryFallback && _hasUnloadedFallbackChannels) {
+      if (_loadingPosts) {
+        _pendingFallbackModelReload = true;
+      } else {
+        unawaited(_loadChannelPosts());
+      }
+    }
   }
 
   Future<void> _loadMe() async {
@@ -1586,16 +1666,32 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
         .toList();
     if (_scopedChannel != null) {
       posts.sort((a, b) => b.message.id.compareTo(a.message.id));
+    } else if (_useChannelHistoryFallback) {
+      posts.sort((a, b) {
+        final date = b.message.date.compareTo(a.message.date);
+        if (date != 0) return date;
+        final id = b.message.id.compareTo(a.message.id);
+        return id != 0 ? id : b.channel.id.compareTo(a.channel.id);
+      });
     }
     return _postsCache = _groupPostAlbums(posts);
   }
 
-  bool get _canLoadOlder =>
-      !_loadFailed &&
-      _hasMore &&
-      (_missingChats.isEmpty ||
-          _resolvedPosts.isNotEmpty && _entries.length < _feedLimit) &&
-      (_scopedChannel != null || _posts.length < _feedLimit);
+  bool get _canLoadOlder {
+    if (_loadFailed) return false;
+    if (_useChannelHistoryFallback) {
+      return _posts.length < _feedLimit &&
+          _fallbackCandidateChannels().any(
+            (chat) =>
+                !_fallbackExhaustedChannels.contains(chat.id) &&
+                !_fallbackFailedChannels.contains(chat.id),
+          );
+    }
+    return _hasMore &&
+        (_missingChats.isEmpty ||
+            _resolvedPosts.isNotEmpty && _entries.length < _feedLimit) &&
+        (_scopedChannel != null || _posts.length < _feedLimit);
+  }
 
   GlobalKey _postKey(ChannelPost post) {
     final identity = 'post-${post.channel.id}-${post.message.id}';
@@ -1814,12 +1910,38 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
           _oldestMessageId = page.oldestMessageId ?? _oldestMessageId;
           _hasMore = !page.reachedStart;
         }
+      } else if (_useChannelHistoryFallback) {
+        await _loadFallbackChannelPosts(loadOlder: loadOlder, refresh: refresh);
+        if (!_current) return;
       } else {
-        await _loadNativePosts(
-          loadOlder: loadOlder,
-          refresh: refresh,
-          restoring: restoring,
-        );
+        try {
+          await _loadNativePosts(
+            loadOlder: loadOlder,
+            refresh: refresh,
+            restoring: restoring,
+          );
+        } catch (error, stack) {
+          if (_current && isNativeMomentsFeedUnavailable(error)) {
+            _logFeedFailure(
+              loadOlder
+                  ? 'page'
+                  : refresh
+                  ? 'refresh'
+                  : 'initial',
+              error,
+              stack,
+            );
+            _useChannelHistoryFallback = true;
+            _nextOffset = '';
+            _readTimer?.cancel();
+            await _loadFallbackChannelPosts(
+              loadOlder: false,
+              refresh: refresh && _entries.isNotEmpty,
+            );
+          } else {
+            rethrow;
+          }
+        }
         if (!_current) return;
       }
       _invalidateFeed();
@@ -1845,19 +1967,244 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
           _loadingPosts = false;
           _refreshingLatest = false;
         });
-        _scheduleScrollRestore();
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!_current ||
-              !_canLoadOlder ||
-              !_scroll.hasClients ||
-              _pendingScrollOffset != null) {
-            return;
+        var triggeredFallbackReload = false;
+        if (_pendingFallbackModelReload && _useChannelHistoryFallback) {
+          _pendingFallbackModelReload = false;
+          if (_hasUnloadedFallbackChannels) {
+            triggeredFallbackReload = true;
+            unawaited(_loadChannelPosts());
           }
-          if (_scroll.position.extentAfter < 600) {
-            _loadChannelPosts(loadOlder: true);
-          }
-        });
+        }
+        if (!triggeredFallbackReload) {
+          _scheduleScrollRestore();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!_current ||
+                !_canLoadOlder ||
+                !_scroll.hasClients ||
+                _pendingScrollOffset != null) {
+              return;
+            }
+            if (_scroll.position.extentAfter < 600) {
+              _loadChannelPosts(loadOlder: true);
+            }
+          });
+        }
       }
+    }
+  }
+
+  List<ChatSummary> _fallbackCandidateChannels() {
+    if (view.forYou) return List.of(_fallbackRecommendedChannels);
+    final candidates = _channels
+        .where((chat) => !_nonMutedOnly || !chat.isMuted)
+        .toList();
+    candidates.sort((a, b) {
+      final date = b.date.compareTo(a.date);
+      return date != 0 ? date : b.id.compareTo(a.id);
+    });
+    return candidates;
+  }
+
+  Future<void> _loadRecommendedFallbackChannels({required bool refresh}) async {
+    if (!view.forYou) return;
+    if (_fallbackRecommendedChannels.isNotEmpty && !refresh) return;
+    final slot = widget.accountSlot;
+    final response = await TdClient.shared.queryForSlot({
+      '@type': 'getRecommendedChats',
+    }, slot);
+    if (!_current) return;
+    final ids = response.int64Array('chat_ids') ?? const <int>[];
+    if (ids.isEmpty) {
+      if (!refresh) _fallbackRecommendedChannels = const [];
+      return;
+    }
+    final chats = {
+      for (final chat in _fallbackRecommendedChannels) chat.id: chat,
+      ..._knownChannels,
+    };
+    await _loadFeedChats(ids, chats);
+    if (!_current) return;
+    final resolved = <ChatSummary>[];
+    final seen = <int>{};
+    for (final id in ids) {
+      if (!seen.add(id)) continue;
+      final chat = chats[id];
+      if (chat != null && chat.kind == ChatKind.channel) {
+        resolved.add(chat);
+      }
+    }
+    if (resolved.isNotEmpty || !refresh) {
+      _fallbackRecommendedChannels = resolved;
+    }
+  }
+
+  bool get _hasUnloadedFallbackChannels => _fallbackCandidateChannels()
+      .take(_fallbackBatchChannels)
+      .any(
+        (chat) =>
+            !_fallbackLoadedChannels.contains(chat.id) &&
+            !_fallbackFailedChannels.contains(chat.id),
+      );
+
+  int? _newestLoadedMessageIdForChannel(int chatId) {
+    int? newest;
+    for (final entry in _entries.entries) {
+      if (entry.key.$1 != chatId) continue;
+      final id = entry.value.message.id;
+      if (newest == null || id > newest) newest = id;
+    }
+    return newest;
+  }
+
+  Future<void> _loadFallbackChannelPosts({
+    required bool loadOlder,
+    required bool refresh,
+  }) async {
+    final slot = widget.accountSlot;
+    if (view.forYou) {
+      await _loadRecommendedFallbackChannels(refresh: refresh);
+      if (!_current) return;
+    }
+    final candidates = _fallbackCandidateChannels();
+    if (candidates.isEmpty) {
+      _hasMore = !view.forYou && _model.isInitialLoading;
+      return;
+    }
+
+    final targets = <ChatSummary>[];
+    final seenTargetIds = <int>{};
+    void addTarget(ChatSummary channel) {
+      if (seenTargetIds.add(channel.id)) targets.add(channel);
+    }
+
+    if (refresh) {
+      _fallbackFailedChannels.clear();
+      for (final channel in candidates.take(_fallbackBatchChannels)) {
+        addTarget(channel);
+      }
+      for (final channel in candidates) {
+        if (targets.length >= _fallbackBatchChannels) break;
+        if (_fallbackLoadedChannels.contains(channel.id)) addTarget(channel);
+      }
+    } else if (loadOlder) {
+      final loadedOpen =
+          candidates
+              .where(
+                (chat) =>
+                    _fallbackLoadedChannels.contains(chat.id) &&
+                    !_fallbackExhaustedChannels.contains(chat.id) &&
+                    !_fallbackFailedChannels.contains(chat.id),
+              )
+              .toList()
+            ..sort(
+              (a, b) => (_fallbackOldestDateByChannel[b.id] ?? b.date)
+                  .compareTo(_fallbackOldestDateByChannel[a.id] ?? a.date),
+            );
+      for (final channel in loadedOpen.take(_fallbackOlderChannels)) {
+        addTarget(channel);
+      }
+      if (targets.length < _fallbackOlderChannels) {
+        for (final channel in candidates) {
+          if (targets.length >= _fallbackOlderChannels) break;
+          if (!_fallbackLoadedChannels.contains(channel.id) &&
+              !_fallbackFailedChannels.contains(channel.id)) {
+            addTarget(channel);
+          }
+        }
+      }
+    } else {
+      for (final channel in candidates.take(_fallbackBatchChannels)) {
+        if (!_fallbackLoadedChannels.contains(channel.id) &&
+            !_fallbackFailedChannels.contains(channel.id)) {
+          addTarget(channel);
+        }
+      }
+    }
+
+    if (targets.isEmpty) {
+      _hasMore = _fallbackCandidateChannels().any(
+        (chat) =>
+            !_fallbackExhaustedChannels.contains(chat.id) &&
+            !_fallbackFailedChannels.contains(chat.id),
+      );
+      return;
+    }
+
+    var cursorIndex = 0;
+    var succeeded = 0;
+    var failed = 0;
+    final workers = math.min(_fallbackConcurrency, targets.length);
+    await Future.wait(
+      List.generate(workers, (_) async {
+        while (_current && cursorIndex < targets.length) {
+          final channel = targets[cursorIndex++];
+          final alreadyLoaded = _fallbackLoadedChannels.contains(channel.id);
+          final pagingOlder = loadOlder && alreadyLoaded;
+          final knownNewest = refresh && alreadyLoaded
+              ? _newestLoadedMessageIdForChannel(channel.id)
+              : null;
+          try {
+            final page = await loadChannelHistory(
+              query: (request) => TdClient.shared.queryForSlot(request, slot),
+              chatId: channel.id,
+              fromMessageId: pagingOlder
+                  ? (_fallbackOldestMessageByChannel[channel.id] ?? 0)
+                  : 0,
+              wanted: pagingOlder
+                  ? _fallbackOlderWanted
+                  : _fallbackInitialWanted,
+              knownNewestMessageId: knownNewest,
+              maxPages: _fallbackMaxPages,
+              cancelled: () => !_current,
+            );
+            if (!_current) return;
+            succeeded++;
+            _fallbackLoadedChannels.add(channel.id);
+            if (refresh && !page.reconnected && knownNewest != null) {
+              _entries.removeWhere((key, _) => key.$1 == channel.id);
+              _fallbackOldestMessageByChannel.remove(channel.id);
+              _fallbackOldestDateByChannel.remove(channel.id);
+              _fallbackExhaustedChannels.remove(channel.id);
+            }
+            for (final message in page.messages) {
+              _entries[(channel.id, message.id)] = _feedEntry(message, channel);
+            }
+            if (!refresh || !page.reconnected || knownNewest == null) {
+              final oldestId = page.oldestMessageId;
+              if (oldestId != null) {
+                final previous = _fallbackOldestMessageByChannel[channel.id];
+                if (previous == null || oldestId < previous) {
+                  _fallbackOldestMessageByChannel[channel.id] = oldestId;
+                }
+              }
+              final oldestDate = page.oldestDate;
+              if (oldestDate != null) {
+                final previous = _fallbackOldestDateByChannel[channel.id];
+                if (previous == null || oldestDate < previous) {
+                  _fallbackOldestDateByChannel[channel.id] = oldestDate;
+                }
+              }
+              if (page.reachedStart) {
+                _fallbackExhaustedChannels.add(channel.id);
+              }
+            }
+          } catch (error, stack) {
+            failed++;
+            _fallbackFailedChannels.add(channel.id);
+            if (_current) _logFeedFailure('channelHistory', error, stack);
+          }
+        }
+      }),
+    );
+    if (!_current) return;
+    _hasMore = _fallbackCandidateChannels().any(
+      (chat) =>
+          !_fallbackExhaustedChannels.contains(chat.id) &&
+          !_fallbackFailedChannels.contains(chat.id),
+    );
+    if (succeeded == 0 && failed > 0 && _entries.isEmpty) {
+      _loadFailed = true;
+      _failedLoadingOlder = loadOlder;
     }
   }
 
@@ -2456,10 +2803,13 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
     );
   }
 
+  bool _sendingReply = false;
+
   Future<void> _sendQuickReply() async {
     final post = _replyPost;
     final text = _replyController.text.trim();
-    if (post == null || text.isEmpty) return;
+    if (post == null || text.isEmpty || _sendingReply) return;
+    _sendingReply = true;
     try {
       final target = await _resolveThreadTarget(post);
       if (target == null) {
@@ -2478,6 +2828,8 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
           AppStrings.t(AppStringKeys.momentsReplyFailed, {'value1': e}),
         );
       }
+    } finally {
+      _sendingReply = false;
     }
   }
 
@@ -2601,7 +2953,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
                       child: Icon(
                         _nonMutedOnly
                             ? HeroAppIcons.solidBell.data
-                            : HeroAppIcons.bellSlash.data,
+                            : HeroAppIcons.bell.data,
                         size: 24,
                         color: _nonMutedOnly ? AppTheme.brand : c.textPrimary,
                       ),
@@ -2844,7 +3196,7 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
                 constraints: const BoxConstraints(minHeight: 38),
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
-                  color: c.searchFill,
+                  color: c.insetFill,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
                 child: Row(
@@ -2874,10 +3226,17 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
                       onTap: _sendQuickReply,
                       child: Padding(
                         padding: const EdgeInsets.only(left: 10),
-                        child: AppIcon(
-                          HeroAppIcons.paperPlane,
-                          size: 22,
-                          color: AppTheme.brand,
+                        child: ListenableBuilder(
+                          listenable: _replyController,
+                          builder: (context, _) => AppIcon(
+                            HeroAppIcons.paperPlane,
+                            size: 22,
+                            color: AppTheme.brand.withValues(
+                              alpha: _replyController.text.trim().isEmpty
+                                  ? 0.4
+                                  : 1,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -2893,13 +3252,18 @@ class _ChannelMomentsViewState extends State<_ChannelMomentsFeed>
 
   Widget _empty() {
     final c = context.colors;
-    final loading = _loadingPosts;
+    final loading =
+        _loadingPosts ||
+        (_useChannelHistoryFallback &&
+            !view.forYou &&
+            _channels.isEmpty &&
+            _model.isInitialLoading);
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           loading
-              ? const CircularProgressIndicator()
+              ? const AppActivityIndicator(size: 24)
               : AppIcon(
                   HeroAppIcons.towerBroadcast,
                   size: 46,

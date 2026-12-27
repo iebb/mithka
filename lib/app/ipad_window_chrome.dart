@@ -41,6 +41,10 @@ int? _cachedHostMajorVersion;
 /// the interface-size view's units, keeping the clearance the same on screen
 /// at every interface size.
 double iPadWindowChromeInsetOf(BuildContext context) {
+  // Decided before the display is read: while a desktop window moves between
+  // monitors its view can name one that is already gone, and asking for it
+  // throws in whatever header happens to rebuild.
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return 0;
   final view = View.of(context);
   final scale = ScaledAppView.scaleOf(context);
   return iPadWindowChromeInset(

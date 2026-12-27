@@ -1,4 +1,36 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// The device name Telegram shows in the list of signed-in devices when the
+/// user has not chosen one.
+String apiCredentialsDeviceModelHint(TargetPlatform platform) =>
+    switch (platform) {
+      TargetPlatform.android => 'Android',
+      TargetPlatform.iOS => 'iPhone',
+      TargetPlatform.macOS => 'Mac',
+      TargetPlatform.windows => 'Windows PC',
+      TargetPlatform.linux => 'Linux PC',
+      // fuchsia and the ohos fork's extra enum value are unnamed in stock
+      // code; a generic hint keeps the TDLib device-model field usable.
+      _ => 'Device',
+    };
+
+/// The system version Telegram shows there when the user has not chosen one.
+String apiCredentialsSystemVersionHint() {
+  try {
+    final version = Platform.operatingSystemVersion.trim();
+    if (Platform.isMacOS) {
+      // Dart reports "Version 26.6 (Build 25G80)".
+      final number = RegExp(r'\d+(?:\.\d+)*').firstMatch(version)?[0];
+      if (number != null) return 'macOS $number';
+    }
+    return version.isEmpty ? Platform.operatingSystem : version;
+  } catch (_) {
+    return Platform.operatingSystem;
+  }
+}
 
 class ApiCredentialsConfig {
   const ApiCredentialsConfig({

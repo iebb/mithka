@@ -32,7 +32,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _chatId = 901;
 const _userId = 901;
-const _deletedName = 'Deleted Account';
+const _deletedName = 'Deleted account';
 
 Map<String, dynamic> _message(int id) => {
   '@type': 'message',
@@ -231,7 +231,7 @@ void main() {
       // whole input for a deleted account.
       expect(find.textContaining('send messages'), findsNothing);
       // No status line under the title: the deleted account has no presence.
-      expect(find.text('online'), findsNothing);
+      expect(find.text('Online'), findsNothing);
       expect(find.textContaining('last seen'), findsNothing);
       // A stale getUserFullInfo/canSendMessageToUser may still claim calls
       // are possible; a deleted peer never offers them.

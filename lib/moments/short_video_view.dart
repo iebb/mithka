@@ -1,14 +1,18 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../app/app_navigator.dart';
 import '../app/ipad_window_chrome.dart';
 import '../chat/chat_picker_view.dart';
 import '../chat/chat_view.dart';
 import '../chat/media/video_player_view.dart';
 import '../components/app_icons.dart';
+import '../components/labeled_tap.dart';
 import '../components/photo_avatar.dart';
+import '../components/ui_components.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_image_loader.dart';
@@ -117,7 +121,9 @@ class _ShortVideoChatPickerState extends State<_ShortVideoChatPicker> {
     if (eligible == null) {
       return const Scaffold(
         backgroundColor: Color(0xFF111214),
-        body: Center(child: CircularProgressIndicator(color: Colors.white)),
+        body: Center(
+          child: AppActivityIndicator(size: 24, color: Colors.white),
+        ),
       );
     }
     return ChatPickerView(
@@ -312,7 +318,7 @@ class _ShortVideoViewState extends State<ShortVideoView> {
           children: [
             if (_loading)
               const Center(
-                child: CircularProgressIndicator(color: Colors.white),
+                child: AppActivityIndicator(size: 24, color: Colors.white),
               )
             else if (_videos.isEmpty)
               _emptyState()
@@ -510,7 +516,7 @@ class _ShortVideoViewState extends State<ShortVideoView> {
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 15,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   shadows: [Shadow(blurRadius: 8)],
                 ),
               ),
@@ -544,6 +550,7 @@ class _ShortVideoViewState extends State<ShortVideoView> {
         children: [
           _roundButton(
             icon: HeroAppIcons.chevronLeft,
+            label: AppStrings.t(AppStringKeys.navigationBack),
             onTap: () => Navigator.of(context).maybePop(),
           ),
           const SizedBox(width: 10),
@@ -560,7 +567,11 @@ class _ShortVideoViewState extends State<ShortVideoView> {
               ),
             ),
           ),
-          _roundButton(icon: HeroAppIcons.gear, onTap: _configureDuration),
+          _roundButton(
+            icon: HeroAppIcons.gear,
+            label: AppStrings.t(AppStringKeys.profileSettings),
+            onTap: _configureDuration,
+          ),
         ],
       ),
     );
@@ -568,10 +579,12 @@ class _ShortVideoViewState extends State<ShortVideoView> {
 
   Widget _roundButton({
     required AppIconData icon,
+    required String label,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return LabeledTap(
+      label: label,
+      borderRadius: BorderRadius.circular(999),
       onTap: onTap,
       child: Container(
         width: 42,

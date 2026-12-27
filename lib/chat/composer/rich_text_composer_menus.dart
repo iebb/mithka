@@ -348,7 +348,7 @@ class _RichTableInsertIcon extends StatelessWidget {
               style: TextStyle(
                 color: color,
                 fontSize: 16,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 height: 1,
                 decoration: TextDecoration.none,
               ),
@@ -489,7 +489,7 @@ class _RichBlockInsertMenu extends StatelessWidget {
               AppStringKeys.richTextComposerInsert.l10n(context),
               style: AppTextStyle.callout(
                 context.colors.textSecondary,
-                weight: AppTextWeight.semibold,
+                weight: AppTextWeight.medium,
               ),
             ),
           ),
@@ -693,8 +693,11 @@ class _RichValueDialogState extends State<_RichValueDialog> {
               style: AppTextStyle.body(c.textPrimary),
               decoration: InputDecoration(
                 filled: true,
-                fillColor: c.searchFill,
-                border: InputBorder.none,
+                fillColor: c.insetFill,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.control),
+                  borderSide: BorderSide.none,
+                ),
                 hintText: widget.hint.l10n(context),
               ),
             ),
@@ -710,7 +713,7 @@ class _RichValueDialogState extends State<_RichValueDialog> {
                     AppStringKeys.composerFormatApply.l10n(context),
                     style: AppTextStyle.callout(
                       AppTheme.brand,
-                      weight: AppTextWeight.semibold,
+                      weight: AppTextWeight.medium,
                     ),
                   ),
                 ),

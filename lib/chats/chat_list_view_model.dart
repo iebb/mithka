@@ -9,12 +9,15 @@
 
 import 'dart:async';
 import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../app/performance_metrics.dart';
 import '../chat/media/music_playlist_service.dart';
 import '../communities/community_models.dart';
+import '../components/error_toast.dart';
 import '../notifications/notification_settings_payload.dart';
 import '../notifications/scope_notification_settings.dart';
 import '../settings/chat_folder_service.dart';
@@ -1806,7 +1809,16 @@ class ChatListViewModel extends ChangeNotifier {
       '@type': 'addChatToList',
       'chat_id': chat.id,
       'chat_list': {'@type': 'chatListMain'},
-    }).catchError((Object _) => <String, dynamic>{});
+    }).catchError(_reportListFailure);
+  }
+
+  /// The row simply stays where it was; say why instead of doing nothing.
+  Map<String, dynamic> _reportListFailure(Object error) {
+    if (!_disposed) {
+      notice = friendlyErrorText(error);
+      notifyListeners();
+    }
+    return <String, dynamic>{};
   }
 
   /// Moves a main-list chat into the archive without deleting history.
@@ -1823,7 +1835,7 @@ class ChatListViewModel extends ChangeNotifier {
       'chat_list': {'@type': 'chatListArchive'},
     };
     final send = owner.query;
-    send(request).catchError((Object _) => <String, dynamic>{});
+    send(request).catchError(_reportListFailure);
   }
 
   void toggleMute(ChatSummary chat) {

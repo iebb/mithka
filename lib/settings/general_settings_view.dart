@@ -222,10 +222,9 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
               SettingsSwitchRow(
                 key: const ValueKey('local-pins-unlimited'),
                 title: AppStringKeys.chatListLocalPinEnabled,
-                subtitle: AppStrings.t(
-                  AppStringKeys.chatListLocalPinLimitReached,
-                  {'value1': '$_serverPinLimit'},
-                ),
+                subtitle: AppStrings.t(AppStringKeys.chatListLocalPinAbout, {
+                  'value1': '$_serverPinLimit',
+                }),
                 value: LocalPinStore.shared.unlimitedEnabled,
                 leading: const SettingsLeadingIcon(icon: HeroAppIcons.pin),
                 onChanged: (value) =>
@@ -506,9 +505,15 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
               ),
               SettingsSelectionRow<MessageDoubleTapAction>(
                 key: const ValueKey('double-tap-incoming-row'),
-                title: AppStrings.t(AppStringKeys.doubleTapIncoming),
+                title: AppStrings.t(
+                  desktop
+                      ? AppStringKeys.doubleClickIncoming
+                      : AppStringKeys.doubleTapIncoming,
+                ),
                 value: AppStrings.t(theme.doubleTapIncoming.label),
-                menuTitle: AppStringKeys.doubleTapIncoming,
+                menuTitle: desktop
+                    ? AppStringKeys.doubleClickIncoming
+                    : AppStringKeys.doubleTapIncoming,
                 menuKey: const ValueKey('double-tap-incoming-menu'),
                 leading: const SettingsLeadingIcon(
                   icon: HeroAppIcons.faceSmile,
@@ -527,9 +532,15 @@ class _ChatBehaviorSettingsViewState extends State<ChatBehaviorSettingsView>
               ),
               SettingsSelectionRow<MessageDoubleTapAction>(
                 key: const ValueKey('double-tap-outgoing-row'),
-                title: AppStrings.t(AppStringKeys.doubleTapOutgoing),
+                title: AppStrings.t(
+                  desktop
+                      ? AppStringKeys.doubleClickOutgoing
+                      : AppStringKeys.doubleTapOutgoing,
+                ),
                 value: AppStrings.t(theme.doubleTapOutgoing.label),
-                menuTitle: AppStringKeys.doubleTapOutgoing,
+                menuTitle: desktop
+                    ? AppStringKeys.doubleClickOutgoing
+                    : AppStringKeys.doubleTapOutgoing,
                 menuKey: const ValueKey('double-tap-outgoing-menu'),
                 leading: const SettingsLeadingIcon(
                   icon: HeroAppIcons.paperPlane,

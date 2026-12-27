@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
+
 import '../chat/media/image_edit_view.dart';
 import '../components/app_dialog.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
+import '../components/empty_state.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -14,6 +17,7 @@ import '../settings/profile_account/edit_field_view.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import 'personal_chat_picker.dart';
 import 'profile_contact_service.dart';
@@ -39,6 +43,8 @@ class _ProfileContactManagementViewState
   final TdClient _client = TdClient.shared;
   final ProfileContactService _service = const ProfileContactService();
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
   bool _busy = false;
   bool _isMe = false;
   bool _isPremium = false;
@@ -101,8 +107,13 @@ class _ProfileContactManagementViewState
         _currentPhoto = _chatPhotoFile(full.obj('photo'));
         _publicPhoto = _chatPhotoFile(full.obj('public_photo'));
       });
+      _everLoaded = true;
     } catch (error) {
       if (mounted) {
+        if (!_everLoaded) {
+          setState(() => _loadFailed = true);
+          return;
+        }
         showToast(
           context,
           context.l10n.t(AppStringKeys.profileToolsLoadFailed, {
@@ -113,6 +124,14 @@ class _ProfileContactManagementViewState
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   TdFileRef? _chatPhotoFile(Map<String, dynamic>? photo) {
@@ -132,12 +151,14 @@ class _ProfileContactManagementViewState
       barrierLabel: context.l10n.t(AppStringKeys.confirmCancel),
       barrierColor: Colors.black.withValues(alpha: 0.52),
       transitionDuration: const Duration(milliseconds: 160),
-      transitionBuilder: (_, animation, _, child) => FadeTransition(
-        opacity: animation,
-        child: ScaleTransition(
+      transitionBuilder: (context, animation, _, child) => AppMotion.fadeWith(
+        context,
+        animation,
+        move: (child) => ScaleTransition(
           scale: Tween<double>(begin: 0.96, end: 1).animate(animation),
           child: child,
         ),
+        child: child,
       ),
       pageBuilder: (context, _, _) => _ContactEditDialog(
         contactName: _displayName,
@@ -313,12 +334,14 @@ class _ProfileContactManagementViewState
       barrierLabel: context.l10n.t(AppStringKeys.confirmCancel),
       barrierColor: Colors.black.withValues(alpha: 0.52),
       transitionDuration: const Duration(milliseconds: 160),
-      transitionBuilder: (_, animation, _, child) => FadeTransition(
-        opacity: animation,
-        child: ScaleTransition(
+      transitionBuilder: (context, animation, _, child) => AppMotion.fadeWith(
+        context,
+        animation,
+        move: (child) => ScaleTransition(
           scale: Tween<double>(begin: 0.96, end: 1).animate(animation),
           child: child,
         ),
+        child: child,
       ),
       pageBuilder: (_, _, _) => const _BirthdateDialog(),
     );
@@ -443,6 +466,8 @@ class _ProfileContactManagementViewState
           Expanded(
             child: _loading
                 ? const Center(child: AppActivityIndicator(size: 24))
+                : _loadFailed
+                ? AppEmptyState.failed(onRetry: _retryLoad)
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(12, 14, 12, 28),
                     children: [
@@ -495,7 +520,7 @@ class _ProfileContactManagementViewState
           ),
         ),
       ]),
-      const SizedBox(height: 18),
+
       _section(l10n.t(AppStringKeys.profileToolsPersonalChatSection), [
         _row(
           HeroAppIcons.comments,
@@ -516,7 +541,7 @@ class _ProfileContactManagementViewState
             destructive: true,
           ),
       ]),
-      const SizedBox(height: 18),
+
       _section(l10n.t(AppStringKeys.profileToolsGiftsSection), [
         _toggleRow(
           l10n.t(AppStringKeys.profileToolsShowGiftButton),
@@ -597,7 +622,7 @@ class _ProfileContactManagementViewState
     final name = _displayName;
     return [
       _photoComparison(),
-      const SizedBox(height: 18),
+
       _section(l10n.t(AppStringKeys.profileContactManagementContactSection), [
         _row(
           _isContact ? HeroAppIcons.penToSquare : HeroAppIcons.userPlus,
@@ -629,7 +654,7 @@ class _ProfileContactManagementViewState
           _editNote,
         ),
       ]),
-      const SizedBox(height: 18),
+
       _section(
         l10n.t(AppStringKeys.profileContactManagementProfileSuggestionsSection),
         [
@@ -681,7 +706,6 @@ class _ProfileContactManagementViewState
         ],
       ),
       if (_isContact) ...[
-        const SizedBox(height: 18),
         _section(
           l10n.t(AppStringKeys.profileContactManagementContactListSection),
           [
@@ -738,33 +762,8 @@ class _ProfileContactManagementViewState
     ],
   );
 
-  Widget _section(String title, List<Widget> rows) {
-    final colors = context.colors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 7),
-          child: Text(title, style: AppTextStyle.caption(colors.textSecondary)),
-        ),
-        Container(
-          decoration: BoxDecoration(
-            color: colors.card,
-            borderRadius: BorderRadius.circular(AppRadius.card),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (var i = 0; i < rows.length; i++) ...[
-                rows[i],
-                if (i < rows.length - 1) const InsetDivider(leadingInset: 56),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+  Widget _section(String title, List<Widget> rows) =>
+      SettingsSection(title: title, rows: rows);
 
   Widget _row(
     AppIconData icon,
@@ -772,47 +771,17 @@ class _ProfileContactManagementViewState
     String subtitle,
     VoidCallback onTap, {
     bool destructive = false,
-  }) {
-    final colors = context.colors;
-    final color = destructive ? const Color(0xFFFF4D4F) : colors.textPrimary;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _busy ? null : onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        child: Row(
-          children: [
-            AppIcon(
-              icon,
-              size: 21,
-              color: destructive ? color : AppTheme.brand,
-            ),
-            const SizedBox(width: 18),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: AppTextStyle.body(color)),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.caption(colors.textSecondary),
-                  ),
-                ],
-              ),
-            ),
-            AppIcon(
-              HeroAppIcons.chevronRight,
-              size: 16,
-              color: colors.textTertiary,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  }) => SettingsRow(
+    title: title,
+    subtitle: subtitle,
+    titleColor: destructive ? AppTheme.tagRed : null,
+    leading: SettingsLeadingIcon(
+      icon: icon,
+      color: destructive ? AppTheme.tagRed : null,
+    ),
+    showChevron: !destructive,
+    onTap: _busy ? null : onTap,
+  );
 
   Widget _toggleRow(
     String title,
@@ -986,7 +955,7 @@ class _ContactEditDialogState extends State<_ContactEditDialog> {
       height: 46,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: colors.searchFill,
+        color: colors.insetFill,
         borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(color: colors.divider),
       ),
@@ -1120,7 +1089,7 @@ class _BirthdateDialogState extends State<_BirthdateDialog> {
       height: 46,
       padding: const EdgeInsets.symmetric(horizontal: 9),
       decoration: BoxDecoration(
-        color: colors.searchFill,
+        color: colors.insetFill,
         borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(color: colors.divider),
       ),

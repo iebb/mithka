@@ -33,7 +33,10 @@ import '../app/top_corner_cluster.dart';
 import '../app/video_split_controller.dart';
 import '../auth/account_store.dart';
 import '../auth/telegram_country_names.dart';
+import '../call/call_availability.dart';
 import '../call/call_manager.dart';
+import '../call/remote_assist/remote_assist_actions.dart';
+import '../call/remote_assist/remote_assist_protocol.dart';
 import '../channels/bot_topic_prompt.dart';
 import '../channels/topic_list_actions.dart';
 import '../channels/topic_list_host.dart';
@@ -54,6 +57,8 @@ import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/app_press_ripple.dart';
 import '../components/confirm_dialog.dart';
+import '../components/desktop_affordances.dart';
+import '../components/error_toast.dart';
 import '../components/full_page_back_swipe.dart';
 import '../components/photo_avatar.dart';
 import '../components/settings_window_chrome.dart';
@@ -93,6 +98,7 @@ import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../theme/content_size.dart';
 import '../theme/date_text.dart';
+import '../theme/saved_messages_identity.dart';
 import '../theme/telegram_cloud_theme.dart';
 import '../theme/theme_controller.dart';
 import 'admin/channel_direct_messages_service.dart';
@@ -157,6 +163,7 @@ import 'message_navigation_glow.dart';
 import 'message_text_clipboard.dart';
 import 'messages/blocked_message_runs.dart';
 import 'messages/chat_community_service_card.dart';
+import 'messages/expanded_reaction_picker.dart';
 import 'messages/forward_markdown.dart';
 import 'messages/forward_options.dart';
 import 'messages/hide_sender_dialog.dart';
@@ -679,13 +686,13 @@ class WideGroupChatHeaderActions extends StatelessWidget {
                       ? AppStringKeys.chatInfoChannelAnnouncement
                       : AppStringKeys.chatInfoGroupAnnouncement)
                   .l10n(context),
-          icon: HeroAppIcons.grip,
+          icon: HeroAppIcons.users,
           onTap: onToggleContext!,
         ),
       _ChatHeaderAction(
         key: const ValueKey('chatHeaderFullInfo'),
         label: AppStringKeys.chatInfoTitle.l10n(context),
-        icon: HeroAppIcons.gear,
+        icon: HeroAppIcons.circleInfo,
         onTap: onOpenFullInfo,
       ),
     ],
@@ -707,15 +714,18 @@ class _ChatHeaderAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return AppInteractiveSurface(
-      semanticLabel: label,
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: SizedBox(
-        width: math.max(44, AppMetric.hitTarget),
-        height: math.max(44, AppMetric.hitTarget),
-        child: Center(
-          child: AppIcon(icon, size: AppIconSize.nav, color: c.textPrimary),
+    return DesktopTooltip(
+      message: label,
+      child: AppInteractiveSurface(
+        semanticLabel: label,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: SizedBox(
+          width: math.max(44, AppMetric.hitTarget),
+          height: math.max(44, AppMetric.hitTarget),
+          child: Center(
+            child: AppIcon(icon, size: AppIconSize.nav, color: c.textPrimary),
+          ),
         ),
       ),
     );
@@ -960,7 +970,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
 
   bool _reactionExpanded = false; // full reaction picker vs. quick bar
 
-  String _reactionTab = 'standard'; // 'standard' or a custom-emoji pack id
   MessageReactionAvailability? _actionReactionAvailability;
 
   // The message a reaction from the open menu lands on: the album's
@@ -2356,6 +2365,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
           (_vm.canForwardContent || _protectedCopyEnabled) &&
           _isRepeatTail(messageIndex),
       onRepeat: () => _vm.repeatMessage(message),
+      onResend: () => unawaited(_resendMessage(message)),
       onLongPress: _isSelecting ? null : _showActionMenuForMessage,
       onDesktopQuoteChanged: _handleDesktopQuoteChanged,
       mobileTextSelectionAreaKey: mobileSelectionKey,
@@ -2697,6 +2707,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
               backgroundColor: c.inputBarBackground,
               resizeToAvoidBottomInset: true,
               body: ChatWallpaperBackground(
+                measuresPhoto: true,
                 wallpaper: _effectiveWallpaper(),
                 fallbackColor: c.chatBackground,
                 brightness: Theme.of(context).brightness,
@@ -2924,6 +2935,18 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     List<OutgoingAttachment> attachments,
   ) async {
     if (!_vm.canSendMessages || attachments.isEmpty || !mounted) return;
+    if (!await _vm.prepareMessageSend() || !mounted) return;
+    if (_vm.requiresPaidMessage) {
+      final confirmed = await confirmDialog(
+        context,
+        title: AppStrings.t(AppStringKeys.composerSendPaidMessageQuestion),
+        message: AppStrings.t(AppStringKeys.composerPaidMessageCost, {
+          'value1': _vm.paidMessageStarCount,
+        }),
+        confirmText: AppStrings.t(AppStringKeys.composerSend),
+      );
+      if (!confirmed || !mounted) return;
+    }
     final preview = await Navigator.of(context).push<MediaSendPreviewResult>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -3064,7 +3087,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
       showToast(
         context,
         AppStrings.t(AppStringKeys.sensitiveContentUnblockFailed, {
-          'value1': error.toString(),
+          'value1': error,
         }),
       );
     }
@@ -3949,7 +3972,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
               style: TextStyle(
                 color: c.textPrimary,
                 fontSize: 13,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 letterSpacing: 0.2,
               ),
             ),
@@ -4050,7 +4073,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: AppTextSize.caption,
-                      fontWeight: AppTextWeight.semibold,
+                      fontWeight: AppTextWeight.medium,
                     ),
                   ),
                 ],
@@ -4204,7 +4227,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
       child: Row(
         children: [
           AppIcon(
-            paused ? HeroAppIcons.pause : HeroAppIcons.code,
+            paused ? HeroAppIcons.pause : HeroAppIcons.bot,
             size: 18,
             color: paused ? c.textSecondary : AppTheme.brand,
           ),
@@ -4267,13 +4290,13 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: AppTheme.brand,
-            borderRadius: BorderRadius.circular(23),
+            borderRadius: BorderRadius.circular(AppRadius.card),
           ),
           child: Text(
             AppStringKeys.startButton.l10n(context),
             style: TextStyle(
               fontSize: 16,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               color: AppTheme.onBrand,
             ),
           ),
@@ -4312,14 +4335,14 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
           height: 46,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: requested ? c.searchFill : AppTheme.brand,
-            borderRadius: BorderRadius.circular(23),
+            color: requested ? c.insetFill : AppTheme.brand,
+            borderRadius: BorderRadius.circular(AppRadius.card),
           ),
           child: Text(
             AppStrings.t(label),
             style: TextStyle(
               fontSize: 16,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               color: requested ? c.textSecondary : AppTheme.onBrand,
             ),
           ),
@@ -4420,14 +4443,14 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
                   alignment: Alignment.center,
                   padding: const EdgeInsets.symmetric(horizontal: 28),
                   decoration: BoxDecoration(
-                    color: requested ? c.searchFill : AppTheme.brand,
+                    color: requested ? c.insetFill : AppTheme.brand,
                     borderRadius: BorderRadius.circular(AppRadius.xxl),
                   ),
                   child: Text(
                     AppStrings.t(label),
                     style: TextStyle(
                       fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       color: requested ? c.textSecondary : AppTheme.onBrand,
                     ),
                   ),
@@ -4523,9 +4546,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
                   if (wideGroupHeader)
                     WideGroupChatHeaderActions(
                       onStartCall: (isVideo) => unawaited(_startCall(isVideo)),
-                      showCallActions:
-                          !isOhosTarget &&
-                          Theme.of(context).platform != TargetPlatform.macOS,
+                      showCallActions: callsAvailableIn(context),
                       isChannel: _vm.isChannel,
                       onToggleContext: widget.onInfoPressed == null
                           ? null
@@ -4611,7 +4632,13 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
 
   Widget _headerTitleBlock(String subtitle, bool actionActive) {
     final c = context.colors;
-    final serverTitle = _vm.displayTitle;
+    final showsSavedMessages = SavedMessagesIdentity.shownFor(
+      context,
+      isOwnChat: _vm.isSavedMessages && _vm.forumTopicId == null,
+    );
+    final serverTitle = showsSavedMessages
+        ? AppStrings.t(AppStringKeys.savedMessages)
+        : _vm.displayTitle;
     final displayTitle =
         _vm.forumTopicId == null && _vm.isGroup && !_vm.isChannel
         ? context.watch<GroupRemarkController?>()?.displayTitleFor(
@@ -4645,8 +4672,9 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
         : titleText;
     // A group often has no idle subtitle. Keep one scaled status line so
     // typing, cancellation and fallback glyphs cannot move the transcript.
+    // Notes to yourself have no presence to report.
     final hasStatusLine =
-        subtitle.isNotEmpty || (!_vm.isChannel && !_vm.isSavedMessages);
+        !_vm.isSavedMessages && (subtitle.isNotEmpty || !_vm.isChannel);
     final statusStyle = DefaultTextStyle.of(context).style.copyWith(
       fontSize: 12,
       height: 1.35,
@@ -4920,6 +4948,10 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
       // bar (`pinnedMessageView` long-click → `openPinnedMessagesList`); the
       // tap stays "scroll to the pinned message".
       onLongPress: () {
+        unawaited(AppHaptics.tap());
+        unawaited(_openPinnedMessages());
+      },
+      onSecondaryTap: () {
         unawaited(AppHaptics.tap());
         unawaited(_openPinnedMessages());
       },
@@ -5829,29 +5861,33 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     final content = _actionOverlaySnapshot;
     if (content == null) return const SizedBox.shrink();
     return Positioned.fill(
-      child: ChatActionOverlayGestureLayer(
-        selectionAreaKey: _mobileTextSelectionMessageId == null
-            ? null
-            : _mobileTextSelectionAreaKey,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: GestureDetector(
-                key: const ValueKey('message-action-dismiss-layer'),
-                behavior: HitTestBehavior.opaque,
-                onTap: _dismissActionOverlay,
-                child: const SizedBox.expand(),
+      child: EscapeToDismiss.menu(
+        enabled: liveTarget != null,
+        onDismiss: _dismissActionOverlay,
+        child: ChatActionOverlayGestureLayer(
+          selectionAreaKey: _mobileTextSelectionMessageId == null
+              ? null
+              : _mobileTextSelectionAreaKey,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  key: const ValueKey('message-action-dismiss-layer'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _dismissActionOverlay,
+                  child: const SizedBox.expand(),
+                ),
               ),
-            ),
-            Positioned.fill(
-              child: MessageActionMenuPresentation(
-                visible: liveTarget != null,
-                anchor: _actionAnchor,
-                onExitComplete: _handleActionOverlayExitComplete,
-                child: content,
+              Positioned.fill(
+                child: MessageActionMenuPresentation(
+                  visible: liveTarget != null,
+                  anchor: _actionAnchor,
+                  onExitComplete: _handleActionOverlayExitComplete,
+                  child: content,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -5889,8 +5925,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     final bottomSafe = screenH - safeArea.bottom - 8;
     final outgoing = target.isOutgoing;
     final rect = _actionRect;
-    final expandedReactions = _reactionExpanded;
-    final showActionMenu = !expandedReactions;
     final desktopMenu = isDesktopTargetPlatform(Theme.of(context).platform);
     final mobileDropdown =
         !desktopMenu &&
@@ -5898,13 +5932,34 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
             MobileMessageActionMenuStyle.dropdown;
     final verticalMenu = desktopMenu || mobileDropdown;
     final reactionAvailability = _actionReactionAvailability;
-    final expandedReactionSize = reactionAvailability == null
-        ? Size.zero
-        : _expandedReactionSize(reactionAvailability);
     final showReactions = messageActionShowsReactionControls(
       isCall: target.isCall,
       availability: reactionAvailability,
     );
+    if (_reactionExpanded && showReactions) {
+      final insets = EdgeInsets.fromLTRB(
+        bandLeft + 10,
+        topSafe,
+        bandInsetRight + 10,
+        safeArea.bottom + 8,
+      );
+      return Padding(
+        padding: insets,
+        child: AnimatedBuilder(
+          animation: EmojiStore.shared,
+          builder: (context, _) => ExpandedReactionPicker(
+            key: ValueKey(target.id),
+            availability: reactionAvailability!,
+            packs: EmojiStore.shared.customPacks,
+            anchor: rect?.topLeft.translate(-insets.left, -insets.top),
+            desktop: desktopMenu,
+            outgoing: outgoing,
+            onReaction: _reactQuick,
+            onSettings: _openQuickReactionSettings,
+          ),
+        ),
+      );
+    }
     final actionMenu = MessageActionMenu(
       message: target,
       isPinned: _vm.pinnedMessage?.id == target.id,
@@ -5951,7 +6006,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     // does not jump out from under a settled pointer when the answer lands.
     final desktopStrip =
         desktopMenu &&
-        !_reactionExpanded &&
         !target.isCall &&
         (reactionAvailability == null || reactionAvailability.canAdd);
     final desktopStripH = desktopStrip
@@ -5959,20 +6013,16 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
         : 0.0;
     final reactionH = !showReactions
         ? 0.0
-        : _reactionExpanded
-        ? expandedReactionSize.height
         : QuickReactionBar.heightFor(context);
     final preferredMenuH = actionMenu.preferredHeightFor(context);
     double reactionTop, menuTop, menuH;
     if (desktopMenu) {
       // The pair travels as one block, placed by desktopOrigin below: the
       // strip is the menu's upper storey, so it never covers the menu.
-      menuH = showActionMenu
-          ? math.min(
-              preferredMenuH,
-              math.max(0.0, bottomSafe - topSafe - desktopStripH),
-            )
-          : 0.0;
+      menuH = math.min(
+        preferredMenuH,
+        math.max(0.0, bottomSafe - topSafe - desktopStripH),
+      );
       reactionTop = 0;
       menuTop = 0;
     } else {
@@ -5990,7 +6040,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
       );
       reactionTop = placement.stripTop;
       menuTop = placement.menuTop;
-      menuH = showActionMenu ? placement.menuHeight : 0.0;
+      menuH = placement.menuHeight;
     }
     final align = outgoing ? Alignment.centerRight : Alignment.centerLeft;
     final verticalMenuWidth = math.min(
@@ -6004,9 +6054,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
         ? MessageActionMenu.verticalOriginForPointer(
             pointer: rect?.topLeft ?? Offset(10, topSafe),
             viewport: screenSize,
-            menuSize: _reactionExpanded
-                ? expandedReactionSize
-                : Size(verticalMenuWidth, desktopStripH + menuH),
+            menuSize: Size(verticalMenuWidth, desktopStripH + menuH),
             topSafe: topSafe,
             bottomSafe: bottomSafe,
           )
@@ -6034,15 +6082,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
               animation: EmojiStore.shared,
               builder: (context, _) {
                 final availability = reactionAvailability!;
-                if (expandedReactions) {
-                  final picker = _expandedReactionPicker(
-                    availability,
-                    expandedReactionSize,
-                  );
-                  return desktopMenu
-                      ? picker
-                      : Align(alignment: align, child: picker);
-                }
                 // One row that already holds every reaction the message
                 // allows needs no expand button: the picker would only
                 // reopen the same set.
@@ -6078,15 +6117,14 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
               },
             ),
           ),
-        if (showActionMenu)
-          Positioned(
-            top: desktopMenu ? desktopOrigin.dy + desktopStripH : menuTop,
-            left: desktopMenu ? desktopDx : bandLeft + 10,
-            right: desktopMenu ? null : bandInsetRight + 10,
-            child: desktopMenu
-                ? boundedActionMenu
-                : Align(alignment: align, child: boundedActionMenu),
-          ),
+        Positioned(
+          top: desktopMenu ? desktopOrigin.dy + desktopStripH : menuTop,
+          left: desktopMenu ? desktopDx : bandLeft + 10,
+          right: desktopMenu ? null : bandInsetRight + 10,
+          child: desktopMenu
+              ? boundedActionMenu
+              : Align(alignment: align, child: boundedActionMenu),
+        ),
       ],
     );
   }
@@ -6097,220 +6135,16 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
 
   static const _menuReactionGap = 4.0;
 
-  /// The expanded picker is a 7-column grid that hugs the emoji it actually
-  /// has: a message whose availability lists two reactions used to open a
-  /// 300pt card with two emoji in one corner. Cell size and padding mirror the
-  /// grid below, and the tab strip keeps its fixed height.
-  static const double _reactionCellExtent = 40;
-  static const double _reactionGridPadding = 10;
-  static const double _reactionTabStripHeight = 46;
-  static const int _reactionGridColumns = 7;
-
-  /// The emoji shown on the active tab of the expanded picker (the standard
-  /// set, or the selected custom pack).
-  int _expandedReactionCount(
-    MessageReactionAvailability availability,
-    List<CustomEmojiPack> packs,
-  ) {
-    if (_reactionTab == 'standard') return availability.choices.length;
-    final id = int.tryParse(_reactionTab);
-    for (final pack in packs) {
-      if (pack.id != id) continue;
-      return pack.emoji.where((item) => item.customEmojiId != 0).length;
-    }
-    return availability.choices.length;
-  }
-
-  Size _expandedReactionSize(MessageReactionAvailability availability) {
-    final packs = availability.allowArbitraryCustom
-        ? EmojiStore.shared.customPacks
-        : const <CustomEmojiPack>[];
-    final count = _expandedReactionCount(availability, packs);
-    final columns = math.min(_reactionGridColumns, math.max(1, count));
-    final rows = math.max(1, (count / columns).ceil());
-    return Size(
-      _reactionGridPadding * 2 + columns * _reactionCellExtent,
-      _reactionGridPadding * 2 +
-          rows * _reactionCellExtent +
-          _reactionTabStripHeight,
-    );
-  }
-
-  Widget _expandedReactionPicker(
-    MessageReactionAvailability availability,
-    Size size,
-  ) {
-    final store = EmojiStore.shared;
-    final palette = MessageActionPalette.of(context);
-    final packs = availability.allowArbitraryCustom
-        ? store.customPacks
-        : const <CustomEmojiPack>[];
-    final count = _expandedReactionCount(availability, packs);
-    final columns = math.min(_reactionGridColumns, math.max(1, count));
-    return Container(
-      width: size.width,
-      height: size.height,
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        boxShadow: [BoxShadow(color: palette.shadow, blurRadius: 12)],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          Expanded(
-            child: _reactionContent(packs, availability, palette, columns),
-          ),
-          _reactionTabStrip(packs, palette),
-        ],
-      ),
-    );
-  }
-
-  Widget _reactionContent(
-    List<CustomEmojiPack> packs,
-    MessageReactionAvailability availability,
-    MessageActionPalette palette,
-    int columns,
-  ) {
-    const reactionEmojiSize = 26.0;
-    if (_reactionTab != 'standard') {
-      final id = int.tryParse(_reactionTab);
-      CustomEmojiPack? pack;
-      for (final p in packs) {
-        if (p.id == id) {
-          pack = p;
-          break;
-        }
-      }
-      if (pack != null) {
-        return GridView.count(
-          crossAxisCount: columns,
-          padding: const EdgeInsets.all(_reactionGridPadding),
-          children: [
-            for (final item in pack.emoji)
-              if (item.customEmojiId != 0)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _reactCustom(item.customEmojiId),
-                  child: Center(
-                    child: CustomEmojiView(
-                      id: item.customEmojiId,
-                      size: reactionEmojiSize,
-                      color: palette.foreground,
-                    ),
-                  ),
-                ),
-          ],
-        );
-      }
-    }
-    return GridView.count(
-      crossAxisCount: columns,
-      padding: const EdgeInsets.all(_reactionGridPadding),
-      children: [
-        for (final reaction in availability.choices)
-          GestureDetector(
-            key: ValueKey('expanded-reaction-${reaction.storageValue}'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _reactQuick(reaction),
-            child: Center(
-              child: reaction.isCustom
-                  ? CustomEmojiView(
-                      id: reaction.customEmojiId,
-                      size: reactionEmojiSize,
-                      color: palette.foreground,
-                    )
-                  : Text(
-                      reaction.emoji,
-                      style: const TextStyle(fontSize: reactionEmojiSize),
-                    ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _reactionTabStrip(List packs, MessageActionPalette palette) {
-    return Container(
-      height: 46,
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: palette.divider, width: 0.5)),
-      ),
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-        children: [
-          _reactionTab2(
-            'standard',
-            AppIcon(
-              HeroAppIcons.faceSmile,
-              size: 22,
-              color: palette.foreground.withValues(alpha: 0.7),
-            ),
-          ),
-          for (final pack in packs)
-            _reactionTab2(
-              pack.id.toString(),
-              pack.emoji.isNotEmpty && pack.emoji.first.customEmojiId != 0
-                  ? CustomEmojiView(
-                      id: pack.emoji.first.customEmojiId,
-                      size: 26,
-                      color: palette.foreground,
-                    )
-                  : AppIcon(
-                      HeroAppIcons.objectGroup,
-                      size: 20,
-                      color: palette.foreground.withValues(alpha: 0.7),
-                    ),
-            ),
-          GestureDetector(
-            key: const ValueKey('quick-reaction-settings'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              setState(() {
-                _actionTarget = null;
-                _actionRect = null;
-                _clearMobileTextSelectionState();
-                _reactionExpanded = false;
-              });
-              Navigator.of(context).push(
-                AppPageRoute<void>(
-                  pageBuilder: (_, _, _) => const QuickReactionSettingsView(),
-                ),
-              );
-            },
-            child: SizedBox(
-              width: 40,
-              height: 36,
-              child: Center(
-                child: AppIcon(
-                  HeroAppIcons.gear,
-                  size: 21,
-                  color: palette.foreground.withValues(alpha: 0.7),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _reactionTab2(String key, Widget child) {
-    final selected = _reactionTab == key;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() => _reactionTab = key),
-      child: Container(
-        width: 40,
-        margin: const EdgeInsets.symmetric(horizontal: 2),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected ? const Color(0xFF4A4A4E) : Colors.transparent,
-          borderRadius: BorderRadius.circular(AppRadius.control),
-        ),
-        child: SizedBox(width: 28, height: 28, child: Center(child: child)),
+  void _openQuickReactionSettings() {
+    setState(() {
+      _actionTarget = null;
+      _actionRect = null;
+      _clearMobileTextSelectionState();
+      _reactionExpanded = false;
+    });
+    Navigator.of(context).push(
+      AppPageRoute<void>(
+        pageBuilder: (_, _, _) => const QuickReactionSettingsView(),
       ),
     );
   }

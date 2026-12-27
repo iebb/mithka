@@ -118,7 +118,7 @@ class ChatRowMetrics {
       count > 99 ? '99+' : '$count',
       10,
       height: 1,
-      weight: AppTextWeight.semibold,
+      weight: AppTextWeight.medium,
     );
     final accessories = <Size>[
       if (mentions > 0)

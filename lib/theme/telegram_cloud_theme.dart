@@ -283,6 +283,9 @@ class TelegramCloudTheme {
 
   bool get isBuiltIn => slug.startsWith('builtin:');
 
+  /// Where others can get this theme. Only a cloud theme has one.
+  String get shareAddress => 't.me/addtheme/$slug';
+
   /// UI title: built-in themes translate through l10n (the stored [rawTitle]
   /// is their English identifier); cloud themes keep their server-given name.
   String get displayTitle => switch (slug) {
@@ -298,7 +301,7 @@ class TelegramCloudTheme {
 
   Color get accentColor => _themeColor(
     accentColorValue,
-    fallback: isDark ? const Color(0xFF5EA0FF) : const Color(0xFF4B8DEE),
+    fallback: isDark ? const Color(0xFF5EA0FF) : const Color(0xFF2A72D4),
   );
 
   /// Returns an official built-in theme with a user-selected Telegram tint.

@@ -192,11 +192,15 @@ class _TopicDraftDialogState extends State<TopicDraftDialog> {
           label: AppStrings.t(AppStringKeys.confirmCancel),
           onTap: () => Navigator.of(context).pop(),
         ),
-        AppDialogAction(
-          key: const ValueKey('topic-draft-save'),
-          label: AppStrings.t(AppStringKeys.accentColorPickerSave),
-          primary: true,
-          onTap: _submit,
+        ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) => AppDialogAction(
+            key: const ValueKey('topic-draft-save'),
+            label: AppStrings.t(AppStringKeys.accentColorPickerSave),
+            primary: true,
+            onTap: _submit,
+            enabled: _controller.text.trim().isNotEmpty,
+          ),
         ),
       ],
     );
@@ -392,7 +396,7 @@ List<TopicRowAction> topicRowActions({
         label: topic.isPinned
             ? AppStrings.t(AppStringKeys.chatListUnpin)
             : AppStrings.t(AppStringKeys.chatInfoPin),
-        icon: HeroAppIcons.thumbtack,
+        icon: HeroAppIcons.pin,
         onSelected: onTogglePinned,
       ),
     TopicRowAction(
@@ -473,7 +477,7 @@ Future<void> showTopicRowMenuSheet({
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 15,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           color: c.textPrimary,
                         ),
                       ),

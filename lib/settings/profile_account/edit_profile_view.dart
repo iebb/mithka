@@ -586,7 +586,7 @@ class _EditProfileViewState extends State<EditProfileView> {
                     AppStrings.t(title),
                     style: AppTextStyle.body(
                       c.textPrimary,
-                    ).copyWith(fontWeight: AppTextWeight.semibold),
+                    ).copyWith(fontWeight: AppTextWeight.medium),
                   ),
                   const SizedBox(height: 3),
                   Text(
@@ -757,9 +757,6 @@ class _EditProfileViewState extends State<EditProfileView> {
               children: [
                 _identityCard(),
                 const SizedBox(height: AppSpacing.section),
-                const SettingsSectionHeader(
-                  AppStringKeys.editProfileSectionName,
-                ),
                 SettingsCard(
                   children: [
                     SettingsRow(
@@ -771,7 +768,6 @@ class _EditProfileViewState extends State<EditProfileView> {
                     ),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.section),
                 const SettingsSectionHeader(
                   AppStringKeys.editProfileSectionAccount,
                 ),
@@ -813,7 +809,6 @@ class _EditProfileViewState extends State<EditProfileView> {
                     ],
                   ],
                 ),
-                const SizedBox(height: AppSpacing.section),
                 const SettingsSectionHeader(
                   AppStringKeys.editProfileSectionAbout,
                 ),
@@ -875,7 +870,6 @@ class _EditProfileViewState extends State<EditProfileView> {
                   AppStrings.t(AppStringKeys.editProfileBioPlaceholder),
                 ),
                 if (!_isBotApi) ...[
-                  const SizedBox(height: AppSpacing.section),
                   const SettingsSectionHeader(
                     AppStringKeys.editProfileSectionAppearance,
                   ),
@@ -1040,10 +1034,10 @@ class _EditProfileViewState extends State<EditProfileView> {
                           color: AppTheme.brand,
                           shape: BoxShape.circle,
                         ),
-                        child: const AppIcon(
+                        child: AppIcon(
                           HeroAppIcons.camera,
                           size: AppIconSize.xs,
-                          color: Color(0xFFFFFFFF),
+                          color: AppTheme.onBrand,
                         ),
                       ),
                     ),
@@ -1240,7 +1234,7 @@ class _EditProfileViewState extends State<EditProfileView> {
         'Aa',
         style: TextStyle(
           fontSize: 13,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w500,
           color: readableForeground(color),
         ),
       ),
@@ -1356,7 +1350,7 @@ class _BirthdayPickerSheetState extends State<_BirthdayPickerSheet> {
                   AppStrings.t(AppStringKeys.profileDetailBirthday),
                   style: TextStyle(
                     fontSize: 16,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: c.textPrimary,
                   ),
                 ),
@@ -1366,7 +1360,7 @@ class _BirthdayPickerSheetState extends State<_BirthdayPickerSheet> {
                     AppStrings.t(AppStringKeys.addMembersDone),
                     style: TextStyle(
                       color: AppTheme.brand,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),

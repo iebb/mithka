@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
+import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
@@ -92,7 +93,7 @@ class _ForwardOptionsSheetState extends State<ForwardOptionsSheet> {
                     AppStringKeys.chatForwardOptionsTitle.l10n(context),
                     style: AppTextStyle.title(
                       colors.textPrimary,
-                      weight: AppTextWeight.bold,
+                      weight: AppTextWeight.semibold,
                     ),
                   ),
                 ],
@@ -102,28 +103,16 @@ class _ForwardOptionsSheetState extends State<ForwardOptionsSheet> {
             if (forward.canToggleSender)
               _ForwardOptionToggleRow(
                 key: const ValueKey('composerForwardOptionSender'),
-                icon: forward.removeSender
-                    ? HeroAppIcons.user
-                    : HeroAppIcons.eyeSlash,
-                label:
-                    (forward.removeSender
-                            ? AppStringKeys.chatForwardShowSender
-                            : AppStringKeys.chatForwardRemoveSender)
-                        .l10n(context),
+                icon: HeroAppIcons.user,
+                label: AppStringKeys.chatForwardRemoveSender.l10n(context),
                 value: forward.removeSender,
                 onTap: () => _toggle(forward.toggleSender),
               ),
             if (forward.canToggleCaption && forward.hasCaption)
               _ForwardOptionToggleRow(
                 key: const ValueKey('composerForwardOptionCaption'),
-                icon: forward.removeCaption
-                    ? HeroAppIcons.image
-                    : HeroAppIcons.font,
-                label:
-                    (forward.removeCaption
-                            ? AppStringKeys.chatForwardShowCaption
-                            : AppStringKeys.chatForwardRemoveCaption)
-                        .l10n(context),
+                icon: HeroAppIcons.font,
+                label: AppStringKeys.chatForwardRemoveCaption.l10n(context),
                 value: forward.removeCaption,
                 onTap: () => _toggle(forward.toggleCaption),
               ),
@@ -155,20 +144,12 @@ class _ForwardOptionsSheetState extends State<ForwardOptionsSheet> {
             _ForwardOptionMenuRow(
               key: const ValueKey('composerForwardOptionCancel'),
               icon: HeroAppIcons.trash,
-              label: AppStringKeys.composerReplyOptionCancel.l10n(context),
+              label: AppStringKeys.chatForwardOptionCancel.l10n(context),
               color: AppTheme.tagRed,
               onTap: () =>
                   Navigator.of(context).pop(const ForwardOptionsCancel()),
             ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Center(
-                child: Text(
-                  AppStringKeys.composerReplyOptionsHint.l10n(context),
-                  style: AppTextStyle.body(colors.textTertiary),
-                ),
-              ),
-            ),
+            const SizedBox(height: AppSpacing.md),
           ],
         ),
       ),
@@ -210,45 +191,17 @@ class _ForwardOptionToggleRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return _ForwardOptionMenuRow(
-      icon: icon,
-      label: label,
-      trailing: AnimatedContainer(
-        key: const ValueKey('composerForwardOptionToggleBox'),
-        duration: const Duration(milliseconds: 150),
-        width: 20,
-        height: 20,
-        decoration: BoxDecoration(
-          color: value ? colors.linkBlue : colors.searchFill,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(
-            color: value ? colors.linkBlue : colors.divider,
-            width: value ? 0 : 1,
-          ),
-        ),
-        child: Center(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 120),
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: ScaleTransition(scale: animation, child: child),
-            ),
-            child: value
-                ? const AppIcon(
-                    HeroAppIcons.check,
-                    key: ValueKey('on'),
-                    size: 14,
-                    color: Colors.white,
-                  )
-                : const SizedBox.shrink(key: ValueKey('off')),
-          ),
-        ),
-      ),
-      onTap: onTap,
-    );
-  }
+  Widget build(BuildContext context) => _ForwardOptionMenuRow(
+    icon: icon,
+    label: label,
+    toggled: value,
+    trailing: AppSwitch(
+      value: value,
+      semanticLabel: label,
+      onChanged: (_) => onTap(),
+    ),
+    onTap: onTap,
+  );
 }
 
 /// One full-width 48dp menu row: icon, label, optional trailing control.
@@ -258,6 +211,7 @@ class _ForwardOptionMenuRow extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.trailing,
+    this.toggled,
     this.color,
     super.key,
   });
@@ -266,6 +220,9 @@ class _ForwardOptionMenuRow extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
   final Widget? trailing;
+
+  /// Set when [trailing] is a switch: the whole row is then that switch.
+  final bool? toggled;
   final Color? color;
 
   @override
@@ -273,6 +230,8 @@ class _ForwardOptionMenuRow extends StatelessWidget {
     final colors = context.colors;
     return AppInteractiveSurface(
       onTap: onTap,
+      semanticLabel: label,
+      toggled: toggled,
       borderRadius: BorderRadius.circular(AppRadius.md),
       child: SizedBox(
         height: 48,

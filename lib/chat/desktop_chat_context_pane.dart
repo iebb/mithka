@@ -7,8 +7,10 @@
 //
 
 import 'package:flutter/material.dart';
+
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
+import '../components/desktop_affordances.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
@@ -197,7 +199,7 @@ class _AnnouncementSection extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.callout(
                       c.textPrimary,
-                      weight: AppTextWeight.semibold,
+                      weight: AppTextWeight.medium,
                     ),
                   ),
                 ),
@@ -327,7 +329,7 @@ class _MemberSectionState extends State<_MemberSection> {
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyle.callout(
                                 c.textPrimary,
-                                weight: AppTextWeight.semibold,
+                                weight: AppTextWeight.medium,
                               ),
                             ),
                           ),
@@ -490,15 +492,18 @@ class _PaneIconAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return AppInteractiveSurface(
-      semanticLabel: label,
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: SizedBox(
-        width: 28,
-        height: 28,
-        child: Center(
-          child: AppIcon(icon, size: AppIconSize.sm, color: c.textSecondary),
+    return DesktopTooltip(
+      message: label,
+      child: AppInteractiveSurface(
+        semanticLabel: label,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: SizedBox(
+          width: 28,
+          height: 28,
+          child: Center(
+            child: AppIcon(icon, size: AppIconSize.sm, color: c.textSecondary),
+          ),
         ),
       ),
     );

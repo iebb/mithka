@@ -2500,6 +2500,21 @@ class CoverSizedFileImage extends ImageProvider<CoverSizedFileImage> {
   String toString() => 'CoverSizedFileImage("${file.path}", $width×$height)';
 }
 
+/// Tells what is drawn straight on the wallpaper how light or dark it is.
+class ChatBackdropTone extends InheritedWidget {
+  const ChatBackdropTone({super.key, this.color, required super.child});
+
+  /// Null on the plain chat background, and on a photo nobody measured.
+  final Color? color;
+
+  static Color? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ChatBackdropTone>()?.color;
+
+  @override
+  bool updateShouldNotify(ChatBackdropTone oldWidget) =>
+      oldWidget.color != color;
+}
+
 class ChatWallpaperBackground extends StatelessWidget {
   const ChatWallpaperBackground({
     super.key,
@@ -2508,6 +2523,7 @@ class ChatWallpaperBackground extends StatelessWidget {
     this.brightness,
     this.child,
     this.imageScrim = const Color(0x12000000),
+    this.measuresPhoto = false,
   });
 
   final ChatWallpaper? wallpaper;
@@ -2516,8 +2532,64 @@ class ChatWallpaperBackground extends StatelessWidget {
   final Widget? child;
   final Color imageScrim;
 
+  /// Also works out how light or dark a photo is. Only worth decoding it for
+  /// where sender names are drawn on it, not for a grid of small previews.
+  final bool measuresPhoto;
+
+  /// The colour behind the messages, when the wallpaper is made of colours.
+  Color? get _tone {
+    final value = wallpaper;
+    if (value == null) return null;
+    if (value.kind == ChatWallpaperKind.preset) {
+      final preset = chatWallpaperPreset(value.presetId ?? '');
+      return preset == null
+          ? null
+          : _representativeFillColor([
+              for (final color in preset.colors) color.toARGB32(),
+            ]);
+    }
+    if (value.kind != ChatWallpaperKind.telegram ||
+        value.remoteType == 'wallpaper' ||
+        value.colors.isEmpty) {
+      return null;
+    }
+    return value.remoteType == 'pattern' && value.isInverted
+        ? const Color(0xFF000000)
+        : _representativeFillColor(value.colors);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _MeasuredBackdropTone(
+    color: _tone,
+    photoPath: measuresPhoto ? _photoPath : null,
+    veil: Color.alphaBlend(
+      imageScrim,
+      Color.fromRGBO(0, 0, 0, _dimming(context)),
+    ),
+    child: _backdrop(context),
+  );
+
+  String? get _photoPath {
+    final value = wallpaper;
+    final photo =
+        value?.kind == ChatWallpaperKind.image ||
+        (value?.kind == ChatWallpaperKind.telegram &&
+            value?.remoteType == 'wallpaper');
+    final path = photo ? value?.imagePath : null;
+    return path == null || path.isEmpty ? null : path;
+  }
+
+  /// How much black the dark theme lays over a Telegram wallpaper.
+  double _dimming(BuildContext context) {
+    final value = wallpaper;
+    if (value == null || value.kind != ChatWallpaperKind.telegram) return 0;
+    final dark =
+        (brightness ?? MediaQuery.platformBrightnessOf(context)) ==
+        Brightness.dark;
+    return dark ? value.darkThemeDimming.clamp(0, 100) / 100 : 0;
+  }
+
+  Widget _backdrop(BuildContext context) {
     final value = wallpaper;
     if (value == null || value.kind == ChatWallpaperKind.theme) {
       return ColoredBox(color: fallbackColor, child: child);
@@ -2601,12 +2673,7 @@ class ChatWallpaperBackground extends StatelessWidget {
         value.remoteType == 'pattern' &&
         _isPreparedPatternPath(path);
     final invertedPattern = hasPreparedPattern && value.isInverted;
-    final dark =
-        (brightness ?? MediaQuery.platformBrightnessOf(context)) ==
-        Brightness.dark;
-    final dimming = dark
-        ? (value.darkThemeDimming.clamp(0, 100) / 100).toDouble()
-        : 0.0;
+    final dimming = _dimming(context);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -2725,6 +2792,99 @@ class ChatWallpaperBackground extends StatelessWidget {
     // — and everything painted with it — dirty.
     return ClipRect(child: RepaintBoundary(child: result));
   }
+}
+
+/// Publishes a [ChatBackdropTone], averaging the photo at [photoPath] when the
+/// wallpaper has no colour of its own.
+class _MeasuredBackdropTone extends StatefulWidget {
+  const _MeasuredBackdropTone({
+    required this.color,
+    required this.photoPath,
+    required this.veil,
+    required this.child,
+  });
+
+  final Color? color;
+  final String? photoPath;
+
+  /// What is laid over the photo.
+  final Color veil;
+  final Widget child;
+
+  @override
+  State<_MeasuredBackdropTone> createState() => _MeasuredBackdropToneState();
+}
+
+class _MeasuredBackdropToneState extends State<_MeasuredBackdropTone> {
+  static final _measured = <String, Color>{};
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_measure());
+  }
+
+  @override
+  void didUpdateWidget(_MeasuredBackdropTone oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.photoPath != widget.photoPath) unawaited(_measure());
+  }
+
+  Future<void> _measure() async {
+    final path = widget.photoPath;
+    if (path == null || _measured.containsKey(path)) return;
+    try {
+      final color = averagePixelColor(
+        await _smallPixels(await File(path).readAsBytes()),
+      );
+      if (color == null) return;
+      _measured[path] = color;
+      if (mounted && widget.photoPath == path) setState(() {});
+    } catch (_) {
+      // Without a tone the names keep the colours of the theme.
+    }
+  }
+
+  static Future<Uint8List> _smallPixels(Uint8List bytes) async {
+    final codec = await ui.instantiateImageCodec(
+      bytes,
+      targetWidth: 16,
+      targetHeight: 16,
+    );
+    final image = (await codec.getNextFrame()).image;
+    codec.dispose();
+    try {
+      final data = await image.toByteData();
+      return data?.buffer.asUint8List() ?? Uint8List(0);
+    } finally {
+      image.dispose();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = _measured[widget.photoPath];
+    return ChatBackdropTone(
+      color:
+          widget.color ??
+          (photo == null ? null : Color.alphaBlend(widget.veil, photo)),
+      child: widget.child,
+    );
+  }
+}
+
+/// The mean colour of RGBA pixels, or null when there are none.
+@visibleForTesting
+Color? averagePixelColor(Uint8List rgba) {
+  final count = rgba.length ~/ 4;
+  if (count == 0) return null;
+  var red = 0, green = 0, blue = 0;
+  for (var i = 0; i < count * 4; i += 4) {
+    red += rgba[i];
+    green += rgba[i + 1];
+    blue += rgba[i + 2];
+  }
+  return Color.fromARGB(255, red ~/ count, green ~/ count, blue ~/ count);
 }
 
 class _WallpaperMotion extends StatefulWidget {

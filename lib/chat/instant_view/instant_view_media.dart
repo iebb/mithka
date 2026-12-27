@@ -8,6 +8,7 @@
 //
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -15,8 +16,11 @@ import 'package:intl/intl.dart';
 
 import '../../components/app_icons.dart';
 import '../../components/document_file_icon.dart';
+import '../../components/media_pager.dart';
 import '../../components/photo_avatar.dart';
+import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
+import '../../l10n/byte_text.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
@@ -57,7 +61,7 @@ class IvMediaBlock extends StatelessWidget {
           base: TextStyle(fontSize: 14, height: 1.35, color: c.textSecondary),
           accent: c.linkBlue,
           secondary: c.textSecondary,
-          codeBackground: c.searchFill,
+          codeBackground: c.insetFill,
         );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -189,10 +193,14 @@ class IvPhotoView extends StatelessWidget {
     if (ref == null) return image;
     return IvSpoilerMedia(
       enabled: hasSpoiler,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => openImagePreview(context, items: [ref]),
-        child: image,
+      child: Semantics(
+        label: AppStrings.t(AppStringKeys.historyKindPhoto),
+        image: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => openImagePreview(context, items: [ref]),
+          child: image,
+        ),
       ),
     );
   }
@@ -270,7 +278,7 @@ class IvVideoView extends StatelessWidget {
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 11,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
@@ -420,7 +428,7 @@ class _IvAudioBlockViewState extends State<IvAudioBlockView> {
     ].join(String.fromCharCode(0x00B7));
     return Container(
       decoration: BoxDecoration(
-        color: c.searchFill.withValues(alpha: 0.9),
+        color: c.insetFill,
         borderRadius: BorderRadius.circular(_mediaRadius),
       ),
       padding: const EdgeInsets.all(10),
@@ -463,8 +471,8 @@ class _IvAudioBlockViewState extends State<IvAudioBlockView> {
                       child: _player.isLoading && active
                           ? const Padding(
                               padding: EdgeInsets.all(7),
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
+                              child: AppActivityIndicator(
+                                size: 24,
                                 color: Colors.white,
                               ),
                             )
@@ -493,7 +501,7 @@ class _IvAudioBlockViewState extends State<IvAudioBlockView> {
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyle.body(
                     c.textPrimary,
-                  ).copyWith(fontWeight: FontWeight.w600),
+                  ).copyWith(fontWeight: FontWeight.w500),
                 ),
                 if (subtitle.isNotEmpty)
                   Text(
@@ -540,7 +548,7 @@ class IvDocumentView extends StatelessWidget {
         : document.fileName.trim();
     final extension = name.contains('.') ? name.split('.').last : '';
     return Material(
-      color: c.searchFill.withValues(alpha: 0.9),
+      color: c.insetFill,
       borderRadius: BorderRadius.circular(_mediaRadius),
       child: InkWell(
         borderRadius: BorderRadius.circular(_mediaRadius),
@@ -576,11 +584,11 @@ class IvDocumentView extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.body(
                         c.textPrimary,
-                      ).copyWith(fontWeight: FontWeight.w600),
+                      ).copyWith(fontWeight: FontWeight.w500),
                     ),
                     if ((document.file?.size ?? 0) > 0)
                       Text(
-                        _fileSizeLabel(document.file!.size!),
+                        formatByteSize(document.file!.size!),
                         style: AppTextStyle.caption(c.textSecondary),
                       ),
                   ],
@@ -593,18 +601,6 @@ class IvDocumentView extends StatelessWidget {
       ),
     );
   }
-}
-
-String _fileSizeLabel(int bytes) {
-  const units = ['B', 'KB', 'MB', 'GB'];
-  var value = bytes.toDouble();
-  var unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  final digits = value >= 100 || unit == 0 ? 0 : 1;
-  return '${value.toStringAsFixed(digits)} ${units[unit]}';
 }
 
 class IvCollageView extends StatelessWidget {
@@ -626,75 +622,91 @@ class IvCollageView extends StatelessWidget {
         if (block is IvPhotoBlock) block,
     ];
     if (photos.isEmpty) return const SizedBox.shrink();
-    final refs = _refs;
     const gap = 2.0;
     final columns = photos.length >= 4 ? 2 : photos.length;
     return LayoutBuilder(
       builder: (context, constraints) {
         final itemWidth =
             (constraints.maxWidth - gap * (columns - 1)) / columns;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
+        return Column(
           children: [
-            for (var i = 0; i < photos.length; i++)
-              () {
-                final photo = photos[i];
-                final w = photo.photo.media.width ?? 1;
-                final h = photo.photo.media.height ?? 1;
-                final height = (itemWidth * h / w).clamp(90, 220).toDouble();
-                return SizedBox(
-                  width: itemWidth,
-                  height: height,
-                  child: GestureDetector(
-                    onTap: refs.isEmpty
-                        ? null
-                        : () => openImagePreview(
-                            context,
-                            items: refs,
-                            startIndex: i.clamp(0, refs.length - 1),
-                          ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: TDImage(
-                        photo: photo.photo.media.image,
-                        cornerRadius: 0,
-                      ),
-                    ),
-                  ),
-                );
-              }(),
+            for (var row = 0; row < photos.length; row += columns)
+              Padding(
+                padding: EdgeInsets.only(top: row == 0 ? 0 : gap),
+                child: _row(
+                  context,
+                  photos,
+                  row,
+                  math.min(row + columns, photos.length),
+                  itemWidth: itemWidth,
+                  gap: gap,
+                ),
+              ),
           ],
         );
       },
     );
   }
+
+  /// One row at one height, so the block keeps straight edges whatever shapes
+  /// the pictures have. A last row that is not full stretches to the sides.
+  Widget _row(
+    BuildContext context,
+    List<IvPhotoBlock> photos,
+    int start,
+    int end, {
+    required double itemWidth,
+    required double gap,
+  }) {
+    var height = 0.0;
+    for (var i = start; i < end; i++) {
+      final media = photos[i].photo.media;
+      height += itemWidth * (media.height ?? 1) / (media.width ?? 1);
+    }
+    height = (height / (end - start)).clamp(90, 220).toDouble();
+    final refs = _refs;
+    return SizedBox(
+      height: height,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = start; i < end; i++) ...[
+            if (i > start) SizedBox(width: gap),
+            Expanded(
+              child: GestureDetector(
+                onTap: refs.isEmpty
+                    ? null
+                    : () => openImagePreview(
+                        context,
+                        items: refs,
+                        startIndex: i.clamp(0, refs.length - 1),
+                      ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: TDImage(
+                    photo: photos[i].photo.media.image,
+                    cornerRadius: 0,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
-class IvSlideshowView extends StatefulWidget {
+class IvSlideshowView extends StatelessWidget {
   const IvSlideshowView({super.key, required this.blocks, required this.ctx});
 
   final List<IvBlock> blocks;
   final IvRenderContext ctx;
 
   @override
-  State<IvSlideshowView> createState() => _IvSlideshowViewState();
-}
-
-class _IvSlideshowViewState extends State<IvSlideshowView> {
-  late final PageController _controller = PageController();
-  var _index = 0;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final photos = [
-      for (final block in widget.blocks)
+      for (final block in blocks)
         if (block is IvPhotoBlock) block,
     ];
     if (photos.isEmpty) return const SizedBox.shrink();
@@ -702,58 +714,30 @@ class _IvSlideshowViewState extends State<IvSlideshowView> {
       for (final photo in photos)
         if (photo.photo.media.image != null) photo.photo.media.image!,
     ];
-    final c = context.colors;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          height: 250,
-          child: PageView.builder(
-            controller: _controller,
-            itemCount: photos.length,
-            onPageChanged: (index) => setState(() => _index = index),
-            itemBuilder: (context, index) {
-              final photo = photos[index];
-              return GestureDetector(
-                onTap: refs.isEmpty
-                    ? null
-                    : () => openImagePreview(
-                        context,
-                        items: refs,
-                        startIndex: index.clamp(0, refs.length - 1),
-                      ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(_mediaRadius),
-                  child: TDImage(
-                    photo: photo.photo.media.image,
-                    cornerRadius: 0,
-                    fit: BoxFit.contain,
-                  ),
+    return MediaPager(
+      height: 250,
+      itemCount: photos.length,
+      itemBuilder: (context, index) => Semantics(
+        label: '${AppStrings.t(AppStringKeys.historyKindPhoto)} ${index + 1}',
+        image: true,
+        child: GestureDetector(
+          onTap: refs.isEmpty
+              ? null
+              : () => openImagePreview(
+                  context,
+                  items: refs,
+                  startIndex: index.clamp(0, refs.length - 1),
                 ),
-              );
-            },
-          ),
-        ),
-        if (photos.length > 1)
-          Padding(
-            padding: const EdgeInsets.only(top: 7),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (var i = 0; i < photos.length && i < 12; i++)
-                  Container(
-                    width: i == _index ? 7 : 5,
-                    height: i == _index ? 7 : 5,
-                    margin: const EdgeInsets.symmetric(horizontal: 2.5),
-                    decoration: BoxDecoration(
-                      color: i == _index ? AppTheme.brand : c.textTertiary,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-              ],
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(_mediaRadius),
+            child: TDImage(
+              photo: photos[index].photo.media.image,
+              cornerRadius: 0,
+              fit: BoxFit.contain,
             ),
           ),
-      ],
+        ),
+      ),
     );
   }
 }
@@ -804,7 +788,7 @@ class IvEmbeddedView extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: c.searchFill.withValues(alpha: 0.9),
+                color: c.insetFill,
                 borderRadius: BorderRadius.circular(_mediaRadius),
               ),
               child: Row(
@@ -874,7 +858,7 @@ class IvEmbeddedPostView extends StatelessWidget {
     final author = block.author.trim();
     return Container(
       decoration: BoxDecoration(
-        color: c.searchFill.withValues(alpha: 0.55),
+        color: c.insetFill,
         borderRadius: BorderRadius.circular(_mediaRadius),
         border: Border.all(color: c.divider, width: AppMetric.divider),
       ),
@@ -902,7 +886,7 @@ class IvEmbeddedPostView extends StatelessWidget {
                                   : author.characters.first.toUpperCase(),
                               style: AppTextStyle.body(
                                 c.textPrimary,
-                              ).copyWith(fontWeight: FontWeight.w600),
+                              ).copyWith(fontWeight: FontWeight.w500),
                             ),
                           ),
                         ),
@@ -921,7 +905,7 @@ class IvEmbeddedPostView extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.callout(
                           c.textPrimary,
-                        ).copyWith(fontWeight: FontWeight.w600),
+                        ).copyWith(fontWeight: FontWeight.w500),
                       ),
                     if (block.date > 0)
                       Text(
@@ -957,7 +941,7 @@ class IvEmbeddedPostView extends StatelessWidget {
                     AppStrings.t(AppStringKeys.instantViewOpenInBrowser),
                     style: AppTextStyle.caption(
                       AppTheme.brand,
-                    ).copyWith(fontWeight: FontWeight.w600),
+                    ).copyWith(fontWeight: FontWeight.w500),
                   ),
                   const SizedBox(width: 3),
                   AppIcon(
@@ -986,7 +970,7 @@ class IvChatLinkView extends StatelessWidget {
     final c = context.colors;
     final username = block.username.trim().replaceFirst('@', '');
     return Material(
-      color: c.searchFill.withValues(alpha: 0.9),
+      color: c.insetFill,
       borderRadius: BorderRadius.circular(_mediaRadius),
       child: InkWell(
         borderRadius: BorderRadius.circular(_mediaRadius),
@@ -1027,7 +1011,7 @@ class IvChatLinkView extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.body(
                         c.textPrimary,
-                      ).copyWith(fontWeight: FontWeight.w600),
+                      ).copyWith(fontWeight: FontWeight.w500),
                     ),
                     if (username.isNotEmpty)
                       Text(
@@ -1078,10 +1062,7 @@ class IvMapView extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [
-                c.searchFill.withValues(alpha: 0.55),
-                AppTheme.brand.withValues(alpha: 0.12),
-              ],
+              colors: [c.insetFill, AppTheme.brand.withValues(alpha: 0.12)],
             ),
           ),
           child: CustomPaint(

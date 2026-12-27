@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../chat/stickers/custom_emoji.dart';
 import '../chat/stickers/emoji_store.dart';
 import '../components/app_icons.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
+import '../components/ui_components.dart';
 import '../media/looping_media_playback.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
@@ -126,7 +128,7 @@ Future<void> showEmojiStatusPicker(
                                         ),
                                         style: TextStyle(
                                           fontSize: 16,
-                                          fontWeight: FontWeight.w600,
+                                          fontWeight: FontWeight.w500,
                                           color: c.textPrimary,
                                         ),
                                       ),
@@ -163,10 +165,9 @@ Future<void> showEmojiStatusPicker(
                                                   child: SizedBox(
                                                     width: 24,
                                                     height: 24,
-                                                    child:
-                                                        CircularProgressIndicator.adaptive(
-                                                          strokeWidth: 2,
-                                                        ),
+                                                    child: AppActivityIndicator(
+                                                      size: 24,
+                                                    ),
                                                   ),
                                                 );
                                               }
@@ -283,7 +284,7 @@ Widget _statusTabStrip(
         height: 42,
         margin: const EdgeInsets.symmetric(horizontal: 2),
         decoration: BoxDecoration(
-          color: active ? c.searchFill : null,
+          color: active ? c.insetFill : null,
           borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         alignment: Alignment.center,

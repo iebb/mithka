@@ -7,10 +7,13 @@
 
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
-import '../../app/ipad_window_chrome.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
+import '../../components/empty_state.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
+import '../../components/ui_components.dart';
 import '../../contacts/contact_users.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -34,6 +37,7 @@ class _AddMembersViewState extends State<AddMembersView> {
   List<Contact> _contacts = [];
   final Set<int> _selected = {};
   bool _loading = true;
+  bool _failed = false;
   bool _adding = false;
 
   @override
@@ -43,15 +47,26 @@ class _AddMembersViewState extends State<AddMembersView> {
   }
 
   Future<void> _loadContacts() async {
+    if (_failed) {
+      setState(() {
+        _loading = true;
+        _failed = false;
+      });
+    }
     try {
-      final loaded = await fetchSortedContacts(_client, limit: 300);
+      final loaded = await fetchSortedContacts(_client);
       if (!mounted) return;
       setState(() {
         _contacts = loaded;
         _loading = false;
       });
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
+    } catch (error) {
+      debugPrint('Loading contacts failed: $error');
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
     }
   }
 
@@ -91,78 +106,29 @@ class _AddMembersViewState extends State<AddMembersView> {
     );
   }
 
-  Widget _header() {
-    final c = context.colors;
-    final canAdd = _selected.isNotEmpty && !_adding;
-    return Container(
-      padding: headerChromePaddingOf(context),
-      decoration: BoxDecoration(
-        color: c.navBar,
-        border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
+  Widget _header() => NavHeader(
+    title: AppStringKeys.addMembersInviteMembersTitle,
+    onBack: () => Navigator.of(context).pop(),
+    trailing: SettingsHeaderAction(
+      label: addMembersDoneLabel(
+        AppStrings.t(AppStringKeys.addMembersDone),
+        _selected.length,
       ),
-      child: SizedBox(
-        height: 48,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => Navigator.of(context).pop(),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: AppIcon(
-                    HeroAppIcons.chevronLeft,
-                    size: 22,
-                    color: c.textPrimary,
-                  ),
-                ),
-              ),
-            ),
-            Text(
-              AppStrings.t(AppStringKeys.addMembersInviteMembersTitle),
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: c.textPrimary,
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: canAdd ? _add : null,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Text(
-                    addMembersDoneLabel(
-                      AppStrings.t(AppStringKeys.addMembersDone),
-                      _selected.length,
-                    ),
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: canAdd ? AppTheme.brand : c.textTertiary,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+      enabled: _selected.isNotEmpty,
+      working: _adding,
+      onTap: _add,
+    ),
+  );
 
   Widget _list() {
+    if (_failed) return AppEmptyState.failed(onRetry: _loadContacts);
     if (_loading) {
-      return const Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-        ),
+      return const Center(child: AppActivityIndicator(size: 24));
+    }
+    if (_contacts.isEmpty) {
+      return const AppEmptyState(
+        icon: HeroAppIcons.users,
+        title: AppStringKeys.contactsNoContacts,
       );
     }
     return ListView.builder(
@@ -175,8 +141,9 @@ class _AddMembersViewState extends State<AddMembersView> {
   Widget _row(Contact u) {
     final c = context.colors;
     final selected = _selected.contains(u.id);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      semanticLabel: u.name,
+      checked: selected,
       onTap: () => setState(() {
         if (selected) {
           _selected.remove(u.id);
@@ -189,10 +156,8 @@ class _AddMembersViewState extends State<AddMembersView> {
         color: c.background,
         child: Row(
           children: [
-            Icon(
-              selected
-                  ? HeroAppIcons.circleCheck.data
-                  : HeroAppIcons.circle.data,
+            AppIcon(
+              selected ? HeroAppIcons.circleCheck : HeroAppIcons.circle,
               size: 22,
               color: selected ? AppTheme.brand : c.textTertiary,
             ),

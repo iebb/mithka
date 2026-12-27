@@ -541,7 +541,7 @@ class _ContentSizeSliderState extends State<ContentSizeSlider> {
                     height: 4,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: colors.textTertiary,
+                        color: colors.textTertiary.withValues(alpha: 0.4),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -570,7 +570,7 @@ class _ContentSizeSliderState extends State<ContentSizeSlider> {
                         decoration: BoxDecoration(
                           color: i / _lastStop <= fraction + 1e-6
                               ? AppTheme.brand
-                              : colors.textTertiary,
+                              : colors.textTertiary.withValues(alpha: 0.4),
                           borderRadius: BorderRadius.circular(1),
                         ),
                       ),

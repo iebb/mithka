@@ -119,9 +119,13 @@ Future<ChatDeleteScope?> showTwoStepChatDeleteDialog(
   };
   final confirmed = await showAppConfirmDialog(
     context,
-    title: AppStrings.t(AppStringKeys.chatDeleteFinalQuestion, {
-      'value1': chatTitle,
-    }),
+    title: AppStrings.t(
+      // For yourself alone a group is left, not deleted.
+      scope == ChatDeleteScope.self && isGroupOrChannel
+          ? AppStringKeys.chatLeaveFinalQuestion
+          : AppStringKeys.chatDeleteFinalQuestion,
+      {'value1': chatTitle},
+    ),
     message: '$impact\n\n$finalWarning',
     confirmText: confirmText,
     destructive: true,
@@ -328,7 +332,7 @@ class _ScopeAction extends StatelessWidget {
             textAlign: TextAlign.center,
             style: AppTextStyle.bodyLarge(
               destructive ? AppTheme.tagRed : context.colors.textSecondary,
-              weight: AppTextWeight.semibold,
+              weight: AppTextWeight.medium,
             ),
           ),
         ),

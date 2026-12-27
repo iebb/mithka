@@ -290,7 +290,9 @@ class _CommunityEditViewState extends State<CommunityEditView> {
           AppInteractiveSurface(
             onTap: _saving ? null : _changePhoto,
             semanticLabel: AppStringKeys.communityEditChangePhoto.l10n(context),
-            borderRadius: BorderRadius.circular(AppRadius.pill),
+            // Square like the community's avatar everywhere else; a round one
+            // cut the camera badge in half.
+            borderRadius: BorderRadius.circular(_heroAvatarSize * 0.24),
             child: SizedBox(
               width: _heroAvatarSize,
               height: _heroAvatarSize,
@@ -326,10 +328,10 @@ class _CommunityEditViewState extends State<CommunityEditView> {
                           shape: BoxShape.circle,
                           border: Border.all(color: c.card, width: 2),
                         ),
-                        child: const AppIcon(
+                        child: AppIcon(
                           HeroAppIcons.camera,
                           size: AppIconSize.xs,
-                          color: Color(0xFFFFFFFF),
+                          color: AppTheme.onBrand,
                         ),
                       ),
                     ),

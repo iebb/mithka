@@ -443,6 +443,7 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
   Future<void> _previewAndSendAttachments(
     List<OutgoingAttachment> attachments,
   ) async {
+    if (!await _confirmPaidSend() || !mounted) return;
     // A draft already in the composer becomes the caption under the picked
     // media, the way the reference client hands the text to the preview instead
     // of asking the reader to write it a second time. The field empties while
@@ -574,11 +575,7 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
           TimeoutException() => AppStringKeys.composerRichTextSendFailed.l10n(
             context,
           ),
-          TdError(:final message) when message.trim().isNotEmpty => message,
-          _ =>
-            error.toString().trim().isNotEmpty
-                ? error.toString()
-                : AppStringKeys.composerRichTextSendFailed.l10n(context),
+          _ => friendlyErrorText(error),
         };
         showToast(context, message);
         await _reopenFailedRichTextComposer(result);
@@ -843,6 +840,7 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
         accountSlot: TdClient.shared.activeSlot,
         accountUserId: vm.meId,
         chatId: vm.chatId,
+        forumTopicId: vm.forumTopicId,
         title: title,
         localeTag: Localizations.localeOf(context).toLanguageTag(),
         dark: Theme.of(context).brightness == Brightness.dark,
@@ -990,7 +988,7 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
     );
     if (result == null) return;
     if (result.title.isEmpty || result.tasks.isEmpty) return;
-    widget.vm.sendChecklist(result);
+    unawaited(widget.vm.sendChecklist(result));
     widget.onMessageSent();
   }
 
@@ -1017,7 +1015,7 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
       );
       widget.onMessageSent();
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       loader.dispose();
     }

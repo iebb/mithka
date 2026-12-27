@@ -17,6 +17,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../auth/account_store.dart';
 import '../auth/auth_manager.dart';
+import '../auth/log_out_confirmation.dart';
 import '../channels/topic_channels_view.dart';
 import '../channels/topic_list_host.dart';
 import '../chat/admin/chat_info_view.dart';
@@ -72,6 +73,7 @@ import 'chat_deep_link_controller.dart';
 import 'chat_pane.dart';
 import 'desktop/desktop_chat_window.dart';
 import 'desktop/desktop_navigation_rail.dart';
+import 'desktop/desktop_panel_dialog.dart';
 import 'desktop/desktop_utility_window.dart';
 import 'detail_content_reveal.dart';
 import 'horizontal_safe_viewport.dart';
@@ -721,22 +723,20 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
     ];
   }
 
-  /// Ghost-mode settings straight from the desktop rail. The view reads
-  /// GhostModeController.shared, whose prefs the primary engine already
-  /// initialized; a plain route keeps it inside the main window (the
-  /// controller is not wired through the TD-proxy child engines).
+  /// Proxy settings straight from the desktop rail, as a panel so the chat
+  /// stays in view while a connection problem is being fixed.
   Future<void> _openDesktopProxySettings() async {
-    await Navigator.of(context, rootNavigator: true).push<void>(
-      AppPageRoute<void>(pageBuilder: (_, _, _) => const ProxyView()),
-    );
+    await showDesktopPanel(context, builder: (_) => const ProxyView());
     unawaited(ProxyStatusController.shared.refresh());
   }
 
+  /// Ghost-mode settings straight from the desktop rail. The view reads
+  /// GhostModeController.shared, whose prefs the primary engine already
+  /// initialized; the panel keeps it inside the main window (the controller
+  /// is not wired through the TD-proxy child engines).
   void _openDesktopGhostMode() {
-    Navigator.of(context, rootNavigator: true).push<void>(
-      AppPageRoute<void>(
-        pageBuilder: (_, _, _) => const GhostModeSettingsView(),
-      ),
+    unawaited(
+      showDesktopPanel(context, builder: (_) => const GhostModeSettingsView()),
     );
   }
 
@@ -763,6 +763,16 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
         ),
       ),
     );
+  }
+
+  Future<void> _confirmDesktopLogOut() async {
+    final accounts = context.read<AccountStore>();
+    final auth = context.read<AuthManager>();
+    final slot = accounts.activeSlot;
+    if (!await confirmLogOut(context, accounts.activeSummary)) return;
+    // The dialog can outlive an account switch; log out only what it named.
+    if (!mounted || accounts.activeSlot != slot) return;
+    await accounts.logOutAccount(slot, auth);
   }
 
   Future<void> _openDesktopSavedMessages() async {
@@ -1080,7 +1090,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
           icon: tab.icon,
         ),
     ];
-    final fileLabel = AppStrings.t(AppStringKeys.topicPostContentFile);
+    final fileLabel = AppStrings.t(AppStringKeys.searchTabFiles);
     final stickerFinderLabel = AppStrings.t(
       AppStringKeys.chatStickerPacksFinderTitle,
     );
@@ -1155,6 +1165,15 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
           DesktopUtilityWindowKind.settings,
           AppStrings.t(AppStringKeys.profileSettings),
         ),
+      ),
+      // The Settings window runs in its own engine and may not touch the
+      // account database, so the main window is where a desktop logs out.
+      DesktopNavigationAction(
+        id: 'log-out',
+        label: AppStrings.t(AppStringKeys.settingsLogOut),
+        icon: HeroAppIcons.rightFromBracket,
+        destructive: true,
+        onTap: () => unawaited(_confirmDesktopLogOut()),
       ),
     ];
     final selectedLocaleKey = AppLocalizations.localeKeyFor(
@@ -1810,7 +1829,11 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
     final chat = selected.chat;
     const headerHeight =
         AppMetric.headerAvatarSize + (AppSpacing.md + AppSpacing.xxs) * 2;
-    final headerColor = context.colors.chatBackground;
+    // In the light theme the header continues the conversation's own grey. The
+    // dark canvas is black, which left a black strip between two grey bars.
+    final headerColor = Theme.of(context).brightness == Brightness.dark
+        ? context.colors.navBar
+        : context.colors.chatBackground;
     return KeyedSubtree(
       key: ValueKey(
         'message-detail-${selected.chatId}-${selected.supportsTopics}-'
@@ -1833,7 +1856,9 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
         // Every shell passes the context-pane toggle here, and only while the
         // pane fits, so the edge tab shares the header button's state.
         onTrailingPaneToggle: onInfoPressed,
-        requestComposerFocusOnReady: selected.composerFocusRequestId != 0,
+        // With a keyboard at hand, opening a chat means typing in it next.
+        requestComposerFocusOnReady:
+            selected.composerFocusRequestId != 0 || isDesktopTargetPlatform(),
         forwardHandoff: selected.pendingForwardHandoff,
         exitController: _messageChatExitController,
         revealLatestController: _messageRevealLatestController,
@@ -1858,11 +1883,10 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
   }
 
   Future<void> _openDesktopChatMembers(ChatListSelection selected) async {
-    await Navigator.of(context, rootNavigator: true).push<void>(
-      AppPageRoute<void>(
-        pageBuilder: (_, _, _) =>
-            ChatMembersView(chatId: selected.chatId, title: selected.title),
-      ),
+    await showDesktopPanel<void>(
+      context,
+      builder: (_) =>
+          ChatMembersView(chatId: selected.chatId, title: selected.title),
     );
   }
 
@@ -2024,7 +2048,12 @@ class _SplitResizeHandleState extends State<_SplitResizeHandle> {
                 duration: AppMotion.duration(context, AppMotion.quick),
                 curve: AppMotion.standard,
                 width: _hovered ? 2 : 1,
-                color: dividerColor,
+                // Not animated: after a switch to dark mode the light divider
+                // faded out as a bright line down the window.
+                child: ColoredBox(
+                  color: dividerColor,
+                  child: const SizedBox.expand(),
+                ),
               ),
             ),
           ),
@@ -2113,28 +2142,32 @@ class _ProfileDrawerOverlayState extends State<_ProfileDrawerOverlay>
       ignoring: _controller.isDismissed,
       child: ExcludeSemantics(
         excluding: _controller.isDismissed,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.controller.close,
-                child: ColoredBox(
-                  color: Colors.black.withValues(alpha: 0.35 * progress),
+        // Closed, it waits beside the window, where Tab must not find it.
+        child: ExcludeFocus(
+          excluding: _controller.isDismissed,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.controller.close,
+                  child: ColoredBox(
+                    color: Colors.black.withValues(alpha: 0.35 * progress),
+                  ),
                 ),
               ),
-            ),
-            Positioned(
-              left: -width * (1 - progress),
-              top: 0,
-              bottom: 0,
-              width: width,
-              child: Material(
-                color: context.colors.groupedBackground,
-                child: widget.profile,
+              Positioned(
+                left: -width * (1 - progress),
+                top: 0,
+                bottom: 0,
+                width: width,
+                child: Material(
+                  color: context.colors.groupedBackground,
+                  child: widget.profile,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -2248,8 +2281,10 @@ class _LazyTabStackState extends State<_LazyTabStack>
     with SingleTickerProviderStateMixin {
   final Set<int> _builtTabIndexes = {};
   late final AnimationController _transition;
+  late final CurvedAnimation _fadeCurve;
+  late final Animation<double> _departingOpacity;
+  static const Animation<double> _opaque = AlwaysStoppedAnimation<double>(1);
   int? _departingTabIndex;
-  double _direction = 1;
   int _transitionGeneration = 0;
 
   @override
@@ -2260,6 +2295,11 @@ class _LazyTabStackState extends State<_LazyTabStack>
       duration: AppMotion.deliberate,
       value: 1,
     );
+    _fadeCurve = CurvedAnimation(
+      parent: _transition,
+      curve: AppMotion.standard,
+    );
+    _departingOpacity = Tween<double>(begin: 1, end: 0).animate(_fadeCurve);
     _rememberSelection();
   }
 
@@ -2279,7 +2319,6 @@ class _LazyTabStackState extends State<_LazyTabStack>
     final nextTabIndex = widget.items[nextPosition].index;
     if (oldTabIndex == null || oldTabIndex == nextTabIndex) return;
 
-    _direction = nextPosition >= oldPosition ? 1 : -1;
     _departingTabIndex = widget.items.any((tab) => tab.index == oldTabIndex)
         ? oldTabIndex
         : null;
@@ -2309,6 +2348,7 @@ class _LazyTabStackState extends State<_LazyTabStack>
 
   @override
   void dispose() {
+    _fadeCurve.dispose();
     _transition.dispose();
     super.dispose();
   }
@@ -2318,77 +2358,63 @@ class _LazyTabStackState extends State<_LazyTabStack>
     if (widget.items.isEmpty) return const SizedBox.expand();
     final selectedPosition = _selectedPosition(widget);
     final selectedTabIndex = widget.items[selectedPosition].index;
-    final desktopInPlace = AppMotion.usesInPlaceDesktopNavigation(context);
+    // The selected page sits at the bottom of the stack with its full,
+    // final geometry (no slide, no scale): the top bar stays pinned while
+    // the departing page — painted above it — dissolves away. That also
+    // works in both directions; stacking pages in tab order used to hide
+    // the departing page whenever the new tab sat later in the list.
+    final hidden = <Widget>[];
+    Widget? selectedLayer;
+    Widget? departingLayer;
+    for (final tab in widget.items) {
+      if (tab.index == selectedTabIndex) {
+        selectedLayer = _tabLayer(tab, selected: true, visible: true);
+      } else if (tab.index == _departingTabIndex) {
+        departingLayer = _tabLayer(tab, selected: false, visible: true);
+      } else {
+        hidden.add(_tabLayer(tab, selected: false, visible: false));
+      }
+    }
     return ColoredBox(
       color: context.colors.background,
-      child: ClipRect(
-        child: AnimatedBuilder(
-          animation: _transition,
-          builder: (context, _) {
-            final progress = AppMotion.standard.transform(_transition.value);
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                for (final tab in widget.items)
-                  _animatedTab(
-                    tab: tab,
-                    selectedTabIndex: selectedTabIndex,
-                    progress: progress,
-                    desktopInPlace: desktopInPlace,
-                  ),
-              ],
-            );
-          },
-        ),
+      child: Stack(
+        key: const ValueKey('main-tab-stack'),
+        fit: StackFit.expand,
+        children: [...hidden, ?selectedLayer, ?departingLayer],
       ),
     );
   }
 
-  Widget _animatedTab({
-    required _MainTabItem tab,
-    required int selectedTabIndex,
-    required double progress,
-    required bool desktopInPlace,
+  Widget _tabLayer(
+    _MainTabItem tab, {
+    required bool selected,
+    required bool visible,
   }) {
-    final selected = tab.index == selectedTabIndex;
-    final departing = tab.index == _departingTabIndex;
-    final visible = selected || departing;
-    // The incoming page stays fully opaque: RenderOpacity short-circuits at
-    // alpha 255, so only the departing page pushes a full-viewport saveLayer
-    // for the length of the switch instead of both.
-    final opacity = selected ? 1.0 : 1 - progress;
-    final offset = desktopInPlace
-        ? 0.0
-        : selected
-        ? _direction * 20 * (1 - progress)
-        : -_direction * 10 * progress;
-    final scale = desktopInPlace
-        ? 1.0
-        : selected
-        ? 0.995 + 0.005 * progress
-        : 1 - 0.005 * progress;
-
-    return Offstage(
-      offstage: !visible,
-      child: ExcludeSemantics(
-        excluding: !selected,
-        child: IgnorePointer(
-          ignoring: !selected,
-          child: TickerMode(
-            enabled: selected,
-            child: Opacity(
-              opacity: opacity.clamp(0.0, 1.0),
-              child: Transform.translate(
-                key: ValueKey('main-tab-translation-${tab.index}'),
-                offset: Offset(offset, 0),
-                child: Transform.scale(
-                  key: ValueKey('main-tab-scale-${tab.index}'),
-                  scale: scale,
-                  child: KeyedSubtree(
-                    key: ValueKey('main-tab-${tab.index}'),
-                    child: _builtTabIndexes.contains(tab.index)
-                        ? widget.builder(tab)
-                        : const SizedBox.expand(),
+    final departing = visible && !selected;
+    return KeyedSubtree(
+      key: ValueKey('main-tab-layer-${tab.index}'),
+      child: Offstage(
+        offstage: !visible,
+        child: ExcludeSemantics(
+          excluding: !selected,
+          // A hidden chat must not keep the cursor: what is typed in another
+          // tab would land in its message box, and Enter would send it.
+          child: ExcludeFocus(
+            excluding: !selected,
+            child: IgnorePointer(
+              ignoring: !selected,
+              child: TickerMode(
+                enabled: selected,
+                child: FadeTransition(
+                  key: ValueKey('main-tab-fade-${tab.index}'),
+                  opacity: departing ? _departingOpacity : _opaque,
+                  child: RepaintBoundary(
+                    child: KeyedSubtree(
+                      key: ValueKey('main-tab-${tab.index}'),
+                      child: _builtTabIndexes.contains(tab.index)
+                          ? widget.builder(tab)
+                          : const SizedBox.expand(),
+                    ),
                   ),
                 ),
               ),
@@ -2603,7 +2629,7 @@ class _MainTabNavigation extends StatelessWidget {
           text: item.label.l10n(context),
           style: const TextStyle(
             fontSize: _labelSize,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
           ),
         ),
         textDirection: Directionality.of(context),
@@ -2844,137 +2870,144 @@ class _MainTabNavigation extends StatelessWidget {
     // of a band that belongs to nobody. The glass hosts pass 0 — their capsules
     // carry the inset themselves.
     final controlsHeight = _classicRowHeight + labelGrowth;
-    Widget tabSlot(
-      int i,
-      double inset,
-      ({bool label, double height}) layout,
-    ) => tabButton(
-      i,
-      borderRadius: glass
-          ? BorderRadius.circular((layout.height + inset) / 2)
-          : BorderRadius.zero,
-      child: Padding(
-        // iOS centres content above its compact indicator clearance.
-        // Android system buttons occupy the whole reported inset;
-        // retain the prior content padding while tabs still fill it.
-        padding: EdgeInsets.only(
-          bottom: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
-              ? 0
-              : inset,
-        ),
-        child: Center(
+    // One animation drives the whole cell (lift, scale, colour and label) so
+    // the glyph and its name can never drift apart mid-transition.
+    final selectionDuration = glass
+        ? glassSelectionDuration(context)
+        : AppMotion.duration(context, AppMotion.responsive);
+    final selectionCurve = glass ? glassSelectionCurve : AppMotion.standard;
+    Widget tabSlot(int i, double inset, ({bool label, double height}) layout) =>
+        tabButton(
+          i,
+          borderRadius: glass
+              ? BorderRadius.circular((layout.height + inset) / 2)
+              : BorderRadius.zero,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                SizedBox(
-                  width: 36,
-                  height: 28,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    alignment: Alignment.center,
+            // iOS centres content above its compact indicator clearance.
+            // Android system buttons occupy the whole reported inset;
+            // retain the prior content padding while tabs still fill it.
+            padding: EdgeInsets.only(
+              bottom: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+                  ? 0
+                  : inset,
+            ),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
+                child: TweenAnimationBuilder<double>(
+                  duration: selectionDuration,
+                  curve: selectionCurve,
+                  tween: Tween<double>(end: selection == i ? 1 : 0),
+                  builder: (context, value, _) => Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      TweenAnimationBuilder<double>(
-                        duration: glass
-                            ? glassSelectionDuration(context)
-                            : AppMotion.duration(context, AppMotion.responsive),
-                        curve: glass ? glassSelectionCurve : AppMotion.standard,
-                        tween: Tween<double>(end: selection == i ? 1 : 0),
-                        builder: (context, value, child) => Transform.translate(
-                          offset: Offset(0, -value),
-                          child: Transform.scale(
-                            scale: 1 + value * 0.08,
-                            // The glyph swap is a crossfade,
-                            // not a one-frame silhouette
-                            // pop: the solid icon used to
-                            // appear while the capsule was
-                            // still travelling, so the bar
-                            // showed a filled tab with no
-                            // selection under it.
-                            child: glass
-                                ? AnimatedSwitcher(
-                                    duration: glassSelectionDuration(context),
-                                    switchInCurve: glassSelectionCurve,
-                                    switchOutCurve: glassSelectionCurve,
-                                    child: AppIcon(
-                                      key: ValueKey(selection == i),
-                                      selection == i
-                                          ? items[i].selectedIcon
-                                          : items[i].icon,
-                                      size: 24,
-                                      color: Color.lerp(
-                                        c.textPrimary,
-                                        AppTheme.brand,
-                                        value,
+                      SizedBox(
+                        width: 36,
+                        height: 28,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          alignment: Alignment.center,
+                          children: [
+                            Transform.translate(
+                              offset: Offset(0, -value),
+                              child: Transform.scale(
+                                scale: 1 + value * 0.08,
+                                // The glyph swap is a crossfade,
+                                // not a one-frame silhouette
+                                // pop: the solid icon used to
+                                // appear while the capsule was
+                                // still travelling, so the bar
+                                // showed a filled tab with no
+                                // selection under it.
+                                child: glass
+                                    ? AnimatedSwitcher(
+                                        duration: glassSelectionDuration(
+                                          context,
+                                        ),
+                                        switchInCurve: glassSelectionCurve,
+                                        switchOutCurve: glassSelectionCurve,
+                                        child: AppIcon(
+                                          key: ValueKey(selection == i),
+                                          selection == i
+                                              ? items[i].selectedIcon
+                                              : items[i].icon,
+                                          size: 24,
+                                          color: Color.lerp(
+                                            c.textPrimary,
+                                            AppTheme.brand,
+                                            value,
+                                          ),
+                                        ),
+                                      )
+                                    : AppIcon(
+                                        // The picked tab fills in
+                                        // on every host, glass or
+                                        // not: the outline glyph is
+                                        // the quiet state, the
+                                        // solid one the selected
+                                        // state.
+                                        selection == i
+                                            ? items[i].selectedIcon
+                                            : items[i].icon,
+                                        size: 24,
+                                        color: Color.lerp(
+                                          c.textTertiary,
+                                          AppTheme.brand,
+                                          value,
+                                        ),
                                       ),
-                                    ),
-                                  )
-                                : AppIcon(
-                                    // The picked tab fills in
-                                    // on every host, glass or
-                                    // not: the outline glyph is
-                                    // the quiet state, the
-                                    // solid one the selected
-                                    // state.
-                                    selection == i
-                                        ? items[i].selectedIcon
-                                        : items[i].icon,
-                                    size: 24,
-                                    color: Color.lerp(
-                                      c.textTertiary,
-                                      AppTheme.brand,
-                                      value,
-                                    ),
-                                  ),
-                          ),
+                              ),
+                            ),
+                            if (i == 0 && unread > 0)
+                              Positioned(
+                                right: -6,
+                                top: -5,
+                                child: UnreadBadge(
+                                  count: unread,
+                                  onClear: onClearUnread,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                      if (i == 0 && unread > 0)
-                        Positioned(
-                          right: -6,
-                          top: -5,
-                          child: UnreadBadge(
-                            count: unread,
-                            onClear: onClearUnread,
+                      // The name sits under the glyph whenever the cell has
+                      // room for it; a column too narrow for a square labelled
+                      // cell centres the glyph instead.
+                      if (layout.label) ...[
+                        const SizedBox(height: 2),
+                        // The style shell matches the old DefaultTextStyle
+                        // metrics; only the colour follows the tween, and the
+                        // weight swaps with the selection instead of snapping
+                        // mid-flight through TextStyle.lerp.
+                        DefaultTextStyle(
+                          style: TextStyle(
+                            fontSize: _labelSize,
+                            fontWeight: selection == i
+                                ? FontWeight.w500
+                                : FontWeight.w400,
+                          ),
+                          child: Text(
+                            items[i].label.l10n(context),
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Color.lerp(
+                                c.textTertiary,
+                                AppTheme.brand,
+                                value,
+                              ),
+                            ),
                           ),
                         ),
+                      ],
                     ],
                   ),
                 ),
-                // The name sits under the glyph whenever the cell has
-                // room for it; a column too narrow for a square labelled
-                // cell centres the glyph instead.
-                if (layout.label) ...[
-                  const SizedBox(height: 2),
-                  AnimatedDefaultTextStyle(
-                    duration: glass
-                        ? glassSelectionDuration(context)
-                        : AppMotion.duration(context, AppMotion.responsive),
-                    curve: glass ? glassSelectionCurve : AppMotion.standard,
-                    style: TextStyle(
-                      fontSize: _labelSize,
-                      fontWeight: selection == i
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                      color: selection == i ? AppTheme.brand : c.textTertiary,
-                    ),
-                    // A wrapped label would outgrow the bar; the tab
-                    // is identified by its icon either way.
-                    child: Text(
-                      items[i].label.l10n(context),
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
-        ),
-      ),
-    );
+        );
 
     Widget controlsWithBottomInset(
       double inset, {

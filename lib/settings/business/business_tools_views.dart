@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -8,6 +9,8 @@ import '../../chat/stickers/sticker_preview.dart';
 import '../../chat/stickers/sticker_store.dart';
 import '../../components/app_icons.dart';
 import '../../components/confirm_dialog.dart';
+import '../../components/empty_state.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -31,7 +34,6 @@ Future<T?> _businessChoiceSheet<T>(
     return SafeArea(
       top: false,
       child: SettingsPanel(
-        padding: const EdgeInsets.fromLTRB(16, 15, 16, 10),
         margin: const EdgeInsets.all(10),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -159,8 +161,9 @@ class _BusinessIntroStickerPickerViewState
                 itemBuilder: (_, index) {
                   final pack = _store.packs[index];
                   final selected = pack.id == _activePackId;
-                  return GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  return LabeledTap(
+                    label: pack.title,
+                    selected: selected,
                     onTap: () => _selectPack(pack),
                     child: Container(
                       width: 42,
@@ -229,6 +232,8 @@ class _BusinessIntroStickerPickerViewState
 class _BusinessQuickRepliesViewState extends State<BusinessQuickRepliesView> {
   final BusinessQuickReplyService _service = BusinessQuickReplyService.shared;
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
 
   @override
   void initState() {
@@ -250,8 +255,13 @@ class _BusinessQuickRepliesViewState extends State<BusinessQuickRepliesView> {
   Future<void> _load() async {
     try {
       await _service.loadShortcuts();
+      _everLoaded = true;
     } catch (error) {
       if (mounted) {
+        if (!_everLoaded) {
+          setState(() => _loadFailed = true);
+          return;
+        }
         showToast(
           context,
           AppStrings.t(
@@ -263,6 +273,14 @@ class _BusinessQuickRepliesViewState extends State<BusinessQuickRepliesView> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   Future<void> _edit(BusinessQuickReplyShortcut? shortcut) async {
@@ -306,6 +324,8 @@ class _BusinessQuickRepliesViewState extends State<BusinessQuickRepliesView> {
       onTrailing: () => _edit(null),
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))
+          : _loadFailed
+          ? AppEmptyState.failed(onRetry: _retryLoad)
           : shortcuts.isEmpty
           ? _emptyState(
               context,
@@ -332,7 +352,11 @@ class _BusinessQuickRepliesViewState extends State<BusinessQuickRepliesView> {
                       behavior: HitTestBehavior.opaque,
                       onTap: () => _edit(shortcut),
                       child: SizedBox(
-                        height: 68,
+                        height: AppMetric.rowExtentFor(
+                          context,
+                          base: 68,
+                          lines: const [16, 13],
+                        ),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           child: Row(
@@ -354,7 +378,7 @@ class _BusinessQuickRepliesViewState extends State<BusinessQuickRepliesView> {
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 16,
-                                        fontWeight: FontWeight.w600,
+                                        fontWeight: FontWeight.w500,
                                         color: c.textPrimary,
                                       ),
                                     ),
@@ -419,6 +443,7 @@ class _BusinessQuickReplyEditorViewState
   );
   final TextEditingController _firstMessage = TextEditingController();
   bool _loading = false;
+  bool _loadFailed = false;
   bool _saving = false;
   List<BusinessQuickReplyMessage> _messages = const [];
 
@@ -439,9 +464,18 @@ class _BusinessQuickReplyEditorViewState
     setState(() => _loading = true);
     try {
       final values = await _service.loadMessages(widget.shortcut!.id);
-      if (mounted) setState(() => _messages = values);
+      if (mounted) {
+        setState(() {
+          _messages = values;
+          _loadFailed = false;
+        });
+      }
     } catch (error) {
       if (mounted) {
+        if (_messages.isEmpty) {
+          setState(() => _loadFailed = true);
+          return;
+        }
         showToast(
           context,
           AppStrings.t(AppStringKeys.businessToolsCouldNotLoadMessagesValue1, {
@@ -638,10 +672,16 @@ class _BusinessQuickReplyEditorViewState
             : AppStringKeys.businessToolsNewQuickReply,
       ),
       onBack: () => Navigator.of(context).pop(),
-      trailing: SettingsHeaderAction(
-        label: AppStringKeys.addMembersDone,
-        working: _saving,
-        onTap: _save,
+      trailing: ListenableBuilder(
+        listenable: Listenable.merge([_name, _firstMessage]),
+        builder: (context, _) => SettingsHeaderAction(
+          label: AppStringKeys.addMembersDone,
+          enabled:
+              _name.text.trim().isNotEmpty &&
+              (widget.shortcut != null || _firstMessage.text.trim().isNotEmpty),
+          working: _saving,
+          onTap: _save,
+        ),
       ),
       child: SettingsListView(
         children: [
@@ -652,15 +692,12 @@ class _BusinessQuickReplyEditorViewState
               controller: _name,
               prefix: Padding(
                 padding: const EdgeInsets.only(left: 14),
-                child: Text(
-                  '/',
-                  style: TextStyle(fontSize: 16, color: c.textSecondary),
-                ),
+                child: Text('/', style: SettingsMetrics.title(c.textSecondary)),
               ),
               maxLength: 32,
               placeholder: AppStrings.t(AppStringKeys.businessToolsShortcut),
               padding: const EdgeInsets.all(14),
-              style: TextStyle(fontSize: 16, color: c.textPrimary),
+              style: SettingsMetrics.title(c.textPrimary),
               placeholderStyle: TextStyle(color: c.textTertiary),
               decoration: const BoxDecoration(),
             ),
@@ -679,7 +716,7 @@ class _BusinessQuickReplyEditorViewState
                   AppStringKeys.businessToolsReusableResponse,
                 ),
                 padding: const EdgeInsets.all(14),
-                style: TextStyle(fontSize: 16, color: c.textPrimary),
+                style: SettingsMetrics.title(c.textPrimary),
                 placeholderStyle: TextStyle(color: c.textTertiary),
                 decoration: const BoxDecoration(),
               ),
@@ -709,6 +746,8 @@ class _BusinessQuickReplyEditorViewState
                 padding: EdgeInsets.all(24),
                 child: Center(child: AppActivityIndicator(size: 22)),
               )
+            else if (_loadFailed)
+              AppEmptyState.failed(onRetry: () => unawaited(_loadMessages()))
             else
               _surface(
                 context,
@@ -723,15 +762,10 @@ class _BusinessQuickReplyEditorViewState
                 ),
               ),
             const SizedBox(height: 22),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            SettingsButton(
+              label: AppStringKeys.businessToolsDeleteQuickReply,
+              kind: SettingsButtonKind.destructive,
               onTap: _deleteShortcut,
-              child: Center(
-                child: Text(
-                  AppStrings.t(AppStringKeys.businessToolsDeleteQuickReply),
-                  style: TextStyle(fontSize: 15, color: AppTheme.tagRed),
-                ),
-              ),
             ),
           ],
         ],
@@ -745,6 +779,7 @@ class _BusinessQuickReplyEditorViewState
       behavior: HitTestBehavior.opaque,
       onTap: () => _editMessage(message),
       onLongPress: () => _deleteMessage(message),
+      onSecondaryTap: () => _deleteMessage(message),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
@@ -757,7 +792,7 @@ class _BusinessQuickReplyEditorViewState
                     message.preview,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 15, color: c.textPrimary),
+                    style: SettingsMetrics.title(c.textPrimary),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -802,6 +837,8 @@ class _BusinessQuickReplyPickerViewState
     extends State<BusinessQuickReplyPickerView> {
   final BusinessQuickReplyService _service = BusinessQuickReplyService.shared;
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
   int? _sendingId;
   String _unavailableReason = '';
 
@@ -827,8 +864,13 @@ class _BusinessQuickReplyPickerViewState
         return;
       }
       await _service.loadShortcuts();
+      _everLoaded = true;
     } catch (error) {
       if (mounted) {
+        if (!_everLoaded) {
+          setState(() => _loadFailed = true);
+          return;
+        }
         showToast(
           context,
           AppStrings.t(
@@ -840,6 +882,14 @@ class _BusinessQuickReplyPickerViewState
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   Future<void> _send(BusinessQuickReplyShortcut shortcut) async {
@@ -876,6 +926,8 @@ class _BusinessQuickReplyPickerViewState
       onBack: () => Navigator.of(context).pop(),
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))
+          : _loadFailed
+          ? AppEmptyState.failed(onRetry: _retryLoad)
           : _unavailableReason.isNotEmpty
           ? _emptyState(
               context,
@@ -915,7 +967,7 @@ class _BusinessQuickReplyPickerViewState
                                   '/${shortcut.name}',
                                   style: TextStyle(
                                     fontSize: 16,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w500,
                                     color: c.textPrimary,
                                   ),
                                 ),
@@ -963,6 +1015,8 @@ class BusinessAutomationView extends StatefulWidget {
 class _BusinessAutomationViewState extends State<BusinessAutomationView> {
   final BusinessService _service = BusinessService();
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
   Map<String, dynamic>? _businessInfo;
 
   @override
@@ -975,8 +1029,13 @@ class _BusinessAutomationViewState extends State<BusinessAutomationView> {
     try {
       final info = await _service.currentBusinessInfo();
       if (mounted) setState(() => _businessInfo = info);
+      _everLoaded = true;
     } catch (error) {
       if (mounted) {
+        if (!_everLoaded) {
+          setState(() => _loadFailed = true);
+          return;
+        }
         showToast(
           context,
           AppStrings.t(
@@ -988,6 +1047,14 @@ class _BusinessAutomationViewState extends State<BusinessAutomationView> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   Future<void> _open(Widget view) async {
@@ -1006,6 +1073,8 @@ class _BusinessAutomationViewState extends State<BusinessAutomationView> {
       onBack: () => Navigator.of(context).pop(),
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))
+          : _loadFailed
+          ? AppEmptyState.failed(onRetry: _retryLoad)
           : SettingsListView(
               children: [
                 _surface(
@@ -1084,6 +1153,8 @@ class _BusinessGreetingMessageViewState
     widget.initial?.obj('recipients'),
   );
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
   bool _saving = false;
 
   @override
@@ -1096,8 +1167,13 @@ class _BusinessGreetingMessageViewState
     try {
       final values = await _replies.loadShortcuts();
       if (_shortcutId == 0 && values.isNotEmpty) _shortcutId = values.first.id;
+      _everLoaded = true;
     } catch (error) {
       if (mounted) {
+        if (!_everLoaded) {
+          setState(() => _loadFailed = true);
+          return;
+        }
         showToast(
           context,
           AppStrings.t(
@@ -1109,6 +1185,14 @@ class _BusinessGreetingMessageViewState
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   Future<void> _save() async {
@@ -1154,6 +1238,8 @@ class _BusinessGreetingMessageViewState
       onSave: _save,
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))
+          : _loadFailed
+          ? AppEmptyState.failed(onRetry: _retryLoad)
           : SettingsListView(
               children: [
                 _surface(
@@ -1261,6 +1347,8 @@ class _BusinessAwayMessageViewState extends State<BusinessAwayMessageView> {
         1000,
   );
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
   bool _saving = false;
 
   @override
@@ -1273,8 +1361,13 @@ class _BusinessAwayMessageViewState extends State<BusinessAwayMessageView> {
     try {
       final values = await _replies.loadShortcuts();
       if (_shortcutId == 0 && values.isNotEmpty) _shortcutId = values.first.id;
+      _everLoaded = true;
     } catch (error) {
       if (mounted) {
+        if (!_everLoaded) {
+          setState(() => _loadFailed = true);
+          return;
+        }
         showToast(
           context,
           AppStrings.t(
@@ -1286,6 +1379,14 @@ class _BusinessAwayMessageViewState extends State<BusinessAwayMessageView> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   Map<String, dynamic> get _schedule {
@@ -1368,6 +1469,8 @@ class _BusinessAwayMessageViewState extends State<BusinessAwayMessageView> {
       onSave: _save,
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))
+          : _loadFailed
+          ? AppEmptyState.failed(onRetry: _retryLoad)
           : SettingsListView(
               children: [
                 _surface(
@@ -1505,6 +1608,8 @@ class _BusinessConnectedBotViewState extends State<BusinessConnectedBotView> {
   final BusinessService _service = BusinessService();
   final TextEditingController _username = TextEditingController();
   bool _loading = true;
+  bool _loadFailed = false;
+  bool _everLoaded = false;
   bool _saving = false;
   int _botUserId = 0;
   String _botName = '';
@@ -1548,8 +1653,13 @@ class _BusinessConnectedBotViewState extends State<BusinessConnectedBotView> {
           location,
         ].where((value) => value.isNotEmpty).join(' · ');
       });
+      _everLoaded = true;
     } catch (error) {
       if (mounted) {
+        if (!_everLoaded) {
+          setState(() => _loadFailed = true);
+          return;
+        }
         showToast(
           context,
           AppStrings.t(
@@ -1561,6 +1671,14 @@ class _BusinessConnectedBotViewState extends State<BusinessConnectedBotView> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    unawaited(_load());
   }
 
   String? _activeUsername(Map<String, dynamic>? usernames) {
@@ -1662,6 +1780,8 @@ class _BusinessConnectedBotViewState extends State<BusinessConnectedBotView> {
       onSave: _save,
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))
+          : _loadFailed
+          ? AppEmptyState.failed(onRetry: _retryLoad)
           : SettingsListView(
               children: [
                 _label(context, AppStringKeys.businessToolsBotUsername),
@@ -1676,15 +1796,12 @@ class _BusinessConnectedBotViewState extends State<BusinessConnectedBotView> {
                             padding: const EdgeInsets.only(left: 14),
                             child: Text(
                               '@',
-                              style: TextStyle(
-                                fontSize: 16,
-                                color: c.textSecondary,
-                              ),
+                              style: SettingsMetrics.title(c.textSecondary),
                             ),
                           ),
                           placeholder: 'business_bot',
                           padding: const EdgeInsets.all(14),
-                          style: TextStyle(fontSize: 16, color: c.textPrimary),
+                          style: SettingsMetrics.title(c.textPrimary),
                           placeholderStyle: TextStyle(color: c.textTertiary),
                           decoration: const BoxDecoration(),
                         ),
@@ -1696,10 +1813,7 @@ class _BusinessConnectedBotViewState extends State<BusinessConnectedBotView> {
                           padding: const EdgeInsets.all(14),
                           child: Text(
                             AppStrings.t(AppStringKeys.businessToolsCheck),
-                            style: TextStyle(
-                              fontSize: 15,
-                              color: AppTheme.brand,
-                            ),
+                            style: SettingsMetrics.title(AppTheme.brand),
                           ),
                         ),
                       ),
@@ -1760,7 +1874,7 @@ class _BusinessConnectedBotViewState extends State<BusinessConnectedBotView> {
                     child: Center(
                       child: Text(
                         AppStrings.t(AppStringKeys.businessToolsDisconnectBot),
-                        style: TextStyle(fontSize: 15, color: AppTheme.tagRed),
+                        style: SettingsMetrics.title(AppTheme.tagRed),
                       ),
                     ),
                   ),
@@ -1924,7 +2038,7 @@ class BusinessRecipientsEditor extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                 decoration: BoxDecoration(
-                  color: c.searchFill,
+                  color: c.insetFill,
                   borderRadius: BorderRadius.circular(AppRadius.control),
                 ),
                 child: Row(
@@ -1995,6 +2109,13 @@ class _BusinessBotChatControlSheetState
   }
 
   Future<void> _remove() async {
+    final confirmed = await confirmDialog(
+      context,
+      title: AppStringKeys.businessToolsRemoveFromThisChat,
+      confirmText: AppStringKeys.businessToolsRemoveFromThisChat,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _saving = true);
     try {
       await _service.removeBotFromChat(widget.chatId);
@@ -2033,31 +2154,26 @@ class _BusinessBotChatControlSheetState
                 color: c.textPrimary,
               ),
             ),
-            const SizedBox(height: 12),
-            _switchRow(
-              context,
-              title: AppStrings.t(
-                AppStringKeys.businessToolsPauseBotInThisChat,
-              ),
-              value: _paused,
-              onChanged: _saving ? (_) {} : _toggle,
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    AppStrings.t(AppStringKeys.businessToolsPauseBotInThisChat),
+                    style: SettingsMetrics.title(c.textPrimary),
+                  ),
+                ),
+                AppSwitch(
+                  value: _paused,
+                  onChanged: _saving ? (_) {} : _toggle,
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            const SizedBox(height: AppSpacing.xl),
+            SettingsButton(
+              label: AppStringKeys.businessToolsRemoveFromThisChat,
+              kind: SettingsButtonKind.destructive,
               onTap: _saving ? null : _remove,
-              child: Container(
-                height: 44,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppTheme.tagRed.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                ),
-                child: Text(
-                  AppStrings.t(AppStringKeys.businessToolsRemoveFromThisChat),
-                  style: TextStyle(fontSize: 15, color: AppTheme.tagRed),
-                ),
-              ),
             ),
           ],
         ),
@@ -2144,7 +2260,7 @@ class _BusinessTextEditorViewState extends State<_BusinessTextEditorView> {
               maxLines: 12,
               autofocus: true,
               padding: const EdgeInsets.all(14),
-              style: TextStyle(fontSize: 16, color: c.textPrimary),
+              style: SettingsMetrics.title(c.textPrimary),
               decoration: const BoxDecoration(),
             ),
           ),
@@ -2227,60 +2343,13 @@ Widget _emptyState(
   required String detail,
   VoidCallback? onTap,
   String action = '',
-}) {
-  final c = context.colors;
-  return Center(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 34),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIcon(HeroAppIcons.message, size: 42, color: c.textTertiary),
-          const SizedBox(height: 14),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: c.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            detail,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 14,
-              height: 1.35,
-              color: c.textSecondary,
-            ),
-          ),
-          if (onTap != null && action.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onTap,
-              child: Container(
-                height: 42,
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppTheme.brand,
-                  borderRadius: BorderRadius.circular(21),
-                ),
-                child: Text(
-                  action,
-                  style: const TextStyle(fontSize: 15, color: Colors.white),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    ),
-  );
-}
+}) => AppEmptyState(
+  icon: HeroAppIcons.message,
+  title: title,
+  message: detail,
+  action: action.isEmpty ? null : action,
+  onAction: onTap,
+);
 
 Widget _navigationRow(
   BuildContext context, {
@@ -2382,7 +2451,7 @@ Widget _shortcutPicker(
         padding: const EdgeInsets.all(14),
         child: Text(
           AppStrings.t(AppStringKeys.businessToolsNoQuickRepliesAvailable),
-          style: TextStyle(fontSize: 15, color: c.textSecondary),
+          style: SettingsMetrics.title(c.textSecondary),
         ),
       ),
     );

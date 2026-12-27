@@ -408,15 +408,16 @@ const List<SettingsSearchEntry> kSettingsSearchEntries = [
     open: _chatListAppearance,
   ),
   SettingsSearchEntry(
-    titleKey: AppStringKeys.appearanceCapUnreadCountAt99,
+    titleKey: AppStringKeys.appearanceLargeUnreadCounts,
     destinationId: 'mithka-appearance',
-    searchTerms: ['cap unread', '99', 'unread limit'],
-    open: _chatListAppearance,
-  ),
-  SettingsSearchEntry(
-    titleKey: AppStringKeys.appearanceRoundUnreadCounts,
-    destinationId: 'mithka-appearance',
-    searchTerms: ['round unread', 'unread number'],
+    searchTerms: [
+      'large unread',
+      'rounded unread',
+      'unread number',
+      'cap unread',
+      '99',
+      'unread limit',
+    ],
     open: _chatListAppearance,
   ),
 

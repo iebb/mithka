@@ -2320,7 +2320,7 @@ class _TopicChatViewState extends State<TopicChatView> {
   Widget _postList() {
     final posts = _posts;
     if (_loading && posts.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(child: AppActivityIndicator(size: 24));
     }
     if (posts.isEmpty) {
       return Center(
@@ -2385,7 +2385,7 @@ class _TopicChatViewState extends State<TopicChatView> {
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     alignment: Alignment.centerLeft,
                     decoration: BoxDecoration(
-                      color: c.searchFill,
+                      color: c.insetFill,
                       borderRadius: BorderRadius.circular(AppRadius.control),
                     ),
                     child: Text(
@@ -2484,7 +2484,7 @@ class _TopicPostRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         color: c.textPrimary,
                       ),
                     ),
@@ -2578,7 +2578,7 @@ class _TopicChip extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: tint,
                 ),
               ),
@@ -2699,7 +2699,7 @@ class _ExtraReactions extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: c.searchFill,
+                color: c.insetFill,
                 borderRadius: BorderRadius.circular(AppRadius.card),
               ),
               child: Text(
@@ -2825,7 +2825,7 @@ class _TopicSearchViewState extends State<_TopicSearchView> {
                       height: 42,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
-                        color: c.searchFill,
+                        color: c.insetFill,
                         borderRadius: BorderRadius.circular(AppRadius.control),
                       ),
                       child: TextField(
@@ -2885,7 +2885,7 @@ class _TopicSearchViewState extends State<_TopicSearchView> {
             ),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Center(child: AppActivityIndicator(size: 24))
                   : _searchResults(c),
             ),
           ],
@@ -2913,7 +2913,7 @@ class _TopicSearchViewState extends State<_TopicSearchView> {
               AppStringKeys.topicChatSelectSection.l10n(context),
               style: TextStyle(
                 fontSize: 13,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 color: c.textSecondary,
               ),
             ),
@@ -2960,7 +2960,7 @@ class _TopicSearchViewState extends State<_TopicSearchView> {
               AppStringKeys.chatSearchMessageResultLabel.l10n(context),
               style: TextStyle(
                 fontSize: 13,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 color: c.textSecondary,
               ),
             ),
@@ -3043,7 +3043,7 @@ class _SearchResultRow extends StatelessWidget {
                   name,
                   style: TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: c.textPrimary,
                   ),
                 ),
@@ -3566,7 +3566,7 @@ class _TopicChannelSettingsViewState extends State<_TopicChannelSettingsView> {
                   height: 42,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: c.searchFill,
+                    color: c.insetFill,
                     shape: BoxShape.circle,
                   ),
                   child: AppIcon(HeroAppIcons.plus, color: c.textSecondary),

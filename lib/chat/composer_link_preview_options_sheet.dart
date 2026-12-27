@@ -95,7 +95,7 @@ class _ComposerLinkPreviewOptionsSheetState
                       AppStringKeys.composerLinkPreviewTitle.l10n(context),
                       style: AppTextStyle.title(
                         colors.textPrimary,
-                        weight: AppTextWeight.bold,
+                        weight: AppTextWeight.semibold,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -140,7 +140,7 @@ class _ComposerLinkPreviewOptionsSheetState
                                 _enabled
                                     ? colors.linkBlue
                                     : colors.textTertiary,
-                                weight: AppTextWeight.semibold,
+                                weight: AppTextWeight.medium,
                               ),
                             ),
                             Text(

@@ -22,6 +22,9 @@ concurrency:
   group: windows-arm64-release-recovery
   cancel-in-progress: false
 
+env:
+  MITHKA_UPDATE_REPOSITORY: ${{ vars.MITHKA_UPDATE_REPOSITORY || 'iebb/mithka' }}
+
 jobs:
   rebuild:
     name: Recover Windows arm64
@@ -130,6 +133,7 @@ jobs:
           $env:CL = "$env:CL /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS"
           flutter build windows --release --no-pub `
             --dart-define="I_DONT_FUCKING_CARE_ABOUT_TOS=false" `
+            --dart-define="MITHKA_UPDATE_REPOSITORY=$env:MITHKA_UPDATE_REPOSITORY" `
             --build-name="$env:APP_VERSION" `
             --build-number="$env:BUILD_STAMP" `
             --dart-define="GIT_COMMIT=$env:SOURCE_SHORT" `

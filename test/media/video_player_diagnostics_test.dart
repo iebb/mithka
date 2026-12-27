@@ -93,7 +93,7 @@ Future<void> _pumpUntilPlayerReady(WidgetTester tester) async {
   );
   for (
     var attempt = 0;
-    attempt < 40 && find.byType(FVideoPlayer).evaluate().isEmpty;
+    attempt < 40 && find.byType(Cineplay).evaluate().isEmpty;
     attempt++
   ) {
     await tester.runAsync(
@@ -171,7 +171,7 @@ void main() {
       );
       await _pumpUntilPlayerReady(tester);
 
-      final center = tester.getCenter(find.byType(FVideoPlayer));
+      final center = tester.getCenter(find.byType(Cineplay));
       final fingers = <TestGesture>[];
       for (var pointer = 1; pointer <= 3; pointer++) {
         fingers.add(
@@ -265,7 +265,7 @@ void main() {
       );
       await _pumpUntilPlayerReady(tester);
 
-      final center = tester.getCenter(find.byType(FVideoPlayer));
+      final center = tester.getCenter(find.byType(Cineplay));
       // Two double-taps, well inside the old window, each finger lifting
       // before the next lands.
       for (var tap = 0; tap < 4; tap++) {

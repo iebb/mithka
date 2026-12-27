@@ -1,6 +1,7 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <gio/gio.h>
 #include <pango/pangocairo.h>
 
 #include <algorithm>
@@ -76,6 +77,25 @@ static FlValue* list_system_fonts() {
     fl_value_append_take(list, fl_value_new_string(name.c_str()));
   }
   return list;
+}
+
+static void proxy_lookup_finished(GObject* source, GAsyncResult* result,
+                                  gpointer data) {
+  g_autoptr(FlMethodCall) call = FL_METHOD_CALL(data);
+  g_auto(GStrv) routes = g_proxy_resolver_lookup_finish(
+      G_PROXY_RESOLVER(source), result, nullptr);
+  g_autoptr(FlValue) endpoint = routes && routes[0]
+      ? fl_value_new_string(routes[0]) : fl_value_new_null();
+  fl_method_call_respond_success(call, endpoint, nullptr);
+}
+
+static void proxy_method_call_cb(FlMethodChannel*, FlMethodCall* call, gpointer) {
+  if (g_strcmp0(fl_method_call_get_name(call), "resolve") != 0) {
+    fl_method_call_respond_not_implemented(call, nullptr);
+    return;
+  }
+  g_proxy_resolver_lookup_async(g_proxy_resolver_get_default(),
+      "https://telegram.org/", nullptr, proxy_lookup_finished, g_object_ref(call));
 }
 
 static void fonts_method_call_cb(FlMethodChannel* channel,
@@ -155,6 +175,13 @@ static void register_all_plugins(FlPluginRegistry* registry) {
                                             nullptr, nullptr);
   g_object_set_data_full(G_OBJECT(registry), "mithka-clipboard-channel", channel,
                          g_object_unref);
+  FlMethodChannel* proxy = fl_method_channel_new(
+      fl_plugin_registrar_get_messenger(registrar), "mithka/system_proxy",
+      FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(proxy, proxy_method_call_cb,
+                                            nullptr, nullptr);
+  g_object_set_data_full(G_OBJECT(registry), "mithka-system-proxy-channel",
+                         proxy, g_object_unref);
   fl_register_plugins(registry);
   register_system_fonts_channel(registry);
 }

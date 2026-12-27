@@ -1,10 +1,10 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../auth/account_store.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/desktop_affordances.dart';
 import '../../components/ui_components.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
@@ -28,12 +28,16 @@ class DesktopNavigationAction {
     required this.label,
     required this.icon,
     required this.onTap,
+    this.destructive = false,
   });
 
   final String id;
   final String label;
   final AppIconData icon;
   final VoidCallback onTap;
+
+  /// Draws the row in the warning red used for actions that remove something.
+  final bool destructive;
 }
 
 class DesktopMenuChoice {
@@ -365,6 +369,7 @@ class _DesktopGhostModeButton extends StatelessWidget {
       height: 42,
       child: Tooltip(
         message: label,
+        excludeFromSemantics: true,
         waitDuration: const Duration(milliseconds: 450),
         child: AppInteractiveSurface(
           semanticLabel: label,
@@ -406,6 +411,7 @@ class _DesktopApplicationMenuButton extends StatelessWidget {
       height: 42,
       child: Tooltip(
         message: label,
+        excludeFromSemantics: true,
         waitDuration: const Duration(milliseconds: 450),
         child: AppInteractiveSurface(
           semanticLabel: label,
@@ -450,6 +456,7 @@ class _DesktopThemeToggleButton extends StatelessWidget {
       height: 42,
       child: Tooltip(
         message: label,
+        excludeFromSemantics: true,
         // Hover still explains the button; a long press must reach
         // AppInteractiveSurface instead of showing the label, because that
         // press flips day/night for this run.
@@ -545,11 +552,8 @@ class _DesktopApplicationMenuOverlayState
           bottom: widget.bottom,
           child: Material(
             type: MaterialType.transparency,
-            child: CallbackShortcuts(
-              bindings: <ShortcutActivator, VoidCallback>{
-                const SingleActivator(LogicalKeyboardKey.escape):
-                    widget.onDismiss,
-              },
+            child: EscapeToDismiss.menu(
+              onDismiss: widget.onDismiss,
               child: Focus(
                 autofocus: true,
                 child: Container(
@@ -701,7 +705,7 @@ class _DesktopApplicationLanguageHeader extends StatelessWidget {
                 style: TextStyle(
                   color: c.textPrimary,
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ],
@@ -744,7 +748,7 @@ class _DesktopApplicationSubmenuRow extends StatelessWidget {
                   style: TextStyle(
                     color: c.textPrimary,
                     fontSize: 13,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
               ),
@@ -792,7 +796,7 @@ class _DesktopApplicationLanguageOptionRow extends StatelessWidget {
                     color: option.selected ? c.linkBlue : c.textPrimary,
                     fontSize: 13,
                     fontWeight: option.selected
-                        ? FontWeight.w600
+                        ? FontWeight.w500
                         : FontWeight.w400,
                   ),
                 ),
@@ -826,7 +830,11 @@ class _DesktopApplicationMenuRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Row(
             children: [
-              AppIcon(action.icon, size: 17, color: c.textSecondary),
+              AppIcon(
+                action.icon,
+                size: 17,
+                color: action.destructive ? AppTheme.tagRed : c.textSecondary,
+              ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Text(
@@ -834,9 +842,9 @@ class _DesktopApplicationMenuRow extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: c.textPrimary,
+                    color: action.destructive ? AppTheme.tagRed : c.textPrimary,
                     fontSize: 13,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
               ),
@@ -866,6 +874,7 @@ class _DesktopAccountSwitchButton extends StatelessWidget {
       height: 42,
       child: Tooltip(
         message: label,
+        excludeFromSemantics: true,
         waitDuration: const Duration(milliseconds: 450),
         child: AppInteractiveSurface(
           semanticLabel: label,
@@ -916,61 +925,64 @@ class _DesktopAccountSwitcherOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final maximumHeight = MediaQuery.sizeOf(context).height - bottom - 16;
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTap: onDismiss,
-            child: const SizedBox.expand(),
+    return EscapeToDismiss.menu(
+      onDismiss: onDismiss,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: onDismiss,
+              child: const SizedBox.expand(),
+            ),
           ),
-        ),
-        Positioned(
-          left: left,
-          bottom: bottom,
-          child: Material(
-            type: MaterialType.transparency,
-            child: Container(
-              key: const ValueKey('desktop-account-switcher-panel'),
-              width: 224,
-              constraints: BoxConstraints(
-                maxHeight: maximumHeight.clamp(160, 520).toDouble(),
-              ),
-              decoration: BoxDecoration(
-                color: c.card,
-                borderRadius: BorderRadius.circular(AppRadius.card),
-                border: Border.all(color: c.divider),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.18),
-                    blurRadius: 18,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-                children: [
-                  for (final account in accounts)
-                    _DesktopAccountSwitcherRow(
-                      account: account,
-                      selected: account.slot == activeAccountSlot,
-                      showPhone: showAccountPhone,
-                      onTap: () => onSelect(account.slot),
+          Positioned(
+            left: left,
+            bottom: bottom,
+            child: Material(
+              type: MaterialType.transparency,
+              child: Container(
+                key: const ValueKey('desktop-account-switcher-panel'),
+                width: 224,
+                constraints: BoxConstraints(
+                  maxHeight: maximumHeight.clamp(160, 520).toDouble(),
+                ),
+                decoration: BoxDecoration(
+                  color: c.card,
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                  border: Border.all(color: c.divider),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.18),
+                      blurRadius: 18,
+                      offset: const Offset(0, 6),
                     ),
-                  if (onAdd != null)
-                    _DesktopAddAccountRow(
-                      label: addAccountLabel,
-                      onTap: onAdd!,
-                    ),
-                ],
+                  ],
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                  children: [
+                    for (final account in accounts)
+                      _DesktopAccountSwitcherRow(
+                        account: account,
+                        selected: account.slot == activeAccountSlot,
+                        showPhone: showAccountPhone,
+                        onTap: () => onSelect(account.slot),
+                      ),
+                    if (onAdd != null)
+                      _DesktopAddAccountRow(
+                        label: addAccountLabel,
+                        onTap: onAdd!,
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -997,7 +1009,11 @@ class _DesktopAccountSwitcherRow extends StatelessWidget {
       onTap: onTap,
       child: Container(
         key: ValueKey('desktop-account-${account.slot}'),
-        height: 50,
+        height: AppMetric.rowExtentFor(
+          context,
+          base: 50,
+          lines: const [13, 11],
+        ),
         decoration: BoxDecoration(
           color: selected
               ? AppTheme.brand.withValues(alpha: 0.12)
@@ -1026,7 +1042,7 @@ class _DesktopAccountSwitcherRow extends StatelessWidget {
                     style: TextStyle(
                       color: c.textPrimary,
                       fontSize: 13,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
                     ),
                   ),
                   if (showPhone && account.phone.isNotEmpty)
@@ -1085,7 +1101,7 @@ class _DesktopAddAccountRow extends StatelessWidget {
               style: TextStyle(
                 color: AppTheme.brand,
                 fontSize: 13,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ],
@@ -1111,13 +1127,13 @@ class _DesktopAccountAvatar extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(color: AppTheme.brand, shape: BoxShape.circle),
       child: name.isEmpty
-          ? const AppIcon(HeroAppIcons.plus, size: 17, color: Colors.white)
+          ? AppIcon(HeroAppIcons.plus, size: 17, color: AppTheme.onBrand)
           : Text(
               name.characters.first.toUpperCase(),
               style: TextStyle(
                 color: Colors.white,
                 fontSize: size * 0.4,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
     );
@@ -1150,6 +1166,7 @@ class _DesktopNavigationActionButton extends StatelessWidget {
       height: 42,
       child: Tooltip(
         message: action.label,
+        excludeFromSemantics: true,
         waitDuration: const Duration(milliseconds: 450),
         child: AppInteractiveSurface(
           semanticLabel: action.label,
@@ -1214,9 +1231,11 @@ class _DesktopNavigationButton extends StatelessWidget {
           ),
           Tooltip(
             message: destination.label,
+            excludeFromSemantics: true,
             waitDuration: const Duration(milliseconds: 450),
             child: AppInteractiveSurface(
               semanticLabel: destination.label,
+              semanticValue: unread > 0 ? '$unread' : null,
               selected: selected,
               onTap: onTap,
               borderRadius: BorderRadius.circular(AppRadius.control),

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../auth/account_store.dart';
 import '../../l10n/app_localizations.dart';
+import '../../security/local_app_lock_controller.dart';
 import '../../settings/desktop_hotkey_controller.dart';
 import 'desktop_utility_window.dart';
 
@@ -249,6 +250,8 @@ class DesktopPrimaryHotkeyBindings extends StatefulWidget {
 
 class _DesktopPrimaryHotkeyBindingsState
     extends State<DesktopPrimaryHotkeyBindings> {
+  static const _menuChannel = MethodChannel('mithka/application_menu');
+
   DesktopHotkeyRegistration? _settingsRegistration;
 
   DesktopHotkeyRegistry get _registry =>
@@ -260,6 +263,18 @@ class _DesktopPrimaryHotkeyBindingsState
     if (!kIsWeb && widget.controller.available) {
       _registerActions();
     }
+    if (_hasMenuBar) _menuChannel.setMethodCallHandler(_handleMenu);
+  }
+
+  static bool get _hasMenuBar =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+
+  /// Settings in the macOS menu bar. It works from every window, and while the
+  /// main one is hidden, but not past the app lock.
+  Future<void> _handleMenu(MethodCall call) async {
+    if (call.method != 'openSettings') return;
+    if (LocalAppLockController.shared.locked) return;
+    await _openSettings();
   }
 
   void _registerActions() {
@@ -279,6 +294,7 @@ class _DesktopPrimaryHotkeyBindingsState
 
   @override
   void dispose() {
+    if (_hasMenuBar) _menuChannel.setMethodCallHandler(null);
     _settingsRegistration?.dispose();
     super.dispose();
   }

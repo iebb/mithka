@@ -21,6 +21,7 @@ import 'package:flutter/material.dart';
 
 import '../../components/app_confirm_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/error_toast.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -64,9 +65,9 @@ class _ResetDatabaseSettingsRowState extends State<ResetDatabaseSettingsRow> {
       context,
       title: AppStringKeys.settingsResetDatabase.l10n(context),
       message:
-          '${AppStringKeys.settingsResetDatabaseMessage.l10n(context)}\n\n'
+          '${AppStringKeys.settingsResetDatabaseDescription.l10n(context)}\n\n'
           '${AppStringKeys.settingsResetDatabaseExitHint.l10n(context)}',
-      confirmText: AppStringKeys.historyClearAction.l10n(context),
+      confirmText: AppStringKeys.settingsResetAction.l10n(context),
       destructive: true,
     );
     if (!confirmed || !mounted) return;
@@ -94,7 +95,7 @@ class _ResetDatabaseSettingsRowState extends State<ResetDatabaseSettingsRow> {
             .l10n(context),
       );
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -105,7 +106,7 @@ class _ResetDatabaseSettingsRowState extends State<ResetDatabaseSettingsRow> {
     return SettingsRow(
       key: widget.rowKey,
       title: AppStringKeys.settingsResetDatabase.l10n(context),
-      subtitle: AppStringKeys.settingsResetDatabaseMessage.l10n(context),
+      subtitle: AppStringKeys.settingsResetDatabaseDescription.l10n(context),
       // The wipe walks every account's database; a spinner-less value keeps
       // the row honest while that runs.
       value: _working ? '…' : '',

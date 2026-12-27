@@ -64,6 +64,13 @@ Use the command for your platform. Linux and Windows builds also need the librar
 ./scripts/build-tdjson-desktop.sh windows native-libs/tdjson.dll x64
 ```
 
+Self-builds can point the updater at another public GitHub repository. Set
+`MITHKA_UPDATE_REPOSITORY=owner/repo` in the build environment and pass
+`--dart-define="MITHKA_UPDATE_REPOSITORY=$MITHKA_UPDATE_REPOSITORY"` to
+`flutter build`. The AppImage and Windows installer use the same environment
+variable. GitHub release builds read the `MITHKA_UPDATE_REPOSITORY` Actions
+variable from the repository running the workflow. The default is `iebb/mithka`.
+
 To test the checkout, run `flutter analyze` and `flutter test`.
 
 [Native setup](NATIVE.md) · [HarmonyOS](ohos/README.md) · [Tests](test/README.md) · [Localization](docs/localization.md) · [Contributing](AGENTS.md)

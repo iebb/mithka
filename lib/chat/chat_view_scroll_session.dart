@@ -2660,7 +2660,7 @@ extension _ChatViewScrollSession on _ChatViewState {
     final maxWidth = _messageMediaMaxWidth(width);
     final layout = buildTelegramMediaAlbumLayout(
       items: [
-        for (final message in entry.messages.take(9))
+        for (final message in entry.messages)
           MediaAlbumItem(
             width: message.imageWidth,
             height: message.imageHeight,

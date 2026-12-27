@@ -114,7 +114,7 @@ class _BotApiEndpointViewState extends State<BotApiEndpointView> {
                         child: TextField(
                           controller: _endpoint,
                           focusNode: _focusNode,
-                          style: AppTextStyle.body(c.textPrimary),
+                          style: SettingsMetrics.title(c.textPrimary),
                           cursorColor: AppTheme.brand,
                           autocorrect: false,
                           enableSuggestions: false,
@@ -141,30 +141,10 @@ class _BotApiEndpointViewState extends State<BotApiEndpointView> {
                   Text(error, style: AppTextStyle.footnote(AppTheme.tagRed)),
                 ],
                 const SizedBox(height: AppSpacing.lg),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                SettingsButton(
+                  label: AppStringKeys.aiSave,
+                  busy: _saving,
                   onTap: enabled ? _save : null,
-                  child: Container(
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: AppTheme.brand.withValues(
-                        alpha: enabled ? 0.12 : 0.05,
-                      ),
-                      borderRadius: BorderRadius.circular(AppRadius.card),
-                    ),
-                    child: _saving
-                        ? const AppActivityIndicator(size: 20)
-                        : Text(
-                            AppStringKeys.aiSave.l10n(context),
-                            style: AppTextStyle.body(
-                              AppTheme.brand.withValues(
-                                alpha: enabled ? 1 : 0.4,
-                              ),
-                              weight: AppTextWeight.semibold,
-                            ),
-                          ),
-                  ),
                 ),
               ],
             ),

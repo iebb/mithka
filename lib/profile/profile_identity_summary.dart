@@ -12,7 +12,7 @@ typedef ProfileIdentityLine = ({
 ///
 /// [text] is what the row shows, [copyText] what the clipboard gets when it is
 /// tapped: the same value without its on-screen decoration, because a grouped
-/// phone number or a `TG:` prefix is not what a phone field, a bot command or
+/// phone number or a `ID:` prefix is not what a phone field, a bot command or
 /// a mention wants. [rawPhone] is TDLib's undecorated number and only feeds the
 /// copy value — [formattedPhone] stays the displayed one.
 List<ProfileIdentityLine> fullProfileIdentityLines({
@@ -36,7 +36,7 @@ List<ProfileIdentityLine> fullProfileIdentityLines({
       // The datacenter rides along for display only beside the avatar — the
       // clipboard still gets the bare id. The info card's Telegram ID row
       // carries no DC.
-      text: dc > 0 ? 'TG: $userId DC: $dc' : 'TG: $userId',
+      text: dc > 0 ? 'ID: $userId · DC $dc' : 'ID: $userId',
       copyText: '$userId',
     ),
   for (final username in usernames)

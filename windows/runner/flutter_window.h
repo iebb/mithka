@@ -34,6 +34,7 @@ class FlutterWindow : public Win32Window {
   // Platform channel exposing installed system font families and DirectWrite
   // alias normalization.
   std::unique_ptr<SystemFontsChannel> fonts_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> system_proxy_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> clipboard_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> appearance_;
   bool appearance_requested_ = false;

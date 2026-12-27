@@ -137,7 +137,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('/Volumes/Media/Saved'), findsOneWidget);
       expect(find.text('Could not access the download location'), findsNothing);
-      await tester.tap(find.text('Reset to Default'));
+      await tester.tap(find.text('Reset to default'));
       await tester.pumpAndSettle();
       expect(find.text('System default'), findsOneWidget);
     },

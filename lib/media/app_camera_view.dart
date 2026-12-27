@@ -333,7 +333,7 @@ class _AppCameraViewState extends State<AppCameraView>
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 14,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
                               ),
@@ -380,9 +380,7 @@ class _AppCameraViewState extends State<AppCameraView>
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 160),
                         decoration: BoxDecoration(
-                          color: _recording
-                              ? const Color(0xFFE53935)
-                              : Colors.white,
+                          color: _recording ? AppTheme.tagRed : Colors.white,
                           shape: _recording
                               ? BoxShape.rectangle
                               : BoxShape.circle,
@@ -492,7 +490,7 @@ class _AppCameraViewState extends State<AppCameraView>
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),

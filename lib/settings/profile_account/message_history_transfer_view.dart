@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 
 import '../../components/app_confirm_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/error_toast.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../config/build_flags.dart';
@@ -102,7 +103,7 @@ class _MessageHistoryTransferViewState
         }),
       );
     } catch (error) {
-      if (mounted) showToast(context, error.toString());
+      if (mounted) showErrorToast(context, error);
     } finally {
       if (mounted) setState(() => _working = false);
     }

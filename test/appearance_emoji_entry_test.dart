@@ -69,7 +69,7 @@ void main() {
     expect(find.byType(FontSettingsView), findsOneWidget);
 
     // And the picker still carries its own emoji row there.
-    final emojiTitle = find.text('Emoji Font');
+    final emojiTitle = find.text('Emoji font');
     await tester.scrollUntilVisible(emojiTitle, 200);
     await tester.pump(const Duration(milliseconds: 200));
     expect(emojiTitle, findsOneWidget);

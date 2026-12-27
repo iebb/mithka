@@ -12,6 +12,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/notifications/scope_notification_settings.dart';
 import '../chat/admin/chat_members_cache.dart';
 import '../config/secrets.dart';
+import '../l10n/error_text.dart';
 import '../settings/network_proxy/api_credentials_config.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
@@ -713,7 +714,7 @@ class AuthManager extends ChangeNotifier {
     if (error is TdError) {
       _errorMessage = _friendly(error);
     } else {
-      _errorMessage = error.toString();
+      _errorMessage = friendlyErrorText(error);
     }
   }
 

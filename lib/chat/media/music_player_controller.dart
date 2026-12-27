@@ -1134,7 +1134,7 @@ class _GlobalMusicPlayerBarState extends State<GlobalMusicPlayerBar> {
                     child: Container(
                       alignment: Alignment.centerRight,
                       padding: const EdgeInsets.only(right: 22),
-                      color: const Color(0xFFFF3B30),
+                      color: AppTheme.tagRed,
                       child: const AppIcon(
                         HeroAppIcons.trash,
                         size: 24,
@@ -1237,7 +1237,7 @@ class _MusicPlayerBarContents extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: c.textPrimary,
                   ),
                 ),
@@ -1542,7 +1542,7 @@ class _MusicMiniPlayerCardState extends State<MusicMiniPlayerCard> {
                           child: Container(
                             alignment: Alignment.centerRight,
                             padding: const EdgeInsets.only(right: 18),
-                            color: const Color(0xFFFF3B30),
+                            color: AppTheme.tagRed,
                             child: const AppIcon(
                               HeroAppIcons.trash,
                               size: 22,
@@ -1620,7 +1620,7 @@ class _MusicMiniPlayerCardState extends State<MusicMiniPlayerCard> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       color: c.textPrimary,
                     ),
                   ),
@@ -1661,7 +1661,7 @@ class _MusicMiniPlayerCardState extends State<MusicMiniPlayerCard> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: c.textPrimary,
                 ),
               ),
@@ -2357,7 +2357,7 @@ class _MusicQueueSheetState extends State<_MusicQueueSheet> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           color: c.textPrimary,
                         ),
                       ),
@@ -2693,7 +2693,7 @@ class _MusicPlaylistsSheet extends StatelessWidget {
                             ),
                             style: const TextStyle(
                               color: _musicWhite,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ),
@@ -2749,7 +2749,7 @@ class _MusicPlaylistsSheet extends StatelessWidget {
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 15,
-                                        fontWeight: FontWeight.w600,
+                                        fontWeight: FontWeight.w500,
                                         color: c.textPrimary,
                                       ),
                                     ),
@@ -2860,7 +2860,7 @@ class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
                 alignment: Alignment.centerLeft,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
-                  color: c.searchFill,
+                  color: c.insetFill,
                   borderRadius: BorderRadius.circular(AppRadius.card),
                 ),
                 child: Stack(
@@ -2957,7 +2957,7 @@ class _DialogActionButton extends StatelessWidget {
               style: TextStyle(
                 color: color,
                 fontSize: 14,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
@@ -3299,7 +3299,7 @@ class _QueueRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13,
-                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                      fontWeight: active ? FontWeight.w500 : FontWeight.w400,
                       color: active ? musicPlayerAccent : c.textPrimary,
                     ),
                   ),
@@ -3452,7 +3452,7 @@ class _RepeatOneGlyph extends StatelessWidget {
                 inherit: false,
                 fontSize: size * 0.44,
                 height: 1,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
                 color: color,
               ),
             ),

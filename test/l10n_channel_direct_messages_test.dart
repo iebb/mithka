@@ -54,7 +54,7 @@ void main() {
     expect((await catalogue('ko-KR'))['channelDirectMessages'], '채널 다이렉트 메시지');
     expect(
       (await catalogue('en-US'))['channelDirectMessages'],
-      'Channel Direct Messages',
+      'Channel direct messages',
     );
   });
 

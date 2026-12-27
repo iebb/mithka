@@ -3,6 +3,7 @@ import '../app/adaptive_split_layout.dart';
 import '../chat/stickers/custom_emoji.dart';
 import '../components/app_icons.dart';
 import '../components/full_page_back_swipe.dart';
+import '../components/strip_arrows.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/td_models.dart';
@@ -347,7 +348,7 @@ class _TopicNavigation extends StatelessWidget {
               height: 44,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
-                color: vertical && selected ? c.searchFill : null,
+                color: vertical && selected ? c.insetFill : null,
                 borderRadius: vertical
                     ? BorderRadius.circular(AppRadius.control)
                     : null,
@@ -373,8 +374,8 @@ class _TopicNavigation extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w500,
+                            ? FontWeight.w500
+                            : FontWeight.w400,
                         color: selected ? AppTheme.brand : c.textPrimary,
                       ),
                     ),
@@ -428,7 +429,7 @@ class _RailHeader extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: c.textSecondary,
                 ),
               ),
@@ -661,50 +662,53 @@ class _TopicTabStripState extends State<TopicTabStrip> {
             Expanded(
               child: reordering
                   ? _reorderList(pinned)
-                  : ListView.separated(
-                      controller: _controller,
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.lg,
+                  : StripArrows(
+                      color: c.navBar,
+                      child: ListView.separated(
+                        controller: _controller,
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.lg,
+                        ),
+                        itemCount: topics.length + 1 + (isLoading ? 1 : 0),
+                        separatorBuilder: (_, _) => const SizedBox(width: 28),
+                        itemBuilder: (context, index) {
+                          // Index 0 is the "All" tab; topics occupy
+                          // 1..topics.length, and the loading placeholder is the
+                          // LAST slot. Getting this off by one reads topics[-1]
+                          // on an empty page and Flutter swaps in an error box,
+                          // which release builds paint as an opaque grey block
+                          // over the strip's right side.
+                          if (isLoading && index == topics.length + 1) {
+                            // Topic info is still loading: the placeholder tab
+                            // keeps the same bar color as the header so the
+                            // strip reads as one unified surface instead of a
+                            // grey block sticking out.
+                            return SizedBox(height: tabHeight);
+                          }
+                          final all = index == 0;
+                          final topic = all ? null : topics[index - 1];
+                          final selected = all
+                              ? widget.selectedTopicId == null
+                              : topic!.id == widget.selectedTopicId;
+                          return _TopicTab(
+                            key: ValueKey('topic-tab-${topic?.id ?? "all"}'),
+                            topic: topic,
+                            selected: selected,
+                            canCreateTopics: widget.canCreateTopics,
+                            showUnreadBadge: widget.showUnreadBadges,
+                            badgeOverflowLabel: widget.badgeOverflowLabel,
+                            onTap: () => widget.onSelected(topic?.id),
+                            onLongPress: topic == null
+                                ? null
+                                : (anchor) =>
+                                      widget.onLongPress?.call(topic, anchor),
+                            onClearUnread: topic == null
+                                ? null
+                                : () => widget.onMarkRead?.call(topic.id),
+                          );
+                        },
                       ),
-                      itemCount: topics.length + 1 + (isLoading ? 1 : 0),
-                      separatorBuilder: (_, _) => const SizedBox(width: 28),
-                      itemBuilder: (context, index) {
-                        // Index 0 is the "All" tab; topics occupy
-                        // 1..topics.length, and the loading placeholder is the
-                        // LAST slot. Getting this off by one reads topics[-1]
-                        // on an empty page and Flutter swaps in an error box,
-                        // which release builds paint as an opaque grey block
-                        // over the strip's right side.
-                        if (isLoading && index == topics.length + 1) {
-                          // Topic info is still loading: the placeholder tab
-                          // keeps the same bar color as the header so the
-                          // strip reads as one unified surface instead of a
-                          // grey block sticking out.
-                          return SizedBox(height: tabHeight);
-                        }
-                        final all = index == 0;
-                        final topic = all ? null : topics[index - 1];
-                        final selected = all
-                            ? widget.selectedTopicId == null
-                            : topic!.id == widget.selectedTopicId;
-                        return _TopicTab(
-                          key: ValueKey('topic-tab-${topic?.id ?? "all"}'),
-                          topic: topic,
-                          selected: selected,
-                          canCreateTopics: widget.canCreateTopics,
-                          showUnreadBadge: widget.showUnreadBadges,
-                          badgeOverflowLabel: widget.badgeOverflowLabel,
-                          onTap: () => widget.onSelected(topic?.id),
-                          onLongPress: topic == null
-                              ? null
-                              : (anchor) =>
-                                    widget.onLongPress?.call(topic, anchor),
-                          onClearUnread: topic == null
-                              ? null
-                              : () => widget.onMarkRead?.call(topic.id),
-                        );
-                      },
                     ),
             ),
             if (reordering && widget.onReorderDone != null)
@@ -994,6 +998,13 @@ class _SideTopicTab extends StatelessWidget {
                 if (box == null || !box.hasSize) return;
                 longPress(box.localToGlobal(Offset.zero) & box.size);
               },
+        onSecondaryTap: longPress == null
+            ? null
+            : () {
+                final box = context.findRenderObject() as RenderBox?;
+                if (box == null || !box.hasSize) return;
+                longPress(box.localToGlobal(Offset.zero) & box.size);
+              },
         child: Stack(
           children: [
             if (selected)
@@ -1097,7 +1108,7 @@ class _SideTopicTab extends StatelessWidget {
                     style: TextStyle(
                       fontSize: AppTextSize.tiny,
                       height: 1.15,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
                       color: selected ? AppTheme.brand : c.textSecondary,
                     ),
                   ),
@@ -1204,7 +1215,7 @@ class _TopicTabsReorderDoneButton extends StatelessWidget {
                   AppStringKeys.topicTabsDone.l10n(context),
                   style: TextStyle(
                     fontSize: AppTextSize.callout,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: AppTheme.brand,
                   ),
                 ),
@@ -1276,6 +1287,13 @@ class _TopicTab extends StatelessWidget {
               if (box == null || !box.hasSize) return;
               longPress(box.localToGlobal(Offset.zero) & box.size);
             },
+      onSecondaryTap: longPress == null
+          ? null
+          : () {
+              final box = context.findRenderObject() as RenderBox?;
+              if (box == null || !box.hasSize) return;
+              longPress(box.localToGlobal(Offset.zero) & box.size);
+            },
       // The strip owns the height (44 * text scale); a tab fills it and ends
       // its content at its trailing edge. Hard-coding 44 here desynced the two
       // and let the icon+clock run past the bar at a large text scale.
@@ -1311,8 +1329,8 @@ class _TopicTab extends StatelessWidget {
                           style: TextStyle(
                             fontSize: AppTextSize.callout,
                             fontWeight: selected
-                                ? FontWeight.w600
-                                : FontWeight.w500,
+                                ? FontWeight.w500
+                                : FontWeight.w400,
                             color: c.textPrimary,
                           ),
                         ),
@@ -1388,7 +1406,7 @@ class _TopicTab extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: AppTextSize.callout,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
               color: selected ? c.textPrimary : c.textSecondary,
             ),
           ),

@@ -8,9 +8,15 @@
 //
 
 import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+import 'package:provider/provider.dart';
+
+import '../../auth/account_store.dart';
 import '../../components/app_icons.dart';
+import '../../components/discard_guard.dart';
 import '../../components/ui_components.dart';
 import '../../theme/app_theme.dart';
 
@@ -85,7 +91,17 @@ class _ChecklistComposerViewState extends State<ChecklistComposerView> {
     super.dispose();
   }
 
+  /// Unknown counts as yes: the server has the last word either way.
+  bool _hasPremium = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _hasPremium = context.watch<AccountStore?>()?.activeIsPremium ?? true;
+  }
+
   bool get _canSend =>
+      _hasPremium &&
       _title.text.trim().isNotEmpty &&
       _tasks.any((t) => t.text.trim().isNotEmpty);
 
@@ -129,111 +145,130 @@ class _ChecklistComposerViewState extends State<ChecklistComposerView> {
       unawaited(Future<void>.sync(callback));
       return;
     }
-    Navigator.of(context).pop();
+    unawaited(Navigator.of(context).maybePop());
+  }
+
+  bool get _hasContent {
+    final tasks = [
+      for (final task in _tasks)
+        if (task.text.trim().isNotEmpty) task.text,
+    ];
+    return (_title.text.trim().isNotEmpty || tasks.isNotEmpty) &&
+        (_title.text != widget.initialTitle ||
+            !listEquals(tasks, widget.initialTasks));
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Scaffold(
-      backgroundColor: c.groupedBackground,
-      body: Column(
-        children: [
-          NavHeader(
-            title: AppStrings.t(
-              AppStringKeys.checklistComposerNewChecklistTitle,
-            ),
-            onBack: widget.showBackButton ? _close : null,
-            trailing: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _send,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  AppStrings.t(AppStringKeys.composerSend),
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: _canSend
-                        ? AppTheme.brand
-                        : AppTheme.brand.withValues(alpha: 0.4),
-                  ),
-                ),
+    return DiscardGuard(
+      hasContent: () => _hasContent,
+      child: Scaffold(
+        backgroundColor: c.groupedBackground,
+        body: Column(
+          children: [
+            NavHeader(
+              title: AppStrings.t(
+                AppStringKeys.checklistComposerNewChecklistTitle,
+              ),
+              onBack: widget.showBackButton ? _close : null,
+              trailing: SettingsHeaderAction(
+                label: AppStringKeys.composerSend,
+                enabled: _canSend,
+                onTap: _send,
               ),
             ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              children: [
-                _card([
-                  _field(
-                    _title,
-                    AppStrings.t(AppStringKeys.checklistComposerTitleLabel),
-                    autofocus: true,
-                  ),
-                ]),
-                const SizedBox(height: 14),
-                _card([
-                  for (var i = 0; i < _tasks.length; i++) ...[
-                    if (i > 0) const InsetDivider(leadingInset: 16),
-                    _taskRow(i),
-                  ],
-                  const InsetDivider(leadingInset: 16),
-                  _addRow(),
-                ]),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Text(
-                    AppStrings.t(
+            Expanded(
+              child: SettingsListView(
+                children: [
+                  // Said before anyone fills the form in, not after it fails.
+                  if (!_hasPremium)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        SettingsMetrics.inset,
+                        0,
+                        SettingsMetrics.inset,
+                        AppSpacing.lg,
+                      ),
+                      child: Row(
+                        children: [
+                          AppIcon(
+                            HeroAppIcons.star,
+                            size: 18,
+                            color: AppTheme.brand,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              AppStrings.t(
+                                AppStringKeys.checklistComposerPremiumRequired,
+                              ),
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: c.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  _card([
+                    _field(
+                      _title,
+                      AppStrings.t(AppStringKeys.checklistComposerTitleLabel),
+                      autofocus: true,
+                    ),
+                  ]),
+                  const SizedBox(height: AppSpacing.lg),
+                  _card([
+                    for (var i = 0; i < _tasks.length; i++) ...[
+                      if (i > 0) const InsetDivider(leadingInset: 16),
+                      _taskRow(i),
+                    ],
+                    _addRow(),
+                  ]),
+                  SettingsNote(
+                    text: AppStrings.t(
                       AppStringKeys.checklistComposerPremiumLimitHint,
                     ),
-                    style: TextStyle(fontSize: 13, color: c.textSecondary),
                   ),
-                ),
-                const SizedBox(height: 14),
-                _card([
-                  _permissionRow(
-                    title: AppStrings.t(
-                      AppStringKeys.checklistComposerAllowOthersToAddTasks,
+                  const SizedBox(height: AppSpacing.lg),
+                  _card([
+                    _permissionRow(
+                      title: AppStrings.t(
+                        AppStringKeys.checklistComposerAllowOthersToAddTasks,
+                      ),
+                      subtitle: AppStrings.t(
+                        AppStringKeys
+                            .checklistComposerAllowOthersToAddTasksDetail,
+                      ),
+                      value: _othersCanAddTasks,
+                      onChanged: (value) =>
+                          setState(() => _othersCanAddTasks = value),
                     ),
-                    subtitle: AppStrings.t(
-                      AppStringKeys
-                          .checklistComposerAllowOthersToAddTasksDetail,
+                    _permissionRow(
+                      title: AppStrings.t(
+                        AppStringKeys.checklistComposerAllowOthersToMarkTasks,
+                      ),
+                      subtitle: AppStrings.t(
+                        AppStringKeys
+                            .checklistComposerAllowOthersToMarkTasksDetail,
+                      ),
+                      value: _othersCanMarkTasksAsDone,
+                      onChanged: (value) =>
+                          setState(() => _othersCanMarkTasksAsDone = value),
                     ),
-                    value: _othersCanAddTasks,
-                    onChanged: (value) =>
-                        setState(() => _othersCanAddTasks = value),
-                  ),
-                  const InsetDivider(leadingInset: 16),
-                  _permissionRow(
-                    title: AppStrings.t(
-                      AppStringKeys.checklistComposerAllowOthersToMarkTasks,
-                    ),
-                    subtitle: AppStrings.t(
-                      AppStringKeys
-                          .checklistComposerAllowOthersToMarkTasksDetail,
-                    ),
-                    value: _othersCanMarkTasksAsDone,
-                    onChanged: (value) =>
-                        setState(() => _othersCanMarkTasksAsDone = value),
-                  ),
-                ]),
-              ],
+                  ]),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _card(List<Widget> children) {
-    final c = context.colors;
-    return Container(
-      decoration: BoxDecoration(color: c.card),
-      child: Column(children: children),
-    );
-  }
+  Widget _card(List<Widget> children) => SettingsCard.rows(rows: children);
 
   Widget _field(
     TextEditingController controller,
@@ -242,11 +277,14 @@ class _ChecklistComposerViewState extends State<ChecklistComposerView> {
   }) {
     final c = context.colors;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: EdgeInsets.symmetric(
+        horizontal: SettingsMetrics.inset,
+        vertical: 11,
+      ),
       child: TextField(
         controller: controller,
         autofocus: autofocus,
-        style: TextStyle(fontSize: 16, color: c.textPrimary),
+        style: SettingsMetrics.title(c.textPrimary),
         cursorColor: AppTheme.brand,
         decoration: InputDecoration(
           isCollapsed: true,
@@ -261,9 +299,9 @@ class _ChecklistComposerViewState extends State<ChecklistComposerView> {
   Widget _taskRow(int i) {
     final c = context.colors;
     return SizedBox(
-      height: 52,
+      height: SettingsMetrics.rowHeight,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: EdgeInsets.symmetric(horizontal: SettingsMetrics.inset),
         child: Row(
           children: [
             AppIcon(HeroAppIcons.circle, size: 18, color: c.textTertiary),
@@ -271,7 +309,7 @@ class _ChecklistComposerViewState extends State<ChecklistComposerView> {
             Expanded(
               child: TextField(
                 controller: _tasks[i],
-                style: TextStyle(fontSize: 16, color: c.textPrimary),
+                style: SettingsMetrics.title(c.textPrimary),
                 cursorColor: AppTheme.brand,
                 decoration: InputDecoration(
                   isCollapsed: true,
@@ -304,37 +342,14 @@ class _ChecklistComposerViewState extends State<ChecklistComposerView> {
   }
 
   Widget _addRow() {
-    final disabled = _tasks.length >= 30;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: disabled ? null : _addTask,
-      child: SizedBox(
-        height: 52,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              AppIcon(
-                HeroAppIcons.plus,
-                size: 18,
-                color: disabled
-                    ? AppTheme.brand.withValues(alpha: 0.4)
-                    : AppTheme.brand,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                AppStrings.t(AppStringKeys.checklistComposerAddTask),
-                style: TextStyle(
-                  fontSize: 16,
-                  color: disabled
-                      ? AppTheme.brand.withValues(alpha: 0.4)
-                      : AppTheme.brand,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final enabled = !(_tasks.length >= 30);
+    final color = AppTheme.brand.withValues(alpha: enabled ? 1 : 0.4);
+    return SettingsRow(
+      title: AppStringKeys.checklistComposerAddTask,
+      titleColor: color,
+      leading: AppIcon(HeroAppIcons.plus, size: AppIconSize.xl, color: color),
+      showChevron: false,
+      onTap: enabled ? _addTask : null,
     );
   }
 
@@ -343,36 +358,10 @@ class _ChecklistComposerViewState extends State<ChecklistComposerView> {
     required String subtitle,
     required bool value,
     required ValueChanged<bool> onChanged,
-  }) {
-    final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => onChanged(!value),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 11, 12, 11),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(fontSize: 16, color: c.textPrimary),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    style: TextStyle(fontSize: 12, color: c.textSecondary),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            AppSwitch(value: value, onChanged: onChanged),
-          ],
-        ),
-      ),
-    );
-  }
+  }) => SettingsSwitchRow(
+    title: title,
+    subtitle: subtitle,
+    value: value,
+    onChanged: onChanged,
+  );
 }

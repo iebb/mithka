@@ -222,7 +222,7 @@ class ChatFolderRail extends StatelessWidget {
                           fontSize: 11,
                           height: 1.15,
                           fontWeight: _highlight(filter) >= 0.5
-                              ? FontWeight.w600
+                              ? FontWeight.w500
                               : FontWeight.w400,
                           color: Color.lerp(
                             c.textSecondary,
@@ -1018,14 +1018,9 @@ class ChatListConnectionStatusView extends StatelessWidget {
                 key: indicatorKey,
                 width: AppMetric.onlineDot + 2,
                 height: AppMetric.onlineDot + 2,
-                // Own layer: the spin runs for as long as the app is
-                // connecting and would otherwise repaint the whole header.
-                child: RepaintBoundary(
-                  child: CircularProgressIndicator(
-                    strokeWidth: 1.4,
-                    color: c.textSecondary,
-                    backgroundColor: c.textTertiary.withValues(alpha: 0.22),
-                  ),
+                child: AppActivityIndicator(
+                  size: AppMetric.onlineDot + 2,
+                  color: c.textSecondary,
                 ),
               )
             else

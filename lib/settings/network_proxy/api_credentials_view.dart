@@ -6,27 +6,13 @@
 //  on the next authorization bootstrap.
 //
 
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../components/app_interactive_surface.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import 'api_credentials_config.dart';
-
-String apiCredentialsDeviceModelHint(TargetPlatform platform) =>
-    switch (platform) {
-      TargetPlatform.android => 'Android',
-      TargetPlatform.iOS => 'iPhone',
-      TargetPlatform.macOS => 'Mac',
-      TargetPlatform.windows => 'Windows PC',
-      TargetPlatform.linux => 'Linux PC',
-      // fuchsia and the ohos fork's extra enum value are unnamed in stock
-      // code; a generic hint keeps the TDLib device-model field usable.
-      _ => 'Device',
-    };
 
 class ApiCredentialsView extends StatefulWidget {
   const ApiCredentialsView({super.key, this.onSaved});
@@ -108,24 +94,11 @@ class _ApiCredentialsViewState extends State<ApiCredentialsView> {
     return SettingsPageScaffold(
       title: AppStringKeys.apiCredentialsTitle,
       onBack: () => Navigator.of(context).pop(),
-      trailing: AppInteractiveSurface(
-        semanticLabel: AppStrings.t(AppStringKeys.accentColorPickerSave),
-        onTap: _valid && !_saving ? _save : null,
-        enabled: _valid && !_saving,
-        borderRadius: BorderRadius.circular(AppRadius.control),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(
-            AppStrings.t(AppStringKeys.accentColorPickerSave),
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: _valid && !_saving
-                  ? AppTheme.brand
-                  : AppTheme.brand.withValues(alpha: 0.4),
-            ),
-          ),
-        ),
+      trailing: SettingsHeaderAction(
+        label: AppStringKeys.accentColorPickerSave,
+        enabled: _valid,
+        working: _saving,
+        onTap: _save,
       ),
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))
@@ -142,7 +115,7 @@ class _ApiCredentialsViewState extends State<ApiCredentialsView> {
                     number: true,
                     enabled: _enabled,
                   ),
-                  const InsetDivider(leadingInset: 16),
+                  const SettingsDivider.text(),
                   _field(
                     _apiHash,
                     'api_hash',
@@ -151,7 +124,6 @@ class _ApiCredentialsViewState extends State<ApiCredentialsView> {
                     enabled: _enabled,
                   ),
                 ]),
-                const SizedBox(height: AppSpacing.lg),
                 const SettingsSectionHeader(
                   AppStringKeys.apiCredentialsUserAgent,
                 ),
@@ -162,14 +134,14 @@ class _ApiCredentialsViewState extends State<ApiCredentialsView> {
                     apiCredentialsDeviceModelHint(Theme.of(context).platform),
                     fieldKey: const ValueKey('tdlibDeviceModelField'),
                   ),
-                  const InsetDivider(leadingInset: 16),
+                  const SettingsDivider.text(),
                   _field(
                     _systemVersion,
                     'system_version',
-                    _systemVersionHint,
+                    apiCredentialsSystemVersionHint(),
                     fieldKey: const ValueKey('tdlibSystemVersionField'),
                   ),
-                  const InsetDivider(leadingInset: 16),
+                  const SettingsDivider.text(),
                   _field(
                     _applicationVersion,
                     'app_version',
@@ -189,15 +161,6 @@ class _ApiCredentialsViewState extends State<ApiCredentialsView> {
     return SettingsCard(children: children);
   }
 
-  String get _systemVersionHint {
-    try {
-      final value = Platform.operatingSystemVersion.trim();
-      return value.isEmpty ? Platform.operatingSystem : value;
-    } catch (_) {
-      return Platform.operatingSystem;
-    }
-  }
-
   Widget _switchRow() {
     return SettingsSwitchRow(
       title: AppStringKeys.apiCredentialsCustomClientApi,
@@ -215,45 +178,26 @@ class _ApiCredentialsViewState extends State<ApiCredentialsView> {
     bool enabled = true,
   }) {
     final c = context.colors;
-    return SizedBox(
-      height: 52,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 128,
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 16,
-                  color: enabled ? c.textPrimary : c.textTertiary,
-                ),
-              ),
-            ),
-            Expanded(
-              child: TextField(
-                key: fieldKey,
-                controller: controller,
-                enabled: enabled,
-                keyboardType: number ? TextInputType.number : null,
-                inputFormatters: number
-                    ? [FilteringTextInputFormatter.digitsOnly]
-                    : null,
-                autocorrect: false,
-                enableSuggestions: false,
-                textAlign: TextAlign.right,
-                style: TextStyle(fontSize: 16, color: c.textPrimary),
-                cursorColor: AppTheme.brand,
-                decoration: InputDecoration(
-                  isCollapsed: true,
-                  border: InputBorder.none,
-                  hintText: hint,
-                  hintStyle: TextStyle(color: c.textTertiary),
-                ),
-              ),
-            ),
-          ],
+    return SettingsFieldRow(
+      label: label,
+      field: TextField(
+        key: fieldKey,
+        controller: controller,
+        enabled: enabled,
+        keyboardType: number ? TextInputType.number : null,
+        inputFormatters: number
+            ? [FilteringTextInputFormatter.digitsOnly]
+            : null,
+        autocorrect: false,
+        enableSuggestions: false,
+        textAlign: TextAlign.right,
+        style: SettingsMetrics.title(c.textPrimary),
+        cursorColor: AppTheme.brand,
+        decoration: InputDecoration(
+          isCollapsed: true,
+          border: InputBorder.none,
+          hintText: hint,
+          hintStyle: SettingsMetrics.title(c.textTertiary),
         ),
       ),
     );

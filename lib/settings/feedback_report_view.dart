@@ -109,53 +109,11 @@ class _FeedbackReportViewState extends State<FeedbackReportView> {
             ),
           ),
           const SizedBox(height: AppSpacing.xxl),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          SettingsButton(
+            label: AppStringKeys.feedbackReportSend,
+            icon: HeroAppIcons.paperPlane,
+            busy: _sending,
             onTap: canSend ? _submit : null,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              height: 48,
-              decoration: BoxDecoration(
-                color: canSend
-                    ? AppTheme.brand
-                    : colors.textTertiary.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(AppRadius.card),
-              ),
-              child: Center(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_sending)
-                      const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation(Colors.white),
-                        ),
-                      )
-                    else
-                      const AppIcon(
-                        HeroAppIcons.paperPlane,
-                        size: 19,
-                        color: Colors.white,
-                      ),
-                    const SizedBox(width: AppSpacing.md),
-                    Text(
-                      AppStrings.t(
-                        _sending
-                            ? AppStringKeys.feedbackReportSending
-                            : AppStringKeys.feedbackReportSend,
-                      ),
-                      style: AppTextStyle.bodyLarge(
-                        Colors.white,
-                        weight: AppTextWeight.semibold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
           ),
           const SizedBox(height: AppSpacing.lg),
           SettingsNote(text: AppStrings.t(AppStringKeys.feedbackReportPrivacy)),

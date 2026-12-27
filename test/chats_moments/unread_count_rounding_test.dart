@@ -32,11 +32,11 @@ void main() {
     expect(formatShortCount(1999999999999), '1T');
   });
 
-  test('rounding only takes over from the cap at four digits', () {
+  test('rounding replaces the cap instead of mixing with it', () {
     expect(
       UnreadBadgeOverflowMode.capped.format(150, round: true),
-      '99+',
-      reason: 'a three-digit counter still follows the cap setting',
+      '150',
+      reason: '999 must not read 99+ while 1000 reads 1K',
     );
     expect(UnreadBadgeOverflowMode.exact.format(150, round: true), '150');
     expect(UnreadBadgeOverflowMode.capped.format(4777, round: true), '4K');
@@ -57,7 +57,7 @@ void main() {
 
       expect(theme.roundUnreadCounts, isTrue);
       expect(theme.formatUnreadCount(4777), '4K');
-      expect(theme.formatUnreadCount(150), '99+');
+      expect(theme.formatUnreadCount(150), '150');
 
       theme.roundUnreadCounts = false;
       expect(theme.roundUnreadCounts, isFalse);

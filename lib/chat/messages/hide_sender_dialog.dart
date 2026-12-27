@@ -48,7 +48,7 @@ Future<HideSenderScope?> showHideSenderDialog(
                 textAlign: TextAlign.center,
                 style: AppTextStyle.bodyLarge(
                   color,
-                  weight: AppTextWeight.semibold,
+                  weight: AppTextWeight.medium,
                 ),
               ),
             ),

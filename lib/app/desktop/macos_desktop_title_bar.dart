@@ -201,11 +201,16 @@ class MacosDesktopTitleBar extends StatelessWidget {
     );
   }
 
-  Widget _dragArea() => desktopWindowDragArea(
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onDoubleTap: onDragAreaDoubleTap,
-      child: const SizedBox.expand(key: ValueKey('macos-title-bar-drag-area')),
+  // For the mouse only: to a screen reader it was a button without a name.
+  Widget _dragArea() => ExcludeSemantics(
+    child: desktopWindowDragArea(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onDoubleTap: onDragAreaDoubleTap,
+        child: const SizedBox.expand(
+          key: ValueKey('macos-title-bar-drag-area'),
+        ),
+      ),
     ),
   );
 }

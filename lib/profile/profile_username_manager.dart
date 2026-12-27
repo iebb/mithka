@@ -299,7 +299,7 @@ class _UsernameManagerSheetState extends State<_UsernameManagerSheet> {
                 AppStrings.t(AppStringKeys.accentColorPickerSave),
                 style: TextStyle(
                   fontSize: 15,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: AppTheme.brand,
                 ),
               ),
@@ -310,17 +310,8 @@ class _UsernameManagerSheetState extends State<_UsernameManagerSheet> {
     );
   }
 
-  Widget _sectionLabel(BuildContext context, String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
-    child: Text(
-      text,
-      style: TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-        color: context.colors.textTertiary,
-      ),
-    ),
-  );
+  Widget _sectionLabel(BuildContext context, String text) =>
+      SettingsSectionHeader.text(text);
 
   Widget _activeRow(BuildContext context, int index) {
     final c = context.colors;

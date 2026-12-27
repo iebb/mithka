@@ -33,6 +33,7 @@ import '../../components/settings_selection_row.dart';
 import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
+import '../../l10n/byte_text.dart';
 import '../../platform/adaptive_platform.dart';
 import '../../platform/app_haptics.dart';
 import '../../platform/system_ui.dart';
@@ -94,7 +95,7 @@ class AppearanceView extends StatelessWidget {
                 ),
                 preview: currentIcon == null
                     ? null
-                    // Plated icons (motifs and the fork's own marks) preview
+                    // Plated icons (motifs and the app's own marks) preview
                     // their real background, as in the picker; sticker icons
                     // keep their background-free art.
                     : currentIcon.isStandard
@@ -220,42 +221,47 @@ class AppearanceView extends StatelessWidget {
                 () => theme.mode = mode,
               ),
           ]),
-          SettingsSection(
-            titleKey: AppStringKeys.featureBottomTabs,
-            rows: [
-              if (!isDesktopTargetPlatform()) const HideBottomBarSwitch(),
-              SettingsSwitchRow(
-                key: const ValueKey('settings-liquid-glass-bottom-bar'),
-                title: AppStringKeys.featureLiquidGlassBottomBar,
-                subtitle: AppStringKeys.featureLiquidGlassBottomBarHint,
-                value: theme.liquidGlassBottomBar,
-                enabled: !theme.hideBottomBar,
-                leading: const SettingsLeadingIcon(
-                  icon: HeroAppIcons.wandMagicSparkles,
+          // The bottom bar and vibration only exist on phones and tablets.
+          if (!isDesktopTargetPlatform())
+            SettingsSection(
+              titleKey: AppStringKeys.featureBottomTabs,
+              rows: [
+                const HideBottomBarSwitch(),
+                SettingsSwitchRow(
+                  key: const ValueKey('settings-liquid-glass-bottom-bar'),
+                  title: AppStringKeys.featureLiquidGlassBottomBar,
+                  subtitle: AppStringKeys.featureLiquidGlassBottomBarHint,
+                  value: theme.liquidGlassBottomBar,
+                  enabled: !theme.hideBottomBar,
+                  leading: const SettingsLeadingIcon(
+                    icon: HeroAppIcons.wandMagicSparkles,
+                  ),
+                  onChanged: (value) => theme.liquidGlassBottomBar = value,
                 ),
-                onChanged: (value) => theme.liquidGlassBottomBar = value,
-              ),
-            ],
-          ),
+              ],
+            ),
           // One switch for every tick in the app. The row listens to the store
           // itself: the page only watches ThemeController, so a plain
           // StatelessWidget row would paint the old state after a tap.
-          SettingsSection(
-            titleKey: AppStringKeys.hapticsSection,
-            rows: [
-              ListenableBuilder(
-                listenable: AppHaptics.shared,
-                builder: (context, _) => SettingsSwitchRow(
-                  key: const ValueKey('settings-haptics'),
-                  title: AppStringKeys.hapticsTitle,
-                  subtitle: AppStringKeys.hapticsHint,
-                  value: AppHaptics.shared.enabled,
-                  leading: const SettingsLeadingIcon(icon: HeroAppIcons.flash),
-                  onChanged: AppHaptics.shared.setEnabled,
+          if (!isDesktopTargetPlatform())
+            SettingsSection(
+              titleKey: AppStringKeys.hapticsSection,
+              rows: [
+                ListenableBuilder(
+                  listenable: AppHaptics.shared,
+                  builder: (context, _) => SettingsSwitchRow(
+                    key: const ValueKey('settings-haptics'),
+                    title: AppStringKeys.hapticsTitle,
+                    subtitle: AppStringKeys.hapticsHint,
+                    value: AppHaptics.shared.enabled,
+                    leading: const SettingsLeadingIcon(
+                      icon: HeroAppIcons.flash,
+                    ),
+                    onChanged: AppHaptics.shared.setEnabled,
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
           _label(context, AppStrings.t(AppStringKeys.appearanceSectionText)),
           _card(context, [
             KeyedSubtree(
@@ -417,7 +423,7 @@ class InterfaceSizeSettingsView extends StatelessWidget {
                 children: [
                   const AppearanceView()._interfaceSizeCard(context, theme),
                   const SizedBox(height: AppSpacing.xl),
-                  const AppearanceView()._interfaceSizePreview(context, theme),
+                  const AppearanceView()._interfaceSizePreview(context),
                 ],
               ),
             ),

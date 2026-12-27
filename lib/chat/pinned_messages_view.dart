@@ -9,14 +9,16 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
-import '../app/ipad_window_chrome.dart';
+
 import '../components/app_anchored_menu.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
+import '../components/empty_state.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../platform/app_haptics.dart';
@@ -98,6 +100,7 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
   final Map<int, String> _names = {};
   final Map<int, TdFileRef?> _photos = {};
   bool _loading = true;
+  bool _failed = false;
   bool _unpinning = false;
   bool _canPin = false;
   bool _isGroup = false;
@@ -116,7 +119,10 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
     try {
       final res = await _client.queryForSlot({
         '@type': 'searchChatMessages',
@@ -163,8 +169,13 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
         _meId = meId;
         _loading = false;
       });
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
+    } catch (error) {
+      debugPrint('Loading pinned messages failed: $error');
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = _items.isEmpty;
+      });
     }
   }
 
@@ -238,6 +249,14 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
 
   Future<void> _unpinAll() async {
     if (_unpinning) return;
+    final confirmed = await confirmDialog(
+      context,
+      title: AppStringKeys.pinnedMessagesUnpinAll,
+      message: AppStringKeys.chatDeleteFinalWarning,
+      confirmText: AppStringKeys.pinnedMessagesUnpinAll,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _unpinning = true);
     try {
       await _client.queryForSlot({
@@ -305,7 +324,7 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
           AppMenuAction(
             key: 'unpin',
             label: AppStrings.t(AppStringKeys.chatListUnpin),
-            icon: HeroAppIcons.thumbtack,
+            icon: HeroAppIcons.pin,
             sectionStart: true,
             onSelected: () => unawaited(_unpinOne(message)),
           ),
@@ -395,76 +414,28 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
         children: [
           _header(),
           Expanded(child: _body()),
-          _bottomBar(),
+          if (_items.isNotEmpty) _bottomBar(),
         ],
       ),
     );
   }
 
-  Widget _header() {
-    final c = context.colors;
-    final title = _loading || _items.isEmpty
-        ? AppStrings.t(AppStringKeys.chatInfoPinnedHighlights)
+  Widget _header() => NavHeader(
+    title: _loading || _items.isEmpty
+        ? AppStringKeys.chatInfoPinnedHighlights
         : AppStrings.plural(
             AppStringKeys.pinnedMessagesCountTitle,
             _items.length,
-          );
-    return Container(
-      padding: headerChromePaddingOf(context),
-      decoration: BoxDecoration(
-        color: c.navBar,
-        border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
-      ),
-      child: SizedBox(
-        height: 48,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => Navigator.of(context).pop(),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: AppIcon(
-                    HeroAppIcons.chevronLeft,
-                    size: 22,
-                    color: c.textPrimary,
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 52),
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: c.textPrimary,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+          ),
+    onBack: () => Navigator.of(context).pop(),
+  );
 
   Widget _body() {
     final c = context.colors;
     if (_loading) {
-      return const Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-        ),
-      );
+      return const Center(child: AppActivityIndicator(size: 24));
     }
+    if (_failed) return AppEmptyState.failed(onRetry: _load);
     if (_items.isEmpty) {
       return Center(
         child: Text(
@@ -508,6 +479,8 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
         unawaited(AppHaptics.tap());
         unawaited(_showMessageMenu(message, details.globalPosition));
       },
+      onSecondaryTapUp: (details) =>
+          unawaited(_showMessageMenu(message, details.globalPosition)),
       child: AbsorbPointer(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
@@ -546,16 +519,12 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
           height: 48,
           child: Center(
             child: _unpinning
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                  )
+                ? const AppActivityIndicator(size: 20)
                 : Text(
                     AppStrings.t(label),
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       color: AppTheme.brand,
                     ),
                   ),

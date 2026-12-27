@@ -11,6 +11,9 @@ class AppIconData {
 }
 
 const IconData _pinGlyphSentinel = IconData(0);
+const IconData _ringGlyphSentinel = IconData(1);
+const IconData _mutedMicGlyphSentinel = IconData(2);
+const IconData _keyboardGlyphSentinel = IconData(3);
 
 /// Sentinel [AppIconData] that renders the owned push-pin glyph
 /// ([AppPinIcon]) instead of a Heroicons code point. Heroicons has no push
@@ -31,7 +34,93 @@ class AppIcon extends StatelessWidget {
     if (identical(icon, pinGlyph)) {
       return AppPinIcon(size: size ?? 24, color: color, shadows: shadows);
     }
+    if (identical(icon.data, _ringGlyphSentinel)) {
+      return _AppRingIcon(size: size, color: color);
+    }
+    if (identical(icon.data, _mutedMicGlyphSentinel)) {
+      return _AppMutedMicIcon(size: size, color: color, shadows: shadows);
+    }
+    if (identical(icon.data, _keyboardGlyphSentinel)) {
+      return AppKeyboardIcon(size: size ?? 24, color: color);
+    }
     return Icon(icon.data, size: size, color: color, shadows: shadows);
+  }
+}
+
+/// The microphone with a stroke through it.
+class _AppMutedMicIcon extends StatelessWidget {
+  const _AppMutedMicIcon({this.size, this.color, this.shadows});
+
+  final double? size;
+  final Color? color;
+  final List<Shadow>? shadows;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = IconTheme.of(context);
+    final extent = size ?? theme.size ?? 24;
+    final ink = color ?? theme.color ?? const Color(0xFF000000);
+    return SizedBox.square(
+      dimension: extent,
+      child: CustomPaint(
+        foregroundPainter: _SlashPainter(ink),
+        child: Icon(
+          HeroiconsOutline.microphone,
+          size: extent,
+          color: ink,
+          shadows: shadows,
+        ),
+      ),
+    );
+  }
+}
+
+class _SlashPainter extends CustomPainter {
+  const _SlashPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawLine(
+    Offset(size.width * 0.14, size.height * 0.14),
+    Offset(size.width * 0.86, size.height * 0.86),
+    Paint()
+      ..color = color
+      ..strokeWidth = size.width * 1.5 / 24
+      ..strokeCap = StrokeCap.round,
+  );
+
+  @override
+  bool shouldRepaint(_SlashPainter oldDelegate) => oldDelegate.color != color;
+}
+
+/// Matches the outer ring of Heroicons' 24-unit `check-circle` outline, so a
+/// row does not shift when its state changes.
+class _AppRingIcon extends StatelessWidget {
+  const _AppRingIcon({this.size, this.color});
+
+  final double? size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = IconTheme.of(context);
+    final extent = size ?? theme.size ?? 24;
+    return SizedBox.square(
+      dimension: extent,
+      child: Padding(
+        padding: EdgeInsets.all(extent * 2.25 / 24),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: color ?? theme.color ?? const Color(0xFF000000),
+              width: extent * 1.5 / 24,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -493,6 +582,9 @@ class HeroAppIcons {
   static const venue = AppIconData(HeroiconsOutline.buildingStorefront);
   static const cake = AppIconData(HeroiconsOutline.cake);
   static const camera = AppIconData(HeroiconsOutline.camera);
+  static const chartBar = AppIconData(HeroiconsOutline.chartBar);
+  static const computer = AppIconData(HeroiconsOutline.computerDesktop);
+  static const envelope = AppIconData(HeroiconsOutline.envelope);
   static const check = AppIconData(HeroiconsOutline.check);
   static const checkDouble = AppIconData(HeroiconsOutline.check);
   static const checkBadge = AppIconData(HeroiconsOutline.checkBadge);
@@ -500,9 +592,14 @@ class HeroAppIcons {
   static const chevronLeft = AppIconData(HeroiconsOutline.chevronLeft);
   static const chevronRight = AppIconData(HeroiconsOutline.chevronRight);
   static const chevronUp = AppIconData(HeroiconsOutline.chevronUp);
-  static const circle = AppIconData(HeroiconsOutline.stopCircle);
+
+  /// The empty radio ring. Heroicons has none: its closest match is a stop
+  /// button, a square inside a circle, which does not read as "not selected".
+  static const circle = AppIconData(_ringGlyphSentinel);
   static const circleCheck = AppIconData(HeroiconsOutline.checkCircle);
-  static const circleHalfStroke = AppIconData(HeroiconsOutline.moon);
+
+  /// "Follow the system" beside a sun and a moon: the device itself.
+  static const circleHalfStroke = AppIconData(HeroiconsOutline.computerDesktop);
   static const circleInfo = AppIconData(HeroiconsOutline.informationCircle);
   static const circleMinus = AppIconData(HeroiconsOutline.minusCircle);
   static const circleNotch = AppIconData(HeroiconsOutline.arrowPath);
@@ -587,7 +684,9 @@ class HeroAppIcons {
   static const magnifyingGlass = AppIconData(HeroiconsOutline.magnifyingGlass);
   static const message = AppIconData(HeroiconsOutline.chatBubbleLeft);
   static const microphone = AppIconData(HeroiconsOutline.microphone);
-  static const microphoneSlash = AppIconData(HeroiconsOutline.noSymbol);
+
+  /// Heroicons has no muted microphone; its no-entry sign read as "blocked".
+  static const microphoneSlash = AppIconData(_mutedMicGlyphSentinel);
   static const minus = AppIconData(HeroiconsOutline.minus);
   static const mobileScreenButton = AppIconData(
     HeroiconsOutline.devicePhoneMobile,
@@ -656,8 +755,12 @@ class HeroAppIcons {
   static const thumbsUp = AppIconData(HeroiconsOutline.handThumbUp);
   static const thumbtack = AppIconData(HeroiconsOutline.bookmark);
   static const AppIconData pin = pinGlyph;
+  static const keyboard = AppIconData(_keyboardGlyphSentinel);
   static const towerBroadcast = AppIconData(HeroiconsOutline.rss);
   static const trash = AppIconData(HeroiconsOutline.trash);
+  static const circleExclamation = AppIconData(
+    HeroiconsSolid.exclamationCircle,
+  );
   static const triangleExclamation = AppIconData(
     HeroiconsOutline.exclamationTriangle,
   );

@@ -1,8 +1,11 @@
 import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
+
 import '../app/primary_chat_launcher.dart';
 import '../components/app_icons.dart';
+import '../components/empty_state.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -177,7 +180,7 @@ class _CallsViewState extends State<CallsView> {
       return const Center(child: AppActivityIndicator(size: 24));
     }
     if (_entries.isEmpty && _failed) {
-      return _EmptyCalls(
+      return AppEmptyState(
         icon: HeroAppIcons.triangleExclamation,
         title: AppStringKeys.callsLoadFailed,
         action: AppStringKeys.callsRetry,
@@ -185,7 +188,7 @@ class _CallsViewState extends State<CallsView> {
       );
     }
     if (_entries.isEmpty) {
-      return const _EmptyCalls(
+      return const AppEmptyState(
         icon: HeroAppIcons.phone,
         title: AppStringKeys.callsEmpty,
       );
@@ -346,10 +349,8 @@ class _CallRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: _isMissed
-                          ? const Color(0xFFFF3B30)
-                          : c.textPrimary,
+                      fontWeight: FontWeight.w500,
+                      color: _isMissed ? AppTheme.tagRed : c.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -360,9 +361,7 @@ class _CallRow extends StatelessWidget {
                             ? HeroAppIcons.arrowUp
                             : HeroAppIcons.arrowDown,
                         size: 13,
-                        color: _isMissed
-                            ? const Color(0xFFFF3B30)
-                            : c.textTertiary,
+                        color: _isMissed ? AppTheme.tagRed : c.textTertiary,
                       ),
                       const SizedBox(width: 4),
                       Expanded(
@@ -421,66 +420,6 @@ class _CallButton extends StatelessWidget {
           width: 42,
           height: 44,
           child: Center(child: AppIcon(icon, size: 19, color: AppTheme.brand)),
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyCalls extends StatelessWidget {
-  const _EmptyCalls({
-    required this.icon,
-    required this.title,
-    this.action,
-    this.onAction,
-  });
-
-  final AppIconData icon;
-  final String title;
-  final String? action;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppIcon(icon, size: 38, color: c.textTertiary),
-            const SizedBox(height: 12),
-            Text(
-              title.l10n(context),
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 15, color: c.textSecondary),
-            ),
-            if (action != null && onAction != null) ...[
-              const SizedBox(height: 16),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onAction,
-                child: Container(
-                  height: 38,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppTheme.brand,
-                    borderRadius: BorderRadius.circular(19),
-                  ),
-                  child: Text(
-                    action!.l10n(context),
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: c.onAccent,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
         ),
       ),
     );

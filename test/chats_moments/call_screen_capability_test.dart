@@ -52,4 +52,53 @@ void main() {
       }
     },
   );
+
+  testWidgets('a screen reader can bring faded call controls back', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final manager = CallManager(engine: NoopCallMediaEngine());
+    addTearDown(manager.dispose);
+    manager
+      ..call = ActiveCall(
+        callId: 51,
+        peerUserId: 13,
+        peerName: 'Capability contact',
+        isOutgoing: true,
+        isVideo: true,
+        phase: CallPhase.active,
+        startedAt: DateTime.now(),
+      )
+      ..isVideoEnabled = true;
+
+    Future<void> pump({required bool screenReader}) => tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(accessibleNavigation: screenReader),
+          child: CallScreen(key: ValueKey(screenReader), manager: manager),
+        ),
+      ),
+    );
+    double opacity() => tester
+        .widget<AnimatedOpacity>(find.byKey(const Key('callControlsOverlay')))
+        .opacity;
+    final showControls = find.semantics.byLabel('Show call controls');
+
+    await pump(screenReader: false);
+    expect(showControls, findsNothing);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(seconds: 1));
+    expect(opacity(), 0);
+    expect(showControls, findsOneWidget);
+    tester.semantics.tap(showControls);
+    await tester.pump();
+    expect(opacity(), 1);
+    expect(showControls, findsNothing);
+
+    await pump(screenReader: true);
+    await tester.pump(const Duration(seconds: 4));
+    expect(opacity(), 1);
+    await tester.pumpWidget(const SizedBox());
+    semantics.dispose();
+  });
 }

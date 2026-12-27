@@ -9,6 +9,8 @@ import '../../tdlib/json_helpers.dart';
 typedef ProxySecureRead = Future<String?> Function(String key);
 typedef ProxySecureWrite = Future<void> Function(String key, String? value);
 
+enum ProxyMode { disabled, system, custom }
+
 class ProxyConfig {
   const ProxyConfig({
     required this.configured,
@@ -412,21 +414,38 @@ class ProxyConfig {
       ? _secureStorage.delete(key: key)
       : _secureStorage.write(key: key, value: value);
 
-  static Future<void> disable() async {
-    final current = await load();
-    await save(
-      ProxyConfig(
-        configured: true,
-        enabled: false,
-        type: current.type,
-        server: current.server,
-        port: current.port,
-        username: current.username,
-        password: current.password,
-        secret: current.secret,
-      ),
-    );
+  // The old enabled flag already distinguishes both explicit choices.
+  // A missing flag used to leave any existing TDLib route untouched.
+  static const _systemKey = 'mithka.proxy.system';
+  static const ipv6Key = 'mithka.proxy.prefer_ipv6';
+
+  static ProxyMode mode(
+    SharedPreferences prefs, {
+    bool legacyEnabled = false,
+  }) => switch (prefs.getBool(_enabledKey)) {
+    true => ProxyMode.custom,
+    false => ProxyMode.disabled,
+    null =>
+      legacyEnabled && prefs.getBool(_systemKey) != true
+          ? ProxyMode.custom
+          : ProxyMode.system,
+  };
+
+  static Future<void> useSystem(SharedPreferences prefs) async {
+    await prefs.setBool(_systemKey, true);
+    await prefs.remove(_enabledKey);
   }
+
+  static Future<void> disable() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_enabledKey, false);
+  }
+
+  static Map<String, dynamic> ipv6Request(bool prefer) => {
+    '@type': 'setOption',
+    'name': 'prefer_ipv6',
+    'value': {'@type': 'optionValueBoolean', 'value': prefer},
+  };
 }
 
 /// The app-wide saved-proxy pool.

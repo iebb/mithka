@@ -1,15 +1,21 @@
+import 'dart:async';
 import 'dart:io';
+
 import 'package:cineplay/video_player.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
+
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/desktop_affordances.dart';
+import '../../components/error_toast.dart';
 import '../../components/toast.dart';
 import '../../l10n/app_localizations.dart';
 import '../../media/media_metadata.dart';
 import '../../media/video_view_compatibility.dart';
+import '../../platform/adaptive_platform.dart';
 import '../../platform/desktop_screenshot.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
@@ -348,7 +354,7 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
                           style: TextStyle(
                             color: c.textPrimary,
                             fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                         const Spacer(),
@@ -391,7 +397,7 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ),
@@ -416,7 +422,7 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
           end: Duration(milliseconds: result.$3.end.round()),
         );
       } catch (error) {
-        if (mounted) showToast(context, error.toString());
+        if (mounted) showErrorToast(context, error);
         return;
       }
     }
@@ -458,29 +464,32 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Scaffold(
-      backgroundColor: c.navBar,
-      body: SafeArea(
-        bottom: false,
-        child: AbsorbPointer(
-          absorbing: _joining,
-          child: ColoredBox(
-            color: c.background,
-            child: Column(
-              children: [
-                _topBar(c),
-                if (_joining)
-                  Text(AppStringKeys.imageEditProcessing.l10n(context)),
-                Divider(height: 1, color: c.divider),
-                Expanded(
-                  child: _attachments.isEmpty
-                      ? const SizedBox.shrink()
-                      : _selectedMedia(c),
-                ),
-                if (_attachments.length > 1) _thumbnailStrip(c),
-                if (_canSendAsFile) _sendAsFileControl(c),
-                _captionBar(c),
-              ],
+    return EscapeToDismiss(
+      onDismiss: () => unawaited(Navigator.of(context).maybePop()),
+      child: Scaffold(
+        backgroundColor: c.navBar,
+        body: SafeArea(
+          bottom: false,
+          child: AbsorbPointer(
+            absorbing: _joining,
+            child: ColoredBox(
+              color: c.background,
+              child: Column(
+                children: [
+                  _topBar(c),
+                  if (_joining)
+                    Text(AppStringKeys.imageEditProcessing.l10n(context)),
+                  Divider(height: 1, color: c.divider),
+                  Expanded(
+                    child: _attachments.isEmpty
+                        ? const SizedBox.shrink()
+                        : _selectedMedia(c),
+                  ),
+                  if (_attachments.length > 1) _thumbnailStrip(c),
+                  if (_canSendAsFile) _sendAsFileControl(c),
+                  _captionBar(c),
+                ],
+              ),
             ),
           ),
         ),
@@ -623,6 +632,26 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
             key: const ValueKey('mediaPreviewSend'),
             onLongPress: _configureAndSubmit,
           ),
+          // Holding Send opens the same options, which nobody guesses with a
+          // mouse. The text composer has this arrow too.
+          if (isDesktopTargetPlatform())
+            AppInteractiveSurface(
+              key: const ValueKey('mediaPreviewSendOptions'),
+              semanticLabel: AppStringKeys.messageSendOptionsTitle.l10n(
+                context,
+              ),
+              onTap: _configureAndSubmit,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                child: AppIcon(
+                  HeroAppIcons.chevronDown,
+                  size: AppIconSize.sm,
+                  color: AppTheme.brand,
+                ),
+              ),
+            ),
+          if (isDesktopTargetPlatform()) const SizedBox(width: AppSpacing.md),
         ],
       ),
     );
@@ -640,6 +669,7 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
       semanticLabel: label,
       onTap: onTap,
       onLongPress: onLongPress,
+      onSecondaryTap: onLongPress,
       borderRadius: BorderRadius.circular(AppRadius.control),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -648,7 +678,7 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
           style: TextStyle(
             color: color,
             fontSize: 16,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
             decoration: TextDecoration.none,
           ),
         ),
@@ -741,7 +771,7 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
         decoration: BoxDecoration(
           color: _sendAsFile
               ? AppTheme.brand.withValues(alpha: 0.12)
-              : c.searchFill,
+              : c.insetFill,
           borderRadius: BorderRadius.circular(AppRadius.card),
           border: Border.all(
             color: _sendAsFile
@@ -779,7 +809,7 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
                     style: TextStyle(
                       color: c.textPrimary,
                       fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -816,10 +846,13 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
         style: AppTextStyle.body(c.textPrimary),
         decoration: InputDecoration(
           filled: true,
-          fillColor: c.searchFill,
+          fillColor: c.insetFill,
           hintText: AppStringKeys.chatMessageInputPlaceholder.l10n(context),
           hintStyle: AppTextStyle.body(c.textTertiary),
-          border: InputBorder.none,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(AppRadius.control),
+            borderSide: BorderSide.none,
+          ),
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 14,
             vertical: 10,
@@ -884,7 +917,7 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
     final fileName =
         attachment.fileName ?? File(attachment.path).uri.pathSegments.last;
     return ColoredBox(
-      color: c.searchFill,
+      color: c.insetFill,
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(12),

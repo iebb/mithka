@@ -31,7 +31,7 @@ double splitTabBarLabelMargin(TextScaler textScaler) {
   final label = TextPainter(
     text: const TextSpan(
       text: 'Hg',
-      style: TextStyle(fontSize: labelSize, fontWeight: FontWeight.w600),
+      style: TextStyle(fontSize: labelSize, fontWeight: FontWeight.w500),
     ),
     textDirection: TextDirection.ltr,
     textScaler: textScaler,

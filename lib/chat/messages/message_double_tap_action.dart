@@ -21,7 +21,7 @@ enum MessageDoubleTapAction {
   translate(AppStringKeys.messageActionTranslate, HeroAppIcons.language),
   reply(AppStringKeys.chatInputBarReply, HeroAppIcons.quoteLeft),
   save(AppStringKeys.messageActionFavorite, HeroAppIcons.thumbtack),
-  repeat(AppStringKeys.messageActionRepeat, HeroAppIcons.circlePlus),
+  repeat(AppStringKeys.messageActionRepeat, HeroAppIcons.rotate),
   edit(AppStringKeys.messageActionEdit, HeroAppIcons.pen),
   delete(AppStringKeys.chatDelete, HeroAppIcons.trash),
   forward(AppStringKeys.messageActionForward, HeroAppIcons.forward),

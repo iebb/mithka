@@ -20,6 +20,7 @@
 import 'dart:async';
 import 'dart:ffi' show Abi;
 import 'dart:io';
+import 'dart:isolate';
 import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -535,11 +536,11 @@ abstract final class DesktopUpdater {
       );
     }
     await _removeStaleArtifacts(layout.parentDirectory);
-    final workDirectory = Directory(
-      '${layout.parentDirectory.path}${Platform.pathSeparator}$workPrefix$pid',
+    // A package can wait here while the user keeps chatting. Always stage
+    // into a fresh private directory, never a predictable pre-existing path.
+    final workDirectory = await layout.parentDirectory.createTemp(
+      '$workPrefix$pid-',
     );
-    await _deleteQuietly(workDirectory);
-    await workDirectory.create(recursive: true);
 
     try {
       // A fixed local name: the archive is identified by the extension the
@@ -609,7 +610,9 @@ abstract final class DesktopUpdater {
     try {
       final request = await client.getUrl(Uri.parse(asset.url));
       request.headers.set(HttpHeaders.userAgentHeader, releaseFeedUserAgent);
-      final response = await request.close();
+      final response = await request.close().timeout(
+        const Duration(seconds: 45),
+      );
       if (response.statusCode != 200) {
         throw DesktopUpdateException(
           'Download failed with HTTP ${response.statusCode}',
@@ -624,6 +627,7 @@ abstract final class DesktopUpdater {
         // Piping preserves backpressure, so a slow disk cannot make the whole
         // package pile up in memory.
         await response
+            .timeout(const Duration(seconds: 45))
             .map((chunk) {
               received += chunk.length;
               onProgress?.call(
@@ -704,7 +708,9 @@ abstract final class DesktopUpdater {
 
   static Future<void> _extract(File package, Directory destination) async {
     if (Platform.isWindows) {
-      await extractFileToDisk(package.path, destination.path);
+      await Isolate.run(
+        () => extractFileToDisk(package.path, destination.path),
+      );
       return;
     }
     // tar restores the executable bit on the launcher and libtdjson.so, which
@@ -749,10 +755,16 @@ abstract final class DesktopUpdater {
   /// Clears work and backup directories an interrupted update left behind.
   static Future<void> _removeStaleArtifacts(Directory parent) async {
     if (!parent.existsSync()) return;
-    for (final entry in parent.listSync()) {
+    await for (final entry in parent.list(followLinks: false)) {
       if (entry is! Directory) continue;
       final name = entry.path.split(Platform.pathSeparator).last;
-      if (name.startsWith(workPrefix) || name.startsWith(backupPrefix)) {
+      // A second process may be waiting for its user to restart. Never
+      // sweep a recently staged package, or unrelated lookalike directories.
+      if (RegExp(
+            r'^\.mithka-(update|backup)-[0-9]+(-[a-zA-Z0-9]+)?$',
+          ).hasMatch(name) &&
+          DateTime.now().difference((await entry.stat()).modified).inDays >=
+              7) {
         await _deleteQuietly(entry);
       }
     }
@@ -760,10 +772,7 @@ abstract final class DesktopUpdater {
 
   static bool _isWritable(Directory directory) {
     try {
-      final probe = File(
-        '${directory.path}${Platform.pathSeparator}.mithka-write-probe.$pid',
-      );
-      probe.writeAsStringSync('');
+      final probe = directory.createTempSync('.mithka-write-probe-');
       probe.deleteSync();
       return true;
     } catch (_) {

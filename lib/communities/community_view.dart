@@ -185,7 +185,7 @@ class CommunityAvatarBadge extends StatelessWidget {
                 color: AppTheme.brand,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: Colors.white,
+                  color: AppTheme.onBrand,
                   width: AppMetric.badgeOutlinePadding,
                 ),
               ),
@@ -363,18 +363,7 @@ class _CommunityViewState extends State<CommunityView> {
     ),
   );
 
-  Widget _sectionHeader(String title) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 6),
-    child: Text(
-      title.l10n(context),
-      style: TextStyle(
-        fontSize: AppTextSize.caption,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.5,
-        color: context.colors.textTertiary,
-      ),
-    ),
-  );
+  Widget _sectionHeader(String title) => SettingsSectionHeader(title);
 
   Widget _communityHeader() {
     final c = context.colors;

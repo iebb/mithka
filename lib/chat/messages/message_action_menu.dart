@@ -8,11 +8,15 @@
 //
 
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/app_press_ripple.dart';
+import '../../components/desktop_affordances.dart';
 import '../../platform/adaptive_platform.dart';
 import '../../settings/ai_translation/translation_controller.dart';
 import '../../tdlib/td_models.dart';
@@ -24,7 +28,8 @@ import 'message_text_quote.dart';
 import 'quick_reaction_choice.dart';
 
 enum MessageAction {
-  copy(HeroAppIcons.file, AppStringKeys.messageActionCopy),
+  resend(HeroAppIcons.arrowsRotate, AppStringKeys.messageActionResend),
+  copy(HeroAppIcons.documentDuplicate, AppStringKeys.messageActionCopy),
   copyImage(HeroAppIcons.image, AppStringKeys.messageActionCopyImage),
   copyMessageLink(
     HeroAppIcons.link,
@@ -42,7 +47,7 @@ enum MessageAction {
   quote(HeroAppIcons.quoteLeft, AppStringKeys.messageActionQuote),
   replies(HeroAppIcons.comments, AppStringKeys.messageActionReplies),
   forward(HeroAppIcons.forward, AppStringKeys.messageActionForward),
-  repeat(HeroAppIcons.circlePlus, AppStringKeys.messageActionRepeat),
+  repeat(HeroAppIcons.rotate, AppStringKeys.messageActionRepeat),
   report(HeroAppIcons.triangleExclamation, AppStringKeys.messageActionReport),
   block(HeroAppIcons.ban, AppStringKeys.messageActionBlock),
   hideSender(HeroAppIcons.eyeSlash, AppStringKeys.messageActionHideSender),
@@ -59,9 +64,9 @@ enum MessageAction {
   unpinTodo(HeroAppIcons.pin, AppStringKeys.messageActionUnsetTodo),
   remind(HeroAppIcons.clock, AppStringKeys.messageRemindMe),
   save(HeroAppIcons.thumbtack, AppStringKeys.messageActionFavorite),
-  saveSticker(HeroAppIcons.circlePlus, AppStringKeys.imageEditAdd),
+  saveSticker(HeroAppIcons.star, AppStringKeys.stickerAddToFavorites),
   viewStickerSet(HeroAppIcons.tableCells, AppStringKeys.messageActionSticker),
-  viewEdits(HeroAppIcons.clock, AppStringKeys.messageActionViewEdits),
+  viewEdits(HeroAppIcons.penToSquare, AppStringKeys.messageActionViewEdits),
   removeMirror(HeroAppIcons.trash, AppStringKeys.historyRemoveFromMirrorAction),
   delete(HeroAppIcons.trash, AppStringKeys.chatDelete);
 
@@ -162,7 +167,7 @@ class MessageActionPalette {
       divider: c.divider,
       destructive: dark ? _nightDestructive : AppTheme.tagRed,
       shadow: Colors.black.withValues(alpha: dark ? 0.36 : 0.16),
-      chip: dark ? c.searchFill : c.groupedBackground,
+      chip: c.insetFill,
     );
   }
 
@@ -843,6 +848,14 @@ class MessageActionMenu extends StatelessWidget {
     if (message.isCall) {
       return [if (allowDelete) MessageAction.delete];
     }
+    // It exists only on this device, so nothing that needs the server applies.
+    if (message.isSendFailed) {
+      return [
+        if (message.canRetrySend) MessageAction.resend,
+        if (_hasCopyableText) MessageAction.copy,
+        if (allowDelete) MessageAction.delete,
+      ];
+    }
     final result = <MessageAction>[];
     if (_hasCopyableText) {
       result.add(MessageAction.copy);
@@ -974,7 +987,23 @@ class MessageActionMenu extends StatelessWidget {
   double preferredWidthFor(BuildContext context) {
     if (!_usesVerticalLayout(context)) return preferredWidth;
     final platform = Theme.of(context).platform;
-    if (isDesktopTargetPlatform(platform)) return desktopPreferredWidth;
+    if (isDesktopTargetPlatform(platform)) {
+      return menuWidthForLabels(
+        context,
+        labels: [
+          for (final action in _actions(
+            context.read<TranslationController>(),
+            isDesktop: true,
+          ))
+            AppStrings.t(action.label),
+        ],
+        style: const TextStyle(fontSize: AppTextSize.callout),
+        // Row insets, a 17px icon and its gap.
+        chrome: AppSpacing.lg * 2 + 17 + 10,
+        min: desktopPreferredWidth,
+        max: 300,
+      );
+    }
     final actions = _actions(
       context.read<TranslationController>(),
       isDesktop: false,
@@ -1251,13 +1280,20 @@ class _VerticalActionRow extends StatelessWidget {
         ),
       ),
     );
+    final key = ValueKey('message-action-${action.name}');
+    if (compact) {
+      return AppInteractiveSurface(
+        key: key,
+        semanticLabel: AppStrings.t(action.label),
+        onTap: onTap,
+        child: row,
+      );
+    }
     return GestureDetector(
-      key: ValueKey('message-action-${action.name}'),
+      key: key,
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: compact
-          ? row
-          : AppPressRipple(color: palette.foreground, child: row),
+      child: AppPressRipple(color: palette.foreground, child: row),
     );
   }
 }

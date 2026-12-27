@@ -70,8 +70,8 @@ class BlockingSettingsView extends StatelessWidget {
                 },
               ),
             ]),
-            SettingsSection(
-              titleKey: AppStringKeys.blockingCountry,
+            const SizedBox(height: AppSpacing.xl),
+            SettingsCard.rows(
               rows: [
                 SettingsRow(
                   title: AppStringKeys.blockingCountry,
@@ -91,32 +91,33 @@ class BlockingSettingsView extends StatelessWidget {
               ],
             ),
             const SettingsNote(text: AppStringKeys.blockingCountryDescription),
-            SettingsSection(
-              titleKey: AppStringKeys.blockingExemptions,
-              dividerInset: AppMetric.settingsTextDividerInset,
-              rows: [
-                SettingsSwitchRow(
-                  title: AppStringKeys.blockingExemptCommonPrivateGroup,
-                  value: country.exemptCommonPrivateGroup,
-                  onChanged: country.setExemptCommonPrivateGroup,
-                ),
-                SettingsSwitchRow(
-                  title: AppStringKeys.blockingExemptThreeCommonGroups,
-                  value: country.exemptThreeCommonGroups,
-                  onChanged: country.setExemptThreeCommonGroups,
-                ),
-                SettingsSwitchRow(
-                  title: AppStringKeys.blockingExemptPlainText,
-                  value: country.exemptPlainText,
-                  onChanged: country.setExemptPlainText,
-                ),
-                SettingsSwitchRow(
-                  title: AppStringKeys.blockingExemptNonDefaultAvatar,
-                  value: country.exemptNonDefaultAvatar,
-                  onChanged: country.setExemptNonDefaultAvatar,
-                ),
-              ],
-            ),
+            if (country.selectedCountries.isNotEmpty)
+              SettingsSection(
+                titleKey: AppStringKeys.blockingExemptions,
+                dividerInset: AppMetric.settingsTextDividerInset,
+                rows: [
+                  SettingsSwitchRow(
+                    title: AppStringKeys.blockingExemptCommonPrivateGroup,
+                    value: country.exemptCommonPrivateGroup,
+                    onChanged: country.setExemptCommonPrivateGroup,
+                  ),
+                  SettingsSwitchRow(
+                    title: AppStringKeys.blockingExemptThreeCommonGroups,
+                    value: country.exemptThreeCommonGroups,
+                    onChanged: country.setExemptThreeCommonGroups,
+                  ),
+                  SettingsSwitchRow(
+                    title: AppStringKeys.blockingExemptPlainText,
+                    value: country.exemptPlainText,
+                    onChanged: country.setExemptPlainText,
+                  ),
+                  SettingsSwitchRow(
+                    title: AppStringKeys.blockingExemptNonDefaultAvatar,
+                    value: country.exemptNonDefaultAvatar,
+                    onChanged: country.setExemptNonDefaultAvatar,
+                  ),
+                ],
+              ),
           ],
         ),
       ),

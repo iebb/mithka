@@ -157,15 +157,7 @@ class _QrLoginScannerViewState extends State<QrLoginScannerView>
                         onDetect: _handleCapture,
                         placeholderBuilder: (context) => const ColoredBox(
                           color: Colors.black,
-                          child: Center(
-                            child: SizedBox(
-                              width: 28,
-                              height: 28,
-                              child: CircularProgressIndicator.adaptive(
-                                strokeWidth: 2.4,
-                              ),
-                            ),
-                          ),
+                          child: Center(child: AppActivityIndicator(size: 28)),
                         ),
                         errorBuilder: (context, error) => ColoredBox(
                           color: Colors.black,
@@ -275,11 +267,7 @@ class _QrLoginScannerViewState extends State<QrLoginScannerView>
             mainAxisSize: MainAxisSize.min,
             children: [
               if (checking)
-                const SizedBox(
-                  width: 30,
-                  height: 30,
-                  child: CircularProgressIndicator.adaptive(strokeWidth: 2.4),
-                )
+                const AppActivityIndicator(size: 30)
               else ...[
                 Container(
                   width: 72,
@@ -332,10 +320,10 @@ class _QrLoginScannerViewState extends State<QrLoginScannerView>
                             ? AppStringKeys.storyOpenSettings
                             : AppStringKeys.privacyRetry,
                       ),
-                      style: const TextStyle(
-                        color: Color(0xFFFFFFFF),
+                      style: TextStyle(
+                        color: AppTheme.onBrand,
                         fontSize: 15,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         decoration: TextDecoration.none,
                       ),
                     ),
@@ -377,15 +365,9 @@ class _ScannerOverlay extends StatelessWidget {
                 ),
                 child: accepting
                     ? Center(
-                        child: SizedBox(
-                          width: 30,
-                          height: 30,
-                          child: CircularProgressIndicator.adaptive(
-                            strokeWidth: 2.8,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              AppTheme.brand,
-                            ),
-                          ),
+                        child: AppActivityIndicator(
+                          size: 30,
+                          color: AppTheme.brand,
                         ),
                       )
                     : null,

@@ -369,7 +369,12 @@ abstract final class TDParse {
             content?.type != 'messageRichMessage' ||
             (content?.obj('message')?.boolean('is_full') ?? false),
         isEdited: (message.integer('edit_date') ?? 0) > 0,
-        isSending: message.obj('sending_state') != null,
+        isSending:
+            message.obj('sending_state')?.type == 'messageSendingStatePending',
+        isSendFailed:
+            message.obj('sending_state')?.type == 'messageSendingStateFailed',
+        canRetrySend:
+            message.obj('sending_state')?.boolean('can_retry') ?? false,
         viewCount: interactionInfo?.integer('view_count') ?? 0,
         forwardCount: interactionInfo?.integer('forward_count') ?? 0,
         hasCommentThread: !isContentRestricted && replyInfo != null,
@@ -2517,6 +2522,11 @@ abstract final class TDParse {
 
   static MessageSummaryCard? summaryCard(Map<String, dynamic>? content) {
     if (content == null) return null;
+    // Every message comes through here; few are giveaways.
+    late final winners = AppStrings.plural(
+      AppStringKeys.messageGiveawayWinners,
+      content.integer('winner_count') ?? 0,
+    );
     switch (content.type) {
       case 'messageGame':
         final game = content.obj('game');
@@ -2528,7 +2538,6 @@ abstract final class TDParse {
           title: game.str('title') ?? AppStrings.t(AppStringKeys.tdMessageGame),
           subtitle:
               game.str('description') ?? game.obj('text')?.str('text') ?? '',
-          detail: game.str('short_name') ?? '',
           image: animation.image ?? photo.image,
           video: animation.video,
         );
@@ -2542,41 +2551,48 @@ abstract final class TDParse {
               product?.str('title') ??
               AppStrings.t(AppStringKeys.tdMessageProduct),
           subtitle: product?.obj('description')?.str('text') ?? '',
-          detail: currency.isEmpty ? '' : '$currency $amount',
+          detail: currency.isEmpty ? '' : formatMinorCurrency(currency, amount),
           image: photoAttachment(product?.obj('photo')).image,
         );
       case 'messageGiveaway':
         final prize = content.obj('prize');
         final parameters = content.obj('parameters');
         final prizeLabel = switch (prize?.type) {
-          'giveawayPrizePremium' =>
-            '${prize?.integer('month_count') ?? 0} months Premium',
-          'giveawayPrizeStars' =>
-            '${prize?.int64('star_count') ?? 0} Telegram Stars',
+          'giveawayPrizePremium' => AppStrings.plural(
+            AppStringKeys.messageGiveawayPremiumMonths,
+            prize?.integer('month_count') ?? 0,
+          ),
+          'giveawayPrizeStars' => AppStrings.plural(
+            AppStringKeys.messageGiveawayStars,
+            prize?.int64('star_count') ?? 0,
+          ),
           _ => parameters?.str('prize_description') ?? '',
         };
         return MessageSummaryCard(
           kind: MessageSummaryKind.giveaway,
-          title: AppStrings.t(AppStringKeys.tdMessageGiveaway),
+          title: AppStrings.t(AppStringKeys.messageGiveawayTitle),
           subtitle: prizeLabel,
-          detail: '${content.integer('winner_count') ?? 0} winners',
+          detail: winners,
           image: _stickerMedia(content.obj('sticker')).image,
         );
       case 'messageGiveawayWinners':
         return MessageSummaryCard(
           kind: MessageSummaryKind.giveaway,
-          title: AppStrings.t(AppStringKeys.tdMessageGiveaway),
+          title: AppStrings.t(AppStringKeys.messageGiveawayTitle),
           subtitle: content.str('prize_description') ?? '',
-          detail: '${content.integer('winner_count') ?? 0} winners',
+          detail: winners,
         );
       case 'messageGiveawayCompleted':
       case 'messageGiveawayCreated':
         return MessageSummaryCard(
           kind: MessageSummaryKind.giveaway,
-          title: AppStrings.t(AppStringKeys.tdMessageGiveaway),
+          title: AppStrings.t(AppStringKeys.messageGiveawayTitle),
           detail: content.type == 'messageGiveawayCreated'
-              ? '${content.int64('star_count') ?? 0} Telegram Stars'
-              : '${content.integer('winner_count') ?? 0} winners',
+              ? AppStrings.plural(
+                  AppStringKeys.messageGiveawayStars,
+                  content.int64('star_count') ?? 0,
+                )
+              : winners,
         );
       case 'messagePaidMedia':
         final media = content['media'];
@@ -2590,10 +2606,15 @@ abstract final class TDParse {
         }
         return MessageSummaryCard(
           kind: MessageSummaryKind.paidMedia,
-          title: AppStrings.t(AppStringKeys.tdMessagePaidContent),
+          title: AppStrings.t(AppStringKeys.messagePaidMediaTitle),
           subtitle: content.obj('caption')?.str('text') ?? '',
-          detail:
-              '${content.int64('star_count') ?? 0} Stars · $mediaCount media',
+          detail: [
+            AppStrings.plural(
+              AppStringKeys.messageGiveawayStars,
+              content.int64('star_count') ?? 0,
+            ),
+            AppStrings.plural(AppStringKeys.messagePaidMediaItems, mediaCount),
+          ].join(' · '),
           image: preview.image,
           video: preview.video,
         );

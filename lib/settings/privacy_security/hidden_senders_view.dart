@@ -103,14 +103,14 @@ class _HiddenSenderRow extends StatelessWidget {
               height: 32,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: c.searchFill,
+                color: c.insetFill,
                 shape: BoxShape.circle,
               ),
               child: Text(
                 initial,
                 style: TextStyle(
                   fontSize: AppTextSize.callout,
-                  fontWeight: AppTextWeight.semibold,
+                  fontWeight: AppTextWeight.medium,
                   color: c.textSecondary,
                 ),
               ),
@@ -179,7 +179,7 @@ class _HiddenSenderRow extends StatelessWidget {
                   AppStrings.t(AppStringKeys.hiddenSendersShow),
                   style: TextStyle(
                     fontSize: AppTextSize.footnote,
-                    fontWeight: AppTextWeight.semibold,
+                    fontWeight: AppTextWeight.medium,
                     color: c.linkBlue,
                   ),
                 ),

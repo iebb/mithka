@@ -9,7 +9,6 @@
 import 'package:flutter/material.dart';
 
 import '../../components/app_icons.dart';
-import '../../components/app_interactive_surface.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
@@ -24,7 +23,14 @@ class EditFieldView extends StatefulWidget {
     this.multiline = false,
     this.maxLength,
     this.keyboardType,
+    this.allowEmpty = true,
+    this.actionLabel = AppStringKeys.accentColorPickerSave,
   });
+
+  /// False dims the action until something is typed. An optional field may be
+  /// cleared; a channel's name may not.
+  final bool allowEmpty;
+  final String actionLabel;
   final String title;
   final String initial;
   final String hint;
@@ -56,7 +62,11 @@ class _EditFieldViewState extends State<EditFieldView> {
     super.dispose();
   }
 
-  void _save() => Navigator.of(context).pop(_controller.text.trim());
+  bool get _canSave => widget.allowEmpty || _controller.text.trim().isNotEmpty;
+
+  void _save() {
+    if (_canSave) Navigator.of(context).pop(_controller.text.trim());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -64,20 +74,12 @@ class _EditFieldViewState extends State<EditFieldView> {
     return SettingsPageScaffold(
       title: widget.title,
       onBack: () => Navigator.of(context).pop(),
-      trailing: AppInteractiveSurface(
-        semanticLabel: AppStrings.t(AppStringKeys.accentColorPickerSave),
-        onTap: _save,
-        borderRadius: BorderRadius.circular(AppRadius.control),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-          child: Text(
-            AppStrings.t(AppStringKeys.accentColorPickerSave),
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.brand,
-            ),
-          ),
+      trailing: ListenableBuilder(
+        listenable: _controller,
+        builder: (context, _) => SettingsHeaderAction(
+          label: widget.actionLabel,
+          enabled: _canSave,
+          onTap: _save,
         ),
       ),
       child: SettingsListView(

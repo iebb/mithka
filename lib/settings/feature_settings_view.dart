@@ -28,15 +28,15 @@ class FeatureSettingsView extends StatelessWidget {
       child: SettingsListView(
         children: [
           SettingsSection(
-            titleKey: AppStringKeys.featureBottomTabs,
+            titleKey: isDesktopTargetPlatform()
+                ? AppStringKeys.featureSidebarTabs
+                : AppStringKeys.featureBottomTabs,
             rows: [
               if (!isDesktopTargetPlatform()) const HideBottomBarSwitch(),
               SettingsSwitchRow(
                 title: AppStrings.t(AppStringKeys.tabChannels),
                 value: theme.showChannelsTab,
-                leading: const SettingsLeadingIcon(
-                  icon: HeroAppIcons.towerBroadcast,
-                ),
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.hashtag),
                 onChanged: (value) => theme.showChannelsTab = value,
               ),
               SettingsSwitchRow(
@@ -48,7 +48,7 @@ class FeatureSettingsView extends StatelessWidget {
               SettingsSwitchRow(
                 title: AppStrings.t(AppStringKeys.tabMoments),
                 value: theme.showMomentsTab,
-                leading: const SettingsLeadingIcon(icon: HeroAppIcons.camera),
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.star),
                 onChanged: (value) => theme.showMomentsTab = value,
               ),
               if (shortVideosAvailableOnPlatform()) ...[
@@ -76,12 +76,12 @@ class FeatureSettingsView extends StatelessWidget {
             titleKey: AppStringKeys.featureSafety,
             rows: [
               SettingsSwitchRow(
-                title: AppStrings.t(AppStringKeys.featureDisableSafetyNotice),
-                value: safetyNotice.disabled,
+                title: AppStrings.t(AppStringKeys.featureShowSafetyNotice),
+                value: !safetyNotice.disabled,
                 leading: const SettingsLeadingIcon(
                   icon: HeroAppIcons.shieldHalved,
                 ),
-                onChanged: (value) => safetyNotice.disabled = value,
+                onChanged: (value) => safetyNotice.disabled = !value,
               ),
             ],
           ),

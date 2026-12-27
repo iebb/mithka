@@ -67,7 +67,7 @@ Future<bool> blockChatSelection(
       context,
       blocked > 0
           ? AppStringKeys.chatListBlockUserDone
-          : AppStringKeys.chatDeleteUnavailable,
+          : AppStringKeys.chatBlockUserFailed,
     );
   }
   return blocked > 0;
@@ -91,7 +91,7 @@ Future<bool> clearChatSelectionHistory(
   if (!confirmed) return false;
   final cleared = await model.clearHistoryForChats(chats);
   if (context.mounted && cleared == 0) {
-    showToast(context, AppStringKeys.chatDeleteUnavailable);
+    showToast(context, AppStringKeys.chatClearHistoryFailed);
   }
   return cleared > 0;
 }

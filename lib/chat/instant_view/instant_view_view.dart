@@ -294,7 +294,7 @@ class _InstantViewViewState extends State<InstantViewView> {
                       AppStrings.t(AppStringKeys.instantViewTextSize),
                       style: AppTextStyle.callout(
                         c.textSecondary,
-                      ).copyWith(fontWeight: AppTextWeight.semibold),
+                      ).copyWith(fontWeight: AppTextWeight.medium),
                     ),
                     const SizedBox(height: AppSpacing.md),
                     Slider(
@@ -522,7 +522,7 @@ class _InstantViewViewState extends State<InstantViewView> {
 
   Widget _body(BuildContext context) {
     if (_page == null && _error == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(child: AppActivityIndicator(size: 24));
     }
     if (_page == null) {
       return _InstantViewError(
@@ -622,7 +622,7 @@ class _InstantViewViewState extends State<InstantViewView> {
       ),
       accent: c.linkBlue,
       secondary: c.textSecondary,
-      codeBackground: c.searchFill,
+      codeBackground: c.insetFill,
       highlight: _query.trim(),
     );
   }
@@ -725,16 +725,14 @@ class _InstantViewError extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextButton(
-                  onPressed: onRetry,
-                  child: Text(AppStrings.t(AppStringKeys.instantViewRetry)),
+                SettingsHeaderAction(
+                  label: AppStringKeys.instantViewRetry,
+                  onTap: onRetry,
                 ),
                 const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: onOpenInBrowser,
-                  child: Text(
-                    AppStrings.t(AppStringKeys.instantViewOpenInBrowser),
-                  ),
+                SettingsHeaderAction(
+                  label: AppStringKeys.instantViewOpenInBrowser,
+                  onTap: onOpenInBrowser,
                 ),
               ],
             ),

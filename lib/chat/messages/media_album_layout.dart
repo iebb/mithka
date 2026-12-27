@@ -36,14 +36,16 @@ MediaAlbumLayout buildTelegramMediaAlbumLayout({
   required List<MediaAlbumItem> items,
   required double maxWidth,
   double gap = 3,
-  int maxItems = 9,
+  int? maxItems,
   double minSingleHeight = 120,
   double maxSingleHeight = 360,
   double minRowHeight = 84,
   double maxRowHeight = 260,
   double? maxHeight,
 }) {
-  final visible = items.take(maxItems).toList(growable: false);
+  final visible = maxItems == null
+      ? items.toList(growable: false)
+      : items.take(maxItems).toList(growable: false);
   if (visible.isEmpty || maxWidth <= 0) {
     return const MediaAlbumLayout(width: 0, height: 0, tiles: []);
   }

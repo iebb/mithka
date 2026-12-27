@@ -9,7 +9,6 @@
 //
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'package:apple_maps_flutter/apple_maps_flutter.dart' as amap;
 import 'package:flutter/material.dart';
@@ -18,10 +17,12 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import '../../components/app_icons.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../platform/ohos_support.dart';
 import '../../theme/app_theme.dart';
+import '../reverse_geocode.dart';
 
 const defaultLocationPickerCenter = LatLng(35.681236, 139.767125);
 
@@ -119,34 +120,15 @@ class _LocationPickerViewState extends State<LocationPickerView> {
     );
   }
 
-  /// Best-effort OSM Nominatim reverse geocode → a human address line.
   Future<void> _reverseGeocode(LatLng p) async {
     setState(() => _geocoding = true);
-    try {
-      final uri = Uri.https('nominatim.openstreetmap.org', '/reverse', {
-        'format': 'jsonv2',
-        'lat': p.latitude.toStringAsFixed(6),
-        'lon': p.longitude.toStringAsFixed(6),
-        'accept-language': 'zh',
-        'zoom': '18',
-      });
-      final client = HttpClient();
-      final req = await client.getUrl(uri);
-      req.headers.set(HttpHeaders.userAgentHeader, 'Mithka/1.0');
-      final res = await req.close();
-      final body = await res.transform(utf8.decoder).join();
-      client.close();
-      final json = jsonDecode(body);
-      final name = (json is Map ? json['display_name'] : null) as String?;
-      if (mounted) {
-        setState(() {
-          _address = name ?? '';
-          _geocoding = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _geocoding = false);
-    }
+    final address = await reverseGeocode(p.latitude, p.longitude);
+    // The map can have moved on while the answer was on its way.
+    if (!mounted || p != _center) return;
+    setState(() {
+      _address = address;
+      _geocoding = false;
+    });
   }
 
   Future<void> _myLocation() async {
@@ -274,32 +256,10 @@ class _LocationPickerViewState extends State<LocationPickerView> {
           NavHeader(
             title: AppStrings.t(AppStringKeys.composerLocation),
             onBack: widget.showBackButton ? () => unawaited(_close()) : null,
-            trailing: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _sending ? null : _send,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _sending
-                        ? AppTheme.brand.withValues(alpha: 0.55)
-                        : AppTheme.brand,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
-                  child: Text(
-                    AppStrings.t(AppStringKeys.composerSend),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
+            trailing: SettingsHeaderAction(
+              label: AppStringKeys.composerSend,
+              working: _sending,
+              onTap: _send,
             ),
           ),
           Expanded(
@@ -396,8 +356,8 @@ class _LocationPickerViewState extends State<LocationPickerView> {
   }
 
   Widget _mapControlButton(AppColors c, AppIconData icon, VoidCallback onTap) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return LabeledTap(
+      label: icon == HeroAppIcons.plus ? '+' : '−',
       onTap: onTap,
       child: SizedBox(
         width: 44,

@@ -342,22 +342,19 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                         ],
                       ),
                       if (_supergroupId != null) ...[
-                        _gap(),
-                        _section(
-                          AppStrings.t(AppStringKeys.groupAppearanceTitle),
-                          [
-                            _navRow(
-                              AppStrings.t(AppStringKeys.groupAppearanceTitle),
-                              value: AppStrings.t(
-                                AppStringKeys.groupAppearanceDescription,
-                              ),
+                        const SizedBox(height: AppSpacing.xxl),
+                        SettingsCard.rows(
+                          rows: [
+                            SettingsRow(
+                              title: AppStringKeys.groupAppearanceTitle,
+                              subtitle:
+                                  AppStringKeys.groupAppearanceDescription,
                               onTap: _openAppearance,
                             ),
                           ],
                         ),
                       ],
                       if (_supergroupId != null) ...[
-                        _gap(),
                         _section(
                           AppStrings.t(
                             _isChannel
@@ -374,7 +371,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                               _canChangeInfo && _metaKnown,
                               _setJoinToSend,
                             ),
-                            _divider(),
                             _switchRow(
                               AppStrings.t(
                                 AppStringKeys
@@ -388,7 +384,7 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                         ),
                       ],
                       if (_supergroupId != null && _metaFailed) ...[
-                        _gap(),
+                        const SizedBox(height: AppSpacing.xxl),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
                           child: Row(
@@ -432,7 +428,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                           ),
                         ),
                       ],
-                      _gap(),
                       _section(
                         AppStrings.t(
                           AppStringKeys.groupManagementAdministrationSection,
@@ -450,7 +445,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                               ),
                             ),
                           ),
-                          _divider(),
                           _navRow(
                             AppStrings.t(
                               AppStringKeys.groupManagementJoinRequests,
@@ -464,7 +458,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                             ),
                           ),
                           if (_supergroupId != null) ...[
-                            _divider(),
                             _navRow(
                               AppStrings.t(
                                 AppStringKeys.groupManagementAdvancedControls,
@@ -480,7 +473,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                             ),
                           ],
                           if (_isForum) ...[
-                            _divider(),
                             _navRow(
                               AppStrings.t(
                                 AppStringKeys.groupManagementForumTopics,
@@ -495,7 +487,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                             ),
                           ],
                           if (_canGetStatistics) ...[
-                            _divider(),
                             _navRow(
                               AppStrings.t(
                                 AppStringKeys.groupManagementStatistics,
@@ -510,7 +501,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                             ),
                           ],
                           if (_supergroupId != null) ...[
-                            _divider(),
                             _navRow(
                               AppStrings.t(
                                 AppStringKeys.groupManagementBoostsAndGiveaways,
@@ -526,7 +516,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                           ],
                         ],
                       ),
-                      _gap(),
                       _section(
                         AppStrings.t(
                           AppStringKeys.groupManagementMembersSection,
@@ -541,7 +530,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                             ),
                             onTap: _openMembers,
                           ),
-                          _divider(),
                           _navRow(
                             AppStrings.t(AppStringKeys.groupManagementLogAdmin),
                             value: _canPromoteMembers
@@ -554,7 +542,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                             onTap: _openAdministrators,
                           ),
                           if (_supergroupId != null && _canRestrictMembers) ...[
-                            _divider(),
                             _navRow(
                               AppStrings.t(
                                 AppStringKeys.groupManagementRemovedUsers,
@@ -565,7 +552,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                           // The admin log only exists for supergroups and
                           // channels; basic groups have no event log to show.
                           if (_supergroupId != null) ...[
-                            _divider(),
                             _navRow(
                               AppStrings.t(
                                 AppStringKeys.groupManagementLogTitle,
@@ -584,7 +570,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                         ],
                       ),
                       if (!_isChannel) ...[
-                        _gap(),
                         _section(
                           AppStrings.t(
                             AppStringKeys.groupManagementPostingPermissions,
@@ -597,9 +582,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                                   (e) =>
                                       e.key != 'can_create_topics' || _isForum,
                                 )) ...[
-                              if (entry.key !=
-                                  chatPermissionLabelKeys.keys.first)
-                                _divider(),
                               _switchRow(
                                 entry.value.l10n(context),
                                 _permissions[entry.key] ?? false,
@@ -613,7 +595,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                       if (_isBasicGroup &&
                           !_basicGroupUpgraded &&
                           _isCreator) ...[
-                        _gap(),
                         _section(
                           AppStrings.t(
                             AppStringKeys.groupManagementBasicSection,
@@ -628,7 +609,7 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                         ),
                       ],
                       if (_canDeleteForAllMembers) ...[
-                        _gap(),
+                        const SizedBox(height: AppSpacing.xxl),
                         _deleteChatCard(),
                       ],
                     ],
@@ -639,61 +620,16 @@ class _GroupManagementViewState extends State<GroupManagementView> {
     );
   }
 
-  Widget _gap() => const SizedBox(height: 22);
+  Widget _section(String title, List<Widget> children) =>
+      SettingsSection(title: title, rows: children);
 
-  Widget _section(String title, List<Widget> children) {
-    final c = context.colors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-          child: Text(
-            title,
-            style: TextStyle(fontSize: 13, color: c.textTertiary),
-          ),
-        ),
-        Container(
-          decoration: BoxDecoration(
-            color: c.card,
-            borderRadius: BorderRadius.circular(AppRadius.card),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(children: children),
-        ),
-      ],
-    );
-  }
-
-  Widget _divider() => const InsetDivider(leadingInset: 14);
-
-  Widget _deleteChatCard() {
-    final c = context.colors;
-    return Container(
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: GestureDetector(
-        key: const ValueKey('group-management-delete-chat'),
-        behavior: HitTestBehavior.opaque,
-        onTap: _deleting ? null : _deleteChat,
-        child: SizedBox(
-          height: 52,
-          child: Center(
-            child: Text(
-              _deleteChatLabel,
-              style: TextStyle(
-                fontSize: 15,
-                color: _deleting ? c.textTertiary : AppTheme.tagRed,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _deleteChatCard() => SettingsButton(
+    key: const ValueKey('group-management-delete-chat'),
+    label: _deleteChatLabel,
+    kind: SettingsButtonKind.destructive,
+    busy: _deleting,
+    onTap: _deleteChat,
+  );
 
   String get _deleteChatLabel => AppStrings.t(
     _isChannel
@@ -737,86 +673,31 @@ class _GroupManagementViewState extends State<GroupManagementView> {
         error is ChatRemovalUnavailable
             ? AppStringKeys.chatDeleteUnavailable
             : AppStrings.t(AppStringKeys.chatDeleteActionsFailed, {
-                'value1': error is TdError ? error.message : '$error',
+                'value1': error,
               }),
       );
     }
   }
 
-  Widget _navRow(String title, {String? value, VoidCallback? onTap}) {
-    final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(
-        height: 52,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(
-            children: [
-              Text(title, style: TextStyle(fontSize: 15, color: c.textPrimary)),
-              const SizedBox(width: 12),
-              if (value != null)
-                Expanded(
-                  child: Text(
-                    value,
-                    textAlign: TextAlign.right,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, color: c.textTertiary),
-                  ),
-                )
-              else
-                const Spacer(),
-              if (onTap != null) ...[
-                const SizedBox(width: 8),
-                AppIcon(
-                  HeroAppIcons.chevronRight,
-                  size: 14,
-                  color: c.textTertiary,
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _navRow(String title, {String? value, VoidCallback? onTap}) =>
+      SettingsRow(
+        title: title,
+        value: value ?? '',
+        onTap: onTap,
+        showChevron: onTap != null,
+      );
 
   Widget _switchRow(
     String title,
     bool value,
     bool enabled,
     ValueChanged<bool> onChanged,
-  ) {
-    final c = context.colors;
-    return SizedBox(
-      height: 52,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 15,
-                  color: enabled ? c.textPrimary : c.textTertiary,
-                ),
-              ),
-            ),
-            _GroupManagementSwitch(
-              value: value,
-              activeColor: AppTheme.brand,
-              onChanged: enabled ? onChanged : null,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  ) => SettingsSwitchRow(
+    title: title,
+    value: value,
+    enabled: enabled,
+    onChanged: onChanged,
+  );
 
   Future<void> _editTitle() async {
     if (!_canChangeInfo) {
@@ -923,7 +804,7 @@ class _GroupManagementViewState extends State<GroupManagementView> {
     } catch (_) {
       if (mounted) {
         setState(() => _joinToSend = !value);
-        showToast(context, AppStringKeys.groupManagementSetFailed);
+        showToast(context, AppStringKeys.errorSaveSetting);
       }
     }
   }
@@ -937,7 +818,7 @@ class _GroupManagementViewState extends State<GroupManagementView> {
     } catch (_) {
       if (mounted) {
         setState(() => _joinByRequest = !value);
-        showToast(context, AppStringKeys.groupManagementSetFailed);
+        showToast(context, AppStringKeys.errorSaveSetting);
       }
     }
   }
@@ -1010,51 +891,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
 
   PageRoute<T> _pageRoute<T>(Widget child) =>
       AppFadePageRoute<T>(pageBuilder: (_, _, _) => child);
-}
-
-class _GroupManagementSwitch extends StatelessWidget {
-  const _GroupManagementSwitch({
-    required this.value,
-    required this.activeColor,
-    this.onChanged,
-  });
-
-  final bool value;
-  final Color activeColor;
-  final ValueChanged<bool>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onChanged == null ? null : () => onChanged!(!value),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        width: 46,
-        height: 28,
-        padding: const EdgeInsets.all(2),
-        decoration: BoxDecoration(
-          color: value ? activeColor : c.divider,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: AnimatedAlign(
-          duration: const Duration(milliseconds: 150),
-          alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-          child: Container(
-            width: 24,
-            height: 24,
-            decoration: BoxDecoration(
-              color: onChanged == null
-                  ? c.textTertiary
-                  : const Color(0xFFFFFFFF),
-              shape: BoxShape.circle,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _GroupManagementLoadError extends StatelessWidget {

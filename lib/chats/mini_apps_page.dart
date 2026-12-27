@@ -7,10 +7,12 @@
 
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../chat/mini_apps/telegram_mini_app_recents.dart';
 import '../chat/mini_apps/telegram_mini_app_view.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
+import '../components/ui_components.dart';
 import '../theme/app_theme.dart';
 
 class MiniAppsSearchTab extends StatefulWidget {
@@ -63,10 +65,7 @@ class _MiniAppsSearchTabState extends State<MiniAppsSearchTab> {
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return Center(
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: AppTheme.brand,
-            ),
+            child: AppActivityIndicator(size: 24, color: AppTheme.brand),
           );
         }
         final apps = snapshot.data ?? const <TelegramMiniAppRecent>[];

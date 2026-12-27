@@ -8,10 +8,14 @@
 
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
+import '../../components/discard_guard.dart';
 import '../../components/ui_components.dart';
 import '../../platform/ohos_support.dart';
 import '../../theme/app_motion.dart';
@@ -247,179 +251,168 @@ class _PollComposerViewState extends State<PollComposerView> {
       unawaited(Future<void>.sync(callback));
       return;
     }
-    Navigator.of(context).pop();
+    unawaited(Navigator.of(context).maybePop());
   }
+
+  bool get _hasContent =>
+      _pollMediaPath != null ||
+      [
+        _question,
+        _description,
+        _explanation,
+        for (final option in _options) option.text,
+      ].any((field) => field.text.trim().isNotEmpty);
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Scaffold(
-      backgroundColor: c.groupedBackground,
-      body: Column(
-        children: [
-          NavHeader(
-            title: AppStrings.t(AppStringKeys.pollComposerCreatePollTitle),
-            onBack: widget.showBackButton ? _close : null,
-            trailing: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _canSend ? _send : null,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  AppStrings.t(AppStringKeys.composerSend),
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: _canSend
-                        ? AppTheme.brand
-                        : AppTheme.brand.withValues(alpha: 0.4),
-                  ),
-                ),
+    return DiscardGuard(
+      hasContent: () => _hasContent,
+      child: Scaffold(
+        backgroundColor: c.groupedBackground,
+        body: Column(
+          children: [
+            NavHeader(
+              title: AppStrings.t(AppStringKeys.pollComposerCreatePollTitle),
+              onBack: widget.showBackButton ? _close : null,
+              trailing: SettingsHeaderAction(
+                label: AppStringKeys.composerSend,
+                enabled: _canSend,
+                onTap: _send,
               ),
             ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              children: [
-                _card([
-                  _field(
-                    _question,
-                    AppStrings.t(AppStringKeys.pollComposerQuestionRequired),
-                    autofocus: true,
-                    multiline: true,
-                  ),
-                  const InsetDivider(leadingInset: 16),
-                  _field(
-                    _description,
-                    AppStrings.t(AppStringKeys.pollComposerDescriptionOptional),
-                    multiline: true,
-                  ),
-                  if (!isOhos) ...[
-                    const InsetDivider(leadingInset: 16),
-                    _mediaRow(
-                      title: AppStrings.t(
-                        _pollMediaPath == null
-                            ? AppStringKeys.pollComposerAddPollMedia
-                            : AppStringKeys.pollComposerPollMediaAttached,
-                      ),
-                      path: _pollMediaPath,
-                      onTap: _pickPollMedia,
-                      onRemove: _pollMediaPath == null
-                          ? null
-                          : () => setState(() => _pollMediaPath = null),
-                    ),
-                  ],
-                ]),
-                const SizedBox(height: 14),
-                _card([
-                  for (var index = 0; index < _options.length; index++) ...[
-                    if (index > 0) const InsetDivider(leadingInset: 16),
-                    _optionRow(index),
-                  ],
-                  const InsetDivider(leadingInset: 16),
-                  _addRow(),
-                ]),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Text(
-                    AppStrings.t(AppStringKeys.pollComposerModeAndOptionLimit, {
-                      'value1': AppStrings.t(
-                        _quiz
-                            ? AppStringKeys.pollComposerQuiz
-                            : _multiple
-                            ? AppStringKeys.pollComposerMultipleAnswers
-                            : AppStringKeys.pollComposerSingleChoice,
-                      ),
-                      'value2': _maxOptions,
-                    }),
-                    style: TextStyle(fontSize: 13, color: c.textSecondary),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                _card([
-                  _toggleRow(
-                    AppStrings.t(AppStringKeys.pollComposerQuizMode),
-                    _quiz,
-                    _setQuiz,
-                  ),
-                  if (!isOhos) ...[
-                    const InsetDivider(leadingInset: 16),
-                    _toggleRow(
-                      AppStrings.t(
-                        AppStringKeys.pollComposerMultipleAnswersToggle,
-                      ),
-                      _multiple,
-                      _quiz
-                          ? null
-                          : (value) => setState(() => _multiple = value),
-                    ),
-                  ],
-                  const InsetDivider(leadingInset: 16),
-                  _toggleRow(
-                    AppStrings.t(AppStringKeys.pollComposerAnonymousVoting),
-                    _anonymous,
-                    (value) => setState(() {
-                      _anonymous = value;
-                      if (value) _allowAdding = false;
-                    }),
-                  ),
-                  const InsetDivider(leadingInset: 16),
-                  _toggleRow(
-                    AppStrings.t(AppStringKeys.pollComposerAllowRevoting),
-                    _revoting,
-                    (value) => setState(() => _revoting = value),
-                  ),
-                  const InsetDivider(leadingInset: 16),
-                  _toggleRow(
-                    AppStrings.t(AppStringKeys.pollComposerAllowAddingOptions),
-                    _allowAdding,
-                    _quiz || _anonymous
-                        ? null
-                        : (value) => setState(() => _allowAdding = value),
-                  ),
-                  const InsetDivider(leadingInset: 16),
-                  _toggleRow(
-                    AppStrings.t(AppStringKeys.pollComposerShuffleOptions),
-                    _shuffle,
-                    (value) => setState(() => _shuffle = value),
-                  ),
-                  const InsetDivider(leadingInset: 16),
-                  _toggleRow(
-                    AppStrings.t(
-                      AppStringKeys.pollComposerHideResultsUntilClosed,
-                    ),
-                    _hideResults,
-                    (value) => setState(() => _hideResults = value),
-                  ),
-                  const InsetDivider(leadingInset: 16),
-                  _durationRow(),
-                ]),
-                if (_quiz) ...[
-                  const SizedBox(height: 14),
+            Expanded(
+              child: SettingsListView(
+                children: [
                   _card([
                     _field(
-                      _explanation,
+                      _question,
+                      AppStrings.t(AppStringKeys.pollComposerQuestionRequired),
+                      autofocus: true,
+                      multiline: true,
+                    ),
+                    _field(
+                      _description,
                       AppStrings.t(
-                        AppStringKeys
-                            .pollComposerExplanationAfterIncorrectAnswer,
+                        AppStringKeys.pollComposerDescriptionOptional,
                       ),
                       multiline: true,
                     ),
+                    if (!isOhos) ...[
+                      _mediaRow(
+                        title: AppStrings.t(
+                          _pollMediaPath == null
+                              ? AppStringKeys.pollComposerAddPollMedia
+                              : AppStringKeys.pollComposerPollMediaAttached,
+                        ),
+                        path: _pollMediaPath,
+                        onTap: _pickPollMedia,
+                        onRemove: _pollMediaPath == null
+                            ? null
+                            : () => setState(() => _pollMediaPath = null),
+                      ),
+                    ],
                   ]),
+                  const SizedBox(height: AppSpacing.lg),
+                  _card([
+                    for (var index = 0; index < _options.length; index++) ...[
+                      if (index > 0) const InsetDivider(leadingInset: 16),
+                      _optionRow(index),
+                    ],
+                    _addRow(),
+                  ]),
+                  SettingsNote(
+                    text: AppStrings.t(
+                      AppStringKeys.pollComposerModeAndOptionLimit,
+                      {
+                        'value1': AppStrings.t(
+                          _quiz
+                              ? AppStringKeys.pollComposerQuiz
+                              : _multiple
+                              ? AppStringKeys.pollComposerMultipleAnswers
+                              : AppStringKeys.pollComposerSingleChoice,
+                        ),
+                        'value2': _maxOptions,
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  _card([
+                    _toggleRow(
+                      AppStrings.t(AppStringKeys.pollComposerQuizMode),
+                      _quiz,
+                      _setQuiz,
+                    ),
+                    if (!isOhos) ...[
+                      _toggleRow(
+                        AppStrings.t(
+                          AppStringKeys.pollComposerMultipleAnswersToggle,
+                        ),
+                        _multiple,
+                        _quiz
+                            ? null
+                            : (value) => setState(() => _multiple = value),
+                      ),
+                    ],
+                    _toggleRow(
+                      AppStrings.t(AppStringKeys.pollComposerAnonymousVoting),
+                      _anonymous,
+                      (value) => setState(() {
+                        _anonymous = value;
+                        if (value) _allowAdding = false;
+                      }),
+                    ),
+                    _toggleRow(
+                      AppStrings.t(AppStringKeys.pollComposerAllowRevoting),
+                      _revoting,
+                      (value) => setState(() => _revoting = value),
+                    ),
+                    _toggleRow(
+                      AppStrings.t(
+                        AppStringKeys.pollComposerAllowAddingOptions,
+                      ),
+                      _allowAdding,
+                      _quiz || _anonymous
+                          ? null
+                          : (value) => setState(() => _allowAdding = value),
+                    ),
+                    _toggleRow(
+                      AppStrings.t(AppStringKeys.pollComposerShuffleOptions),
+                      _shuffle,
+                      (value) => setState(() => _shuffle = value),
+                    ),
+                    _toggleRow(
+                      AppStrings.t(
+                        AppStringKeys.pollComposerHideResultsUntilClosed,
+                      ),
+                      _hideResults,
+                      (value) => setState(() => _hideResults = value),
+                    ),
+                    _durationRow(),
+                  ]),
+                  if (_quiz) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    _card([
+                      _field(
+                        _explanation,
+                        AppStrings.t(
+                          AppStringKeys
+                              .pollComposerExplanationAfterIncorrectAnswer,
+                        ),
+                        multiline: true,
+                      ),
+                    ]),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _card(List<Widget> children) => Container(
-    decoration: BoxDecoration(color: context.colors.card),
-    child: Column(children: children),
-  );
+  Widget _card(List<Widget> children) => SettingsCard.rows(rows: children);
 
   Widget _field(
     TextEditingController controller,
@@ -429,13 +422,16 @@ class _PollComposerViewState extends State<PollComposerView> {
   }) {
     final c = context.colors;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: EdgeInsets.symmetric(
+        horizontal: SettingsMetrics.inset,
+        vertical: 11,
+      ),
       child: TextField(
         controller: controller,
         autofocus: autofocus,
         maxLines: multiline ? 3 : 1,
         minLines: 1,
-        style: TextStyle(fontSize: 16, color: c.textPrimary),
+        style: SettingsMetrics.title(c.textPrimary),
         cursorColor: AppTheme.brand,
         decoration: InputDecoration(
           isCollapsed: true,
@@ -452,7 +448,7 @@ class _PollComposerViewState extends State<PollComposerView> {
     final option = _options[index];
     final isCorrect = _correct.contains(index);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 9, 10, 9),
+      padding: EdgeInsets.fromLTRB(SettingsMetrics.inset, 3, 4, 3),
       child: Row(
         children: [
           if (_quiz) ...[
@@ -507,7 +503,7 @@ class _PollComposerViewState extends State<PollComposerView> {
                     required isFocused,
                     maxLength,
                   }) => null,
-              style: TextStyle(fontSize: 16, color: c.textPrimary),
+              style: SettingsMetrics.title(c.textPrimary),
               cursorColor: AppTheme.brand,
               decoration: InputDecoration(
                 isCollapsed: true,
@@ -555,67 +551,24 @@ class _PollComposerViewState extends State<PollComposerView> {
   }
 
   Widget _addRow() {
-    final disabled = _options.length >= _maxOptions;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: disabled ? null : _addOption,
-      child: SizedBox(
-        height: 52,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              AppIcon(
-                HeroAppIcons.plus,
-                size: 18,
-                color: disabled
-                    ? AppTheme.brand.withValues(alpha: 0.4)
-                    : AppTheme.brand,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                AppStrings.t(AppStringKeys.pollComposerAddOption),
-                style: TextStyle(
-                  fontSize: 16,
-                  color: disabled
-                      ? AppTheme.brand.withValues(alpha: 0.4)
-                      : AppTheme.brand,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final enabled = !(_options.length >= _maxOptions);
+    final color = AppTheme.brand.withValues(alpha: enabled ? 1 : 0.4);
+    return SettingsRow(
+      title: AppStringKeys.pollComposerAddOption,
+      titleColor: color,
+      leading: AppIcon(HeroAppIcons.plus, size: AppIconSize.xl, color: color),
+      showChevron: false,
+      onTap: enabled ? _addOption : null,
     );
   }
 
-  Widget _toggleRow(String title, bool value, ValueChanged<bool>? onChanged) {
-    final c = context.colors;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 52),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                title,
-                style: TextStyle(
-                  fontSize: 15,
-                  color: onChanged == null ? c.textTertiary : c.textPrimary,
-                ),
-              ),
-            ),
-            AppSwitch(
-              value: value,
-              enabled: onChanged != null,
-              onChanged: onChanged ?? (_) {},
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _toggleRow(String title, bool value, ValueChanged<bool>? onChanged) =>
+      SettingsSwitchRow(
+        title: title,
+        value: value,
+        enabled: onChanged != null,
+        onChanged: (next) => onChanged?.call(next),
+      );
 
   static const _durations = <(int, String)>[
     (0, AppStringKeys.pollComposerTimerNone),
@@ -625,58 +578,14 @@ class _PollComposerViewState extends State<PollComposerView> {
     (604800, AppStringKeys.pollComposerTimerOneWeek),
   ];
 
-  Widget _durationRow() {
-    final c = context.colors;
-    final selected = _durations.firstWhere(
-      (duration) => duration.$1 == _openPeriod,
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              AppStrings.t(AppStringKeys.pollComposerClosePollAutomatically),
-              style: TextStyle(fontSize: 15, color: c.textPrimary),
-            ),
-          ),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () async {
-              final value = await _showDurationPicker();
-              if (mounted && value != null) {
-                setState(() => _openPeriod = value);
-              }
-            },
-            child: Container(
-              height: 38,
-              padding: const EdgeInsets.symmetric(horizontal: 11),
-              decoration: BoxDecoration(
-                color: c.searchFill,
-                borderRadius: BorderRadius.circular(AppRadius.control),
-                border: Border.all(color: c.divider, width: 0.5),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    AppStrings.t(selected.$2),
-                    style: TextStyle(fontSize: 14, color: c.textPrimary),
-                  ),
-                  const SizedBox(width: 7),
-                  AppIcon(
-                    HeroAppIcons.chevronDown,
-                    size: 14,
-                    color: c.textSecondary,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _durationRow() => SettingsRow(
+    title: AppStringKeys.pollComposerClosePollAutomatically,
+    value: _durations.firstWhere((duration) => duration.$1 == _openPeriod).$2,
+    onTap: () async {
+      final value = await _showDurationPicker();
+      if (mounted && value != null) setState(() => _openPeriod = value);
+    },
+  );
 
   Future<int?> _showDurationPicker() => showAppModalSheet<int>(
     context: context,
@@ -757,53 +666,37 @@ class _PollComposerViewState extends State<PollComposerView> {
     required String? path,
     required VoidCallback onTap,
     required VoidCallback? onRemove,
-  }) {
-    final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(
-          children: [
-            if (path != null) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                child: Image.file(
-                  File(path),
-                  width: 38,
-                  height: 38,
-                  cacheWidth: 256,
-                  fit: BoxFit.cover,
-                ),
-              ),
-              const SizedBox(width: 10),
-            ] else ...[
-              AppIcon(HeroAppIcons.image, size: 20, color: AppTheme.brand),
-              const SizedBox(width: 10),
-            ],
-            Expanded(
-              child: Text(
-                title,
-                style: TextStyle(fontSize: 15, color: c.textPrimary),
+  }) => SettingsRow(
+    title: title,
+    leading: path == null
+        ? const SettingsLeadingIcon(icon: HeroAppIcons.image)
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            child: Image.file(
+              File(path),
+              width: 28,
+              height: 28,
+              cacheWidth: 256,
+              fit: BoxFit.cover,
+            ),
+          ),
+    showChevron: false,
+    // With a picture attached only the cross acts, so a stray click on the
+    // row cannot drop it.
+    onTap: onRemove == null ? onTap : null,
+    trailing: onRemove == null
+        ? null
+        : AppInteractiveSurface(
+            onTap: onRemove,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              child: AppIcon(
+                HeroAppIcons.circleXmark,
+                size: AppIconSize.lg,
+                color: context.colors.textTertiary,
               ),
             ),
-            if (onRemove != null)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onRemove,
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: AppIcon(
-                    HeroAppIcons.circleXmark,
-                    size: 19,
-                    color: c.textTertiary,
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
+          ),
+  );
 }

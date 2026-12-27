@@ -193,7 +193,7 @@ void main() {
     tester,
   ) async {
     await pumpProfile(tester);
-    await tester.tap(find.text('TG: 901'));
+    await tester.tap(find.text('ID: 901'));
     await tester.pump();
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 200));
@@ -216,7 +216,7 @@ void main() {
     tester,
   ) async {
     await pumpProfile(tester);
-    await tester.tap(find.text('TG: 901'));
+    await tester.tap(find.text('ID: 901'));
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }
@@ -225,7 +225,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
     expect(clipboard.last, 'tg://user?id=901');
-    await tester.tap(find.text('TG: 901'));
+    await tester.tap(find.text('ID: 901'));
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }

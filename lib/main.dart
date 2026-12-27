@@ -36,6 +36,7 @@ import 'app/desktop/desktop_hotkey_host.dart';
 import 'app/desktop/desktop_image_preview_window.dart';
 import 'app/desktop/desktop_mini_app_window.dart';
 import 'app/desktop/desktop_mini_app_window_app.dart';
+import 'app/desktop/desktop_remote_assist_bar.dart';
 import 'app/desktop/desktop_utility_window.dart';
 import 'app/desktop/desktop_video_window.dart';
 import 'app/desktop/desktop_window_controls.dart';
@@ -50,6 +51,8 @@ import 'auth/account_store.dart';
 import 'auth/auth_manager.dart';
 import 'call/call_manager.dart';
 import 'call/call_overlay_host.dart';
+import 'call/desktop_call_host.dart';
+import 'call/remote_assist/remote_assist_controller.dart';
 import 'chat/admin/group_remark_controller.dart';
 import 'chat/chat_view.dart';
 import 'chat/chat_view_model.dart';
@@ -104,6 +107,7 @@ import 'settings/privacy_security/hidden_sender_store.dart';
 import 'settings/privacy_security/keyword_blocker.dart';
 import 'settings/privacy_security/safety_notice_controller.dart';
 import 'settings/privacy_security/sensitive_content_controller.dart';
+import 'settings/profile_account/account_backup_gateway.dart';
 import 'tdlib/forum_topic_index.dart';
 import 'tdlib/td_client.dart';
 import 'theme/app_motion.dart';
@@ -177,6 +181,14 @@ Future<void> main(List<String> arguments) async {
         AppLocalizations.localeFromTag(imageArguments.localeTag),
       );
       runApp(DesktopImagePreviewWindowApp(arguments: imageArguments));
+      return;
+    }
+    final assistBar = RemoteAssistBarState.tryParseLaunchArguments(arguments);
+    if (assistBar != null) {
+      await _preloadLocaleCatalogue(
+        AppLocalizations.localeFromTag(assistBar.localeTag),
+      );
+      runApp(DesktopRemoteAssistBarApp(initial: assistBar));
       return;
     }
     await WindowsAppearance.shared.initialize();
@@ -542,6 +554,13 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
       SensitiveContentController.shared;
   late final LocalAppLockController _appLock = LocalAppLockController.shared;
   late final CallManager _calls = CallManager()..start();
+  late final DesktopCallHost? _callHost = DesktopCallHost.create(
+    calls: _calls,
+    localeTag: () => (_locale.locale ?? ui.PlatformDispatcher.instance.locale)
+        .toLanguageTag(),
+    isDark: () => _theme.effectiveBrightness == Brightness.dark,
+    accountUserIdForSlot: _accountUserIdForSlot,
+  );
   bool _desktopSettingsReloading = false;
   bool _desktopSettingsReloadQueued = false;
 
@@ -598,8 +617,10 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
     );
     DesktopUtilityWindowService.instance.attachMainProxy(
       onSettingsChanged: _reloadDesktopSettings,
+      onAccountBackup: answerAccountBackupRequest,
       accountUserIdForSlot: _accountUserIdForSlot,
     );
+    _callHost?.start();
     unawaited(_ai.initialize());
     // Binding the store and querying its catalogue is platform + network work
     // that nothing on the launch path reads — the paywall re-initializes it
@@ -636,6 +657,7 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
     DesktopChatWindowService.instance.detachMainProxy();
     DesktopUtilityWindowService.instance.detachMainProxy();
     unawaited(HandoffService.shared.stop());
+    _callHost?.dispose();
     _calls.dispose();
     super.dispose();
   }
@@ -936,6 +958,9 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
         ChangeNotifierProvider.value(value: _sensitiveContent),
         ChangeNotifierProvider.value(value: _appLock),
         ChangeNotifierProvider.value(value: _calls),
+        ListenableProvider<RemoteAssistController?>.value(
+          value: _callHost?.assist,
+        ),
         ChangeNotifierProvider<dc.DrawerController>.value(value: _drawer),
         ChangeNotifierProvider<PlaylistFolderVisibility>.value(
           value: PlaylistFolderVisibility.shared,
@@ -983,6 +1008,7 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
               AppTheme.applyBrand(
                 usesCloudTheme ? context.colors.linkBlue : theme.brandColor,
                 onAccent: usesCloudTheme ? context.colors.onAccent : null,
+                brightness: currentTheme.brightness,
               );
               final themedChild = Theme(
                 data: theme.applyAppTypography(
