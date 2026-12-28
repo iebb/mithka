@@ -5321,6 +5321,12 @@ abstract final class AppStringKeys {
   static const aboutDownloadUpdate = 'aboutDownloadUpdate';
   static const settingsChooseSection = 'settingsChooseSection';
   static const chatFolderManagementFolders = 'chatFolderManagementFolders';
+  static const chatFolderManagementSectionUnreadBadge =
+      'chatFolderManagementSectionUnreadBadge';
+  static const chatFolderManagementHideMutedUnreadBadge =
+      'chatFolderManagementHideMutedUnreadBadge';
+  static const chatFolderManagementHideMutedUnreadBadgeHint =
+      'chatFolderManagementHideMutedUnreadBadgeHint';
   static const chatFolderManagementFolderTags =
       'chatFolderManagementFolderTags';
   static const chatFolderManagementShowFolderTagsInChatList =

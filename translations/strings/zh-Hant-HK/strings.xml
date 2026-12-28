@@ -1059,6 +1059,8 @@
     <string name="chatFolderManagementFolderNamesMustContain112Characters">資料夾名稱必須為 1–12 個字元</string>
     <string name="chatFolderManagementFolderTags">資料夾標籤</string>
     <string name="chatFolderManagementFolders">資料夾</string>
+    <string name="chatFolderManagementHideMutedUnreadBadge">不顯示已靜音的未讀標記</string>
+    <string name="chatFolderManagementHideMutedUnreadBadgeHint">已靜音的聊天仍保留在資料夾中，但不計入其未讀標記。</string>
     <string name="chatFolderManagementIncludeBots">機器人</string>
     <string name="chatFolderManagementIncludeChannels">頻道</string>
     <string name="chatFolderManagementIncludeContacts">聯絡人</string>
@@ -1082,6 +1084,7 @@
     <string name="chatFolderManagementSectionName">名稱</string>
     <string name="chatFolderManagementSectionSharing">分享</string>
     <string name="chatFolderManagementSectionTagColor">標籤顏色</string>
+    <string name="chatFolderManagementSectionUnreadBadge">未讀標記</string>
     <string name="chatFolderManagementSelectAtLeastOneGroupOrChannel">請至少選擇一個群組或頻道</string>
     <string name="chatFolderManagementShowFolderTagsInChatList">在聊天列表中顯示資料夾標籤</string>
     <string name="chatFolderManagementThisFolderHasNoChatsThatCanBe">此資料夾沒有可共享的聊天</string>
