@@ -39,7 +39,7 @@ dependencies:
   ffi: ^2.1.3
 
   # Chinese day-period date formatting.
-  intl: 0.20.2
+  intl: ^0.20.2
 
   # Animated .tgs stickers (gzipped Lottie JSON).
   lottie: ^3.5.1

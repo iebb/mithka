@@ -507,7 +507,7 @@ class ThirdPartyTranslationApi {
       final response = await request.close().timeout(
         const Duration(seconds: 15),
       );
-      return _decodeJsonValue(response);
+      return await _decodeJsonValue(response);
     } finally {
       client.close(force: true);
     }
@@ -546,7 +546,7 @@ class ThirdPartyTranslationApi {
       final response = await request.close().timeout(
         const Duration(seconds: 15),
       );
-      return _decodeJsonValue(response);
+      return await _decodeJsonValue(response);
     } finally {
       client.close(force: true);
     }

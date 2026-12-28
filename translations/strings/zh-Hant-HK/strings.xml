@@ -2007,6 +2007,7 @@
     <string name="groupAdministrationValue1JoinedMembers">{value1} 位成員已加入</string>
     <string name="groupAdministrationValue1Pending">{value1} 個待處理</string>
     <string name="groupAdministrationValue1PurchaseOptions">{value1} 個購買選項</string>
+    <string name="groupAdministrationValue1ReadyToLaunch">{value1} 個可啟動</string>
     <string name="groupAdministrationViaSharedFolder">透過共享資料夾</string>
     <string name="groupAppearanceAutomaticTranslation">自動翻譯</string>
     <string name="groupAppearanceBoostLevel">目前助力等級：{value1}</string>
@@ -4575,8 +4576,4 @@
     <string name="profileDetailCopyLinkAndroid">複製連結 (Android)</string>
     <string name="profileDetailCopyLinkIos">複製連結 (iOS)</string>
     <string name="profileDetailChannel">頻道</string>
-    <string name="pushAutoStartNote">部分系統（MIUI、HyperOS、EMUI、ColorOS）預設禁止應用程式自啟動；允許後，清理背景或重新開機後仍能收到通知。</string>
-    <string name="pushAutoStartSection">自啟動</string>
-    <string name="pushAutoStartTitle">允許自啟動</string>
-    <string name="pushAutoStartValue">未允許</string>
 </resources>

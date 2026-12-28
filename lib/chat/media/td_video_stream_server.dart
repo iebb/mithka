@@ -621,10 +621,10 @@ class TdVideoStreamServer {
       if (_path == null || _path!.isEmpty) {
         await _primePlaybackRange(start, length);
       }
-      return _waitForReadableRange(start, end, isCancelled: isCancelled);
     } catch (_) {
-      return _waitForReadableRange(start, end, isCancelled: isCancelled);
+      // Even a failed request may have left a readable cached range.
     }
+    return _waitForReadableRange(start, end, isCancelled: isCancelled);
   }
 
   Future<Map<String, dynamic>?> _downloadPlaybackRange(

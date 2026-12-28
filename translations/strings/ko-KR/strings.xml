@@ -2012,6 +2012,7 @@
     <string name="groupAdministrationValue1JoinedMembers">가입한 멤버 {value1}명</string>
     <string name="groupAdministrationValue1Pending">{value1}명 대기 중</string>
     <string name="groupAdministrationValue1PurchaseOptions">구매 옵션 {value1}개</string>
+    <string name="groupAdministrationValue1ReadyToLaunch">{value1}개 시작 가능</string>
     <string name="groupAdministrationViaSharedFolder">공유 폴더를 통해</string>
     <string name="groupAppearanceAutomaticTranslation">자동 번역</string>
     <string name="groupAppearanceBoostLevel">현재 부스트 레벨: {value1}</string>
@@ -4575,8 +4576,4 @@
     <string name="profileDetailCopyLinkAndroid">링크 복사 (Android)</string>
     <string name="profileDetailCopyLinkIos">링크 복사 (iOS)</string>
     <string name="profileDetailChannel">채널</string>
-    <string name="pushAutoStartNote">일부 시스템(MIUI/HyperOS, EMUI, ColorOS)은 앱의 자동 시작을 차단합니다. 허용하면 앱을 닫거나 휴대폰을 재시작한 뒤에도 알림이 도착합니다.</string>
-    <string name="pushAutoStartSection">자동 시작</string>
-    <string name="pushAutoStartTitle">자동 시작 허용</string>
-    <string name="pushAutoStartValue">허용되지 않음</string>
 </resources>

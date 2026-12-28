@@ -183,15 +183,13 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
           }
           if (type?.type == 'chatTypePrivate') {
             unawaited(_loadPrivatePaidMessageInfo(uid));
-            if (peerUser != null &&
-                TDParse.isBotUser(peerUser) &&
-                TDParse.botUserTopicsAreUnresolved(peerUser)) {
-              // The cached user predates the bot's topic capabilities: the
-              // flags would stay false with nothing left to correct them.
-              unawaited(_resolvePendingPeerBotCapabilities(uid));
-            }
             if (peerIsBot) {
-              await _loadBotInfo(uid);
+              await _loadBotInfo(
+                uid,
+                refreshTopics:
+                    peerUser != null &&
+                    TDParse.botUserTopicsAreUnresolved(peerUser),
+              );
               if (_chatOpenWorkIsStale) return;
             }
           }
@@ -1338,6 +1336,8 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     Map<String, dynamic> user, {
     bool notify = true,
   }) {
+    if (user.int64('id') != peerUserId) return;
+    _botCapabilityRevision++;
     if (_mergePeerBotCapabilities(user) && notify) notifyListeners();
   }
 
@@ -1365,37 +1365,6 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       forumTopics = const [];
     }
     return true;
-  }
-
-  /// Re-resolves the peer bot's topic capabilities when the user object the
-  /// chat-open getUser returned carried no `has_topics` field at all — a
-  /// partial cached user, not the server's authoritative "no topics". The
-  /// getUserFullInfo round trip refreshes TDLib's user cache, so the
-  /// follow-up getUser answers with the real bot; when the flags then land
-  /// they are applied and notified, so the new-topic island mounts without
-  /// waiting for an unrelated updateUser.
-  Future<void> _resolvePendingPeerBotCapabilities(int userId) async {
-    if (_chatOpenWorkIsStale || peerUserId != userId) return;
-    try {
-      await _client.query({'@type': 'getUserFullInfo', 'user_id': userId});
-    } catch (_) {
-      // Offline the refresh is unavailable; a later updateUser (or the next
-      // chat open) still corrects the flags.
-      return;
-    }
-    if (_chatOpenWorkIsStale || peerUserId != userId) return;
-    Map<String, dynamic> user;
-    try {
-      user = await _client.query({'@type': 'getUser', 'user_id': userId});
-    } catch (_) {
-      return;
-    }
-    if (_chatOpenWorkIsStale || peerUserId != userId) return;
-    if (!_mergePeerBotCapabilities(user)) return;
-    if (supportsTopics && forumTopics.isEmpty && !forumTopicsLoading) {
-      unawaited(loadForumTopics());
-    }
-    notifyListeners();
   }
 
   /// Applies a live `updateUser` for the private-chat peer. A peer that
@@ -1490,14 +1459,16 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     return null;
   }
 
-  Future<void> _loadBotInfo(int userId) async {
+  Future<void> _loadBotInfo(int userId, {required bool refreshTopics}) async {
+    final revision = _botCapabilityRevision;
     try {
       final full = await _client.query({
         '@type': 'getUserFullInfo',
         'user_id': userId,
       });
+      if (_chatOpenWorkIsStale || peerUserId != userId) return;
       final info = full.obj('bot_info');
-      if (info == null) return;
+      if (info == null && !refreshTopics) return;
       // The bot's own identity travels with every command: the suggestion
       // list shows its avatar next to the command, the same way a group's
       // member bots do, and the row knows which bot it belongs to.
@@ -1505,6 +1476,19 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       try {
         user = await _client.query({'@type': 'getUser', 'user_id': userId});
       } catch (_) {}
+      if (_chatOpenWorkIsStale || peerUserId != userId) return;
+      // Reuse the full-info refresh. A live updateUser wins over a late reply.
+      if (refreshTopics &&
+          revision == _botCapabilityRevision &&
+          user != null &&
+          !TDParse.botUserTopicsAreUnresolved(user) &&
+          _mergePeerBotCapabilities(user)) {
+        if (supportsTopics && forumTopics.isEmpty && !forumTopicsLoading) {
+          unawaited(loadForumTopics());
+        }
+        notifyListeners();
+      }
+      if (info == null) return;
       final username = user == null ? '' : ChatViewModel._primaryUsername(user);
       final parsedName = user == null ? '' : TDParse.userName(user).trim();
       final botName = parsedName.isNotEmpty

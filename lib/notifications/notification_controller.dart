@@ -156,7 +156,8 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
 
   /// The newest message each chat's system notification displays, so a read
   /// boundary can tell whether it covers what is on screen.
-  final Map<(int, int), int> _notifiedMessageIds = {};
+  final Map<(int, int), ({int messageId, int notificationId})>
+  _notifiedMessageIds = {};
   final Map<(int, int), Map<String, dynamic>> _backlogMessages = {};
   final Map<int, Timer> _backlogTimers = {};
   final Set<int> _syncedClients = {};
@@ -564,7 +565,20 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
         : title;
 
     final notificationId = _notificationIdFor(clientId, chatId);
-    _notifiedMessageIds[(clientId, chatId)] = messageId;
+    // The read may have arrived during the sender or icon lookups.
+    final key = (clientId, chatId);
+    if (_isReadMessage(
+          clientId: clientId,
+          chatId: chatId,
+          messageId: messageId,
+        ) ||
+        (_notifiedMessageIds[key]?.messageId ?? 0) > messageId) {
+      return;
+    }
+    _notifiedMessageIds[key] = (
+      messageId: messageId,
+      notificationId: notificationId,
+    );
     try {
       if (defaultTargetPlatform == TargetPlatform.iOS) {
         await _iosCommunicationNotifications.show(
@@ -963,11 +977,11 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
     final notified = _notifiedMessageIds[key];
     if (notified != null &&
         notificationReadCovers(
-          notifiedMessageId: notified,
+          notifiedMessageId: notified.messageId,
           lastReadMessageId: lastReadMessageId,
         )) {
       _notifiedMessageIds.remove(key);
-      unawaited(_dismissChatNotification(clientId: clientId, chatId: chatId));
+      unawaited(_dismissChatNotification(notified.notificationId));
     }
 
     final held = _backlogMessages[key]?.obj('message')?.int64('id');
@@ -994,14 +1008,13 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
     }
   }
 
-  Future<void> _dismissChatNotification({
-    required int clientId,
-    required int chatId,
-  }) async {
+  Future<void> _dismissChatNotification(int notificationId) async {
     try {
-      await _plugin.cancel(id: _notificationIdFor(clientId, chatId));
+      await _plugin.cancel(id: notificationId);
+    } on MissingPluginException {
+      // Some targets have no local notification backend.
     } on PlatformException catch (error) {
-      debugPrint('Notification cancel failed: $error');
+      debugPrint('Notification cancel failed: ${error.code}');
     }
   }
 
@@ -1093,8 +1106,11 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
     required int messageId,
     int? clientId,
   }) {
-    _notifiedMessageIds[(clientId ?? _client.activeClientId, chatId)] =
-        messageId;
+    final client = clientId ?? _client.activeClientId;
+    _notifiedMessageIds[(client, chatId)] = (
+      messageId: messageId,
+      notificationId: _notificationIdFor(client, chatId),
+    );
   }
 
   @visibleForTesting

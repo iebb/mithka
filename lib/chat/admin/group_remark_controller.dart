@@ -17,9 +17,25 @@ class GroupRemarkController extends ChangeNotifier {
 
   final SharedPreferences _preferences;
   int? _activeAccountUserId;
+  bool _disposed = false;
 
   int? get activeAccountUserId => _activeAccountUserId;
   bool get canPersist => _activeAccountUserId != null;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  /// setRemark completes after an await; the controller may already be
+  /// disposed (an account switch recreates it). Notifying a disposed
+  /// ChangeNotifier throws, so a late write stays silent instead of crashing
+  /// the zone.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
 
   void setActiveAccountUserId(int? userId) {
     if (_activeAccountUserId == userId) return;

@@ -33,33 +33,5 @@
     "after": "62b8a8904e8cebfa9b487e48c2d086fb2509b615",
     "replacement": "test/native/desktop_call_engine_test.dart",
     "reason": "'a share that fails to start is not shown as running' pinned a side effect: the engine ended the running share before it tried the next one, which left the peer on a frozen picture while the system's dialog was open. The running share now goes on until the new one takes over and stays when that fails, so the app must keep showing it. The two-engine test covers this with a share that cannot start: pictures keep arriving and the peer is never told that sharing ended. A share that cannot be restored is reported as ended by the engine."
-  },
-  {
-    "path": "test/media/media_spoiler_test.dart",
-    "before": "1cb7c093aa3e60405b7c885872198acecce7c15a",
-    "after": "591275c215c71474c5e546cbfe12b526636e2bb5",
-    "replacement": "test/media/media_spoiler_test.dart",
-    "reason": "Masked members of the selected album now page alongside the opened item like ordinary album media, while standalone spoilers and spoilers from other albums remain hidden. The updated expectations pin both directions within the album and the negative cases outside it."
-  },
-  {
-    "path": "test/chat/composer_split_bottom_edge_test.dart",
-    "before": "9ee9ab5a147cd54fc2ae4d2cd946fe0a568f8d61",
-    "after": "af718b89f24f18e56e929f99bac3e1b9c8fe72a2",
-    "replacement": "test/chat/composer_split_bottom_edge_test.dart",
-    "reason": "The composer's icon strip now uses 6pt bottom padding instead of 8pt (and the input row drops its duplicate bottom inset when the strip follows), so the distance from the icon cell bottom to the reported 34pt inset edge changes from 42pt to 40pt. Both the split-pane and ordinary phone cases pin 34 + 6 = 40."
-  },
-  {
-    "path": "test/chat/message_mention_tap_test.dart",
-    "before": "c88682ba5def265475a6fe87264a4e74b803c32b",
-    "after": "458a489ea9e8aff8d98e7fe668e7c3a84e4e029d",
-    "replacement": "test/chat/message_mention_tap_test.dart",
-    "reason": "User links and mentions now open the resolved user's profile instead of creating a private chat, so the updated test asserts ProfileDetailView and no pending chat deep link, including the tg:// fallback path; the fully failed mention still never launches a browser."
-  },
-  {
-    "path": "test/chat/message_button_deep_link_test.dart",
-    "before": "c9ae15fd2934c1c418981dad4bc08f7880d307a3",
-    "after": "3c657118487d9ef99b23920d8c02bb4efc7744d5",
-    "replacement": "test/chat/message_button_deep_link_test.dart",
-    "reason": "The fake searchPublicChat response for the default channel lookup returned chatTypePrivate for both usernames, so the new private-username-opens-profile rule sent the channel URL to a profile. The fixture now returns a channel chatTypeSupergroup {supergroup_id: 9999, is_channel: true} named Announcements for the channel lookup while verify_gate_bot remains a private user chat; all assertions are unchanged."
   }
 ]

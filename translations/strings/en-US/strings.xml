@@ -2020,6 +2020,7 @@
     <string name="groupAdministrationValue1JoinedMembers">{value1} joined members</string>
     <string name="groupAdministrationValue1Pending">{value1} pending</string>
     <string name="groupAdministrationValue1PurchaseOptions">{value1} purchase options</string>
+    <string name="groupAdministrationValue1ReadyToLaunch">{value1} ready to launch</string>
     <string name="groupAdministrationViaSharedFolder">Via shared folder</string>
     <string name="groupAppearanceAutomaticTranslation">Automatic translation</string>
     <string name="groupAppearanceBoostLevel">Current boost level: {value1}</string>
@@ -4599,8 +4600,4 @@
     <string name="profileDetailCopyLinkAndroid">Copy link (Android)</string>
     <string name="profileDetailCopyLinkIos">Copy link (iOS)</string>
     <string name="profileDetailChannel">Channel</string>
-    <string name="pushAutoStartNote">Some systems (MIUI/HyperOS, EMUI, ColorOS) block apps from starting themselves. Allow it so notifications still arrive after the app is swiped away or the phone restarts.</string>
-    <string name="pushAutoStartSection">Auto-start</string>
-    <string name="pushAutoStartTitle">Allow auto-start</string>
-    <string name="pushAutoStartValue">Not allowed</string>
 </resources>

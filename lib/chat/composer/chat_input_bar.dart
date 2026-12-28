@@ -1197,7 +1197,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     final splitEdge = splitPaneBottomEdgeOf(context);
     return splitEdge == null
         ? MediaQuery.paddingOf(context).bottom
-        : math.max(0.0, splitEdge - 6);
+        : math.max(0.0, splitEdge - 8);
   }
 
   /// The bottom inset a docked panel is measured against: the resting home
@@ -1239,11 +1239,6 @@ class _ChatInputBarState extends State<ChatInputBar>
   /// keyboard this device's panels stay at their own sizes.
   double _dockedPanelHeight(BuildContext context, double fallback) =>
       _dockedPanelHeightOrNull(context) ?? fallback;
-
-  /// Designed height of the simple-mode voice recorder before any keyboard
-  /// has been measured. The simple More panel shares it so handing the dock
-  /// from the tools panel to the recorder changes no height.
-  static double get _simplePanelDesignHeight => 276 + (isOhosTarget ? 0 : 42);
 
   /// Holds a dock's worth of space while the keyboard slides back up after a
   /// panel closed on focus gain. Without it the composer drops to the bottom
@@ -1469,7 +1464,6 @@ class _ChatInputBarState extends State<ChatInputBar>
       if (mounted && _canUseQuickReplies) {
         unawaited(_loadQuickReplies(userInitiated: false));
       }
-      if (mounted) _prewarmMediaPanel();
     });
   }
 
@@ -2004,7 +1998,7 @@ class _ChatInputBarState extends State<ChatInputBar>
         _voiceDraft == null;
     // In an opened iPhone Duo's detail pane the icon row ends level with the
     // tab labels in the list column instead of above a phone's home-bar gap;
-    // the strip keeps its own 6pt under the row.
+    // the strip keeps its own 8pt under the row.
     final bottomSafeArea = _composerBottomSafeArea(context);
     final dockSwap = _dockSwap;
     _dockSwap = false;
@@ -2083,13 +2077,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                       if (replyKeyboardPanelVisible)
                         _replyKeyboardPanel(replyKeyboard),
                     ] else ...[
-                      _inputRow(
-                        replyKeyboard,
-                        aiSettings: aiSettings,
-                        stripFollows:
-                            !replyKeyboardPanelVisible &&
-                            editingMessage == null,
-                      ),
+                      _inputRow(replyKeyboard, aiSettings: aiSettings),
                       if (replyKeyboardPanelVisible)
                         _replyKeyboardPanel(replyKeyboard)
                       else if (editingMessage == null)
@@ -3685,10 +3673,6 @@ class _ChatInputBarState extends State<ChatInputBar>
     required AiSettingsController? aiSettings,
     bool desktop = false,
     bool simple = false,
-    // True when the icon strip renders directly under this row: the row
-    // then drops its own bottom inset so the strip's cells (whose glyphs
-    // carry a 10pt internal inset) sit a tight 10pt under the field.
-    bool stripFollows = false,
   }) {
     final c = context.colors;
     final editing = vm.editingMessage != null;
@@ -3731,12 +3715,7 @@ class _ChatInputBarState extends State<ChatInputBar>
               horizontal: AppSpacing.xs,
               vertical: AppMetric.simpleComposerBarInset,
             )
-          : EdgeInsets.only(
-              left: 12,
-              right: 12,
-              top: 8,
-              bottom: stripFollows ? 0 : 6,
-            ),
+          : const EdgeInsets.only(left: 12, right: 12, top: 8, bottom: 6),
       child: Stack(
         key: desktop ? const ValueKey('desktopComposerInputStack') : null,
         clipBehavior: Clip.none,
@@ -5244,12 +5223,7 @@ class _ChatInputBarState extends State<ChatInputBar>
 
   Widget _iconStrip() {
     return Padding(
-      // The input row already carries its own bottom inset (6), so the
-      // strip only needs a hair of its own: 8 above made the field feel
-      // detached from its toolbar. Below, only a 6pt hair separates the icon
-      // cells from the home indicator — the bottom edge is the docked
-      // panels' breathing room, not the strip's.
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Row(
         children: [
           if (_canSendVoiceNotes)
@@ -5883,11 +5857,10 @@ class _ChatInputBarState extends State<ChatInputBar>
     final screenSize = MediaQuery.sizeOf(context);
     // Large text grows the panel up to its share of the screen; the standard
     // height stays the floor, so a short landscape screen keeps it too.
-    final designHeight = _simplePanelDesignHeight;
     final panelHeight = math.max(
-      _dockedPanelHeightOrNull(context) ?? designHeight,
+      _dockedPanelHeightOrNull(context) ?? AppMetric.simpleComposerPanelHeight,
       math.min(
-        designHeight * textScale,
+        AppMetric.simpleComposerPanelHeight * textScale,
         screenSize.height * AppMetric.simpleComposerPanelMaxScreenFraction,
       ),
     );
@@ -5978,14 +5951,8 @@ class _ChatInputBarState extends State<ChatInputBar>
     return AppInteractiveSurface(
       semanticLabel: label,
       onTap: () {
-        final previousPanel = _panel;
+        _setPanel(_Panel.none);
         action();
-        // A tool that opens another docked panel (the voice recorder in a
-        // bot chat) has already handed the dock over in one _setPanel step.
-        // Closing the toolbar first would split that into two panel
-        // transitions — the old panel easing out while the new one eases in —
-        // and the input row would bob with the summed height.
-        if (_panel == previousPanel) _setPanel(_Panel.none);
       },
       borderRadius: BorderRadius.circular(AppRadius.card),
       child: Padding(
@@ -6999,7 +6966,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     // The panel matches the keyboard's height once one has been measured;
     // its three rows distribute over whatever height it gets instead of
     // sitting on fixed offsets that would leave a blank block below.
-    final panelHeight = _dockedPanelHeight(context, _simplePanelDesignHeight);
+    final panelHeight = _dockedPanelHeight(context, 276 + switcherHeight);
     return Container(
       key: const ValueKey('composerMobileVoicePanel'),
       height: panelHeight,
@@ -7647,45 +7614,10 @@ class _ComposerDockSlotState extends State<_ComposerDockSlot>
   double _inset = 0;
   FlutterView? _view;
 
-  /// Whether a freshly opened panel's content may mount this frame. The first
-  /// open defers the (potentially large) grid build to the next frame so the
-  /// tap frame — which also starts the dock height animation and the keyboard
-  /// slide — only lays out the dock surface. The dock's height in the
-  /// keyboard-measured branch comes from the keyboard/inset, never from the
-  /// child, so deferring the content cannot move the input row. An instant
-  /// hand-off (panel replacing panel) mounts immediately to avoid a blank
-  /// frame, and the no-keyboard branch keeps its historical immediate mount.
-  bool _contentReady = false;
-
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _syncContentReady(false);
-  }
-
-  @override
-  void didUpdateWidget(_ComposerDockSlot oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _syncContentReady(oldWidget.visible);
-  }
-
-  void _syncContentReady(bool wasVisible) {
-    if (!widget.visible) {
-      _contentReady = false;
-      return;
-    }
-    if (widget.instant) {
-      _contentReady = true;
-      return;
-    }
-    if (!wasVisible) {
-      _contentReady = false;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !widget.visible) return;
-        setState(() => _contentReady = true);
-      });
-    }
   }
 
   @override
@@ -7796,8 +7728,7 @@ class _ComposerDockSlotState extends State<_ComposerDockSlot>
                 child: SizedBox(
                   width: double.infinity,
                   height: full,
-                  child:
-                      (_contentReady ? child : null) ?? const SizedBox.shrink(),
+                  child: child ?? const SizedBox.shrink(),
                 ),
               ),
             ),

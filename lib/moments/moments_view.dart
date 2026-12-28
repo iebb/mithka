@@ -360,9 +360,10 @@ bool isNativeMomentsFeedUnavailable(Object error) {
   // Older TDLib versions may not expose the native feed methods and answer
   // with an unknown-method error instead of a permission denial.
   final unknownMethod =
-      (error.code == 400 && message.contains('METHOD')) ||
-      message.contains('METHOD_NOT_FOUND') ||
-      message.contains('METHOD NOT FOUND');
+      error.code == 400 &&
+      (message.contains('UNKNOWN METHOD') ||
+          message.contains('METHOD_NOT_FOUND') ||
+          message.contains('METHOD NOT FOUND'));
   return error.code == 403 ||
       message.contains('ACCESS_DENIED') ||
       message.contains('PREMIUM_ACCOUNT_REQUIRED') ||

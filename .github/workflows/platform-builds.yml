@@ -4,12 +4,26 @@ name: Release build verification
 # release/tag creation, or real Telegram credentials. Native Firebase client
 # files identify the existing public SDK apps; they are checked against Dart.
 on:
+  workflow_call:
+    inputs:
+      flutter_upgrade:
+        type: boolean
+        default: false
   workflow_dispatch:
   push:
     branches: [master]
     paths:
       - '.github/workflows/platform-builds.yml'
+      - '.fvmrc'
+      - 'android/gradle/wrapper/gradle-wrapper.properties'
+      - 'android/settings.gradle.kts'
+      - 'linux/runner/**'
       - 'packages/mithka_call/**'
+      - 'scripts/build-ntgcalls.sh'
+      - 'scripts/ntgcalls-manifest.json'
+      - 'scripts/build-linux-appimage.sh'
+      - 'scripts/test-linux-appimage.sh'
+      - 'linux/appimage/**'
       - 'packages/mithka_sticker/**'
       - 'pubspec.lock'
       - 'third_party/video_player_avfoundation/**'
@@ -24,7 +38,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: platform-builds-${{ github.ref }}
+  group: platform-builds-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -37,12 +51,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/apply-flutter-upgrade
+        if: inputs.flutter_upgrade == true
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.2'
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
       - name: Prepare release SDK and native dependencies
@@ -94,13 +110,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/apply-flutter-upgrade
+        if: inputs.flutter_upgrade == true
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.2'
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
       - name: Prepare credential-free app and both shipping Android ABIs
@@ -147,10 +165,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/apply-flutter-upgrade
+        if: inputs.flutter_upgrade == true
       - uses: subosito/flutter-action@v2
         if: matrix.flutter_source == 'archive'
         with:
-          flutter-version: '3.44.2'
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
       - name: Install Flutter on arm64
@@ -164,7 +184,7 @@ jobs:
             flutter_install="$RUNNER_TEMP/flutter"
             flutter_bin="$flutter_install/bin"
           fi
-          git clone --depth 1 --branch 3.44.2 --config advice.detachedHead=false \
+          git clone --depth 1 --branch "$(jq -er .flutter .fvmrc)" --config advice.detachedHead=false \
             https://github.com/flutter/flutter.git "$flutter_install"
           "$flutter_install/bin/flutter" --version
           echo "$flutter_bin" >> "$GITHUB_PATH"
@@ -177,7 +197,7 @@ jobs:
             libkeybinder-3.0-dev libsecret-1-dev libpulse0 \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good gstreamer1.0-libav \
             libgirepository1.0-dev librsvg2-dev patchelf \
-            desktop-file-utils ninja-build pkg-config xvfb xdotool
+            desktop-file-utils ninja-build pkg-config xvfb xdotool gdb
       - name: Select Xcode 26
         # Pengram.icon is an Icon Composer asset; only Xcode 26+ compiles it.
         if: matrix.platform == 'macos'
@@ -212,16 +232,76 @@ jobs:
               exit 1
             fi
           done
+      - name: Cache patched Linux call engine
+        if: matrix.platform == 'linux'
+        id: linux-calls
+        uses: actions/cache@v6
+        with:
+          path: native-libs/ntgcalls
+          key: ntgcalls-${{ matrix.platform }}-${{ matrix.architecture }}-${{ hashFiles('scripts/ntgcalls-manifest.json', 'scripts/build-ntgcalls.sh', 'packages/mithka_call/patches/*') }}
+      - name: Build the same call engine as the Linux packages
+        if: matrix.platform == 'linux' && steps.linux-calls.outputs.cache-hit != 'true'
+        run: |
+          # The pinned container needs 9 GB unpacked on this disposable runner.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          scripts/build-ntgcalls.sh "$RUNNER_TEMP/engine"
+      - name: Load the Linux call engine alongside GTK
+        if: matrix.platform == 'linux'
+        run: |
+          python3 - "native-libs/ntgcalls/linux-${{ matrix.architecture }}/libntgcalls.so" <<'PYTHON'
+          import ctypes
+          import sys
+
+          # A separate process turns an abort in a native initializer into
+          # an explicit test failure before the more expensive Flutter build.
+          gtk = ctypes.CDLL("libgtk-3.so.0", mode=ctypes.RTLD_GLOBAL)
+          gtk.g_type_from_name.argtypes = [ctypes.c_char_p]
+          gtk.g_type_from_name.restype = ctypes.c_size_t
+          original = gtk.g_type_from_name(b"gchar")
+          engine = ctypes.CDLL(sys.argv[1])
+          if not original or gtk.g_type_from_name(b"gchar") != original:
+              sys.exit("Call engine disturbed GTK's type registry")
+          if not engine.ntg_get_version or not engine.ntg_send_data_message:
+              sys.exit("Missing call engine entry points")
+          PYTHON
       - name: Build Linux release
         if: matrix.platform == 'linux'
         run: |
           flutter build linux --release --target-platform=linux-${{ matrix.architecture }} \
             --dart-define=I_DONT_FUCKING_CARE_ABOUT_TOS=false
           bundle='build/linux/${{ matrix.architecture }}/release/bundle'
+          test -s "$bundle/lib/libntgcalls.so"
+          # Check the tarball launcher too, before linuxdeploy rewrites RUNPATH.
+          readelf -d "$bundle/mithka" | awk '
+            /NEEDED.*\[libgcc_s[.]so[.]1\]/ {gcc=NR}
+            /NEEDED.*libflutter_linux_gtk[.]so/ {flutter=NR}
+            END {if (!gcc || !flutter || gcc >= flutter) {
+              print "Expected libgcc_s before Flutter in the Linux launcher"
+              exit 1
+            }}
+          '
           python3 scripts/check-player.py "$bundle"
           install -m 0755 native-libs/libtdjson.so "$bundle/lib/libtdjson.so"
           scripts/build-linux-appimage.sh '${{ matrix.architecture }}' "$bundle" "$RUNNER_TEMP/mithka.AppImage"
           scripts/test-linux-appimage.sh "$RUNNER_TEMP/mithka.AppImage"
+      - name: Trace a failed credential-free Linux startup
+        if: failure() && matrix.platform == 'linux'
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          test -x ./mithka.AppImage || exit 0
+          ./mithka.AppImage --appimage-extract > /dev/null
+          HOME="$(mktemp -d)"
+          export HOME LIBGL_ALWAYS_SOFTWARE=1
+          export XDG_CONFIG_HOME="$HOME/config" XDG_DATA_HOME="$HOME/data" XDG_CACHE_HOME="$HOME/cache"
+          # Reproduce through AppRun with the same bundled libraries. Never
+          # dump arguments, locals, process memory or an environment listing.
+          timeout 40s dbus-run-session -- xvfb-run -a gdb -nx -batch \
+            -ex 'set print frame-arguments none' -ex 'set debuginfod enabled off' \
+            -ex 'set print thread-events off' -ex 'set breakpoint pending on' \
+            -ex 'break std::terminate()' -ex run -ex 'bt 40' -ex 'info sharedlibrary libgobject' \
+            --args /bin/bash "$PWD/squashfs-root/AppRun"
+
       - name: Build macOS release
         if: matrix.platform == 'macos'
         run: |

@@ -2020,6 +2020,7 @@
     <string name="groupAdministrationValue1JoinedMembers">Membres ayant rejoint : {value1}</string>
     <string name="groupAdministrationValue1Pending">{value1} en attente</string>
     <string name="groupAdministrationValue1PurchaseOptions">{value1} options d'achat</string>
+    <string name="groupAdministrationValue1ReadyToLaunch">{value1} prêts à lancer</string>
     <string name="groupAdministrationViaSharedFolder">Via un dossier partagé</string>
     <string name="groupAppearanceAutomaticTranslation">Traduction automatique</string>
     <string name="groupAppearanceBoostLevel">Niveau de boost actuel : {value1}</string>
@@ -4599,8 +4600,4 @@
     <string name="profileDetailCopyLinkAndroid">Copier le lien (Android)</string>
     <string name="profileDetailCopyLinkIos">Copier le lien (iOS)</string>
     <string name="profileDetailChannel">Chaîne</string>
-    <string name="pushAutoStartNote">Certains systèmes (MIUI/HyperOS, EMUI, ColorOS) bloquent le démarrage automatique des applications. Autorisez-le pour continuer à recevoir des notifications après avoir fermé l’app ou redémarré le téléphone.</string>
-    <string name="pushAutoStartSection">Démarrage automatique</string>
-    <string name="pushAutoStartTitle">Autoriser le démarrage automatique</string>
-    <string name="pushAutoStartValue">Non autorisé</string>
 </resources>

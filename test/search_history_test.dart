@@ -74,11 +74,10 @@ void main() {
       expect(await store.load(_selfUserId), [12, 11]);
 
       await store.record(_selfUserId, 11);
-      expect(
-        await store.load(_selfUserId),
-        [11, 12],
-        reason: 'opening a chat already in the list re-stamps its position',
-      );
+      expect(await store.load(_selfUserId), [
+        11,
+        12,
+      ], reason: 'opening a chat already in the list re-stamps its position');
 
       for (var id = 100; id < 130; id++) {
         await store.record(_selfUserId, id);

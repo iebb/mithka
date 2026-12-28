@@ -1609,13 +1609,13 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                                 ],
                               ),
                             ),
-                            // The eye only hides the phone row in the info
-                            // card; without a phone number there is nothing
-                            // to hide, so the toggle must not render.
                             if (_phone.isNotEmpty) ...[
                               const SizedBox(width: 8),
-                              GestureDetector(
-                                behavior: HitTestBehavior.opaque,
+                              LabeledTap(
+                                label: AppStrings.t(
+                                  AppStringKeys.privacyPhoneNumber,
+                                ),
+                                selected: !_hideIdentity,
                                 onTap: () => setState(
                                   () => _hideIdentity = !_hideIdentity,
                                 ),

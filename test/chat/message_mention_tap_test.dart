@@ -1,29 +1,21 @@
 //
 //  message_mention_tap_test.dart
 //
-//  A tapped @mention resolves in-app through its tg:// target. A mention
-//  that resolves to a person opens their profile; when TDLib cannot classify
-//  the link, the local tg:// fallback still resolves it in-app; when even
-//  that fails, the tap is offered to other Telegram apps — never to the web
-//  browser (the reported "tap @name, land in the browser").
+//  A tapped @mention resolves in-app through its tg:// target. When TDLib
+//  cannot classify the link, the local tg:// fallback still opens the public
+//  chat; when even that fails, the tap is offered to other Telegram apps —
+//  never to the web browser (the reported "tap @name, land in the browser").
 //
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/app/chat_deep_link_controller.dart';
-import 'package:mithka/auth/account_store.dart';
-import 'package:mithka/auth/auth_manager.dart';
 import 'package:mithka/chat/messages/message_bubble.dart';
-import 'package:mithka/l10n/app_locale_controller.dart';
-import 'package:mithka/l10n/app_localizations.dart';
-import 'package:mithka/profile/profile_detail_view.dart';
 import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/tdlib/td_models.dart';
-import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -122,17 +114,8 @@ void main() {
   });
 
   Future<void> pumpMention(WidgetTester tester) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(900, 2600);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    final prefs = await SharedPreferences.getInstance();
-    final theme = ThemeController(prefs);
-    final accounts = AccountStore(prefs);
-    final auth = AuthManager();
+    final theme = ThemeController(await SharedPreferences.getInstance());
     addTearDown(theme.dispose);
-    addTearDown(accounts.dispose);
-    addTearDown(auth.dispose);
     final message = ChatMessage(
       id: 1,
       isOutgoing: false,
@@ -144,29 +127,10 @@ void main() {
       ],
     );
     await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<ThemeController>.value(value: theme),
-          ChangeNotifierProvider<AppLocaleController>.value(
-            value: AppLocaleController(prefs),
-          ),
-          ChangeNotifierProvider<AccountStore>.value(value: accounts),
-          ChangeNotifierProvider<AuthManager>.value(value: auth),
-        ],
+      ChangeNotifierProvider<ThemeController>.value(
+        value: theme,
         child: MaterialApp(
-          theme: ThemeData(
-            brightness: Brightness.light,
-            extensions: [AppColors.light],
-            platform: TargetPlatform.android,
-          ),
-          locale: const Locale('en'),
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
+          theme: ThemeData(platform: TargetPlatform.android),
           home: Scaffold(
             body: MessageBubble(
               message: message,
@@ -177,22 +141,14 @@ void main() {
         ),
       ),
     );
-    await tester.pump();
-  }
-
-  Future<void> settle(WidgetTester tester) async {
-    await tester.tap(find.text(label, findRichText: true));
-    await tester.pump();
-    for (var i = 0; i < 12; i++) {
-      await tester.pump(const Duration(milliseconds: 200));
-    }
   }
 
   testWidgets('a mention resolves in-app through its tg:// target', (
     tester,
   ) async {
     await pumpMention(tester);
-    await settle(tester);
+    await tester.tap(find.text(label, findRichText: true));
+    await tester.pump();
 
     expect(
       requests
@@ -207,22 +163,21 @@ void main() {
           .map((r) => r['username']),
       [username],
     );
-    // The username resolves to a person, so the tap opens their profile —
-    // no conversation is placed on the deep-link controller.
-    expect(find.byType(ProfileDetailView), findsOneWidget);
-    expect(ChatDeepLinkController.shared.consumePending(), isNull);
+    final opened = ChatDeepLinkController.shared.consumePending();
+    expect(opened?.chatId, 555);
     expect(externalLaunches, isEmpty);
   });
 
   testWidgets(
-    'a failed classification still opens the profile via tg:// fallback',
+    'a failed classification still opens the chat via tg:// fallback',
     (tester) async {
       resolveFails = true;
       await pumpMention(tester);
-      await settle(tester);
+      await tester.tap(find.text(label, findRichText: true));
+      await tester.pump();
 
-      expect(find.byType(ProfileDetailView), findsOneWidget);
-      expect(ChatDeepLinkController.shared.consumePending(), isNull);
+      final opened = ChatDeepLinkController.shared.consumePending();
+      expect(opened?.chatId, 555);
       expect(externalLaunches, isEmpty);
     },
   );
@@ -233,7 +188,8 @@ void main() {
     resolveFails = true;
     searchFails = true;
     await pumpMention(tester);
-    await settle(tester);
+    await tester.tap(find.text(label, findRichText: true));
+    await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
     expect(

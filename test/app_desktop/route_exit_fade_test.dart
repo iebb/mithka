@@ -80,97 +80,89 @@ void main() {
 
   tearDown(() => controller.dispose());
 
-  testWidgets(
-    'shared route exit fades the page fully out by its last frame',
-    (tester) async {
-      await tester.pumpWidget(host(pageTransition));
-      final samples = await sampleExit(tester);
+  testWidgets('shared route exit fades the page fully out by its last frame', (
+    tester,
+  ) async {
+    await tester.pumpWidget(host(pageTransition));
+    final samples = await sampleExit(tester);
 
-      // The exit is a real fade: strictly decreasing, ending at fully
-      // transparent instead of being torn down mid-fade near 0.92.
-      for (var i = 1; i < samples.length; i++) {
-        expect(samples[i], lessThan(samples[i - 1]));
-      }
-      expect(samples.first, lessThan(1));
-      expect(samples.last, 0, reason: 'samples=$samples');
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+    // The exit is a real fade: strictly decreasing, ending at fully
+    // transparent instead of being torn down mid-fade near 0.92.
+    for (var i = 1; i < samples.length; i++) {
+      expect(samples[i], lessThan(samples[i - 1]));
+    }
+    expect(samples.first, lessThan(1));
+    expect(samples.last, 0, reason: 'samples=$samples');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets(
-    'fullscreen dialog exits fade fully out by the last frame',
-    (tester) async {
-      await tester.pumpWidget(
-        host((context) => transitionFor(context, fullscreenDialog: true)),
-      );
-      final samples = await sampleExit(tester);
+  testWidgets('fullscreen dialog exits fade fully out by the last frame', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host((context) => transitionFor(context, fullscreenDialog: true)),
+    );
+    final samples = await sampleExit(tester);
 
-      for (var i = 1; i < samples.length; i++) {
-        expect(samples[i], lessThan(samples[i - 1]));
-      }
-      expect(samples.first, lessThan(1));
-      expect(samples.last, 0, reason: 'samples=$samples');
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+    for (var i = 1; i < samples.length; i++) {
+      expect(samples[i], lessThan(samples[i - 1]));
+    }
+    expect(samples.first, lessThan(1));
+    expect(samples.last, 0, reason: 'samples=$samples');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets(
-    'shared route entrance keeps the original converging fade',
-    (tester) async {
-      await tester.pumpWidget(host(pageTransition));
-      controller.value = 0;
-      await tester.pump();
-      // Entrance starts below full opacity (0.92 with the standard curve at 0)
-      // and converges to fully opaque.
-      expect(effectiveOpacity(tester), closeTo(0.92, 0.001));
+  testWidgets('shared route entrance keeps the original converging fade', (
+    tester,
+  ) async {
+    await tester.pumpWidget(host(pageTransition));
+    controller.value = 0;
+    await tester.pump();
+    // Entrance starts below full opacity (0.92 with the standard curve at 0)
+    // and converges to fully opaque.
+    expect(effectiveOpacity(tester), closeTo(0.92, 0.001));
 
-      controller.value = 1;
-      await tester.pump();
-      expect(effectiveOpacity(tester), 1);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+    controller.value = 1;
+    await tester.pump();
+    expect(effectiveOpacity(tester), 1);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets(
-    'a live navigator pops a themed route without exceptions',
-    (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          themeAnimationDuration: Duration.zero,
-          theme: ThemeData(
-            platform: TargetPlatform.android,
-            extensions: [AppColors.light],
-          ),
-          home: Builder(
-            builder: (context) => GestureDetector(
-              key: const ValueKey('open'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const SizedBox(key: ValueKey('pushed')),
-                ),
+  testWidgets('a live navigator pops a themed route without exceptions', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        themeAnimationDuration: Duration.zero,
+        theme: ThemeData(
+          platform: TargetPlatform.android,
+          extensions: [AppColors.light],
+        ),
+        home: Builder(
+          builder: (context) => GestureDetector(
+            key: const ValueKey('open'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const SizedBox(key: ValueKey('pushed')),
               ),
-              child: const SizedBox(width: 40, height: 40),
             ),
+            child: const SizedBox(width: 40, height: 40),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('open')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('pushed')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('open')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pushed')), findsOneWidget);
 
-      // Pop midway through a fresh entrance as well, to exercise the
-      // interrupted-transition path of the dual builder inside a live route.
-      Navigator.of(tester.element(find.byKey(const ValueKey('pushed')))).pop();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pumpAndSettle();
+    // Pop midway through a fresh entrance as well, to exercise the
+    // interrupted-transition path of the dual builder inside a live route.
+    Navigator.of(tester.element(find.byKey(const ValueKey('pushed')))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('pushed')), findsNothing);
-      expect(tester.takeException(), isNull);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+    expect(find.byKey(const ValueKey('pushed')), findsNothing);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }

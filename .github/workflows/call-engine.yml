@@ -68,14 +68,14 @@ jobs:
       - uses: subosito/flutter-action@v2
         if: matrix.target != 'linux-arm64'
         with:
-          flutter-version: '3.44.2'
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
       - name: Install Flutter on Linux arm64
         # Flutter publishes no archive for it.
         if: matrix.target == 'linux-arm64'
         run: |
-          git clone --depth 1 --branch 3.44.2 --config advice.detachedHead=false \
+          git clone --depth 1 --branch "$(jq -er .flutter .fvmrc)" --config advice.detachedHead=false \
             https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           "$RUNNER_TEMP/flutter/bin/flutter" --version
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"

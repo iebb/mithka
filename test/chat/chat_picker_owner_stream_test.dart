@@ -279,11 +279,9 @@ void main() {
         .where((entry) => entry.$2['@type'] == 'getChatFolder')
         .toList();
     expect(lookups, isNotEmpty);
-    expect(
-      lookups.map((entry) => entry.$1).toSet(),
-      {pinnedClientId},
-      reason: 'the foreground account has a different folder behind this id',
-    );
+    expect(lookups.map((entry) => entry.$1).toSet(), {
+      pinnedClientId,
+    }, reason: 'the foreground account has a different folder behind this id');
 
     await tearDownPicker(tester);
   });

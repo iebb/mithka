@@ -214,11 +214,10 @@ void main() {
     final request = sent.lastWhere(
       (request) => request['@type'] == 'sendMessage',
     );
-    expect(
-      request['topic_id'],
-      {'@type': 'messageTopicForum', 'forum_topic_id': 42},
-      reason: 'an in-topic send must not fall back to General',
-    );
+    expect(request['topic_id'], {
+      '@type': 'messageTopicForum',
+      'forum_topic_id': 42,
+    }, reason: 'an in-topic send must not fall back to General');
 
     updates.add({
       '@type': 'updateNewMessage',

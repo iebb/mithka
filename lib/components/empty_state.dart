@@ -29,10 +29,10 @@ class AppEmptyState extends StatelessWidget {
     super.key,
     required VoidCallback onRetry,
     this.title = AppStringKeys.errorGeneric,
+    this.actionKey,
   }) : icon = HeroAppIcons.triangleExclamation,
        message = null,
        action = AppStringKeys.privacyRetry,
-       actionKey = null,
        onAction = onRetry;
 
   final AppIconData icon;

@@ -13,6 +13,12 @@ class GroupAdministrationService {
   Future<Map<String, dynamic>> getChat(int chatId) =>
       _query({'@type': 'getChat', 'chat_id': chatId});
 
+  Future<Map<String, dynamic>> getChatMember(int chatId, int userId) => _query({
+    '@type': 'getChatMember',
+    'chat_id': chatId,
+    'member_id': {'@type': 'messageSenderUser', 'user_id': userId},
+  });
+
   Future<Map<String, dynamic>> getUser(int userId) =>
       _query({'@type': 'getUser', 'user_id': userId});
 

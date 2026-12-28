@@ -54,158 +54,145 @@ void main() {
     await updates.close();
   });
 
-  testWidgets(
-    'the edit bar matches the main list: height and 24px glyphs',
-    (tester) async {
-      final model = await _pumpArchive(tester, updates);
-      // Same slot math as the main list's own header: one chat-header hit
-      // target of content between the bar's own vertical insets.
-      final headerHeight =
-          AppMetric.chatHeaderHitTarget() +
-          2 * (AppSpacing.md + AppSpacing.xxs);
-      final normal = tester.getSize(
-        find.byKey(const ValueKey('archived-chats-header')),
-      );
-      expect(normal.height, moreOrLessEquals(headerHeight, epsilon: 0.1));
-      await _longPressRow(tester, 'Archived 1');
-      expect(
-        find.byKey(const ValueKey('chat-list-selection-header')),
-        findsOneWidget,
-      );
-      // Entering edit mode must not shift the list: the command bar occupies
-      // exactly the header's height.
-      final edit = tester.getSize(
-        find.byKey(const ValueKey('chat-list-selection-header')),
-      );
-      expect(edit.height, moreOrLessEquals(normal.height, epsilon: 0.1));
-      // The archive used to draw 18px glyphs in its edit bar; the shared bar
-      // draws the header's own toolbar size.
-      final pinIcon = tester.widget<AppIcon>(
-        find.descendant(
-          of: find.byKey(const ValueKey('chat-list-selection-pin')),
-          matching: find.byType(AppIcon),
-        ),
-      );
-      expect(pinIcon.size, AppIconSize.toolbar);
-      await _dispose(tester);
-      model.dispose();
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testWidgets('the edit bar matches the main list: height and 24px glyphs', (
+    tester,
+  ) async {
+    final model = await _pumpArchive(tester, updates);
+    // Same slot math as the main list's own header: one chat-header hit
+    // target of content between the bar's own vertical insets.
+    final headerHeight =
+        AppMetric.chatHeaderHitTarget() + 2 * (AppSpacing.md + AppSpacing.xxs);
+    final normal = tester.getSize(
+      find.byKey(const ValueKey('archived-chats-header')),
+    );
+    expect(normal.height, moreOrLessEquals(headerHeight, epsilon: 0.1));
+    await _longPressRow(tester, 'Archived 1');
+    expect(
+      find.byKey(const ValueKey('chat-list-selection-header')),
+      findsOneWidget,
+    );
+    // Entering edit mode must not shift the list: the command bar occupies
+    // exactly the header's height.
+    final edit = tester.getSize(
+      find.byKey(const ValueKey('chat-list-selection-header')),
+    );
+    expect(edit.height, moreOrLessEquals(normal.height, epsilon: 0.1));
+    // The archive used to draw 18px glyphs in its edit bar; the shared bar
+    // draws the header's own toolbar size.
+    final pinIcon = tester.widget<AppIcon>(
+      find.descendant(
+        of: find.byKey(const ValueKey('chat-list-selection-pin')),
+        matching: find.byType(AppIcon),
+      ),
+    );
+    expect(pinIcon.size, AppIconSize.toolbar);
+    await _dispose(tester);
+    model.dispose();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets(
-    'unarchive drives the model for every selected chat',
-    (tester) async {
-      final model = await _pumpArchive(tester, updates);
-      await _longPressRow(tester, 'Archived 1');
-      sent.clear();
-      await tester.tapAt(_rowBody(tester, 'Archived 2'));
-      await tester.pumpAndSettle();
-      expect(find.text('2'), findsWidgets);
-      await tester.tap(
-        find.byKey(const ValueKey('chat-list-selection-unarchive')),
-      );
-      await tester.pumpAndSettle();
-      final moves = sent.where((r) => r['@type'] == 'addChatToList').toList();
-      expect(moves, hasLength(2));
-      expect(
-        moves.every((r) => (r['chat_list'] as Map)['@type'] == 'chatListMain'),
-        isTrue,
-      );
-      expect(
-        find.byKey(const ValueKey('chat-list-selection-header')),
-        findsNothing,
-      );
-      await _dispose(tester);
-      model.dispose();
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testWidgets('unarchive drives the model for every selected chat', (
+    tester,
+  ) async {
+    final model = await _pumpArchive(tester, updates);
+    await _longPressRow(tester, 'Archived 1');
+    sent.clear();
+    await tester.tapAt(_rowBody(tester, 'Archived 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('2'), findsWidgets);
+    await tester.tap(
+      find.byKey(const ValueKey('chat-list-selection-unarchive')),
+    );
+    await tester.pumpAndSettle();
+    final moves = sent.where((r) => r['@type'] == 'addChatToList').toList();
+    expect(moves, hasLength(2));
+    expect(
+      moves.every((r) => (r['chat_list'] as Map)['@type'] == 'chatListMain'),
+      isTrue,
+    );
+    expect(
+      find.byKey(const ValueKey('chat-list-selection-header')),
+      findsNothing,
+    );
+    await _dispose(tester);
+    model.dispose();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets(
-    'the overflow column carries the rest of the dialog actions',
-    (tester) async {
-      final model = await _pumpArchive(tester, updates);
-      await _longPressRow(tester, 'Archived 1');
-      await tester.tap(
-        find.byKey(const ValueKey('chat-list-selection-overflow')),
-      );
-      await tester.pumpAndSettle();
-      // Same anchored popup family as the main list.
-      final menu = tester.getSize(
-        find.byKey(const ValueKey('chat-list-selection-overflow-menu')),
-      );
-      expect(menu.width, lessThan(280));
-      for (final key in const [
-        'chat-list-selection-overflow-read',
-        'chat-list-selection-overflow-clear-history',
-        'chat-list-selection-overflow-block',
-        'chat-list-selection-overflow-select-all',
-      ]) {
-        expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
-      }
-      // The fixtures are all read, so the command flips them to unread.
-      await tester.tap(
-        find.byKey(const ValueKey('chat-list-selection-overflow-read')),
-      );
-      await tester.pumpAndSettle();
-      final marked = sent
-          .where((r) => r['@type'] == 'toggleChatIsMarkedAsUnread')
-          .toList();
-      expect(marked, hasLength(1));
-      expect(marked.single['is_marked_as_unread'], isTrue);
-      expect(
-        find.byKey(const ValueKey('chat-list-selection-header')),
-        findsNothing,
-      );
-      await _dispose(tester);
-      model.dispose();
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testWidgets('the overflow column carries the rest of the dialog actions', (
+    tester,
+  ) async {
+    final model = await _pumpArchive(tester, updates);
+    await _longPressRow(tester, 'Archived 1');
+    await tester.tap(
+      find.byKey(const ValueKey('chat-list-selection-overflow')),
+    );
+    await tester.pumpAndSettle();
+    // Same anchored popup family as the main list.
+    final menu = tester.getSize(
+      find.byKey(const ValueKey('chat-list-selection-overflow-menu')),
+    );
+    expect(menu.width, lessThan(280));
+    for (final key in const [
+      'chat-list-selection-overflow-read',
+      'chat-list-selection-overflow-clear-history',
+      'chat-list-selection-overflow-block',
+      'chat-list-selection-overflow-select-all',
+    ]) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+    }
+    // The fixtures are all read, so the command flips them to unread.
+    await tester.tap(
+      find.byKey(const ValueKey('chat-list-selection-overflow-read')),
+    );
+    await tester.pumpAndSettle();
+    final marked = sent
+        .where((r) => r['@type'] == 'toggleChatIsMarkedAsUnread')
+        .toList();
+    expect(marked, hasLength(1));
+    expect(marked.single['is_marked_as_unread'], isTrue);
+    expect(
+      find.byKey(const ValueKey('chat-list-selection-header')),
+      findsNothing,
+    );
+    await _dispose(tester);
+    model.dispose();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets(
-    'pin acts on the archive list, not the main list',
-    (tester) async {
-      final model = await _pumpArchive(tester, updates);
-      await _longPressRow(tester, 'Archived 1');
-      sent.clear();
-      await tester.tap(find.byKey(const ValueKey('chat-list-selection-pin')));
-      await tester.pumpAndSettle();
-      final pins = sent.where((r) => r['@type'] == 'toggleChatIsPinned');
-      expect(pins, hasLength(1));
-      expect((pins.single['chat_list'] as Map)['@type'], 'chatListArchive');
-      expect(pins.single['is_pinned'], isTrue);
-      await _dispose(tester);
-      model.dispose();
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testWidgets('pin acts on the archive list, not the main list', (
+    tester,
+  ) async {
+    final model = await _pumpArchive(tester, updates);
+    await _longPressRow(tester, 'Archived 1');
+    sent.clear();
+    await tester.tap(find.byKey(const ValueKey('chat-list-selection-pin')));
+    await tester.pumpAndSettle();
+    final pins = sent.where((r) => r['@type'] == 'toggleChatIsPinned');
+    expect(pins, hasLength(1));
+    expect((pins.single['chat_list'] as Map)['@type'], 'chatListArchive');
+    expect(pins.single['is_pinned'], isTrue);
+    await _dispose(tester);
+    model.dispose();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets(
-    'delete is a confirmation and then a real delete',
-    (tester) async {
-      final model = await _pumpArchive(tester, updates);
-      await _longPressRow(tester, 'Archived 1');
-      sent.clear();
-      await tester.tap(
-        find.byKey(const ValueKey('chat-list-selection-delete')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('app-confirm-dialog')), findsOneWidget);
-      await tester.tap(find.text('Delete').last);
-      await tester.pumpAndSettle();
-      final deletions = sent
-          .where((r) => r['@type'] == 'deleteChatHistory')
-          .toList();
-      expect(deletions, hasLength(1));
-      expect(deletions.single['chat_id'], 101);
-      expect(deletions.single['remove_from_chat_list'], isTrue);
-      await _dispose(tester);
-      model.dispose();
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testWidgets('delete is a confirmation and then a real delete', (
+    tester,
+  ) async {
+    final model = await _pumpArchive(tester, updates);
+    await _longPressRow(tester, 'Archived 1');
+    sent.clear();
+    await tester.tap(find.byKey(const ValueKey('chat-list-selection-delete')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('app-confirm-dialog')), findsOneWidget);
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
+    final deletions = sent
+        .where((r) => r['@type'] == 'deleteChatHistory')
+        .toList();
+    expect(deletions, hasLength(1));
+    expect(deletions.single['chat_id'], 101);
+    expect(deletions.single['remove_from_chat_list'], isTrue);
+    await _dispose(tester);
+    model.dispose();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }
 
 Future<ChatListViewModel> _pumpArchive(

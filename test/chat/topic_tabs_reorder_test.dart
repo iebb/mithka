@@ -135,10 +135,10 @@ void main() {
 
     index.reorderPinned(slot, chatId, [11, 10]);
 
-    expect(
-      index.topicsFor(slot, chatId).map((entry) => entry.id).toList(),
-      [11, 10, 20],
-      reason: 'pins follow the drag, unpinned stays behind by activity',
-    );
+    expect(index.topicsFor(slot, chatId).map((entry) => entry.id).toList(), [
+      11,
+      10,
+      20,
+    ], reason: 'pins follow the drag, unpinned stays behind by activity');
   });
 }

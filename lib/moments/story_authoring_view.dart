@@ -679,7 +679,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
         );
         return null;
       }
-      return showAppModalSheet<String>(
+      return await showAppModalSheet<String>(
         context: context,
         backgroundColor: context.colors.background,
         builder: (sheetContext) => SafeArea(

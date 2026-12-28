@@ -277,24 +277,6 @@ extension _ChatInputBarPanels on _ChatInputBarState {
     }
   }
 
-  /// Starts the restored segment's data load while the composer is idle, so
-  /// the first panel open does not pay a cold TDLib round trip on the tap
-  /// frame. Only the idempotent, guarded loads run here: each store no-ops
-  /// once loaded, so mounting another chat never re-queries. Favorites are
-  /// left out deliberately — their store re-fetches from the server on every
-  /// call, which belongs to an explicit open, not a background warm-up.
-  void _prewarmMediaPanel() {
-    switch (_mediaKind) {
-      case _MediaKind.emoji:
-        EmojiStore.shared.loadIfNeeded();
-        EmojiRecentsStore.shared.loadIfNeeded();
-      case _MediaKind.sticker:
-        StickerStore.shared.loadIfNeeded();
-      case _MediaKind.gif:
-        GifStore.shared.loadIfNeeded();
-    }
-  }
-
   void _finishPanelSend() {
     if (_desktopSenderPopoverVisible || _desktopMediaPopoverVisible) {
       _hideDesktopPopovers();

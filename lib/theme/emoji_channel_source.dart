@@ -10,21 +10,9 @@
 //  Transient failures are tolerated instead of failing the pack: a failed
 //  getFile poll continues the loop, and a failed attempt is retried a
 //  bounded number of times with backoff (each retry re-runs getMessages, so
-//  an expired file reference is refreshed). After the copy lands in the
-//  app-global store, the per-account TDLib cache copy is released with
-//  deleteFile — metadata data is cross-account, never per-account cache.
-//
-//  Download-cache rule (two kinds of download touch this channel):
-//  · OUR downloads — downloadFont / downloadArchive / downloadPreview, called
-//    by the catalog and the picker. They persist the artifact in the
-//    app-global store (emoji_fonts_v3) and then RELEASE the per-account
-//    TDLib cache copy, but only when no other transfer is active on the file
-//    (TDLib deleteFile cancels in-flight downloads).
-//  · The reader's downloads — the same documents tapped inside the metadata
-//    channel chat, handled by the generic chat media flow (not these
-//    classes). Their TDLib cache copy is theirs: it is never deleted here,
-//    not even as a side effect of our automatic download finishing first.
-//
+//  an expired file reference is refreshed).
+//  Keep the original account throughout and let TDLib manage its cache:
+//  another consumer can start using the file at any time.
 
 import 'dart:async';
 import 'dart:convert';
@@ -263,6 +251,8 @@ class EmojiChannelSource {
     required String expectedMimeType,
     void Function(double progress)? onProgress,
   }) async {
+    if (!_client.hasActiveClient) return null;
+    final owner = _client.activeClientId;
     final budget = Stopwatch()..start();
     for (var attempt = 1; attempt <= maxDownloadAttempts; attempt++) {
       final bytes = await _attemptDownloadChannelDocument(
@@ -272,6 +262,7 @@ class EmojiChannelSource {
         expectedMimeType: expectedMimeType,
         onProgress: onProgress,
         budget: budget,
+        owner: owner,
       );
       if (bytes != null) return bytes;
       if (attempt >= maxDownloadAttempts) break;
@@ -314,15 +305,20 @@ class EmojiChannelSource {
     required String destPath,
     required String expectedMimeType,
     required Stopwatch budget,
+    required int owner,
     void Function(double progress)? onProgress,
   }) async {
     final tdMessageId = toTdlibMessageId(messageId);
     try {
-      final messages = await _client.query({
-        '@type': 'getMessages',
-        'chat_id': chatId,
-        'message_ids': [tdMessageId],
-      }, timeout: const Duration(seconds: 15));
+      final messages = await _client.queryTo(
+        {
+          '@type': 'getMessages',
+          'chat_id': chatId,
+          'message_ids': [tdMessageId],
+        },
+        owner,
+        timeout: const Duration(seconds: 15),
+      );
       final list = messages.objects('messages') ?? const [];
       Map<String, dynamic>? message;
       for (final candidate in list) {
@@ -347,7 +343,7 @@ class EmojiChannelSource {
       if (fileId == null || fileId == 0) {
         debugPrint(
           '[emoji_channel_source] no fileId for chatId=$chatId msgId=$messageId '
-          'document=${jsonEncode(document)}',
+          'missing document file',
         );
         return null;
       }
@@ -360,24 +356,28 @@ class EmojiChannelSource {
         return null;
       }
 
-      final downloadResponse = await _client.query({
-        '@type': 'downloadFile',
-        // TDLib JSON API transports int64 fields as strings to avoid precision
-        // loss on large file ids (e.g. 6046350849301554328 > 2^53). Sending a
-        // raw Dart int through JSON would round-trip through a double and
-        // corrupt the id, making downloadFile fail silently.
-        'file_id': fileId.toString(),
-        'priority': 32,
-        'offset': 0,
-        'limit': 0,
-        'synchronous': false,
-      }, timeout: const Duration(seconds: 10));
+      final downloadResponse = await _client.queryTo(
+        {
+          '@type': 'downloadFile',
+          // TDLib JSON API transports int64 fields as strings to avoid precision
+          // loss on large file ids (e.g. 6046350849301554328 > 2^53). Sending a
+          // raw Dart int through JSON would round-trip through a double and
+          // corrupt the id, making downloadFile fail silently.
+          'file_id': fileId.toString(),
+          'priority': 32,
+          'offset': 0,
+          'limit': 0,
+          'synchronous': false,
+        },
+        owner,
+        timeout: const Duration(seconds: 10),
+      );
       // A failed downloadFile (error response) means the attempt can't
       // proceed — bail out instead of polling getFile for up to nine minutes.
       if (downloadResponse.str('@type') == 'error') {
         debugPrint(
           '[emoji_channel_source] downloadFile error chatId=$chatId msgId=$messageId '
-          'fileId=$fileId response=${jsonEncode(downloadResponse)}',
+          'fileId=$fileId invalid response',
         );
         return null;
       }
@@ -391,10 +391,11 @@ class EmojiChannelSource {
         await Future.delayed(const Duration(seconds: 2));
         final Map<String, dynamic> fileInfo;
         try {
-          fileInfo = await _client.query({
-            '@type': 'getFile',
-            'file_id': fileId.toString(),
-          }, timeout: const Duration(seconds: 10));
+          fileInfo = await _client.queryTo(
+            {'@type': 'getFile', 'file_id': fileId.toString()},
+            owner,
+            timeout: const Duration(seconds: 10),
+          );
         } catch (error) {
           // A transient poll failure — a TDLib error (network blip) or a
           // query timeout — is not the end of the transfer: keep polling,
@@ -410,7 +411,6 @@ class EmojiChannelSource {
         }
         final local = fileInfo.obj('local');
         final done = local?.boolean('is_downloading_completed') == true;
-        final active = local?.boolean('is_downloading_active') == true;
         final path = local?.str('path');
         // Same poll doubles as the progress signal: prefix bytes over the
         // file's total size. 45 MB packs otherwise sit behind a spinner with
@@ -420,19 +420,12 @@ class EmojiChannelSource {
         if (onProgress != null && total > 0) {
           onProgress((downloaded / total).clamp(0.0, 1.0));
         }
-        debugPrint(
-          '[emoji_channel_source] getFile poll msgId=$messageId '
-          'done=$done path=${path ?? ''} '
-          'downloaded=$downloaded '
-          'size=${local?.int64('downloaded_size') ?? 0}',
-        );
         if (done && path != null && path.isNotEmpty) {
           final src = File(path);
           if (await src.exists()) {
             final dst = File(destPath);
             await dst.parent.create(recursive: true);
             await src.copy(destPath);
-            await _releaseTdlibCacheCopy(fileId, active);
             return await dst.length();
           }
         }
@@ -443,48 +436,10 @@ class EmojiChannelSource {
       );
       return null;
     } catch (error) {
-      final detail = error is TdError
-          ? 'code=${error.code} message=${error.message}'
-          : '$error';
       debugPrint(
-        '[emoji_channel_source] document download failed '
-        'type=${error.runtimeType} $detail',
+        '[emoji_channel_source] document download failed: ${error.runtimeType}',
       );
       return null;
-    }
-  }
-
-  /// Releases TDLib's per-account cache copy once the global app-support
-  /// copy has landed: @mithka_metadata data is cross-account, persistent
-  /// state and must not squat in one account's file cache.
-  ///
-  /// deleteFile also CANCELS active downloads of the file, so the cleanup
-  /// only runs when nobody else is mid-transfer: the reader can be manually
-  /// downloading the same document through the chat view, and that transfer
-  /// is theirs — not ours to kill. While `is_downloading_active` holds, the
-  /// cache copy is skipped entirely (the next automatic download cleans it);
-  /// a failure is logged and never fails the download — the persisted
-  /// artifact is the global copy.
-  Future<void> _releaseTdlibCacheCopy(int fileId, bool active) async {
-    if (active) {
-      debugPrint(
-        '[emoji_channel_source] skipping TDLib cache release, download '
-        'still active elsewhere fileId=$fileId',
-      );
-      return;
-    }
-    try {
-      await _client.query({
-        '@type': 'deleteFile',
-        // deleteFile's file_id is an int32 in the TDLib scheme, unlike the
-        // string-encoded int64 file ids downloadFile/getFile carry.
-        'file_id': fileId,
-      }, timeout: const Duration(seconds: 10));
-    } catch (error) {
-      debugPrint(
-        '[emoji_channel_source] deleteFile failed fileId=$fileId '
-        'type=${error.runtimeType}',
-      );
     }
   }
 }

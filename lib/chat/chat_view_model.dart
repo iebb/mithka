@@ -926,6 +926,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  int _botCapabilityRevision = 0;
   bool peerIsBot = false;
 
   bool isBotApiAccount = false;

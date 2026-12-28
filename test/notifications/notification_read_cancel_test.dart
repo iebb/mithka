@@ -74,6 +74,14 @@ void main() {
     );
 
     NotificationController.shared.applyChatReadInboxUpdateForTesting({
+      '@client_id': clientId + 1,
+      'chat_id': chatId,
+      'last_read_inbox_message_id': 1000,
+    });
+    await settle();
+    expect(calls, isNot(contains('cancel')));
+
+    NotificationController.shared.applyChatReadInboxUpdateForTesting({
       '@client_id': clientId,
       'chat_id': chatId,
       'last_read_inbox_message_id': 900,
