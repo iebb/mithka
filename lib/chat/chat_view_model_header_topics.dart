@@ -143,6 +143,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
         peerSupergroupId = null;
         peerUserId = type?.int64('user_id');
         final uid = peerUserId;
+        Map<String, dynamic>? peerUser;
         if (uid != null) {
           try {
             final user = await _client.query({
@@ -150,6 +151,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
               'user_id': uid,
             });
             if (_chatOpenWorkIsStale) return;
+            peerUser = user;
             final restrictionReason = TDParse.restrictionReasonFor(user);
             if (restrictionReason != null &&
                 TDParse.isBlockingRestriction(user)) {
@@ -182,7 +184,12 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
           if (type?.type == 'chatTypePrivate') {
             unawaited(_loadPrivatePaidMessageInfo(uid));
             if (peerIsBot) {
-              await _loadBotInfo(uid);
+              await _loadBotInfo(
+                uid,
+                refreshTopics:
+                    peerUser != null &&
+                    TDParse.botUserTopicsAreUnresolved(peerUser),
+              );
               if (_chatOpenWorkIsStale) return;
             }
           }
@@ -1330,6 +1337,16 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     bool notify = true,
   }) {
     if (user.int64('id') != peerUserId) return;
+    _botCapabilityRevision++;
+    if (_mergePeerBotCapabilities(user) && notify) notifyListeners();
+  }
+
+  /// Merges a user object's bot-topic capability flags into this header's
+  /// state. Returns true when any flag changed; the caller decides whether
+  /// the change is notified on its own (the chat-open path batches it into
+  /// the header's final notify) or immediately (the live updateUser path).
+  bool _mergePeerBotCapabilities(Map<String, dynamic> user) {
+    if (user.int64('id') != peerUserId) return false;
     final nextIsBot = TDParse.isBotUser(user);
     final nextSupportsTopics = TDParse.botUserHasTopics(user);
     final nextBotTopicsManageable =
@@ -1338,7 +1355,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     if (peerIsBot == nextIsBot &&
         supportsBotTopics == nextSupportsTopics &&
         botTopicsManageable == nextBotTopicsManageable) {
-      return;
+      return false;
     }
     peerIsBot = nextIsBot;
     supportsBotTopics = nextSupportsTopics;
@@ -1347,7 +1364,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       forumTopicsLoading = false;
       forumTopics = const [];
     }
-    if (notify) notifyListeners();
+    return true;
   }
 
   /// Applies a live `updateUser` for the private-chat peer. A peer that
@@ -1442,14 +1459,16 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     return null;
   }
 
-  Future<void> _loadBotInfo(int userId) async {
+  Future<void> _loadBotInfo(int userId, {required bool refreshTopics}) async {
+    final revision = _botCapabilityRevision;
     try {
       final full = await _client.query({
         '@type': 'getUserFullInfo',
         'user_id': userId,
       });
+      if (_chatOpenWorkIsStale || peerUserId != userId) return;
       final info = full.obj('bot_info');
-      if (info == null) return;
+      if (info == null && !refreshTopics) return;
       // The bot's own identity travels with every command: the suggestion
       // list shows its avatar next to the command, the same way a group's
       // member bots do, and the row knows which bot it belongs to.
@@ -1457,6 +1476,19 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
       try {
         user = await _client.query({'@type': 'getUser', 'user_id': userId});
       } catch (_) {}
+      if (_chatOpenWorkIsStale || peerUserId != userId) return;
+      // Reuse the full-info refresh. A live updateUser wins over a late reply.
+      if (refreshTopics &&
+          revision == _botCapabilityRevision &&
+          user != null &&
+          !TDParse.botUserTopicsAreUnresolved(user) &&
+          _mergePeerBotCapabilities(user)) {
+        if (supportsTopics && forumTopics.isEmpty && !forumTopicsLoading) {
+          unawaited(loadForumTopics());
+        }
+        notifyListeners();
+      }
+      if (info == null) return;
       final username = user == null ? '' : ChatViewModel._primaryUsername(user);
       final parsedName = user == null ? '' : TDParse.userName(user).trim();
       final botName = parsedName.isNotEmpty

@@ -289,6 +289,23 @@ void main() {
     while (tester.takeException() != null) {}
   });
 
+  testWidgets('a profile without a phone number renders no eye toggle', (
+    tester,
+  ) async {
+    // ID/username identity lines still render, but there is no phone row to
+    // hide, so the eye must be absent.
+    user['usernames'] = {
+      '@type': 'usernames',
+      'active_usernames': ['peerhandle'],
+    };
+    await pumpProfile(tester);
+    expect(find.byKey(const ValueKey('profileUsernamePill')), findsOneWidget);
+    expect(find.text('Phone'), findsNothing);
+    expect(find.byIcon(HeroAppIcons.eyeSlash.data), findsNothing);
+    expect(find.byIcon(HeroAppIcons.eye.data), findsNothing);
+    while (tester.takeException() != null) {}
+  });
+
   testWidgets('blocked user offers unblock, which clears the block list', (
     tester,
   ) async {

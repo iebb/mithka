@@ -13,6 +13,21 @@ abstract final class TDParse {
   static bool botUserHasTopics(Map<String, dynamic> user) =>
       isBotUser(user) && (user.obj('type')?.boolean('has_topics') ?? false);
 
+  /// A bot user object whose `userTypeBot` carries no `has_topics` field
+  /// at all — a partial/cached user that predates the bot's topic
+  /// capabilities. Distinct from an explicit `false`, which is the server's
+  /// authoritative answer that the bot has no topics.
+  static bool botUserTopicsAreUnresolved(Map<String, dynamic> user) {
+    final type = user.obj('type');
+    if (type == null) return false;
+    switch (type.type) {
+      case 'userTypeBot':
+      case 'userTypeRegularBot':
+        return type.boolean('has_topics') == null;
+    }
+    return false;
+  }
+
   static ChatKind chatKind(Map<String, dynamic> chat) {
     final t = chat.obj('type');
     switch (t?.type) {

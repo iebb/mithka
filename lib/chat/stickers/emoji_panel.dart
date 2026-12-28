@@ -498,18 +498,37 @@ class _EmojiPanelCellState extends State<EmojiPanelCell>
   static const double _previewWidth = 76.0;
   static const double _previewHeight = 88.0;
 
-  late final AnimationController _pop = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 150),
-  );
+  AnimationController? _pop;
+  Animation<double>? _popScale;
   OverlayEntry? _previewEntry;
   bool _pointerIsMouse = false;
 
   @override
   void dispose() {
     _removePreviewEntry();
-    _pop.dispose();
+    _pop?.dispose();
     super.dispose();
+  }
+
+  /// The pop animation is created on the first tap/long-press, not on mount:
+  /// a grid mounts dozens of cells at once, and a ticker plus curved animation
+  /// per cell on the open frame is pure cost until the user actually picks one.
+  void _playPop() {
+    if (AppMotion.isReduced(context)) return;
+    if (_pop == null) {
+      final controller = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 150),
+      );
+      _popScale = Tween<double>(
+        begin: 1,
+        end: 1.16,
+      ).animate(CurvedAnimation(parent: controller, curve: Curves.easeOut));
+      setState(() => _pop = controller);
+    }
+    _pop!
+      ..value = 1
+      ..reverse();
   }
 
   bool get _isCustom =>
@@ -524,10 +543,7 @@ class _EmojiPanelCellState extends State<EmojiPanelCell>
   void _handleTap() {
     _fireHaptic();
     widget.onTap();
-    if (AppMotion.isReduced(context)) return;
-    _pop
-      ..value = 1
-      ..reverse();
+    _playPop();
   }
 
   void _fireHaptic() {
@@ -565,10 +581,7 @@ class _EmojiPanelCellState extends State<EmojiPanelCell>
       ),
     );
     overlay.insert(_previewEntry!);
-    if (AppMotion.isReduced(context)) return;
-    _pop
-      ..value = 1
-      ..reverse();
+    _playPop();
   }
 
   void _dismissPreview() {
@@ -608,6 +621,11 @@ class _EmojiPanelCellState extends State<EmojiPanelCell>
             textScaler: TextScaler.noScaling,
             style: const TextStyle(fontSize: 26),
           );
+    final popScale = _popScale;
+    final cell = SizedBox.square(
+      dimension: widget.size + 10,
+      child: Center(child: glyph),
+    );
     return Listener(
       onPointerDown: (event) =>
           _pointerIsMouse = event.kind == PointerDeviceKind.mouse,
@@ -618,16 +636,9 @@ class _EmojiPanelCellState extends State<EmojiPanelCell>
         onLongPressEnd: (_) => _onLongPressEnd(),
         onLongPressCancel: _dismissPreview,
         child: Center(
-          child: ScaleTransition(
-            scale: Tween<double>(
-              begin: 1,
-              end: 1.16,
-            ).animate(CurvedAnimation(parent: _pop, curve: Curves.easeOut)),
-            child: SizedBox.square(
-              dimension: widget.size + 10,
-              child: Center(child: glyph),
-            ),
-          ),
+          child: popScale == null
+              ? cell
+              : ScaleTransition(scale: popScale, child: cell),
         ),
       ),
     );
