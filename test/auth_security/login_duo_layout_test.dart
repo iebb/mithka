@@ -119,57 +119,55 @@ void main() {
   );
 
   if (const bool.fromEnvironment('MITHKA_OHOS')) {
-    testWidgets(
-      'HarmonyOS offers local restore on compact and split login',
-      (tester) async {
-        const channel = MethodChannel('mithka/account_backup');
-        final messenger = tester.binding.defaultBinaryMessenger;
-        final calls = <String>[];
-        messenger.setMockMethodCallHandler(channel, (call) async {
-          calls.add(call.method);
-          if (call.method == 'isLocalStorageSupported') return true;
-          if (call.method == 'getAllSessions') {
-            expect(call.arguments, {'storage': 'local'});
-            return <Object?>[];
-          }
-          return null;
-        });
-        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-        for (final compact in [true, false]) {
-          await _pump(
-            tester,
-            size: compact ? const Size(390, 844) : _openedSize,
-            top: compact ? 48 : 82,
-            data: compact ? null : _openedDuo,
-            scale: 1,
-          );
-          final restore = find.byKey(const ValueKey('login-restore'));
-          expect(restore, findsOneWidget);
-          await tester.tap(restore);
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 500));
-          await tester.pump();
-          expect(
-            find.text(AppStrings.t(AppStringKeys.accountBackupLoadSession)),
-            findsOneWidget,
-          );
-          expect(
-            find.text(AppStrings.t(AppStringKeys.accountBackupSaveOnDevice)),
-            findsNothing,
-          );
-          expect(
-            find.text(AppStrings.t(AppStringKeys.accountBackupLoginAndroid)),
-            findsNothing,
-          );
-          await tester.pumpWidget(const SizedBox.shrink());
-          await tester.pump();
+    testWidgets('HarmonyOS offers local restore on compact and split login', (
+      tester,
+    ) async {
+      const channel = MethodChannel('mithka/account_backup');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'isLocalStorageSupported') return true;
+        if (call.method == 'getAllSessions') {
+          expect(call.arguments, {'storage': 'local'});
+          return <Object?>[];
         }
-        expect(calls, contains('getAllSessions'));
-        expect(calls, isNot(contains('isSupported')));
-        expect(calls, isNot(contains('saveSession')));
-      },
-      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-    );
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      for (final compact in [true, false]) {
+        await _pump(
+          tester,
+          size: compact ? const Size(390, 844) : _openedSize,
+          top: compact ? 48 : 82,
+          data: compact ? null : _openedDuo,
+          scale: 1,
+        );
+        final restore = find.byKey(const ValueKey('login-restore'));
+        expect(restore, findsOneWidget);
+        await tester.tap(restore);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump();
+        expect(
+          find.text(AppStrings.t(AppStringKeys.accountBackupLoadSession)),
+          findsOneWidget,
+        );
+        expect(
+          find.text(AppStrings.t(AppStringKeys.accountBackupSaveOnDevice)),
+          findsNothing,
+        );
+        expect(
+          find.text(AppStrings.t(AppStringKeys.accountBackupLoginAndroid)),
+          findsNothing,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      }
+      expect(calls, contains('getAllSessions'));
+      expect(calls, isNot(contains('isSupported')));
+      expect(calls, isNot(contains('saveSession')));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   }
 
   for (final s in const [1.0, 0.9, 2.2]) {
@@ -306,18 +304,16 @@ void main() {
     );
   }
 
-  testWidgets(
-    'opened Duo without cluster geometry keeps the inset sidebar',
-    (tester) async {
-      await _pump(tester, size: _openedSize, top: 82, data: null, scale: 1);
-      expect(find.byKey(const ValueKey('login-duo-menu')), findsNothing);
-      expect(
-        tester.getRect(find.byKey(const ValueKey('login-sidebar-scroll'))).top,
-        moreOrLessEquals(82),
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-  );
+  testWidgets('opened Duo without cluster geometry keeps the inset sidebar', (
+    tester,
+  ) async {
+    await _pump(tester, size: _openedSize, top: 82, data: null, scale: 1);
+    expect(find.byKey(const ValueKey('login-duo-menu')), findsNothing);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('login-sidebar-scroll'))).top,
+      moreOrLessEquals(82),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   for (final (name, size, top, data) in const [
     ('closed-duo', Size(466, 1000), 82.0, _closedDuo),
@@ -341,25 +337,21 @@ void main() {
     );
   }
 
-  testWidgets(
-    'an iPad window keeps the inset sidebar',
-    (tester) async {
-      await _pump(
-        tester,
-        size: const Size(1180, 820),
-        top: 24,
-        data: null,
-        scale: 1,
-      );
-      await _captureIfEnabled(tester, 'ipad-100');
-      expect(find.byKey(const ValueKey('login-duo-menu')), findsNothing);
-      final sidebar = tester.getRect(
-        find.byKey(const ValueKey('login-sidebar-scroll')),
-      );
-      expect(sidebar.width, moreOrLessEquals(184));
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-  );
+  testWidgets('an iPad window keeps the inset sidebar', (tester) async {
+    await _pump(
+      tester,
+      size: const Size(1180, 820),
+      top: 24,
+      data: null,
+      scale: 1,
+    );
+    await _captureIfEnabled(tester, 'ipad-100');
+    expect(find.byKey(const ValueKey('login-duo-menu')), findsNothing);
+    final sidebar = tester.getRect(
+      find.byKey(const ValueKey('login-sidebar-scroll')),
+    );
+    expect(sidebar.width, moreOrLessEquals(184));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }
 
 String _rect(Rect r) =>

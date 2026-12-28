@@ -39,7 +39,7 @@ external Beta App Review submission on the same best-effort terms.
 
 ## Deterministic build preparation
 
-The action uses Flutter 3.44.2 and delegates source preparation to
+The action uses [Flutter](../.fvmrc) and delegates source preparation to
 `ci_scripts/macos_post_clone.sh`. The helper:
 
 1. writes `lib/config/secrets.dart` without logging its values;

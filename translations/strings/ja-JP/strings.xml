@@ -1332,9 +1332,6 @@
     <string name="chatSearchJumpToDate">日付へ移動</string>
     <string name="chatSearchNoMessagesAtDate">その日のメッセージはありません</string>
     <string name="chatSearchDateJumpFailed">その日のメッセージを読み込めませんでした</string>
-    <string name="chatSearchFromClear">送信者フィルターを解除</string>
-    <string name="chatSearchFromFilter">送信者</string>
-    <string name="chatSearchFromSearchHint">メンバーまたは @ユーザー名を検索</string>
     <string name="chatSearchOlderMatch">古い検索結果へ</string>
     <plurals name="chatSearchResultCount">
         <item quantity="other">{count} 件の結果</item>
@@ -2015,6 +2012,7 @@
     <string name="groupAdministrationValue1JoinedMembers">参加メンバー {value1} 人</string>
     <string name="groupAdministrationValue1Pending">承認待ち {value1} 人</string>
     <string name="groupAdministrationValue1PurchaseOptions">購入オプション {value1} 件</string>
+    <string name="groupAdministrationValue1ReadyToLaunch">{value1} 件開始可能</string>
     <string name="groupAdministrationViaSharedFolder">共有フォルダー経由</string>
     <string name="groupAppearanceAutomaticTranslation">自動翻訳</string>
     <string name="groupAppearanceBoostLevel">現在のブーストレベル: {value1}</string>

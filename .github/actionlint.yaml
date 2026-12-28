@@ -1,8 +1,3 @@
-self-hosted-runner:
-  labels:
-    - mithka-physical-ios
-    - mithka-physical-android
-
 paths:
   .github/workflows/ios-testflight.yml:
     ignore:

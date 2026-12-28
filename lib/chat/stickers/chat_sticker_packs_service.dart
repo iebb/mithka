@@ -175,17 +175,12 @@ class ChatPackReferences {
       final type = reaction.obj('type');
       if (type?.type != 'reactionTypeCustomEmoji') continue;
       // Every reactor is a use; TDLib names only the most recent reactors.
-      _addEmoji(
-        type!.int64('custom_emoji_id'),
-        date,
-        [
-          for (final sender
-              in reaction.objects('recent_sender_ids') ??
-                  const <Map<String, dynamic>>[])
-            ?senderKey(sender),
-        ],
-        count: math.max(1, reaction.integer('total_count') ?? 1),
-      );
+      _addEmoji(type!.int64('custom_emoji_id'), date, [
+        for (final sender
+            in reaction.objects('recent_sender_ids') ??
+                const <Map<String, dynamic>>[])
+          ?senderKey(sender),
+      ], count: math.max(1, reaction.integer('total_count') ?? 1));
     }
   }
 

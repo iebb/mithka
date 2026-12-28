@@ -136,38 +136,36 @@ void main() {
     while (tester.takeException() != null) {}
   });
 
-  testWidgets(
-    'the header avatar keeps the desktop header metric',
-    (tester) async {
-      tester.view.physicalSize = const Size(780, 1600);
-      tester.view.devicePixelRatio = 3;
-      addTearDown(tester.view.reset);
-      SharedPreferences.setMockInitialValues(const {});
-      final theme = ThemeController(await SharedPreferences.getInstance());
-      addTearDown(theme.dispose);
-      await tester.pumpWidget(host(theme));
-      await tester.pump();
-      for (var i = 0; i < 20; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
+  testWidgets('the header avatar keeps the desktop header metric', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(780, 1600);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues(const {});
+    final theme = ThemeController(await SharedPreferences.getInstance());
+    addTearDown(theme.dispose);
+    await tester.pumpWidget(host(theme));
+    await tester.pump();
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
-      // Desktop is untouched by the mobile resize: the artwork keeps the
-      // desktop headerAvatarSize (36) inside the desktop hit target (36).
-      final avatar = find.byType(PhotoAvatar).first;
-      final avatarRect = tester.getRect(avatar);
-      expect(avatarRect.height, AppMetric.chatHeaderAvatarSize());
-      expect(avatarRect.height, AppMetric.headerAvatarSize);
-      final hitRect = tester.getRect(
-        find
-            .ancestor(of: avatar, matching: find.byType(AppInteractiveSurface))
-            .first,
-      );
-      expect(hitRect.width, AppMetric.chatHeaderHitTarget());
-      expect(hitRect.height, AppMetric.chatHeaderHitTarget());
-      expect(hitRect.height, AppMetric.hitTarget);
-      expect(avatarRect.left, hitRect.left);
-      while (tester.takeException() != null) {}
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
-  );
+    // Desktop is untouched by the mobile resize: the artwork keeps the
+    // desktop headerAvatarSize (36) inside the desktop hit target (36).
+    final avatar = find.byType(PhotoAvatar).first;
+    final avatarRect = tester.getRect(avatar);
+    expect(avatarRect.height, AppMetric.chatHeaderAvatarSize());
+    expect(avatarRect.height, AppMetric.headerAvatarSize);
+    final hitRect = tester.getRect(
+      find
+          .ancestor(of: avatar, matching: find.byType(AppInteractiveSurface))
+          .first,
+    );
+    expect(hitRect.width, AppMetric.chatHeaderHitTarget());
+    expect(hitRect.height, AppMetric.chatHeaderHitTarget());
+    expect(hitRect.height, AppMetric.hitTarget);
+    expect(avatarRect.left, hitRect.left);
+    while (tester.takeException() != null) {}
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 }

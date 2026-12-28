@@ -430,7 +430,7 @@ final class _VideoServerFixture {
       if (range != null) {
         request.headers.set(HttpHeaders.rangeHeader, range);
       }
-      return request.close();
+      return await request.close();
     } catch (_) {
       client.close(force: true);
       _clients.remove(client);

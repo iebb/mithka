@@ -1335,9 +1335,6 @@
     <string name="chatSearchJumpToDate">Zu Datum springen</string>
     <string name="chatSearchNoMessagesAtDate">Keine Nachrichten an diesem Datum</string>
     <string name="chatSearchDateJumpFailed">Nachrichten für diesen Tag konnten nicht geladen werden</string>
-    <string name="chatSearchFromClear">Absenderfilter entfernen</string>
-    <string name="chatSearchFromFilter">Von</string>
-    <string name="chatSearchFromSearchHint">Mitglieder oder @Benutzername suchen</string>
     <string name="chatSearchOlderMatch">Älterer Treffer</string>
     <plurals name="chatSearchResultCount">
         <item quantity="one">{count} Ergebnis</item>
@@ -2023,6 +2020,7 @@
     <string name="groupAdministrationValue1JoinedMembers">{value1} Mitglieder beigetreten</string>
     <string name="groupAdministrationValue1Pending">{value1} ausstehend</string>
     <string name="groupAdministrationValue1PurchaseOptions">{value1} Kaufoptionen</string>
+    <string name="groupAdministrationValue1ReadyToLaunch">{value1} startbereit</string>
     <string name="groupAdministrationViaSharedFolder">Über freigegebenen Ordner</string>
     <string name="groupAppearanceAutomaticTranslation">Automatische Übersetzung</string>
     <string name="groupAppearanceBoostLevel">Aktuelle Boost-Stufe: {value1}</string>

@@ -72,11 +72,9 @@ void main() {
       heldSets.release();
       await _settleStore();
 
-      expect(
-        EmojiStore.shared.customPacks.map((pack) => pack.id),
-        [_beta.id],
-        reason: 'the finished load for the old account lost its ownership',
-      );
+      expect(EmojiStore.shared.customPacks.map((pack) => pack.id), [
+        _beta.id,
+      ], reason: 'the finished load for the old account lost its ownership');
       expect(
         [
           for (final call in _registry.calls)
@@ -112,11 +110,9 @@ void main() {
       heldSets.release();
       await _settleStore();
 
-      expect(
-        EmojiStore.shared.customPacks.map((pack) => pack.id),
-        [_beta.id],
-        reason: 'a stale failure must not touch the new account packs',
-      );
+      expect(EmojiStore.shared.customPacks.map((pack) => pack.id), [
+        _beta.id,
+      ], reason: 'a stale failure must not touch the new account packs');
       expect(EmojiStore.shared.isPremium, isTrue);
 
       // If the stale failure cleared `_loaded`, this would fetch everything again.
@@ -155,11 +151,9 @@ void main() {
       heldSets.release();
       await _settleStore();
 
-      expect(
-        EmojiStore.shared.customPacks.map((pack) => pack.id),
-        [_beta.id],
-        reason: 'the newer load owns the store even for the same account',
-      );
+      expect(EmojiStore.shared.customPacks.map((pack) => pack.id), [
+        _beta.id,
+      ], reason: 'the newer load owns the store even for the same account');
     },
   );
 

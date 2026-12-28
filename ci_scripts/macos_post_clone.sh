@@ -16,7 +16,6 @@
 
 set -eu
 
-FLUTTER_VERSION="3.44.2"
 COCOAPODS_VERSION="1.17.0"
 
 retry() {
@@ -55,6 +54,7 @@ ensure_cocoapods() {
 
 REPO="${CI_PRIMARY_REPOSITORY_PATH:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$REPO"
+FLUTTER_VERSION="$(plutil -extract flutter raw .fvmrc)"
 
 if [ -n "${MITHKA_CI_PLATFORM:-}" ] && [ "$MITHKA_CI_PLATFORM" != "macos" ]; then
   echo "error: macOS setup invoked for platform $MITHKA_CI_PLATFORM" >&2

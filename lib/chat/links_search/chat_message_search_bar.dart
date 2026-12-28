@@ -12,7 +12,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../app/ipad_window_chrome.dart';
-import '../../chats/search_token_suggestions.dart';
 import '../../chats/search_token_views.dart';
 import '../../components/app_date_picker.dart';
 import '../../components/app_icons.dart';
@@ -21,7 +20,6 @@ import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
-import '../../platform/adaptive_platform.dart';
 import '../../platform/keyboard_modifiers.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_motion.dart';
@@ -41,7 +39,6 @@ class ChatSearchHeaderBar extends StatelessWidget {
     this.showDivider = true,
     this.showSteppers = false,
     this.onJumpToMessage,
-    this.onDateJump,
   });
 
   final ChatMessageSearchController controller;
@@ -60,11 +57,6 @@ class ChatSearchHeaderBar extends StatelessWidget {
   /// untouched — so the landing is the caller's plain scroll, not
   /// [ChatMessageSearchController.onActivateResult].
   final ValueChanged<ChatMessage>? onJumpToMessage;
-
-  /// Owns the date lookup, waiting feedback, landing and failure reporting.
-  /// When null, the header keeps its standalone lookup + [onJumpToMessage]
-  /// fallback.
-  final Future<void> Function(DateTime date)? onDateJump;
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -122,12 +114,11 @@ class ChatSearchHeaderBar extends StatelessWidget {
       Expanded(
         child: _ChatSearchField(controller: controller, onClose: onClose),
       ),
-      if (onJumpToMessage != null || onDateJump != null) ...[
+      if (onJumpToMessage != null) ...[
         const SizedBox(width: AppSpacing.xs),
         _ChatSearchDateJump(
           controller: controller,
-          onJumpToMessage: onJumpToMessage,
-          onDateJump: onDateJump,
+          onJumpToMessage: onJumpToMessage!,
         ),
       ],
       if (showSteppers) ...[
@@ -145,12 +136,10 @@ class _ChatSearchDateJump extends StatelessWidget {
   const _ChatSearchDateJump({
     required this.controller,
     required this.onJumpToMessage,
-    required this.onDateJump,
   });
 
   final ChatMessageSearchController controller;
-  final ValueChanged<ChatMessage>? onJumpToMessage;
-  final Future<void> Function(DateTime date)? onDateJump;
+  final ValueChanged<ChatMessage> onJumpToMessage;
 
   Future<void> _pick(BuildContext context) async {
     final session = controller.sessionToken;
@@ -162,28 +151,9 @@ class _ChatSearchDateJump extends StatelessWidget {
       initialDate: now,
       firstDate: DateTime(2009, 8),
       lastDate: now,
-      allowUnprovenDays: true,
-      selectableDayPredicate: (day) async {
-        // `hasMessages` proves the day holds messages; `empty` proves it holds
-        // none. `unresolved` (404, history not loaded, any error) proves
-        // nothing — and "cannot prove" is not "proof of empty": an unresolved
-        // day is still offered as tappable so the user can attempt the jump.
-        // TDLib's anchor query loads history as a side effect, so the jump can
-        // settle where the probe could not. Only a proven-empty day stays
-        // rejected, keeping unproven days distinguishable from empty ones.
-        final probe = await controller.probeDayMessages(day);
-        return probe == DateDayProbe.empty
-            ? AppDateDayProbe.rejected
-            : AppDateDayProbe.proven;
-      },
     );
     if (date == null || !context.mounted) return;
     if (!controller.isCurrentSession(session)) return;
-    final onDateJump = this.onDateJump;
-    if (onDateJump != null) {
-      await onDateJump(date);
-      return;
-    }
     final lookup = await controller.messageAtDate(date);
     // A lookup superseded by a close/reopen (or a newer pick) must neither
     // land nor toast: the answer belongs to a session the user left behind.
@@ -202,7 +172,7 @@ class _ChatSearchDateJump extends StatelessWidget {
       );
       return;
     }
-    onJumpToMessage?.call(message);
+    onJumpToMessage(message);
   }
 
   @override
@@ -212,15 +182,14 @@ class _ChatSearchDateJump extends StatelessWidget {
       key: const ValueKey('chatSearchDateJump'),
       semanticLabel: AppStringKeys.chatSearchJumpToDate.l10n(context),
       onTap: () => unawaited(_pick(context)),
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: SizedBox(
-        width: AppMetric.hitTarget,
-        height: AppMetric.hitTarget,
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      child: SizedBox.square(
+        dimension: 24,
         child: Center(
           child: AppIcon(
             HeroAppIcons.calendarDays,
-            size: AppIconSize.nav,
-            color: c.textPrimary,
+            size: AppIconSize.xs,
+            color: c.textTertiary,
           ),
         ),
       ),
@@ -228,95 +197,72 @@ class _ChatSearchDateJump extends StatelessWidget {
   }
 }
 
-/// The independent sender filter. Unset it reads as a plain "From" chip; once
-/// a sender is picked it carries their name and its own clear affordance. It
-/// sits beside the message-kind chips so the sender, the kind and the typed
-/// text can all be combined.
-class _ChatSearchFromFilter extends StatelessWidget {
-  const _ChatSearchFromFilter({required this.controller});
+/// A resolved `from:` token, shown so the narrowed search is visible rather
+/// than implied by a shrinking result list.
+class _ChatSearchSenderChip extends StatelessWidget {
+  const _ChatSearchSenderChip({required this.name, required this.onRemove});
 
-  final ChatMessageSearchController controller;
+  final String name;
+  final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
-    final sender = controller.senderName;
-    if (sender == null) {
-      return SettingsFilterChip(
-        key: const ValueKey('chatSearchFromFilter'),
-        label: AppStringKeys.chatSearchFromFilter.l10n(context),
-        icon: HeroAppIcons.circleUser,
-        selected: false,
-        onTap: () => unawaited(
-          showChatSearchSenderPicker(context: context, controller: controller),
-        ),
-      );
-    }
-    final c = context.colors;
-    final dense = isDesktopTargetPlatform();
-    final radius = BorderRadius.circular(dense ? 8 : 18);
-    final foreground = c.linkBlue;
-    return AppInteractiveSurface(
-      key: const ValueKey('chatSearchFromFilter'),
-      semanticLabel: sender,
-      selected: true,
-      onTap: () => unawaited(
-        showChatSearchSenderPicker(context: context, controller: controller),
+    final style = AppTextStyle.caption(
+      AppTheme.brand,
+      weight: AppTextWeight.medium,
+    );
+    return Container(
+      key: const ValueKey('chatSearchSenderChip'),
+      height: 20,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: AppTheme.brand.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
-      borderRadius: radius,
-      child: Container(
-        constraints: BoxConstraints(minHeight: dense ? 36 : 42),
-        padding: const EdgeInsetsDirectional.only(start: 12, end: 2),
-        decoration: BoxDecoration(
-          color: foreground.withValues(alpha: 0.13),
-          borderRadius: radius,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppIcon(
-              HeroAppIcons.circleUser,
-              size: dense ? 15 : 18,
-              color: foreground,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            AppStringKeys.chatSearchTokenFrom.l10n(context),
+            style: style.copyWith(
+              color: AppTheme.brand.withValues(alpha: 0.75),
             ),
-            const SizedBox(width: AppSpacing.sm),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 130),
+          ),
+          const SizedBox(width: 3),
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 110),
               child: Text(
-                sender,
+                name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: foreground,
-                  fontSize: dense ? AppTextSize.footnote : AppTextSize.callout,
-                  fontWeight: AppTextWeight.semibold,
+                style: style,
+              ),
+            ),
+          ),
+          AppInteractiveSurface(
+            key: const ValueKey('chatSearchSenderChipRemove'),
+            semanticLabel: AppStringKeys.desktopSearchScopeRemove.l10n(context),
+            onTap: onRemove,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            child: SizedBox.square(
+              dimension: 24,
+              child: Center(
+                child: AppIcon(
+                  HeroAppIcons.xmark,
+                  size: 10,
+                  color: AppTheme.brand,
                 ),
               ),
             ),
-            const SizedBox(width: AppSpacing.xxs),
-            AppInteractiveSurface(
-              key: const ValueKey('chatSearchFromFilterRemove'),
-              semanticLabel: AppStringKeys.chatSearchFromClear.l10n(context),
-              onTap: controller.clearSender,
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              child: SizedBox.square(
-                dimension: 26,
-                child: Center(
-                  child: AppIcon(
-                    HeroAppIcons.xmark,
-                    size: AppIconSize.sm,
-                    color: foreground,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// Narrows a chat's search: the sender to narrow to, then the kind of message.
+/// Narrows a chat's search to one kind of message.
 ///
 /// The strip stays out of the way until search is actually open, and scrolls
 /// horizontally so a narrow phone never truncates the last chip.
@@ -333,224 +279,26 @@ class ChatSearchFilterStrip extends StatelessWidget {
     builder: (context, _) => SizedBox(
       key: const ValueKey('chatSearchFilterStrip'),
       height: height,
-      child: SingleChildScrollView(
+      child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.xl,
           vertical: AppSpacing.xs,
         ),
-        child: Row(
-          children: [
-            _ChatSearchFromFilter(controller: controller),
-            Container(
-              width: 0.5,
-              height: 20,
-              margin: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              color: context.colors.divider,
-            ),
-            for (var i = 0; i < ChatSearchFilter.values.length; i++) ...[
-              if (i > 0) const SizedBox(width: AppSpacing.sm),
-              SettingsFilterChip(
-                key: ValueKey(
-                  'chatSearchFilter-${ChatSearchFilter.values[i].name}',
-                ),
-                label: ChatSearchFilter.values[i].labelKey.l10n(context),
-                selected: controller.filter == ChatSearchFilter.values[i],
-                onTap: () => controller.setFilter(ChatSearchFilter.values[i]),
-              ),
-            ],
-          ],
-        ),
+        itemCount: ChatSearchFilter.values.length,
+        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
+        itemBuilder: (context, index) {
+          final filter = ChatSearchFilter.values[index];
+          return SettingsFilterChip(
+            key: ValueKey('chatSearchFilter-${filter.name}'),
+            label: filter.labelKey.l10n(context),
+            selected: controller.filter == filter,
+            onTap: () => controller.setFilter(filter),
+          );
+        },
       ),
     ),
   );
-}
-
-/// Lets the user pick the sender in-chat search narrows to. The chat's members
-/// are listed with avatars and searchable by name, username or id; picking one
-/// keeps the typed text and the kind filter untouched.
-Future<void> showChatSearchSenderPicker({
-  required BuildContext context,
-  required ChatMessageSearchController controller,
-}) {
-  final c = context.colors;
-  return showAppModalSheet<void>(
-    context: context,
-    backgroundColor: c.panelBackground,
-    isScrollControlled: true,
-    showDragHandle: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-    ),
-    constraints: BoxConstraints(
-      maxHeight: MediaQuery.sizeOf(context).height * 0.72,
-    ),
-    builder: (sheetContext) => _ChatSearchSenderPicker(controller: controller),
-  );
-}
-
-class _ChatSearchSenderPicker extends StatefulWidget {
-  const _ChatSearchSenderPicker({required this.controller});
-
-  final ChatMessageSearchController controller;
-
-  @override
-  State<_ChatSearchSenderPicker> createState() =>
-      _ChatSearchSenderPickerState();
-}
-
-class _ChatSearchSenderPickerState extends State<_ChatSearchSenderPicker> {
-  static const Duration _debounceDelay = Duration(milliseconds: 220);
-
-  final TextEditingController _query = TextEditingController();
-  final FocusNode _focus = FocusNode();
-  List<ChatSearchTokenSuggestion> _suggestions = const [];
-  bool _loading = true;
-  Timer? _debounce;
-  int _generation = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _query.addListener(_onQueryChanged);
-    unawaited(_load(''));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
-  }
-
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    _query.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  void _onQueryChanged() {
-    _debounce?.cancel();
-    _debounce = Timer(_debounceDelay, () => unawaited(_load(_query.text)));
-  }
-
-  Future<void> _load(String query) async {
-    final generation = ++_generation;
-    if (mounted && !_loading) setState(() => _loading = true);
-    List<ChatSearchTokenSuggestion> results;
-    try {
-      results = await widget.controller.suggestSenders(query);
-    } catch (_) {
-      results = const [];
-    }
-    if (!mounted || generation != _generation) return;
-    setState(() {
-      _suggestions = results;
-      _loading = false;
-    });
-  }
-
-  void _pick(ChatSearchTokenSuggestion suggestion) {
-    widget.controller.setSender(userId: suggestion.id, name: suggestion.title);
-    Navigator.of(context).pop();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                0,
-                AppSpacing.lg,
-                AppSpacing.md,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      AppStringKeys.searchTokenFromTitle.l10n(context),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.callout(
-                        c.textPrimary,
-                        weight: AppTextWeight.semibold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                0,
-                AppSpacing.lg,
-                AppSpacing.sm,
-              ),
-              child: Container(
-                height: AppMetric.searchHeight,
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                decoration: BoxDecoration(
-                  color: c.searchFill,
-                  borderRadius: BorderRadius.circular(AppRadius.control),
-                  border: Border.all(
-                    color: c.divider.withValues(alpha: 0.55),
-                    width: 0.5,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    AppIcon(
-                      HeroAppIcons.magnifyingGlass,
-                      size: AppMetric.searchIcon,
-                      color: c.textTertiary,
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: TextField(
-                        key: const ValueKey('chatSearchFromSearchField'),
-                        controller: _query,
-                        focusNode: _focus,
-                        autocorrect: false,
-                        style: AppTextStyle.body(c.textPrimary),
-                        cursorColor: AppTheme.brand,
-                        decoration: InputDecoration(
-                          isCollapsed: true,
-                          border: InputBorder.none,
-                          hintText: AppStringKeys.chatSearchFromSearchHint.l10n(
-                            context,
-                          ),
-                          hintStyle: AppTextStyle.body(c.textTertiary),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Flexible(
-              child: _loading && _suggestions.isEmpty
-                  ? const Padding(
-                      padding: EdgeInsets.all(AppSpacing.section),
-                      child: Center(child: AppActivityIndicator(size: 22)),
-                    )
-                  : SearchTokenSuggestionList(
-                      key: const ValueKey('chatSearchSenderList'),
-                      suggestions: _suggestions,
-                      onPick: _pick,
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _ChatSearchField extends StatelessWidget {
@@ -597,7 +345,9 @@ class _ChatSearchField extends StatelessWidget {
     final counter = controller.hasResults
         ? AppStrings.t(AppStringKeys.chatSearchMatchCounter, {
             'value1': '${controller.matchPosition}',
-            'value2': '${controller.matchCount}',
+            'value2': controller.hasPartialCount
+                ? '…'
+                : '${controller.matchCount}',
           })
         : null;
     return Container(
@@ -621,6 +371,13 @@ class _ChatSearchField extends StatelessWidget {
             color: c.textTertiary,
           ),
           const SizedBox(width: AppSpacing.sm),
+          if (controller.senderName case final sender?) ...[
+            _ChatSearchSenderChip(
+              name: sender,
+              onRemove: controller.clearSender,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+          ],
           Expanded(
             child: Focus(
               onKeyEvent: _handleKey,
@@ -635,7 +392,11 @@ class _ChatSearchField extends StatelessWidget {
                 decoration: InputDecoration(
                   isCollapsed: true,
                   border: InputBorder.none,
-                  hintText: AppStringKeys.chatSearchInThisChat.l10n(context),
+                  hintText:
+                      (controller.hasSearch
+                              ? AppStringKeys.chatSearchInThisChat
+                              : AppStringKeys.chatSearchTokenHint)
+                          .l10n(context),
                   hintStyle: AppTextStyle.body(c.textTertiary),
                 ),
                 onChanged: controller.updateQuery,
@@ -770,6 +531,7 @@ class ChatSearchNavigator extends StatelessWidget {
   Widget _build(BuildContext context) {
     final c = context.colors;
     final canShowResults = controller.hasResults;
+    final canContinue = !canShowResults && controller.canStepOlder;
     return Container(
       key: const ValueKey('chatSearchNavigator'),
       decoration: BoxDecoration(
@@ -787,11 +549,17 @@ class ChatSearchNavigator extends StatelessWidget {
                 Expanded(
                   child: AppInteractiveSurface(
                     key: const ValueKey('chatSearchShowResults'),
-                    semanticLabel: AppStringKeys.chatSearchAllResults.l10n(
-                      context,
-                    ),
-                    enabled: canShowResults,
-                    onTap: canShowResults ? onShowResults : null,
+                    semanticLabel:
+                        (canContinue
+                                ? AppStringKeys.publicDiscoveryLoadMore
+                                : AppStringKeys.chatSearchAllResults)
+                            .l10n(context),
+                    enabled: canShowResults || canContinue,
+                    onTap: canShowResults
+                        ? onShowResults
+                        : canContinue
+                        ? controller.stepOlder
+                        : null,
                     borderRadius: BorderRadius.circular(AppRadius.control),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -841,6 +609,18 @@ String chatSearchStatusLabel(
   if (!controller.hasSearch) {
     return AppStringKeys.chatSearchMessagePlaceholder.l10n(context);
   }
+  if (controller.hasPartialCount) {
+    if (controller.hasResults) {
+      return AppStrings.t(AppStringKeys.chatSearchMatchCounter, {
+        'value1': '${controller.matchPosition}',
+        'value2': '…',
+      });
+    }
+    return (controller.isLoadingMore
+            ? AppStringKeys.chatSearchSearching
+            : AppStringKeys.publicDiscoveryLoadMore)
+        .l10n(context);
+  }
   if (controller.hasResults) {
     return AppStrings.plural(
       AppStringKeys.chatSearchResultCount,
@@ -854,7 +634,7 @@ String chatSearchStatusLabel(
 
 /// The hit list a wide chat keeps beside the transcript. The same list is what
 /// a narrow chat shows in its results sheet.
-class ChatSearchResultsPane extends StatefulWidget {
+class ChatSearchResultsPane extends StatelessWidget {
   const ChatSearchResultsPane({
     super.key,
     required this.controller,
@@ -862,7 +642,6 @@ class ChatSearchResultsPane extends StatefulWidget {
     required this.onSelect,
     this.showHeader = true,
     this.backgroundColor,
-    this.revealActiveOnOpen = false,
   });
 
   final ChatMessageSearchController controller;
@@ -874,229 +653,49 @@ class ChatSearchResultsPane extends StatefulWidget {
   /// background so the list does not read as a pane floating on itself.
   final Color? backgroundColor;
 
-  /// Reveals the active hit once when this list mounts. Inline panes leave this
-  /// off so controller updates never move a list the user is reading.
-  final bool revealActiveOnOpen;
-
-  @override
-  State<ChatSearchResultsPane> createState() => _ChatSearchResultsPaneState();
-}
-
-class _ChatSearchResultsPaneState extends State<ChatSearchResultsPane> {
-  static const int _maxRevealPasses = 6;
-  static const double _revealAlignment = 0.4;
-  static const double _fallbackRowHeight = 88;
-
-  final GlobalKey _listKey = GlobalKey();
-  ScrollController? _scrollController;
-  bool _revealCancelled = false;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.revealActiveOnOpen) {
-      _scrollController = ScrollController();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _revealCancelled) return;
-        final results = widget.controller.results;
-        final activeIndex = widget.controller.activeIndex;
-        if (activeIndex <= 0 || activeIndex >= results.length) return;
-        _revealStep(
-          0,
-          targetIndex: activeIndex,
-          targetId: results[activeIndex].id,
-        );
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _revealCancelled = true;
-    _scrollController?.dispose();
-    super.dispose();
-  }
-
-  void _scheduleRevealStep(
-    int nextPass, {
-    required int targetIndex,
-    required int targetId,
-  }) {
-    if (nextPass >= _maxRevealPasses) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _revealCancelled) return;
-      _revealStep(nextPass, targetIndex: targetIndex, targetId: targetId);
-    });
-  }
-
-  void _revealStep(
-    int pass, {
-    required int targetIndex,
-    required int targetId,
-  }) {
-    final scrollController = _scrollController;
-    final listContext = _listKey.currentContext;
-    if (!mounted ||
-        _revealCancelled ||
-        scrollController == null ||
-        !scrollController.hasClients ||
-        listContext == null) {
-      return;
-    }
-    final position = scrollController.position;
-    if (!position.hasContentDimensions) {
-      _scheduleRevealStep(
-        pass + 1,
-        targetIndex: targetIndex,
-        targetId: targetId,
-      );
-      return;
-    }
-    final listRender = listContext.findRenderObject();
-    if (listRender is! RenderBox ||
-        !listRender.attached ||
-        !listRender.hasSize) {
-      _scheduleRevealStep(
-        pass + 1,
-        targetIndex: targetIndex,
-        targetId: targetId,
-      );
-      return;
-    }
-    final viewportTop = listRender.localToGlobal(Offset.zero).dy;
-    final viewportHeight = listRender.size.height;
-    final rootElement = listContext is Element ? listContext : null;
-    if (rootElement == null) return;
-
-    final targetKey = ValueKey<String>('chatSearchResult-$targetId');
-    final targetContext = _findElementContext(rootElement, targetKey);
-    final targetRender = targetContext?.findRenderObject();
-    if (targetContext != null &&
-        targetContext.mounted &&
-        targetRender is RenderBox &&
-        targetRender.attached &&
-        targetRender.hasSize) {
-      final targetOrigin = targetRender.localToGlobal(Offset.zero);
-      final rowTop = targetOrigin.dy;
-      final rowBottom = rowTop + targetRender.size.height;
-      final comfortablyVisible =
-          rowTop >= viewportTop + 4 &&
-          rowBottom <= viewportTop + viewportHeight - 4;
-      if (comfortablyVisible) return;
-      unawaited(
-        Scrollable.ensureVisible(targetContext, alignment: _revealAlignment),
-      );
-    } else {
-      final estimate = _estimateTargetOffset(
-        position: position,
-        rootElement: rootElement,
-        targetIndex: targetIndex,
-        viewportTop: viewportTop,
-        viewportHeight: viewportHeight,
-      );
-      if ((estimate - position.pixels).abs() > 0.5) {
-        position.jumpTo(estimate);
-      }
-    }
-
-    _scheduleRevealStep(pass + 1, targetIndex: targetIndex, targetId: targetId);
-  }
-
-  double _estimateTargetOffset({
-    required ScrollPosition position,
-    required Element rootElement,
-    required int targetIndex,
-    required double viewportTop,
-    required double viewportHeight,
-  }) {
-    final rowElements = <Element>[];
-    void collectRows(Element element) {
-      if (element.widget is ChatSearchResultRow) {
-        rowElements.add(element);
-        return;
-      }
-      element.visitChildElements(collectRows);
-    }
-
-    rootElement.visitChildElements(collectRows);
-
-    var rowHeight = _fallbackRowHeight;
-    int? anchorIndex;
-    double? anchorTop;
-    var measuredCount = 0;
-    var measuredTotal = 0.0;
-    var closestDistance = double.infinity;
-    final results = widget.controller.results;
-
-    for (final rowElement in rowElements) {
-      final render = rowElement.findRenderObject();
-      if (render is! RenderBox || !render.attached || !render.hasSize) continue;
-      measuredCount++;
-      measuredTotal += render.size.height;
-      final top = render.localToGlobal(Offset.zero).dy;
-      final center = top + render.size.height / 2;
-      final distance = (center - (viewportTop + viewportHeight / 2)).abs();
-      if (distance < closestDistance) {
-        final message = (rowElement.widget as ChatSearchResultRow).message;
-        final index = results.indexWhere((item) => item.id == message.id);
-        if (index >= 0) {
-          closestDistance = distance;
-          anchorIndex = index;
-          anchorTop = top;
-        }
-      }
-    }
-    if (measuredCount > 0) rowHeight = measuredTotal / measuredCount;
-
-    final double estimate;
-    if (anchorIndex != null && anchorTop != null) {
-      final targetTopAtCurrentScroll =
-          anchorTop + (targetIndex - anchorIndex) * rowHeight;
-      final desiredTargetTop =
-          viewportTop + (viewportHeight - rowHeight) * _revealAlignment;
-      estimate =
-          position.pixels + (targetTopAtCurrentScroll - desiredTargetTop);
-    } else {
-      estimate =
-          targetIndex * rowHeight -
-          (viewportHeight - rowHeight) * _revealAlignment;
-    }
-    return estimate
-        .clamp(position.minScrollExtent, position.maxScrollExtent)
-        .toDouble();
-  }
-
-  BuildContext? _findElementContext(Element root, Key key) {
-    BuildContext? found;
-    void visit(Element element) {
-      if (found != null) return;
-      if (element.widget.key == key) {
-        found = element;
-        return;
-      }
-      element.visitChildElements(visit);
-    }
-
-    root.visitChildElements(visit);
-    return found;
-  }
-
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: widget.controller,
+    animation: controller,
     builder: (context, _) => _build(context),
   );
 
   Widget _build(BuildContext context) {
-    final controller = widget.controller;
     final c = context.colors;
+    // A token being typed is a question about who, so the surface answers that
+    // instead of listing hits for a half-written filter.
+    final token = controller.activeToken;
+    if (token != null) {
+      return TextFieldTapRegion(
+        child: ColoredBox(
+          color: backgroundColor ?? c.panelBackground,
+          child: SearchTokenSuggestionList(
+            suggestions: controller.suggestions,
+            onPick: controller.applySuggestion,
+            shrinkWrap: false,
+          ),
+        ),
+      );
+    }
+    if (controller.showsTokenHints) {
+      return TextFieldTapRegion(
+        child: ColoredBox(
+          color: backgroundColor ?? c.panelBackground,
+          child: SingleChildScrollView(
+            child: SearchTokenHints(
+              hints: const [searchTokenFromHint, searchTokenHasHint],
+              onPick: controller.startToken,
+            ),
+          ),
+        ),
+      );
+    }
     return ColoredBox(
       key: const ValueKey('chatSearchResultsPane'),
-      color: widget.backgroundColor ?? c.panelBackground,
+      color: backgroundColor ?? c.panelBackground,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.showHeader) ...[
+          if (showHeader) ...[
             SizedBox(
               height: 40,
               child: Padding(
@@ -1105,7 +704,9 @@ class _ChatSearchResultsPaneState extends State<ChatSearchResultsPane> {
                   children: [
                     Expanded(
                       child: Text(
-                        chatSearchStatusLabel(context, controller),
+                        controller.hasPartialCount && !controller.hasResults
+                            ? AppStringKeys.chatSearchAllResults.l10n(context)
+                            : chatSearchStatusLabel(context, controller),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.callout(
@@ -1127,9 +728,28 @@ class _ChatSearchResultsPaneState extends State<ChatSearchResultsPane> {
   }
 
   Widget _list(BuildContext context) {
-    final controller = widget.controller;
     final c = context.colors;
+    Widget more() => AppInteractiveSurface(
+      key: const ValueKey('chatSearchContinue'),
+      onTap: controller.isLoadingMore ? null : controller.loadMore,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Center(
+          heightFactor: 1,
+          child: Text(
+            (controller.isLoadingMore
+                    ? AppStringKeys.chatSearchSearching
+                    : AppStringKeys.publicDiscoveryLoadMore)
+                .l10n(context),
+            style: AppTextStyle.footnote(AppTheme.brand),
+          ),
+        ),
+      ),
+    );
     if (!controller.hasResults) {
+      if (controller.hasPartialCount) {
+        return Center(child: more());
+      }
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.section),
@@ -1152,24 +772,21 @@ class _ChatSearchResultsPaneState extends State<ChatSearchResultsPane> {
         }
         return false;
       },
-      child: KeyedSubtree(
-        key: _listKey,
-        child: ListView.builder(
-          key: const ValueKey('chatSearchResultsList'),
-          controller: _scrollController,
-          padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-          itemCount: results.length,
-          itemBuilder: (context, index) {
-            final message = results[index];
-            return ChatSearchResultRow(
-              message: message,
-              query: controller.query,
-              peerTitle: widget.peerTitle,
-              selected: index == controller.activeIndex,
-              onTap: () => widget.onSelect(message),
-            );
-          },
-        ),
+      child: ListView.builder(
+        key: const ValueKey('chatSearchResultsList'),
+        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+        itemCount: results.length + (controller.hasPartialCount ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index == results.length) return more();
+          final message = results[index];
+          return ChatSearchResultRow(
+            message: message,
+            query: controller.query,
+            peerTitle: peerTitle,
+            selected: index == controller.activeIndex,
+            onTap: () => onSelect(message),
+          );
+        },
       ),
     );
   }
@@ -1195,13 +812,7 @@ class ChatSearchResultRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    // The row names the person who sent the hit (or the chat for a channel
-    // post), never their custom title: the title rides as a small badge beside
-    // the name, the same way a transcript bubble shows a sender tag.
-    final name = message.senderName ?? peerTitle;
-    final senderTitle = message.senderTitle?.trim();
-    final showTitleBadge =
-        !message.senderIsChat && (senderTitle?.isNotEmpty ?? false);
+    final name = message.senderName ?? message.senderTitle ?? peerTitle;
     final snippet = message.text.trim().isEmpty
         ? AppStringKeys.chatSearchMessageResultLabel.l10n(context)
         : message.text.replaceAll('\n', ' ');
@@ -1236,27 +847,14 @@ class ChatSearchResultRow extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTextStyle.footnote(
-                                  c.textPrimary,
-                                  weight: AppTextWeight.medium,
-                                ),
-                              ),
-                            ),
-                            if (showTitleBadge) ...[
-                              const SizedBox(width: AppSpacing.xs),
-                              RoleTag(
-                                role: message.senderRole ?? MemberRole.member,
-                                title: senderTitle,
-                              ),
-                            ],
-                          ],
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.footnote(
+                            c.textPrimary,
+                            weight: AppTextWeight.medium,
+                          ),
                         ),
                       ),
                       const SizedBox(width: AppSpacing.sm),
@@ -1346,7 +944,6 @@ Future<void> showChatSearchResultsSheet({
               controller: controller,
               peerTitle: peerTitle,
               showHeader: false,
-              revealActiveOnOpen: true,
               onSelect: (message) {
                 Navigator.of(sheetContext).pop();
                 onSelect(message);

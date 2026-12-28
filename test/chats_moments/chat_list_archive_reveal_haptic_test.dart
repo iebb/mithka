@@ -82,96 +82,94 @@ void main() {
     await updates.close();
   });
 
-  testWidgets(
-    'revealing the pull-down archive fires a haptic exactly once',
-    (tester) async {
-      tester.view.physicalSize = const Size(1170, 2532);
-      tester.view.devicePixelRatio = 3;
-      addTearDown(tester.view.reset);
+  testWidgets('revealing the pull-down archive fires a haptic exactly once', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
 
-      SharedPreferences.setMockInitialValues({
-        'communitiesEnabled': false,
-        'showChatListSearch': true,
-        'archivedChatsDisplayMode': 'pullDown',
-      });
-      final theme = ThemeController(await SharedPreferences.getInstance());
-      addTearDown(theme.dispose);
+    SharedPreferences.setMockInitialValues({
+      'communitiesEnabled': false,
+      'showChatListSearch': true,
+      'archivedChatsDisplayMode': 'pullDown',
+    });
+    final theme = ThemeController(await SharedPreferences.getInstance());
+    addTearDown(theme.dispose);
 
-      await tester.pumpWidget(
-        ChangeNotifierProvider<ThemeController>.value(
-          value: theme,
-          child: MaterialApp(
-            locale: const Locale('en'),
-            localizationsDelegates: const [AppLocalizations.delegate],
-            supportedLocales: AppLocalizations.supportedLocales,
-            theme: ThemeData(extensions: [AppColors.light]),
-            home: const Scaffold(body: ChatListView()),
-          ),
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ThemeController>.value(
+        value: theme,
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: const [AppLocalizations.delegate],
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: ThemeData(extensions: [AppColors.light]),
+          home: const Scaffold(body: ChatListView()),
         ),
-      );
+      ),
+    );
 
-      updates.add({
-        '@type': 'updateConnectionState',
-        'state': {'@type': 'connectionStateReady'},
-      });
+    updates.add({
+      '@type': 'updateConnectionState',
+      'state': {'@type': 'connectionStateReady'},
+    });
+    updates.add({
+      '@type': 'updateNewChat',
+      'chat': _chat(101, list: 'chatListArchive', order: 50),
+    });
+    for (var i = 1; i <= 30; i++) {
       updates.add({
         '@type': 'updateNewChat',
-        'chat': _chat(101, list: 'chatListArchive', order: 50),
+        'chat': _chat(1000 - i, order: 1000 - i),
       });
-      for (var i = 1; i <= 30; i++) {
-        updates.add({
-          '@type': 'updateNewChat',
-          'chat': _chat(1000 - i, order: 1000 - i),
-        });
-      }
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 80));
-      await tester.pumpAndSettle();
-      haptics.clear();
+    }
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.pumpAndSettle();
+    haptics.clear();
 
-      final firstRow = tester.getTopLeft(find.text('Chat 991')).dy;
-      final gesture = await tester.startGesture(Offset(200, firstRow + 60));
-      await tester.pump(const Duration(milliseconds: 40));
-      // A deliberate pull, the way the reference client measures one: 600 px
-      // of finger travel over 240 ms. Under the archive parallax that is the
-      // ~85% row reveal the latch waits for, and the pull outlasts the 200 ms
-      // minimum pulling time.
-      for (var i = 0; i < 12; i++) {
-        await gesture.moveBy(const Offset(0, 50));
-        await tester.pump(const Duration(milliseconds: 20));
-      }
-      await gesture.up();
-      await tester.pumpAndSettle();
+    final firstRow = tester.getTopLeft(find.text('Chat 991')).dy;
+    final gesture = await tester.startGesture(Offset(200, firstRow + 60));
+    await tester.pump(const Duration(milliseconds: 40));
+    // A deliberate pull, the way the reference client measures one: 600 px
+    // of finger travel over 240 ms. Under the archive parallax that is the
+    // ~85% row reveal the latch waits for, and the pull outlasts the 200 ms
+    // minimum pulling time.
+    for (var i = 0; i < 12; i++) {
+      await gesture.moveBy(const Offset(0, 50));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
 
-      expect(
-        find.byType(ChatListPullDownArchiveSlot),
-        findsOneWidget,
-        reason: 'fixture must mount the pull-down archive slot',
-      );
-      final ticks = <Object?>[
-        ...appTicks.where((c) => c.method == 'vibrate').map((c) => c.arguments),
-        ...haptics
-            .where((c) => c.method == 'HapticFeedback.vibrate')
-            .map((c) => c.arguments),
-      ];
-      expect(
-        ticks.length,
-        1,
-        reason:
-            'exactly one tick when the archive reveal latches, whichever '
-            'haptics path the platform is on',
-      );
-      expect(
-        ticks.single,
-        anyOf('tap', 'HapticFeedbackType.lightImpact'),
-        reason:
-            'the reveal uses the reference client\'s KEYBOARD_TAP — the '
-            'CLOCK_TICK selection haptic is too faint to feel mid-gesture',
-      );
+    expect(
+      find.byType(ChatListPullDownArchiveSlot),
+      findsOneWidget,
+      reason: 'fixture must mount the pull-down archive slot',
+    );
+    final ticks = <Object?>[
+      ...appTicks.where((c) => c.method == 'vibrate').map((c) => c.arguments),
+      ...haptics
+          .where((c) => c.method == 'HapticFeedback.vibrate')
+          .map((c) => c.arguments),
+    ];
+    expect(
+      ticks.length,
+      1,
+      reason:
+          'exactly one tick when the archive reveal latches, whichever '
+          'haptics path the platform is on',
+    );
+    expect(
+      ticks.single,
+      anyOf('tap', 'HapticFeedbackType.lightImpact'),
+      reason:
+          'the reveal uses the reference client\'s KEYBOARD_TAP — the '
+          'CLOCK_TICK selection haptic is too faint to feel mid-gesture',
+    );
 
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(seconds: 6));
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 6));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }

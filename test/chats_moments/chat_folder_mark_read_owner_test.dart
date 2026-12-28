@@ -190,11 +190,9 @@ void main() {
     hold.complete();
     await run;
 
-    expect(
-      registry.tuples(const ['viewMessages']),
-      const [(clientId: _alphaClientId, type: 'viewMessages', chatId: 11)],
-      reason: 'the second chat is left for the account it belongs to',
-    );
+    expect(registry.tuples(const ['viewMessages']), const [
+      (clientId: _alphaClientId, type: 'viewMessages', chatId: 11),
+    ], reason: 'the second chat is left for the account it belongs to');
     expect(
       registry.requests.where((entry) => entry.$1 == _betaClientId),
       isEmpty,

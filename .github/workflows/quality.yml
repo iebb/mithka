@@ -3,6 +3,9 @@ name: Quality
 on:
   workflow_call:
     inputs:
+      flutter_upgrade:
+        type: boolean
+        default: false
       source_commit:
         description: Exact store snapshot; only App Review or Multi-platform Releases may override it
         type: string
@@ -73,6 +76,8 @@ jobs:
           ref: ${{ inputs.source_commit || github.sha }}
           fetch-depth: 2
           persist-credentials: false
+      - uses: ./.github/actions/apply-flutter-upgrade
+        if: inputs.flutter_upgrade == true
 
       - name: Verify the event's exact merge snapshot before executing PR code
         if: github.event_name == 'pull_request'
@@ -99,9 +104,15 @@ jobs:
           node --test .github/scripts/nightly-summary.test.mjs
           python3 -m unittest discover -s test/scripts -p 'pr_review_output_test.py' -v
 
+      - name: Use the original SDK for snapshots predating .fvmrc
+        if: inputs.source_commit != ''
+        shell: bash
+        run: |
+          if [ ! -f .fvmrc ]; then echo '{"flutter":"3.44.2"}' > .fvmrc; fi
+
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.2'
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
 
@@ -169,7 +180,12 @@ jobs:
         run: dart format --output=none --set-exit-if-changed lib test integration_test test_driver
 
       - name: Analyze
-        run: flutter analyze
+        run: |
+          if [ -f scripts/analyze_flutter.py ]; then
+            python3 scripts/analyze_flutter.py
+          else
+            flutter analyze
+          fi
 
       - name: Run unit and widget tests
         run: flutter test --concurrency=4

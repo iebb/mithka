@@ -35,7 +35,6 @@
 
 set -e
 
-FLUTTER_VERSION="3.44.2"
 COCOAPODS_VERSION="1.17.0"
 TGVOIP_RELEASE_TAG="tgvoip-telegram-ios-6e370e06d147"
 TGVOIP_URL="${TGVOIP_WEBRTC_XCFRAMEWORK_URL:-https://github.com/iebb/mithka-tdjson/releases/download/${TGVOIP_RELEASE_TAG}/tgvoip-ios.xcframework.zip}"
@@ -214,6 +213,7 @@ decode_base64_to_file() {
 # Xcode Cloud checks the repo out here; fall back to walking up from this script.
 REPO="${CI_PRIMARY_REPOSITORY_PATH:-$(cd "$(dirname "$0")/../.." && pwd)}"
 cd "$REPO"
+FLUTTER_VERSION="$(plutil -extract flutter raw .fvmrc)"
 echo "▸ repo root: $REPO"
 GIT_COMMIT="$(git rev-parse --short HEAD)"
 echo "▸ git commit: $GIT_COMMIT"

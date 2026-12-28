@@ -514,11 +514,9 @@ void main() {
         'is_permanent': true,
         'is_refill': false,
       });
-      expect(
-        store.historyEntries.map((e) => e.messageId),
-        [2],
-        reason: 'an own deleted post in a protected channel is history',
-      );
+      expect(store.historyEntries.map((e) => e.messageId), [
+        2,
+      ], reason: 'an own deleted post in a protected channel is history');
     });
 
     test(

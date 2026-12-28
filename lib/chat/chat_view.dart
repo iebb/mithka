@@ -47,6 +47,7 @@ import '../chats/chat_delete_dialog.dart';
 import '../chats/chat_delete_policy.dart';
 import '../chats/chat_list_view.dart';
 import '../chats/chat_removal_actions.dart';
+import '../chats/search_token_views.dart';
 import '../communities/community_models.dart';
 import '../communities/community_view.dart';
 import '../components/app_anchored_menu.dart';
@@ -126,7 +127,6 @@ import 'chat_auto_scroll_policy.dart';
 import 'chat_first_contact_card.dart';
 import 'chat_first_contact_info.dart';
 import 'chat_frame_scheduler.dart';
-import 'chat_jump_waiting_controller.dart';
 import 'chat_message_merge.dart';
 import 'chat_open_performance.dart';
 import 'chat_picker_view.dart';
@@ -925,9 +925,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
 
   /// Floating date pill: the reference client pins a date plate at the top of
   /// the transcript while the list is scrolling and fades it out 500 ms after
-  /// the scroll stops — too fast to read. The plates instead linger
-  /// [_floatingPillLinger] after the scroll stops and fade both on entrance
-  /// and on exit. The date follows the topmost visible message.
+  /// the scroll stops. The date follows the topmost visible message.
   int? _floatingDateUnix;
   bool _floatingDateVisible = false;
   int? _floatingTopicId;
@@ -935,12 +933,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   bool _floatingDateScrolling = false;
   bool _floatingDateUpdateScheduled = false;
   Timer? _floatingDateHideTimer;
-
-  /// How long the floating date/topic plates stay readable after the scroll
-  /// stops. The reference client's 500 ms blink hides them before the eye
-  /// lands; 1200 ms keeps them up through a short pause while a fresh scroll
-  /// can still cancel the hide.
-  static const _floatingPillLinger = Duration(milliseconds: 1200);
 
   /// Whether the row's own date separator sits directly above its message, so
   /// the floating plate can leave the real separator on screen instead of
@@ -1016,12 +1008,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   int? _scrollTargetId;
 
   int _scrollTargetGeneration = 0;
-
-  /// Shared "a message jump is in flight" state for this view's jump entry
-  /// points (search result, date jump, reply tap, pinned message, internal
-  /// link, first-unread). The transcript paints the waiting indicator while
-  /// [ChatJumpWaitingController.shouldShow] is showing.
-  final ChatJumpWaitingController _jumpWaiting = ChatJumpWaitingController();
 
   /// See [_ChatJumpOrigin]. Live from the moment a reply/View in Chat jump
 
@@ -2059,7 +2045,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     _vm.onDisappear();
     _vm.dispose();
     _scroll.dispose();
-    _jumpWaiting.dispose();
     super.dispose();
   }
 
@@ -2113,11 +2098,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   /// scales up from 94% and fades, then reverses on the way out. The reference
   /// client only fades, but the plate also moves with the separator it takes
   /// over, so a stationary fade read as a pop.
-  ///
-  /// The exit fade is slower than the entrance: the plate leaving is the last
-  /// thing the eye was reading, so a 150 ms fade cut it short mid-glance. The
-  /// fade alone is slowed (240 ms); the slide/scale stays 180 ms so the plate
-  /// still leaves promptly, and the entrance keeps its snappy 150 ms.
   Widget _floatingPillTransition({
     required bool visible,
     required Widget child,
@@ -2131,15 +2111,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
       child: AnimatedOpacity(
         key: animationKey,
         opacity: visible ? 1 : 0,
-        // AnimatedOpacity takes one duration for both directions; deriving it
-        // from the target makes the implicit animation asymmetric — an
-        // entering plate snaps in at the old 150 ms, a leaving one fades
-        // through 240 ms.
-        duration: reduced
-            ? Duration.zero
-            : visible
-            ? const Duration(milliseconds: 150)
-            : const Duration(milliseconds: 240),
+        duration: reduced ? Duration.zero : const Duration(milliseconds: 150),
         curve: AppMotion.standard,
         child: AnimatedScale(
           scale: visible ? 1 : 0.94,
@@ -2793,7 +2765,11 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
                                       !searching &&
                                       !_isSelecting)
                                     _chatTranslationPanel(),
-                                  Expanded(child: _transcriptLayer()),
+                                  Expanded(
+                                    child: _transcriptLayer(
+                                      searchPane: searchPane,
+                                    ),
+                                  ),
                                 ],
                               );
                               final shell = ChatHeaderTrailingPaneLayout(
@@ -2882,7 +2858,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
                                 _actionOverlaySnapshot != null) &&
                             !_isSelecting)
                           _actionMenuOverlay(),
-                        _jumpWaitingLayer(),
                       ],
                     ),
                   ),
@@ -3118,7 +3093,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     }
   }
 
-  Widget _transcriptLayer() {
+  Widget _transcriptLayer({required bool searchPane}) {
     final aiSettings = context.watch<AiSettingsController?>();
     final transcriptReady = _initialTranscriptReady;
     _scheduleBotTopicIslandOpeningSettle();
@@ -3303,24 +3278,20 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
                             ),
                           ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: IgnorePointer(
-                      ignoring: !_floatingTopicVisible,
-                      child: _floatingPillTransition(
-                        animationKey: const ValueKey(
-                          'chat-floating-topic-animation',
+                  if (_floatingTopicId != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: IgnorePointer(
+                        ignoring: !_floatingTopicVisible,
+                        child: _floatingPillTransition(
+                          animationKey: const ValueKey(
+                            'chat-floating-topic-animation',
+                          ),
+                          visible: _floatingTopicVisible,
+                          child: _floatingTopicPill(_floatingTopicId!),
                         ),
-                        visible: _floatingTopicVisible,
-                        // The last topic stays rendered while the plate
-                        // fades out; mounting only while a topic exists
-                        // popped the pill off the screen instead of fading.
-                        child: _floatingTopicId == null
-                            ? const SizedBox.shrink()
-                            : _floatingTopicPill(_floatingTopicId!),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -3372,7 +3343,62 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
                   : const SizedBox.shrink(),
             ),
           ),
+        // Without a pane to hold them, suggestions float over the transcript
+        // rather than replacing it — the conversation stays in view while a
+        // sender is picked. The AnimatedBuilder keeps a suggestion arriving
+        // from rebuilding every visible bubble underneath it.
+        if (!searchPane && _search.isActive)
+          Positioned(
+            top: AppSpacing.md,
+            left: AppSpacing.lg,
+            right: AppSpacing.lg,
+            child: AnimatedBuilder(
+              animation: _search,
+              builder: (_, _) => _searchOverlay ?? const SizedBox.shrink(),
+            ),
+          ),
       ],
+    );
+  }
+
+  /// The floating suggestion or hint card, or null when neither applies.
+  Widget? get _searchOverlay {
+    if (!_search.isActive) return null;
+    final showsSuggestions = _search.activeToken != null;
+    if (!showsSuggestions && !_search.showsTokenHints) return null;
+    final c = context.colors;
+    return Material(
+      type: MaterialType.transparency,
+      child: Container(
+        key: const ValueKey('chatSearchFloatingSuggestions'),
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.42,
+        ),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: c.card,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          border: Border.all(color: c.divider, width: 0.75),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.18),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: showsSuggestions
+            ? SearchTokenSuggestionList(
+                suggestions: _search.suggestions,
+                onPick: _search.applySuggestion,
+              )
+            : SingleChildScrollView(
+                child: SearchTokenHints(
+                  hints: const [searchTokenFromHint, searchTokenHasHint],
+                  onPick: _search.startToken,
+                ),
+              ),
+      ),
     );
   }
 
@@ -3817,27 +3843,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
         ),
       ),
     );
-  }
-
-  Widget _jumpWaitingLayer() => ListenableBuilder(
-    listenable: _jumpWaiting,
-    builder: (context, _) {
-      if (!_jumpWaiting.shouldShow) return const SizedBox.shrink();
-      return const Positioned.fill(
-        child: Center(
-          child: AppJumpWaitingIndicator(
-            key: ValueKey('chatJumpWaitingIndicator'),
-          ),
-        ),
-      );
-    },
-  );
-
-  /// A jump the reader asked for ended without landing: say so instead of
-  /// leaving the transcript silent once the waiting indicator comes down.
-  void _reportJumpFailure() {
-    if (!context.mounted) return;
-    showToast(context, AppStringKeys.errorGeneric);
   }
 
   /// Unread/new-message pill. In latest-on-open mode it points up to the
@@ -5085,7 +5090,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     showSteppers: showSteppers,
     onClose: _closeSearch,
     onJumpToMessage: _jumpToDateMessage,
-    onDateJump: _jumpToDate,
   );
 
   /// Lands the transcript on the message a calendar date resolved to.

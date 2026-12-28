@@ -228,7 +228,7 @@ class EmojiFontCatalog {
         }
       }
       if (selected == null) return null;
-      return downloadAndLoad(selected);
+      return await downloadAndLoad(selected);
     } catch (error) {
       debugPrint(
         '[emoji_font_catalog] redownload failed key=$key '

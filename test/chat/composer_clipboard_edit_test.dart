@@ -369,231 +369,222 @@ void main() {
     variant: TargetPlatformVariant.mobile(),
   );
 
-  testWidgets(
-    'annotation and mask pixels survive rotation and PNG export',
-    (tester) async {
-      // An edge partway through an 8px mosaic cell distinguishes blocks from blur.
-      final source = image_lib.Image(width: 512, height: 384);
-      image_lib.fillRect(
-        source,
-        x1: 0,
-        y1: 0,
-        x2: 251,
-        y2: 383,
-        color: image_lib.ColorRgb8(255, 255, 255),
-      );
-      final file = File('${directory.path}/edge.png')
-        ..writeAsBytesSync(image_lib.encodePng(source));
-      await tester.pumpWidget(
-        DesktopImagePreviewWindowApp(
-          arguments: DesktopImagePreviewWindowArguments(
-            title: 'Image preview',
-            localeTag: 'en',
-            dark: true,
-            items: [DesktopImagePreviewItemArguments(path: file.path)],
-          ),
+  testWidgets('annotation and mask pixels survive rotation and PNG export', (
+    tester,
+  ) async {
+    // An edge partway through an 8px mosaic cell distinguishes blocks from blur.
+    final source = image_lib.Image(width: 512, height: 384);
+    image_lib.fillRect(
+      source,
+      x1: 0,
+      y1: 0,
+      x2: 251,
+      y2: 383,
+      color: image_lib.ColorRgb8(255, 255, 255),
+    );
+    final file = File('${directory.path}/edge.png')
+      ..writeAsBytesSync(image_lib.encodePng(source));
+    await tester.pumpWidget(
+      DesktopImagePreviewWindowApp(
+        arguments: DesktopImagePreviewWindowArguments(
+          title: 'Image preview',
+          localeTag: 'en',
+          dark: true,
+          items: [DesktopImagePreviewItemArguments(path: file.path)],
         ),
-      );
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('desktop-image-preview-edit')));
+    final canvas = find.byKey(const ValueKey('imageEditCanvas'));
+    await _pumpUntil(tester, () => canvas.evaluate().isNotEmpty);
+    await tester.pumpAndSettle();
+
+    Future<void> select(String name) async {
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+    }
+
+    Offset point(double x, double y) {
+      final area = tester.getRect(canvas);
+      final scale =
+          applyBoxFit(
+            BoxFit.contain,
+            const Size(512, 384),
+            area.size,
+          ).destination.width /
+          512;
+      return area.center + Offset(x - 256, y - 192) * scale;
+    }
+
+    Future<void> mark(double y) async {
+      final start = point(100, y);
+      await tester.dragFrom(start, point(408, y) - start);
       await tester.pump();
-      await tester.tap(
-        find.byKey(const ValueKey('desktop-image-preview-edit')),
-      );
-      final canvas = find.byKey(const ValueKey('imageEditCanvas'));
-      await _pumpUntil(tester, () => canvas.evaluate().isNotEmpty);
-      await tester.pumpAndSettle();
+    }
 
-      Future<void> select(String name) async {
-        await tester.tap(find.text(name));
-        await tester.pumpAndSettle();
-      }
+    await select('Obscure');
+    await mark(48);
+    await select('Mosaic');
+    await mark(120);
+    await select('Blur');
+    await mark(192);
+    await mark(48);
+    await select('Arrow');
+    await mark(264);
+    await select('Box');
+    await tester.dragFrom(point(100, 300), point(200, 360) - point(100, 300));
+    await tester.pump();
+    await select('Text');
+    await tester.tapAt(point(300, 300));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Note');
+    await select('Add');
+    await select('Brush');
+    await mark(80);
+    await tester.tap(find.bySemanticsLabel('Undo'));
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Rotate'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await _pumpUntil(tester, () => canvas.evaluate().isEmpty);
+    await tester.pumpAndSettle();
+    final edited = tester.widget<Image>(find.byType(Image)).image as FileImage;
+    expect(edited.file.path, isNot(file.path));
+    final png = image_lib.decodePng(edited.file.readAsBytesSync())!;
+    expect((png.width, png.height), (384, 512));
+    image_lib.Pixel pixel(int x, int y) => png.getPixel(383 - y, x);
+    expect(
+      pixel(150, 48).r,
+      lessThan(10),
+      reason: 'solid cannot be uncovered by a later blur',
+    );
+    expect(pixel(249, 120).r, inInclusiveRange(80, 180));
+    expect(pixel(254, 120).r, closeTo(pixel(249, 120).r, 10));
+    expect(pixel(244, 120).r, greaterThan(240));
+    expect(pixel(244, 192).r, inInclusiveRange(155, 235));
+    expect(pixel(259, 192).r, inInclusiveRange(20, 100));
+    expect(pixel(150, 264).g, lessThan(180));
+    expect(pixel(150, 300).g, lessThan(180));
+    expect(
+      pixel(150, 80).g,
+      greaterThan(245),
+      reason: 'undo removes the last brush stroke',
+    );
+    expect([
+      for (var y = 300; y < 340; y++)
+        for (var x = 300; x < 380; x++) pixel(x, y).r,
+    ], contains(greaterThan(100)));
+  }, variant: TargetPlatformVariant.desktop());
 
-      Offset point(double x, double y) {
-        final area = tester.getRect(canvas);
-        final scale =
-            applyBoxFit(
-              BoxFit.contain,
-              const Size(512, 384),
-              area.size,
-            ).destination.width /
-            512;
-        return area.center + Offset(x - 256, y - 192) * scale;
-      }
-
-      Future<void> mark(double y) async {
-        final start = point(100, y);
-        await tester.dragFrom(start, point(408, y) - start);
-        await tester.pump();
-      }
-
-      await select('Obscure');
-      await mark(48);
-      await select('Mosaic');
-      await mark(120);
-      await select('Blur');
-      await mark(192);
-      await mark(48);
-      await select('Arrow');
-      await mark(264);
-      await select('Box');
-      await tester.dragFrom(point(100, 300), point(200, 360) - point(100, 300));
-      await tester.pump();
-      await select('Text');
-      await tester.tapAt(point(300, 300));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Note');
-      await select('Add');
-      await select('Brush');
-      await mark(80);
-      await tester.tap(find.bySemanticsLabel('Undo'));
-      await tester.pump();
-      await tester.tap(find.bySemanticsLabel('Rotate'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Done'));
-      await _pumpUntil(tester, () => canvas.evaluate().isEmpty);
-      await tester.pumpAndSettle();
-      final edited =
-          tester.widget<Image>(find.byType(Image)).image as FileImage;
-      expect(edited.file.path, isNot(file.path));
-      final png = image_lib.decodePng(edited.file.readAsBytesSync())!;
-      expect((png.width, png.height), (384, 512));
-      image_lib.Pixel pixel(int x, int y) => png.getPixel(383 - y, x);
-      expect(
-        pixel(150, 48).r,
-        lessThan(10),
-        reason: 'solid cannot be uncovered by a later blur',
-      );
-      expect(pixel(249, 120).r, inInclusiveRange(80, 180));
-      expect(pixel(254, 120).r, closeTo(pixel(249, 120).r, 10));
-      expect(pixel(244, 120).r, greaterThan(240));
-      expect(pixel(244, 192).r, inInclusiveRange(155, 235));
-      expect(pixel(259, 192).r, inInclusiveRange(20, 100));
-      expect(pixel(150, 264).g, lessThan(180));
-      expect(pixel(150, 300).g, lessThan(180));
-      expect(
-        pixel(150, 80).g,
-        greaterThan(245),
-        reason: 'undo removes the last brush stroke',
-      );
-      expect([
-        for (var y = 300; y < 340; y++)
-          for (var x = 300; x < 380; x++) pixel(x, y).r,
-      ], contains(greaterThan(100)));
-    },
-    variant: TargetPlatformVariant.desktop(),
-  );
-
-  testWidgets(
-    'pasted photos can be edited in place before sending the batch',
-    (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      final bytes = image_lib.encodePng(
-        image_lib.Image(width: 240, height: 120),
-      );
-      final pasted = [
-        for (var i = 0; i < 3; i++)
-          OutgoingAttachment(
-            path: (File(
-              '${directory.path}/$i.png',
-            )..writeAsBytesSync(bytes)).path,
-            kind: i == 2
-                ? OutgoingAttachmentKind.animation
-                : OutgoingAttachmentKind.photo,
-            width: 240,
-            height: 120,
-          ),
-      ];
-      final vm = _ClipboardViewModel();
-      addTearDown(vm.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('en'),
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          theme: ThemeData(
-            platform: TargetPlatform.windows,
-            extensions: [AppColors.light],
-          ),
-          home: Scaffold(
-            body: Align(
-              alignment: Alignment.bottomCenter,
-              child: ChatInputBar(
-                vm: vm,
-                enterToSend: true,
-                quickRepliesEnabled: false,
-                onStartCall: (_) {},
-                onMessageSent: () {},
-                desktopClipboardAttachmentReader: (_) async =>
-                    DesktopClipboardImageReadResult(
-                      attachments: pasted,
-                      availableImageCount: pasted.length,
-                    ),
-              ),
+  testWidgets('pasted photos can be edited in place before sending the batch', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final bytes = image_lib.encodePng(image_lib.Image(width: 240, height: 120));
+    final pasted = [
+      for (var i = 0; i < 3; i++)
+        OutgoingAttachment(
+          path: (File(
+            '${directory.path}/$i.png',
+          )..writeAsBytesSync(bytes)).path,
+          kind: i == 2
+              ? OutgoingAttachmentKind.animation
+              : OutgoingAttachmentKind.photo,
+          width: 240,
+          height: 120,
+        ),
+    ];
+    final vm = _ClipboardViewModel();
+    addTearDown(vm.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: ThemeData(
+          platform: TargetPlatform.windows,
+          extensions: [AppColors.light],
+        ),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: ChatInputBar(
+              vm: vm,
+              enterToSend: true,
+              quickRepliesEnabled: false,
+              onStartCall: (_) {},
+              onMessageSent: () {},
+              desktopClipboardAttachmentReader: (_) async =>
+                  DesktopClipboardImageReadResult(
+                    attachments: pasted,
+                    availableImageCount: pasted.length,
+                  ),
             ),
           ),
         ),
+      ),
+    );
+    final field = find.byType(TextField);
+    await tester.enterText(field, 'batch caption');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    final editor = find.byType(ImageEditView);
+    final second = find.byKey(const ValueKey('clipboardAttachment-1'));
+    await tester.tap(find.byKey(const ValueKey('clipboardAttachment-2')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(editor, findsNothing);
+    Future<void> openEditor() async {
+      await tester.tap(second);
+      await tester.pump();
+      await _pumpUntil(
+        tester,
+        () => find
+            .descendant(
+              of: editor,
+              matching: find.byKey(const ValueKey('imageEditCanvas')),
+            )
+            .evaluate()
+            .isNotEmpty,
       );
-      final field = find.byType(TextField);
-      await tester.enterText(field, 'batch caption');
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-      await tester.pump();
-      final editor = find.byType(ImageEditView);
-      final second = find.byKey(const ValueKey('clipboardAttachment-1'));
-      await tester.tap(find.byKey(const ValueKey('clipboardAttachment-2')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(editor, findsNothing);
-      Future<void> openEditor() async {
-        await tester.tap(second);
-        await tester.pump();
-        await _pumpUntil(
-          tester,
-          () => find
-              .descendant(
-                of: editor,
-                matching: find.byKey(const ValueKey('imageEditCanvas')),
-              )
-              .evaluate()
-              .isNotEmpty,
-        );
-        await tester.pumpAndSettle();
-        expect(tester.widget<ImageEditView>(editor).sourcePath, pasted[1].path);
-      }
+      await tester.pumpAndSettle();
+      expect(tester.widget<ImageEditView>(editor).sourcePath, pasted[1].path);
+    }
 
-      await openEditor();
-      expect(field, findsNothing);
-      Navigator.of(tester.element(editor)).pop();
-      await tester.pumpAndSettle();
-      expect(File(pasted[1].path).existsSync(), isTrue);
-      expect(vm.sent, isEmpty);
-      await openEditor();
-      await tester.tap(find.bySemanticsLabel('Rotate'));
-      await _pumpUntil(tester, () => find.text('Done').evaluate().isNotEmpty);
-      await tester.tap(find.text('Done'));
-      await _pumpUntil(tester, () => !File(pasted[1].path).existsSync());
-      await tester.pumpAndSettle();
-      expect(vm.sent, isEmpty);
-      expect(tester.widget<TextField>(field).controller!.text, 'batch caption');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pump();
-      expect(vm.sentCaption, 'batch caption');
-      expect(vm.sent, hasLength(3));
-      expect(vm.sent.first, same(pasted.first));
-      expect(vm.sent.last, same(pasted.last));
-      final edited = vm.sent[1];
-      expect((edited.width, edited.height), (120, 240));
-      expect(edited.fileName, endsWith('.png'));
-      expect(File(edited.path).existsSync(), isTrue);
-      expect(second, findsNothing);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
+    await openEditor();
+    expect(field, findsNothing);
+    Navigator.of(tester.element(editor)).pop();
+    await tester.pumpAndSettle();
+    expect(File(pasted[1].path).existsSync(), isTrue);
+    expect(vm.sent, isEmpty);
+    await openEditor();
+    await tester.tap(find.bySemanticsLabel('Rotate'));
+    await _pumpUntil(tester, () => find.text('Done').evaluate().isNotEmpty);
+    await tester.tap(find.text('Done'));
+    await _pumpUntil(tester, () => !File(pasted[1].path).existsSync());
+    await tester.pumpAndSettle();
+    expect(vm.sent, isEmpty);
+    expect(tester.widget<TextField>(field).controller!.text, 'batch caption');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(vm.sentCaption, 'batch caption');
+    expect(vm.sent, hasLength(3));
+    expect(vm.sent.first, same(pasted.first));
+    expect(vm.sent.last, same(pasted.last));
+    final edited = vm.sent[1];
+    expect((edited.width, edited.height), (120, 240));
+    expect(edited.fileName, endsWith('.png'));
+    expect(File(edited.path).existsSync(), isTrue);
+    expect(second, findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }
 
 // Decoding and writing the edit both need real I/O between frames.

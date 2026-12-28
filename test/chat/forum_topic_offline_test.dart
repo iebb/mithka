@@ -191,10 +191,9 @@ void main() {
     // TDLib queues it while the connection is down and it never answers.
     expect(requestedTypes, isNot(contains('getForumTopicHistory')));
     expect(requestedTypes, contains('getChatHistory'));
-    expect(
-      model.messages.map((message) => message.id),
-      [70, 100],
-      reason: 'only the topic rows, in the transcript order',
-    );
+    expect(model.messages.map((message) => message.id), [
+      70,
+      100,
+    ], reason: 'only the topic rows, in the transcript order');
   });
 }

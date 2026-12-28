@@ -64,44 +64,36 @@ void main() {
     );
   });
 
-  testWidgets(
-    'folding preserves the entered phone number',
-    (tester) async {
-      await _pumpLogin(tester, const Size(390, 844), 1);
-      await tester.enterText(find.byType(TextField), '+819012345678');
-      await tester.pump();
-      final phone = tester
-          .widget<TextField>(find.byType(TextField))
-          .controller!;
-      final entered = phone.text;
-      for (final size in [const Size(780, 720), const Size(390, 844)]) {
-        await tester.binding.setSurfaceSize(size);
-        tester.view.physicalSize = size;
-        await tester.pumpAndSettle();
-        expect(
-          tester.widget<TextField>(find.byType(TextField)).controller,
-          same(phone),
-        );
-        expect(phone.text, entered);
-        expect(tester.takeException(), isNull);
-      }
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-  );
+  testWidgets('folding preserves the entered phone number', (tester) async {
+    await _pumpLogin(tester, const Size(390, 844), 1);
+    await tester.enterText(find.byType(TextField), '+819012345678');
+    await tester.pump();
+    final phone = tester.widget<TextField>(find.byType(TextField)).controller!;
+    final entered = phone.text;
+    for (final size in [const Size(780, 720), const Size(390, 844)]) {
+      await tester.binding.setSurfaceSize(size);
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller,
+        same(phone),
+      );
+      expect(phone.text, entered);
+      expect(tester.takeException(), isNull);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-  testWidgets(
-    'login method cannot switch during authentication',
-    (tester) async {
-      final auth = _PhoneStepAuth()..working = true;
-      addTearDown(auth.dispose);
-      await _pumpLogin(tester, const Size(320, 568), 1, auth: auth);
-      await tester.tap(_method('qrCode'));
-      await tester.pump();
-      expect(auth.qrRequests, 0);
-      expect(_surface(tester, 'phoneNumber').selected, isTrue);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-  );
+  testWidgets('login method cannot switch during authentication', (
+    tester,
+  ) async {
+    final auth = _PhoneStepAuth()..working = true;
+    addTearDown(auth.dispose);
+    await _pumpLogin(tester, const Size(320, 568), 1, auth: auth);
+    await tester.tap(_method('qrCode'));
+    await tester.pump();
+    expect(auth.qrRequests, 0);
+    expect(_surface(tester, 'phoneNumber').selected, isTrue);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }
 
 Finder _method(String name) => find.byKey(ValueKey('login-method-$name'));

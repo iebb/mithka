@@ -399,11 +399,10 @@ void main() {
       await pointer.up();
       await _flushIo(tester);
     }
-    expect(
-      issues,
-      ['begin', 'begin'],
-      reason: 'Every press is a new attempt, so each one reports its outcome',
-    );
+    expect(issues, [
+      'begin',
+      'begin',
+    ], reason: 'Every press is a new attempt, so each one reports its outcome');
     expect(session.prepared, 2, reason: 'A press retries the session');
     await _dispose(tester, vm);
   });
