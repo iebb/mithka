@@ -1059,6 +1059,8 @@
     <string name="chatFolderManagementFolderNamesMustContain112Characters">フォルダー名は 1～12 文字で入力してください</string>
     <string name="chatFolderManagementFolderTags">フォルダータグ</string>
     <string name="chatFolderManagementFolders">フォルダー</string>
+    <string name="chatFolderManagementHideMutedUnreadBadge">ミュート中の未読バッジを非表示</string>
+    <string name="chatFolderManagementHideMutedUnreadBadgeHint">ミュート中のチャットはフォルダに残りますが、未読バッジにはカウントされません。</string>
     <string name="chatFolderManagementIncludeBots">ボット</string>
     <string name="chatFolderManagementIncludeChannels">チャンネル</string>
     <string name="chatFolderManagementIncludeContacts">連絡先</string>
@@ -1082,6 +1084,7 @@
     <string name="chatFolderManagementSectionName">名前</string>
     <string name="chatFolderManagementSectionSharing">共有</string>
     <string name="chatFolderManagementSectionTagColor">タグの色</string>
+    <string name="chatFolderManagementSectionUnreadBadge">未読バッジ</string>
     <string name="chatFolderManagementSelectAtLeastOneGroupOrChannel">少なくとも 1 つのグループまたはチャンネルを選択してください</string>
     <string name="chatFolderManagementShowFolderTagsInChatList">チャットリストにフォルダータグを表示</string>
     <string name="chatFolderManagementThisFolderHasNoChatsThatCanBe">このフォルダーには共有できるチャットがありません</string>

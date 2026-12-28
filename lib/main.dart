@@ -64,6 +64,7 @@ import 'chat/media/music_player_controller.dart';
 import 'chat/messages/gift_tint.dart';
 import 'chat/stickers/animated_sticker_view.dart';
 import 'chats/chat_folder_tag_controller.dart';
+import 'chats/folder_muted_badge_store.dart';
 import 'chats/local_folder_order_store.dart';
 import 'chats/local_pin_store.dart';
 import 'chats/playlist_folder_visibility.dart';
@@ -359,6 +360,7 @@ Future<void> _bootstrapAndRunApp() async {
   // stay reachable after an offline restart (getForumTopics needs the network).
   ForumTopicIndex.shared.initialize(prefs);
   PlaylistFolderVisibility.shared.initialize(prefs);
+  FolderMutedBadgeStore.shared.initialize(prefs);
   // Telegram §1.4 exception: the deleted/edited message mirror exists only in
   // opted-in self-builds — with the flag off nothing is subscribed, read or
   // written, and old saved state stays inert.
@@ -722,6 +724,7 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
         _desktopSettingsReloadQueued = false;
         await widget.prefs.reload();
         await DesktopHotkeyController.shared.reload();
+        FolderMutedBadgeStore.shared.initialize(widget.prefs);
         NotificationPreferences.shared.initialize(widget.prefs);
         if (!mounted) return;
 

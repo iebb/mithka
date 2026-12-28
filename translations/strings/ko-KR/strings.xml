@@ -1059,6 +1059,8 @@
     <string name="chatFolderManagementFolderNamesMustContain112Characters">폴더 이름은 1~12자여야 합니다.</string>
     <string name="chatFolderManagementFolderTags">폴더 태그</string>
     <string name="chatFolderManagementFolders">폴더</string>
+    <string name="chatFolderManagementHideMutedUnreadBadge">음소거된 읽지 않음 배지 숨기기</string>
+    <string name="chatFolderManagementHideMutedUnreadBadgeHint">음소거된 채팅은 폴더에 유지되지만 읽지 않음 배지에 포함되지 않습니다.</string>
     <string name="chatFolderManagementIncludeBots">봇</string>
     <string name="chatFolderManagementIncludeChannels">채널</string>
     <string name="chatFolderManagementIncludeContacts">연락처</string>
@@ -1082,6 +1084,7 @@
     <string name="chatFolderManagementSectionName">이름</string>
     <string name="chatFolderManagementSectionSharing">공유</string>
     <string name="chatFolderManagementSectionTagColor">태그 색상</string>
+    <string name="chatFolderManagementSectionUnreadBadge">읽지 않음 배지</string>
     <string name="chatFolderManagementSelectAtLeastOneGroupOrChannel">그룹이나 채널을 하나 이상 선택하세요.</string>
     <string name="chatFolderManagementShowFolderTagsInChatList">채팅 목록에 폴더 태그 표시</string>
     <string name="chatFolderManagementThisFolderHasNoChatsThatCanBe">이 폴더에는 공유할 수 있는 채팅이 없습니다.</string>

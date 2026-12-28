@@ -1059,6 +1059,8 @@
     <string name="chatFolderManagementFolderNamesMustContain112Characters">文件夹名称必须包含 1–12 个字符</string>
     <string name="chatFolderManagementFolderTags">文件夹标签</string>
     <string name="chatFolderManagementFolders">文件夹</string>
+    <string name="chatFolderManagementHideMutedUnreadBadge">不显示已静音的未读标识</string>
+    <string name="chatFolderManagementHideMutedUnreadBadgeHint">已静音的聊天仍保留在文件夹中，但不计入其未读标识。</string>
     <string name="chatFolderManagementIncludeBots">机器人</string>
     <string name="chatFolderManagementIncludeChannels">频道</string>
     <string name="chatFolderManagementIncludeContacts">联系人</string>
@@ -1082,6 +1084,7 @@
     <string name="chatFolderManagementSectionName">名称</string>
     <string name="chatFolderManagementSectionSharing">共享</string>
     <string name="chatFolderManagementSectionTagColor">标签颜色</string>
+    <string name="chatFolderManagementSectionUnreadBadge">未读标识</string>
     <string name="chatFolderManagementSelectAtLeastOneGroupOrChannel">至少选择一个群聊或频道</string>
     <string name="chatFolderManagementShowFolderTagsInChatList">在聊天列表中显示文件夹标签</string>
     <string name="chatFolderManagementThisFolderHasNoChatsThatCanBe">此文件夹中没有可以共享的聊天</string>
