@@ -16,7 +16,10 @@ if ! timeout 60s xdotool search --sync --onlyvisible --name "^Mithka$"; then
   cat "$HOME/launch.log" >&2
   exit 1
 fi
-sleep 3
-kill -0 "$app_pid"
+sleep 8
+if ! kill -0 "$app_pid" 2>/dev/null; then
+  cat "$HOME/launch.log" >&2
+  exit 1
+fi
 BASH
 echo 'AppImage displayed its first Flutter frame successfully'

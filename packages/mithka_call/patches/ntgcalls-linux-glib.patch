@@ -1,0 +1,17 @@
+diff --git a/cmake/Linux.cmake b/cmake/Linux.cmake
+--- a/cmake/Linux.cmake
++++ b/cmake/Linux.cmake
+@@ -18,6 +18,13 @@
+     if (NOT EXISTS "${CLANG_BUILTINS}")
+         message(FATAL_ERROR "compiler-rt builtins not found: ${CLANG_BUILTINS}")
+     endif ()
++
++    # GTK already has a live GType registry when the app loads ntgcalls.
++    # wrtc is static. Pass the archive visibility flags to the final link.
++    foreach(archive IN ITEMS gio gobject gmodule glib)
++        target_link_options(${target_name} INTERFACE
++            "-Wl,--exclude-libs=lib${archive}-2.0.a")
++    endforeach()
+ 
+     target_link_libraries(${target_name} PUBLIC
+         gnome::gio-2.0
