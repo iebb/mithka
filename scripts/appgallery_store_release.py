@@ -229,10 +229,20 @@ def extract_tools(directory, run=subprocess.run):
     Path(directory).mkdir(parents=True, exist_ok=True)
 
     def docker(*args):
-        result = run(["docker", *args], capture_output=True, text=True)
-        if result.returncode != 0:
-            raise Error(f"docker {args[0]} failed: {result.stderr.strip()[-300:]}")
-        return result.stdout.strip()
+        # Docker fetches missing image layers during create. Retry only a
+        # dropped transfer, before signing, with the same pinned digest.
+        for delay in (5, 15, None):
+            result = run(["docker", *args], capture_output=True, text=True)
+            if result.returncode == 0:
+                return result.stdout.strip()
+            transient = any(reason in result.stderr.lower() for reason in (
+                "connection reset by peer", "unexpected eof", "i/o timeout",
+            ))
+            if args[0] != "create" or not transient or delay is None:
+                break
+            print(f"Interrupted HarmonyOS image transfer, retrying in {delay}s", flush=True)
+            time.sleep(delay)
+        raise Error(f"docker {args[0]} failed: {result.stderr.strip()[-300:]}")
 
     container = docker("create", "--platform", "linux/amd64", TOOLCHAIN_IMAGE, "/bin/true")
     try:
