@@ -144,4 +144,49 @@ void main() {
       reason: 'only the new valid rule compiles; the invalid one is memoized',
     );
   });
+
+  test(
+    'capture-dependent pack rules stay independent of the combined union',
+    () {
+      // `(b)\1` needs two identical characters; merged with `(a)` its back
+      // reference must not resolve against another rule's capture group, so a
+      // lone `b` stays unmatched while `bb` still matches.
+      blocker.setPackRules(['re:(a)', r're:(b)\1']);
+      expect(
+        blocker.matches('b'),
+        isFalse,
+        reason: 'no rule matches a single b',
+      );
+      expect(
+        blocker.matches('bb'),
+        isTrue,
+        reason: 'the backreference rule matches',
+      );
+      expect(
+        blocker.matches('a'),
+        isTrue,
+        reason: 'the plain rule still matches',
+      );
+    },
+  );
+
+  test('case-sensitive capture-dependent pack rule stays independent', () {
+    blocker.setPackRules(['/(a)/', r'/(b)\1/']);
+    expect(blocker.matches('b'), isFalse, reason: 'no rule matches a single b');
+    expect(
+      blocker.matches('bb'),
+      isTrue,
+      reason: 'the backreference rule matches',
+    );
+    expect(
+      blocker.matches('a'),
+      isTrue,
+      reason: 'the plain rule still matches',
+    );
+    expect(
+      blocker.matches('B'),
+      isFalse,
+      reason: 'case-sensitive single B matches nothing',
+    );
+  });
 }

@@ -48,6 +48,13 @@ class KeywordBlocker extends ChangeNotifier {
   RegExp? _combinedPackRegex;
   RegExp? _combinedPackCaseSensitiveRegex;
 
+  // Backreferences (`\1`, `\k<name>`) only keep their meaning inside one
+  // rule. Once several rules are folded into a single alternation the group
+  // numbers are renumbered across alternatives, so a capture-dependent rule
+  // must stay out of the union and keep its own per-rule scan.
+  List<RegExp> _packInsensitiveStandalone = const [];
+  List<RegExp> _packSensitiveStandalone = const [];
+
   // Per-rule compile cache keyed by the trimmed rule text. Re-deriving the
   // enabled union (every pack toggle, every startup sync) reuses the RegExp
   // instances already compiled for unchanged rules instead of recompiling
@@ -145,6 +152,8 @@ class KeywordBlocker extends ChangeNotifier {
       packSensitive: _packSensitiveRules,
       combinedPack: _combinedPackRegex,
       combinedPackCaseSensitive: _combinedPackCaseSensitiveRegex,
+      packInsensitiveStandalone: _packInsensitiveStandalone,
+      packSensitiveStandalone: _packSensitiveStandalone,
       plain: _plainLowered,
       plainPack: _plainPackLowered,
       onPackScan: () => _packRegexScans++,
@@ -219,6 +228,10 @@ class KeywordBlocker extends ChangeNotifier {
         packSensitive: sensitive,
         combinedPack: combined,
         combinedPackCaseSensitive: combinedCaseSensitive,
+        packInsensitiveStandalone: insensitive
+            .where(_usesBackReference)
+            .toList(),
+        packSensitiveStandalone: sensitive.where(_usesBackReference).toList(),
         plain: plain,
         plainPack: plainPack,
       );
@@ -237,6 +250,8 @@ class KeywordBlocker extends ChangeNotifier {
     required List<RegExp> packSensitive,
     required RegExp? combinedPack,
     required RegExp? combinedPackCaseSensitive,
+    required List<RegExp> packInsensitiveStandalone,
+    required List<RegExp> packSensitiveStandalone,
     required List<String> plain,
     required List<String> plainPack,
     void Function()? onPackScan,
@@ -247,6 +262,10 @@ class KeywordBlocker extends ChangeNotifier {
     if (combinedPack != null) {
       onPackScan?.call();
       if (combinedPack.hasMatch(text)) return true;
+      for (final regex in packInsensitiveStandalone) {
+        onPackScan?.call();
+        if (regex.hasMatch(text)) return true;
+      }
     } else {
       for (final regex in packInsensitive) {
         onPackScan?.call();
@@ -256,6 +275,10 @@ class KeywordBlocker extends ChangeNotifier {
     if (combinedPackCaseSensitive != null) {
       onPackScan?.call();
       if (combinedPackCaseSensitive.hasMatch(text)) return true;
+      for (final regex in packSensitiveStandalone) {
+        onPackScan?.call();
+        if (regex.hasMatch(text)) return true;
+      }
     } else {
       for (final regex in packSensitive) {
         onPackScan?.call();
@@ -304,6 +327,8 @@ class KeywordBlocker extends ChangeNotifier {
     }
     _packInsensitiveRules = insensitive;
     _packSensitiveRules = sensitive;
+    _packInsensitiveStandalone = insensitive.where(_usesBackReference).toList();
+    _packSensitiveStandalone = sensitive.where(_usesBackReference).toList();
     _plainPackLowered = plain;
     _combinedPackRegex = _combineRegexes(insensitive);
     _combinedPackCaseSensitiveRegex = _combineRegexes(sensitive);
@@ -311,15 +336,25 @@ class KeywordBlocker extends ChangeNotifier {
   }
 
   /// Folds a group of same-flag regexes into one alternation. Each pattern
-  /// rides in a non-capturing group so alternation precedence and capture
-  /// numbering (backreferences) survive; a single rule reuses its cached
-  /// instance. A compile failure (e.g. duplicate named groups across rules)
-  /// returns null and the caller falls back to the per-rule scans.
+  /// rides in a non-capturing group so alternation precedence survives; a
+  /// single rule reuses its cached instance. Rules that refer to their own
+  /// captures (`\1`, `\k<name>`) are not folded in: after merging, their
+  /// backreferences would point at a capture from another rule (or none), so
+  /// they keep an independent per-rule scan instead. A compile failure
+  /// (e.g. duplicate named groups across rules) returns null and the caller
+  /// falls back to the per-rule scans.
   static RegExp? _combineRegexes(List<RegExp> rules) {
-    if (rules.isEmpty) return null;
-    if (rules.length == 1) return rules.first;
-    final pattern = rules.map((r) => '(?:${r.pattern})').join('|');
-    return _safeRegex(pattern, caseSensitive: rules.first.isCaseSensitive);
+    final combinable = rules.where((r) => !_usesBackReference(r)).toList();
+    if (combinable.isEmpty) return null;
+    if (combinable.length == 1) return combinable.first;
+    final pattern = combinable.map((r) => '(?:${r.pattern})').join('|');
+    return _safeRegex(pattern, caseSensitive: combinable.first.isCaseSensitive);
+  }
+
+  /// True when [rule] refers to its own captures, so merging it into a
+  /// shared alternation would change what its backreferences resolve to.
+  static bool _usesBackReference(RegExp rule) {
+    return RegExp(r'\\([1-9]|k<[^>]*>)').hasMatch(rule.pattern);
   }
 
   void _rebuildRules() {
