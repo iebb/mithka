@@ -369,7 +369,7 @@ void main() {
     );
   });
 
-  // --- Hide muted unread badge (per-folder display preference) ---
+  // --- Hide muted unread badge (device display preference) ---
 
   Map<String, dynamic> badgeFoldersUpdate() => {
     '@type': 'updateChatFolders',
@@ -599,6 +599,59 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 200));
 
       expect(model.chatsForFolder(7).map((c) => c.id), contains(11));
+    },
+  );
+
+  test(
+    'an earlier rule read cannot remove a chat after a folder edit',
+    () async {
+      final first = Completer<Map<String, dynamic>>();
+      var reads = 0;
+      final model = ChatListViewModel(
+        queryForTesting: (q) async {
+          if (q['@type'] != 'getChatFolder') return {'@type': 'ok'};
+          if (++reads == 1) return first.future;
+          return {'@type': 'chatFolder', 'exclude_muted': false};
+        },
+      );
+      addTearDown(model.dispose);
+      model.applyUpdateForTesting(badgeFoldersUpdate());
+      model.seedChatForTesting(mutedGroupChat(11, unread: 1, mentions: 1));
+      addChatToFolder(model, 11);
+      readMention(model, 11);
+      expect(reads, 1);
+      model.applyUpdateForTesting(badgeFoldersUpdate());
+      first.complete({'@type': 'chatFolder', 'exclude_muted': true});
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(model.chatsForFolder(7).map((c) => c.id), contains(11));
+      readMention(model, 11);
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(reads, 2);
+      expect(model.chatsForFolder(7).map((c) => c.id), contains(11));
+    },
+  );
+
+  test(
+    'desktop settings reload refreshes existing primary folder badges',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final primary = await SharedPreferences.getInstance();
+      FolderMutedBadgeStore.shared.initialize(primary);
+      final model = ChatListViewModel();
+      addTearDown(model.dispose);
+      model.meId = 42;
+      model.applyUpdateForTesting(badgeFoldersUpdate());
+      await model.ingestRawChatForTesting(unreadChat(11));
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      final settings = FolderMutedBadgeStore()..initialize(primary);
+      addTearDown(settings.dispose);
+      for (final hide in [true, false]) {
+        await settings.setHidesMutedUnread(hide);
+        expect(folderFilter(model, 7).unreadChatCount, hide ? 1 : 0);
+        await primary.reload();
+        FolderMutedBadgeStore.shared.initialize(primary);
+        expect(folderFilter(model, 7).unreadChatCount, hide ? 0 : 1);
+      }
     },
   );
 }

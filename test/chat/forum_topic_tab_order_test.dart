@@ -141,11 +141,10 @@ void main() {
 
       index.observe(slot, _newMessage(id: 1200, topicId: 20, chatId: chatId));
 
-      expect(
-        ids(index, chatId),
-        [20, 21],
-        reason: 'the new message makes topic 20 the most recent one',
-      );
+      expect(ids(index, chatId), [
+        20,
+        21,
+      ], reason: 'the new message makes topic 20 the most recent one');
     });
 
     test('an outgoing message also moves its topic up', () {
@@ -163,11 +162,10 @@ void main() {
         _newMessage(id: 1400, topicId: 21, chatId: chatId, outgoing: true),
       );
 
-      expect(
-        ids(index, chatId),
-        [21, 20],
-        reason: 'our own message is that topic\'s newest activity too',
-      );
+      expect(ids(index, chatId), [
+        21,
+        20,
+      ], reason: 'our own message is that topic\'s newest activity too');
     });
 
     test('a pin update moves the topic into the pinned block', () {
@@ -208,11 +206,10 @@ void main() {
         },
       });
 
-      expect(
-        ids(index, chatId),
-        [30, 20],
-        reason: 'a new topic carries the newest activity by contract',
-      );
+      expect(ids(index, chatId), [
+        30,
+        20,
+      ], reason: 'a new topic carries the newest activity by contract');
     });
   });
 

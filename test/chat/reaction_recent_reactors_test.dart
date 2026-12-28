@@ -93,17 +93,14 @@ void main() {
     expect(reactions[0].emoji, '👍');
     expect(reactions[0].count, 2);
     expect(reactions[0].chosen, isTrue);
-    expect(
-      reactions[0].reactors.map((r) => r.senderId).toList(),
-      [10, 12],
-      reason: 'the 👍 bucket lists its own senders, in TDLib order',
-    );
+    expect(reactions[0].reactors.map((r) => r.senderId).toList(), [
+      10,
+      12,
+    ], reason: 'the 👍 bucket lists its own senders, in TDLib order');
     expect(reactions[1].emoji, '🔥');
-    expect(
-      reactions[1].reactors.map((r) => r.senderId).toList(),
-      [-100999],
-      reason: 'a chat sender keeps its negative chat id',
-    );
+    expect(reactions[1].reactors.map((r) => r.senderId).toList(), [
+      -100999,
+    ], reason: 'a chat sender keeps its negative chat id');
   });
 
   test('a zero sender id is skipped', () {
@@ -140,11 +137,10 @@ void main() {
     };
 
     final reactions = TDParse.reactionsFrom(message);
-    expect(
-      reactions[0].reactors.map((r) => r.senderId).toList(),
-      [10, 12],
-      reason: 'the old per-message list is filtered per bucket',
-    );
+    expect(reactions[0].reactors.map((r) => r.senderId).toList(), [
+      10,
+      12,
+    ], reason: 'the old per-message list is filtered per bucket');
     expect(reactions[1].reactors.map((r) => r.senderId).toList(), [11]);
     expect(reactions[0].reactors.first.date, 1700000000);
   });

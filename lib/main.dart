@@ -724,6 +724,7 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
         _desktopSettingsReloadQueued = false;
         await widget.prefs.reload();
         await DesktopHotkeyController.shared.reload();
+        FolderMutedBadgeStore.shared.initialize(widget.prefs);
         NotificationPreferences.shared.initialize(widget.prefs);
         if (!mounted) return;
 

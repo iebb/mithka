@@ -56,7 +56,6 @@ permissions:
 
 env:
   MITHKA_UPDATE_REPOSITORY: ${{ vars.MITHKA_UPDATE_REPOSITORY || 'iebb/mithka' }}
-  FLUTTER_VERSION: '3.44.2'
   SOURCE_COMMIT: ${{ inputs.source_commit || github.sha }}
   CI_COMMIT: ${{ inputs.source_commit || github.sha }}
 
@@ -265,11 +264,17 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
+
+      - name: Use the original SDK for snapshots predating .fvmrc
+        if: inputs.source_commit != ''
+        shell: bash
+        run: |
+          if [ ! -f .fvmrc ]; then echo '{"flutter":"3.44.2"}' > .fvmrc; fi
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
 
@@ -480,10 +485,16 @@ jobs:
         with:
           ref: ${{ inputs.source_commit || github.sha }}
 
+      - name: Use the original SDK for snapshots predating .fvmrc
+        if: inputs.source_commit != ''
+        shell: bash
+        run: |
+          if [ ! -f .fvmrc ]; then echo '{"flutter":"3.44.2"}' > .fvmrc; fi
+
       - uses: subosito/flutter-action@v2
         if: matrix.flutter_source == 'archive'
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
 
@@ -503,7 +514,7 @@ jobs:
             flutter_home="$HOME/flutter"
             path_entry="$flutter_home/bin"
           fi
-          git clone --depth 1 --branch "$FLUTTER_VERSION" \
+          git clone --depth 1 --branch "$(jq -er .flutter .fvmrc)" \
             --config advice.detachedHead=false \
             https://github.com/flutter/flutter.git "$flutter_home"
           "$flutter_home/bin/flutter" --version

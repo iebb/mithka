@@ -33,26 +33,5 @@
     "after": "62b8a8904e8cebfa9b487e48c2d086fb2509b615",
     "replacement": "test/native/desktop_call_engine_test.dart",
     "reason": "'a share that fails to start is not shown as running' pinned a side effect: the engine ended the running share before it tried the next one, which left the peer on a frozen picture while the system's dialog was open. The running share now goes on until the new one takes over and stays when that fails, so the app must keep showing it. The two-engine test covers this with a share that cannot start: pictures keep arriving and the peer is never told that sharing ended. A share that cannot be restored is reported as ended by the engine."
-  },
-  {
-    "path": "test/chats_moments/chat_folder_tab_capsule_test.dart",
-    "before": "3e1c60a0fb15a4fb2206d5b3a5e55e2bb78378e1",
-    "after": "a0f081282c2df94c750e9c1e60d0ff5d24c72396",
-    "replacement": "test/chats_moments/chat_folder_tab_capsule_test.dart",
-    "reason": "The folder tab lane is now one painted 44pt surface (capsule centered in the full lane) whose bottom divider meets a compact 4pt search inset instead of a transparent 6pt tail, and the tab capsule unread badge is coloured by selection highlight (lerping grey to accent) rather than by folder mute state. The updated suite pins the painted lane, 4pt divider-to-pill gap, selection-driven badge colour and lerp while keeping the 44pt hit-target and drag-highlight coverage."
-  },
-  {
-    "path": "test/chats_moments/chat_folder_tab_drag_scroll_test.dart",
-    "before": "0eb4d2f9671d2520dce85111221aabc1949ffabf",
-    "after": "3789405faeb8f11605776f10deea29e9c2b97c0e",
-    "replacement": "test/chats_moments/chat_folder_tab_drag_scroll_test.dart",
-    "reason": "The avatar row now drops its bottom padding when folder tabs follow and the painted tab strip spans the full 44pt lane down to its divider (previously a 38pt visual strip 10pt below the avatar with a transparent tail), so the strip top/height assertions are updated to the shared header wash geometry; all tab-drag and scroll-into-view assertions are unchanged."
-  },
-  {
-    "path": "test/chats_moments/chat_list_header_band_test.dart",
-    "before": "0c4ef2415d091c5ef5bd6ffa809a88a227311fc9",
-    "after": "69c40ad304122b288a40e1e8301fa4b95e0c30f0",
-    "replacement": "test/chats_moments/chat_list_header_band_test.dart",
-    "reason": "When folder tabs follow the header row directly, the header row bottom padding is now 0 so the painted tab strip sits flush under the avatar row instead of stacking a 10pt gap; Duo layouts keep their row gap and their expectations are unchanged."
   }
 ]

@@ -109,7 +109,9 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   bool _canPromote = false;
   bool _canManageTags = false;
   bool _isCreator = false;
+  int? _selfId;
   bool _isChannel = false;
+  bool _loadFailed = false;
   int? _openRowId;
 
   /// Pins every query this view issues to the account that was active when
@@ -320,7 +322,14 @@ class _ChatMembersViewState extends State<ChatMembersView> {
         }
       }
       await _resolve(raw, epoch: myEpoch);
-    } catch (_) {}
+      if (mounted && myEpoch == _listEpoch) _loadFailed = false;
+    } catch (_) {
+      // A failed list query is not an empty group: surface the failure with
+      // a retry instead of the "no results" empty state.
+      if (mounted && myEpoch == _listEpoch) {
+        setState(() => _loadFailed = true);
+      }
+    }
     if (mounted && myEpoch == _listEpoch) {
       setState(() => _loading = false);
     }
@@ -439,6 +448,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
       final me = await _query({'@type': 'getMe'});
       final uid = me.int64('id');
       if (uid == null) return;
+      _selfId = uid;
       final member = await _query({
         '@type': 'getChatMember',
         'chat_id': widget.chatId,
@@ -525,10 +535,54 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   bool _isRestricted(GroupMember m) =>
       m.rawStatus?.type == 'chatMemberStatusRestricted';
 
+  /// Whether the actor may run a destructive moderation action (restrict,
+  /// remove, unban, demote) on this target. The owner is untouchable and the
+  /// actor must never moderate themselves (TDLib rejects "Can't restrict
+  /// self" / "Can't promote or demote self"). A non-creator admin may only
+  /// act on administrators TDLib marks editable for them (`can_be_edited`);
+  /// unknown editability fails closed so the row never offers a dead tap.
+  bool _canModerateTarget(GroupMember m) {
+    if (m.role == MemberRole.owner || m.id == _selfId) return false;
+    if (_isCreator) return true;
+    if (m.role == MemberRole.admin) {
+      return m.rawStatus?.boolean('can_be_edited') ?? false;
+    }
+    return true;
+  }
+
+  /// Whether the actor may edit this target's nameplate (custom title /
+  /// member tag). A self retitle is always allowed — `setChatMemberTag` on
+  /// one's own tag needs no administrator right (td_api.tl setChatMemberTag).
+  ///
+  /// Editing anyone else needs the `can_manage_tags` actor right AND an
+  /// editable, non-owner target: managing member titles and editing a
+  /// specific admin's nameplate are two different rights. The owner is
+  /// untouchable, and a non-creator admin may only retitle administrators
+  /// TDLib marks `can_be_edited` — "True, if the current user can edit the
+  /// administrator privileges for the called user" (td_api.tl
+  /// chatMemberStatusAdministrator / chatAdministrator). Unknown or missing
+  /// editability fails closed so the row never offers a dead tap and the
+  /// save path never reaches a server rejection.
+  ///
+  /// This is distinct from `can_promote_members` (`_canModerateTarget`), which
+  /// edits rights, not the nameplate.
+  bool _canEditNameplate(GroupMember m) {
+    if (m.id == _selfId) return true;
+    if (m.role == MemberRole.owner) return false;
+    if (!_canManageTags) return false;
+    if (_isCreator) return true;
+    if (m.role == MemberRole.admin) {
+      return m.rawStatus?.boolean('can_be_edited') ?? false;
+    }
+    // Plain members carry no can_be_edited flag; setChatMemberTag accepts a
+    // tag for any chat member, so can_manage_tags alone gates member tags.
+    return true;
+  }
+
   /// Opens the restriction sheet: duration + per-permission switches,
   /// prefilled from the member's current chatMemberStatusRestricted.
   Future<void> _restrict(GroupMember m) async {
-    if (!_canRestrict || m.role == MemberRole.owner) return;
+    if (!_canRestrict || !_canModerateTarget(m)) return;
     final result = await showAppModalSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
@@ -568,7 +622,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   /// (is_member false) must not be re-added: they go to Left, still
   /// without restrictions; a present member returns to plain membership.
   Future<void> _unrestrict(GroupMember m) async {
-    if (!_canRestrict || m.role == MemberRole.owner) return;
+    if (!_canRestrict || !_canModerateTarget(m)) return;
     final stillMember =
         m.rawStatus?.boolean('is_member') ??
         // is_member is absent in old cached statuses; assume present,
@@ -594,7 +648,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   }
 
   Future<void> _confirmRemove(GroupMember m) async {
-    if (!_canRemove || m.role == MemberRole.owner) return;
+    if (!_canRemove || !_canModerateTarget(m)) return;
     final ok = await confirmDialog(
       context,
       title: AppStrings.t(AppStringKeys.chatMembersRemoveMemberTitle),
@@ -633,7 +687,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   }
 
   Future<void> _unbanMember(GroupMember m) async {
-    if (!_canRemove) return;
+    if (!_canRemove || !_canModerateTarget(m)) return;
     final ok = await confirmDialog(
       context,
       title: AppStrings.t(AppStringKeys.chatMembersUnban),
@@ -665,6 +719,24 @@ class _ChatMembersViewState extends State<ChatMembersView> {
     }
   }
 
+  /// Whether tapping a row in the administrators list opens the
+  /// administrator permissions editor. Every administrator row opens it —
+  /// with rights switches and nameplate independently gated (read-only when
+  /// the actor lacks the matching capability) — so permissions are always
+  /// inspectable. Only the owner row stays on the read-only member profile.
+  bool _canOpenAdministratorEditor(GroupMember m) => m.role == MemberRole.admin;
+
+  /// Routes an administrators-list row tap: the permissions editor for any
+  /// administrator (read-only fields where the actor lacks permission),
+  /// otherwise the member profile (owner row).
+  void _openAdministratorRow(GroupMember m) {
+    if (_canOpenAdministratorEditor(m)) {
+      _openAdministratorEditor(m);
+    } else {
+      _openMemberProfile(m);
+    }
+  }
+
   Future<void> _openAdministratorEditor(GroupMember member) async {
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -673,8 +745,20 @@ class _ChatMembersViewState extends State<ChatMembersView> {
           userId: member.id,
           name: member.name,
           status: member.rawStatus,
-          canEdit: _canPromote && member.role != MemberRole.owner,
-          canTransferOwnership: _isCreator && member.role != MemberRole.owner,
+          canEdit: _canPromote && _canModerateTarget(member),
+          // Target-effective tag editability: includes self retitling and
+          // _canManageTags + target editability for others, independent of
+          // the async _isSelf lookup inside the editor.
+          canManageTags: _canEditNameplate(member),
+          // Existing administrator rows always show the nameplate (read-only
+          // when locked); a plain-member promote without tag rights keeps the
+          // rights-only promote screen.
+          showTitleField:
+              member.role == MemberRole.admin || _canEditNameplate(member),
+          canTransferOwnership:
+              _isCreator &&
+              member.role != MemberRole.owner &&
+              member.id != _selfId,
           isChannel: _isChannel,
         ),
       ),
@@ -685,6 +769,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   Future<void> _reload() async {
     setState(() {
       _loading = true;
+      _loadFailed = false;
       _members = [];
       _openRowId = null;
     });
@@ -692,7 +777,11 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   }
 
   Future<void> _editTitle(GroupMember member) async {
-    if (!_canManageTags) return;
+    // A self retitle is always allowed; editing another admin's nameplate
+    // needs the `can_manage_tags` actor right plus an editable, non-owner
+    // target (see _canEditNameplate). Managing member titles and editing a
+    // specific admin's nameplate are two different rights.
+    if (!_canEditNameplate(member)) return;
     if (member.role != MemberRole.admin) {
       showToast(context, AppStringKeys.chatMembersPromoteFirst);
       return;
@@ -714,6 +803,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
         'user_id': member.id,
         'tag': value.trim(),
       });
+      if (!mounted) return;
       setState(() {
         final index = _members.indexWhere((item) => item.id == member.id);
         if (index >= 0) {
@@ -765,7 +855,11 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   }
 
   Future<void> _confirmDemote(GroupMember member) async {
-    if (!_canPromote || member.role != MemberRole.admin) return;
+    if (!_canPromote ||
+        member.role != MemberRole.admin ||
+        !_canModerateTarget(member)) {
+      return;
+    }
     final ok = await confirmDialog(
       context,
       title: AppStrings.t(AppStringKeys.chatMembersDemote),
@@ -775,7 +869,9 @@ class _ChatMembersViewState extends State<ChatMembersView> {
       confirmText: AppStrings.t(AppStringKeys.chatMembersDemote),
       destructive: true,
     );
-    if (!ok) return;
+    // Same ownership rule as the other moderation confirmations: a dialog
+    // that outlived its view (or its account lease) must send nothing.
+    if (!ok || !mounted || !_leaseValid) return;
     try {
       await _query({
         '@type': 'setChatMemberStatus',
@@ -836,6 +932,40 @@ class _ChatMembersViewState extends State<ChatMembersView> {
           Expanded(
             child: _loading && _visibleMembers.isEmpty
                 ? const Center(child: AppActivityIndicator(size: 24))
+                : _loadFailed && _visibleMembers.isEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          AppStrings.t(AppStringKeys.groupManagementLoadFailed),
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: c.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        GestureDetector(
+                          key: const ValueKey('chat-members-load-retry'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _reload,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 8,
+                            ),
+                            child: Text(
+                              AppStrings.t(AppStringKeys.groupManagementRetry),
+                              style: TextStyle(
+                                fontSize: 15,
+                                color: AppTheme.brand,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
                 : _visibleMembers.isEmpty
                 ? Center(
                     child: Text(
@@ -871,7 +1001,8 @@ class _ChatMembersViewState extends State<ChatMembersView> {
                               color: AppTheme.brand,
                               onTap: () => _openAdministratorEditor(m),
                             ),
-                          if (_canManageTags && m.role == MemberRole.admin)
+                          if (_canEditNameplate(m) &&
+                              m.role == MemberRole.admin)
                             MemberRowAction(
                               title: AppStringKeys.chatMembersSetTitle,
                               icon: HeroAppIcons.idBadge,
@@ -888,7 +1019,8 @@ class _ChatMembersViewState extends State<ChatMembersView> {
                         ];
                         final trailingActions = <MemberRowAction>[
                           if (widget.mode == ChatMembersMode.banned &&
-                              _canRemove)
+                              _canRemove &&
+                              _canModerateTarget(m))
                             MemberRowAction(
                               title: AppStringKeys.chatMembersUnban,
                               icon: HeroAppIcons.circleCheck,
@@ -898,14 +1030,17 @@ class _ChatMembersViewState extends State<ChatMembersView> {
                           else if (widget.mode ==
                                   ChatMembersMode.administrators &&
                               _canPromote &&
-                              m.role == MemberRole.admin)
+                              m.role == MemberRole.admin &&
+                              _canModerateTarget(m))
                             MemberRowAction(
                               title: AppStringKeys.chatMembersDemote,
                               icon: HeroAppIcons.circleMinus,
                               color: AppTheme.tagRed,
                               onTap: () => _confirmDemote(m),
                             )
-                          else if (_isRestricted(m) && _canRestrict)
+                          else if (_isRestricted(m) &&
+                              _canRestrict &&
+                              _canModerateTarget(m))
                             MemberRowAction(
                               title: AppStringKeys.chatMembersUnrestrict,
                               icon: HeroAppIcons.check,
@@ -913,14 +1048,14 @@ class _ChatMembersViewState extends State<ChatMembersView> {
                               onTap: () => _unrestrict(m),
                             )
                           else ...[
-                            if (_canRestrict && m.role != MemberRole.owner)
+                            if (_canRestrict && _canModerateTarget(m))
                               MemberRowAction(
                                 title: AppStringKeys.chatMembersRestrict,
                                 icon: HeroAppIcons.microphoneSlash,
                                 color: AppTheme.tagRed,
                                 onTap: () => _restrict(m),
                               ),
-                            if (_canRemove && m.role != MemberRole.owner)
+                            if (_canRemove && _canModerateTarget(m))
                               MemberRowAction(
                                 title: AppStringKeys.chatInfoRemove,
                                 icon: HeroAppIcons.trash,
@@ -941,7 +1076,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
                               trailingActions: trailingActions,
                               onTap:
                                   widget.mode == ChatMembersMode.administrators
-                                  ? () => _openAdministratorEditor(m)
+                                  ? () => _openAdministratorRow(m)
                                   : () => _openMemberProfile(m),
                               child: _memberRow(m),
                             ),
@@ -970,19 +1105,28 @@ class _ChatMembersViewState extends State<ChatMembersView> {
             (showMemberTags && (m.title?.trim().isNotEmpty ?? false)),
       _ => true,
     };
+    Widget avatar = PhotoAvatar(
+      title: m.name,
+      photo: m.photo,
+      size: 44,
+      showOnlineDot: m.isOnline,
+      isDeleted: m.isDeleted,
+    );
+    if (widget.mode == ChatMembersMode.administrators) {
+      avatar = GestureDetector(
+        key: ValueKey('member-row-avatar-tap-${m.id}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _openMemberProfile(m),
+        child: avatar,
+      );
+    }
     return SizedBox(
       height: AppMetric.rowExtentFor(context, base: 64, lines: const [16, 13]),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14),
         child: Row(
           children: [
-            PhotoAvatar(
-              title: m.name,
-              photo: m.photo,
-              size: 44,
-              showOnlineDot: m.isOnline,
-              isDeleted: m.isDeleted,
-            ),
+            avatar,
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -1323,15 +1467,9 @@ class _MemberRestrictSheetState extends State<_MemberRestrictSheet> {
   String _durationLabel(BuildContext context, int seconds) => switch (seconds) {
     0 => AppStringKeys.chatMembersRestrictForever.l10n(context),
     3600 => AppStringKeys.groupAdminHour.l10n(context),
-    86400 => context.l10n.t(AppStringKeys.groupAdminMinutes, {
-      'value1': 24 * 60,
-    }),
-    604800 => context.l10n.t(AppStringKeys.groupAdminMinutes, {
-      'value1': 7 * 24 * 60,
-    }),
-    2592000 => context.l10n.t(AppStringKeys.groupAdminMinutes, {
-      'value1': 30 * 24 * 60,
-    }),
+    86400 => AppStringKeys.autoDeleteAfterOneDay.l10n(context),
+    604800 => AppStringKeys.autoDeleteAfterOneWeek.l10n(context),
+    2592000 => AppStringKeys.autoDeleteAfterOneMonth.l10n(context),
     _ => context.l10n.t(AppStringKeys.groupAdminSeconds, {'value1': seconds}),
   };
 

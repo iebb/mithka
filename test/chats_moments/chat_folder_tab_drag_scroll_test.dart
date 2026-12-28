@@ -182,21 +182,20 @@ void main() {
     (tester) async {
       await _pumpChatList(tester, updates);
 
-      // The avatar row and the folder strip share one tinted block, and the
-      // painted strip spans the full 44pt lane down to its bottom divider.
+      // The strip hugs its label at 38pt, and the standard header keeps its
+      // usual 10pt gap between the avatar row and the folder strip.
       final stripRect = tester.getRect(
         find.byKey(const ValueKey('chat-folder-tabs')),
       );
       final visualStrip = tester.getRect(
         find.byKey(const ValueKey('chat-folder-tabs-visual')),
       );
-      expect(visualStrip.height, greaterThanOrEqualTo(44));
-      expect(visualStrip.bottom, moreOrLessEquals(stripRect.bottom));
+      expect(visualStrip.height, lessThan(40));
       expect(stripRect.top, visualStrip.top);
       final headerRect = tester.getRect(
         find.byKey(const ValueKey('chat-list-header-avatar-hit')),
       );
-      expect(visualStrip.top, lessThanOrEqualTo(headerRect.bottom + 6));
+      expect(visualStrip.top, moreOrLessEquals(headerRect.bottom + 10));
       final scrollable = _tabStripScrollable(tester);
       expect(scrollable.position.pixels, 0);
 

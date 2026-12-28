@@ -2015,6 +2015,7 @@
     <string name="groupAdministrationValue1JoinedMembers">가입한 멤버 {value1}명</string>
     <string name="groupAdministrationValue1Pending">{value1}명 대기 중</string>
     <string name="groupAdministrationValue1PurchaseOptions">구매 옵션 {value1}개</string>
+    <string name="groupAdministrationValue1ReadyToLaunch">{value1}개 시작 가능</string>
     <string name="groupAdministrationViaSharedFolder">공유 폴더를 통해</string>
     <string name="groupAppearanceAutomaticTranslation">자동 번역</string>
     <string name="groupAppearanceBoostLevel">현재 부스트 레벨: {value1}</string>

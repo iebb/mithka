@@ -61,11 +61,11 @@ void main() {
     model.reorderPinnedChat(chatId: 1, targetChatId: 2);
     await Future<void>.delayed(Duration.zero);
 
-    expect(
-      model.chats.map((c) => c.id).toList(),
-      [2, 1, 3],
-      reason: 'dragging chat 1 down one slot swaps it with chat 2',
-    );
+    expect(model.chats.map((c) => c.id).toList(), [
+      2,
+      1,
+      3,
+    ], reason: 'dragging chat 1 down one slot swaps it with chat 2');
     final commit = requests.where((r) => r['@type'] == 'setPinnedChats').single;
     expect(commit['chat_ids'], [2, 1, 3]);
     expect(commit['chat_list'], {'@type': 'chatListMain'});

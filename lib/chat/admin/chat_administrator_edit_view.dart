@@ -16,6 +16,8 @@ class ChatAdministratorEditView extends StatefulWidget {
     required this.name,
     required this.status,
     required this.canEdit,
+    this.canManageTags = false,
+    this.showTitleField = true,
     this.canTransferOwnership = false,
     this.isChannel = false,
   });
@@ -25,6 +27,17 @@ class ChatAdministratorEditView extends StatefulWidget {
   final String name;
   final Map<String, dynamic>? status;
   final bool canEdit;
+
+  /// Target-effective permission to edit the target's nameplate tag (from
+  /// the list this is `_canEditNameplate(member)`, which already allows self
+  /// even without raw `can_manage_tags`). [_isSelf] is also ORed in by
+  /// [_canEditTitle] so self retitling works for direct callers too.
+  final bool canManageTags;
+
+  /// Whether the nameplate row is shown at all. Administrator rows always
+  /// show it (editable or read-only); plain-member promotion with no tag
+  /// rights omits it so the promote screen stays rights-only.
+  final bool showTitleField;
   final bool canTransferOwnership;
   final bool isChannel;
 
@@ -111,11 +124,44 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
 
   late final Map<String, bool> _rights;
   late String _customTitle;
+  String _initialTitle = '';
+  bool _titleEdited = false;
   bool _saving = false;
+  bool _isSelf = false;
+
+  /// Pins every query to the account that was active when the editor opened,
+  /// mirroring the member list: a foreground account switch while the editor
+  /// (or its ownership-password dialog) is open must never retarget the
+  /// promotion or ownership transfer to another client.
+  TdAccountLease? _accountLease;
+  bool _disposed = false;
+
+  Future<Map<String, dynamic>> _query(Map<String, dynamic> request) {
+    final lease = _accountLease;
+    if (_disposed || lease == null || lease.isReleased) {
+      return Future.error(
+        StateError(AppStrings.t(AppStringKeys.memberListOwnershipUnavailable)),
+      );
+    }
+    return lease.query(request);
+  }
+
+  /// The custom title is a member tag in the pinned TDLib 1.8.71
+  /// (setChatMemberTag): editing another user's tag needs can_manage_tags,
+  /// while retitling oneself is always allowed. This is independent of
+  /// [widget.canEdit] (can_promote_members), which gates the rights switches.
+  bool get _canEditTitle => _isSelf || widget.canManageTags;
+
+  /// The save affordance shows whenever the actor can persist anything:
+  /// rights (canEdit), their own title, or another member's tag.
+  bool get _canSave => widget.canEdit || _canEditTitle;
 
   @override
   void initState() {
     super.initState();
+    _accountLease = TdClient.shared.retainAccountSlot(
+      TdClient.shared.activeSlot,
+    );
     final existing = widget.status?.obj('rights');
     final isAdmin = widget.status?.type == 'chatMemberStatusAdministrator';
     _rights = {
@@ -123,6 +169,54 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
         key: existing?.boolean(key) ?? (isAdmin ? false : _defaultRight(key)),
     };
     _customTitle = widget.status?.str('custom_title')?.trim() ?? '';
+    _initialTitle = _customTitle;
+    _loadSelf();
+    _loadExistingTitle();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _accountLease?.release();
+    _accountLease = null;
+    super.dispose();
+  }
+
+  Future<void> _loadSelf() async {
+    try {
+      final me = await _query({'@type': 'getMe'});
+      if (mounted) {
+        setState(() => _isSelf = me.int64('id') == widget.userId);
+      }
+    } catch (_) {}
+  }
+
+  /// Prefills the existing custom title from the authoritative member object.
+  /// The pinned TDLib (1.8.71) keeps an administrator's custom title in
+  /// `chatMember.tag` — `chatMemberStatusAdministrator` carries no
+  /// `custom_title` field — so the status handed over by the member list
+  /// usually lacks it and the row would otherwise always read "Not set".
+  /// Fetch through the pinned lease so an account switch mid-open cannot
+  /// prefill another account's member.
+  Future<void> _loadExistingTitle() async {
+    if (_customTitle.isNotEmpty) return;
+    try {
+      final member = await _query({
+        '@type': 'getChatMember',
+        'chat_id': widget.chatId,
+        'member_id': {'@type': 'messageSenderUser', 'user_id': widget.userId},
+      });
+      if (!mounted) return;
+      final title =
+          (member.str('tag') ?? member.obj('status')?.str('custom_title') ?? '')
+              .trim();
+      if (title.isNotEmpty) {
+        setState(() {
+          if (!_titleEdited) _customTitle = title;
+          _initialTitle = title;
+        });
+      }
+    } catch (_) {}
   }
 
   bool _defaultRight(String key) => switch (key) {
@@ -145,7 +239,7 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
   };
 
   Future<void> _editTitle() async {
-    if (!widget.canEdit) return;
+    if (!_canEditTitle) return;
     final value = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => EditFieldView(
@@ -155,24 +249,57 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
         ),
       ),
     );
-    if (mounted && value != null) setState(() => _customTitle = value.trim());
+    if (!mounted || value == null) return;
+    setState(() {
+      _titleEdited = true;
+      _customTitle = value.trim();
+    });
   }
 
   Future<void> _save() async {
-    if (!widget.canEdit || _saving) return;
+    if (!_canSave || _saving) return;
     setState(() => _saving = true);
     try {
-      await TdClient.shared.query({
-        '@type': 'setChatMemberStatus',
-        'chat_id': widget.chatId,
-        'member_id': {'@type': 'messageSenderUser', 'user_id': widget.userId},
-        'status': {
-          '@type': 'chatMemberStatusAdministrator',
-          'custom_title': _customTitle,
-          'can_be_edited': true,
-          'rights': {'@type': 'chatAdministratorRights', ..._rights},
-        },
-      });
+      // Rights are persisted through setChatMemberStatus (can_promote_members
+      // / canEdit). The pinned TDLib 1.8.71 ignores custom_title on that
+      // status, so the title is saved separately through setChatMemberTag.
+      if (widget.canEdit) {
+        await _query({
+          '@type': 'setChatMemberStatus',
+          'chat_id': widget.chatId,
+          'member_id': {'@type': 'messageSenderUser', 'user_id': widget.userId},
+          'status': {
+            '@type': 'chatMemberStatusAdministrator',
+            'can_be_edited': true,
+            'rights': {'@type': 'chatAdministratorRights', ..._rights},
+          },
+        });
+        if (!mounted) return;
+      }
+      // The custom title is a member tag: setChatMemberTag needs
+      // can_manage_tags for other users; a self retitle is always allowed and
+      // sends only this, leaving the member's rights untouched.
+      if (_customTitle != _initialTitle) {
+        if (!_canEditTitle) {
+          // Defense-in-depth: editing another user's tag requires
+          // can_manage_tags (a self retitle needs no right). Refuse with a
+          // clear message rather than leaking a raw TDLib error or silently
+          // dropping the change. This cannot be reached through the UI when
+          // the title row is read-only or hidden, but it guards direct calls.
+          if (mounted) {
+            setState(() => _saving = false);
+            showToast(context, AppStringKeys.chatMembersUpdateFailed);
+          }
+          return;
+        }
+        await _query({
+          '@type': 'setChatMemberTag',
+          'chat_id': widget.chatId,
+          'user_id': widget.userId,
+          'tag': _customTitle,
+        });
+        if (!mounted) return;
+      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (_) {
       if (mounted) {
@@ -203,9 +330,7 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
   Future<void> _transferOwnership() async {
     if (!widget.canTransferOwnership || _saving) return;
     try {
-      final availability = await TdClient.shared.query({
-        '@type': 'canTransferOwnership',
-      });
+      final availability = await _query({'@type': 'canTransferOwnership'});
       if (!mounted) return;
       if (availability.type != 'canTransferOwnershipResultOk') {
         final retryAfter = availability.integer('retry_after');
@@ -231,7 +356,7 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
       final password = await _requestOwnershipPassword();
       if (!mounted || password == null) return;
       setState(() => _saving = true);
-      await TdClient.shared.query({
+      await _query({
         '@type': 'transferChatOwnership',
         'chat_id': widget.chatId,
         'user_id': widget.userId,
@@ -262,7 +387,7 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
           NavHeader(
             title: widget.name,
             onBack: () => Navigator.of(context).pop(),
-            trailing: widget.canEdit
+            trailing: _canSave
                 ? GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: _save,
@@ -284,17 +409,23 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(12, 16, 12, 24),
               children: [
-                _section([
-                  SettingsRow(
-                    title: AppStringKeys.chatMembersSetTitle,
-                    value: _customTitle.isEmpty
-                        ? AppStringKeys.groupManagementNotSet
-                        : _customTitle,
-                    showChevron: widget.canEdit,
-                    onTap: widget.canEdit ? _editTitle : null,
-                  ),
-                ]),
-                const SizedBox(height: 22),
+                if (widget.showTitleField) ...[
+                  // The nameplate row stays visible on administrator screens
+                  // so read-only viewers can inspect the current title; it is
+                  // tappable only for a self retitle or an editable target.
+                  _section([
+                    SettingsRow(
+                      title: AppStringKeys.chatMembersSetTitle,
+                      value: _customTitle.isEmpty
+                          ? AppStringKeys.groupManagementNotSet
+                          : _customTitle,
+                      enabled: _canEditTitle,
+                      showChevron: _canEditTitle,
+                      onTap: _canEditTitle ? _editTitle : null,
+                    ),
+                  ]),
+                  const SizedBox(height: 22),
+                ],
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
                   child: Text(
@@ -309,10 +440,11 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
                     SettingsSwitchRow(
                       title: _labelFor(entry.key),
                       value: _rights[entry.key] ?? false,
-                      onChanged: widget.canEdit
-                          ? (value) =>
-                                setState(() => _rights[entry.key] = value)
-                          : (_) {},
+                      // Without edit rights the switches must read as
+                      // disabled, not accept taps that silently do nothing.
+                      enabled: widget.canEdit,
+                      onChanged: (value) =>
+                          setState(() => _rights[entry.key] = value),
                     ),
                   ],
                 ]),

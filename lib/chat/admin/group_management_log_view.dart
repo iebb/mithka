@@ -39,6 +39,14 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
   bool _loading = true;
   bool _failed = false;
   List<Map<String, dynamic>> _events = [];
+  bool _hasMore = false;
+  bool _loadingMore = false;
+
+  /// Bumped by every full reload so an in-flight older page can never
+  /// append to a list a refresh already replaced.
+  int _loadGeneration = 0;
+
+  static const _pageSize = 50;
 
   @override
   void initState() {
@@ -47,9 +55,12 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     setState(() {
       _loading = true;
+      _loadingMore = false;
       _failed = false;
+      _hasMore = false;
     });
     try {
       final res = await _client.query({
@@ -57,7 +68,7 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
         'chat_id': widget.chatId,
         'query': '',
         'from_event_id': 0,
-        'limit': 50,
+        'limit': _pageSize,
         'filters': null,
         'user_ids': <int>[],
       });
@@ -66,17 +77,54 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
         final userId = chatEventActorUserId(event);
         if (userId != null) await _resolveUser(userId);
       }
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _events = events;
+        _hasMore = events.length >= _pageSize;
         _loading = false;
       });
     } catch (_) {
-      if (mounted) {
+      if (mounted && generation == _loadGeneration) {
         setState(() {
           _loading = false;
           _failed = true;
         });
+      }
+    }
+  }
+
+  /// Loads the next older page. getChatEventLog pages backwards from the
+  /// oldest event on screen; without this the log stopped at 50 entries.
+  Future<void> _loadMore() async {
+    if (_loading || _loadingMore || !_hasMore || _events.isEmpty) return;
+    final generation = _loadGeneration;
+    final fromEventId = _events.last.integer('id') ?? 0;
+    setState(() => _loadingMore = true);
+    try {
+      final res = await _client.query({
+        '@type': 'getChatEventLog',
+        'chat_id': widget.chatId,
+        'query': '',
+        'from_event_id': fromEventId,
+        'limit': _pageSize,
+        'filters': null,
+        'user_ids': <int>[],
+      });
+      final events = res.objects('events') ?? const <Map<String, dynamic>>[];
+      for (final event in events) {
+        final userId = chatEventActorUserId(event);
+        if (userId != null) await _resolveUser(userId);
+      }
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _events = [..._events, ...events];
+        _hasMore = events.length >= _pageSize;
+        _loadingMore = false;
+      });
+    } catch (_) {
+      // Keep _hasMore: scrolling again retries the older page.
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _loadingMore = false);
       }
     }
   }
@@ -86,7 +134,7 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
     try {
       final user = await _client.query({'@type': 'getUser', 'user_id': userId});
       _users[userId] = _UserSummary(
-        name: _userName(user),
+        name: _userName(user, userId),
         photo: TDParse.smallPhoto(user.obj('profile_photo')),
       );
     } catch (_) {
@@ -99,12 +147,15 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
     }
   }
 
-  String _userName(Map<String, dynamic> user) {
+  String _userName(Map<String, dynamic> user, int userId) {
     final first = user.str('first_name') ?? '';
     final last = user.str('last_name') ?? '';
     final full = [first, last].where((s) => s.isNotEmpty).join(' ');
     return full.isEmpty
-        ? (user.str('username') ?? AppStrings.t(AppStringKeys.topicChatUsers))
+        ? (user.str('username') ??
+              AppStrings.t(AppStringKeys.chatUserFallbackName, {
+                'value1': userId,
+              }))
         : full;
   }
 
@@ -149,10 +200,26 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
     }
     return RefreshIndicator.adaptive(
       onRefresh: _load,
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
-        itemCount: _events.length,
-        itemBuilder: (context, i) => _eventRow(_events[i]),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification.metrics.extentAfter < 600) {
+            _loadMore();
+          }
+          return false;
+        },
+        child: ListView.builder(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
+          itemCount: _events.length + (_loadingMore ? 1 : 0),
+          itemBuilder: (context, i) {
+            if (i >= _events.length) {
+              return const SizedBox(
+                height: 52,
+                child: Center(child: AppActivityIndicator(size: 18)),
+              );
+            }
+            return _eventRow(_events[i]);
+          },
+        ),
       ),
     );
   }

@@ -99,7 +99,6 @@ class FolderUnreadBadge extends StatelessWidget {
     super.key,
     required this.label,
     this.accent = false,
-    this.highlight,
   });
 
   /// Pre-formatted count text. Callers run the count through
@@ -108,14 +107,8 @@ class FolderUnreadBadge extends StatelessWidget {
   final String label;
 
   /// Accent fill when the folder holds an unmuted unread chat; grey when all
-  /// of them are muted, matching Telegram's inactive folder badges. Ignored
-  /// when [highlight] is provided.
+  /// of them are muted, matching Telegram's inactive folder badges.
   final bool accent;
-
-  /// Continuous selection highlight in `[0, 1]`. When set, the fill lerps from
-  /// the inactive grey to the accent with it, so a folder swipe fades the badge
-  /// in step with the capsule instead of snapping once the switch lands.
-  final double? highlight;
 
   @override
   Widget build(BuildContext context) {
@@ -129,13 +122,7 @@ class FolderUnreadBadge extends StatelessWidget {
         horizontal: label.length > 1 ? AppSpacing.xs + 1 : 0,
       ),
       decoration: BoxDecoration(
-        color: highlight != null
-            ? Color.lerp(
-                c.textTertiary,
-                AppTheme.brand,
-                highlight!.clamp(0.0, 1.0),
-              )!
-            : (accent ? AppTheme.brand : c.textTertiary),
+        color: accent ? AppTheme.brand : c.textTertiary,
         borderRadius: BorderRadius.circular(AppMetric.unreadBadgeMin / 2),
       ),
       child: Align(

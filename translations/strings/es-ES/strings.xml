@@ -2023,6 +2023,7 @@
     <string name="groupAdministrationValue1JoinedMembers">{value1} miembros unidos</string>
     <string name="groupAdministrationValue1Pending">{value1} pendientes</string>
     <string name="groupAdministrationValue1PurchaseOptions">{value1} opciones de compra</string>
+    <string name="groupAdministrationValue1ReadyToLaunch">{value1} listos para lanzar</string>
     <string name="groupAdministrationViaSharedFolder">A través de una carpeta compartida</string>
     <string name="groupAppearanceAutomaticTranslation">Traducción automática</string>
     <string name="groupAppearanceBoostLevel">Nivel de impulso actual: {value1}</string>

@@ -408,6 +408,7 @@ class ChatListViewModel extends ChangeNotifier {
   /// for TDLib's own removal update (which can lag the read). Only
   /// `exclude_muted` and the explicit inclusions are consulted; invalidated
   /// whenever the folder snapshot changes so an edited rule is re-read.
+  int _folderRuleGeneration = 0;
   final Map<int, ChatFolderDraft> _folderRules = {};
   final Map<int, Future<ChatFolderDraft?>> _folderRuleLoads = {};
   final Map<int, bool> _joinedChatCache = {};
@@ -738,6 +739,7 @@ class ChatListViewModel extends ChangeNotifier {
     _lastChatFolders = object;
     // A snapshot can follow a folder edit; drop the cached rules so the next
     // read re-checks the current `exclude_muted` / inclusion rules.
+    _folderRuleGeneration++;
     _folderRules.clear();
     _folderRuleLoads.clear();
     final raw =
@@ -2849,13 +2851,18 @@ class ChatListViewModel extends ChangeNotifier {
     if (cached != null) return Future<ChatFolderDraft?>.value(cached);
     final existing = _folderRuleLoads[folderId];
     if (existing != null) return existing;
+    final generation = _folderRuleGeneration;
     final load = () async {
       try {
         final raw = await _chatListQuery({
           '@type': 'getChatFolder',
           'chat_folder_id': folderId,
         });
-        if (_disposed) return null;
+        if (_disposed ||
+            generation != _folderRuleGeneration ||
+            raw.type != 'chatFolder') {
+          return null;
+        }
         final draft = ChatFolderDraft.fromRaw(raw);
         _folderRules[folderId] = draft;
         return draft;
@@ -2892,12 +2899,23 @@ class ChatListViewModel extends ChangeNotifier {
     int id,
     List<int> folderIds,
   ) async {
+    final generation = _folderRuleGeneration;
+    final slot = accountSlot ?? _client.activeSlot;
+    final drafts = await Future.wait(folderIds.map(_folderRulesFor));
+    if (_disposed ||
+        generation != _folderRuleGeneration ||
+        slot != (accountSlot ?? _client.activeSlot)) {
+      return;
+    }
     var removed = false;
-    for (final folderId in folderIds) {
-      final rules = await _folderRulesFor(folderId);
-      if (_disposed) return;
+    for (final (index, folderId) in folderIds.indexed) {
+      final rules = drafts[index];
       if (rules == null || !rules.excludeMuted) continue;
-      if (rules.includedChatIds.contains(id)) continue;
+      if (rules.includedChatIds.contains(id) ||
+          rules.pinnedChatIds.contains(id) ||
+          _folderPins[folderId]?[id] == true) {
+        continue;
+      }
       // State may have changed while the rules were loading: a new mention
       // arrived, the chat was unmuted, or TDLib's own removal already landed.
       final chat = _map[id];

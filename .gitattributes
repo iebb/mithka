@@ -1,0 +1,3 @@
+# In unified diffs a single space is the required context prefix for a blank
+# line. Keep nightly whitespace checks on the source, not that patch syntax.
+packages/mithka_call/patches/*.patch whitespace=-blank-at-eol

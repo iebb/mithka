@@ -5236,6 +5236,8 @@ abstract final class AppStringKeys {
       'groupAdministrationValue1Pending';
   static const groupAdministrationValue1PurchaseOptions =
       'groupAdministrationValue1PurchaseOptions';
+  static const groupAdministrationValue1ReadyToLaunch =
+      'groupAdministrationValue1ReadyToLaunch';
   static const loginPurchaseSupportValue1 = 'loginPurchaseSupportValue1';
   static const mediaSendPreviewValue1ToValue2 =
       'mediaSendPreviewValue1ToValue2';

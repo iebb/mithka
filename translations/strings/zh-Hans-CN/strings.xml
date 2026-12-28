@@ -2015,6 +2015,7 @@
     <string name="groupAdministrationValue1JoinedMembers">已加入 {value1} 位成员</string>
     <string name="groupAdministrationValue1Pending">{value1} 待处理</string>
     <string name="groupAdministrationValue1PurchaseOptions">{value1} 购买选项</string>
+    <string name="groupAdministrationValue1ReadyToLaunch">{value1} 个可启动</string>
     <string name="groupAdministrationViaSharedFolder">通过共享文件夹</string>
     <string name="groupAppearanceAutomaticTranslation">自动翻译</string>
     <string name="groupAppearanceBoostLevel">当前助力等级：{value1}</string>

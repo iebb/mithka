@@ -73,16 +73,14 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
-  testWidgets(
-    'without the band the composer keeps the full bottom safe area',
-    (tester) async {
-      await _pump(tester, scale: 1, split: false);
-      final row = tester.getRect(_imageButton);
-      // 8pt strip padding plus the reported 34pt inset.
-      expect(669 - row.bottom, moreOrLessEquals(42));
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testWidgets('without the band the composer keeps the full bottom safe area', (
+    tester,
+  ) async {
+    await _pump(tester, scale: 1, split: false);
+    final row = tester.getRect(_imageButton);
+    // 8pt strip padding plus the reported 34pt inset.
+    expect(669 - row.bottom, moreOrLessEquals(42));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }
 
 Future<void> _pump(

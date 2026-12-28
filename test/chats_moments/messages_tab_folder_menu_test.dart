@@ -288,28 +288,26 @@ void main() {
     variant: android,
   );
 
-  testWidgets(
-    'with folders not displayed the menu keeps only mark-all-read',
-    (tester) async {
-      await _pumpShell(
-        tester,
-        updates,
-        selection: 0,
-        prefs: {'chatFolderDisplayMode': 'hidden'},
-      );
-      await tester.longPress(find.byKey(const ValueKey('bottom-tab-0')));
-      await tester.pumpAndSettle();
-      expect(
-        _inMenu(find.byKey(const ValueKey('tab-mark-all-read'))),
-        findsOneWidget,
-      );
-      expect(find.byKey(const ValueKey('tab-folder-section')), findsNothing);
-      await tester.tapAt(const Offset(10, 10));
-      await tester.pumpAndSettle();
-      await _dispose(tester);
-    },
-    variant: android,
-  );
+  testWidgets('with folders not displayed the menu keeps only mark-all-read', (
+    tester,
+  ) async {
+    await _pumpShell(
+      tester,
+      updates,
+      selection: 0,
+      prefs: {'chatFolderDisplayMode': 'hidden'},
+    );
+    await tester.longPress(find.byKey(const ValueKey('bottom-tab-0')));
+    await tester.pumpAndSettle();
+    expect(
+      _inMenu(find.byKey(const ValueKey('tab-mark-all-read'))),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('tab-folder-section')), findsNothing);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await _dispose(tester);
+  }, variant: android);
 
   testWidgets(
     'iOS native menu receives the folders and its pick switches the list',

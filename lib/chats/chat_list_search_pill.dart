@@ -54,21 +54,6 @@ class ChatListSearchMetrics {
   }) => isTouchTargetPlatform() && !desktopSidebar
       ? math.max(pillExtent, visualHeight(context, placeholderKey) + 17)
       : pillExtent;
-
-  /// Breathing room above and below the pill inside the continuous header
-  /// wash when the search row sits directly under the folder tab strip. The
-  /// strip's single divider sits at the bottom of its 44pt lane, so 4pt of
-  /// header wash separates that divider from the search pill.
-  static const double underTabsTopInset = AppSpacing.xs;
-  static const double underTabsBottomInset = AppSpacing.xs;
-
-  static double underTabsSlotExtent(
-    BuildContext context, {
-    String placeholderKey = AppStringKeys.topicChatSearch,
-  }) =>
-      visualHeight(context, placeholderKey) +
-      underTabsTopInset +
-      underTabsBottomInset;
 }
 
 /// The search entry a chat list draws above its rows.
@@ -83,7 +68,7 @@ class ChatListSearchPill extends StatelessWidget {
     this.placeholderKey = AppStringKeys.topicChatSearch,
     this.keyPrefix = 'chat-list',
     this.desktopSidebar = false,
-    this.underFolderTabs = false,
+    this.topOverlap = 0,
   });
 
   final VoidCallback onTap;
@@ -98,9 +83,9 @@ class ChatListSearchPill extends StatelessWidget {
 
   final bool desktopSidebar;
 
-  /// Set when the pill sits directly under the folder tab strip: uses the
-  /// compact slot that pairs with the lane's continuous header wash.
-  final bool underFolderTabs;
+  /// How much of the search slot tucks under the folder strip's transparent
+  /// hit lane; the pill keeps the same visual gap under the painted strip.
+  final double topOverlap;
 
   @override
   Widget build(BuildContext context) {
@@ -163,25 +148,18 @@ class ChatListSearchPill extends StatelessWidget {
       child: isTouchTargetPlatform() && !desktopSidebar
           ? Builder(
               builder: (context) {
-                final slot = underFolderTabs
-                    ? ChatListSearchMetrics.underTabsSlotExtent(
-                        context,
-                        placeholderKey: placeholderKey,
-                      )
-                    : ChatListSearchMetrics.slotExtent(
-                        context,
-                        desktopSidebar: desktopSidebar,
-                        placeholderKey: placeholderKey,
-                      );
+                final slot = ChatListSearchMetrics.slotExtent(
+                  context,
+                  desktopSidebar: desktopSidebar,
+                  placeholderKey: placeholderKey,
+                );
                 final pill = ChatListSearchMetrics.visualHeight(
                   context,
                   placeholderKey,
                 );
-                final top = underFolderTabs
-                    ? ChatListSearchMetrics.underTabsTopInset
-                    : math.max(0.0, (slot - pill) / 2);
+                final top = math.max(0.0, (slot - pill) / 2 - topOverlap);
                 return SizedBox(
-                  height: slot,
+                  height: math.max(pill, slot - topOverlap),
                   child: Align(
                     alignment: Alignment.topCenter,
                     child: Padding(
