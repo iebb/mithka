@@ -1,0 +1,4 @@
+{
+  "en-US": "• Search a chat by sender and attachment type together, or jump to a date.\n• Find individual settings by name and open the relevant control directly.\n• Keep muted chats in a folder without counting them in its unread badge.\n• Removing the active emoji pack now restores system emoji. If deletion fails, your selection stays in place.",
+  "zh-Hans": "• 在聊天中可同时按发送者和附件类型筛选消息，也可以跳转到指定日期。\n• 在设置中搜索具体选项，点击结果即可定位到对应设置。\n• 可将已静音的聊天保留在文件夹中，同时不计入文件夹的未读数。\n• 删除正在使用的表情字体后会自动恢复系统表情。若删除失败，则保留当前选择。"
+}
