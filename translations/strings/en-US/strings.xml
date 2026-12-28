@@ -1791,6 +1791,7 @@
     <string name="emojiCategorySymbols">Symbols</string>
     <string name="emojiCategoryTravelAndPlaces">Travel &amp; places</string>
     <string name="emojiFontCatalogSystemDefault">System default</string>
+    <string name="emojiFontDeleteFailed">Couldn’t delete the font file</string>
     <string name="emojiFontDownloaded">Downloaded</string>
     <string name="emojiFontNotDownloaded">Not downloaded</string>
     <string name="emojiPanelPreview">Emoji preview</string>

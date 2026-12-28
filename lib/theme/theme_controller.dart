@@ -2745,6 +2745,16 @@ class ThemeController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<int?> cachedEmojiFontSize(String key) =>
+      _emojiFontCatalog.cachedFontSize(key);
+
+  Future<bool> deleteCachedEmojiFont(String key) async {
+    final deleted = await _emojiFontCatalog.deleteCachedFont(key);
+    // Read the selection after I/O. A later choice must survive the delete.
+    if (deleted && _emojiFontChoice.key == key) useSystemEmojiFont();
+    return deleted;
+  }
+
   void useSystemEmojiFont() {
     // Picking the system row clears any pack override — the stored selection
     // IS the render policy now, so a stale pack must not survive it. The
