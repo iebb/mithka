@@ -5,6 +5,7 @@ import json
 import subprocess
 import tempfile
 import unittest
+import urllib.error
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
@@ -403,6 +404,33 @@ class AppGalleryReleaseTest(unittest.TestCase):
         self.assertEqual(set(change), {"publishCountry"})
         self.assertEqual(set(change["publishCountry"].split(",")), AGC.APPGALLERY_REGIONS | {"XX", "OTHER"})
         self.assertIn("Verified 201", output)
+
+    def test_region_timeout_rechecks_draft_before_a_single_retry(self):
+        for outcome in ("unchanged", "accepted", "new review", "timeout again"):
+            with self.subTest(outcome=outcome):
+                fake = FakeConnect({"releaseState": 7, "publishCountry": "JP"})
+                writes = []
+
+                def opener(request, timeout=None):
+                    if request.method == "PUT" and "/app-info?" in request.full_url:
+                        writes.append(request.data)
+                        if len(writes) == 1 or outcome == "timeout again":
+                            if outcome == "accepted":
+                                fake.info.update(json.loads(request.data))
+                            if outcome == "new review":
+                                fake.info["releaseState"] = 5
+                            raise urllib.error.HTTPError(request.full_url, 408, "timeout", {}, None)
+                    return fake(request, timeout)
+
+                if outcome in ("unchanged", "accepted"):
+                    self.assertTrue(self.run_submit(opener)[0])
+                    self.assertEqual(fake.paths().count(("POST", "/publish/v3/app-submit")), 1)
+                else:
+                    with self.assertRaises(AGC.Error):
+                        self.run_submit(opener)
+                    self.assertNotIn(("POST", "/publish/v3/app-submit"), fake.paths())
+                self.assertEqual(len(writes), 2 if outcome in ("unchanged", "timeout again") else 1)
+                self.assertEqual(writes[0], writes[-1])
 
     def test_no_submit_if_package_changes_distribution(self):
         fake = FakeConnect({"releaseState": 7})

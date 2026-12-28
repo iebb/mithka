@@ -107,6 +107,10 @@ class Error(Exception):
     pass
 
 
+class RegionUpdateTimeout(Error):
+    """The distribution PUT may already have taken effect."""
+
+
 def store_version(value):
     """Return [value] when it is a store version: X.Y.Z with a nonzero patch."""
     if not STORE_VERSION.match(value or ""):
@@ -506,6 +510,8 @@ class Connect:
             with self.opener(request, timeout=120) as response:
                 payload = json.load(response)
         except urllib.error.HTTPError as error:
+            if error.code == 408 and method == "PUT" and path == "/publish/v3/app-info":
+                raise RegionUpdateTimeout("AppGallery region update returned HTTP 408") from None
             raise Error(f"{method} {path} returned HTTP {error.code}") from None
         ret = payload.get("ret")
         if ret is not None and ret.get("code") != 0:
@@ -725,7 +731,24 @@ def submit(connect, app, version, code, apply=True, listing_dir=None, notes=None
         return False
     allow_unreported_future = False
     if needs_update:
-        accepted = connect.update_regions(required, info.get("encrypted"))
+        try:
+            accepted = connect.update_regions(required, info.get("encrypted"))
+        except RegionUpdateTimeout:
+            # A timeout is ambiguous. Retry the region PUT at most once and
+            # only on the same draft. Never replay an upload or submission.
+            connect.sleep(5)
+            latest = connect.app_info()
+            fields = ("releaseState", "versionNumber", "versionCode", "onShelfVersionCode",
+                      "encrypted", "appRemark")
+            if not latest or any(latest.get(k) != info.get(k) for k in fields):
+                raise Error("AppGallery draft changed during the region update") from None
+            actual, enabled = distribution(latest)
+            if required <= actual and enabled:
+                accepted = True
+            elif (actual, enabled) == (current, future):
+                accepted = connect.update_regions(required, info.get("encrypted"))
+            else:
+                raise Error("AppGallery regions changed during the update") from None
         # v3 can accept OTHER yet return only explicit country codes. Only
         # tolerate this when OTHER was already absent before the update.
         allow_unreported_future = not future and accepted is True
