@@ -44,6 +44,7 @@ import '../../platform/adaptive_platform.dart';
 import '../../platform/ohos_support.dart';
 import '../../profile/profile_detail_view.dart';
 import '../../settings/ai_translation/translation_controller.dart';
+import '../../settings/privacy_security/message_filter_settings.dart';
 import '../../settings/privacy_security/sensitive_content_controller.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
@@ -245,6 +246,8 @@ class MessageBubble extends StatelessWidget {
     this.messageColors,
     this.hasCustomChatTheme = false,
     this.selected = false,
+    this.filteredRevealed = false,
+    this.onRevealFiltered,
     this.sensitiveContentController,
   });
 
@@ -262,6 +265,15 @@ class MessageBubble extends StatelessWidget {
   /// separately (chat_inBubbleSelected / chat_outBubbleSelected) rather than
   /// tinting the base fill, so a theme can define the state outright.
   final bool selected;
+
+  /// Whether the reader already long-pressed this filtered placeholder open
+  /// this session. A revealed filtered message renders its real content at
+  /// the ghost family's 0.55 opacity with every interaction intact.
+  final bool filteredRevealed;
+
+  /// Reveals a filtered placeholder for the session (the state lives in the
+  /// view model). The long-press calls this before opening the action menu.
+  final ValueChanged<ChatMessage>? onRevealFiltered;
 
   final List<ChatMessage> groupedMedia;
   final int? targetMediaMessageId;
@@ -725,6 +737,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     MessageActionSource source = MessageActionSource.normal,
   ]) {
     if (_claimDesktopTouchLongPress(message, source)) return;
+    if (_revealFilteredOnHold()) return;
     if (_shouldOfferSensitiveContentUnblock) {
       unawaited(_showSensitiveContentUnblockPrompt(anchor: _bubbleBounds()));
       return;
@@ -839,6 +852,15 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     }
   }
 
+  // The first hold only reveals. Later holds use the usual menu.
+  bool _revealFilteredOnHold() {
+    if (!_showsFilteredPlaceholder) {
+      return false;
+    }
+    widget.bubble.onRevealFiltered?.call(message);
+    return true;
+  }
+
   bool _claimDesktopTouchLongPress(
     ChatMessage target,
     MessageActionSource source,
@@ -851,6 +873,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     _desktopTouchLongPressTriggered = true;
     _clearDesktopTouchSelection();
     if (identical(target, message)) {
+      if (_revealFilteredOnHold()) return true;
       _handleSecondaryPress(position, source);
     } else {
       widget.bubble.onLongPress?.call(
@@ -2012,9 +2035,56 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   /// floats at the bubble's bottom-right corner, in the same meta row as
   /// the edited mark and the reply count.
   Widget _maybeGhost(Widget child, bool outgoing) {
-    if (!allowTelegramTosViolations) return child;
-    if (message.mirrorEntry == null) return child;
-    return Opacity(opacity: 0.55, child: child);
+    if (allowTelegramTosViolations && message.mirrorEntry != null) {
+      return Opacity(opacity: 0.55, child: child);
+    }
+    // Filtered messages (placeholder or revealed) share the ghost family's
+    // translucency. Gated on showFilteredMessages, which is itself disabled
+    // unless the compile-time flag is on. A deleted kept copy above already
+    // took the ghost wrap — never double-wrap (0.55 * 0.55).
+    if (allowTelegramTosViolations &&
+        message.isTextFiltered &&
+        MessageFilterSettings.shared.showFilteredMessages) {
+      return Opacity(opacity: 0.55, child: child);
+    }
+    return child;
+  }
+
+  /// Whether this bubble renders the filtered hint instead of its content:
+  /// a live text-filtered message, the display switch ON, not yet revealed.
+  bool get _showsFilteredPlaceholder =>
+      allowTelegramTosViolations &&
+      message.mirrorEntry == null &&
+      message.isTextFiltered &&
+      MessageFilterSettings.shared.showFilteredMessages &&
+      !widget.bubble.filteredRevealed;
+
+  /// The filtered placeholder: normal text-bubble chrome sized to the hint,
+  /// carrying none of the filtered text, media, entities, reply quote or
+  /// forward header — and no floating meta strip (reply/edited/deleted chips,
+  /// reactions, buttons): only the muted italic hint line.
+  Widget _filteredPlaceholderBubble(bool outgoing) {
+    final hintColor = outgoing
+        ? _outgoingTextColor.withValues(alpha: 0.72)
+        : _colors.textSecondary;
+    return _bubbleBackground(
+      key: ValueKey('messageFilteredPlaceholder-${message.id}'),
+      outgoing: outgoing,
+      constraints: BoxConstraints(
+        maxWidth: _bubbleMaxWidth(),
+        minWidth: _bubbleMinWidth,
+      ),
+      padding: messageTextBubblePadding,
+      borderRadius: _messageBorderRadius(messageTextBubbleRadius),
+      child: Text(
+        AppStrings.t(AppStringKeys.filteredMessageHint),
+        style: TextStyle(
+          fontSize: AppTextSize.messageBody(),
+          fontStyle: FontStyle.italic,
+          color: hintColor,
+        ),
+      ),
+    );
   }
 
   /// The name the sender header paints.
@@ -2188,6 +2258,15 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       r.dispose();
     }
     _linkRecognizers.clear();
+    // A filtered placeholder carries NONE of the filtered content — only the
+    // hint. It stands in for the whole content router until the reader
+    // long-presses it open; a deleted kept copy (ghost) keeps its own styling.
+    if (_showsFilteredPlaceholder) {
+      // No _withFloatingMeta: nothing attached to the hidden content (reply
+      // count, edited/deleted chips, reactions, buttons, comments) may ride
+      // the placeholder — it carries only the hint.
+      return _filteredPlaceholderBubble(outgoing);
+    }
     late final Widget body;
     if (message.isContentRestricted && !_revealsRestrictedContent) {
       body = _textBubble(message.text, outgoing);

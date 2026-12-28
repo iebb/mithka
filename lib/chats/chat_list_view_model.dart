@@ -8,6 +8,7 @@
 //
 
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -18,11 +19,13 @@ import '../app/performance_metrics.dart';
 import '../chat/media/music_playlist_service.dart';
 import '../communities/community_models.dart';
 import '../components/error_toast.dart';
+import '../config/build_flags.dart';
 import '../notifications/notification_settings_payload.dart';
 import '../notifications/scope_notification_settings.dart';
 import '../settings/chat_folder_service.dart';
 import '../settings/privacy_security/hidden_sender_store.dart';
 import '../settings/privacy_security/keyword_blocker.dart';
+import '../settings/privacy_security/message_filter_settings.dart';
 import '../tdlib/chat_membership.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
@@ -32,6 +35,7 @@ import '../theme/theme_controller.dart';
 import 'chat_delete_policy.dart';
 import 'chat_list_preview.dart';
 import 'chat_removal_actions.dart';
+import 'filter_preview_resolver.dart';
 import 'folder_muted_badge_store.dart';
 import 'local_folder_order_store.dart';
 import 'local_pin_store.dart';
@@ -412,6 +416,20 @@ class ChatListViewModel extends ChangeNotifier {
   final Map<int, ChatFolderDraft> _folderRules = {};
   final Map<int, Future<ChatFolderDraft?>> _folderRuleLoads = {};
   final Map<int, bool> _joinedChatCache = {};
+
+  /// Chats where the account is creator/administrator, from the cached
+  /// basic-group/supergroup member status. Unknown reads as not-managed.
+  final Map<int, bool> _managedChatCache = {};
+  final Set<int> _resolvingManaged = {};
+
+  /// The unfiltered preview text per chat, so a policy change (exemption
+  /// toggle, keyword change, management status arriving) can re-derive the
+  /// row without waiting for the next last-message update.
+  final Map<int, String> _rawPreviewTexts = {};
+
+  /// The fallback currently shown for a chat whose last message is filtered;
+  /// its sender names the preview prefix, not the filtered message's.
+  final Map<int, FilterPreviewFallback> _previewFallbacks = {};
   final Map<String, String> _senderNames = {};
   final Map<String, Set<int>> _pendingSenderTargets = {};
   final Map<int, String?> _lastSenderKeys = {};
@@ -458,6 +476,33 @@ class ChatListViewModel extends ChangeNotifier {
   static const _backgroundHydrateLimit = 60;
   static const _backgroundPrefetchPasses = 1;
 
+  /// When the very first full-page hydration burst is about to ingest its
+  /// chat snapshots, the preview memo (KeywordBlocker's match cache) is still
+  /// cold for the current rule revision: every preview derivation during the
+  /// ingest would run the full matcher on the UI isolate. Prewarm the memo
+  /// off the isolate so the ingest that follows hits it; the later policy
+  /// refresh pass keeps its warm no-op shape through the same revision. Fires
+  /// only when text rules exist, the page is large, and no prewarm is already
+  /// in flight.
+  Future<void> _maybePrewarmPreviewCacheForHydration(int expectedCount) async {
+    if (!allowTelegramTosViolations) return;
+    if (_disposed || expectedCount < _offIsolatePreviewThreshold) return;
+    final blocker = KeywordBlocker.shared;
+    if (!blocker.hasTextRules) return;
+    final revision = blocker.rulesRevision;
+    if (revision == _previewCacheWarmRevision) return;
+    if (revision == _previewPrewarmInFlightRevision) return;
+    // The incoming page's preview texts only become known as each getChat
+    // lands, so there is nothing to snapshot before the burst. Prewarm
+    // against every raw preview already stored instead — the bulk the page
+    // is about to re-ingest — and let this page's own ingest pay at most a
+    // bounded number of cold sync evaluations while the memo seeds behind
+    // the page's getChat round trips.
+    final ids = _rawPreviewTexts.keys.toList();
+    if (ids.isEmpty) return;
+    _prewarmPreviewCache(ids, revision);
+  }
+
   /// A folder read action has no pagination cursor, so it asks for one large
   /// page rather than the list's scroll-sized one.
   static const _folderReadLimit = 1000;
@@ -494,6 +539,11 @@ class ChatListViewModel extends ChangeNotifier {
     // The device-only pin switch is live: turning it on re-derives the rows,
     // turning it off releases every row it was holding at the top.
     LocalPinStore.shared.addListener(_handleLocalPinStoreChange);
+    if (allowTelegramTosViolations) {
+      KeywordBlocker.shared.addListener(_onTextFilterPolicyChanged);
+      MessageFilterSettings.shared.addListener(_onTextFilterPolicyChanged);
+      FilterPreviewResolver.shared.addListener(_onFilterPreviewResolved);
+    }
     if (LocalPinStore.shared.unlimitedEnabled) {
       unawaited(_refreshPinCap());
       _scheduleLocalPinSync();
@@ -631,6 +681,11 @@ class ChatListViewModel extends ChangeNotifier {
     // Also strands any bulk read whose requests are still in flight.
     _bulkReadGeneration++;
     LocalPinStore.shared.removeListener(_handleLocalPinStoreChange);
+    if (allowTelegramTosViolations) {
+      KeywordBlocker.shared.removeListener(_onTextFilterPolicyChanged);
+      MessageFilterSettings.shared.removeListener(_onTextFilterPolicyChanged);
+      FilterPreviewResolver.shared.removeListener(_onFilterPreviewResolved);
+    }
     LocalFolderOrderStore.shared.removeListener(_handleLocalFolderOrderChange);
     PlaylistFolderVisibility.shared.removeListener(
       _handleLocalFolderOrderChange,
@@ -647,6 +702,8 @@ class ChatListViewModel extends ChangeNotifier {
     _localPinSyncTimer = null;
     _localPinPruneTimer?.cancel();
     _localPinPruneTimer = null;
+    _previewRefreshTimer?.cancel();
+    _previewRefreshTimer = null;
     super.dispose();
   }
 
@@ -1176,6 +1233,9 @@ class ChatListViewModel extends ChangeNotifier {
       });
       if (_disposed) return;
       final ids = res.int64Array('chat_ids') ?? const <int>[];
+      if (allowTelegramTosViolations) {
+        await _maybePrewarmPreviewCacheForHydration(ids.length);
+      }
       await Future.wait<void>([
         for (final id in ids)
           _ensureChatLoaded(id, refresh: shouldRefreshExisting),
@@ -2585,10 +2645,14 @@ class ChatListViewModel extends ChangeNotifier {
             s.lastChatMessage = TDParse.message(last, isChannel: isChannel);
             final content = last.obj('content');
             if (content != null) {
+              final raw = TDParse.messageText(content, isChannel: isChannel);
+              if (allowTelegramTosViolations) _rawPreviewTexts[id] = raw;
               s.lastMessage = _previewText(
-                TDParse.messageText(content, isChannel: isChannel),
+                raw,
                 chatId: id,
                 senderId: s.lastChatMessage?.senderId,
+                kind: s.kind,
+                lastMessageId: s.lastMessageId,
               );
             }
           } else {
@@ -2598,9 +2662,14 @@ class ChatListViewModel extends ChangeNotifier {
             s.lastChatMessage = null;
             s.lastSender = null;
             _lastSenderKeys[id] = null;
+            if (allowTelegramTosViolations) {
+              _rawPreviewTexts.remove(id);
+              _previewFallbacks.remove(id);
+            }
           }
         });
         _resolveSenderIfNeeded(id, update.obj('last_message'));
+        if (allowTelegramTosViolations) _applyPreviewSender(id);
         _scheduleResort(chatId: id);
 
       case 'updateChatPosition':
@@ -2774,6 +2843,13 @@ class ChatListViewModel extends ChangeNotifier {
         if (chatId == null || supergroup == null) return;
         final joined = isJoinedMemberStatus(supergroup.obj('status'));
         _joinedChatCache[chatId] = joined;
+        if (allowTelegramTosViolations) {
+          final managed = isManagedMemberStatus(supergroup.obj('status'));
+          if (_managedChatCache[chatId] != managed) {
+            _managedChatCache[chatId] = managed;
+            _refreshPreview(chatId);
+          }
+        }
         final needsReclassification =
             (joined && _communityDirectoryChats.containsKey(chatId)) ||
             (!joined && _map.containsKey(chatId));
@@ -3075,10 +3151,15 @@ class ChatListViewModel extends ChangeNotifier {
       }
     }
     if (_meId != null) summary.isSavedMessages = summary.peerUserId == _meId;
+    if (allowTelegramTosViolations) {
+      _rawPreviewTexts[summary.id] = summary.lastMessage;
+    }
     summary.lastMessage = _previewText(
       summary.lastMessage,
       chatId: summary.id,
       senderId: summary.lastChatMessage?.senderId,
+      kind: summary.kind,
+      lastMessageId: summary.lastMessageId,
     );
     _indexCommunityPeer(summary.id, raw);
     _resolveForumIfNeeded(summary, raw);
@@ -3093,6 +3174,7 @@ class ChatListViewModel extends ChangeNotifier {
       _resolvePeerIfNeeded(summary);
       _applyPositions(summary.id, raw.objects('positions'));
       _resolveSenderIfNeeded(summary.id, raw.obj('last_message'));
+      if (allowTelegramTosViolations) _applyPreviewSender(summary.id);
       final communityId = _communityByChat[summary.id];
       if (communityId != null) {
         _verifyCommunityChatIsPublic(summary.id, communityId);
@@ -3114,12 +3196,40 @@ class ChatListViewModel extends ChangeNotifier {
     _resolvePeerIfNeeded(summary);
     _applyPositions(summary.id, raw.objects('positions'));
     _resolveSenderIfNeeded(summary.id, raw.obj('last_message'));
+    if (allowTelegramTosViolations) _applyPreviewSender(summary.id);
     _scheduleResort(chatId: summary.id);
 
     if (summary.kind != ChatKind.group && summary.kind != ChatKind.channel) {
       return;
     }
     unawaited(_verifyMembershipAfterIngest(summary, raw));
+    if (allowTelegramTosViolations) {
+      unawaited(_resolveManagedStatusIfNeeded(summary, raw));
+    }
+  }
+
+  /// Caches whether the account manages this group/channel so the preview
+  /// exemption can apply. TDLib answers getBasicGroup/getSupergroup from its
+  /// local cache, and the query rides this list's own account slot.
+  Future<void> _resolveManagedStatusIfNeeded(
+    ChatSummary summary,
+    Map<String, dynamic> raw,
+  ) async {
+    if (!allowTelegramTosViolations) return;
+    if (_managedChatCache.containsKey(summary.id)) return;
+    if (!_resolvingManaged.add(summary.id)) return;
+    try {
+      final managed = await isManagedGroupOrChannelChat(
+        summary.id,
+        chat: raw,
+        query: _chatListQuery,
+      );
+      if (_disposed) return;
+      _managedChatCache[summary.id] = managed;
+      if (managed) _refreshPreview(summary.id);
+    } finally {
+      _resolvingManaged.remove(summary.id);
+    }
   }
 
   Future<void> _verifyMembershipAfterIngest(
@@ -3398,13 +3508,314 @@ class ChatListViewModel extends ChangeNotifier {
     await prefs.setBool(_communityCollapsedKey(communityId), collapsed);
   }
 
-  String _previewText(String text, {int? chatId, int? senderId}) {
+  String _previewText(
+    String text, {
+    int? chatId,
+    int? senderId,
+    ChatKind? kind,
+    int? lastMessageId,
+  }) {
     final hidden =
         chatId != null && HiddenSenderStore.shared.hides(senderId, chatId);
-    return hidden || KeywordBlocker.shared.matches(text)
-        ? AppStringKeys.chatListBlockedPlaceholder
-        : text;
+    if (!allowTelegramTosViolations) {
+      return hidden || KeywordBlocker.shared.matches(text)
+          ? AppStringKeys.chatListBlockedPlaceholder
+          : text;
+    }
+    if (hidden) {
+      _previewFallbacks.remove(chatId);
+      return AppStringKeys.chatListBlockedPlaceholder;
+    }
+    final isManaged = chatId != null && (_managedChatCache[chatId] ?? false);
+    // The exemption policy gates ONLY keyword/pack text filtering; hidden
+    // senders stay hidden in every chat.
+    final textFiltered =
+        MessageFilterSettings.shared.textFilterApplies(
+          kind: kind,
+          isManaged: isManaged,
+        ) &&
+        KeywordBlocker.shared.matches(text);
+    if (!textFiltered) {
+      if (chatId != null) _previewFallbacks.remove(chatId);
+      return text;
+    }
+    // Filtered last message: show the latest UNFILTERED message instead of
+    // the placeholder. Until the resolver lands (or when the window holds
+    // no unfiltered message) the placeholder stays.
+    if (chatId != null) {
+      final messageId = lastMessageId ?? _map[chatId]?.lastMessageId ?? 0;
+      final owner = _pinWriteOwner();
+      if (!_writeOwnerIsLive(owner)) {
+        _previewFallbacks.remove(chatId);
+        return AppStringKeys.chatListBlockedPlaceholder;
+      }
+      final resolver = FilterPreviewResolver.shared;
+      final fallback = resolver.fallbackFor(
+        chatId,
+        messageId,
+        clientId: owner.clientId,
+      );
+      if (fallback != null) {
+        _previewFallbacks[chatId] = fallback;
+        return fallback.text;
+      }
+      _previewFallbacks.remove(chatId);
+      resolver.resolve(
+        chatId: chatId,
+        lastMessageId: messageId,
+        isChannel: kind == ChatKind.channel,
+        query: (request) {
+          if (!_writeOwnerIsLive(owner)) {
+            throw StateError('Preview owner changed');
+          }
+          return owner.query(request);
+        },
+        clientId: owner.clientId,
+      );
+    }
+    return AppStringKeys.chatListBlockedPlaceholder;
   }
+
+  /// A last-message-shaped map for sender resolution, synthesized from a
+  /// parsed message (or a preview fallback) instead of a raw TDLib update.
+  Map<String, dynamic>? _senderShape({
+    int? senderId,
+    bool isOutgoing = false,
+    bool senderIsChat = false,
+  }) {
+    if (senderId == null) {
+      return isOutgoing ? {'is_outgoing': true} : null;
+    }
+    return {
+      'is_outgoing': isOutgoing,
+      'sender_id': senderIsChat || senderId < 0
+          ? {'@type': 'messageSenderChat', 'chat_id': senderId}
+          : {'@type': 'messageSenderUser', 'user_id': senderId},
+    };
+  }
+
+  /// When the preview shows a fallback message, the sender prefix must name
+  /// that message's author, not the filtered last message's.
+  void _applyPreviewSender(int id) {
+    if (!allowTelegramTosViolations) return;
+    final fallback = _previewFallbacks[id];
+    if (fallback == null) return;
+    _resolveSenderIfNeeded(
+      id,
+      _senderShape(
+        senderId: fallback.senderId,
+        isOutgoing: fallback.isOutgoing,
+      ),
+    );
+  }
+
+  /// Re-derives one chat's preview from its stored unfiltered text.
+  void _refreshPreview(int id) {
+    if (!allowTelegramTosViolations) return;
+    final summary = _map[id];
+    final raw = _rawPreviewTexts[id];
+    if (summary == null || raw == null) return;
+    final next = _previewText(
+      raw,
+      chatId: id,
+      senderId: summary.lastChatMessage?.senderId,
+      kind: summary.kind,
+      lastMessageId: summary.lastMessageId,
+    );
+    if (next == summary.lastMessage) return;
+    summary.lastMessage = next;
+    if (_previewFallbacks[id] != null) {
+      _applyPreviewSender(id);
+    } else {
+      final last = summary.lastChatMessage;
+      _resolveSenderIfNeeded(
+        id,
+        last == null
+            ? null
+            : _senderShape(
+                senderId: last.senderId,
+                isOutgoing: last.isOutgoing,
+                senderIsChat: last.senderIsChat,
+              ),
+      );
+    }
+    _scheduleResort(chatId: id);
+  }
+
+  void _onTextFilterPolicyChanged() {
+    if (!allowTelegramTosViolations || _disposed) return;
+    _schedulePreviewRefresh(all: true);
+  }
+
+  void _onFilterPreviewResolved() {
+    if (!allowTelegramTosViolations || _disposed) return;
+    final resolver = FilterPreviewResolver.shared;
+    if (resolver.lastNotifyChangedAllChats) {
+      // A rule/policy clear also notifies _onTextFilterPolicyChanged; both
+      // coalesce into the same full pass.
+      _schedulePreviewRefresh(all: true);
+      return;
+    }
+    // Only the chat(s) whose fallback actually landed need a refresh — not
+    // every chat on every resolved window.
+    final clientId = _pinWriteOwner().clientId ?? -1;
+    for (final (changedClient, id) in resolver.lastNotifyChangedChats) {
+      if (changedClient != clientId) continue;
+      _schedulePreviewRefresh(chatId: id);
+    }
+  }
+
+  // Preview re-filter coalescing: one policy toggle notifies KeywordBlocker,
+  // MessageFilterSettings and the resolver's cache clear in a burst, and each
+  // resolved window notifies again. One debounced pass refreshes the owed
+  // previews instead of a synchronous O(chats) matcher walk per notification.
+  Timer? _previewRefreshTimer;
+  bool _previewRefreshAll = false;
+  final Set<int> _previewRefreshIds = {};
+  int _previewRefreshPasses = 0;
+  int _previewRefreshChatVisits = 0;
+
+  /// Below this many raw preview texts the synchronous refresh stays as it
+  /// was: the isolate round trip would cost more than the scan itself.
+  static const _offIsolatePreviewThreshold = 50;
+
+  /// The rule revision the preview memo was last warmed for. A pass whose
+  /// revision matches ran (or was seeded from) a warm memo: map lookups.
+  int _previewCacheWarmRevision = -1;
+
+  /// The rule revision an off-isolate preview prewarm is computing right now.
+  int _previewPrewarmInFlightRevision = -1;
+
+  /// Bumped by every preview prewarm. A newer prewarm supersedes an older
+  /// one's landing.
+  int _previewPrewarmGeneration = 0;
+
+  /// The refresh scope notifications keep accumulating in while an off-isolate
+  /// prewarm flight is running. A landing pass drains exactly this — the scope
+  /// that is still owed — instead of the snapshot scope captured at dispatch.
+  final Set<int> _previewRefreshPendingIds = {};
+  bool _previewRefreshPrewarmPendingAll = false;
+
+  /// Test probe: how many coalesced preview-refresh passes ran.
+  @visibleForTesting
+  int get debugPreviewRefreshPasses => _previewRefreshPasses;
+
+  /// Test probe: how many chat previews the coalesced passes visited.
+  @visibleForTesting
+  int get debugPreviewRefreshChatVisits => _previewRefreshChatVisits;
+
+  void _schedulePreviewRefresh({bool all = false, int? chatId}) {
+    if (!allowTelegramTosViolations || _disposed) return;
+    if (_previewPrewarmInFlightRevision != -1) {
+      // A prewarm flight is running: what lands while it runs joins the
+      // scope its landing drains, instead of scheduling a competing pass
+      // that would run while the memo is still cold.
+      if (all) _previewRefreshPrewarmPendingAll = true;
+      if (chatId != null) _previewRefreshPendingIds.add(chatId);
+      return;
+    }
+    if (all) _previewRefreshAll = true;
+    if (chatId != null) _previewRefreshIds.add(chatId);
+    if (_previewRefreshTimer != null) return;
+    // Same 50 ms window as the resort debounce: a burst of policy/resolver
+    // notifications lands in one pass while the list stays responsive.
+    _previewRefreshTimer = Timer(
+      const Duration(milliseconds: 50),
+      _runPreviewRefresh,
+    );
+  }
+
+  void _runPreviewRefresh() {
+    _previewRefreshTimer?.cancel();
+    _previewRefreshTimer = null;
+    if (_disposed) return;
+    if (!allowTelegramTosViolations) return;
+    final ids = _previewRefreshAll
+        ? _rawPreviewTexts.keys.toList()
+        : _previewRefreshIds.toList();
+    _previewRefreshAll = false;
+    _previewRefreshIds.clear();
+    _previewRefreshPasses++;
+    final blocker = KeywordBlocker.shared;
+    final revision = blocker.rulesRevision;
+    if (ids.length >= _offIsolatePreviewThreshold &&
+        blocker.hasTextRules &&
+        (revision != _previewCacheWarmRevision ||
+            blocker.exceedsCacheCapacity(ids.length)) &&
+        revision != _previewPrewarmInFlightRevision) {
+      _prewarmPreviewCache(ids, revision);
+      return;
+    }
+    _runPreviewRefreshNow(ids);
+  }
+
+  /// A large refresh pass against a cold memo would run the full matcher for
+  /// every preview text on the UI isolate (several engine scans per text over
+  /// the combined pack unions — hundreds of ms on a slow phone, landing in
+  /// the same burst as the first chat-list paint). Snapshot the raw texts —
+  /// plus the fallback texts the resolver is about to re-test — and compute
+  /// their matches() results off the isolate first, exactly the transcript
+  /// prewarm pattern; the pass that follows only does map lookups. Guarded by
+  /// revision + generation: a newer rule change during the computation
+  /// supersedes it, and the pass simply retries then.
+  void _prewarmPreviewCache(List<int> ids, int revision) {
+    if (!allowTelegramTosViolations) return;
+    _previewPrewarmInFlightRevision = revision;
+    final generation = ++_previewPrewarmGeneration;
+    _previewRefreshPrewarmPendingAll = true;
+    final blocker = KeywordBlocker.shared;
+    final texts = [for (final id in ids) _rawPreviewTexts[id] ?? ''];
+    for (final fallback in _previewFallbacks.values) {
+      texts.add(fallback.text);
+    }
+    final payload = (blocker.keywords, blocker.packRules, texts);
+    unawaited(
+      _runPreviewSnapshot(payload).then((results) {
+        if (_previewPrewarmInFlightRevision == revision) {
+          _previewPrewarmInFlightRevision = -1;
+        }
+        if (_disposed || generation != _previewPrewarmGeneration) return;
+        if (blocker.rulesRevision != revision) {
+          // A rule update joined this flight. Do not lose its refresh.
+          _previewRefreshPendingIds.clear();
+          _previewRefreshPrewarmPendingAll = false;
+          _schedulePreviewRefresh(all: true);
+          return;
+        }
+        _previewCacheWarmRevision = revision;
+        // Re-read the scope owed by now: notifications that landed while the
+        // isolate ran keep adding to it, and superseded ones stay stale.
+        final pendingAll = _previewRefreshPrewarmPendingAll;
+        _previewRefreshPrewarmPendingAll = false;
+        final pendingIds = _previewRefreshPendingIds.toList();
+        _previewRefreshPendingIds.clear();
+        _previewRefreshPasses++;
+        blocker.withMatchSnapshot(
+          results,
+          revision: revision,
+          rebuild: () => _runPreviewRefreshNow(
+            pendingAll ? _rawPreviewTexts.keys.toList() : pendingIds,
+          ),
+        );
+      }),
+    );
+  }
+
+  /// The pass body `_prewarmPreviewCache` resumes with, and the direct path
+  /// `_runPreviewRefresh` takes when no prewarm is needed.
+  void _runPreviewRefreshNow(List<int> ids) {
+    for (final id in ids) {
+      _previewRefreshChatVisits++;
+      _refreshPreview(id);
+    }
+  }
+
+  /// The isolate spawn lives in its own static scope: a closure created next
+  /// to the landing callback would share that callback's context (which
+  /// captures the view model) and become unsendable.
+  static Future<Map<String, bool>> _runPreviewSnapshot(
+    (List<String>, List<String>, List<String>) payload,
+  ) => Isolate.run(() => KeywordBlocker.computeMatchesSnapshot(payload));
 
   // MARK: - Sorting
 

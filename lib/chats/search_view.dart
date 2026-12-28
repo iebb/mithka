@@ -34,10 +34,13 @@ import '../components/settings_window_chrome.dart';
 import '../components/strip_arrows.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
+import '../config/build_flags.dart';
 import '../l10n/byte_text.dart';
 import '../media/media_metadata.dart';
 import '../platform/adaptive_platform.dart' show isTouchTargetPlatform;
 import '../platform/keyboard_modifiers.dart';
+import '../settings/privacy_security/keyword_blocker.dart';
+import '../settings/privacy_security/message_filter_settings.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
@@ -46,6 +49,7 @@ import '../theme/app_theme.dart';
 import '../theme/date_text.dart';
 import '../theme/saved_messages_identity.dart';
 import 'chat_row_view.dart';
+import 'filter_preview_resolver.dart';
 import 'mini_apps_page.dart';
 import 'public_discovery_view.dart';
 import 'search_history_store.dart';
@@ -2505,6 +2509,19 @@ enum SearchTab {
 }
 
 class _SearchViewModel extends ChangeNotifier {
+  _SearchViewModel() {
+    if (allowTelegramTosViolations) {
+      FilterPreviewResolver.shared.addListener(_onPreviewFallbackResolved);
+    }
+  }
+
+  /// A resolved preview fallback repaints the chat hits that were showing
+  /// the blocked placeholder.
+  void _onPreviewFallbackResolved() {
+    if (_disposed) return;
+    notifyListeners();
+  }
+
   /// The chat list this search belongs to; see [ChatSearchScope].
   ChatSearchScope scope = ChatSearchScope.main;
 
@@ -3071,6 +3088,9 @@ class _SearchViewModel extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    if (allowTelegramTosViolations) {
+      FilterPreviewResolver.shared.removeListener(_onPreviewFallbackResolved);
+    }
     for (final tab in SearchTab.values) {
       _runIds[tab] = (_runIds[tab] ?? 0) + 1;
     }
@@ -3314,7 +3334,42 @@ class _SearchHit {
     }
     return chat.lastMessage.isEmpty
         ? AppStrings.t(AppStringKeys.audioSearchChatTab)
-        : chat.lastMessage;
+        : _chatPreviewText(chat);
+  }
+
+  /// A text-filtered last message falls back to the latest unfiltered
+  /// message, the same policy the chat-list previews use. Search rides the
+  /// active account (every query here is TdClient.shared), so the resolver
+  /// does too; management status is unknown here and reads as not-managed.
+  static String _chatPreviewText(ChatSummary chat) {
+    final text = chat.lastMessage;
+    if (!allowTelegramTosViolations) return text;
+    if (!MessageFilterSettings.shared.textFilterApplies(kind: chat.kind) ||
+        !KeywordBlocker.shared.matches(text)) {
+      return text;
+    }
+    final resolver = FilterPreviewResolver.shared;
+    final client = TdClient.shared;
+    final clientId = client.activeClientId;
+    final fallback = resolver.fallbackFor(
+      chat.id,
+      chat.lastMessageId,
+      clientId: clientId,
+    );
+    if (fallback != null) return fallback.text;
+    resolver.resolve(
+      chatId: chat.id,
+      lastMessageId: chat.lastMessageId,
+      isChannel: chat.kind == ChatKind.channel,
+      clientId: clientId,
+      query: (request) {
+        if (clientId != client.activeClientId) {
+          throw StateError('Preview owner changed');
+        }
+        return client.queryTo(request, clientId);
+      },
+    );
+    return AppStrings.t(AppStringKeys.chatListBlockedPlaceholder);
   }
 
   static String _messageTitle(ChatMessage message) {
