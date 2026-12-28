@@ -13,6 +13,7 @@ import '../../chat/admin/chat_members_view.dart';
 import '../../chat/admin/group_remark_controller.dart';
 import '../../chat/chat_view.dart';
 import '../../chat/chat_view_model.dart';
+import '../../chat/composer/composer_panel_metrics.dart';
 import '../../chat/desktop_chat_context_pane.dart';
 import '../../chat/links_search/link_preview_fixer.dart';
 import '../../chat/media/music_player_controller.dart';
@@ -201,6 +202,12 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
                   )
                 : null;
     }
+    // This window runs in its OWN process, so the keyboard-height record the
+    // main bootstrap seeded is not present here. Restore it from the shared
+    // preferences exactly as main.dart does, so a docked panel in a freshly
+    // opened child window matches the last keyboard instead of waiting for a
+    // new one to settle.
+    ComposerPanelKeyboardMetrics.instance.initialize(widget.prefs);
     KeywordBlocker.shared.initialize(widget.prefs);
     LinkPreviewFixer.shared.initialize(widget.prefs);
     HiddenSenderStore.shared

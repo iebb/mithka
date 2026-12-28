@@ -386,6 +386,7 @@ void main() {
 
   testWidgets('the compact plus hugs the unread-messages pill', (tester) async {
     messageCount = 60;
+    unreadCount = 3;
     await pumpChat(tester);
     await tester.pumpAndSettle();
     await scrollUp(tester);

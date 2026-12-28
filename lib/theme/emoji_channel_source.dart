@@ -7,7 +7,14 @@
 //  channel documents fetched through the active TDLib account, so no
 //  external HTTP host is involved once the client is signed in.
 //
+//  Transient failures are tolerated instead of failing the pack: a failed
+//  getFile poll continues the loop, and a failed attempt is retried a
+//  bounded number of times with backoff (each retry re-runs getMessages, so
+//  an expired file reference is refreshed).
+//  Keep the original account throughout and let TDLib manage its cache:
+//  another consumer can start using the file at any time.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -17,12 +24,31 @@ import 'emoji_font_catalog.dart';
 
 /// The channel that serves the app's emoji packs.
 class EmojiChannelSource {
-  EmojiChannelSource({TdClient? client}) : _client = client ?? TdClient.shared;
+  EmojiChannelSource({
+    TdClient? client,
+    Duration Function(int retry)? retryDelay,
+  }) : _client = client ?? TdClient.shared,
+       _retryDelay = retryDelay ?? _defaultRetryDelay;
 
   static const channelUsername = 'mithka_metadata';
   static const catalogTag = '#emojiv2';
 
+  /// Total attempts one document download gets before giving up: a
+  /// transient network blip or an expired file reference no longer kills
+  /// the pack — each retry re-runs getMessages, which is what refreshes the
+  /// reference.
+  static const maxDownloadAttempts = 3;
+
   final TdClient _client;
+
+  /// Backoff before retry [1], [2], … of a failed download attempt.
+  /// Injectable so tests retry without real sleeps.
+  final Duration Function(int retry) _retryDelay;
+
+  static Duration _defaultRetryDelay(int retry) => switch (retry) {
+    1 => const Duration(seconds: 2),
+    _ => const Duration(seconds: 5),
+  };
 
   /// Cache of chat_id → chat so repeated lookups don't re-resolve the peer.
   int? _cachedChatId;
@@ -212,6 +238,12 @@ class EmojiChannelSource {
   /// until is_downloading_completed flips true — mirroring td_image_loader's
   /// pattern. synchronous: true on real devices can report incomplete even
   /// when the transfer is in flight, which made every pack download fail.
+  ///
+  /// A transient error no longer kills the whole download: a failed getFile
+  /// poll continues the loop ([pollBudget] still bounds the wait), and a
+  /// failed attempt is retried up to [maxDownloadAttempts] times with
+  /// backoff — each retry re-runs getMessages, which refreshes an expired
+  /// file reference.
   Future<int?> _downloadChannelDocument({
     required int chatId,
     required int messageId,
@@ -219,13 +251,74 @@ class EmojiChannelSource {
     required String expectedMimeType,
     void Function(double progress)? onProgress,
   }) async {
+    if (!_client.hasActiveClient) return null;
+    final owner = _client.activeClientId;
+    final budget = Stopwatch()..start();
+    for (var attempt = 1; attempt <= maxDownloadAttempts; attempt++) {
+      final bytes = await _attemptDownloadChannelDocument(
+        chatId: chatId,
+        messageId: messageId,
+        destPath: destPath,
+        expectedMimeType: expectedMimeType,
+        onProgress: onProgress,
+        budget: budget,
+        owner: owner,
+      );
+      if (bytes != null) return bytes;
+      if (attempt >= maxDownloadAttempts) break;
+      // No active account client means the transport is gone (logged out /
+      // switching): a retry can never answer, so stop instead of sleeping
+      // out the backoff. A transient network blip keeps the client active
+      // and surfaces as a TdError, which the retry above covers.
+      if (!_client.hasActiveClient) {
+        debugPrint(
+          '[emoji_channel_source] no active client, skipping retries '
+          'chatId=$chatId msgId=$messageId',
+        );
+        break;
+      }
+      if (budget.elapsed >= pollBudget) {
+        debugPrint(
+          '[emoji_channel_source] giving up, poll budget exhausted '
+          'chatId=$chatId msgId=$messageId',
+        );
+        break;
+      }
+      debugPrint(
+        '[emoji_channel_source] retrying document download chatId=$chatId '
+        'msgId=$messageId attempt=${attempt + 1}/$maxDownloadAttempts',
+      );
+      await Future.delayed(_retryDelay(attempt));
+    }
+    return null;
+  }
+
+  /// Wall-clock window the getFile poll loop may span across all attempts.
+  static const pollBudget = Duration(minutes: 9);
+
+  /// One download attempt: getMessages → document → downloadFile → poll.
+  /// Returns the copied byte length, or null when the attempt failed (the
+  /// caller decides whether to retry).
+  Future<int?> _attemptDownloadChannelDocument({
+    required int chatId,
+    required int messageId,
+    required String destPath,
+    required String expectedMimeType,
+    required Stopwatch budget,
+    required int owner,
+    void Function(double progress)? onProgress,
+  }) async {
     final tdMessageId = toTdlibMessageId(messageId);
     try {
-      final messages = await _client.query({
-        '@type': 'getMessages',
-        'chat_id': chatId,
-        'message_ids': [tdMessageId],
-      }, timeout: const Duration(seconds: 15));
+      final messages = await _client.queryTo(
+        {
+          '@type': 'getMessages',
+          'chat_id': chatId,
+          'message_ids': [tdMessageId],
+        },
+        owner,
+        timeout: const Duration(seconds: 15),
+      );
       final list = messages.objects('messages') ?? const [];
       Map<String, dynamic>? message;
       for (final candidate in list) {
@@ -250,7 +343,7 @@ class EmojiChannelSource {
       if (fileId == null || fileId == 0) {
         debugPrint(
           '[emoji_channel_source] no fileId for chatId=$chatId msgId=$messageId '
-          'document=${jsonEncode(document)}',
+          'missing document file',
         );
         return null;
       }
@@ -263,25 +356,28 @@ class EmojiChannelSource {
         return null;
       }
 
-      final downloadResponse = await _client.query({
-        '@type': 'downloadFile',
-        // TDLib JSON API transports int64 fields as strings to avoid precision
-        // loss on large file ids (e.g. 6046350849301554328 > 2^53). Sending a
-        // raw Dart int through JSON would round-trip through a double and
-        // corrupt the id, making downloadFile fail silently.
-        'file_id': fileId.toString(),
-        'priority': 32,
-        'offset': 0,
-        'limit': 0,
-        'synchronous': false,
-      }, timeout: const Duration(seconds: 10));
-      // A failed downloadFile (error response) means the pack can't be
-      // fetched — bail out immediately instead of polling getFile for up to
-      // nine minutes before surfacing a "download failed" error.
+      final downloadResponse = await _client.queryTo(
+        {
+          '@type': 'downloadFile',
+          // TDLib JSON API transports int64 fields as strings to avoid precision
+          // loss on large file ids (e.g. 6046350849301554328 > 2^53). Sending a
+          // raw Dart int through JSON would round-trip through a double and
+          // corrupt the id, making downloadFile fail silently.
+          'file_id': fileId.toString(),
+          'priority': 32,
+          'offset': 0,
+          'limit': 0,
+          'synchronous': false,
+        },
+        owner,
+        timeout: const Duration(seconds: 10),
+      );
+      // A failed downloadFile (error response) means the attempt can't
+      // proceed — bail out instead of polling getFile for up to nine minutes.
       if (downloadResponse.str('@type') == 'error') {
         debugPrint(
           '[emoji_channel_source] downloadFile error chatId=$chatId msgId=$messageId '
-          'fileId=$fileId response=${jsonEncode(downloadResponse)}',
+          'fileId=$fileId invalid response',
         );
         return null;
       }
@@ -291,13 +387,28 @@ class EmojiChannelSource {
         'responseType=${downloadResponse.str('@type')}',
       );
 
-      final stopwatch = Stopwatch()..start();
-      while (stopwatch.elapsed < const Duration(minutes: 9)) {
+      while (budget.elapsed < pollBudget) {
         await Future.delayed(const Duration(seconds: 2));
-        final fileInfo = await _client.query({
-          '@type': 'getFile',
-          'file_id': fileId.toString(),
-        }, timeout: const Duration(seconds: 10));
+        final Map<String, dynamic> fileInfo;
+        try {
+          fileInfo = await _client.queryTo(
+            {'@type': 'getFile', 'file_id': fileId.toString()},
+            owner,
+            timeout: const Duration(seconds: 10),
+          );
+        } catch (error) {
+          // A transient poll failure — a TDLib error (network blip) or a
+          // query timeout — is not the end of the transfer: keep polling,
+          // the budget bounds the wait. Anything else (e.g. a client that
+          // went away) propagates to the attempt's catch.
+          if (error is! TdError && error is! TimeoutException) rethrow;
+          debugPrint(
+            '[emoji_channel_source] getFile poll failed, continuing '
+            'chatId=$chatId msgId=$messageId fileId=$fileId '
+            'type=${error.runtimeType}',
+          );
+          continue;
+        }
         final local = fileInfo.obj('local');
         final done = local?.boolean('is_downloading_completed') == true;
         final path = local?.str('path');
@@ -309,12 +420,6 @@ class EmojiChannelSource {
         if (onProgress != null && total > 0) {
           onProgress((downloaded / total).clamp(0.0, 1.0));
         }
-        debugPrint(
-          '[emoji_channel_source] getFile poll msgId=$messageId '
-          'done=$done path=${path ?? ''} '
-          'downloaded=$downloaded '
-          'size=${local?.int64('downloaded_size') ?? 0}',
-        );
         if (done && path != null && path.isNotEmpty) {
           final src = File(path);
           if (await src.exists()) {
@@ -325,14 +430,14 @@ class EmojiChannelSource {
           }
         }
       }
+      debugPrint(
+        '[emoji_channel_source] poll timeout chatId=$chatId msgId=$messageId '
+        'fileId=$fileId elapsedMs=${budget.elapsed.inMilliseconds}',
+      );
       return null;
     } catch (error) {
-      final detail = error is TdError
-          ? 'code=${error.code} message=${error.message}'
-          : '$error';
       debugPrint(
-        '[emoji_channel_source] document download failed '
-        'type=${error.runtimeType} $detail',
+        '[emoji_channel_source] document download failed: ${error.runtimeType}',
       );
       return null;
     }

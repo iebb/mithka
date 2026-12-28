@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../auth/account_store.dart';
 import '../chat/chat_picker_view.dart';
 import '../chats/chat_folder_tag_controller.dart';
+import '../chats/folder_muted_badge_store.dart';
 import '../chats/local_folder_order_store.dart';
 import '../components/app_confirm_dialog.dart';
 import '../components/app_icons.dart';
@@ -359,6 +360,40 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
           ? const Center(child: AppActivityIndicator())
           : SettingsListView(
               children: [
+                SettingsSectionHeader.text(
+                  AppStrings.t(
+                    AppStringKeys.chatFolderManagementSectionUnreadBadge,
+                  ),
+                ),
+                _card(
+                  key: const ValueKey('folder-badge-global-switch'),
+                  children: [
+                    ListenableBuilder(
+                      listenable: FolderMutedBadgeStore.shared,
+                      builder: (_, _) => SettingsSwitchRow(
+                        key: const ValueKey(
+                          'folder-global-hide-muted-unread-badge',
+                        ),
+                        title: AppStrings.t(
+                          AppStringKeys
+                              .chatFolderManagementHideMutedUnreadBadge,
+                        ),
+                        value: FolderMutedBadgeStore.shared.hidesMutedUnread,
+                        subtitle: AppStrings.t(
+                          AppStringKeys
+                              .chatFolderManagementHideMutedUnreadBadgeHint,
+                        ),
+                        onChanged: (value) {
+                          unawaited(
+                            FolderMutedBadgeStore.shared.setHidesMutedUnread(
+                              value,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
                 _sectionTitle(
                   AppStrings.t(AppStringKeys.chatFolderManagementFolders),
                   key: const ValueKey('title'),

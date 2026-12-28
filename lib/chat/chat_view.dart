@@ -3535,16 +3535,37 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   /// card's measured height arrives (and differs), the tail moves by the
   /// delta; a feed resting at the newest edge must follow that move or the
   /// newest message sinks into the card by the difference.
+  ///
+  /// The same follow is owed when the island's footprint first applies to a
+  /// transcript that was already live without it: the bot-topic flags can
+  /// land after the opening settle (the header's getUser refreshed a partial
+  /// cached user), and the tail then grows by the card's whole height under
+  /// a reader resting at the old newest edge. Without the follow, the settle
+  /// leaves the compact corner circle in the card's place and the newest
+  /// message sits above a blank tail — the card reads as never loaded.
   void _noteBotTopicIslandTailHeight(double height) {
     final previous = _botTopicIslandTailHeight;
+    final firstMeasurementAfterTranscriptReady =
+        previous == null && _initialTranscriptReady;
     _botTopicIslandTailHeight = height;
-    if (previous == null || (previous - height).abs() < 0.5) return;
-    if (!_initialTranscriptReady) return;
+    final heightDrifted = previous != null && (previous - height).abs() >= 0.5;
+    if (!firstMeasurementAfterTranscriptReady &&
+        (!heightDrifted || !_initialTranscriptReady)) {
+      return;
+    }
+    // A reader resting at the old newest edge sits exactly the island's
+    // inset above the new bottom; 80pt of slack admits one row above it.
+    // The drift case keeps the original 260pt window.
+    final nearBottomThreshold =
+        (firstMeasurementAfterTranscriptReady
+                ? height + botTopicIslandBottomInset + botTopicIslandGap + 80
+                : 260)
+            .toDouble();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients || _scrollTargetId != null) return;
       if (_hasTranscriptPointerDown || _isUserScrolling) return;
       if (!_autoScrollPolicy.shouldFollowComposerPanelChange(
-        wasNearBottom: _isNearBottom(260),
+        wasNearBottom: _isNearBottom(nearBottomThreshold),
       )) {
         return;
       }
@@ -3568,6 +3589,12 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   void _settleBotTopicIslandForRestingPosition() {
     if (!mounted || !_scroll.hasClients) return;
     if (!_showsBotTopicIsland) return;
+    // A bottom follow in flight is still moving the reader toward the newest
+    // edge — most often the re-dock the island's own late-arriving footprint
+    // schedules. Settling now would read the mid-flight position as "scrolled
+    // away" and flash the corner circle over the card the follow is about to
+    // reveal; the scroll's own landing recomputes the indicator.
+    if (_bottomScrollScheduled) return;
     if (_restsAtNewestEdge || _showJumpDown) return;
     _updateState(() => _showJumpDown = true);
     // Snap the hand-off clock: nothing is resting on the card to hand off,
