@@ -345,7 +345,9 @@ class _ChatSearchField extends StatelessWidget {
     final counter = controller.hasResults
         ? AppStrings.t(AppStringKeys.chatSearchMatchCounter, {
             'value1': '${controller.matchPosition}',
-            'value2': '${controller.matchCount}',
+            'value2': controller.hasPartialCount
+                ? '…'
+                : '${controller.matchCount}',
           })
         : null;
     return Container(
@@ -529,6 +531,7 @@ class ChatSearchNavigator extends StatelessWidget {
   Widget _build(BuildContext context) {
     final c = context.colors;
     final canShowResults = controller.hasResults;
+    final canContinue = !canShowResults && controller.canStepOlder;
     return Container(
       key: const ValueKey('chatSearchNavigator'),
       decoration: BoxDecoration(
@@ -546,11 +549,17 @@ class ChatSearchNavigator extends StatelessWidget {
                 Expanded(
                   child: AppInteractiveSurface(
                     key: const ValueKey('chatSearchShowResults'),
-                    semanticLabel: AppStringKeys.chatSearchAllResults.l10n(
-                      context,
-                    ),
-                    enabled: canShowResults,
-                    onTap: canShowResults ? onShowResults : null,
+                    semanticLabel:
+                        (canContinue
+                                ? AppStringKeys.publicDiscoveryLoadMore
+                                : AppStringKeys.chatSearchAllResults)
+                            .l10n(context),
+                    enabled: canShowResults || canContinue,
+                    onTap: canShowResults
+                        ? onShowResults
+                        : canContinue
+                        ? controller.stepOlder
+                        : null,
                     borderRadius: BorderRadius.circular(AppRadius.control),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -599,6 +608,18 @@ String chatSearchStatusLabel(
 ) {
   if (!controller.hasSearch) {
     return AppStringKeys.chatSearchMessagePlaceholder.l10n(context);
+  }
+  if (controller.hasPartialCount) {
+    if (controller.hasResults) {
+      return AppStrings.t(AppStringKeys.chatSearchMatchCounter, {
+        'value1': '${controller.matchPosition}',
+        'value2': '…',
+      });
+    }
+    return (controller.isLoadingMore
+            ? AppStringKeys.chatSearchSearching
+            : AppStringKeys.publicDiscoveryLoadMore)
+        .l10n(context);
   }
   if (controller.hasResults) {
     return AppStrings.plural(
@@ -683,7 +704,9 @@ class ChatSearchResultsPane extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        chatSearchStatusLabel(context, controller),
+                        controller.hasPartialCount && !controller.hasResults
+                            ? AppStringKeys.chatSearchAllResults.l10n(context)
+                            : chatSearchStatusLabel(context, controller),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.callout(
@@ -706,7 +729,27 @@ class ChatSearchResultsPane extends StatelessWidget {
 
   Widget _list(BuildContext context) {
     final c = context.colors;
+    Widget more() => AppInteractiveSurface(
+      key: const ValueKey('chatSearchContinue'),
+      onTap: controller.isLoadingMore ? null : controller.loadMore,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Center(
+          heightFactor: 1,
+          child: Text(
+            (controller.isLoadingMore
+                    ? AppStringKeys.chatSearchSearching
+                    : AppStringKeys.publicDiscoveryLoadMore)
+                .l10n(context),
+            style: AppTextStyle.footnote(AppTheme.brand),
+          ),
+        ),
+      ),
+    );
     if (!controller.hasResults) {
+      if (controller.hasPartialCount) {
+        return Center(child: more());
+      }
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.section),
@@ -732,8 +775,9 @@ class ChatSearchResultsPane extends StatelessWidget {
       child: ListView.builder(
         key: const ValueKey('chatSearchResultsList'),
         padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-        itemCount: results.length,
+        itemCount: results.length + (controller.hasPartialCount ? 1 : 0),
         itemBuilder: (context, index) {
+          if (index == results.length) return more();
           final message = results[index];
           return ChatSearchResultRow(
             message: message,

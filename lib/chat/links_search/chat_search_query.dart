@@ -2,10 +2,8 @@
 //  chat_search_query.dart
 //
 //  Token syntax for in-chat search: `from:` narrows to one sender, `has:`
-//  narrows to one kind of message. Both map onto parameters TDLib's
-//  searchChatMessages already takes — `sender_id` and `filter` — so a token is
-//  a shorthand for a filter the search can genuinely apply, never a client-side
-//  pass over results.
+//  narrows to one kind of message. A sender and kind combined use a
+//  sender-scoped TDLib search with the kind checked locally.
 //
 //  Date bounds are parsed separately. In a single chat we start at the
 //  last message in range and stop paging when we reach the lower bound.
