@@ -224,9 +224,33 @@ abstract final class AppStringKeys {
   static const featureShowSafetyNotice = 'featureShowSafetyNotice';
   static const featureSidebarTabs = 'featureSidebarTabs';
   static const fileDetailTitle = 'fileDetailTitle';
+  static const filterRulePackDownloadFailed = 'filterRulePackDownloadFailed';
+  static const filterRulePackMeta = 'filterRulePackMeta';
+  static const filterRulePacksBroad = 'filterRulePacksBroad';
+  static const filterRulePacksDescription = 'filterRulePacksDescription';
+  static const filterRulePacksDownload = 'filterRulePacksDownload';
+  static const filterRulePacksEmpty = 'filterRulePacksEmpty';
+  static const filterRulePacksEnabledCount = 'filterRulePacksEnabledCount';
+  static const filterRulePacksLoadFailed = 'filterRulePacksLoadFailed';
+  static const filterRulePacksTargeted = 'filterRulePacksTargeted';
+  static const filterRulePacksTitle = 'filterRulePacksTitle';
+  static const filterRulePacksUpdate = 'filterRulePacksUpdate';
+  static const filterRuleRiskHigh = 'filterRuleRiskHigh';
+  static const filterRuleRiskLow = 'filterRuleRiskLow';
+  static const filterRuleRiskMedium = 'filterRuleRiskMedium';
   static const filteredChatsEmpty = 'filteredChatsEmpty';
+  static const filteredMessageHint = 'filteredMessageHint';
   static const messageActionResend = 'messageActionResend';
   static const messageBubbleRepoEmpty = 'messageBubbleRepoEmpty';
+  static const messageFilterExemptManaged = 'messageFilterExemptManaged';
+  static const messageFilterExemptManagedHint =
+      'messageFilterExemptManagedHint';
+  static const messageFilterExemptPrivate = 'messageFilterExemptPrivate';
+  static const messageFilterExemptPrivateHint =
+      'messageFilterExemptPrivateHint';
+  static const messageFilterSection = 'messageFilterSection';
+  static const messageFilterShowFiltered = 'messageFilterShowFiltered';
+  static const messageFilterShowFilteredHint = 'messageFilterShowFilteredHint';
   static const messageGiveawayPremiumMonths = 'messageGiveawayPremiumMonths';
   static const messageGiveawayStars = 'messageGiveawayStars';
   static const messageGiveawayTitle = 'messageGiveawayTitle';

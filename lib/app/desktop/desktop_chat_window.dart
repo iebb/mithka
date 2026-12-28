@@ -28,8 +28,10 @@ import '../../settings/ai_translation/ai_settings_controller.dart';
 import '../../settings/ai_translation/translation_controller.dart';
 import '../../settings/privacy_security/blocked_user_service.dart';
 import '../../settings/privacy_security/country_message_filter.dart';
+import '../../settings/privacy_security/filter_rule_pack_store.dart';
 import '../../settings/privacy_security/hidden_sender_store.dart';
 import '../../settings/privacy_security/keyword_blocker.dart';
+import '../../settings/privacy_security/message_filter_settings.dart';
 import '../../settings/privacy_security/sensitive_content_controller.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -209,6 +211,10 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
     // new one to settle.
     ComposerPanelKeyboardMetrics.instance.initialize(widget.prefs);
     KeywordBlocker.shared.initialize(widget.prefs);
+    if (allowTelegramTosViolations) {
+      FilterRulePackStore.shared.initialize(widget.prefs);
+      MessageFilterSettings.shared.initialize(widget.prefs);
+    }
     LinkPreviewFixer.shared.initialize(widget.prefs);
     HiddenSenderStore.shared
       ..initialize(widget.prefs)

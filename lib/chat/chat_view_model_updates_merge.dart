@@ -981,13 +981,51 @@ extension ChatViewModelUpdates on ChatViewModel {
 
   // MARK: - Merge / mutate
 
-  bool _isBlockedMessage(ChatMessage message) {
+  bool _isSenderHiddenMessage(ChatMessage message) {
     if (message.isOutgoing || message.isService) return false;
     final senderId = message.senderId;
     if (senderId != null && _blockedSenderIds.contains(senderId)) return true;
     if (KeywordBlocker.shared.isSenderBlocked(senderId)) return true;
     if (HiddenSenderStore.shared.hides(senderId, chatId)) return true;
+    return false;
+  }
+
+  bool _isTextFilteredMessage(ChatMessage message) {
+    if (!allowTelegramTosViolations) return false;
+    if (message.isOutgoing || message.isService) return false;
+    // Exemptions gate ONLY text filtering; the sender blocks above stay
+    // active in every chat.
+    if (!MessageFilterSettings.shared.textFilterApplies(
+      kind: chatKind,
+      isManaged: canManageGroup,
+    )) {
+      return false;
+    }
     return KeywordBlocker.shared.matches(message.text);
+  }
+
+  /// Marks [message]'s text-filter state and answers whether it stays in the
+  /// visible transcript. Sender-blocked/hidden messages always leave; a
+  /// text-filtered message leaves only while showFilteredMessages is OFF —
+  /// with it ON the message stays as a translucent placeholder. The marker is
+  /// written here, before `messages` is published, because the transcript memo
+  /// keys on list identity.
+  bool _keepInVisibleTranscript(ChatMessage message) {
+    if (message.isOutgoing || message.isService) {
+      message.isTextFiltered = false;
+      return true;
+    }
+    if (_isSenderHiddenMessage(message)) {
+      message.isTextFiltered = false;
+      return false;
+    }
+    if (!allowTelegramTosViolations) {
+      message.isTextFiltered = false;
+      return !KeywordBlocker.shared.matches(message.text);
+    }
+    message.isTextFiltered = _isTextFilteredMessage(message);
+    return !message.isTextFiltered ||
+        MessageFilterSettings.shared.showFilteredMessages;
   }
 
   // ---------------------------------------------------------------------------
@@ -1017,7 +1055,7 @@ extension ChatViewModelUpdates on ChatViewModel {
       assert(_recordTranscriptScanVisitForTesting());
       _allMessagesById[message.id] = message;
       if (isPendingChatMessage(message)) ++_pendingMessageCount;
-      if (_isBlockedMessage(message)) {
+      if (!_keepInVisibleTranscript(message)) {
         blockedIds.add(message.id);
         continue;
       }
@@ -1042,6 +1080,15 @@ extension ChatViewModelUpdates on ChatViewModel {
     _foldGhostsIntoTranscript();
     _blockedMessageIds = blockedIds;
     _markBlockedMessagesReadThroughVisibleBoundary(blockedIds);
+    if (allowTelegramTosViolations &&
+        MessageFilterSettings.shared.textFilterApplies(
+          kind: chatKind,
+          isManaged: canManageGroup,
+        )) {
+      // Every text the pass needed is now in the blocker's memo for this
+      // revision; the next policy notify can rebuild synchronously again.
+      _filterCacheWarmRevision = KeywordBlocker.shared.rulesRevision;
+    }
     notifyListeners();
   }
 
@@ -1083,7 +1130,7 @@ extension ChatViewModelUpdates on ChatViewModel {
       }
     }
     _allMessagesById[message.id] = message;
-    if (_isBlockedMessage(message)) {
+    if (!_keepInVisibleTranscript(message)) {
       _blockedMessageIds.add(message.id);
     } else {
       final senderId = message.senderId;
