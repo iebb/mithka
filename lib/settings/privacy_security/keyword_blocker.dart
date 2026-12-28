@@ -315,7 +315,13 @@ class KeywordBlocker extends ChangeNotifier {
       _packRules = const [];
       return;
     }
-    final next = _normalizeList(rules);
+    // Regex source is case-sensitive even when matching ignores case:
+    // for example, \d and \D describe opposite sets of characters.
+    final next = rules
+        .map((rule) => rule.trim())
+        .where((rule) => rule.isNotEmpty)
+        .toSet()
+        .toList();
     if (listEquals(_packRules, next)) return;
     _packRules = next;
     _rebuildPackRules();

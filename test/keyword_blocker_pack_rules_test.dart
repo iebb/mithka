@@ -168,6 +168,16 @@ void main() {
     },
   );
 
+  test('pack deduplication preserves regex case and escapes', () {
+    blocker.setPackRules(['/ABC/', '/abc/', '/ABC/', r're:^\d$', r're:^\D$']);
+    expect(blocker.matches('ABC'), isTrue);
+    expect(blocker.matches('abc'), isTrue);
+    expect(blocker.matches('Abc'), isFalse);
+    expect(blocker.matches('9'), isTrue);
+    expect(blocker.matches('x'), isTrue);
+    expect(blocker.packRules, hasLength(4));
+  });
+
   test('case-sensitive capture-dependent pack rule stays independent', () {
     blocker.setPackRules(['/(a)/', r'/(b)\1/']);
     expect(blocker.matches('b'), isFalse, reason: 'no rule matches a single b');
