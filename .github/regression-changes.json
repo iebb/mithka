@@ -33,5 +33,12 @@
     "after": "62b8a8904e8cebfa9b487e48c2d086fb2509b615",
     "replacement": "test/native/desktop_call_engine_test.dart",
     "reason": "'a share that fails to start is not shown as running' pinned a side effect: the engine ended the running share before it tried the next one, which left the peer on a frozen picture while the system's dialog was open. The running share now goes on until the new one takes over and stays when that fails, so the app must keep showing it. The two-engine test covers this with a share that cannot start: pictures keep arriving and the peer is never told that sharing ended. A share that cannot be restored is reported as ended by the engine."
+  },
+  {
+    "path": "test/emoji_channel_source_test.dart",
+    "before": "eb84e58dbc99d405c500444a23789c4014a0fefa",
+    "after": "e346e816a4d2697678308a7f15a0f43eded596b1",
+    "replacement": "test/emoji_channel_source_test.dart",
+    "reason": "The old mock implements query only. A document transfer must use queryTo with its original client ID for every request, including retries and polls. The old mock throws NoSuchMethodError before exercising the copy, preview MIME and getMessages assertions. The updated mock implements both methods. All original assertions remain, plus coverage for a switch between clients with colliding file IDs and for preserving concurrent downloads."
   }
 ]
