@@ -54,6 +54,7 @@ import 'privacy_security/privacy_detail_views.dart';
 import 'privacy_security/privacy_security_view.dart';
 import 'profile_account/account_backup_gateway.dart';
 import 'profile_account/account_backup_view.dart';
+import 'settings_search_index.dart';
 
 class SettingsView extends StatefulWidget {
   const SettingsView({
@@ -140,6 +141,60 @@ class _SettingsViewState extends State<SettingsView> {
 
   void _searchChanged() => setState(() {});
 
+  // Reuse the existing row, card and split-pane navigation for every hit.
+  List<_SettingsDestination> _searchMatches(
+    BuildContext context,
+    List<_SettingsDestination> destinations,
+    String query,
+  ) {
+    final tokens = query.split(RegExp(r'\s+'));
+    final platform = Theme.of(context).platform;
+    final pages = {for (final page in destinations) page.id: page};
+    final exact = <_SettingsDestination>[];
+    final titles = <_SettingsDestination>[];
+    final related = <_SettingsDestination>[];
+    void rank(_SettingsDestination page, Iterable<String> terms) {
+      final title = page.titleKey.l10n(context).toLowerCase();
+      if (title == query) {
+        exact.add(page);
+      } else if (tokens.every(title.contains)) {
+        titles.add(page);
+      } else if (tokens.every(
+        [title, ...terms].join(' ').toLowerCase().contains,
+      )) {
+        related.add(page);
+      }
+    }
+
+    for (final entry in kSettingsSearchEntries) {
+      final page = pages[entry.destinationId];
+      if (page == null || entry.available?.call(platform) == false) continue;
+      rank(
+        _SettingsDestination(
+          id: 'entry-${page.id}-${entry.titleKey}',
+          group: page.group,
+          order: page.order,
+          titleKey: entry.titleKey,
+          icon: page.icon,
+          searchParent: page,
+          destination: () => SettingsRevealTarget(
+            titleKey: entry.titleKey,
+            child: (entry.open ?? page.destination)(),
+          ),
+        ),
+        entry.searchTerms,
+      );
+    }
+    for (final page in destinations) {
+      rank(page, [
+        if (page.owner != null) page.owner!.titleKey.l10n(context),
+        page.id.replaceAll('-', ' '),
+        ...page.searchTerms,
+      ]);
+    }
+    return [...exact, ...titles, ...related];
+  }
+
   @override
   Widget build(BuildContext context) {
     final destinations = _destinations(context)
@@ -150,7 +205,7 @@ class _SettingsViewState extends State<SettingsView> {
     final query = _searchController.text.trim().toLowerCase();
     final matches = query.isEmpty
         ? const <_SettingsDestination>[]
-        : destinations.where((item) => item.matches(context, query)).toList();
+        : _searchMatches(context, destinations, query);
 
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
@@ -725,7 +780,11 @@ class _SettingsViewState extends State<SettingsView> {
 
   _SettingsCategory? _categoryFor(_SettingsDestination destination) {
     for (final definition in _settingsCategoryDefinitions) {
-      if (!definition.destinationIds.contains(destination.id)) continue;
+      if (!definition.destinationIds.contains(
+        destination.searchParent?.id ?? destination.id,
+      )) {
+        continue;
+      }
       return _SettingsCategory(
         id: definition.id,
         titleKey: definition.titleKey,
@@ -1333,9 +1392,17 @@ class _SettingsViewState extends State<SettingsView> {
     ValueChanged<_SettingsDestination>? onOpen,
   }) {
     Widget row(String? version) => SettingsRow(
-      key: ValueKey('settings-destination-${destination.id}'),
+      key: ValueKey(
+        destination.searchParent == null
+            ? 'settings-destination-${destination.id}'
+            : 'settings-search-${destination.id}',
+      ),
       title: destination.titleKey,
-      value: showOwner ? destination.owner?.titleKey ?? '' : version ?? '',
+      value: showOwner
+          ? destination.searchParent?.titleKey ??
+                destination.owner?.titleKey ??
+                ''
+          : version ?? '',
       leading: SettingsLeadingIcon(icon: destination.icon),
       onTap: () {
         if (onOpen != null) {
@@ -1545,6 +1612,7 @@ class _SettingsDestination {
     required this.destination,
     this.splitDestination,
     this.owner,
+    this.searchParent,
     this.showsVersion = false,
     this.searchTerms = const [],
   });
@@ -1560,13 +1628,5 @@ class _SettingsDestination {
   final bool showsVersion;
   final List<String> searchTerms;
 
-  bool matches(BuildContext context, String query) {
-    final haystack = <String>[
-      titleKey.l10n(context),
-      if (owner != null) owner!.titleKey.l10n(context),
-      id.replaceAll('-', ' '),
-      ...searchTerms,
-    ].join(' ').toLowerCase();
-    return haystack.contains(query);
-  }
+  final _SettingsDestination? searchParent;
 }

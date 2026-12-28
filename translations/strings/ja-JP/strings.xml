@@ -1783,6 +1783,7 @@
     <string name="emojiCategorySymbols">記号</string>
     <string name="emojiCategoryTravelAndPlaces">旅行と場所</string>
     <string name="emojiFontCatalogSystemDefault">システム標準</string>
+    <string name="emojiFontDeleteFailed">フォントファイルを削除できませんでした</string>
     <string name="emojiFontDownloaded">ダウンロード済み</string>
     <string name="emojiFontNotDownloaded">未ダウンロード</string>
     <string name="emojiPanelPreview">絵文字プレビュー</string>

@@ -1207,6 +1207,7 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
   late final Future<List<EmojiFontManifestEntry>> _fonts =
       widget.manifestOverride ?? EmojiFontCatalog.shared.loadManifest();
   String? _loadingKey;
+  bool _deleting = false;
   String? _failedKey;
 
   /// 0..1 while the current download reports progress; null renders the
@@ -1223,10 +1224,12 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
   }
 
   Future<void> _refreshDownloadedSizes() async {
+    if (!mounted) return;
+    final theme = context.read<ThemeController>();
     final entries = await _fonts;
     final sizes = <String, int>{};
     for (final entry in entries) {
-      final size = await EmojiFontCatalog.shared.cachedFontSize(entry.key);
+      final size = await theme.cachedEmojiFontSize(entry.key);
       if (size != null) sizes[entry.key] = size;
     }
     if (mounted) setState(() => _downloadedSizes = sizes);
@@ -1335,7 +1338,7 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
       downloadedBytes: downloadedBytes,
       deletable: downloadedBytes != null,
       onTap: () async {
-        if (_loadingKey != null) return;
+        if (_loadingKey != null || _deleting) return;
         setState(() {
           _loadingKey = entry.key;
           _loadingProgress = null;
@@ -1364,7 +1367,23 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
       onSwipeDelete: downloadedBytes == null
           ? null
           : () async {
-              await EmojiFontCatalog.shared.deleteCachedFont(entry.key);
+              if (_loadingKey != null || _deleting) return;
+              _deleting = true;
+              var deleted = false;
+              try {
+                deleted = await theme.deleteCachedEmojiFont(entry.key);
+              } on FileSystemException {
+                // The cache directory can disappear while the picker is open.
+              } finally {
+                _deleting = false;
+              }
+              if (!context.mounted) return;
+              if (!deleted) {
+                showToast(
+                  context,
+                  AppStrings.t(AppStringKeys.emojiFontDeleteFailed),
+                );
+              }
               await _refreshDownloadedSizes();
             },
     );

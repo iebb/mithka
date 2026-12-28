@@ -1783,6 +1783,7 @@
     <string name="emojiCategorySymbols">기호</string>
     <string name="emojiCategoryTravelAndPlaces">여행 및 장소</string>
     <string name="emojiFontCatalogSystemDefault">시스템 기본값</string>
+    <string name="emojiFontDeleteFailed">글꼴 파일을 삭제할 수 없습니다</string>
     <string name="emojiFontDownloaded">다운로드됨</string>
     <string name="emojiFontNotDownloaded">다운로드 안 됨</string>
     <string name="emojiPanelPreview">이모지 미리보기</string>

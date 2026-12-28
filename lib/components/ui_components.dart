@@ -129,6 +129,62 @@ class SettingsPageScaffold extends StatelessWidget {
   }
 }
 
+/// A settings result may point to a control below the first viewport.
+class SettingsRevealTarget extends InheritedWidget {
+  const SettingsRevealTarget({
+    super.key,
+    required this.titleKey,
+    required super.child,
+  });
+  final String titleKey;
+
+  @override
+  bool updateShouldNotify(SettingsRevealTarget oldWidget) =>
+      oldWidget.titleKey != titleKey;
+}
+
+/// Only targeted lists build their short set of sections together. This
+/// lets us reveal once after layout without polling or scrolling past rows
+/// that may be absent. Ordinary lists retain their lazy children.
+class _TargetedSections extends StatefulWidget {
+  const _TargetedSections(this.titleKey, this.children);
+  final String titleKey;
+  final List<Widget> children;
+
+  @override
+  State<_TargetedSections> createState() => _TargetedSectionsState();
+}
+
+class _TargetedSectionsState extends State<_TargetedSections> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final title = widget.titleKey.l10n(context);
+      Element? match;
+      void findTitle(Element element) {
+        if (match != null) return;
+        final child = element.widget;
+        if (child is Text && child.data == title) {
+          match = element;
+        } else {
+          element.visitChildElements(findTitle);
+        }
+      }
+
+      context.visitChildElements(findTitle);
+      if (match != null) Scrollable.ensureVisible(match!, alignment: 0.3);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: widget.children,
+  );
+}
+
 /// Canonical scrolling body for settings pages on every platform.
 ///
 /// Page inset is intentionally not adaptive: mobile and desktop destinations
@@ -164,7 +220,11 @@ class SettingsListView extends StatelessWidget {
         ),
       ),
       keyboardDismissBehavior: keyboardDismissBehavior,
-      children: children,
+      children: switch (context
+          .dependOnInheritedWidgetOfExactType<SettingsRevealTarget>()) {
+        final target? => [_TargetedSections(target.titleKey, children)],
+        null => children,
+      },
     ),
   );
 }

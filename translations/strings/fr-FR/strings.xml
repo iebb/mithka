@@ -1791,6 +1791,7 @@
     <string name="emojiCategorySymbols">Symboles</string>
     <string name="emojiCategoryTravelAndPlaces">Voyages et lieux</string>
     <string name="emojiFontCatalogSystemDefault">Par défaut du système</string>
+    <string name="emojiFontDeleteFailed">Impossible de supprimer le fichier de police</string>
     <string name="emojiFontDownloaded">Téléchargée</string>
     <string name="emojiFontNotDownloaded">Non téléchargée</string>
     <string name="emojiPanelPreview">Aperçu de l'emoji</string>

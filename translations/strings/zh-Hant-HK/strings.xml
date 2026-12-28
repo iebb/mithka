@@ -1783,6 +1783,7 @@
     <string name="emojiCategorySymbols">符號</string>
     <string name="emojiCategoryTravelAndPlaces">旅行與地點</string>
     <string name="emojiFontCatalogSystemDefault">系統預設</string>
+    <string name="emojiFontDeleteFailed">刪除失敗，字型檔案可能正被佔用</string>
     <string name="emojiFontDownloaded">已下載</string>
     <string name="emojiFontNotDownloaded">未下載</string>
     <string name="emojiPanelPreview">表情符號預覽</string>
