@@ -192,6 +192,13 @@ class FilterRulePackStore extends ChangeNotifier {
   /// the cache read and re-fetches from the channel.
   Future<void> loadCatalog({bool forceRefresh = false}) async {
     if (!allowTelegramTosViolations) return;
+    await _loadCatalog(_source, forceRefresh: forceRefresh);
+  }
+
+  Future<void> _loadCatalog(
+    FilterRuleChannelSource source, {
+    required bool forceRefresh,
+  }) async {
     if (_loadingCatalog) return;
     _loadingCatalog = true;
     _catalogError = false;
@@ -207,7 +214,7 @@ class FilterRulePackStore extends ChangeNotifier {
           return;
         }
       }
-      final fetched = await _source.fetchCatalog();
+      final fetched = await source.fetchCatalog();
       if (fetched == null || fetched.packs.isEmpty) {
         if (await cacheFile.exists()) {
           final cached = await _readCachedPacks(cacheFile);
@@ -315,7 +322,7 @@ class FilterRulePackStore extends ChangeNotifier {
     notifyListeners();
     try {
       if (forceRefresh || !_catalogLoaded) {
-        await loadCatalog(forceRefresh: forceRefresh);
+        await _loadCatalog(source, forceRefresh: forceRefresh);
       }
       if (_packs.isEmpty) return false;
       if (_usingCombined) {

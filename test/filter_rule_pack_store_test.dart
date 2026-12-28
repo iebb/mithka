@@ -305,6 +305,15 @@ void main() {
     restarted.dispose();
   });
 
+  test('a truncated pack is never published to the cache', () async {
+    source.rules[64] = 're:vpn';
+    expect(await store.downloadAllPacks(forceRefresh: true), isFalse);
+    expect(store.isDownloaded('targeted-vpn'), isFalse);
+    expect(await store.setPackEnabled('targeted-vpn', true), isFalse);
+    expect(store.isDownloaded('targeted-gambling'), isTrue);
+    expect(KeywordBlocker.shared.packRules, isEmpty);
+  });
+
   test(
     'update re-downloads only size-mismatched packs, enabled set intact',
     () async {
