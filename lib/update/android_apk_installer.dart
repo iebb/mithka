@@ -418,10 +418,13 @@ Future<bool> handOffUpdateToInstaller(
 /// GitHub's asset `digest` field is empty on releases uploaded through some
 /// tools, so the release recipe also publishes a `SHA256SUMS` file. An
 /// installable package must verify against one of the two.
-Future<String?> fetchPublishedDigest(ReleaseInfo release, String name) async {
+Future<String?> fetchPublishedDigest(
+  HttpClient client,
+  ReleaseInfo release,
+  String name,
+) async {
   final sums = release.assetEndingWith('SHA256SUMS');
   if (sums == null) return null;
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
   try {
     final request = await client.getUrl(Uri.parse(sums.url));
     request.headers.set(HttpHeaders.userAgentHeader, releaseFeedUserAgent);
@@ -431,8 +434,6 @@ Future<String?> fetchPublishedDigest(ReleaseInfo release, String name) async {
     return parseSha256Sums(body, name);
   } catch (_) {
     return null;
-  } finally {
-    client.close(force: true);
   }
 }
 

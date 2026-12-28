@@ -4376,8 +4376,10 @@
     <string name="composerLinkPreviewDisable">不显示链接预览</string>
     <string name="composerLinkPreviewOptionsSubtitle">选择这条消息是否显示链接卡片，以及卡片的位置。</string>
     <string name="composerLinkPreviewOptionDone">完成</string>
-    <string name="aboutUpdatePrereleases">检查预发布版本</string>
-    <string name="aboutUpdatePrereleasesDetail">把预发布和测试版本也作为更新提供。关闭时只检查正式版本。</string>
+    <string name="aboutUpdateChannel">更新渠道</string>
+    <string name="aboutUpdateOff">关闭</string>
+    <string name="aboutUpdateStable">正式版</string>
+    <string name="aboutUpdateNightly">每夜版</string>
     <string name="settingsResetDatabase">重置数据库</string>
     <string name="settingsResetDatabaseMessage">删除本地消息数据库并重新从服务器同步？媒体缓存、表情包、搜索记录、草稿和已保存的下载也会一并清除。设置和登录状态会保留。</string>
     <string name="settingsResetDatabaseExitHint">重置完成后应用会完全退出，重新打开即可。</string>

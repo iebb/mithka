@@ -4422,8 +4422,10 @@
     <string name="composerLinkPreviewDisable">不顯示連結預覽</string>
     <string name="composerLinkPreviewOptionsSubtitle">選擇這則訊息是否顯示連結卡片，以及卡片的位置。</string>
     <string name="composerLinkPreviewOptionDone">完成</string>
-    <string name="aboutUpdatePrereleases">檢查預發佈版本</string>
-    <string name="aboutUpdatePrereleasesDetail">把預發佈與測試版本也作為更新提供。關閉時只檢查正式版本。</string>
+    <string name="aboutUpdateChannel">更新頻道</string>
+    <string name="aboutUpdateOff">關閉</string>
+    <string name="aboutUpdateStable">正式版</string>
+    <string name="aboutUpdateNightly">每夜版</string>
     <string name="settingsResetDatabase">重設數據庫</string>
     <string name="settingsResetDatabaseMessage">刪除本機訊息數據庫並重新從伺服器同步？媒體快取、表情符號包、搜尋記錄、草稿和已儲存的下載也會一併清除。設定和登入狀態會保留。</string>
     <string name="settingsResetDatabaseExitHint">重設完成後 App 會完全關閉，重新開啓即可。</string>

@@ -4399,8 +4399,10 @@
     <string name="composerLinkPreviewDisable">Linkvorschau ausblenden</string>
     <string name="composerLinkPreviewOptionsSubtitle">Lege fest, ob diese Nachricht eine Linkvorschau zeigt und wo sie steht.</string>
     <string name="composerLinkPreviewOptionDone">Fertig</string>
-    <string name="aboutUpdatePrereleases">Vorabversionen suchen</string>
-    <string name="aboutUpdatePrereleasesDetail">Auch Release-Kandidaten und Beta-Builds als Update anbieten. Aus: nur offizielle Releases.</string>
+    <string name="aboutUpdateChannel">Update-Kanal</string>
+    <string name="aboutUpdateOff">Aus</string>
+    <string name="aboutUpdateStable">Stabil</string>
+    <string name="aboutUpdateNightly">Nightly</string>
     <string name="settingsResetDatabase">Datenbank zurücksetzen</string>
     <string name="settingsResetDatabaseMessage">Die lokale Nachrichtendatenbank löschen und vom Server neu synchronisieren? Medien-Caches, Emoji-Pakete, Suchverlauf, Entwürfe und gespeicherte Downloads werden ebenfalls gelöscht. Einstellungen und die Anmeldung bleiben erhalten.</string>
     <string name="settingsResetDatabaseExitHint">Die App wird nach dem Zurücksetzen vollständig beendet. Öffne sie danach erneut.</string>

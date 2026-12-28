@@ -27,6 +27,19 @@ void main() {
   ].join(',');
   final feedJson = '[$feed]';
 
+  test(
+    'Stable uses the repository latest endpoint and rejects unpublished builds',
+    () {
+      expect(
+        stableReleaseApiUrl,
+        'https://api.github.com/repos/$updateRepository/releases/latest',
+      );
+      expect(parseReleaseInfo(_release('v1.17.7'))!.version, '1.17.7');
+      expect(parseReleaseInfo(_release('v1.18.0', prerelease: true)), isNull);
+      expect(parseReleaseInfo(_release('v1.18.0', draft: true)), isNull);
+    },
+  );
+
   test('official releases only by default', () {
     final release = parseReleaseList(feedJson);
     expect(release, isNotNull);

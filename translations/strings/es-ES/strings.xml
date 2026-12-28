@@ -4399,8 +4399,10 @@
     <string name="composerLinkPreviewDisable">Ocultar vista previa</string>
     <string name="composerLinkPreviewOptionsSubtitle">Elige si este mensaje muestra una tarjeta de enlace y dónde aparece.</string>
     <string name="composerLinkPreviewOptionDone">Listo</string>
-    <string name="aboutUpdatePrereleases">Buscar versiones preliminares</string>
-    <string name="aboutUpdatePrereleasesDetail">Ofrecer también versiones candidatas y beta como actualizaciones. Desactivado: solo versiones oficiales.</string>
+    <string name="aboutUpdateChannel">Canal de actualización</string>
+    <string name="aboutUpdateOff">Desactivado</string>
+    <string name="aboutUpdateStable">Estable</string>
+    <string name="aboutUpdateNightly">Nocturno</string>
     <string name="settingsResetDatabase">Restablecer base de datos</string>
     <string name="settingsResetDatabaseMessage">¿Eliminar la base de datos local de mensajes y volver a sincronizarla desde el servidor? También se borran la caché multimedia, los packs de emojis, el historial de búsqueda, los borradores y las descargas guardadas. Los ajustes y la sesión se mantienen.</string>
     <string name="settingsResetDatabaseExitHint">La aplicación se cerrará por completo al terminar el restablecimiento. Vuelve a abrirla para continuar.</string>

@@ -40,5 +40,12 @@
     "after": "e346e816a4d2697678308a7f15a0f43eded596b1",
     "replacement": "test/emoji_channel_source_test.dart",
     "reason": "The old mock implements query only. A document transfer must use queryTo with its original client ID for every request, including retries and polls. The old mock throws NoSuchMethodError before exercising the copy, preview MIME and getMessages assertions. The updated mock implements both methods. All original assertions remain, plus coverage for a switch between clients with colliding file IDs and for preserving concurrent downloads."
+  },
+  {
+    "path": "test/about_view_test.dart",
+    "before": "b7576f170bd030fd5ea5870fe2381e38cdf08444",
+    "after": "899ffdea4387aeca137fc145a03b21acd2ff94de",
+    "replacement": "test/about_view_test.dart",
+    "reason": "The old About test looks for the removed prerelease checkbox and fails on self-distributed builds. The selector tests retain the stable default, row order, opt-in persistence and store exclusions. They exercise all three choices in the touch sheet and desktop menu, migration from both previous values, suppression of launch and manual requests, and cancellation of an in-flight check."
   }
 ]

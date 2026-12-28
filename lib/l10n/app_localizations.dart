@@ -5336,8 +5336,10 @@ abstract final class AppStringKeys {
   static const presenceLastSeenWithinWeek = 'presenceLastSeenWithinWeek';
   static const presenceLastSeenWithinMonth = 'presenceLastSeenWithinMonth';
   static const aboutCheckForUpdates = 'aboutCheckForUpdates';
-  static const aboutUpdatePrereleases = 'aboutUpdatePrereleases';
-  static const aboutUpdatePrereleasesDetail = 'aboutUpdatePrereleasesDetail';
+  static const aboutUpdateChannel = 'aboutUpdateChannel';
+  static const aboutUpdateOff = 'aboutUpdateOff';
+  static const aboutUpdateStable = 'aboutUpdateStable';
+  static const aboutUpdateNightly = 'aboutUpdateNightly';
 
   static const aboutCheckingForUpdates = 'aboutCheckingForUpdates';
   static const aboutUpToDate = 'aboutUpToDate';

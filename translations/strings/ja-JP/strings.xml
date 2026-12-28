@@ -4376,8 +4376,10 @@
     <string name="composerLinkPreviewDisable">リンクプレビューを非表示</string>
     <string name="composerLinkPreviewOptionsSubtitle">このメッセージにリンクカードを表示するか、表示位置を選びます。</string>
     <string name="composerLinkPreviewOptionDone">完了</string>
-    <string name="aboutUpdatePrereleases">プレリリース版を確認</string>
-    <string name="aboutUpdatePrereleasesDetail">リリース候補やベータ版も更新として提示します。オフの場合は正式版のみを確認します。</string>
+    <string name="aboutUpdateChannel">更新チャンネル</string>
+    <string name="aboutUpdateOff">オフ</string>
+    <string name="aboutUpdateStable">安定版</string>
+    <string name="aboutUpdateNightly">ナイトリー版</string>
     <string name="settingsResetDatabase">データベースをリセット</string>
     <string name="settingsResetDatabaseMessage">ローカルのメッセージデータベースを削除し、サーバーから再同期しますか？メディアキャッシュ、絵文字セット、検索履歴、下書き、保存済みのダウンロードも削除されます。設定とログイン状態は保持されます。</string>
     <string name="settingsResetDatabaseExitHint">リセットが完了するとアプリは完全に終了します。もう一度起動してください。</string>

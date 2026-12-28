@@ -15,6 +15,7 @@ import '../app/telemetry_config.dart';
 import '../chat/links_search/link_handler.dart';
 import '../components/app_icons.dart';
 import '../components/brand_mark.dart';
+import '../components/settings_selection_row.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../theme/app_theme.dart';
@@ -41,34 +42,55 @@ class _AboutViewState extends State<AboutView> {
   bool _checking = false;
   UpdateCheckOutcome? _updateOutcome;
 
-  /// Whether the update check also follows pre-release builds. Read from the
-  /// same preference the checker consults, so the row always shows the value
-  /// the next check will use.
-  bool _includePrereleases = false;
+  SharedPreferences? _prefs;
+  int _checkId = 0;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_loadUpdatePreferences());
+    if (UpdateChecker.supportsManualCheck) {
+      unawaited(_loadUpdatePreferences());
+    }
   }
 
   Future<void> _loadUpdatePreferences() async {
     final prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    setState(() {
-      _includePrereleases =
-          prefs.getBool(UpdateChecker.includePrereleasesKey) ?? false;
-    });
+    if (mounted) setState(() => _prefs = prefs);
   }
 
-  Future<void> _setIncludePrereleases(bool value) async {
-    setState(() {
-      _includePrereleases = value;
-      _updateOutcome = null;
+  Widget _channelRow(UpdateChannel channel) {
+    String label(UpdateChannel value) => AppStrings.t(switch (value) {
+      UpdateChannel.off => AppStringKeys.aboutUpdateOff,
+      UpdateChannel.stable => AppStringKeys.aboutUpdateStable,
+      UpdateChannel.nightly => AppStringKeys.aboutUpdateNightly,
     });
-    await UpdateChecker.channelChanged();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(UpdateChecker.includePrereleasesKey, value);
+
+    return SettingsSelectionRow<UpdateChannel>(
+      key: const ValueKey('about-update-channel'),
+      leading: const SettingsLeadingIcon(icon: HeroAppIcons.droplet),
+      title: AppStrings.t(AppStringKeys.aboutUpdateChannel),
+      menuTitle: AppStringKeys.aboutUpdateChannel,
+      value: label(channel),
+      options: [
+        for (final option in UpdateChannel.values)
+          SettingsSelectionOption(
+            id: 'update-channel-${option.name}',
+            value: option,
+            label: label(option),
+          ),
+      ],
+      isSelected: (value) => value == channel,
+      onSelected: (value) async {
+        if (!mounted || value == channel) return;
+        final change = UpdateChecker.selectChannel(_prefs!, value);
+        setState(() {
+          _checkId++;
+          _checking = false;
+          _updateOutcome = null;
+        });
+        await change;
+      },
+    );
   }
 
   /// Trailing text on the update row: the last outcome, or nothing yet.
@@ -126,12 +148,13 @@ class _AboutViewState extends State<AboutView> {
   }
 
   Future<void> _checkForUpdates() async {
+    final id = ++_checkId;
     setState(() {
       _checking = true;
       _updateOutcome = null;
     });
     final outcome = await UpdateChecker.checkNow(context);
-    if (!mounted) return;
+    if (!mounted || id != _checkId) return;
     setState(() {
       _checking = false;
       _updateOutcome = outcome;
@@ -159,6 +182,7 @@ class _AboutViewState extends State<AboutView> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final channel = _prefs == null ? null : UpdateChannel.read(_prefs!);
     return SettingsPageScaffold(
       title: AppStrings.t(AppStringKeys.aboutTitle),
       showBackButton: widget.showBackButton,
@@ -215,31 +239,13 @@ class _AboutViewState extends State<AboutView> {
           const SizedBox(height: AppSpacing.lg),
           SettingsCard.rows(
             rows: [
-              if (UpdateChecker.supportsManualCheck) ...[
-                // The pre-release opt-in sits directly above the check row:
-                // it decides what that row (and the launch check) may find.
-                SettingsRow(
-                  key: const ValueKey('about-update-prereleases'),
-                  leading: const SettingsLeadingIcon(
-                    icon: HeroAppIcons.droplet,
+              if (channel != null) ...[
+                _channelRow(channel),
+                if (channel != UpdateChannel.off)
+                  ListenableBuilder(
+                    listenable: UpdateChecker.download,
+                    builder: (context, _) => _updateRow(),
                   ),
-                  title: AppStrings.t(AppStringKeys.aboutUpdatePrereleases),
-                  subtitle: AppStrings.t(
-                    AppStringKeys.aboutUpdatePrereleasesDetail,
-                  ),
-                  showChevron: false,
-                  trailing: AppCheckbox(
-                    value: _includePrereleases,
-                    onChanged: (value) =>
-                        unawaited(_setIncludePrereleases(value)),
-                  ),
-                  onTap: () =>
-                      unawaited(_setIncludePrereleases(!_includePrereleases)),
-                ),
-                ListenableBuilder(
-                  listenable: UpdateChecker.download,
-                  builder: (context, _) => _updateRow(),
-                ),
               ],
               if (sentryEnabled) ...[
                 SettingsRow(

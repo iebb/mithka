@@ -4399,8 +4399,10 @@
     <string name="composerLinkPreviewDisable">Hide link preview</string>
     <string name="composerLinkPreviewOptionsSubtitle">Choose whether this message shows a link card, and where it sits.</string>
     <string name="composerLinkPreviewOptionDone">Done</string>
-    <string name="aboutUpdatePrereleases">Check pre-release builds</string>
-    <string name="aboutUpdatePrereleasesDetail">Offer release candidates and beta builds as updates. Off means only official releases are offered.</string>
+    <string name="aboutUpdateChannel">Update channel</string>
+    <string name="aboutUpdateOff">Off</string>
+    <string name="aboutUpdateStable">Stable</string>
+    <string name="aboutUpdateNightly">Nightly</string>
     <string name="settingsResetDatabase">Reset database</string>
     <string name="settingsResetDatabaseMessage">Delete the local message database and re-sync it from the server? Media caches, emoji packs, search history, drafts and saved downloads are cleared as well. Settings and the signed-in session stay.</string>
     <string name="settingsResetDatabaseExitHint">The app closes completely when the reset finishes. Open it again to continue.</string>

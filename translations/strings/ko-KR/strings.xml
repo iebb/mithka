@@ -4376,8 +4376,10 @@
     <string name="composerLinkPreviewDisable">링크 미리보기 숨기기</string>
     <string name="composerLinkPreviewOptionsSubtitle">이 메시지에 링크 카드를 표시할지, 표시 위치를 선택하세요.</string>
     <string name="composerLinkPreviewOptionDone">완료</string>
-    <string name="aboutUpdatePrereleases">사전 출시 버전 확인</string>
-    <string name="aboutUpdatePrereleasesDetail">출시 후보와 베타 빌드도 업데이트로 제공합니다. 끄면 정식 릴리스만 확인합니다.</string>
+    <string name="aboutUpdateChannel">업데이트 채널</string>
+    <string name="aboutUpdateOff">끄기</string>
+    <string name="aboutUpdateStable">정식 버전</string>
+    <string name="aboutUpdateNightly">나이틀리</string>
     <string name="settingsResetDatabase">데이터베이스 초기화</string>
     <string name="settingsResetDatabaseMessage">로컬 메시지 데이터베이스를 삭제하고 서버에서 다시 동기화할까요? 미디어 캐시, 이모지 세트, 검색 기록, 임시 저장 메시지, 저장한 다운로드도 함께 지워집니다. 설정과 로그인 상태는 유지됩니다.</string>
     <string name="settingsResetDatabaseExitHint">초기화가 끝나면 앱이 완전히 종료됩니다. 다시 실행해 주세요.</string>
