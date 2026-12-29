@@ -3,8 +3,8 @@ run-name: Store ${{ github.event_name == 'schedule' && 'release' || inputs.opera
 
 on:
   schedule:
-    # 1st, 10th, and 20th at 09:00 Asia/Tokyo. Keep this in GitHub, not a maintainer-PC timer.
-    - cron: '0 0 1,10,20 * *'
+    # Monday at 09:00 Asia/Tokyo.
+    - cron: '0 0 * * 1'
   workflow_dispatch:
     inputs:
       operation:

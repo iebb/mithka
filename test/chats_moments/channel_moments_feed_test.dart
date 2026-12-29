@@ -1154,6 +1154,18 @@ void main() {
         ),
         isTrue,
       );
+      expect(
+        isNativeMomentsFeedUnavailable(tdError(400, 'METHOD_NOT_FOUND')),
+        isTrue,
+      );
+      expect(
+        isNativeMomentsFeedUnavailable(tdError(400, 'UNKNOWN METHOD')),
+        isTrue,
+      );
+      expect(
+        isNativeMomentsFeedUnavailable(tdError(400, 'METHOD NOT FOUND')),
+        isTrue,
+      );
       expect(isNativeMomentsFeedUnavailable(tdError(500, 'INTERNAL')), isFalse);
       expect(
         isNativeMomentsFeedUnavailable(tdError(429, 'TOO_MANY_REQUESTS')),

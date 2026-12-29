@@ -300,22 +300,27 @@ class EmojiFontCatalog {
   }
 
   /// Deletes a pack's cached font file (the picker's swipe-to-delete). Safe
-  /// for any key: missing files are a no-op, the running family registration
-  /// is only in-memory and dies with the process. Returns whether a file was
-  /// removed.
+  /// for any key. The picker reports a failed deletion to the user.
   Future<bool> deleteCachedFont(String key) async {
     if (key == EmojiFontChoice.system.key) return false;
     final file = await _cachedFontFileForKey(key);
-    if (file == null) return false;
+    if (file == null || _inFlightFontLoads.containsKey(key)) return false;
     try {
       await file.delete();
     } catch (_) {
       return false;
     }
+    // The in-memory registration goes with the file: a family that still
+    // claims to be loaded would skip the re-download on the next selection.
+    _loadedFamilies.remove(EmojiFontChoice.runtimeFamilyForKey(key));
     final sizes = await _readSizeIndex();
     if (sizes.containsKey(key)) {
       sizes.remove(key);
-      await _writeSizeIndex(sizes);
+      try {
+        await _writeSizeIndex(sizes);
+      } on FileSystemException {
+        // The font is already gone. A stale size entry cannot restore it.
+      }
     }
     return true;
   }
@@ -323,9 +328,9 @@ class EmojiFontCatalog {
   /// On-disk size of a cached pack, or null when it is not downloaded.
   Future<int?> cachedFontSize(String key) async {
     if (key == EmojiFontChoice.system.key) return null;
-    final file = await _cachedFontFileForKey(key);
-    if (file == null) return null;
     try {
+      final file = await _cachedFontFileForKey(key);
+      if (file == null) return null;
       return await file.length();
     } catch (_) {
       return null;
@@ -577,8 +582,10 @@ class EmojiFontCatalog {
   Future<File?> _cachedFontFileForKey(String key) async {
     final dir = await _cacheDir();
     if (!await dir.exists()) return null;
-    await for (final entity in dir.list()) {
-      if (entity is File && entity.uri.pathSegments.last.startsWith('$key.')) {
+    // Match the exact file written by _fontFile. A partial download or
+    // another pack with the same prefix must never count as this pack.
+    await for (final entity in dir.list(followLinks: false)) {
+      if (entity is File && entity.uri.pathSegments.last == '$key.ttf') {
         return entity;
       }
     }

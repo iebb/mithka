@@ -357,11 +357,19 @@ typedef _FeedEntry = ({ChatMessage message, ChannelPost? post});
 bool isNativeMomentsFeedUnavailable(Object error) {
   if (error is! TdError) return false;
   final message = error.message.toUpperCase();
+  // Older TDLib versions may not expose the native feed methods and answer
+  // with an unknown-method error instead of a permission denial.
+  final unknownMethod =
+      error.code == 400 &&
+      (message.contains('UNKNOWN METHOD') ||
+          message.contains('METHOD_NOT_FOUND') ||
+          message.contains('METHOD NOT FOUND'));
   return error.code == 403 ||
       message.contains('ACCESS_DENIED') ||
       message.contains('PREMIUM_ACCOUNT_REQUIRED') ||
       message.contains('METHOD_INVALID') ||
-      message.contains('UNKNOWN CLASS');
+      message.contains('UNKNOWN CLASS') ||
+      unknownMethod;
 }
 
 class _MomentsHistorySnapshot {

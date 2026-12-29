@@ -100,6 +100,39 @@ void main() {
   );
 
   test(
+    'a cached pack is reused across ensure calls without another download '
+    '(global store: a second account opening the picker reuses the copy)',
+    () async {
+      // The persisted artifact is the app-global copy under
+      // emoji_fonts_v3: once it has landed, a later ensure — the next
+      // picker open, including from another account — must serve it with
+      // no network round-trip. Only the transport rides the active
+      // account; the artifact is per-app, never per-account.
+      final apple = entry(
+        'apple',
+        'Apple Color Emoji',
+        23,
+        sizeBytes: appleBytes.length,
+      );
+      await catalog.ensureFontDownloaded(apple);
+      expect(downloads, ['23']);
+      // A fresh catalog instance, as a second account's process state
+      // would see the same global directory: still no new download.
+      final secondAccount = EmojiFontCatalog.forTesting()
+        ..debugChannelSource = source;
+      await secondAccount.ensureFontDownloaded(apple);
+      expect(
+        downloads,
+        ['23'],
+        reason:
+            'the global copy under the app-support cache dir satisfies '
+            'both catalog instances without re-downloading',
+      );
+      expect(File('${cacheDir.path}/apple.ttf').lengthSync(), 1024);
+    },
+  );
+
+  test(
     'an archived pack downloads the zip and keeps the font inside',
     () async {
       // The channel serves heavy packs as a zip holding `font.ttf` (Apple is a

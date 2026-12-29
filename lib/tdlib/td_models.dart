@@ -1122,6 +1122,7 @@ class ChatMessage {
   /// When true, this message is from a Telegram-blocked user and the
   /// "hide blocked user messages" feature is on.
   bool blockedByUser;
+  bool isTextFiltered = false;
   List<MessageReaction> reactions = const [];
 
   /// TDLib `messageReactions.can_get_added_reactions`: whether this account may

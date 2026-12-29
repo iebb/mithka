@@ -9,6 +9,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:mithka/l10n/app_localizations.dart';
@@ -26,6 +27,7 @@ import '../settings/privacy_security/blocked_user_service.dart';
 import '../settings/privacy_security/ghost_mode_controller.dart';
 import '../settings/privacy_security/hidden_sender_store.dart';
 import '../settings/privacy_security/keyword_blocker.dart';
+import '../settings/privacy_security/message_filter_settings.dart';
 import '../tdlib/forum_topic_index.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
@@ -145,9 +147,7 @@ class ChatViewModel extends ChangeNotifier {
     _historyAnchorMessageId = initialMessageId ?? sessionAnchorMessageId;
     if (sessionMessages != null && sessionMessages.isNotEmpty) {
       _allMessages = List<ChatMessage>.from(sessionMessages);
-      messages = sessionMessages
-          .where((message) => !_isBlockedMessage(message))
-          .toList();
+      messages = sessionMessages.where(_keepInVisibleTranscript).toList();
       _knownLatestMessageId = latestServerMessageId(sessionMessages);
       anchoredHistory = sessionAnchoredHistory;
       firstContactInfo = sessionFirstContactInfo;
@@ -155,7 +155,7 @@ class ChatViewModel extends ChangeNotifier {
       _restoredFromSession = true;
     } else if (seedMessage != null) {
       _allMessages = [seedMessage];
-      messages = _isBlockedMessage(seedMessage) ? [] : [seedMessage];
+      messages = _keepInVisibleTranscript(seedMessage) ? [seedMessage] : [];
     }
     _relabelChannelServiceMessages();
   }
@@ -926,6 +926,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  int _botCapabilityRevision = 0;
   bool peerIsBot = false;
 
   bool isBotApiAccount = false;
@@ -1547,10 +1548,14 @@ class ChatViewModel extends ChangeNotifier {
   void onAppear() {
     _client.send({'@type': 'openChat', 'chat_id': chatId});
     _subscribeToUpdates();
-    KeywordBlocker.shared.removeListener(_applyKeywordFilter);
-    KeywordBlocker.shared.addListener(_applyKeywordFilter);
-    HiddenSenderStore.shared.removeListener(_applyKeywordFilter);
-    HiddenSenderStore.shared.addListener(_applyKeywordFilter);
+    KeywordBlocker.shared.removeListener(_onFilterInputsChanged);
+    KeywordBlocker.shared.addListener(_onFilterInputsChanged);
+    if (allowTelegramTosViolations) {
+      MessageFilterSettings.shared.removeListener(_onFilterInputsChanged);
+      MessageFilterSettings.shared.addListener(_onFilterInputsChanged);
+    }
+    HiddenSenderStore.shared.removeListener(_onFilterInputsChanged);
+    HiddenSenderStore.shared.addListener(_onFilterInputsChanged);
     if (allowTelegramTosViolations) {
       MessageHistorySettings.shared.removeListener(_onGhostSourceChanged);
       MessageHistorySettings.shared.addListener(_onGhostSourceChanged);
@@ -1854,8 +1859,11 @@ class ChatViewModel extends ChangeNotifier {
     _flushPendingDraftSave();
     _sub?.cancel();
     _sub = null;
-    KeywordBlocker.shared.removeListener(_applyKeywordFilter);
-    HiddenSenderStore.shared.removeListener(_applyKeywordFilter);
+    KeywordBlocker.shared.removeListener(_onFilterInputsChanged);
+    if (allowTelegramTosViolations) {
+      MessageFilterSettings.shared.removeListener(_onFilterInputsChanged);
+    }
+    HiddenSenderStore.shared.removeListener(_onFilterInputsChanged);
     if (allowTelegramTosViolations) {
       MessageHistorySettings.shared.removeListener(_onGhostSourceChanged);
       MessageHistoryStore.shared.removeListener(_onGhostSourceChanged);
@@ -1866,8 +1874,11 @@ class ChatViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
-    KeywordBlocker.shared.removeListener(_applyKeywordFilter);
-    HiddenSenderStore.shared.removeListener(_applyKeywordFilter);
+    KeywordBlocker.shared.removeListener(_onFilterInputsChanged);
+    if (allowTelegramTosViolations) {
+      MessageFilterSettings.shared.removeListener(_onFilterInputsChanged);
+    }
+    HiddenSenderStore.shared.removeListener(_onFilterInputsChanged);
     if (allowTelegramTosViolations) {
       MessageHistorySettings.shared.removeListener(_onGhostSourceChanged);
       MessageHistoryStore.shared.removeListener(_onGhostSourceChanged);
@@ -4469,13 +4480,51 @@ class ChatViewModel extends ChangeNotifier {
 
   // MARK: - Merge / mutate
 
-  bool _isBlockedMessage(ChatMessage message) {
+  bool _isSenderHiddenMessage(ChatMessage message) {
     if (message.isOutgoing || message.isService) return false;
     final senderId = message.senderId;
     if (senderId != null && _blockedSenderIds.contains(senderId)) return true;
     if (KeywordBlocker.shared.isSenderBlocked(senderId)) return true;
     if (HiddenSenderStore.shared.hides(senderId, chatId)) return true;
+    return false;
+  }
+
+  bool _isTextFilteredMessage(ChatMessage message) {
+    if (!allowTelegramTosViolations) return false;
+    if (message.isOutgoing || message.isService) return false;
+    // Exemptions gate ONLY text filtering; the sender blocks above stay
+    // active in every chat.
+    if (!MessageFilterSettings.shared.textFilterApplies(
+      kind: chatKind,
+      isManaged: canManageGroup,
+    )) {
+      return false;
+    }
     return KeywordBlocker.shared.matches(message.text);
+  }
+
+  /// Marks [message]'s text-filter state and answers whether it stays in the
+  /// visible transcript. Sender-blocked/hidden messages always leave; a
+  /// text-filtered message leaves only while showFilteredMessages is OFF —
+  /// with it ON the message stays as a translucent placeholder. The marker is
+  /// written here, before `messages` is published, because the transcript memo
+  /// keys on list identity.
+  bool _keepInVisibleTranscript(ChatMessage message) {
+    if (message.isOutgoing || message.isService) {
+      message.isTextFiltered = false;
+      return true;
+    }
+    if (_isSenderHiddenMessage(message)) {
+      message.isTextFiltered = false;
+      return false;
+    }
+    if (!allowTelegramTosViolations) {
+      message.isTextFiltered = false;
+      return !KeywordBlocker.shared.matches(message.text);
+    }
+    message.isTextFiltered = _isTextFilteredMessage(message);
+    return !message.isTextFiltered ||
+        MessageFilterSettings.shared.showFilteredMessages;
   }
 
   // ---------------------------------------------------------------------------
@@ -4671,6 +4720,73 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  /// Filter-input listener. A rule change on a large transcript would run a
+  /// synchronous matcher pass over every loaded message on the UI isolate;
+  /// precompute the results in a background isolate instead and rebuild once
+  /// they land. Small transcripts, a warm memo, exempt chats and rule-less
+  /// toggles keep the synchronous rebuild exactly as before.
+  void _onFilterInputsChanged() {
+    if (_isDisposed) return;
+    if (!allowTelegramTosViolations) {
+      _applyKeywordFilter();
+      return;
+    }
+    final blocker = KeywordBlocker.shared;
+    final revision = blocker.rulesRevision;
+    if (_allMessages.length >= _offIsolateFilterThreshold &&
+        blocker.hasTextRules &&
+        (revision != _filterCacheWarmRevision ||
+            blocker.exceedsCacheCapacity(_allMessages.length)) &&
+        MessageFilterSettings.shared.textFilterApplies(
+          kind: chatKind,
+          isManaged: canManageGroup,
+        )) {
+      if (_filterPrewarmInFlightRevision != revision) {
+        _prewarmFilterCache(revision);
+      }
+      return;
+    }
+    _applyKeywordFilter();
+  }
+
+  /// Snapshots the transcript texts and computes their matches() results off
+  /// the UI isolate (RegExp is not sendable — the rule strings travel and are
+  /// recompiled there). The landing seeds the blocker's memo and runs the
+  /// normal rebuild, which then only does map lookups. A newer rule change or
+  /// prewarm supersedes a stale computation through the revision/generation
+  /// guards; the transcript keeps its previous state until the rebuild.
+  void _prewarmFilterCache(int revision) {
+    _filterPrewarmInFlightRevision = revision;
+    final generation = ++_filterPrewarmGeneration;
+    final blocker = KeywordBlocker.shared;
+    final texts = [
+      for (final message in _allMessages)
+        if (!message.isOutgoing && !message.isService) message.text,
+    ];
+    final payload = (blocker.keywords, blocker.packRules, texts);
+    unawaited(
+      _runFilterSnapshot(payload).then((results) {
+        if (_filterPrewarmInFlightRevision == revision) {
+          _filterPrewarmInFlightRevision = -1;
+        }
+        if (_isDisposed || generation != _filterPrewarmGeneration) return;
+        if (blocker.rulesRevision != revision) return;
+        blocker.withMatchSnapshot(
+          results,
+          revision: revision,
+          rebuild: _applyKeywordFilter,
+        );
+      }),
+    );
+  }
+
+  /// The isolate spawn lives in its own static scope: a closure created next
+  /// to the landing callback would share that callback's context (which
+  /// captures the view model) and become unsendable.
+  static Future<Map<String, bool>> _runFilterSnapshot(
+    (List<String>, List<String>, List<String>) payload,
+  ) => Isolate.run(() => KeywordBlocker.computeMatchesSnapshot(payload));
+
   /// Rebuilds `messages` from `_allMessages` and refreshes the lookup indexes.
   ///
   /// One pass does the filtering, the blocked-user marking and the index fill
@@ -4694,7 +4810,7 @@ class ChatViewModel extends ChangeNotifier {
       assert(_recordTranscriptScanVisitForTesting());
       _allMessagesById[message.id] = message;
       if (isPendingChatMessage(message)) ++_pendingMessageCount;
-      if (_isBlockedMessage(message)) {
+      if (!_keepInVisibleTranscript(message)) {
         blockedIds.add(message.id);
         continue;
       }
@@ -4719,6 +4835,14 @@ class ChatViewModel extends ChangeNotifier {
     _foldGhostsIntoTranscript();
     _blockedMessageIds = blockedIds;
     _markBlockedMessagesReadThroughVisibleBoundary(blockedIds);
+    if (allowTelegramTosViolations &&
+        MessageFilterSettings.shared.textFilterApplies(
+          kind: chatKind,
+          isManaged: canManageGroup,
+        )) {
+      // A transcript larger than the LRU still needs a fresh snapshot.
+      _filterCacheWarmRevision = KeywordBlocker.shared.rulesRevision;
+    }
     notifyListeners();
   }
 
@@ -4728,7 +4852,32 @@ class ChatViewModel extends ChangeNotifier {
   // time, because an arrival can move the boundary past an older blocked one).
   bool _marksBlockedUsers = false;
 
+  // The off-isolate bulk filter path: transcripts at or above the threshold
+  // prewarm the matcher memo in a background isolate on a cold rule revision
+  // instead of scanning every message synchronously on the UI isolate.
+  static const int _offIsolateFilterThreshold = 400;
+  int _filterCacheWarmRevision = -1;
+  int _filterPrewarmInFlightRevision = -1;
+  int _filterPrewarmGeneration = 0;
+
   List<int> _blockedMessageIds = <int>[];
+
+  /// Filtered placeholders the reader long-pressed open this session. Held in
+  /// memory per transcript: a rebuild keeps the reveal, an app restart may
+  /// collapse it again.
+  final Set<int> _revealedFilteredIds = <int>{};
+
+  /// Whether [messageId] was revealed this session (real content at 0.55).
+  bool isFilteredRevealed(int messageId) =>
+      allowTelegramTosViolations && _revealedFilteredIds.contains(messageId);
+
+  /// Reveals a filtered placeholder for the session and rebuilds just that
+  /// bubble. Every interaction stays wired exactly as for a normal message.
+  void revealFilteredMessage(int messageId) {
+    if (!allowTelegramTosViolations) return;
+    if (!_revealedFilteredIds.add(messageId)) return;
+    _notifyLocalizedMessages([messageId]);
+  }
 
   /// Folds one strictly-newest message into the published transcript without
   /// the whole-transcript rebuild [_applyKeywordFilter] does.
@@ -4768,7 +4917,7 @@ class ChatViewModel extends ChangeNotifier {
       }
     }
     _allMessagesById[message.id] = message;
-    if (_isBlockedMessage(message)) {
+    if (!_keepInVisibleTranscript(message)) {
       _blockedMessageIds.add(message.id);
     } else {
       final senderId = message.senderId;

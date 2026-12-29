@@ -6,6 +6,9 @@
 //  band of empty pixels.
 //
 
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +18,9 @@ import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/settings/about_view.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
+import 'package:mithka/update/release_feed.dart';
 import 'package:mithka/update/update_checker.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -24,7 +29,11 @@ import 'support/l10n_fixtures.dart';
 void main() {
   setUpAll(() => L10nFixtures.load().install());
 
-  Future<void> pumpAbout(WidgetTester tester, Brightness brightness) async {
+  Future<void> pumpAbout(
+    WidgetTester tester,
+    Brightness brightness, {
+    TargetPlatform? platform,
+  }) async {
     SharedPreferences.setMockInitialValues({});
     final theme = ThemeController(await SharedPreferences.getInstance());
     addTearDown(theme.dispose);
@@ -42,6 +51,7 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           theme: ThemeData(
             brightness: brightness,
+            platform: platform,
             extensions: [
               brightness == Brightness.dark ? AppColors.dark : AppColors.light,
             ],
@@ -55,43 +65,134 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('the pre-release opt-in sits above check-for-updates, off', (
+  testWidgets('store builds only show the update controls when supported', (
     tester,
   ) async {
     await pumpAbout(tester, Brightness.light);
-    final row = find.byKey(const ValueKey('about-update-prereleases'));
-    if (!UpdateChecker.supportsManualCheck) {
-      // A Play build has no manual update rows at all; nothing to pin.
-      expect(row, findsNothing);
-      return;
-    }
-    expect(row, findsOneWidget);
-    final box = tester.widget<AppCheckbox>(
-      find.descendant(of: row, matching: find.byType(AppCheckbox)),
-    );
-    expect(box.value, isFalse, reason: 'official releases are the default');
-    final checkRow = find.text(
-      AppStrings.t(AppStringKeys.aboutCheckForUpdates),
-    );
-    expect(checkRow, findsOneWidget);
+    final visible = UpdateChecker.supportsManualCheck
+        ? findsOneWidget
+        : findsNothing;
+    expect(find.byKey(const ValueKey('about-update-channel')), visible);
     expect(
-      tester.getRect(row).bottom,
-      lessThanOrEqualTo(tester.getRect(checkRow).top + 1),
-    );
-
-    await tester.tap(row);
-    await tester.pumpAndSettle();
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool(UpdateChecker.includePrereleasesKey), isTrue);
-    expect(
-      tester
-          .widget<AppCheckbox>(
-            find.descendant(of: row, matching: find.byType(AppCheckbox)),
-          )
-          .value,
-      isTrue,
+      find.text(AppStrings.t(AppStringKeys.aboutCheckForUpdates)),
+      visible,
     );
   });
+
+  test(
+    'old prerelease selections survive until an explicit channel is saved',
+    () async {
+      for (final optedIn in [false, true]) {
+        SharedPreferences.setMockInitialValues({
+          UpdateChecker.includePrereleasesKey: optedIn,
+        });
+        final prefs = await SharedPreferences.getInstance();
+        expect(
+          UpdateChannel.read(prefs),
+          optedIn ? UpdateChannel.nightly : UpdateChannel.stable,
+        );
+        await UpdateChecker.selectChannel(prefs, UpdateChannel.off);
+        await prefs.reload();
+        expect(UpdateChannel.read(prefs), UpdateChannel.off);
+      }
+    },
+  );
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.windows]) {
+    testWidgets('About selects Stable, Nightly or Off on ${platform.name}', (
+      tester,
+    ) async {
+      UpdateChecker.debugSelfDistributed = true;
+      addTearDown(() => UpdateChecker.debugSelfDistributed = false);
+      await pumpAbout(tester, Brightness.light, platform: platform);
+      final row = find.byKey(const ValueKey('about-update-channel'));
+      final check = find.text(AppStrings.t(AppStringKeys.aboutCheckForUpdates));
+      if (const bool.fromEnvironment('GOOGLE_PLAY_BUILD')) {
+        expect(row, findsNothing);
+        expect(check, findsNothing);
+        return;
+      }
+      expect(
+        find.text(AppStrings.t(AppStringKeys.aboutUpdateStable)),
+        findsOneWidget,
+      );
+      expect(
+        tester.getRect(row).bottom,
+        lessThanOrEqualTo(tester.getRect(check).top + 1),
+      );
+      final prefs = await SharedPreferences.getInstance();
+      for (final channel in [
+        UpdateChannel.nightly,
+        UpdateChannel.off,
+        UpdateChannel.stable,
+      ]) {
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(ValueKey('update-channel-${channel.name}')),
+        );
+        await tester.pumpAndSettle();
+        expect(prefs.getString(UpdateChannel.preferenceKey), channel.name);
+        expect(
+          check,
+          channel == UpdateChannel.off ? findsNothing : findsOneWidget,
+        );
+        expect(row, findsOneWidget);
+      }
+    });
+  }
+
+  testWidgets(
+    'Off skips launch and manual requests and aborts an active check',
+    (tester) async {
+      UpdateChecker.debugSelfDistributed = true;
+      addTearDown(() => UpdateChecker.debugSelfDistributed = false);
+      PackageInfo.setMockInitialValues(
+        appName: 'Mithka',
+        packageName: 'ad.neko.mithka',
+        version: '1.17.7',
+        buildNumber: '1',
+        buildSignature: '',
+      );
+      await pumpAbout(tester, Brightness.light);
+      final context = tester.element(find.byType(AboutView));
+      final prefs = await SharedPreferences.getInstance();
+      final client = _PendingFeed();
+      var clients = 0;
+      await HttpOverrides.runZoned(
+        () async {
+          await UpdateChecker.selectChannel(prefs, UpdateChannel.off);
+          await UpdateChecker.maybePrompt(context);
+          expect(
+            await UpdateChecker.checkNow(context),
+            UpdateCheckOutcome.unavailable,
+          );
+          expect(clients, 0);
+          await UpdateChecker.selectChannel(prefs, UpdateChannel.stable);
+          final check = UpdateChecker.checkNow(context);
+          await tester.pump();
+          if (const bool.fromEnvironment('GOOGLE_PLAY_BUILD')) {
+            expect(clients, 0);
+          } else {
+            expect(clients, 1);
+            expect(client.requested, Uri.parse(stableReleaseApiUrl));
+            await UpdateChecker.selectChannel(prefs, UpdateChannel.off);
+            expect(client.aborted, isTrue);
+          }
+          expect(await check, UpdateCheckOutcome.unavailable);
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const ValueKey('update-prompt-cancel')),
+            findsNothing,
+          );
+        },
+        createHttpClient: (_) {
+          clients++;
+          return client;
+        },
+      );
+    },
+  );
 
   testWidgets('the app name sits one gap under the mark', (tester) async {
     await pumpAbout(tester, Brightness.light);
@@ -133,4 +234,29 @@ void main() {
     // The version text keeps a 4px touch pad, then the card follows at lg.
     expect(gap, AppSpacing.xs + AppSpacing.lg);
   });
+}
+
+class _PendingFeed implements HttpClient {
+  final _pending = Completer<HttpClientRequest>();
+  @override
+  Duration? connectionTimeout;
+  Uri? requested;
+  bool aborted = false;
+
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) {
+    requested = url;
+    return _pending.future;
+  }
+
+  @override
+  void close({bool force = false}) {
+    aborted = force;
+    if (!_pending.isCompleted) {
+      _pending.completeError(const SocketException('cancelled'));
+    }
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

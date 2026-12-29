@@ -224,9 +224,33 @@ abstract final class AppStringKeys {
   static const featureShowSafetyNotice = 'featureShowSafetyNotice';
   static const featureSidebarTabs = 'featureSidebarTabs';
   static const fileDetailTitle = 'fileDetailTitle';
+  static const filterRulePackDownloadFailed = 'filterRulePackDownloadFailed';
+  static const filterRulePackMeta = 'filterRulePackMeta';
+  static const filterRulePacksBroad = 'filterRulePacksBroad';
+  static const filterRulePacksDescription = 'filterRulePacksDescription';
+  static const filterRulePacksDownload = 'filterRulePacksDownload';
+  static const filterRulePacksEmpty = 'filterRulePacksEmpty';
+  static const filterRulePacksEnabledCount = 'filterRulePacksEnabledCount';
+  static const filterRulePacksLoadFailed = 'filterRulePacksLoadFailed';
+  static const filterRulePacksTargeted = 'filterRulePacksTargeted';
+  static const filterRulePacksTitle = 'filterRulePacksTitle';
+  static const filterRulePacksUpdate = 'filterRulePacksUpdate';
+  static const filterRuleRiskHigh = 'filterRuleRiskHigh';
+  static const filterRuleRiskLow = 'filterRuleRiskLow';
+  static const filterRuleRiskMedium = 'filterRuleRiskMedium';
   static const filteredChatsEmpty = 'filteredChatsEmpty';
+  static const filteredMessageHint = 'filteredMessageHint';
   static const messageActionResend = 'messageActionResend';
   static const messageBubbleRepoEmpty = 'messageBubbleRepoEmpty';
+  static const messageFilterExemptManaged = 'messageFilterExemptManaged';
+  static const messageFilterExemptManagedHint =
+      'messageFilterExemptManagedHint';
+  static const messageFilterExemptPrivate = 'messageFilterExemptPrivate';
+  static const messageFilterExemptPrivateHint =
+      'messageFilterExemptPrivateHint';
+  static const messageFilterSection = 'messageFilterSection';
+  static const messageFilterShowFiltered = 'messageFilterShowFiltered';
+  static const messageFilterShowFilteredHint = 'messageFilterShowFilteredHint';
   static const messageGiveawayPremiumMonths = 'messageGiveawayPremiumMonths';
   static const messageGiveawayStars = 'messageGiveawayStars';
   static const messageGiveawayTitle = 'messageGiveawayTitle';
@@ -2195,6 +2219,7 @@ abstract final class AppStringKeys {
   static const emojiCategorySymbols = 'emojiCategorySymbols';
   static const emojiCategoryTravelAndPlaces = 'emojiCategoryTravelAndPlaces';
   static const emojiFontCatalogSystemDefault = 'emojiFontCatalogSystemDefault';
+  static const emojiFontDeleteFailed = 'emojiFontDeleteFailed';
   static const emojiFontDownloaded = 'emojiFontDownloaded';
   static const emojiFontNotDownloaded = 'emojiFontNotDownloaded';
   static const emojiPanelPreview = 'emojiPanelPreview';
@@ -5311,8 +5336,10 @@ abstract final class AppStringKeys {
   static const presenceLastSeenWithinWeek = 'presenceLastSeenWithinWeek';
   static const presenceLastSeenWithinMonth = 'presenceLastSeenWithinMonth';
   static const aboutCheckForUpdates = 'aboutCheckForUpdates';
-  static const aboutUpdatePrereleases = 'aboutUpdatePrereleases';
-  static const aboutUpdatePrereleasesDetail = 'aboutUpdatePrereleasesDetail';
+  static const aboutUpdateChannel = 'aboutUpdateChannel';
+  static const aboutUpdateOff = 'aboutUpdateOff';
+  static const aboutUpdateStable = 'aboutUpdateStable';
+  static const aboutUpdateNightly = 'aboutUpdateNightly';
 
   static const aboutCheckingForUpdates = 'aboutCheckingForUpdates';
   static const aboutUpToDate = 'aboutUpToDate';
@@ -5321,6 +5348,12 @@ abstract final class AppStringKeys {
   static const aboutDownloadUpdate = 'aboutDownloadUpdate';
   static const settingsChooseSection = 'settingsChooseSection';
   static const chatFolderManagementFolders = 'chatFolderManagementFolders';
+  static const chatFolderManagementSectionUnreadBadge =
+      'chatFolderManagementSectionUnreadBadge';
+  static const chatFolderManagementHideMutedUnreadBadge =
+      'chatFolderManagementHideMutedUnreadBadge';
+  static const chatFolderManagementHideMutedUnreadBadgeHint =
+      'chatFolderManagementHideMutedUnreadBadgeHint';
   static const chatFolderManagementFolderTags =
       'chatFolderManagementFolderTags';
   static const chatFolderManagementShowFolderTagsInChatList =

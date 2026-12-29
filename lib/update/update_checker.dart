@@ -19,6 +19,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mithka/l10n/app_localizations.dart';
@@ -40,24 +41,59 @@ import 'update_prompt_dialog.dart';
 /// user pressed has to say something either way.
 enum UpdateCheckOutcome { upToDate, updateAvailable, unavailable }
 
+enum UpdateChannel {
+  off,
+  stable,
+  nightly;
+
+  static const preferenceKey = 'update.channel.v2';
+
+  static UpdateChannel read(SharedPreferences prefs) {
+    final saved = prefs.get(preferenceKey);
+    if (saved == null) {
+      return prefs.get(UpdateChecker.includePrereleasesKey) == true
+          ? nightly
+          : stable;
+    }
+    return values.firstWhere((value) => value.name == saved, orElse: () => off);
+  }
+}
+
 class UpdateChecker {
   UpdateChecker._();
 
   static const _isGooglePlayBuild = bool.fromEnvironment('GOOGLE_PLAY_BUILD');
 
-  /// About's "check pre-release builds" switch. Off means the update check
-  /// only follows official releases; the reference client ships the same
-  /// choice as an opt-in.
+  // Read only for installs that predate the three-way selector.
   static const includePrereleasesKey = 'update.includePrereleases.v1';
+
+  @visibleForTesting
+  static bool debugSelfDistributed = false;
+
   static const _channel = MethodChannel('mithka/app_info');
   static bool _checkedThisLaunch = false;
   static final download = BackgroundUpdate();
+  static HttpClient? _client;
   static bool _checking = false;
   static int _channelEpoch = 0;
 
   static Future<void> channelChanged() async {
     _channelEpoch++;
+    _client?.close(force: true);
+    _client = null;
     await download.cancel();
+  }
+
+  static Future<void> selectChannel(
+    SharedPreferences prefs,
+    UpdateChannel channel,
+  ) async {
+    if (channel == UpdateChannel.read(prefs)) return;
+    // SharedPreferences updates its cache synchronously. Invalidate the old
+    // check and staged package before the next frame can use the new channel.
+    final saved = prefs.setString(UpdateChannel.preferenceKey, channel.name);
+    await channelChanged();
+    await saved;
   }
 
   static String? get _suffix =>
@@ -96,10 +132,11 @@ class UpdateChecker {
   /// packages, and never on a Play build, where the store owns updates.
   static bool get supportsManualCheck =>
       automaticChecksEnabled() &&
-      platformSelfDistributes(
-        isAndroid: Platform.isAndroid,
-        packageSuffix: _suffix,
-      );
+      ((kDebugMode && debugSelfDistributed) ||
+          platformSelfDistributes(
+            isAndroid: Platform.isAndroid,
+            packageSuffix: _suffix,
+          ));
 
   /// Runs a check the user asked for and reports what happened.
   ///
@@ -127,11 +164,22 @@ class UpdateChecker {
     try {
       // The root overlay survives closing About or switching chats.
       final root = Navigator.of(context, rootNavigator: true).overlay!;
+      final prefs = await SharedPreferences.getInstance();
+      final channel = UpdateChannel.read(prefs);
+      if (channel == UpdateChannel.off || epoch != _channelEpoch) {
+        return UpdateCheckOutcome.unavailable;
+      }
       if (Platform.isAndroid) await pruneDownloadedUpdates();
       final current = await _installedVersion();
-      if (current.isEmpty) return UpdateCheckOutcome.unavailable;
+      if (current.isEmpty || epoch != _channelEpoch || !root.mounted) {
+        return UpdateCheckOutcome.unavailable;
+      }
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 8);
+      _client = client;
       final release = await fetchLatestRelease(
-        includePrereleases: await _includePrereleases(),
+        client,
+        includePrereleases: channel == UpdateChannel.nightly,
       );
       if (release == null || epoch != _channelEpoch) {
         return UpdateCheckOutcome.unavailable;
@@ -141,7 +189,13 @@ class UpdateChecker {
       }
       if (!root.mounted) return UpdateCheckOutcome.unavailable;
       if (Platform.isAndroid) {
-        return await _offerAndroidApk(root.context, release, current, epoch);
+        return await _offerAndroidApk(
+          root.context,
+          release,
+          current,
+          epoch,
+          client,
+        );
       }
       return await _offerDesktopPackage(
         root.context,
@@ -150,16 +204,9 @@ class UpdateChecker {
         unasked: unasked,
       );
     } finally {
+      _client?.close(force: true);
+      _client = null;
       _checking = false;
-    }
-  }
-
-  static Future<bool> _includePrereleases() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      return prefs.getBool(includePrereleasesKey) ?? false;
-    } catch (_) {
-      return false;
     }
   }
 
@@ -182,16 +229,19 @@ class UpdateChecker {
     ReleaseInfo release,
     String current,
     int epoch,
+    HttpClient client,
   ) async {
     final abis = await _deviceAbis();
-    if (abis.isEmpty) return UpdateCheckOutcome.unavailable;
+    if (abis.isEmpty || epoch != _channelEpoch) {
+      return UpdateCheckOutcome.unavailable;
+    }
     final asset = _apkAssetFor(release, abis);
     // A newer release with no APK for this architecture is not something the
     // user can act on, so it is not reported as available.
     if (asset == null) return UpdateCheckOutcome.unavailable;
     // An APK that cannot be verified is never handed to the installer.
     final digest =
-        asset.sha256 ?? await fetchPublishedDigest(release, asset.name);
+        asset.sha256 ?? await fetchPublishedDigest(client, release, asset.name);
     if (!context.mounted || epoch != _channelEpoch) {
       return UpdateCheckOutcome.unavailable;
     }
@@ -345,6 +395,7 @@ class UpdateChecker {
     String current,
     DesktopUpdateBlock? block,
   ) async {
+    final epoch = _channelEpoch;
     final ok = await showUpdatePromptDialog(
       context,
       title: AppStrings.t(AppStringKeys.updateNewVersionFound),
@@ -355,7 +406,7 @@ class UpdateChecker {
           : null,
       confirmText: AppStrings.t(AppStringKeys.updateOpenReleasePage),
     );
-    if (ok) {
+    if (ok && epoch == _channelEpoch) {
       await launchUrl(
         Uri.parse(releasesPageUrl),
         mode: LaunchMode.externalApplication,

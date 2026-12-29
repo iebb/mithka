@@ -64,6 +64,7 @@ import 'chat/media/music_player_controller.dart';
 import 'chat/messages/gift_tint.dart';
 import 'chat/stickers/animated_sticker_view.dart';
 import 'chats/chat_folder_tag_controller.dart';
+import 'chats/folder_muted_badge_store.dart';
 import 'chats/local_folder_order_store.dart';
 import 'chats/local_pin_store.dart';
 import 'chats/playlist_folder_visibility.dart';
@@ -102,9 +103,11 @@ import 'settings/downloads_storage/auto_download_media_controller.dart';
 import 'settings/local_premium.dart';
 import 'settings/privacy_security/blocked_user_service.dart';
 import 'settings/privacy_security/country_message_filter.dart';
+import 'settings/privacy_security/filter_rule_pack_store.dart';
 import 'settings/privacy_security/ghost_mode_controller.dart';
 import 'settings/privacy_security/hidden_sender_store.dart';
 import 'settings/privacy_security/keyword_blocker.dart';
+import 'settings/privacy_security/message_filter_settings.dart';
 import 'settings/privacy_security/safety_notice_controller.dart';
 import 'settings/privacy_security/sensitive_content_controller.dart';
 import 'settings/profile_account/account_backup_gateway.dart';
@@ -340,6 +343,10 @@ Future<void> _bootstrapAndRunApp() async {
   ComposerPanelKeyboardMetrics.instance.initialize(prefs);
   DesktopHotkeyController.initializeShared(prefs, replace: true);
   KeywordBlocker.shared.initialize(prefs);
+  if (allowTelegramTosViolations) {
+    FilterRulePackStore.shared.initialize(prefs);
+    MessageFilterSettings.shared.initialize(prefs);
+  }
   LinkPreviewFixer.shared.initialize(prefs);
   HiddenSenderStore.shared.initialize(prefs);
   AppHaptics.shared.initialize(prefs);
@@ -359,6 +366,7 @@ Future<void> _bootstrapAndRunApp() async {
   // stay reachable after an offline restart (getForumTopics needs the network).
   ForumTopicIndex.shared.initialize(prefs);
   PlaylistFolderVisibility.shared.initialize(prefs);
+  FolderMutedBadgeStore.shared.initialize(prefs);
   // Telegram §1.4 exception: the deleted/edited message mirror exists only in
   // opted-in self-builds — with the flag off nothing is subscribed, read or
   // written, and old saved state stays inert.
@@ -722,6 +730,7 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
         _desktopSettingsReloadQueued = false;
         await widget.prefs.reload();
         await DesktopHotkeyController.shared.reload();
+        FolderMutedBadgeStore.shared.initialize(widget.prefs);
         NotificationPreferences.shared.initialize(widget.prefs);
         if (!mounted) return;
 
@@ -773,6 +782,10 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
 
         _autoDownload.initialize(widget.prefs);
         KeywordBlocker.shared.initialize(widget.prefs);
+        if (allowTelegramTosViolations) {
+          FilterRulePackStore.shared.initialize(widget.prefs);
+          MessageFilterSettings.shared.initialize(widget.prefs);
+        }
         HiddenSenderStore.shared.initialize(widget.prefs);
         CountryMessageFilter.shared.initialize(widget.prefs);
         GroupScheduledDeletionController.shared.initialize(widget.prefs);

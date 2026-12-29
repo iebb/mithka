@@ -5,6 +5,7 @@ import json
 import subprocess
 import tempfile
 import unittest
+import urllib.error
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
@@ -243,6 +244,28 @@ class AppGalleryReleaseTest(unittest.TestCase):
                 self.extract(contents, fail="cp")
             self.assertEqual(self.commands[-1], ["docker", "rm", "--force", "c0ffee"])
 
+    def test_retry_only_transient_toolchain_fetch_failures(self):
+        def failure(message):
+            return subprocess.CompletedProcess([], 1, "", message)
+
+        reset = failure("failed to copy: read: connection reset by peer")
+        with patch.object(AGC.time, "sleep") as sleep:
+            with patch.object(AGC.subprocess, "run", side_effect=[
+                reset, subprocess.CompletedProcess([], 0, "container", ""),
+                failure("denied"), subprocess.CompletedProcess([], 0, "", ""),
+            ]) as run:
+                with self.assertRaisesRegex(AGC.Error, "docker cp failed"):
+                    AGC.extract_tools(self.directory.name, run=run)
+                self.assertEqual([c.args[0][1] for c in run.call_args_list],
+                                 ["create", "create", "cp", "rm"])
+                self.assertEqual(run.call_args_list[0], run.call_args_list[1])
+                sleep.assert_called_once_with(5)
+            for result, attempts in ((reset, 3), (failure("denied"), 1)):
+                with patch.object(AGC.subprocess, "run", return_value=result) as run:
+                    with self.assertRaisesRegex(AGC.Error, "docker create failed"):
+                        AGC.extract_tools(self.directory.name, run=run)
+                    self.assertEqual(run.call_count, attempts)
+
     def test_listing_fills_each_language_from_google_play(self):
         listings = write_listing(Path(self.directory.name) / "listing")
         infos = AGC.language_infos(listings, NOTES)
@@ -381,6 +404,33 @@ class AppGalleryReleaseTest(unittest.TestCase):
         self.assertEqual(set(change), {"publishCountry"})
         self.assertEqual(set(change["publishCountry"].split(",")), AGC.APPGALLERY_REGIONS | {"XX", "OTHER"})
         self.assertIn("Verified 201", output)
+
+    def test_region_timeout_rechecks_draft_before_a_single_retry(self):
+        for outcome in ("unchanged", "accepted", "new review", "timeout again"):
+            with self.subTest(outcome=outcome):
+                fake = FakeConnect({"releaseState": 7, "publishCountry": "JP"})
+                writes = []
+
+                def opener(request, timeout=None):
+                    if request.method == "PUT" and "/app-info?" in request.full_url:
+                        writes.append(request.data)
+                        if len(writes) == 1 or outcome == "timeout again":
+                            if outcome == "accepted":
+                                fake.info.update(json.loads(request.data))
+                            if outcome == "new review":
+                                fake.info["releaseState"] = 5
+                            raise urllib.error.HTTPError(request.full_url, 408, "timeout", {}, None)
+                    return fake(request, timeout)
+
+                if outcome in ("unchanged", "accepted"):
+                    self.assertTrue(self.run_submit(opener)[0])
+                    self.assertEqual(fake.paths().count(("POST", "/publish/v3/app-submit")), 1)
+                else:
+                    with self.assertRaises(AGC.Error):
+                        self.run_submit(opener)
+                    self.assertNotIn(("POST", "/publish/v3/app-submit"), fake.paths())
+                self.assertEqual(len(writes), 2 if outcome in ("unchanged", "timeout again") else 1)
+                self.assertEqual(writes[0], writes[-1])
 
     def test_no_submit_if_package_changes_distribution(self):
         fake = FakeConnect({"releaseState": 7})

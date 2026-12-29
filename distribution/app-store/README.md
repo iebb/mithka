@@ -36,10 +36,14 @@ Pull-request and push runs execute only offline tests and workflow validation.
 ## Scheduled store releases
 
 [Store Release](https://github.com/iebb/mithka/actions/workflows/weekly-store-release.yml)
-runs on the **1st, 10th, and 20th of each month at 09:00 Asia/Tokyo (00:00 UTC)**.
-It can also be dispatched from `master`: `plan` is the default and never
-publishes a version or submits an app; `release` performs the signed builds
-and store submissions.
+runs **every Monday at 09:00 Asia/Tokyo (00:00 UTC)**.
+[Sync Nightly](https://github.com/iebb/mithka/actions/workflows/sync-nightly.yml)
+runs Tuesday through Sunday at the same time. The first scheduled sync after the
+version bump ships the new minor at `X.Y.0`.
+
+The store workflow also supports manual runs from `master`. The default
+`plan` checks store state without publishing. Use `release` for signed
+builds and store submissions.
 
 The coordinator reads live ASC/TestFlight and Play state, preserves the full
 normal `X.Y.Z` version, and increments the patch when the current number has
@@ -67,7 +71,7 @@ macOS universal, and Linux x64/arm64 archives and AppImages. Every package is bu
 from the immutable store snapshot, with a source/version/checksum manifest.
 The release stays a draft until all package digests are verified. The new minor
 on master is never substituted for the submitted patch or the GitHub version.
-A later Friday resumes a unique unfinished snapshot
+A later Monday resumes a unique unfinished snapshot
 before allocating another patch. Multiple unfinished snapshots require
 reconciliation.
 Publication/completion markers created by Actions point to the current

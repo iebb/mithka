@@ -102,7 +102,7 @@ class WeeklyReleaseTest(unittest.TestCase):
             patch.object(RELEASE, "submitted_snapshot", return_value=result) as verify,
             patch.object(RELEASE, "submit") as submit,
             patch.object(RELEASE, "advance_development_version") as advance,
-            patch.object(RELEASE, "request_immediate_update") as sync,
+            patch.object(RELEASE, "api") as api,
             patch.object(RELEASE, "publish_github_release") as publish,
             patch.object(RELEASE, "request_appgallery_submission") as gallery,
             patch.object(RELEASE, "record_completion") as complete,
@@ -117,7 +117,7 @@ class WeeklyReleaseTest(unittest.TestCase):
             complete.assert_called_once_with(plan, result)
             submit.assert_not_called()
             advance.assert_not_called()
-            sync.assert_not_called()
+            api.assert_not_called()
 
     def test_package_only_rechecks_play_and_both_exact_apple_builds(self):
         plan = dict(
@@ -401,10 +401,7 @@ class WeeklyReleaseTest(unittest.TestCase):
                     RELEASE, "advance_development_version",
                     side_effect=lambda _plan: events.append("development"),
                 ),
-                patch.object(
-                    RELEASE, "request_immediate_update",
-                    side_effect=lambda: events.append("immediate"),
-                ),
+                patch.object(RELEASE, "api") as api,
                 patch.object(
                     RELEASE, "publish_github_release",
                     side_effect=lambda _plan: events.append("github"),
@@ -417,8 +414,10 @@ class WeeklyReleaseTest(unittest.TestCase):
                 self.assertEqual(RELEASE.main(), 0)
                 complete.assert_called_once_with(plan, result)
                 self.assertEqual(
-                    events, ["open", "stores", "development", "immediate", "github", "complete"]
+                    events, ["open", "stores", "development", "github", "complete"]
                 )
+                # A store release must leave the next minor for the scheduled nightly.
+                api.assert_not_called()
                 summary = Path(directory, "summary").read_text()
                 self.assertIn("Play production verified", summary)
                 if deferred:
@@ -616,7 +615,7 @@ class WeeklyReleaseTest(unittest.TestCase):
             "Store state lookup failed (MithkaAppStoreRelease::ApiError, HTTP 503)",
         )
 
-    def test_a_later_friday_resumes_unfinished_snapshots_before_allocating(self):
+    def test_a_later_run_resumes_unfinished_snapshots_before_allocating(self):
         tags = ["store-2026-10-27", "store-v1.8.8"]
         self.assertEqual(RELEASE.release_key(None, tags, "2026-10-30"), "2026-10-27")
         with self.assertRaises(RELEASE.Error):
@@ -1281,6 +1280,18 @@ class WeeklyReleaseTest(unittest.TestCase):
                     )
             finally:
                 os.chdir(previous)
+
+    def test_store_monday_and_nightly_tuesday_through_sunday(self):
+        workflows = SOURCE.parents[1] / ".github/workflows"
+        for name, schedule in (
+            ("weekly-store-release.yml", "0 0 * * 1"),
+            ("sync-nightly.yml", "0 0 * * 0,2-6"),
+        ):
+            with self.subTest(name=name):
+                text = (workflows / name).read_text()
+                self.assertEqual(
+                    re.findall(r"^    - cron: '([^']+)'$", text, re.M), [schedule]
+                )
 
     def test_every_allocator_lock_member_queues_instead_of_cancelling(self):
         workflows = SOURCE.parents[1] / ".github/workflows"
