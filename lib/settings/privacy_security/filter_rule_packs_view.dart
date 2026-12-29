@@ -1,7 +1,7 @@
 //
 //  filter_rule_packs_view.dart
 //
-//  Settings page for the built-in ad filter: per-category rule packs served
+//  Settings page for the optional rule packs: per-category rule packs served
 //  from the metadata channel, grouped into two editions — targeted packs
 //  shown first and broad packs after. One master button downloads every pack
 //  at once and later updates them; until a pack's rule file is cached its
@@ -12,7 +12,6 @@
 //  from these packs.
 //
 
-import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../components/app_icons.dart';
 import '../../components/toast.dart';
@@ -43,9 +42,8 @@ class _FilterRulePacksViewState extends State<FilterRulePacksView> {
     super.initState();
     if (!allowTelegramTosViolations) return;
     _store.addListener(_onChanged);
-    if (!_store.catalogLoaded) {
-      unawaited(_store.loadCatalog());
-    }
+    // Startup restores the local cache. Opening this page must not contact
+    // the metadata channel, even when there is no cached catalog.
   }
 
   @override
@@ -120,12 +118,7 @@ class _FilterRulePacksViewState extends State<FilterRulePacksView> {
         children: [
           _downloadCard(),
           const SizedBox(height: AppSpacing.lg),
-          if (!_store.catalogLoaded)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: AppSpacing.xxl),
-              child: Center(child: AppActivityIndicator(size: 24)),
-            )
-          else if (_store.packs.isEmpty)
+          if (_store.catalogLoaded && _store.packs.isEmpty)
             SettingsNote(
               text: _store.hasCatalogError
                   ? AppStringKeys.filterRulePacksLoadFailed
@@ -147,7 +140,6 @@ class _FilterRulePacksViewState extends State<FilterRulePacksView> {
 
   Widget _downloadCard() {
     final busy = _store.downloadingAll;
-    final ready = _store.catalogLoaded && _store.packs.isNotEmpty;
     final update = _store.allPacksDownloaded;
     return SettingsCard.rows(
       rows: [
@@ -159,7 +151,7 @@ class _FilterRulePacksViewState extends State<FilterRulePacksView> {
             icon: update ? HeroAppIcons.arrowsRotate : HeroAppIcons.download,
           ),
           showChevron: false,
-          onTap: busy || !ready ? null : _downloadAll,
+          onTap: busy ? null : _downloadAll,
           trailing: busy
               ? SizedBox(
                   width: 20,

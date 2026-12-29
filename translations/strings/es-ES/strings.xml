@@ -857,13 +857,13 @@
     <string name="filterRulePackDownloadFailed">No se pudo descargar este paquete de reglas.</string>
     <string name="filterRulePackMeta">{value1} reglas · riesgo {value2} · {value3}</string>
     <string name="filterRulePacksBroad">Paquete de reglas 2</string>
-    <string name="filterRulePacksDescription">Los paquetes de reglas se descargan del canal de metadatos y se aplican al bloqueador de palabras clave. Los paquetes activados ocultan los mensajes coincidentes; tus palabras clave manuales se mantienen aparte. Todos los paquetes están desactivados por defecto.</string>
+    <string name="filterRulePacksDescription">Pulsa Descargar para obtener todos los paquetes de reglas del canal de metadatos. Cada paquete está desactivado por defecto y oculta los mensajes coincidentes al activarlo. Tus palabras clave se aplican por separado.</string>
     <string name="filterRulePacksDownload">Descargar</string>
     <string name="filterRulePacksEmpty">No hay paquetes de reglas disponibles.</string>
     <string name="filterRulePacksEnabledCount">{value1} activado(s)</string>
     <string name="filterRulePacksLoadFailed">No se pudieron cargar los paquetes de reglas. Comprueba tu conexión y actualiza.</string>
     <string name="filterRulePacksTargeted">Paquete de reglas 1</string>
-    <string name="filterRulePacksTitle">Filtro de anuncios integrado</string>
+    <string name="filterRulePacksTitle">Paquetes de reglas</string>
     <string name="filterRulePacksUpdate">Actualizar</string>
     <string name="filterRuleRiskHigh">Alto</string>
     <string name="filterRuleRiskLow">Bajo</string>

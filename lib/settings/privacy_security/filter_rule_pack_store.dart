@@ -93,10 +93,6 @@ class FilterRulePackStore extends ChangeNotifier {
   /// sections parsed into the per-pack rule cache.
   bool _combinedReady = false;
 
-  /// Serializes concurrent combined downloads so the combined file is fetched
-  /// at most once per catalog lifecycle (until its size changes).
-  Completer<void>? _combinedGate;
-
   Set<String> get enabledPackIds =>
       allowTelegramTosViolations ? Set.unmodifiable(_enabled) : const {};
   int get enabledCount => allowTelegramTosViolations ? _enabled.length : 0;
@@ -134,13 +130,9 @@ class FilterRulePackStore extends ChangeNotifier {
   /// parsed into the per-pack rule cache.
   bool get combinedReady => _combinedReady;
 
-  /// Whether the pack's switch may be toggled. With a combined catalog the
-  /// switch is tappable as soon as the catalog has loaded — toggling ON
-  /// downloads the single combined file once. Legacy catalogs stay
-  /// fail-closed until the pack's own rule file is cached.
-  bool isSwitchEnabled(String id) {
-    return _usingCombined ? _catalogLoaded : isDownloaded(id);
-  }
+  /// A previously enabled pack can always be switched off, even if the
+  /// cache has been cleared. Only Download or Update can retrieve rules.
+  bool isSwitchEnabled(String id) => isEnabled(id) || isDownloaded(id);
 
   /// Seeds the enabled set from preferences, then defers the cached-file
   /// reads and the first union push past the first frame. The default is
@@ -183,13 +175,13 @@ class FilterRulePackStore extends ChangeNotifier {
   void dispose() {
     _isDisposed = true;
     _startupTimer?.cancel();
-    _combinedGate = null;
     super.dispose();
   }
 
   /// Loads the catalog: on-disk cache first, then the channel, falling back to
   /// the cache when the channel is unreachable (offline). [forceRefresh] skips
   /// the cache read and re-fetches from the channel.
+  @visibleForTesting
   Future<void> loadCatalog({bool forceRefresh = false}) async {
     if (!allowTelegramTosViolations) return;
     await _loadCatalog(_source, forceRefresh: forceRefresh);
@@ -258,29 +250,16 @@ class FilterRulePackStore extends ChangeNotifier {
     // A new (or refreshed) catalog invalidates the combined readiness until
     // the cached combined file is re-verified against the new byte size.
     _combinedReady = false;
-    _combinedGate = null;
   }
 
   /// Enables or disables a pack. Disabling is always instant and offline.
   /// Enabling requires the pack's rules to already be cached.
-  ///
-  /// With a combined catalog, enabling a not-yet-downloaded pack downloads
-  /// the ONE combined file once, parses its section, then enables — a toggle
-  /// never starts 15 separate downloads. With a legacy catalog (no
-  /// `combined`), enabling stays fail-closed and never touches the network.
   Future<bool> setPackEnabled(String id, bool enabled) async {
     if (!allowTelegramTosViolations) return false;
     if (enabled) {
       if (_enabled.contains(id)) return true;
-      // A pack that isn't in the current catalog (removed pack, or a legacy
-      // enabled id that no longer exists) can never be enabled: fail closed
-      // instead of downloading the combined file for a pack that will never
-      // have a section in it.
-      if (!_packs.any((pack) => pack.id == id)) return false;
-      if (!isDownloaded(id)) {
-        if (!_usingCombined) return false;
-        final ok = await _ensureCombinedDownloaded();
-        if (!ok || !isDownloaded(id)) return false;
+      if (!isDownloaded(id) || !_packs.any((pack) => pack.id == id)) {
+        return false;
       }
       _enabled = {..._enabled, id};
     } else {
@@ -327,7 +306,7 @@ class FilterRulePackStore extends ChangeNotifier {
       if (_packs.isEmpty) return false;
       if (_usingCombined) {
         // ONE download: the combined document holds every pack's sections.
-        final ok = await _ensureCombinedDownloaded(
+        final ok = await _downloadCombinedFile(
           source: source,
           onProgress: (progress) {
             _downloadProgress = progress;
@@ -618,33 +597,6 @@ class FilterRulePackStore extends ChangeNotifier {
     }
   }
 
-  /// Ensures the combined file is cached and parsed, downloading it once if
-  /// needed. Concurrent callers share a single in-flight download.
-  Future<bool> _ensureCombinedDownloaded({
-    FilterRuleChannelSource? source,
-    void Function(double)? onProgress,
-  }) async {
-    if (_combinedReady) return true;
-    final gate = _combinedGate;
-    if (gate != null) {
-      await gate.future;
-      return _combinedReady;
-    }
-    final completer = Completer<void>();
-    _combinedGate = completer;
-    try {
-      final ok = await _downloadCombinedFile(
-        source: source ?? _source,
-        onProgress: onProgress,
-      );
-      _combinedReady = ok;
-      return ok;
-    } finally {
-      _combinedGate = null;
-      completer.complete();
-    }
-  }
-
   /// Downloads the ONE combined document holding all pack sections, verifies
   /// its byte size against `combined.size`, and parses each section into the
   /// per-pack rule cache keyed by exact pack name. Reuses the proven
@@ -654,6 +606,7 @@ class FilterRulePackStore extends ChangeNotifier {
     required FilterRuleChannelSource source,
     void Function(double)? onProgress,
   }) async {
+    if (_combinedReady) return true;
     final combined = _combined;
     if (combined == null) return false;
     final dir = await _cacheDir();

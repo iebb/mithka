@@ -691,8 +691,7 @@ void main() {
     );
 
     test(
-      'combined catalog: toggling a category on downloads the combined file once, '
-      'then later toggles are instant',
+      'combined catalog: only explicit download fetches rules and toggles stay offline',
       () async {
         const vpnBody = '# 机场类\nre:vpn|airport\n';
         const gamblingBody = '# 黑产赌博类\nre:casino\n';
@@ -736,7 +735,16 @@ void main() {
         );
 
         expect(source.downloads, isEmpty);
-        // Not yet cached: toggling on downloads the combined file once.
+        expect(store.isSwitchEnabled('targeted-vpn'), isFalse);
+        expect(await store.setPackEnabled('targeted-vpn', true), isFalse);
+        expect(source.downloads, isEmpty);
+        expect(store.enabledPackIds, isEmpty);
+
+        expect(await store.downloadAllPacks(), isTrue);
+        expect(source.downloads, [100]);
+        expect(store.isSwitchEnabled('targeted-vpn'), isTrue);
+        expect(store.enabledPackIds, isEmpty);
+        expect(KeywordBlocker.shared.packRules, isEmpty);
         expect(await store.setPackEnabled('targeted-vpn', true), isTrue);
         expect(source.downloads, [100]);
         expect(store.isEnabled('targeted-vpn'), isTrue);
@@ -788,6 +796,7 @@ void main() {
           combined: const FilterRuleCombined(file: 100, size: 999, count: 2),
         );
 
+        expect(await store.downloadAllPacks(), isFalse);
         expect(await store.setPackEnabled('targeted-vpn', true), isFalse);
         expect(store.isEnabled('targeted-vpn'), isFalse);
         expect(source.downloads, [
@@ -1126,6 +1135,7 @@ void main() {
       store.initialize(prefs);
       await store.loadCatalog();
 
+      expect(await store.downloadAllPacks(), isFalse);
       expect(await store.setPackEnabled('targeted-vpn', true), isFalse);
       expect(store.isEnabled('targeted-vpn'), isFalse);
       expect(store.combinedReady, isFalse);

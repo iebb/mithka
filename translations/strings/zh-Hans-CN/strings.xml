@@ -856,13 +856,13 @@
     <string name="filterRulePackDownloadFailed">该规则包下载失败。</string>
     <string name="filterRulePackMeta">{value1} 条规则 · 风险 {value2} · {value3}</string>
     <string name="filterRulePacksBroad">规则包2</string>
-    <string name="filterRulePacksDescription">规则包从元数据频道下载并汇入关键词屏蔽。启用的规则包会隐藏匹配的消息；你手动添加的关键词保持独立。所有规则包默认关闭。</string>
+    <string name="filterRulePacksDescription">点击“下载”后才会从元数据频道下载全部规则包。所有规则包默认关闭，启用后会隐藏匹配的消息。手动添加的关键词独立生效。</string>
     <string name="filterRulePacksDownload">下载</string>
     <string name="filterRulePacksEmpty">暂无可用的规则包。</string>
     <string name="filterRulePacksEnabledCount">已启用 {value1} 个</string>
     <string name="filterRulePacksLoadFailed">无法加载规则包，请检查网络后刷新。</string>
     <string name="filterRulePacksTargeted">规则包1</string>
-    <string name="filterRulePacksTitle">内置广告过滤</string>
+    <string name="filterRulePacksTitle">规则包</string>
     <string name="filterRulePacksUpdate">更新</string>
     <string name="filterRuleRiskHigh">高</string>
     <string name="filterRuleRiskLow">低</string>
