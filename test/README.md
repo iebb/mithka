@@ -50,8 +50,11 @@ The explicit default, false, invalid and true compile-time Terms guard runs in
 `.github/workflows/quality.yml` remain required. Their focused files are also
 part of the default discovery run. Do not remove those variants to shorten CI.
 
-Apple PR verification separately runs the retained production glass captures,
-credential-free device/simulator builds and native RunnerTests. Device-only
+Platform builds separately runs the retained production glass captures,
+credential-free device/simulator builds and native RunnerTests on PRs that touch
+the Apple app, and a credential-free Android build on PRs that touch the Android
+app. On `master` it compiles the release builds of the platforms a push affects.
+`.github/scripts/platform_builds.py` holds those rules. Device-only
 media smoke tests remain under `integration_test`; ordinary unit tests do not
 establish device behavior.
 

@@ -60,6 +60,9 @@ jobs:
     uses: ./.github/workflows/platform-builds.yml
     with:
       flutter_upgrade: true
+    secrets:
+      FIREBASE_IOS_GOOGLESERVICE_INFO_PLIST_B64: ${{ secrets.FIREBASE_IOS_GOOGLESERVICE_INFO_PLIST_B64 }}
+      FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_B64: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_B64 }}
 
   publish:
     needs: [prepare, quality, builds]

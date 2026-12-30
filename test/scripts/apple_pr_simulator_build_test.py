@@ -13,9 +13,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class SimulatorBuildTests(unittest.TestCase):
     def run_build(self, machine, build_exit=0):
-        workflow = (ROOT / ".github/workflows/apple-pr.yml").read_text()
+        workflow = (ROOT / ".github/workflows/platform-builds.yml").read_text()
         marker = (
-            "      - name: Build the actual iOS app without signing\n        run: |\n"
+            "      - name: Build the actual iOS app without signing\n"
+            "        if: matrix.platform == 'ios' && !matrix.release\n"
+            "        run: |\n"
         )
         self.assertEqual(workflow.count(marker), 1)
         script = textwrap.dedent(
