@@ -149,11 +149,17 @@ the evidence fingerprint to prevent circular re-reviews.
 
 ## Events, deduplication and re-runs
 
-PR open/synchronize/reopen/ready/description events, human PR comments, review
-submission/dismissal/edits, review comments, completed Quality and master pushes
-wake the controller. `PR Review Signal` carries PR and review events from forks without
+A completed PR Quality run, PR ready/description events, human PR comments, review
+submission/dismissal/edits and review comments wake the controller. Opening,
+updating or reopening a PR starts Quality, so its completion covers those events.
+`PR Review Signal` carries PR and review events from forks without
 secrets, code checkout or artifacts; the privileged controller always re-reads
 live GitHub data rather than trusting signal outputs.
+
+Master pushes and their Quality runs do not wake it. Advancing master can only
+withdraw readiness, because Quality must attest the exact live master, and
+publication rechecks that. GitHub filters these events by head branch name, so a
+PR opened from a fork's own `master` branch needs a PR comment or a dispatch.
 
 Automatic review and explicit owner dispatches have separate serialized queues,
 so a new review signal cannot discard an already queued owner-reviewed
