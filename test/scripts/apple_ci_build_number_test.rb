@@ -21,7 +21,8 @@ class AppleCiBuildNumberTest < Minitest::Test
     current = build_number("HEAD")
     parent = build_number("HEAD^")
 
-    assert_equal 1, current - parent
+    # A merge also adds the commits of the branch it brings in.
+    assert_operator current, :>, parent
   end
 
   def test_unknown_commit_fails
