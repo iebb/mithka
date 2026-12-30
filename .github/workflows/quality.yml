@@ -211,6 +211,10 @@ jobs:
         if: steps.reuse.outputs.run == '' && hashFiles('test/scripts/macos_small_icon_fallback_test.py') != ''
         run: python3 -m unittest discover -s test/scripts -p 'macos_small_icon_fallback_test.py' -v
 
+      - name: Test macOS store build setup
+        if: steps.reuse.outputs.run == '' && hashFiles('test/scripts/macos_post_clone_test.py') != ''
+        run: python3 -m unittest discover -s test/scripts -p 'macos_post_clone_test.py' -v
+
       - name: Verify player dependencies
         if: steps.reuse.outputs.run == ''
         run: |

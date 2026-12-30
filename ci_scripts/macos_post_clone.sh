@@ -125,13 +125,23 @@ flutter config --enable-swift-package-manager
 flutter precache --macos
 flutter pub get
 
-flutter build macos --release --config-only \
-  --dart-define="I_DONT_FUCKING_CARE_ABOUT_TOS=false" \
-  --build-name="$APP_VERSION" \
-  --build-number="$APP_BUILD_NUMBER" \
-  --dart-define="GIT_COMMIT=$GIT_COMMIT" \
-  --dart-define="CI_BUILD_STAMP=$APP_BUILD_NUMBER" \
-  --dart-define="SENTRY_DSN=${SENTRY_DSN:-}"
+# This also downloads every Swift package. A damaged archive stays in Flutter's
+# package directory, so clear it before the next attempt; pub get then restores
+# the plugin copies that Flutter keeps beside the downloads.
+configure_macos_build() {
+  flutter build macos --release --config-only \
+    --dart-define="I_DONT_FUCKING_CARE_ABOUT_TOS=false" \
+    --build-name="$APP_VERSION" \
+    --build-number="$APP_BUILD_NUMBER" \
+    --dart-define="GIT_COMMIT=$GIT_COMMIT" \
+    --dart-define="CI_BUILD_STAMP=$APP_BUILD_NUMBER" \
+    --dart-define="SENTRY_DSN=${SENTRY_DSN:-}" && return 0
+  configure_status=$?
+  rm -rf build/macos/SourcePackages
+  flutter pub get
+  return "$configure_status"
+}
+retry 3 10 configure_macos_build
 
 # Some Flutter plugins declare Resources in Package.swift without creating the
 # directory. Xcode treats that as an invalid package manifest, which prevents
