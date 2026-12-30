@@ -131,6 +131,19 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Cache Gradle modules
+        # Maven Central throttles shared runners for longer than the build retry
+        # waits, so keep what an earlier build already downloaded.
+        if: matrix.platform == 'android'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            !~/.gradle/caches/modules-2/*.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: gradle-modules-${{ runner.os }}-${{ hashFiles('.fvmrc', 'pubspec.lock', 'android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-modules-${{ runner.os }}-
+
       - uses: actions/setup-python@v6
         if: matrix.platform == 'ios'
         with:
