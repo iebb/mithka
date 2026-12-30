@@ -26,7 +26,6 @@ import {
 } from '@ohos/flutter_ohos';
 import { abilityAccessCtrl, bundleManager, common, Permissions, Want } from '@kit.AbilityKit';
 import { MithkaPaste } from './MithkaPaste';
-import { audio } from '@kit.AudioKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { camera, cameraPicker } from '@kit.CameraKit';
 import { fileIo as fs, fileUri } from '@kit.CoreFileKit';
@@ -423,10 +422,8 @@ export default class MithkaMediaPlugin implements FlutterPlugin, MethodCallHandl
       await new Promise<void>((resolve: () => void, reject: (error: Error) => void) => {
         player.on('stateChange', (state: string) => {
           if (state === 'initialized') {
-            player.audioRendererInfo = {
-              usage: audio.StreamUsage.STREAM_USAGE_VOICE_MESSAGE,
-              rendererFlags: 0,
-            };
+            // Use AVPlayer's default media route for local playback. Leave
+            // output selection and media volume to the system and headset.
             player.prepare().catch((error: BusinessError) => reject(new Error(error.message)));
           } else if (state === 'prepared') {
             resolve();
@@ -441,7 +438,14 @@ export default class MithkaMediaPlugin implements FlutterPlugin, MethodCallHandl
         player.fdSrc = { fd: file.fd };
       });
       if (slot.volume !== 1) player.setVolume(slot.volume);
-      if (slot.speed !== 1) player.setSpeed(MithkaMediaPlugin.playbackSpeed(slot.speed));
+      if (slot.speed !== 1) {
+        try {
+          player.setSpeed(MithkaMediaPlugin.playbackSpeed(slot.speed));
+        } catch (_) {
+          // A cached rate from the last clip may not work for this codec.
+          slot.speed = 1;
+        }
+      }
       await player.play();
       return player.duration;
     } catch (error) {
@@ -490,11 +494,11 @@ export default class MithkaMediaPlugin implements FlutterPlugin, MethodCallHandl
 
   private setPlayerSpeed(id: number, speed: number): void {
     const slot = this.slot(id);
-    slot.speed = speed;
     const player = slot.player;
     if (player != null && MithkaMediaPlugin.isLoaded(player)) {
       player.setSpeed(MithkaMediaPlugin.playbackSpeed(speed));
     }
+    slot.speed = speed;
   }
 
   private playerProgress(id: number): Map<string, Object> {
