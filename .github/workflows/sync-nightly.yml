@@ -2,8 +2,9 @@ name: 🌙 Sync Nightly
 
 # Tuesday through Sunday at 09:00 Asia/Tokyo. The first sync after Monday's
 # store release ships the new minor at X.Y.0. Each later sync with new master
-# commits increments the patch once. The sync copies the tree from master
-# and sets the nightly version and Android version code.
+# commits increments the patch once. The sync copies the tree of the master
+# commit that passed the gate and sets the nightly version and Android version
+# code.
 # A generated GITHUB_TOKEN push doesn't trigger other
 # workflows, so a changed sync explicitly dispatches every build that a push to
 # nightly is meant to produce: the GitHub prerelease, the Google Play beta, and
@@ -56,10 +57,24 @@ jobs:
         id: sync
         run: |
           git fetch origin master
-          master_raw="$(git show origin/master:pubspec.yaml | awk '/^version:/ { print $2; exit }')"
+          # The gate above tested the commit this run started from, so ship that
+          # one. Commits pushed since then wait for the next sync.
+          source="$GITHUB_SHA"
+          if ! git merge-base --is-ancestor "$source" origin/master; then
+            echo "Run this sync from master: $source is not on it" >&2
+            exit 1
+          fi
+          version_at() { git show "$1:pubspec.yaml" | awk '/^version:/ { print $2; exit }'; }
+          # A store release that finished while this run was queued has moved
+          # master to a new minor. The old one must not ship after it. Every
+          # release workflow gates the synced sources again.
+          if [ "$(version_at "$source")" != "$(version_at origin/master)" ]; then
+            source="$(git rev-parse origin/master)"
+          fi
+          master_raw="$(version_at "$source")"
           test -n "$master_raw"
           master_android_version_code="$(
-            git show origin/master:android/version-code.txt | tr -d '\r\n'
+            git show "$source:android/version-code.txt" | tr -d '\r\n'
           )"
           case "$master_android_version_code" in
             ''|*[!0-9]*) echo "Invalid master Android version code" >&2; exit 1 ;;
@@ -70,12 +85,12 @@ jobs:
 
           if git ls-remote --exit-code --heads origin nightly >/dev/null 2>&1; then
             git fetch origin nightly
-            if git merge-base --is-ancestor origin/master origin/nightly; then
+            if git merge-base --is-ancestor "$source" origin/nightly; then
               {
                 echo "changed=false"
                 echo "nightly_commit=$(git rev-parse origin/nightly)"
               } >> "$GITHUB_OUTPUT"
-              echo "nightly already contains the current master"
+              echo "nightly already contains $source"
               exit 0
             fi
 
@@ -96,12 +111,12 @@ jobs:
             # replace the staged tree with master's exact contents. This keeps
             # master authoritative and makes merge conflicts impossible while
             # retaining both parents for the next ancestry check.
-            git merge --no-commit --no-ff --strategy=ours origin/master
-            git read-tree --reset -u origin/master
+            git merge --no-commit --no-ff --strategy=ours "$source"
+            git read-tree --reset -u "$source"
           else
             previous_raw="$master_raw"
             previous_android_version_code="$master_android_version_code"
-            git checkout -B nightly origin/master
+            git checkout -B nightly "$source"
           fi
 
           case "$previous_android_version_code" in
@@ -169,7 +184,7 @@ jobs:
           test "$(bash scripts/android-version-code.sh)" = "$android_version_code"
           git add pubspec.yaml android/version-code.txt
           unexpected="$(
-            git diff --name-only origin/master -- \
+            git diff --name-only "$source" -- \
               | grep -Ev '^(pubspec.yaml|android/version-code.txt)$' \
               || true
           )"
@@ -188,7 +203,7 @@ jobs:
             echo "nightly_commit=$(git rev-parse HEAD)"
             echo "nightly_version=$nightly_version"
           } >> "$GITHUB_OUTPUT"
-          echo "nightly now contains master at app version $nightly_raw; Android version code $android_version_code"
+          echo "nightly now contains $source at app version $nightly_raw; Android version code $android_version_code"
 
       - name: Open the versioned prerelease for this sync
         if: steps.sync.outputs.changed == 'true'

@@ -212,15 +212,29 @@ echo "Filename: $prefix$name" > "$name.zsync"
                     ["git", *args], cwd=repo, text=True, stderr=subprocess.PIPE
                 ).strip()
 
-            def run_sync():
+            def run_sync(tested=None, status=0):
                 output.write_text("")
                 result = subprocess.run(
                     ["bash", "-eo", "pipefail", "-c", script], cwd=repo,
-                    env=dict(os.environ, GITHUB_OUTPUT=str(output)),
+                    env=dict(
+                        os.environ,
+                        GITHUB_OUTPUT=str(output),
+                        GITHUB_SHA=tested or git("rev-parse", "master"),
+                    ),
                     text=True, capture_output=True,
                 )
-                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.returncode, status, result.stderr)
                 return dict(line.split("=", 1) for line in output.read_text().splitlines())
+
+            def push_master(name, raw_version=None):
+                git("checkout", "master")
+                (repo / name).write_text(name)
+                if raw_version:
+                    version.write_text(f"version: {raw_version}\n")
+                git("add", name, "pubspec.yaml")
+                git("commit", "-m", name)
+                git("push", "origin", "master")
+                return git("rev-parse", "master")
 
             git("init", "-b", "master")
             git("init", "--bare", str(root / "origin"))
@@ -249,6 +263,33 @@ echo "Filename: $prefix$name" > "$name.zsync"
                 remote = git("ls-remote", "origin", f"refs/tags/v{expected}^{{}}")
                 self.assertEqual(remote.split()[0], result["nightly_commit"])
                 self.assertEqual(run_sync()["changed"], "false")
+
+            # A commit pushed while the gate ran was not tested by it.
+            tested = push_master("tested")
+            later = push_master("later")
+            result = run_sync(tested)
+            self.assertEqual(result["nightly_version"], "1.9.1")
+            self.assertEqual(git("rev-parse", "origin/nightly^2"), tested)
+            self.assertNotIn("later", git("ls-tree", "--name-only", "origin/nightly"))
+            self.assertEqual(run_sync(tested)["changed"], "false")
+            result = run_sync(later)
+            self.assertEqual(result["nightly_version"], "1.9.2")
+            self.assertEqual(git("rev-parse", "origin/nightly^2"), later)
+
+            # A run queued behind a store release must not ship the old minor.
+            queued = push_master("queued")
+            released = push_master("released", "1.10.0+123")
+            result = run_sync(queued)
+            self.assertEqual(result["nightly_version"], "1.10.0")
+            self.assertEqual(git("rev-parse", "origin/nightly^2"), released)
+
+            # A manual run from another branch gated a commit master lacks.
+            git("checkout", "-b", "topic", "master")
+            git("commit", "--allow-empty", "-m", "topic")
+            before = git("rev-parse", "origin/nightly")
+            self.assertEqual(run_sync(git("rev-parse", "topic"), status=1), {})
+            git("fetch", "origin", "nightly")
+            self.assertEqual(git("rev-parse", "origin/nightly"), before)
 
     def run_program(self, name, overrides=None):
         with tempfile.TemporaryDirectory() as directory:
