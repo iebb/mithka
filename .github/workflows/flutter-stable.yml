@@ -50,6 +50,9 @@ jobs:
   quality:
     needs: prepare
     if: needs.prepare.outputs.version != ''
+    permissions:
+      actions: read
+      contents: read
     uses: ./.github/workflows/quality.yml
     with:
       flutter_upgrade: true
