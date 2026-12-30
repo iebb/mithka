@@ -856,13 +856,13 @@
     <string name="filterRulePackDownloadFailed">このルールパックをダウンロードできませんでした。</string>
     <string name="filterRulePackMeta">{value1} 件のルール · リスク {value2} · {value3}</string>
     <string name="filterRulePacksBroad">ルールパック2</string>
-    <string name="filterRulePacksDescription">ルールパックはメタデータチャンネルからダウンロードされ、キーワードブロッカーに反映されます。有効にしたパックは一致するメッセージを非表示にします。手動のキーワードは別途保持されます。すべてのパックは既定でオフです。</string>
+    <string name="filterRulePacksDescription">「ダウンロード」を押すと、メタデータチャンネルからすべてのルールパックを取得します。各パックは初期状態ではオフで、有効にすると一致するメッセージを非表示にします。手動で追加したキーワードは個別に適用されます。</string>
     <string name="filterRulePacksDownload">ダウンロード</string>
     <string name="filterRulePacksEmpty">利用可能なルールパックがありません。</string>
     <string name="filterRulePacksEnabledCount">{value1} 件有効</string>
     <string name="filterRulePacksLoadFailed">ルールパックを読み込めませんでした。接続を確認して更新してください。</string>
     <string name="filterRulePacksTargeted">ルールパック1</string>
-    <string name="filterRulePacksTitle">内蔵広告フィルター</string>
+    <string name="filterRulePacksTitle">ルールパック</string>
     <string name="filterRulePacksUpdate">更新</string>
     <string name="filterRuleRiskHigh">高</string>
     <string name="filterRuleRiskLow">低</string>

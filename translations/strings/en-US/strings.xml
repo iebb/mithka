@@ -857,13 +857,13 @@
     <string name="filterRulePackDownloadFailed">Couldn’t download this rule pack.</string>
     <string name="filterRulePackMeta">{value1} rules · risk {value2} · {value3}</string>
     <string name="filterRulePacksBroad">Rule Pack 2</string>
-    <string name="filterRulePacksDescription">Rule packs download from the metadata channel and feed the keyword blocker. Enabled packs hide matching messages; your manual keywords stay separate. Every pack is off by default.</string>
+    <string name="filterRulePacksDescription">Tap Download to get all rule packs from the metadata channel. Each pack stays off until you enable it. Enabled packs hide matching messages. Your own keywords stay separate.</string>
     <string name="filterRulePacksDownload">Download</string>
     <string name="filterRulePacksEmpty">No rule packs are available.</string>
     <string name="filterRulePacksEnabledCount">{value1} enabled</string>
     <string name="filterRulePacksLoadFailed">Couldn’t load rule packs. Check your connection, then refresh.</string>
     <string name="filterRulePacksTargeted">Rule Pack 1</string>
-    <string name="filterRulePacksTitle">Built-in Ad Filter</string>
+    <string name="filterRulePacksTitle">Rule Packs</string>
     <string name="filterRulePacksUpdate">Update</string>
     <string name="filterRuleRiskHigh">High</string>
     <string name="filterRuleRiskLow">Low</string>

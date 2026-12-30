@@ -857,13 +857,13 @@
     <string name="filterRulePackDownloadFailed">Impossible de télécharger ce pack de règles.</string>
     <string name="filterRulePackMeta">{value1} règles · risque {value2} · {value3}</string>
     <string name="filterRulePacksBroad">Pack de règles 2</string>
-    <string name="filterRulePacksDescription">Les packs de règles sont téléchargés depuis le canal de métadonnées et alimentent le bloqueur de mots-clés. Les packs activés masquent les messages correspondants ; vos mots-clés manuels restent distincts. Tous les packs sont désactivés par défaut.</string>
+    <string name="filterRulePacksDescription">Appuyez sur Télécharger pour obtenir tous les packs de règles du canal de métadonnées. Chaque pack est désactivé par défaut et masque les messages correspondants une fois activé. Vos mots-clés s’appliquent séparément.</string>
     <string name="filterRulePacksDownload">Télécharger</string>
     <string name="filterRulePacksEmpty">Aucun pack de règles n’est disponible.</string>
     <string name="filterRulePacksEnabledCount">{value1} activé(s)</string>
     <string name="filterRulePacksLoadFailed">Impossible de charger les packs de règles. Vérifiez votre connexion, puis actualisez.</string>
     <string name="filterRulePacksTargeted">Pack de règles 1</string>
-    <string name="filterRulePacksTitle">Filtre publicitaire intégré</string>
+    <string name="filterRulePacksTitle">Packs de règles</string>
     <string name="filterRulePacksUpdate">Mettre à jour</string>
     <string name="filterRuleRiskHigh">Élevé</string>
     <string name="filterRuleRiskLow">Faible</string>

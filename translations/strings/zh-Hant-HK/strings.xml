@@ -856,13 +856,13 @@
     <string name="filterRulePackDownloadFailed">此規則包下載失敗。</string>
     <string name="filterRulePackMeta">{value1} 條規則 · 風險 {value2} · {value3}</string>
     <string name="filterRulePacksBroad">規則包2</string>
-    <string name="filterRulePacksDescription">規則包從中繼資料頻道下載並匯入關鍵詞封鎖。啟用的規則包會隱藏符合的訊息；你手動新增的關鍵詞保持獨立。所有規則包預設關閉。</string>
+    <string name="filterRulePacksDescription">按「下載」後才會從中繼資料頻道下載所有規則包。所有規則包預設關閉，啟用後會隱藏符合的訊息。手動新增的關鍵詞獨立生效。</string>
     <string name="filterRulePacksDownload">下載</string>
     <string name="filterRulePacksEmpty">暫無可用的規則包。</string>
     <string name="filterRulePacksEnabledCount">已啟用 {value1} 個</string>
     <string name="filterRulePacksLoadFailed">無法載入規則包，請檢查網絡後重新整理。</string>
     <string name="filterRulePacksTargeted">規則包1</string>
-    <string name="filterRulePacksTitle">內置廣告過濾</string>
+    <string name="filterRulePacksTitle">規則包</string>
     <string name="filterRulePacksUpdate">更新</string>
     <string name="filterRuleRiskHigh">高</string>
     <string name="filterRuleRiskLow">低</string>

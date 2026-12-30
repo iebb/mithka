@@ -47,5 +47,12 @@
     "after": "899ffdea4387aeca137fc145a03b21acd2ff94de",
     "replacement": "test/about_view_test.dart",
     "reason": "The old About test looks for the removed prerelease checkbox and fails on self-distributed builds. The selector tests retain the stable default, row order, opt-in persistence and store exclusions. They exercise all three choices in the touch sheet and desktop menu, migration from both previous values, suppression of launch and manual requests, and cancellation of an in-flight check."
+  },
+  {
+    "path": "test/filter_rule_pack_store_test.dart",
+    "before": "2b7adb9746da17d0e274ca6f9cd8aeb8ce2285ec",
+    "after": "3a302d3bc7dd82f521cef1be4522b262c4121a31",
+    "replacement": "test/filter_rule_pack_store_test.dart",
+    "reason": "Two previous combined-pack tests expected enabling an uncached category to fetch every rule pack. Only Download or Update may start a transfer now. The replacement verifies zero requests from toggles, one explicit combined download with all categories still off, offline toggling after download, bounded failure and rejection of a truncated file. The page test also verifies no catalog request on entry."
   }
 ]
