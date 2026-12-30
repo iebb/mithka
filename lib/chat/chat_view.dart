@@ -759,6 +759,58 @@ class _TranscriptEntry {
   );
 }
 
+/// What the next build owes the message rows, from least to most.
+enum _TranscriptRefresh {
+  /// Nothing a row reads has changed: hand back the transcript as built.
+  none,
+
+  /// Messages were added at the end: every row that kept its neighbours keeps
+  /// its widget.
+  appended,
+
+  /// Anything else: build every row again.
+  all,
+}
+
+/// A row as last built, with what its position contributed to it. Separators,
+/// the name run and the repeat button all read the messages on either side.
+class _BuiltTranscriptRow {
+  _BuiltTranscriptRow(this.widget, this.entry, List<ChatMessage> messages)
+    : previous = _before(entry, messages),
+      next = _after(entry, messages);
+
+  final Widget widget;
+  final _TranscriptEntry entry;
+  final ChatMessage? previous;
+  final ChatMessage? next;
+
+  static ChatMessage? _before(
+    _TranscriptEntry entry,
+    List<ChatMessage> messages,
+  ) => entry.startIndex > 0 ? messages[entry.startIndex - 1] : null;
+
+  static ChatMessage? _after(
+    _TranscriptEntry entry,
+    List<ChatMessage> messages,
+  ) {
+    final index = entry.startIndex + entry.messages.length;
+    return index < messages.length ? messages[index] : null;
+  }
+
+  bool stillFits(_TranscriptEntry other, List<ChatMessage> messages) {
+    if (entry.startIndex != other.startIndex ||
+        entry.messages.length != other.messages.length ||
+        !identical(previous, _before(other, messages)) ||
+        !identical(next, _after(other, messages))) {
+      return false;
+    }
+    for (var i = 0; i < entry.messages.length; i++) {
+      if (!identical(entry.messages[i], other.messages[i])) return false;
+    }
+    return true;
+  }
+}
+
 /// Where the reader was standing when an in-transcript jump (a reply quote tap
 /// or View in Chat) took them to another message. While this is live the
 /// floating arrow returns here instead of the newest message.
@@ -834,6 +886,51 @@ class _KeyboardInsetProbe extends StatelessWidget {
 
 class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   void _updateState(VoidCallback fn) => setState(fn);
+
+  /// Rebuilding the page is cheap; rebuilding every visible bubble with it is
+  /// not. Each rebuild therefore says what it owes the rows, and `setState`
+  /// owes them everything: a path that forgets to opt out stays correct.
+  @override
+  void setState(VoidCallback fn) {
+    _transcriptRefresh = _TranscriptRefresh.all;
+    super.setState(fn);
+  }
+
+  /// Rebuilds the page around the transcript and keeps the rows. Only for
+  /// changes no message row reads.
+  void _updateShell() => super.setState(() {});
+
+  /// Rebuilds the page after messages were added at the end.
+  void _updateAppendedTranscript() {
+    if (_builtRowsDay != DateText.dayStamp()) {
+      _transcriptRefresh = _TranscriptRefresh.all;
+    } else if (_transcriptRefresh == _TranscriptRefresh.none) {
+      _transcriptRefresh = _TranscriptRefresh.appended;
+    }
+    super.setState(() {});
+  }
+
+  /// Rebuilds only what floats over the transcript: the date plate, the unread
+  /// and jump controls. Scrolling moves these many times a second.
+  void _updateTranscriptOverlay(VoidCallback fn) {
+    if (!mounted) return;
+    fn();
+    _transcriptOverlayRevision.value++;
+  }
+
+  /// For row state written outside `setState`: the next build, whoever asks
+  /// for it, renews the rows.
+  void _markTranscriptStale() => _transcriptRefresh = _TranscriptRefresh.all;
+
+  final ValueNotifier<int> _transcriptOverlayRevision = ValueNotifier<int>(0);
+  _TranscriptRefresh _transcriptRefresh = _TranscriptRefresh.all;
+  Widget? _builtTranscript;
+  double _builtTailExtent = 8;
+
+  /// The rows on screen by the id of their last message, for
+  /// [_TranscriptRefresh.appended]. Rows that scrolled away are dropped.
+  final Map<int, _BuiltTranscriptRow> _builtRows = {};
+  int _builtRowsDay = 0;
 
   /// How long a reply jump keeps the landing mark mounted after the beam has
   /// crossed (the sweep runs 800 ms), then how long its fade-out takes. The
@@ -916,6 +1013,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   late int _historyWindowRevision;
   late int _historyWindowInvalidationRevision;
   late int _fullViewRevision;
+  late int _transcriptRevision;
 
   final Set<int> _expandedBlockedRunIds = <int>{};
 
@@ -1457,6 +1555,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     _historyWindowRevision = _vm.historyWindowRevision;
     _historyWindowInvalidationRevision = _vm.historyWindowInvalidationRevision;
     _fullViewRevision = _vm.fullViewRevision;
+    _transcriptRevision = _vm.transcriptRevision;
     unawaited(
       TelegramCountryNames.shared
           .load()
@@ -1514,7 +1613,14 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   }
 
   @override
+  void reassemble() {
+    _markTranscriptStale();
+    super.reassemble();
+  }
+
+  @override
   void didUpdateWidget(covariant ChatView oldWidget) {
+    _markTranscriptStale();
     super.didUpdateWidget(oldWidget);
     if (oldWidget.chatId != widget.chatId ||
         oldWidget.forumTopicId != widget.forumTopicId) {
@@ -1702,6 +1808,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
 
   @override
   void didChangeDependencies() {
+    _markTranscriptStale();
     super.didChangeDependencies();
     _detachPaneBackHandler?.call();
     _detachPaneBackHandler = ChatPane.registerBackHandler(context, () {
@@ -2046,6 +2153,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     _vm.onDisappear();
     _vm.dispose();
     _scroll.dispose();
+    _transcriptOverlayRevision.dispose();
     super.dispose();
   }
 
@@ -3098,6 +3206,28 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
 
   Widget _transcriptLayer({required bool searchPane}) {
     final aiSettings = context.watch<AiSettingsController?>();
+    // Built here for the page and in the builder for the overlay alone. The
+    // layer measures widgets of the frame before, and when the page moves the
+    // transcript to another slot those are gone by the time the builder runs.
+    Widget? pageContents = _transcriptLayerContents(
+      aiSettings,
+      searchPane: searchPane,
+    );
+    return ListenableBuilder(
+      listenable: _transcriptOverlayRevision,
+      builder: (_, _) {
+        final contents = pageContents;
+        pageContents = null;
+        return contents ??
+            _transcriptLayerContents(aiSettings, searchPane: searchPane);
+      },
+    );
+  }
+
+  Widget _transcriptLayerContents(
+    AiSettingsController? aiSettings, {
+    required bool searchPane,
+  }) {
     final transcriptReady = _initialTranscriptReady;
     _scheduleBotTopicIslandOpeningSettle();
     final newMessagesPlacement = chatNewMessagesControlPlacement(
@@ -5169,6 +5299,63 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
   /// few pixels above or below the pinned banner, especially on Android.
 
   Widget _transcript() {
+    // Measured from the last frame, so it can move without a setState.
+    final tailExtent = _transcriptTailExtent;
+    if (tailExtent != _builtTailExtent) {
+      _builtTailExtent = tailExtent;
+      _markTranscriptStale();
+    }
+    var transcript = _builtTranscript;
+    if (transcript == null || _transcriptRefresh != _TranscriptRefresh.none) {
+      transcript = _buildTranscript(
+        _transcriptRefresh == _TranscriptRefresh.appended
+            ? _takeMountedRows()
+            : {},
+      );
+      _builtTranscript = transcript;
+      _transcriptRefresh = _TranscriptRefresh.none;
+    }
+    // These settle the viewport once the frame is laid out, so they follow
+    // every build of the layer and not only the ones that renew the rows.
+    _scheduleTranscriptPivotFreeze();
+    _scheduleUnreadProgressUpdate();
+    _scheduleShortFirstContactReveal();
+    _scheduleTranscriptBottomGapCorrection();
+    return transcript;
+  }
+
+  /// The room under the newest message. The floating new-topic island rides
+  /// over the bottom edge in a bot forum's All view; there the tail grows by
+  /// the island's measured inset so the resting bottom keeps the newest
+  /// message exactly one gap above the card's top. No extra generic margin
+  /// then: the dock measures against the same inset, and doubling it would
+  /// open a wide moat above the card.
+  double get _transcriptTailExtent =>
+      _vm.isBotTopicChat &&
+          !_vm.isForumTopicTranscript &&
+          _vm.canCreateForumTopics
+      ? _botTopicIslandInset
+      : 8;
+
+  /// Drops every remembered row that is not on screen and returns a copy of
+  /// the rest for one build to consume.
+  Map<int, _BuiltTranscriptRow> _takeMountedRows() {
+    _forgetUnmountedRows();
+    return Map.of(_builtRows);
+  }
+
+  void _forgetUnmountedRows() => _builtRows.removeWhere(
+    (id, _) => !_mountedTranscriptEntries.containsKey(id),
+  );
+
+  /// [reusableRows] are the rows this build may hand back unchanged. Each is
+  /// consumed by its first build, so a row that leaves the screen and returns
+  /// is always built from current state.
+  Widget _buildTranscript(Map<int, _BuiltTranscriptRow> reusableRows) {
+    if (reusableRows.isEmpty) {
+      _builtRows.clear();
+      _builtRowsDay = DateText.dayStamp();
+    }
     final groupImages = context.watch<ThemeController>().groupImageMessages;
     final entries = _transcriptEntries(groupImages);
     // Partitioning copies every entry three times over and the index maps hash
@@ -5196,7 +5383,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
       // maps below to be rebuilt against the new arms.
       _sliverCacheLeadingItemCount = -1;
     }
-    _scheduleTranscriptPivotFreeze();
     final messages = _transcriptCacheMessages ?? _vm.messages;
     final firstContactInfo = _vm.firstContactInfo;
     final firstContactAtCenter =
@@ -5225,9 +5411,6 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     }
     final olderIndexByKey = _sliverCacheOlderIndexByKey!;
     final newerIndexByKey = _sliverCacheNewerIndexByKey!;
-    _scheduleUnreadProgressUpdate();
-    _scheduleShortFirstContactReveal();
-    _scheduleTranscriptBottomGapCorrection();
     // No fill of its own: ChatWallpaperBackground already covers this region
     // with the same chatBackground when no wallpaper is set, and a transparent
     // ColoredBox still issues a full-viewport drawRect.
@@ -5263,9 +5446,10 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
                     if (index < olderEntries.length) {
-                      return _buildTranscriptEntry(
+                      return _transcriptRow(
                         olderEntries[index],
                         messages,
+                        reusableRows,
                       );
                     }
                     if (firstContactBeforeCenter &&
@@ -5303,9 +5487,10 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
                     if (firstContactAtCenter && index == 0) {
                       return _buildFirstContactCard(firstContactInfo);
                     }
-                    return _buildTranscriptEntry(
+                    return _transcriptRow(
                       newerEntries[index - newerLeadingItemCount],
                       messages,
+                      reusableRows,
                     );
                   },
                   childCount: newerEntries.length + newerLeadingItemCount,
@@ -5324,22 +5509,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
                 SliverToBoxAdapter(
                   child: _historyLoadingGap('chat-latest-history-gap'),
                 ),
-              // The floating new-topic island rides over the bottom edge in a
-              // bot forum's All view; the tail grows by the island's measured
-              // inset so the resting bottom keeps the newest message exactly
-              // one gap above the card's top. No extra generic margin here:
-              // the dock measures against the same inset, and doubling it
-              // would open a wide moat above the card.
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height:
-                      (_vm.isBotTopicChat &&
-                          !_vm.isForumTopicTranscript &&
-                          _vm.canCreateForumTopics)
-                      ? _botTopicIslandInset
-                      : 8,
-                ),
-              ),
+              SliverToBoxAdapter(child: SizedBox(height: _builtTailExtent)),
             ],
           ),
         ),
@@ -5410,6 +5580,24 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
         index: entry.startIndex,
         separatorGap: _ChatViewState._separatorGap,
       );
+
+  Widget _transcriptRow(
+    _TranscriptEntry entry,
+    List<ChatMessage> messages,
+    Map<int, _BuiltTranscriptRow> reusableRows,
+  ) {
+    final id = entry.last.id;
+    final reusable = reusableRows.remove(id);
+    if (reusable != null && reusable.stillFits(entry, messages)) {
+      return reusable.widget;
+    }
+    if (_builtRows.length > _mountedTranscriptEntries.length * 2 + 64) {
+      _forgetUnmountedRows();
+    }
+    final row = _buildTranscriptEntry(entry, messages);
+    _builtRows[id] = _BuiltTranscriptRow(row, entry, messages);
+    return row;
+  }
 
   Widget _buildTranscriptEntry(
     _TranscriptEntry entry,

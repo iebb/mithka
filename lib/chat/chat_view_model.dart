@@ -1289,6 +1289,12 @@ class ChatViewModel extends ChangeNotifier {
   int _composerRevision = 0;
 
   int _fullViewRevision = 0;
+  int _transcriptRevision = 0;
+  bool _transcriptChangeWasAppend = false;
+
+  /// Set while a live message is merged, so the append it ends in can tell the
+  /// rows that they only gained a neighbour.
+  bool _mergingLiveMessage = false;
 
   int _composerFocusTick = 0;
   int _composerDismissTick = 0;
@@ -1302,6 +1308,14 @@ class ChatViewModel extends ChangeNotifier {
   /// boundaries, scrolling, or overlays. Header-only and in-place bubble
   /// updates keep this stable so ChatView can skip its O(n) synchronization.
   int get fullViewRevision => _fullViewRevision;
+
+  /// Changes only when a notification can affect a message row beyond the
+  /// bubble revisions. Bumping is the default, as for [composerRevision].
+  int get transcriptRevision => _transcriptRevision;
+
+  /// Whether the step to the current [transcriptRevision] only added messages
+  /// at the end of the transcript.
+  bool get transcriptChangeWasAppend => _transcriptChangeWasAppend;
 
   ValueListenable<int> get headerRevisionListenable => _headerRevisionNotifier;
 
@@ -1346,10 +1360,26 @@ class ChatViewModel extends ChangeNotifier {
 
   @override
   void notifyListeners() {
+    _transcriptRevision++;
+    _transcriptChangeWasAppend = false;
+    _notifyTranscriptNeutral();
+  }
+
+  /// A full notification for state no message row reads, such as this chat's
+  /// unread counters: the header, overlays and composer sync, the rows stay.
+  void _notifyTranscriptNeutral() {
     if (_isDisposed) return;
     _composerRevision++;
     _fullViewRevision++;
     super.notifyListeners();
+  }
+
+  /// A full notification for messages added after everything already loaded,
+  /// when nothing else a row reads moved with them.
+  void _notifyAppended() {
+    _transcriptRevision++;
+    _transcriptChangeWasAppend = true;
+    _notifyTranscriptNeutral();
   }
 
   /// Notifies without bumping [composerRevision]. Only for state no composer
@@ -5243,36 +5273,22 @@ class ChatViewModel extends ChangeNotifier {
     // this twice per sender, so a whole-transcript walk per call was the bulk
     // of the cost of opening or paging a busy group.
     _ensureMessageIndexes();
-    var changed = false;
+    final changedIds = <int>[];
+    var renamed = false;
+    void patch(ChatMessage message, _SenderInfo info) {
+      final previousName = message.senderName;
+      if (!_applySenderInfo(message, info)) return;
+      changedIds.add(message.id);
+      renamed = renamed || message.senderName != previousName;
+    }
+
     for (final entry in senders.entries) {
       final bucket = _messagesBySenderId[entry.key];
       if (bucket == null) continue;
       final info = entry.value;
       for (final m in bucket) {
         if (m.isOutgoing && !m.senderIsChat) continue;
-        if (m.senderName == info.name &&
-            _sameSenderPhoto(m.senderPhoto, info.photo) &&
-            m.senderRole == info.role &&
-            m.senderTitle == (info.title ?? m.senderTitle) &&
-            m.senderIsPremium == info.isPremium &&
-            m.senderIsDeleted == info.isDeleted &&
-            m.senderAccentColorId == info.accentColorId &&
-            m.senderBackgroundEmojiId == info.backgroundEmojiId &&
-            m.senderEmojiStatusId == info.emojiStatusId &&
-            m.senderPresence == info.presence) {
-          continue;
-        }
-        m.senderName = info.name;
-        m.senderPhoto = info.photo;
-        m.senderRole = info.role;
-        m.senderTitle = info.title ?? m.senderTitle;
-        m.senderIsPremium = info.isPremium;
-        m.senderIsDeleted = info.isDeleted;
-        m.senderAccentColorId = info.accentColorId;
-        m.senderBackgroundEmojiId = info.backgroundEmojiId;
-        m.senderEmojiStatusId = info.emojiStatusId;
-        m.senderPresence = info.presence;
-        changed = true;
+        patch(m, info);
       }
     }
     // Ghost bubbles never join the id/sender indexes (their ids no longer
@@ -5285,40 +5301,20 @@ class ChatViewModel extends ChangeNotifier {
         if (entry == null) continue;
         final info = senders[entry.senderId];
         if (info == null) continue;
-        if (m.senderName != info.name ||
-            !_sameSenderPhoto(m.senderPhoto, info.photo) ||
-            m.senderRole != info.role ||
-            m.senderTitle != (info.title ?? m.senderTitle) ||
-            m.senderIsPremium != info.isPremium ||
-            m.senderIsDeleted != info.isDeleted ||
-            m.senderAccentColorId != info.accentColorId ||
-            m.senderBackgroundEmojiId != info.backgroundEmojiId ||
-            m.senderEmojiStatusId != info.emojiStatusId ||
-            m.senderPresence != info.presence) {
-          m.senderName = info.name;
-          m.senderPhoto = info.photo;
-          m.senderRole = info.role;
-          m.senderTitle = info.title ?? m.senderTitle;
-          m.senderIsPremium = info.isPremium;
-          m.senderIsDeleted = info.isDeleted;
-          m.senderAccentColorId = info.accentColorId;
-          m.senderBackgroundEmojiId = info.backgroundEmojiId;
-          m.senderEmojiStatusId = info.emojiStatusId;
-          m.senderPresence = info.presence;
-          changed = true;
-        }
+        patch(m, info);
       }
     }
-    if (changed) _scheduleCoalescedNotify();
-  }
-
-  bool _sameSenderPhoto(TdFileRef? current, TdFileRef? next) {
-    if (identical(current, next)) return true;
-    if (current == null || next == null) return false;
-    return current.id == next.id &&
-        current.localPath == next.localPath &&
-        current.photoId == next.photoId &&
-        current.hasAnimation == next.hasAnimation;
+    if (changedIds.isEmpty) return;
+    if (renamed) {
+      // The rows read the name as well: it decides whether a run carries its
+      // name header.
+      _scheduleCoalescedNotify();
+    } else {
+      // Presence, photo, role and colours are drawn by the sender's own
+      // bubbles and nothing else. A busy group reports a member's presence
+      // several times a second.
+      _bumpMaterializedMessageRevisions(changedIds);
+    }
   }
 
   /// Folds a burst of background patches into one notify per frame. Every

@@ -418,6 +418,13 @@ extension _ChatViewTranslationSummary on _ChatViewState {
       final settingsKey = _translationSettingsKey;
       if (!mounted) return;
       _chatLanguageDetectionRunning = false;
+      // Every new message is detected again and nearly always confirms the
+      // verdict on screen, which has nothing to redraw.
+      final unchanged =
+          _chatLanguageDetectionComplete &&
+          _detectedChatLanguage == detected &&
+          _chatTranslatable == decision.translatable &&
+          _chatTranslationSettingsKey == settingsKey;
       _chatLanguageDetectionComplete = true;
       _chatLanguageDetectionNewestMessageId = newestId;
       _chatLanguageDetectedAt = DateTime.now();
@@ -435,7 +442,7 @@ extension _ChatViewTranslationSummary on _ChatViewState {
         translationSettingsKey: settingsKey,
       );
       _scheduleAutomaticTranslations();
-      _updateState(() {});
+      if (!unchanged) _updateState(() {});
     }());
   }
 

@@ -10,6 +10,13 @@ class DateText {
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
+  /// Changes at local midnight, when a label that reads as "today" goes stale.
+  /// A widget kept across rebuilds compares it before being reused.
+  static int dayStamp() {
+    final now = DateTime.now();
+    return now.year * 10000 + now.month * 100 + now.day;
+  }
+
   static String _dateLabel(DateTime date, DateTime now) {
     if (date.year == now.year) return '${_two(date.month)}/${_two(date.day)}';
     return '${date.year}/${_two(date.month)}/${_two(date.day)}';
