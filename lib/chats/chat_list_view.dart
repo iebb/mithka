@@ -2570,8 +2570,11 @@ class _ChatListViewState extends State<ChatListView>
     final content = withAddButton
         ? _tabsWithAddButton(tabs, visualHeight)
         : tabs;
-    // Only the visual strip carries the header wash and its divider; the
-    // extra hit height below stays transparent.
+    // The viewport clips the search background at the bottom of the hit
+    // lane. Continue its tint up to the divider until search scrolls away.
+    final searchExtent = theme.showChatListSearch && !widget.desktopSidebar
+        ? _searchSlotExtent()
+        : 0.0;
     return SizedBox(
       key: const ValueKey('chat-folder-tabs-lane'),
       height: hitHeight,
@@ -2587,6 +2590,26 @@ class _ChatListViewState extends State<ChatListView>
               decoration: decoration,
             ),
           ),
+          if (searchExtent > 0 && hitHeight > visualHeight)
+            Positioned(
+              left: 0,
+              right: 0,
+              top: visualHeight,
+              bottom: 0,
+              child: ListenableBuilder(
+                listenable: _scrollController,
+                child: ColoredBox(
+                  key: const ValueKey('chat-folder-search-background'),
+                  color: c.listHeaderTint,
+                ),
+                builder: (context, child) {
+                  final position = _scrollController.positions.singleOrNull;
+                  return position != null && position.pixels >= searchExtent
+                      ? const SizedBox.shrink()
+                      : child!;
+                },
+              ),
+            ),
           Positioned.fill(child: content),
         ],
       ),
