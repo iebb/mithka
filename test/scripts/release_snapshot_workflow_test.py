@@ -5,9 +5,11 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import tarfile
 import tempfile
 import textwrap
 import unittest
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = (ROOT / ".github/workflows/release.yml").read_text()
@@ -195,6 +197,56 @@ echo "Filename: $prefix$name" > "$name.zsync"
             self.assertIn("PRERELEASE: ${{ needs.prepare.outputs.prerelease }}", job)
         store = (ROOT / ".github/workflows/weekly-store-release.yml").read_text()
         self.assertIn("PRERELEASE: 'false'", store)
+
+    def test_missing_call_engine_is_reported_after_publishing(self):
+        name = "Check that the desktop packages can make calls"
+        final = WORKFLOW.split("\n  release:\n")[1]
+        self.assertLess(
+            final.index("- name: Notify Telegram channel"), final.index(name)
+        )
+        engines = {
+            "linux-x64.tar.gz": "Mithka/lib/libntgcalls.so",
+            "linux-arm64.tar.gz": "Mithka/lib/libntgcalls.so",
+            "macos-arm64.zip": "Mithka.app/Contents/Frameworks/ntgcalls.framework/ntgcalls",
+            "windows-x64.zip": "Mithka/ntgcalls.dll",
+        }
+
+        def check(present, without=(), source=""):
+            with tempfile.TemporaryDirectory() as directory:
+                assets = Path(directory) / "release-assets"
+                assets.mkdir()
+                for package in present:
+                    path = assets / f"mithka-test-{package}"
+                    member = "Mithka/other" if package in without else engines[package]
+                    if package.endswith(".zip"):
+                        with zipfile.ZipFile(path, "w") as archive:
+                            archive.writestr(member, "")
+                    else:
+                        with tarfile.open(path, "w:gz") as archive:
+                            archive.addfile(tarfile.TarInfo(member))
+                result = subprocess.run(
+                    ["bash", "-c", program(name)],
+                    cwd=directory,
+                    env=dict(
+                        os.environ, ARTIFACT_LABEL="test", STORE_SOURCE_COMMIT=source
+                    ),
+                    capture_output=True,
+                    text=True,
+                )
+                return result.returncode, result.stdout
+
+        self.assertEqual(check(engines)[0], 0)
+        self.assertEqual(check(["macos-arm64.zip"])[0], 0)
+        for package in engines:
+            with self.subTest(package):
+                platform = package.split(".")[0]
+                code, output = check(engines, {package})
+                self.assertEqual(code, 1)
+                self.assertIn(f"No call engine in: {platform}.", output)
+                # The store coordinator needs this run to succeed.
+                code, output = check(engines, {package}, SOURCE)
+                self.assertEqual(code, 0)
+                self.assertIn("::error title=Released without calls::", output)
 
     def test_store_checks_leave_no_skipped_job_on_a_pull_request(self):
         checks = (ROOT / ".github/workflows/store-checks.yml").read_text()

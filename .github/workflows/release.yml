@@ -571,7 +571,8 @@ jobs:
 
       # The published engine sends stray memory to the other side of a call on
       # Linux and Windows, so it is always built from source with Mithka's
-      # patches. If that fails, the release ships without calls.
+      # patches. If that fails, the release ships without calls, and the release
+      # job reports it after publishing.
       - name: Cache desktop call engine
         id: call-engine
         if: matrix.platform != 'windows' || matrix.architecture != 'arm64'
@@ -1691,3 +1692,31 @@ jobs:
               "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/unpinChatMessage" \
               >/dev/null 2>&1 || true
           fi
+
+      # A failed call engine build does not hold back a release, so report it
+      # once the packages are public. A nightly ends red. A store release waits
+      # for this run to succeed, so there it is only an error note. macOS x64 and
+      # Windows arm64 have no engine to ship.
+      - name: Check that the desktop packages can make calls
+        env:
+          ARTIFACT_LABEL: ${{ needs.prepare.outputs.artifact_label }}
+          STORE_SOURCE_COMMIT: ${{ inputs.source_commit }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for package in linux-x64.tar.gz linux-arm64.tar.gz macos-arm64.zip windows-x64.zip; do
+            file="release-assets/mithka-${ARTIFACT_LABEL}-${package}"
+            # A macOS-only repair has no other packages.
+            [[ -f "$file" ]] || continue
+            case "$package" in
+              *.tar.gz) files="$(tar -tzf "$file")" ;;
+              *) files="$(unzip -Z1 "$file")" ;;
+            esac
+            grep -qE 'ntgcalls\.(so|dll|framework)' <<< "$files" || missing+=("${package%%.*}")
+          done
+          if ((${#missing[@]} == 0)); then
+            echo 'Every desktop package that supports calls has the call engine.'
+            exit 0
+          fi
+          echo "::error title=Released without calls::No call engine in: ${missing[*]}. See the Build desktop call engine step of those builds."
+          [[ -n "$STORE_SOURCE_COMMIT" ]] || exit 1
