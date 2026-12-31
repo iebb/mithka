@@ -67,6 +67,7 @@ import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
+import '../theme/date_text.dart';
 import '../theme/saved_messages_identity.dart';
 import '../theme/theme_controller.dart';
 import 'archived_chats_view.dart';
@@ -360,7 +361,20 @@ class _ChatListViewState extends State<ChatListView>
   }
 
   @override
+  void setState(VoidCallback fn) {
+    _builtRows.clear();
+    super.setState(fn);
+  }
+
+  @override
+  void reassemble() {
+    _builtRows.clear();
+    super.reassemble();
+  }
+
+  @override
   void didUpdateWidget(covariant ChatListView oldWidget) {
+    _builtRows.clear();
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller == widget.controller) return;
     oldWidget.controller?.removeListener(_onControllerRequest);
@@ -371,6 +385,7 @@ class _ChatListViewState extends State<ChatListView>
 
   @override
   void didChangeDependencies() {
+    _builtRows.clear();
     super.didChangeDependencies();
     final tickerEnabled = TickerMode.valuesOf(context).enabled;
     final reactivated = !_viewTickerEnabled && tickerEnabled;
@@ -409,9 +424,43 @@ class _ChatListViewState extends State<ChatListView>
       return;
     }
     _modelDirtyWhileInactive = false;
+    final changedRowIds = _model.notifiedRowIds;
     _showModelNotice();
-    setState(() {});
+    if (changedRowIds == null ||
+        _builtRowsDay != DateText.dayStamp() ||
+        // A lifted row shifts its neighbours by where they stand now.
+        _draggedChatId != null) {
+      setState(() {});
+    } else {
+      changedRowIds.forEach(_builtRows.remove);
+      super.setState(() {});
+    }
     _runPendingScrollRequest();
+  }
+
+  /// The chat rows as last built, by chat id.
+  ///
+  /// One message or one contact coming online touches one row, yet the header
+  /// and the order around it have to rebuild. Handing back the same widget for
+  /// the other rows lets them sit that rebuild out. Only the model can narrow
+  /// it: `setState` empties this, so a path that forgets to opt out stays
+  /// correct.
+  final Map<int, ({ChatSummary chat, Widget row})> _builtRows = {};
+  int _builtRowsDay = 0;
+
+  /// Far more rows than any screen shows, and few enough to forget at once
+  /// when a long scroll passes them.
+  static const _maxBuiltRows = 128;
+
+  Widget _chatRow(ChatSummary chat) {
+    final built = _builtRows[chat.id];
+    // A re-ingested chat is a new summary under the same id.
+    if (built != null && identical(built.chat, chat)) return built.row;
+    if (_builtRows.length >= _maxBuiltRows) _builtRows.clear();
+    if (_builtRows.isEmpty) _builtRowsDay = DateText.dayStamp();
+    final row = _dragShiftWrapper(chat, _swipeRow(chat));
+    _builtRows[chat.id] = (chat: chat, row: row);
+    return row;
   }
 
   void _showModelNotice() {
@@ -2570,8 +2619,11 @@ class _ChatListViewState extends State<ChatListView>
     final content = withAddButton
         ? _tabsWithAddButton(tabs, visualHeight)
         : tabs;
-    // Only the visual strip carries the header wash and its divider; the
-    // extra hit height below stays transparent.
+    // The viewport clips the search background at the bottom of the hit
+    // lane. Continue its tint up to the divider until search scrolls away.
+    final searchExtent = theme.showChatListSearch && !widget.desktopSidebar
+        ? _searchSlotExtent()
+        : 0.0;
     return SizedBox(
       key: const ValueKey('chat-folder-tabs-lane'),
       height: hitHeight,
@@ -2587,6 +2639,26 @@ class _ChatListViewState extends State<ChatListView>
               decoration: decoration,
             ),
           ),
+          if (searchExtent > 0 && hitHeight > visualHeight)
+            Positioned(
+              left: 0,
+              right: 0,
+              top: visualHeight,
+              bottom: 0,
+              child: ListenableBuilder(
+                listenable: _scrollController,
+                child: ColoredBox(
+                  key: const ValueKey('chat-folder-search-background'),
+                  color: c.listHeaderTint,
+                ),
+                builder: (context, child) {
+                  final position = _scrollController.positions.singleOrNull;
+                  return position != null && position.pixels >= searchExtent
+                      ? const SizedBox.shrink()
+                      : child!;
+                },
+              ),
+            ),
           Positioned.fill(child: content),
         ],
       ),
@@ -3128,10 +3200,7 @@ class _ChatListViewState extends State<ChatListView>
                     : listIndex;
                 final entry = entries[entryIndex];
                 return switch (entry) {
-                  CommunityChatEntry(:final chat) => _dragShiftWrapper(
-                    chat,
-                    _swipeRow(chat),
-                  ),
+                  CommunityChatEntry(:final chat) => _chatRow(chat),
                   CommunityGroupEntry() => _communityRow(entry),
                 };
               },

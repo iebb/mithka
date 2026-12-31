@@ -18,6 +18,7 @@ extension ChatViewModelUpdates on ChatViewModel {
         if (raw == null || raw.int64('chat_id') != chatId) return;
         if (!_belongsToTranscript(raw)) return;
         final rawContent = raw.obj('content');
+        final hadProtectedContent = hasProtectedContent;
         if (rawContent?.type == 'messageChatHasProtectedContentToggled') {
           hasProtectedContent =
               rawContent?.boolean('new_has_protected_content') ??
@@ -56,7 +57,14 @@ extension ChatViewModelUpdates on ChatViewModel {
           notifyListeners();
           return;
         }
-        _merge([message]);
+        _applyKnownSender(message);
+        // Protection changes what every bubble offers, not just this one.
+        _mergingLiveMessage = hasProtectedContent == hadProtectedContent;
+        try {
+          _merge([message]);
+        } finally {
+          _mergingLiveMessage = false;
+        }
         _resolveRichMessagesIfNeeded([message]);
         _resolveSendersIfNeeded([message]);
         _resolveRepliesIfNeeded([message]);
@@ -449,7 +457,7 @@ extension ChatViewModelUpdates on ChatViewModel {
         unreadCount = update.integer('unread_count') ?? unreadCount;
         ++_chatReadInboxRevision;
         ++_chatReadStateRevision;
-        notifyListeners();
+        _notifyTranscriptNeutral();
 
       case 'updateChatIsMarkedAsUnread':
         if (update.int64('chat_id') != chatId || isForumTopicTranscript) {
@@ -544,6 +552,7 @@ extension ChatViewModelUpdates on ChatViewModel {
       case 'updateSupergroupFullInfo':
         if (update.int64('supergroup_id') != peerSupergroupId) return;
         final fullInfo = update.obj('supergroup_full_info') ?? update;
+        final hadLinkedDiscussion = hasLinkedDiscussion;
         linkedDiscussionChatId = isChannel
             ? (fullInfo.int64('linked_chat_id') ?? 0)
             : 0;
@@ -552,6 +561,7 @@ extension ChatViewModelUpdates on ChatViewModel {
             ? (fullInfo.int64('direct_messages_chat_id') ?? 0)
             : 0;
         _setPaidMessageStarCount(_paidMessageStars(fullInfo));
+        if (hasLinkedDiscussion != hadLinkedDiscussion) notifyListeners();
         if (isChannel) {
           _clearGroupBotCommands();
         } else {
@@ -584,10 +594,18 @@ extension ChatViewModelUpdates on ChatViewModel {
         }
         if (statusUserId != peerUserId) return;
         peerOnline = status.type == 'userStatusOnline';
+        final previousPresence = peerPresence;
         peerPresence = peerIsBot
             ? AvatarPresence.none
             : TDParse.avatarPresence(status);
         peerStatusText = TDParse.userStatus({'status': status});
+        // The peer's bubbles carry the same presence dot as the header.
+        if (peerPresence != previousPresence) {
+          _bumpMaterializedMessageRevisions([
+            for (final message in messages)
+              if (!message.isOutgoing) message.id,
+          ]);
+        }
         _notifyComposerNeutral();
 
       case 'updateMessageEdited':
@@ -1150,7 +1168,11 @@ extension ChatViewModelUpdates on ChatViewModel {
     }
     _messageIndexesDirty = false;
     _markBlockedMessagesReadThroughVisibleBoundary(_blockedMessageIds);
-    notifyListeners();
+    if (_mergingLiveMessage) {
+      _notifyAppended();
+    } else {
+      notifyListeners();
+    }
   }
 
   bool _isSortedById(List<ChatMessage> list) {
@@ -1585,6 +1607,46 @@ extension ChatViewModelUpdates on ChatViewModel {
     notifyListeners();
   }
 
+  /// Copies [info] onto [m]. Returns whether anything moved.
+  bool _applySenderInfo(ChatMessage m, _SenderInfo info) {
+    if (m.senderName == info.name &&
+        _sameSenderPhoto(m.senderPhoto, info.photo) &&
+        m.senderRole == info.role &&
+        m.senderTitle == (info.title ?? m.senderTitle) &&
+        m.senderIsPremium == info.isPremium &&
+        m.senderIsDeleted == info.isDeleted &&
+        m.senderAccentColorId == info.accentColorId &&
+        m.senderBackgroundEmojiId == info.backgroundEmojiId &&
+        m.senderEmojiStatusId == info.emojiStatusId &&
+        m.senderPresence == info.presence) {
+      return false;
+    }
+    m.senderName = info.name;
+    m.senderPhoto = info.photo;
+    m.senderRole = info.role;
+    m.senderTitle = info.title ?? m.senderTitle;
+    m.senderIsPremium = info.isPremium;
+    m.senderIsDeleted = info.isDeleted;
+    m.senderAccentColorId = info.accentColorId;
+    m.senderBackgroundEmojiId = info.backgroundEmojiId;
+    m.senderEmojiStatusId = info.emojiStatusId;
+    m.senderPresence = info.presence;
+    return true;
+  }
+
+  /// Gives an arriving message the identity its sender already has here.
+  /// Patching it in after the merge published the row costs a second rebuild
+  /// one frame later, for a name this model knew all along.
+  void _applyKnownSender(ChatMessage message) {
+    if (!isGroup) return;
+    final senderIds = _resolvableSenderIds([message]);
+    _primeCachedSenderIdentities(senderIds);
+    for (final senderId in senderIds) {
+      final info = _senderCache[senderId];
+      if (info != null) _applySenderInfo(message, info);
+    }
+  }
+
   void _patchSender(_SenderInfo info, int senderId) {
     _patchSenders(<int, _SenderInfo>{senderId: info});
   }
@@ -1595,36 +1657,22 @@ extension ChatViewModelUpdates on ChatViewModel {
     // this twice per sender, so a whole-transcript walk per call was the bulk
     // of the cost of opening or paging a busy group.
     _ensureMessageIndexes();
-    var changed = false;
+    final changedIds = <int>[];
+    var renamed = false;
+    void patch(ChatMessage message, _SenderInfo info) {
+      final previousName = message.senderName;
+      if (!_applySenderInfo(message, info)) return;
+      changedIds.add(message.id);
+      renamed = renamed || message.senderName != previousName;
+    }
+
     for (final entry in senders.entries) {
       final bucket = _messagesBySenderId[entry.key];
       if (bucket == null) continue;
       final info = entry.value;
       for (final m in bucket) {
         if (m.isOutgoing && !m.senderIsChat) continue;
-        if (m.senderName == info.name &&
-            _sameSenderPhoto(m.senderPhoto, info.photo) &&
-            m.senderRole == info.role &&
-            m.senderTitle == (info.title ?? m.senderTitle) &&
-            m.senderIsPremium == info.isPremium &&
-            m.senderIsDeleted == info.isDeleted &&
-            m.senderAccentColorId == info.accentColorId &&
-            m.senderBackgroundEmojiId == info.backgroundEmojiId &&
-            m.senderEmojiStatusId == info.emojiStatusId &&
-            m.senderPresence == info.presence) {
-          continue;
-        }
-        m.senderName = info.name;
-        m.senderPhoto = info.photo;
-        m.senderRole = info.role;
-        m.senderTitle = info.title ?? m.senderTitle;
-        m.senderIsPremium = info.isPremium;
-        m.senderIsDeleted = info.isDeleted;
-        m.senderAccentColorId = info.accentColorId;
-        m.senderBackgroundEmojiId = info.backgroundEmojiId;
-        m.senderEmojiStatusId = info.emojiStatusId;
-        m.senderPresence = info.presence;
-        changed = true;
+        patch(m, info);
       }
     }
     // Ghost bubbles never join the id/sender indexes (their ids no longer
@@ -1637,31 +1685,20 @@ extension ChatViewModelUpdates on ChatViewModel {
         if (entry == null) continue;
         final info = senders[entry.senderId];
         if (info == null) continue;
-        if (m.senderName != info.name ||
-            !_sameSenderPhoto(m.senderPhoto, info.photo) ||
-            m.senderRole != info.role ||
-            m.senderTitle != (info.title ?? m.senderTitle) ||
-            m.senderIsPremium != info.isPremium ||
-            m.senderIsDeleted != info.isDeleted ||
-            m.senderAccentColorId != info.accentColorId ||
-            m.senderBackgroundEmojiId != info.backgroundEmojiId ||
-            m.senderEmojiStatusId != info.emojiStatusId ||
-            m.senderPresence != info.presence) {
-          m.senderName = info.name;
-          m.senderPhoto = info.photo;
-          m.senderRole = info.role;
-          m.senderTitle = info.title ?? m.senderTitle;
-          m.senderIsPremium = info.isPremium;
-          m.senderIsDeleted = info.isDeleted;
-          m.senderAccentColorId = info.accentColorId;
-          m.senderBackgroundEmojiId = info.backgroundEmojiId;
-          m.senderEmojiStatusId = info.emojiStatusId;
-          m.senderPresence = info.presence;
-          changed = true;
-        }
+        patch(m, info);
       }
     }
-    if (changed) _scheduleCoalescedNotify();
+    if (changedIds.isEmpty) return;
+    if (renamed) {
+      // The rows read the name as well: it decides whether a run carries its
+      // name header.
+      _scheduleCoalescedNotify();
+    } else {
+      // Presence, photo, role and colours are drawn by the sender's own
+      // bubbles and nothing else. A busy group reports a member's presence
+      // several times a second.
+      _bumpMaterializedMessageRevisions(changedIds);
+    }
   }
 
   bool _sameSenderPhoto(TdFileRef? current, TdFileRef? next) {

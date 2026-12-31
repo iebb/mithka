@@ -9,8 +9,11 @@ on:
   workflow_run:
     workflows: [Quality, PR Review Signal]
     types: [completed]
-  push:
-    branches: [master]
+    # Quality on a master push is not PR evidence, and advancing master can only
+    # withdraw readiness, which publication rechecks against live master. The
+    # filter sees head branch names, so a PR from a fork's own master branch
+    # needs a comment or a dispatch instead.
+    branches-ignore: [master]
   workflow_dispatch:
     inputs:
       pr_number:

@@ -139,9 +139,9 @@ class ChatListSearchPill extends StatelessWidget {
       color: c.listHeaderTint,
       padding: isTouchTargetPlatform() && !desktopSidebar
           ? const EdgeInsets.symmetric(horizontal: 16)
-          : const EdgeInsets.fromLTRB(
+          : EdgeInsets.fromLTRB(
               AppSpacing.lg,
-              AppSpacing.md,
+              math.max(0.0, AppSpacing.md - topOverlap),
               AppSpacing.lg,
               AppSpacing.sm,
             ),

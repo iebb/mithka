@@ -193,8 +193,9 @@ else:
         self.assertIn("Retain shipping SDK provenance", workflow)
         quality = (ROOT / ".github/workflows/quality.yml").read_text()
         self.assertIn("python3 -m unittest discover -s test/scripts -p 'apple_shipping_sdk_test.py'", quality)
-        pr = (ROOT / ".github/workflows/apple-pr.yml").read_text()
-        self.assertIn("runs-on: xcode-27", pr)
+        pr = (ROOT / ".github/workflows/platform-builds.yml").read_text()
+        selection = (ROOT / ".github/scripts/platform_builds.py").read_text()
+        self.assertEqual(selection.count('"platform": "ios",\n        "os": "xcode-27"'), 2)
         self.assertIn("apple_shipping_sdk.py select", pr)
         self.assertIn("test_shipping_device_sdk", pr)
 

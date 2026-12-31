@@ -23,6 +23,14 @@ on:
       - 'test/scripts/github_packages_test.py'
       - 'scripts/check_google_play_credentials.py'
       - 'scripts/verify-store-source.sh'
+      - 'scripts/apple_ci_build_number.sh'
+      - 'scripts/apple_marketing_version.sh'
+      - 'scripts/distribute_testflight_groups.rb'
+      - 'ci_scripts/**'
+      - 'ios/ci_scripts/**'
+      - 'test/scripts/apple_ci_build_number_test.rb'
+      - 'test/scripts/apple_marketing_version_test.rb'
+      - 'test/scripts/distribute_testflight_groups_test.rb'
       - 'scripts/record_play_marker.py'
       - 'test/scripts/*store*'
       - 'test/scripts/check_google_play_credentials_test.py'
@@ -47,6 +55,14 @@ on:
       - 'test/scripts/github_packages_test.py'
       - 'scripts/check_google_play_credentials.py'
       - 'scripts/verify-store-source.sh'
+      - 'scripts/apple_ci_build_number.sh'
+      - 'scripts/apple_marketing_version.sh'
+      - 'scripts/distribute_testflight_groups.rb'
+      - 'ci_scripts/**'
+      - 'ios/ci_scripts/**'
+      - 'test/scripts/apple_ci_build_number_test.rb'
+      - 'test/scripts/apple_marketing_version_test.rb'
+      - 'test/scripts/distribute_testflight_groups_test.rb'
       - 'scripts/record_play_marker.py'
       - 'test/scripts/*store*'
       - 'test/scripts/check_google_play_credentials_test.py'
@@ -64,6 +80,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # The Apple build number test compares a commit with its parent.
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
@@ -78,6 +96,9 @@ jobs:
           ruby -Itest test/scripts/app_store_release_test.rb
           ruby -Itest test/scripts/app_store_workflow_test.rb
           ruby -Itest test/scripts/store_release_state_test.rb
+          ruby -Itest test/scripts/apple_ci_build_number_test.rb
+          ruby -Itest test/scripts/apple_marketing_version_test.rb
+          ruby -Itest test/scripts/distribute_testflight_groups_test.rb
           python -m unittest discover -s test/scripts -p 'check_google_play_credentials_test.py' -v
           python -m unittest discover -s test/scripts -p 'store_source_test.py' -v
           python -m unittest discover -s test/scripts -p 'weekly_store_release_test.py' -v

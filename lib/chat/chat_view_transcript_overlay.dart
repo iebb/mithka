@@ -215,6 +215,7 @@ extension _ChatViewTranscript on _ChatViewState {
   void _resetTranscriptPivot() {
     _transcriptPivot = null;
     _transcriptPivotFrozen = false;
+    _markTranscriptStale();
   }
 
   void _scheduleTranscriptPivotFreeze() {
@@ -537,6 +538,7 @@ extension _ChatViewTranscript on _ChatViewState {
     _mobileTextSelectionAreaKey = null;
     _mobileTextSelectionMessageId = null;
     _mobileTextSelectionActive = false;
+    _markTranscriptStale();
     selectionState?.selectableRegion.clearSelection();
   }
 
@@ -556,6 +558,7 @@ extension _ChatViewTranscript on _ChatViewState {
     _lastActionPointerGlobalPosition = null;
     _actionSource = MessageActionSource.normal;
     _reactionExpanded = false;
+    _markTranscriptStale();
     selectionState?.selectableRegion.clearSelection();
   }
 

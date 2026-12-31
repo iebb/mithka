@@ -311,6 +311,40 @@ void main() {
     },
   );
 
+  testWidgets(
+    'search tint reaches the tab divider only while search is visible',
+    (tester) async {
+      await _pumpChatList(tester, updates);
+      final strip = find.byKey(const ValueKey('chat-folder-tabs-visual'));
+      final join = find.byKey(const ValueKey('chat-folder-search-background'));
+      final search = find.byKey(const ValueKey('chat-list-inline-search'));
+      final field = find.byKey(const ValueKey('chat-list-search-hit'));
+      final bottom = tester.getBottomLeft(strip).dy;
+      expect(tester.getTopLeft(join).dy, bottom);
+      expect(tester.getBottomRight(join), tester.getTopRight(search));
+      expect(
+        tester.widget<ColoredBox>(join).color,
+        AppColors.light.listHeaderTint,
+      );
+      expect(tester.getTopLeft(field).dy - bottom, inInclusiveRange(6, 10));
+      final scroll = Scrollable.of(tester.element(search)).position;
+      scroll.jumpTo(tester.getSize(search).height + 1);
+      await tester.pump();
+      expect(join, findsNothing);
+      scroll.jumpTo(0);
+      await tester.pump();
+      expect(join, findsOneWidget);
+      tester.element(strip).read<ThemeController>().showChatListSearch = false;
+      await tester.pumpAndSettle();
+      expect(join, findsNothing);
+      await _dispose(tester);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.linux,
+    }),
+  );
+
   testWidgets('the capsule grows with accessibility text instead of clipping', (
     tester,
   ) async {

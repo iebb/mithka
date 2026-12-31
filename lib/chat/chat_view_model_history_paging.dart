@@ -1240,7 +1240,7 @@ extension ChatViewModelHistory on ChatViewModel {
       if (unreadCount != 0) unreadCount = 0;
       ++_chatReadInboxRevision;
       ++_chatReadStateRevision;
-      notifyListeners();
+      _notifyTranscriptNeutral();
 
       final ghostRead =
           allowTelegramTosViolations &&

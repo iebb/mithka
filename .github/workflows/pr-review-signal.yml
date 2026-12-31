@@ -6,7 +6,9 @@ name: PR Review Signal
 on:
   pull_request:
     branches: [master]
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    # Opening, updating or reopening a PR starts Quality, whose completion
+    # already wakes the controller with the evidence it needs.
+    types: [ready_for_review, edited]
   pull_request_review:
     types: [submitted, edited, dismissed]
   pull_request_review_comment:

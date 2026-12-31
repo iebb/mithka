@@ -1632,6 +1632,11 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     super.initState();
     _sensitiveContentController.addListener(_handleSensitiveContentChange);
     _swipe = MessageSwipeReplyController(vsync: this);
+    _voice.onFailed = (fileId, _) {
+      if (mounted && message.voice?.file?.id == fileId) {
+        showToast(context, AppStrings.t(AppStringKeys.musicPlayerStartFailed));
+      }
+    };
     _paintedContentFlashToken = message.contentFlashToken;
   }
 

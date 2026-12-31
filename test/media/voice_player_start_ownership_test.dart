@@ -208,6 +208,58 @@ void main() {
 
   int count(String method) => native.calls.where((c) => c == method).length;
 
+  test(
+    'a device rejecting playback speed still plays the voice note',
+    () async {
+      final voice = VoicePlayer();
+      addTearDown(voice.dispose);
+      voice.audioSessionActivationOverride = () async => null;
+      voice.fileExistsOverride = (_) async => true;
+      final failures = <int>[];
+      voice.onFailed = (fileId, error) => failures.add(fileId);
+      native.plan('setSpeed', [_Behavior.error, _Behavior.error]);
+
+      await voice.toggleVoice(file(910001));
+      expect(count('startPlayer'), 1);
+      expect(count('setSpeed'), 0);
+      expect(voice.isPlaying, isTrue);
+      expect(failures, isEmpty);
+      expect(count('closePlayer'), 0);
+
+      await voice.cycleSpeed();
+      expect(voice.isPlaying, isTrue);
+      expect(voice.speed, 1);
+      await voice.toggleVoice(file(910001));
+      expect(voice.isPaused, isTrue);
+
+      await voice.stop();
+      await voice.cycleSpeed();
+      expect(voice.speed, 1.5);
+      await voice.toggleVoice(file(910002));
+      expect(count('setSpeed'), 2);
+      expect(voice.speed, 1);
+      expect(voice.isPlaying, isTrue);
+      expect(failures, isEmpty);
+    },
+  );
+
+  test('returning to 1x while stopped resets a retained native rate', () async {
+    final voice = VoicePlayer();
+    addTearDown(voice.dispose);
+    voice.audioSessionActivationOverride = () async => null;
+    voice.fileExistsOverride = (_) async => true;
+    await voice.toggleVoice(file(910001));
+    await voice.cycleSpeed();
+    await voice.stop();
+    await voice.cycleSpeed();
+    await voice.cycleSpeed();
+    expect(voice.speed, 1);
+    expect(count('setSpeed'), 1);
+    await voice.toggleVoice(file(910002));
+    expect(count('setSpeed'), 2);
+    expect(voice.isPlaying, isTrue);
+  });
+
   group('ownership after output preparation', () {
     test(
       'a pause during session activation cancels the native start',

@@ -46,12 +46,21 @@ Quality runs the entire retained suite with `flutter test --concurrency=4`, plus
 formatting, analysis, localization generation checks and the trusted PR review
 controller tests.
 
+Nightly, Play, TestFlight, package and App Review workflows call the same gate.
+There it reuses the newest Quality run on `master` when that run passed and the
+release differs from the tested commit only in the `pubspec.yaml` version, the
+Android version code and the store release notes. Anything else runs in full, and
+PRs, `master` pushes and Flutter upgrades always do.
+
 The explicit default, false, invalid and true compile-time Terms guard runs in
 `.github/workflows/quality.yml` remain required. Their focused files are also
 part of the default discovery run. Do not remove those variants to shorten CI.
 
-Apple PR verification separately runs the retained production glass captures,
-credential-free device/simulator builds and native RunnerTests. Device-only
+Platform builds separately runs the retained production glass captures,
+credential-free device/simulator builds and native RunnerTests on PRs that touch
+the Apple app, and a credential-free Android build on PRs that touch the Android
+app. On `master` it compiles the release builds of the platforms a push affects.
+`.github/scripts/platform_builds.py` holds those rules. Device-only
 media smoke tests remain under `integration_test`; ordinary unit tests do not
 establish device behavior.
 

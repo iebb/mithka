@@ -666,6 +666,7 @@ class ChatListViewModel extends ChangeNotifier {
     for (final s in _map.values) {
       s.isSavedMessages = s.peerUserId == value;
     }
+    _anyRowChanged = true;
     if (LocalPinStore.shared.unlimitedEnabled) {
       unawaited(_refreshPinCap());
       _scheduleLocalPinSync();
@@ -1833,6 +1834,7 @@ class ChatListViewModel extends ChangeNotifier {
       if (!s.isPinned || s.order != order) {
         s.isPinned = true;
         s.order = order;
+        _changedRowIds.add(id);
         changed = true;
       }
     }
@@ -1902,7 +1904,7 @@ class ChatListViewModel extends ChangeNotifier {
   Map<String, dynamic> _reportListFailure(Object error) {
     if (!_disposed) {
       notice = friendlyErrorText(error);
-      notifyListeners();
+      _notifyIfAlive();
     }
     return <String, dynamic>{};
   }
@@ -2764,7 +2766,7 @@ class ChatListViewModel extends ChangeNotifier {
           }
           s.unreadCount = update.integer('unread_count') ?? s.unreadCount;
         });
-        _scheduleBadgeRefresh();
+        _scheduleBadgeRefresh(chatIds: [id]);
         _reevaluateMutedChatFolders(id);
 
       case 'updateChatUnreadMentionCount':
@@ -2776,7 +2778,7 @@ class ChatListViewModel extends ChangeNotifier {
           (s) => s.unreadMentionCount =
               update.integer('unread_mention_count') ?? s.unreadMentionCount,
         );
-        _scheduleBadgeRefresh();
+        _scheduleBadgeRefresh(chatIds: [id]);
         _reevaluateMutedChatFolders(id);
 
       case 'updateChatUnreadReactionCount':
@@ -2788,7 +2790,7 @@ class ChatListViewModel extends ChangeNotifier {
           (s) => s.unreadReactionCount =
               update.integer('unread_reaction_count') ?? s.unreadReactionCount,
         );
-        _scheduleBadgeRefresh();
+        _scheduleBadgeRefresh(chatIds: [id]);
         _reevaluateMutedChatFolders(id);
 
       case 'updateChatIsMarkedAsUnread':
@@ -2799,13 +2801,13 @@ class ChatListViewModel extends ChangeNotifier {
           (s) =>
               s.isMarkedUnread = update.boolean('is_marked_as_unread') ?? false,
         );
-        _scheduleBadgeRefresh();
+        _scheduleBadgeRefresh(chatIds: [id]);
 
       case 'updateChatTitle':
         final id = update.int64('chat_id');
         if (id == null) return;
         _mutate(id, (s) => s.title = update.str('title') ?? s.title);
-        _scheduleBadgeRefresh();
+        _scheduleBadgeRefresh(chatIds: [id]);
 
       case 'updateChatNotificationSettings':
         final id = update.int64('chat_id');
@@ -2821,13 +2823,13 @@ class ChatListViewModel extends ChangeNotifier {
             ),
           );
         });
-        _scheduleBadgeRefresh();
+        _scheduleBadgeRefresh(chatIds: [id]);
 
       case 'updateChatPhoto':
         final id = update.int64('chat_id');
         if (id == null) return;
         _mutate(id, (s) => s.photo = TDParse.smallPhoto(update.obj('photo')));
-        _scheduleBadgeRefresh();
+        _scheduleBadgeRefresh(chatIds: [id]);
 
       case 'updateCommunity':
         final community = update.obj('community');
@@ -2888,7 +2890,7 @@ class ChatListViewModel extends ChangeNotifier {
         final status = update.obj('status');
         if (userId == null || status == null) return;
         final presence = TDParse.avatarPresence(status);
-        var changed = false;
+        final changedIds = <int>[];
         for (final chatId in _chatsByPeerUser[userId] ?? const <int>[]) {
           final chat = _map[chatId] ?? _communityDirectoryChats[chatId];
           // A bot's status update never lights the dot, even before its
@@ -2899,9 +2901,9 @@ class ChatListViewModel extends ChangeNotifier {
             continue;
           }
           chat.peerPresence = presence;
-          changed = true;
+          changedIds.add(chatId);
         }
-        if (changed) _scheduleBadgeRefresh();
+        if (changedIds.isNotEmpty) _scheduleBadgeRefresh(chatIds: changedIds);
     }
   }
 
@@ -3014,6 +3016,7 @@ class ChatListViewModel extends ChangeNotifier {
     final s = _map[id] ?? _communityDirectoryChats[id];
     if (s == null) return;
     body(s);
+    _changedRowIds.add(id);
   }
 
   void _applyPositions(int id, List<Map<String, dynamic>>? positions) {
@@ -3260,7 +3263,7 @@ class ChatListViewModel extends ChangeNotifier {
           if (supergroup.boolean('is_forum') != true) return;
           _mutate(summary.id, (s) => s.isForum = true);
           // Changes how the row draws, not where it sorts.
-          _scheduleBadgeRefresh();
+          _scheduleBadgeRefresh(chatIds: [summary.id]);
         })
         .catchError((_) {})
         .whenComplete(() => _resolvingForums.remove(summary.id));
@@ -3867,7 +3870,7 @@ class ChatListViewModel extends ChangeNotifier {
       coalescedUpdates: coalescedUpdates,
       folderSelected: folderId != null,
     );
-    _notifyIfAlive();
+    patched ? _notifyChangedRows() : _notifyIfAlive();
   }
 
   /// Moves only the [dirty] chats in [_chats] and [_archived]: drop them,
@@ -4050,8 +4053,10 @@ class ChatListViewModel extends ChangeNotifier {
     if (_disposed) return;
     if (chatId == null) {
       _resortNeedsFull = true;
+      _anyRowChanged = true;
     } else {
       _resortDirtyIds.add(chatId);
+      _changedRowIds.add(chatId);
     }
     // Community grouping (collapse, access, membership) is mutated in place by
     // callers that then schedule a resort, so drop the projection here too.
@@ -4084,24 +4089,35 @@ class ChatListViewModel extends ChangeNotifier {
   /// that still had unread messages emits `updateChatReadInbox` while the pop
   /// transition is running, so that resort landed mid-animation and changed no
   /// position at all.
-  void _scheduleBadgeRefresh() {
+  ///
+  /// A caller that knows which rows it changed names them with [chatIds], so
+  /// the list rebuilds those alone; without it every row is rebuilt.
+  void _scheduleBadgeRefresh({Iterable<int>? chatIds}) {
     if (_disposed) return;
+    if (chatIds == null) {
+      _anyRowChanged = true;
+    } else {
+      _changedRowIds.addAll(chatIds);
+    }
     // A resort already pending rebuilds the badges too, and it still has to run
     // because something else moved the list.
     if (_resortTimer != null) return;
     if (_badgeTimer != null) return;
-    _badgeTimer = Timer(const Duration(milliseconds: 50), _refreshBadges);
+    _badgeTimer = Timer(
+      const Duration(milliseconds: 50),
+      () => _refreshBadges(everyRow: false),
+    );
   }
 
   /// Recomputes the folder badges and republishes the list, leaving the sort and
   /// the entry caches alone. Also the synchronous half of
   /// [_scheduleBadgeRefresh], for the paths a user is watching.
-  void _refreshBadges() {
+  void _refreshBadges({bool everyRow = true}) {
     _badgeTimer?.cancel();
     _badgeTimer = null;
     if (_disposed) return;
     _refreshFolderUnreadCounts();
-    _notifyIfAlive();
+    everyRow ? _notifyIfAlive() : _notifyChangedRows();
   }
 
   @visibleForTesting
@@ -4127,8 +4143,33 @@ class ChatListViewModel extends ChangeNotifier {
   Future<void> ingestRawChatForTesting(Map<String, dynamic> raw) =>
       _ingestRawChat(raw);
 
-  void _notifyIfAlive() {
-    if (!_disposed) notifyListeners();
+  /// The rows changed since the last notification, collected as the updates
+  /// name them. [_anyRowChanged] covers every change that names none.
+  final Set<int> _changedRowIds = {};
+  bool _anyRowChanged = false;
+  Set<int>? _notifiedRowIds;
+
+  /// The chats whose rows the notification now being delivered changed, or
+  /// null when it could have changed any of them. Null is the default: only
+  /// [_notifyChangedRows] narrows it. Everything around the rows — order,
+  /// header, folder badges — can move with either kind.
+  Set<int>? get notifiedRowIds => _notifiedRowIds;
+
+  void _notifyIfAlive() => _deliver(null);
+
+  /// Notifies that only the rows named since the last notification changed.
+  void _notifyChangedRows() =>
+      _deliver(_anyRowChanged ? null : Set.unmodifiable(_changedRowIds));
+
+  void _deliver(Set<int>? rowIds) {
+    _changedRowIds.clear();
+    _anyRowChanged = false;
+    if (_disposed) return;
+    // A listener can act on the model and notify again from inside this one.
+    final outer = _notifiedRowIds;
+    _notifiedRowIds = rowIds;
+    notifyListeners();
+    _notifiedRowIds = outer;
   }
 
   void _finishInitialLoadingIfNeeded() {
@@ -4355,7 +4396,7 @@ class ChatListViewModel extends ChangeNotifier {
             _setLastSender(name, chatId);
           }
           // A sender name is display-only: no sort key or grouping reads it.
-          _scheduleBadgeRefresh();
+          _scheduleBadgeRefresh(chatIds: targets);
         })
         .catchError((_) {
           _resolvingSenders.remove(key);
@@ -4382,7 +4423,7 @@ class ChatListViewModel extends ChangeNotifier {
             if (_lastSenderKeys[chatId] != key) continue;
             _setLastSender(title, chatId);
           }
-          _scheduleBadgeRefresh();
+          _scheduleBadgeRefresh(chatIds: targets);
         })
         .catchError((_) {
           _resolvingSenders.remove(key);

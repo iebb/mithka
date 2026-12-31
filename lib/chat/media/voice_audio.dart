@@ -195,6 +195,8 @@ class VoicePlayer extends ChangeNotifier {
   Duration position = Duration.zero;
   Duration total = Duration.zero;
   double speed = 1;
+  // Some backends retain the last rate across stops, others start at 1x.
+  double _lastAppliedSpeed = 1;
   void Function(int fileId)? onFinished;
 
   /// Notified with the file id whose playback failed to start. Unlike
@@ -327,6 +329,7 @@ class VoicePlayer extends ChangeNotifier {
     final retired = _player;
     final wasOpened = _opened;
     _player = null;
+    _lastAppliedSpeed = 1;
     _opened = false;
     _opening = null;
     // Callbacks still registered on the retired instance may fire at any
@@ -779,7 +782,12 @@ class VoicePlayer extends ChangeNotifier {
           .timeout(nativeCallTimeout);
       _startAttempts = 0; // A clean start resets the retry budget.
       if (_disposed || generation != _playbackGeneration) return;
-      await startOn.setSpeed(speed);
+      // Normal playback needs no rate command. Some native players can
+      // play a recording but reject speed changes, even a request for 1x.
+      if (speed != 1 || _lastAppliedSpeed != 1) {
+        await _applySpeed(startOn, speed, fallback: 1);
+        if (_disposed || generation != _playbackGeneration) return;
+      }
       if (fromMs > 0) {
         await startOn.seekToPlayer(Duration(milliseconds: fromMs));
       }
@@ -865,19 +873,39 @@ class VoicePlayer extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _applySpeed(
+    FlutterSoundPlayer player,
+    double requested, {
+    required double fallback,
+  }) async {
+    final generation = _playbackGeneration;
+    try {
+      await player.setSpeed(requested);
+      if (identical(player, _player)) _lastAppliedSpeed = requested;
+    } catch (_) {
+      // Keep the successful start and leave newer playback requests alone.
+      if (_disposed ||
+          generation != _playbackGeneration ||
+          speed != requested) {
+        return;
+      }
+      speed = fallback;
+      notifyListeners();
+    }
+  }
+
   Future<void> cycleSpeed() async {
+    final previous = speed;
     speed = switch (speed) {
       < 1.25 => 1.5,
       < 1.75 => 2,
       _ => 1,
     };
     final player = _player;
-    if (_opened && player != null && (player.isPlaying || player.isPaused)) {
-      try {
-        await player.setSpeed(speed);
-      } catch (_) {}
-    }
     notifyListeners();
+    if (_opened && player != null && (player.isPlaying || player.isPaused)) {
+      await _applySpeed(player, speed, fallback: previous);
+    }
   }
 
   Future<void> _handleInterruption(AudioInterruptionEvent event) async {

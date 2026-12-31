@@ -707,8 +707,12 @@ test('privileged workflow uses master only, hosted runners, no schedule and no i
   assert.match(signal, /permissions: \{\}/);
   assert.ok(!signal.includes('checkout@'));
   assert.doesNotMatch(workflow, /^  pull_request(?:_target)?:/m);
-  assert.match(signal, /^  pull_request:\n    branches: \[master\]\n    types: \[opened, synchronize, reopened, ready_for_review, edited\]/m);
-  assert.match(workflow, /workflows: \[Quality, PR Review Signal\]/);
+  assert.match(signal, /^  pull_request:\n    branches: \[master\]\n(?:    #.*\n)*    types: \[ready_for_review, edited\]\n/m);
+  // Quality wakes the controller for every head the signal leaves out, so it
+  // must keep GitHub's default opened, synchronize and reopened types.
+  assert.match(quality, /^  pull_request:\n  push:\n/m);
+  assert.match(workflow, /^    workflows: \[Quality, PR Review Signal\]\n    types: \[completed\]\n(?:    #.*\n)*    branches-ignore: \[master\]\n/m);
+  assert.doesNotMatch(workflow, /^  push:/m);
   assert.ok(!workflow.includes('uses: ./.github/workflows/quality.yml'));
   assert.ok(!workflow.includes('refs/pull/'));
   assert.match(quality, /name: Merge snapshot \$\{\{ github.sha \}\} base/);

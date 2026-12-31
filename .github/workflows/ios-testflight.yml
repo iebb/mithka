@@ -39,6 +39,9 @@ jobs:
   quality:
     name: Required quality gate
     needs: source
+    permissions:
+      actions: read
+      contents: read
     uses: ./.github/workflows/quality.yml
 
   archive-upload:
