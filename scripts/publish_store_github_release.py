@@ -119,6 +119,8 @@ def verify_build(run, jobs, artifacts, source, controller, version):
         ):
             continue
         raise Error("unexpected or unsuccessful package job")
+    # Windows debug symbols stay in the run; they are not a release package.
+    artifacts = [a for a in artifacts if not a["name"].startswith("symbols-windows-")]
     names = [artifact["name"] for artifact in artifacts]
     dates = {
         match[1]

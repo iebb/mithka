@@ -248,6 +248,56 @@ echo "Filename: $prefix$name" > "$name.zsync"
                 self.assertEqual(code, 0)
                 self.assertIn("::error title=Released without calls::", output)
 
+    def test_windows_symbols_are_kept_but_never_published(self):
+        desktop, rest = WORKFLOW.split("\n  build-desktop:\n")[1].split(
+            "\n  build-ohos:\n"
+        )
+        self.assertLess(
+            desktop.index("- name: Collect Windows debug symbols"),
+            desktop.index("- name: Prune Windows release bundle"),
+        )
+        self.assertIn("name: symbols-windows-${{ matrix.architecture }}-", desktop)
+        self.assertIn("'desktop-macos-*' || '!symbols-*' }}", rest)
+        script = program("Collect Windows debug symbols").replace(
+            "${{ matrix.architecture }}", "x64"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            build = root / "build/windows/x64"
+            for name, text in {
+                "runner/Release/mithka.exe": "",
+                "runner/Release/mithka.pdb": "linker",
+                "runner/mithka.dir/Release/mithka.pdb": "compiler",
+                "runner/Release/record_windows_plugin.dll": "",
+                "plugins/record_windows/Release/record_windows_plugin.pdb": "linker",
+                "plugins/record_windows/record_windows_plugin.dir/Release/"
+                "record_windows_plugin.pdb": "compiler",
+                "runner/Release/tdjson.dll": "",
+                "plugins/other/Release/unused.pdb": "linker",
+            }.items():
+                path = build / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+
+            def collect():
+                return subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", script],
+                    cwd=root,
+                    env=dict(os.environ, RUNNER_TEMP=str(root)),
+                    capture_output=True,
+                    text=True,
+                ).returncode
+
+            self.assertEqual(collect(), 0)
+            self.assertEqual(
+                {path.name: path.read_text() for path in (root / "symbols").iterdir()},
+                {"mithka.pdb": "linker", "record_windows_plugin.pdb": "linker"},
+            )
+            for path in (root / "symbols").iterdir():
+                path.unlink()
+            (build / "runner/Release/mithka.pdb").unlink()
+            self.assertNotEqual(collect(), 0)
+
     def test_store_checks_leave_no_skipped_job_on_a_pull_request(self):
         checks = (ROOT / ".github/workflows/store-checks.yml").read_text()
         jobs = checks.split("\njobs:\n")[1]

@@ -567,6 +567,10 @@ jobs:
           if (-not (Test-Path 'build/windows/${{ matrix.architecture }}/runner/Release/mithka.exe')) {
             throw 'Expected Windows release executable is missing'
           }
+          # Releases keep this file to read crash reports.
+          if (-not (Test-Path 'build/windows/${{ matrix.architecture }}/runner/Release/mithka.pdb')) {
+            throw 'Expected Windows debug symbols are missing'
+          }
 
       - name: Prune Windows release bundle
         if: matrix.platform == 'windows'

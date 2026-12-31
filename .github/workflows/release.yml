@@ -712,6 +712,36 @@ jobs:
             --dart-define="CI_BUILD_STAMP=${{ needs.prepare.outputs.build_stamp }}" `
             --dart-define="SENTRY_DSN=$env:SENTRY_DSN"
 
+      # A crash report from Windows only holds addresses; these files turn them
+      # back into function names. Pruning removes them from the packages.
+      - name: Collect Windows debug symbols
+        if: matrix.platform == 'windows'
+        continue-on-error: true
+        shell: bash
+        run: |
+          build="build/windows/${{ matrix.architecture }}"
+          symbols="$RUNNER_TEMP/symbols"
+          mkdir -p "$symbols"
+          for module in "$build"/runner/Release/*.exe "$build"/runner/Release/*.dll; do
+            name="$(basename "${module%.*}").pdb"
+            # The compiler keeps its own file of the same name under *.dir.
+            pdb="$(find "$build" -path '*/Release/*' ! -path '*.dir/*' -name "$name" -print -quit)"
+            if [[ -n "$pdb" ]]; then cp "$pdb" "$symbols/"; fi
+          done
+          ls -lh "$symbols"
+          test -s "$symbols/mithka.pdb"
+
+      - name: Upload Windows debug symbols
+        if: matrix.platform == 'windows'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          # The release job skips this name, so symbols are never published.
+          name: symbols-windows-${{ matrix.architecture }}-${{ needs.prepare.outputs.release_date }}
+          path: ${{ runner.temp }}/symbols/*.pdb
+          retention-days: 90
+          if-no-files-found: warn
+
       - name: Prune Windows release bundle
         if: matrix.platform == 'windows'
         shell: bash
@@ -1466,7 +1496,7 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
-          pattern: ${{ inputs.macos_only && 'desktop-macos-*' || '*' }}
+          pattern: ${{ inputs.macos_only && 'desktop-macos-*' || '!symbols-*' }}
 
       - name: Verify and list artifacts
         env:

@@ -103,6 +103,16 @@ class StorePublicationTest(unittest.TestCase):
             PUBLISHER.verify_build(run, jobs, artifacts, SOURCE, CONTROLLER, "1.8.8"),
             "20261027",
         )
+        symbols = [
+            {"name": f"symbols-windows-{arch}-20261027", "expired": True}
+            for arch in ("x64", "arm64")
+        ]
+        self.assertEqual(
+            PUBLISHER.verify_build(
+                run, jobs, artifacts + symbols, SOURCE, CONTROLLER, "1.8.8"
+            ),
+            "20261027",
+        )
         for index in range(9):
             changed = copy.deepcopy(jobs)
             changed[index]["conclusion"] = "failure"
