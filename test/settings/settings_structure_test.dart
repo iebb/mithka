@@ -18,6 +18,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mithka/app/app_navigator.dart';
+import 'package:mithka/app/desktop/desktop_utility_window.dart';
 import 'package:mithka/auth/account_store.dart';
 import 'package:mithka/auth/auth_manager.dart';
 import 'package:mithka/components/ui_components.dart';
@@ -28,6 +30,7 @@ import 'package:mithka/settings/appearance/appearance_view.dart';
 import 'package:mithka/settings/developer_mode_controller.dart';
 import 'package:mithka/settings/privacy_security/kept_messages_settings_view.dart';
 import 'package:mithka/settings/settings_view.dart';
+import 'package:mithka/tdlib/td_client.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
@@ -58,6 +61,7 @@ Future<ThemeController> _pump(WidgetTester tester, Widget home) async {
         ChangeNotifierProvider<MithkaProService>.value(value: pro),
       ],
       child: MaterialApp(
+        navigatorKey: appNavigatorKey,
         locale: const Locale('en'),
         localizationsDelegates: const [
           AppLocalizations.delegate,
@@ -86,6 +90,69 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(const {});
   });
+
+  testWidgets(
+    'Windows Settings stays in the primary window and follows its owner',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'drachma.accountSummaries': jsonEncode([
+          AccountSummary(
+            slot: 0,
+            userId: 42,
+            name: 'Alpha',
+            phone: '',
+          ).toJson(),
+        ]),
+      });
+      TdClient.shared.configureProxy(
+        TdClientProxyTransport(
+          accountSlot: 0,
+          accountUserId: 42,
+          query: (_) async => {'@type': 'ok'},
+          send: (_) async {},
+          updates: const Stream.empty(),
+        ),
+      );
+      addTearDown(TdClient.shared.closeProxy);
+      await _pump(tester, const SizedBox.expand());
+      tester.view.physicalSize = const Size(1280, 800);
+      const settings = DesktopUtilityWindowArguments(
+        kind: DesktopUtilityWindowKind.settings,
+        accountSlot: 0,
+        accountUserId: 42,
+        title: 'Settings',
+        localeTag: 'en',
+        dark: false,
+      );
+      final service = DesktopUtilityWindowService.instance;
+      expect(await service.open(settings), isTrue);
+      expect(await service.open(settings), isTrue);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('settings-split-layout')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('desktop-panel-done')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsView), findsNothing);
+
+      tester.view.physicalSize = const Size(700, 600);
+      expect(await service.open(settings), isTrue);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('settings-compact-layout')),
+        findsOneWidget,
+      );
+      appNavigatorKey.currentContext!
+          .read<AccountStore>()
+          .debugSetActiveSlotForTesting(1);
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsView), findsNothing);
+      expect(await service.open(settings), isFalse);
+      expect(appNavigatorKey.currentState!.canPop(), isFalse);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
 
   group('first-level index', () {
     testWidgets('entries use the theme glyph, not multicolour tiles', (
