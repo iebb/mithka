@@ -196,6 +196,17 @@ echo "Filename: $prefix$name" > "$name.zsync"
         store = (ROOT / ".github/workflows/weekly-store-release.yml").read_text()
         self.assertIn("PRERELEASE: 'false'", store)
 
+    def test_store_checks_leave_no_skipped_job_on_a_pull_request(self):
+        checks = (ROOT / ".github/workflows/store-checks.yml").read_text()
+        jobs = checks.split("\njobs:\n")[1]
+        self.assertEqual(re.findall(r"^  ([\w-]+):$", jobs, re.M), ["tests"])
+        self.assertNotRegex(jobs, r"(?m)^    if:")
+        steps = re.split(r"\n      - ", jobs)
+        credentials = [step for step in steps if "secrets." in step]
+        self.assertEqual(len(credentials), 2)
+        for step in credentials:
+            self.assertIn("if: env.CHECK_CREDENTIALS == 'true'", step)
+
     def test_sync_pins_plain_tag_with_nightly_and_skips_reserved_patches(self):
         sync = (ROOT / ".github/workflows/sync-nightly.yml").read_text()
         script = textwrap.dedent(sync.split("id: sync\n        run: |\n")[1].split(

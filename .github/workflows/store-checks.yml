@@ -73,10 +73,24 @@ on:
 permissions:
   contents: read
 
+env:
+  # The credential checks below only run when master dispatches them. They are
+  # steps rather than jobs because a skipped job is a skipped check on every
+  # pull request, and the merge gate accepts only successful checks.
+  CHECK_CREDENTIALS: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'iebb/mithka' && github.ref == 'refs/heads/master' }}
+
 jobs:
   tests:
     # Keep the real IPA/plutil provenance tests enabled.
     runs-on: macos-26
+    timeout-minutes: 30
+    # An empty name means no environment, so only a dispatch on master can
+    # read the Google Play credential, and only it takes the Play upload lock.
+    environment: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && 'google-play-production' || '' }}
+    concurrency:
+      group: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && 'google-play-publication' || format('store-checks-{0}', github.run_id) }}
+      cancel-in-progress: false
+      queue: max
     steps:
       - uses: actions/checkout@v7
         with:
@@ -124,15 +138,8 @@ jobs:
             .github/workflows/github-store-publish.yml \
             .github/workflows/store-checks.yml
 
-  asc-credentials:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'iebb/mithka' && github.ref == 'refs/heads/master'
-    needs: tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
       - name: Check App Store Connect access without writes
+        if: env.CHECK_CREDENTIALS == 'true'
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -156,31 +163,16 @@ jobs:
             puts "App Store Connect credential verified for Mithka."
           '
 
-  play-credentials:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'iebb/mithka' && github.ref == 'refs/heads/master'
-    needs: tests
-    runs-on: ubuntu-latest
-    environment: google-play-production
-    concurrency:
-      group: google-play-publication
-      cancel-in-progress: false
-      queue: max
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - run: python -m pip install -r scripts/requirements-store-checks.txt
       - name: Verify Google Play app access and discard the temporary edit
+        if: env.CHECK_CREDENTIALS == 'true'
         env:
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           GOOGLE_PLAY_STATE_PATH: ${{ runner.temp }}/play-state.json
           EXPECTED_PLAY_VERSION_CODE: ${{ inputs.expected_play_version_code }}
         run: python scripts/check_google_play_credentials.py
       - name: Retain public version-code state
-        uses: actions/upload-artifact@v6
+        if: env.CHECK_CREDENTIALS == 'true'
+        uses: actions/upload-artifact@v7
         with:
           name: play-state
           path: ${{ runner.temp }}/play-state.json
