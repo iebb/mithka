@@ -866,7 +866,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
 
   // TDLib recovery, resume persistence, and native PiP remain host-owned. The
   // reusable player independently refreshes its chrome at a throttled cadence.
-  void _onTick() {
+  void _handleControllerTick() {
     final value = _controller?.value;
     if (value != null && !value.hasError) {
       if (!value.isBuffering) {
@@ -1508,7 +1508,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     final uri = _systemPiPSourceUri();
     if (c == null || !c.value.isInitialized || uri == null) return;
     if (!await _isFVideoPictureInPictureSupported()) return;
-    if (!mounted) return;
+    if (!mounted || !identical(c, _controller)) return;
 
     final server = _streamServer;
     final shouldCancelOnStop =
@@ -1542,7 +1542,8 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       onRestoreRequested: handlers.onRestoreRequested,
       onStop: handlers.onStop,
     );
-    if (!mounted || _systemPiPId != id) {
+    if (!mounted || !identical(c, _controller) || _systemPiPId != id) {
+      if (_systemPiPId == id) _systemPiPId = null;
       if (prepared) unawaited(FVideoPictureInPicture.cancelPrepared(id));
       return;
     }

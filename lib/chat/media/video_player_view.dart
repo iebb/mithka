@@ -550,6 +550,13 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   }
 
   VideoPlayerController? _controller;
+
+  // Extension method tear-offs are fresh closures. Use an instance method
+  // so removeListener matches the original callback, even during PiP handoff.
+  void _onTick() {
+    if (mounted) _handleControllerTick();
+  }
+
   final FVideoThumbnailCache _scrubThumbnailCache = FVideoThumbnailCache();
   bool _nextVideoPrewarmed = false;
 
