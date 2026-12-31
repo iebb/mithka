@@ -13,10 +13,11 @@ import 'package:dlibphonenumber/dlibphonenumber.dart';
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
-import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/country_flag.dart';
+import '../components/list_keyboard.dart';
 import '../components/ui_components.dart';
+import '../platform/adaptive_platform.dart';
 import '../theme/app_theme.dart';
 import 'telegram_country_names.dart';
 
@@ -391,6 +392,7 @@ class CountryPickerView extends StatefulWidget {
 
 class _CountryPickerViewState extends State<CountryPickerView> {
   final _controller = TextEditingController();
+  final _searchFocus = FocusNode();
   Map<String, String> _telegramNames = TelegramCountryNames.shared.cached;
   String _query = '';
 
@@ -433,6 +435,7 @@ class _CountryPickerViewState extends State<CountryPickerView> {
   @override
   void dispose() {
     _controller.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -450,88 +453,59 @@ class _CountryPickerViewState extends State<CountryPickerView> {
           Container(
             color: c.background,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Container(
-              height: 38,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: c.insetFill,
-                borderRadius: BorderRadius.circular(AppRadius.control),
-              ),
-              child: Row(
-                children: [
-                  AppIcon(
-                    HeroAppIcons.magnifyingGlass,
-                    size: 18,
-                    color: c.textSecondary,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      onChanged: (v) => setState(() => _query = v),
-                      style: TextStyle(color: c.textPrimary, fontSize: 15),
-                      decoration: InputDecoration(
-                        hintText: AppStringKeys.countryPickerSearchPlaceholder
-                            .l10n(context),
-                        hintStyle: TextStyle(color: c.textTertiary),
-                        border: InputBorder.none,
-                        isCollapsed: true,
-                      ),
-                    ),
-                  ),
-                  if (_query.isNotEmpty)
-                    GestureDetector(
-                      onTap: () => setState(() {
-                        _controller.clear();
-                        _query = '';
-                      }),
-                      child: AppIcon(
-                        HeroAppIcons.xmark,
-                        size: 18,
-                        color: c.textTertiary,
-                      ),
-                    ),
-                ],
-              ),
+            child: SettingsSearchField(
+              hintText: AppStringKeys.countryPickerSearchPlaceholder,
+              controller: _controller,
+              focusNode: _searchFocus,
+              // With a keyboard, a country is quicker typed than found.
+              autofocus: isDesktopTargetPlatform(),
+              onWhite: true,
+              onChanged: (v) => setState(() => _query = v),
             ),
           ),
           Expanded(
             child: Container(
               color: c.background,
-              child: ListView.builder(
-                itemCount: _results.length,
-                itemBuilder: (context, i) {
-                  final country = _results[i];
-                  return AppInteractiveSurface(
-                    onTap: () {
-                      widget.onSelect(country);
-                      Navigator.of(context).pop();
-                    },
-                    child: Container(
-                      height: 48,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Row(
-                        children: [
-                          CountryFlag(iso: country.iso),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              _displayName(country),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyle.body(c.textPrimary),
-                            ),
+              child: ListKeyboard(
+                field: _searchFocus,
+                child: ListView.builder(
+                  itemCount: _results.length,
+                  itemBuilder: (context, i) {
+                    final country = _results[i];
+                    return ListKeyboardRow(
+                      id: country.iso,
+                      child: AppInteractiveSurface(
+                        onTap: () {
+                          widget.onSelect(country);
+                          Navigator.of(context).pop();
+                        },
+                        child: Container(
+                          height: 48,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Row(
+                            children: [
+                              CountryFlag(iso: country.iso),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  _displayName(country),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyle.body(c.textPrimary),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '+${country.dial}',
+                                style: AppTextStyle.body(c.textSecondary),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '+${country.dial}',
-                            style: AppTextStyle.body(c.textSecondary),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
           ),

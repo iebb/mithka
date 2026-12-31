@@ -96,6 +96,15 @@ class FavoriteStickerStore extends ChangeNotifier {
     _loadAccountExtras();
   }
 
+  /// Takes the switch over after another window changed it. The stickers are
+  /// left alone: writes to them may still be on their way.
+  void syncSwitch(SharedPreferences prefs) {
+    final value = prefs.getBool(unlimitedPreferenceKey) ?? false;
+    if (_unlimited == value) return;
+    _unlimited = value;
+    notifyListeners();
+  }
+
   /// Turns the switch on or off.
   ///
   /// Turning it off keeps any saved extras dormant in the preference store

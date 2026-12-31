@@ -8,6 +8,7 @@ import '../chat/chat_picker_view.dart';
 import '../chat/composer/location_picker_view.dart';
 import '../chat/media/image_edit_view.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/discard_guard.dart';
 import '../components/labeled_tap.dart';
 import '../components/toast.dart';
@@ -134,7 +135,8 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
     if (chatId == null) return;
     try {
       final response = await _service.albums(chatId);
-      for (final album in response.objects('albums') ?? const []) {
+      for (final album
+          in response.objects('albums') ?? const <Map<String, dynamic>>[]) {
         final id = album.integer('id');
         if (id != null) {
           _albums.add(_StoryAlbumChoice(id, album.str('name') ?? 'Album'));
@@ -233,8 +235,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
   }
 
   Widget _sheetAction(String label, AppIconData icon, String value) =>
-      GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      AppInteractiveSurface(
         onTap: () => Navigator.of(context).pop(value),
         child: SizedBox(
           height: 54,
@@ -243,7 +244,14 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
               const SizedBox(width: 20),
               AppIcon(icon, size: 22, color: AppTheme.brand),
               const SizedBox(width: 14),
-              Text(label, style: TextStyle(color: context.colors.textPrimary)),
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(color: context.colors.textPrimary),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
         ),
@@ -443,8 +451,8 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
               '😮',
               '👎',
             ])
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              AppInteractiveSurface(
+                borderRadius: BorderRadius.circular(AppRadius.card),
                 onTap: () => Navigator.of(sheetContext).pop(emoji),
                 child: Container(
                   width: 48,
@@ -525,8 +533,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                             const InsetDivider(leadingInset: 16),
                         itemBuilder: (context, index) {
                           final message = messages[index];
-                          return GestureDetector(
-                            behavior: HitTestBehavior.opaque,
+                          return AppInteractiveSurface(
                             onTap: () =>
                                 Navigator.of(sheetContext).pop(message),
                             child: Padding(
@@ -662,7 +669,8 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
         'limit': 100,
       });
       final gifts = <(String, String)>[];
-      for (final received in response.objects('gifts') ?? const []) {
+      for (final received
+          in response.objects('gifts') ?? const <Map<String, dynamic>>[]) {
         final sent = received.obj('gift');
         if (sent?.type != 'sentGiftUpgraded') continue;
         final gift = sent?.obj('gift');
@@ -687,8 +695,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
             shrinkWrap: true,
             itemCount: gifts.length,
             separatorBuilder: (_, _) => const InsetDivider(leadingInset: 16),
-            itemBuilder: (context, index) => GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            itemBuilder: (context, index) => AppInteractiveSurface(
               onTap: () => Navigator.of(sheetContext).pop(gifts[index].$1),
               child: SizedBox(
                 height: 54,
@@ -769,8 +776,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
             itemBuilder: (context, index) {
               final target = _targets[index];
               final active = target.id == _targetChatId;
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              return AppInteractiveSurface(
                 onTap: () => Navigator.of(sheetContext).pop(target.id),
                 child: SizedBox(
                   height: 54,
@@ -825,7 +831,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
     try {
       final capability = await _service.canPost(chatId);
       if (capability.type != 'canPostStoryResultOk') {
-        throw StateError(_capabilityMessage(capability));
+        throw StateError(storyLimitMessage(capability.type));
       }
       final caption = await _service.captionEntities(_caption.text.trim());
       final prepared = <StoryMediaDraft>[];
@@ -913,11 +919,8 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
       if (!mounted) return;
       showToast(
         context,
-        posted == 1
-            ? AppStrings.t(AppStringKeys.storyPublished)
-            : AppStrings.t(AppStringKeys.storyPublishedCount, {
-                'count': posted,
-              }),
+        // It is only on its way: the account notices tell how it ended.
+        AppStrings.plural(AppStringKeys.storyUploading, posted),
       );
       Navigator.of(context).pop(true);
     } catch (error) {
@@ -928,7 +931,10 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
               ? AppStrings.t(AppStringKeys.storyAuthoringPublishFailedValue1, {
                   'value1': error,
                 })
-              : '$posted stories published before an error: $error',
+              : AppStrings.t(AppStringKeys.storyAuthoringPartlyPublished, {
+                  'value1': posted,
+                  'value2': error,
+                }),
         );
       }
     } finally {
@@ -941,31 +947,6 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
     }
   }
 
-  String _capabilityMessage(Map<String, dynamic> result) =>
-      switch (result.type) {
-        'canPostStoryResultPremiumNeeded' => AppStrings.t(
-          AppStringKeys.storyAuthoringPremiumRequired,
-        ),
-        'canPostStoryResultBoostNeeded' => AppStrings.t(
-          AppStringKeys.storyAuthoringBoostsNeeded,
-        ),
-        'canPostStoryResultActiveStoryLimitExceeded' => AppStrings.t(
-          AppStringKeys.storyAuthoringActiveLimitReached,
-        ),
-        'canPostStoryResultWeeklyLimitExceeded' => AppStrings.t(
-          AppStringKeys.storyAuthoringWeeklyLimitReached,
-        ),
-        'canPostStoryResultMonthlyLimitExceeded' => AppStrings.t(
-          AppStringKeys.storyAuthoringMonthlyLimitReached,
-        ),
-        'canPostStoryResultLiveStoryIsActive' => AppStrings.t(
-          AppStringKeys.storyAuthoringLiveAlreadyActive,
-        ),
-        _ =>
-          result.type ??
-              AppStrings.t(AppStringKeys.storyAuthoringPostingUnavailable),
-      };
-
   @override
   Widget build(BuildContext context) {
     return DiscardGuard(
@@ -973,7 +954,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
       child: Material(
         color: Colors.black,
         child: _loading
-            ? const Center(child: StoryActivityIndicator(color: Colors.white))
+            ? const Center(child: AppActivityIndicator(color: Colors.white))
             : _media.isEmpty
             ? _captureLanding()
             : _mediaComposer(),
@@ -1091,37 +1072,34 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
     String label,
     VoidCallback onTap, {
     bool prominent = false,
-  }) => Semantics(
-    button: true,
-    label: label,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 58,
-            height: 58,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: prominent ? AppTheme.brand : const Color(0xFF2C2C2E),
-              shape: BoxShape.circle,
-              border: Border.all(color: const Color(0x33FFFFFF)),
-            ),
-            child: AppIcon(icon, size: 25, color: Colors.white),
+  }) => AppInteractiveSurface(
+    semanticLabel: label,
+
+    onTap: onTap,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 58,
+          height: 58,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: prominent ? AppTheme.brand : const Color(0xFF2C2C2E),
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0x33FFFFFF)),
           ),
-          const SizedBox(height: 7),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
+          child: AppIcon(icon, size: 25, color: Colors.white),
+        ),
+        const SizedBox(height: 7),
+        Text(
+          label,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
           ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 
@@ -1285,39 +1263,37 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                 ),
                 const Spacer(),
                 if (_targets.isNotEmpty)
-                  Semantics(
-                    button: true,
-                    label: AppStringKeys.storyNext.l10n(context),
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _publishing ? null : _openShareSettings,
-                      child: Container(
-                        key: const ValueKey('story-publish-dock'),
-                        height: 48,
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        decoration: BoxDecoration(
-                          color: AppTheme.brand,
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              AppStringKeys.storyNext.l10n(context),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            const AppIcon(
-                              HeroAppIcons.arrowRight,
-                              size: 18,
+                  AppInteractiveSurface(
+                    semanticLabel: AppStringKeys.storyNext.l10n(context),
+
+                    borderRadius: BorderRadius.circular(24),
+                    onTap: _publishing ? null : _openShareSettings,
+                    child: Container(
+                      key: const ValueKey('story-publish-dock'),
+                      height: 48,
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      decoration: BoxDecoration(
+                        color: AppTheme.brand,
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            AppStringKeys.storyNext.l10n(context),
+                            style: const TextStyle(
                               color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
                             ),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(width: 8),
+                          const AppIcon(
+                            HeroAppIcons.arrowRight,
+                            size: 18,
+                            color: Colors.white,
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -1437,8 +1413,9 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
                 ),
                 Positioned(
                   left: 16,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  child: LabeledTap(
+                    label: AppStrings.t(AppStringKeys.musicPlayerClose),
+                    borderRadius: BorderRadius.circular(22),
                     onTap: () => Navigator.of(sheetContext).pop(),
                     child: Container(
                       width: 44,
@@ -1484,43 +1461,10 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              child: SettingsButton(
+                label: AppStringKeys.storyPublish,
+                icon: HeroAppIcons.paperPlane,
                 onTap: () => Navigator.of(sheetContext).pop(true),
-                child: Container(
-                  height: 54,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppTheme.brand,
-                    borderRadius: BorderRadius.circular(AppRadius.lg),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppTheme.brand.withValues(alpha: 0.28),
-                        blurRadius: 18,
-                        offset: const Offset(0, 7),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const AppIcon(
-                        HeroAppIcons.paperPlane,
-                        size: 20,
-                        color: Colors.white,
-                      ),
-                      const SizedBox(width: 9),
-                      Text(
-                        AppStringKeys.storyPublish.l10n(context),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ),
             ),
           ),
@@ -1547,8 +1491,8 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
     final target = _targets
         .where((item) => item.id == _targetChatId)
         .firstOrNull;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.xl),
       onTap: () async {
         await _pickTarget();
         updateSheet(() {});
@@ -1657,8 +1601,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
   }) {
     final selected = _privacyKind == kind;
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: () async {
         setState(() => _privacyKind = kind);
         updateSheet(() {});
@@ -1756,8 +1699,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
             },
           ),
           const InsetDivider(leadingInset: 16),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          AppInteractiveSurface(
             onTap: () async {
               await _periodPicker();
               updateSheet(() {});
@@ -1840,8 +1782,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final entry in periods.entries)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              AppInteractiveSurface(
                 onTap: () => Navigator.of(sheetContext).pop(entry.key),
                 child: SizedBox(
                   height: 52,

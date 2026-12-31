@@ -557,8 +557,7 @@ extension _ChatViewTranslationSummary on _ChatViewState {
             itemBuilder: (_, index) {
               final language = TranslationController.targetLanguages[index];
               final selected = _translation.targetLanguageCode == language.code;
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              return AppInteractiveSurface(
                 onTap: () {
                   _translation.targetLanguageCode = language.code;
                   Navigator.of(sheetContext).pop();
@@ -984,6 +983,24 @@ extension _ChatViewTranslationSummary on _ChatViewState {
       }
     }
     if (mounted) _updateState(() => _openingUnreadMention = false);
+  }
+
+  Future<void> _openUnreadPollVote() async {
+    if (_openingUnreadPollVote || _vm.unreadPollVoteCount <= 0) return;
+    _updateState(() => _openingUnreadPollVote = true);
+    try {
+      final messageId = await _vm.nextUnreadPollVote();
+      if (messageId == null) {
+        // The count was out of date.
+        await _vm.markPollVotesRead();
+      } else if (mounted) {
+        await _scrollToMessage(messageId);
+        await _vm.markPollVotesRead([messageId]);
+      }
+    } catch (error) {
+      if (mounted) showErrorToast(context, error);
+    }
+    if (mounted) _updateState(() => _openingUnreadPollVote = false);
   }
 
   Future<void> _openUnreadReaction() async {

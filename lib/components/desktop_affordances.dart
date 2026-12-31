@@ -76,9 +76,21 @@ class _EscapeToDismissState extends State<EscapeToDismiss> {
     if (oldWidget.enabled && !widget.enabled) _giveFocusBack();
   }
 
+  // Out of the tree it cannot act, and asking whether it may would throw.
+  @override
+  void deactivate() {
+    _open.remove(this);
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _open.add(this);
+  }
+
   @override
   void dispose() {
-    _open.remove(this);
     FocusManager.instance.removeEarlyKeyEventHandler(_handleKey);
     _giveFocusBack();
     _commands.dispose();
@@ -232,22 +244,48 @@ class _EscapeToDismissState extends State<EscapeToDismiss> {
       : widget.child;
 }
 
-/// A list that a search field above it filters: Down steps from [field] into
-/// the rows, Enter picks one, and Up from the first returns to the text.
-class ResultsUnderField extends StatelessWidget {
-  const ResultsUnderField({
-    super.key,
-    required this.field,
-    required this.child,
-  });
+/// The hand over something that can be clicked. A message lets its text be
+/// selected, so the name of a file had the text cursor and a photo the arrow,
+/// and only links showed that a click does something.
+class TapCursor extends StatelessWidget {
+  const TapCursor({super.key, this.enabled = true, required this.child});
 
-  final FocusNode field;
+  final bool enabled;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => isDesktopTargetPlatform()
-      ? EscapeToDismiss.menu(field: field, onDismiss: null, child: child)
-      : child;
+  Widget build(BuildContext context) {
+    if (!isDesktopTargetPlatform()) return child;
+    const hand = SystemMouseCursors.click;
+    return MouseRegion(
+      cursor: enabled ? hand : MouseCursor.defer,
+      // Selectable text sets a cursor of its own and asks this one for it.
+      child: DefaultSelectionStyle.merge(
+        mouseCursor: enabled ? hand : null,
+        child: child,
+      ),
+    );
+  }
+}
+
+/// The text cursor over a paragraph that can be selected. [Text] brings its
+/// own; a bare [RichText] showed the arrow, as if nothing could be marked.
+class SelectableTextCursor extends StatelessWidget {
+  const SelectableTextCursor({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isDesktopTargetPlatform()) return child;
+    return MouseRegion(
+      cursor: SelectionContainer.maybeOf(context) == null
+          ? MouseCursor.defer
+          : DefaultSelectionStyle.of(context).mouseCursor ??
+                SystemMouseCursors.text,
+      child: child,
+    );
+  }
 }
 
 /// A hover label for an icon-only control. Touch platforms get [child] as is:

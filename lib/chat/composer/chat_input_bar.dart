@@ -46,8 +46,10 @@ import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
 import '../../components/desktop_affordances.dart';
+import '../../components/enter_to_send.dart';
 import '../../components/error_toast.dart';
 import '../../components/icon_grid.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/strip_arrows.dart';
 import '../../components/toast.dart';
@@ -83,6 +85,8 @@ import '../admin/channel_direct_messages_view.dart';
 import '../ai_translation/ai_reply_service.dart';
 import '../ai_translation/telegram_ai_editor_view.dart';
 import '../ai_translation/telegram_ai_service.dart';
+import '../bot_keyboard.dart';
+import '../bot_request_actions.dart';
 import '../chat_view_model.dart';
 import '../composer_link_preview_options_sheet.dart';
 import '../composer_reply_options_sheet.dart';
@@ -101,6 +105,7 @@ import '../messages/forward_options.dart' show isForwardProtectedError;
 import '../messages/message_preview_text.dart';
 import '../mini_apps/bot_platform_service.dart';
 import '../mini_apps/telegram_mini_app_view.dart';
+import '../share_phone.dart';
 import '../stickers/custom_emoji.dart';
 import '../stickers/emoji_catalog.dart';
 import '../stickers/emoji_panel.dart';
@@ -192,13 +197,6 @@ typedef _ComposerSegment = ({
 });
 
 enum _RichTextSendMode { direct, botRelay }
-
-class _ReplyKeyboard {
-  const _ReplyKeyboard({required this.message, required this.rows});
-
-  final ChatMessage message;
-  final List<List<MessageButton>> rows;
-}
 
 class MentionQuery {
   const MentionQuery({
@@ -533,32 +531,6 @@ class _RenderComposerSingleLineRow extends RenderFlex {
   }
 }
 
-class _SendComposerIntent extends Intent {
-  const _SendComposerIntent();
-}
-
-class _InsertComposerLineBreakIntent extends Intent {
-  const _InsertComposerLineBreakIntent();
-}
-
-Map<ShortcutActivator, Intent> _composerEnterShortcuts({
-  required bool enterToSend,
-  required bool macOS,
-}) {
-  const send = _SendComposerIntent();
-  const lineBreak = _InsertComposerLineBreakIntent();
-  return {
-    for (final key in const [
-      LogicalKeyboardKey.enter,
-      LogicalKeyboardKey.numpadEnter,
-    ]) ...{
-      SingleActivator(key): enterToSend ? send : lineBreak,
-      SingleActivator(key, control: true): enterToSend ? lineBreak : send,
-      if (macOS) SingleActivator(key, meta: true, includeRepeats: false): send,
-    },
-  };
-}
-
 /// Escape: drops the edit, reply or forward above the message box.
 class _CancelComposerContextIntent extends Intent {
   const _CancelComposerContextIntent();
@@ -666,6 +638,14 @@ typedef _ComposerVmState = ({
   int? replyToId,
   int? replyToChatId,
   int? replyQuoteRevision,
+  bool canSendMessages,
+  bool canSendVoiceNotes,
+  bool requiresPaidMessage,
+  int paidMessageStarCount,
+  Object? pendingForward,
+  Object? botMenu,
+  Object? botKeyboard,
+  bool hasScheduledMessages,
 });
 
 /// Incoming chat updates are frequent while a user is typing. Rebuilding the
@@ -868,6 +848,11 @@ class _ChatInputBarState extends State<ChatInputBar>
     'image/heic',
     'image/heif',
   ];
+
+  // Each mention of an extension method is a new closure, so one is kept here:
+  // removeListener would not find any other.
+  late final VoidCallback _syncFromVmListener = _syncFromVm;
+  late final VoidCallback _queuePanelSearchListener = _queuePanelSearch;
 
   final _controller = EmojiTextEditingController();
 
@@ -1361,6 +1346,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     }
     WidgetsBinding.instance.addObserver(this);
     _syncedVmState = _renderedVmState;
+    _replyKeyboardVisible = _activeReplyKeyboard() != null;
     _botPlatform =
         widget.botPlatformForTesting ??
         // The composer belongs to one transcript, and every inline query it
@@ -1397,7 +1383,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       vm.composerDraftEntities,
     );
     _controller.addListener(_onTextChanged);
-    _panelSearch.addListener(_queuePanelSearch);
+    _panelSearch.addListener(_queuePanelSearchListener);
     _replyHintTimer = Timer.periodic(const Duration(seconds: 6), (_) {
       // Stop alternating once the flag loads as seen; otherwise flip only
       // while a reply banner is actually showing.
@@ -1439,7 +1425,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       }
       if (_focus.hasFocus) _updateMentionSuggestions();
     });
-    vm.addListener(_syncFromVm);
+    vm.addListener(_syncFromVmListener);
     EmojiStore.shared.addListener(_onStore);
     EmojiRecentsStore.shared.addListener(_onStore);
     StickerStore.shared.addListener(_onStore);
@@ -1573,7 +1559,8 @@ class _ChatInputBarState extends State<ChatInputBar>
       _hasText = hasText;
       _aiDraftEligible = aiDraftEligible;
       if (hasText) {
-        _replyKeyboardVisible = false;
+        // On desktop the keys only step aside while there is text.
+        if (!_usesNativeDesktopComposer(context)) _replyKeyboardVisible = false;
         _quickReplyContextVisible = false;
       }
       if (mounted) setState(() {});
@@ -1648,6 +1635,14 @@ class _ChatInputBarState extends State<ChatInputBar>
     replyToId: vm.replyTo?.id,
     replyToChatId: vm.replyToChatId,
     replyQuoteRevision: vm.replyQuote?.position,
+    canSendMessages: vm.canSendMessages,
+    canSendVoiceNotes: vm.canSendVoiceNotes,
+    requiresPaidMessage: vm.requiresPaidMessage,
+    paidMessageStarCount: vm.paidMessageStarCount,
+    pendingForward: vm.pendingForward,
+    botMenu: vm.botMenu,
+    botKeyboard: vm.botKeyboard,
+    hasScheduledMessages: vm.hasScheduledMessages,
   );
 
   /// Raises the caret for a reply target picked on the transcript. Skipped
@@ -1712,6 +1707,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       _invalidateAiReplyGeneration(discardGeneratedDraft: true);
       _discardPendingClipboardAttachments();
       _initialFocusRequestConsumed = false;
+      _replyKeyboardVisible = _activeReplyKeyboard() != null;
       _desktopComposerCanvasHeight = desktopComposerDefaultCanvasHeight;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         unawaited(_restoreDesktopComposerHeight());
@@ -1775,7 +1771,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     _aiReplyWorkingUsesExplicitTarget = null;
     _aiReplyWorkingTargetFingerprint = null;
     _aiReplyWorkingContextSnapshot = null;
-    vm.removeListener(_syncFromVm);
+    vm.removeListener(_syncFromVmListener);
     EmojiStore.shared.removeListener(_onStore);
     EmojiRecentsStore.shared.removeListener(_onStore);
     StickerStore.shared.removeListener(_onStore);
@@ -1788,7 +1784,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     _stickerPanelScroll.dispose();
     _emojiPanelScroll.dispose();
     _panelSearch
-      ..removeListener(_queuePanelSearch)
+      ..removeListener(_queuePanelSearchListener)
       ..dispose();
     _simpleMorePanelScroll.dispose();
     _focus.dispose();
@@ -2207,17 +2203,19 @@ class _ChatInputBarState extends State<ChatInputBar>
         ),
       );
     } else if (page != null && page.rendersAsGallery) {
-      body = GridView.builder(
-        key: const ValueKey('inlineBotGalleryGrid'),
-        shrinkWrap: true,
-        padding: const EdgeInsets.all(6),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 4,
-          mainAxisSpacing: 6,
-          crossAxisSpacing: 6,
+      body = TapCursor(
+        child: GridView.builder(
+          key: const ValueKey('inlineBotGalleryGrid'),
+          shrinkWrap: true,
+          padding: const EdgeInsets.all(6),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 4,
+            mainAxisSpacing: 6,
+            crossAxisSpacing: 6,
+          ),
+          itemCount: results.length,
+          itemBuilder: (_, index) => _inlineGalleryTile(results[index]),
         ),
-        itemCount: results.length,
-        itemBuilder: (_, index) => _inlineGalleryTile(results[index]),
       );
     } else {
       body = ListView.separated(
@@ -2258,9 +2256,8 @@ class _ChatInputBarState extends State<ChatInputBar>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (headerButton != null)
-              GestureDetector(
+              AppInteractiveSurface(
                 key: const ValueKey('inlineBotResultsHeaderButton'),
-                behavior: HitTestBehavior.opaque,
                 onTap: () =>
                     unawaited(_activateInlineResultsButton(headerButton)),
                 child: Container(
@@ -2329,9 +2326,8 @@ class _ChatInputBarState extends State<ChatInputBar>
 
   Widget _inlineListRow(BotInlineResult result) {
     final c = context.colors;
-    return GestureDetector(
+    return AppInteractiveSurface(
       key: ValueKey('inlineBotResult-${result.id}'),
-      behavior: HitTestBehavior.opaque,
       onTap: () => unawaited(_sendInlineBotResult(result)),
       onLongPress: () => unawaited(_sendInlineBotResultWithOptions(result)),
       onSecondaryTap: () => unawaited(_sendInlineBotResultWithOptions(result)),
@@ -2382,9 +2378,9 @@ class _ChatInputBarState extends State<ChatInputBar>
   Widget _inlineGalleryTile(BotInlineResult result) {
     final c = context.colors;
     final thumb = result.thumbnail;
-    return GestureDetector(
+    return AppInteractiveSurface(
       key: ValueKey('inlineBotResult-${result.id}'),
-      behavior: HitTestBehavior.opaque,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
       onTap: () => unawaited(_sendInlineBotResult(result)),
       onLongPress: () => unawaited(_sendInlineBotResultWithOptions(result)),
       onSecondaryTap: () => unawaited(_sendInlineBotResultWithOptions(result)),
@@ -2468,78 +2464,72 @@ class _ChatInputBarState extends State<ChatInputBar>
         itemBuilder: (context, index) {
           final command = _botCommandCandidates[index];
           final stableKey = '${command.botUserId}-${command.normalizedCommand}';
-          return Semantics(
-            button: true,
-            label: '${command.botName}, ${command.displayCommand}',
-            value: command.description,
-            child: GestureDetector(
-              key: ValueKey('groupBotCommand-$stableKey'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _sendBotCommandHint(command),
-              onLongPress: () => _insertBotCommandHint(command),
-              onSecondaryTap: () => _insertBotCommandHint(command),
-              child: SizedBox(
-                height: 46,
-                child: Row(
-                  children: [
-                    const SizedBox(width: 12),
-                    PhotoAvatar(
-                      title: command.botName,
-                      photo: command.botPhoto,
-                      size: 30,
-                      allowAnimation: false,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: command.displayCommand,
-                              style: TextStyle(
-                                color: c.textPrimary,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            if (command.description.trim().isNotEmpty)
-                              TextSpan(
-                                text: '  ${command.description.trim()}',
-                                style: TextStyle(
-                                  color: c.textSecondary,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w400,
-                                ),
-                              ),
-                          ],
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    Semantics(
-                      button: true,
-                      label:
-                          '${AppStrings.t(AppStringKeys.richTextComposerInsert)} ${command.displayCommand}',
-                      child: GestureDetector(
-                        key: ValueKey('insertGroupBotCommand-$stableKey'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => _insertBotCommandHint(command),
-                        child: SizedBox(
-                          width: 42,
-                          height: 46,
-                          child: Center(
-                            child: AppIcon(
-                              HeroAppIcons.reply,
-                              size: 18,
-                              color: c.textTertiary,
+          return AppInteractiveSurface(
+            semanticLabel: '${command.botName}, ${command.displayCommand}',
+            semanticValue: command.description,
+
+            key: ValueKey('groupBotCommand-$stableKey'),
+            onTap: () => _sendBotCommandHint(command),
+            onLongPress: () => _insertBotCommandHint(command),
+            onSecondaryTap: () => _insertBotCommandHint(command),
+            child: SizedBox(
+              height: 46,
+              child: Row(
+                children: [
+                  const SizedBox(width: 12),
+                  PhotoAvatar(
+                    title: command.botName,
+                    photo: command.botPhoto,
+                    size: 30,
+                    allowAnimation: false,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: command.displayCommand,
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
+                          if (command.description.trim().isNotEmpty)
+                            TextSpan(
+                              text: '  ${command.description.trim()}',
+                              style: TextStyle(
+                                color: c.textSecondary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                              ),
+                            ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  AppInteractiveSurface(
+                    key: ValueKey('insertGroupBotCommand-$stableKey'),
+                    semanticLabel:
+                        '${AppStrings.t(AppStringKeys.richTextComposerInsert)} ${command.displayCommand}',
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    onTap: () => _insertBotCommandHint(command),
+                    child: SizedBox(
+                      width: 42,
+                      height: 46,
+                      child: Center(
+                        child: AppIcon(
+                          HeroAppIcons.reply,
+                          size: 18,
+                          color: c.textTertiary,
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           );
@@ -2566,9 +2556,8 @@ class _ChatInputBarState extends State<ChatInputBar>
             separatorBuilder: (_, _) => const InsetDivider(leadingInset: 54),
             itemBuilder: (context, index) {
               final candidate = candidates[index];
-              return GestureDetector(
+              return AppInteractiveSurface(
                 key: ValueKey('mentionCandidate-${candidate.userId}'),
-                behavior: HitTestBehavior.opaque,
                 onTap: () => _selectMention(candidate),
                 child: SizedBox(
                   height: AppMetric.rowExtentFor(
@@ -2948,7 +2937,7 @@ class _ChatInputBarState extends State<ChatInputBar>
         : AppStrings.t(AppStringKeys.composerLinkPreviewOff);
     return SizedBox(
       key: const ValueKey('composerLinkPreviewBanner'),
-      height: AppMetric.rowExtentFor(context, base: 46, lines: const [13, 12]),
+      height: AppMetric.rowExtentFor(context, base: 46, lines: const [15, 15]),
       child: Row(
         children: [
           SizedBox(
@@ -2963,15 +2952,14 @@ class _ChatInputBarState extends State<ChatInputBar>
             ),
           ),
           Expanded(
-            child: GestureDetector(
+            child: AppInteractiveSurface(
               key: _linkPreviewAnchorKey,
-              behavior: HitTestBehavior.opaque,
               onTap: () => unawaited(_openLinkPreviewMenu()),
               child: SizedBox(
                 height: AppMetric.rowExtentFor(
                   context,
                   base: 46,
-                  lines: const [13, 12],
+                  lines: const [15, 15],
                 ),
                 child: Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -3048,7 +3036,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     final thumb = m.image?.thumbnail ?? m.image;
     return SizedBox(
       key: const ValueKey('composerReplyBanner'),
-      height: AppMetric.rowExtentFor(context, base: 46, lines: const [13, 12]),
+      height: AppMetric.rowExtentFor(context, base: 46, lines: const [15, 15]),
       child: Row(
         children: [
           // Leading icon block: 52x46, matching the reference client's
@@ -3065,8 +3053,7 @@ class _ChatInputBarState extends State<ChatInputBar>
             ),
           ),
           Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            child: AppInteractiveSurface(
               onTap: widget.onReplyOptionsRequested,
               onLongPress: () => widget.onReplySourceJump?.call(m),
               onSecondaryTap: () => widget.onReplySourceJump?.call(m),
@@ -3074,7 +3061,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                 height: AppMetric.rowExtentFor(
                   context,
                   base: 46,
-                  lines: const [13, 12],
+                  lines: const [15, 15],
                 ),
                 child: Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -3184,7 +3171,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     final thumb = first.image?.thumbnail ?? first.image;
     return SizedBox(
       key: const ValueKey('composerForwardBanner'),
-      height: AppMetric.rowExtentFor(context, base: 46, lines: const [13, 12]),
+      height: AppMetric.rowExtentFor(context, base: 46, lines: const [15, 15]),
       child: Row(
         children: [
           SizedBox(
@@ -3195,14 +3182,13 @@ class _ChatInputBarState extends State<ChatInputBar>
             ),
           ),
           Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            child: AppInteractiveSurface(
               onTap: widget.onForwardOptionsRequested,
               child: SizedBox(
                 height: AppMetric.rowExtentFor(
                   context,
                   base: 46,
-                  lines: const [13, 12],
+                  lines: const [15, 15],
                 ),
                 child: Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -3313,6 +3299,7 @@ class _ChatInputBarState extends State<ChatInputBar>
               autofocus: true,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
                 onTap: () {},
                 child: Container(
                   key: surfaceKey,
@@ -3355,7 +3342,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       link: _desktopSenderPopoverLink,
       surfaceKey: const ValueKey('desktopSenderPopover'),
       width: availableWidth,
-      onDismiss: _hideDesktopPopovers,
+      onDismiss: _closeDesktopPopovers,
       cornerRadius: 10,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: 360),
@@ -3368,7 +3355,7 @@ class _ChatInputBarState extends State<ChatInputBar>
             options[index],
             compact: true,
             onSelected: () {
-              _hideDesktopPopovers();
+              _closeDesktopPopovers();
               vm.selectMessageSender(options[index]);
             },
           ),
@@ -3386,7 +3373,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       link: _desktopMediaPopoverLink,
       surfaceKey: const ValueKey('desktopMediaPopover'),
       width: width,
-      onDismiss: _hideDesktopPopovers,
+      onDismiss: _closeDesktopPopovers,
       child: _mediaPanel(height: height),
     );
   }
@@ -3399,8 +3386,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     VoidCallback? onLongPress,
   }) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       onLongPress: onLongPress,
       child: SizedBox(
@@ -3451,9 +3437,8 @@ class _ChatInputBarState extends State<ChatInputBar>
     final c = context.colors;
     final selected =
         vm.selectedMessageSender?.sameSender(option.sender) == true;
-    return GestureDetector(
+    return AppInteractiveSurface(
       key: compact ? ValueKey('desktopSenderOption-${option.id}') : null,
-      behavior: HitTestBehavior.opaque,
       onTap: option.needsPremium
           ? null
           : onSelected ??
@@ -3555,9 +3540,10 @@ class _ChatInputBarState extends State<ChatInputBar>
                       ),
                     ),
                   ),
-                  GestureDetector(
+                  LabeledTap(
+                    label: AppStrings.t(AppStringKeys.musicPlayerClose),
                     key: const ValueKey('closeQuickReplyContextMenu'),
-                    behavior: HitTestBehavior.opaque,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     onTap: () =>
                         setState(() => _quickReplyContextVisible = false),
                     child: SizedBox(
@@ -3583,9 +3569,8 @@ class _ChatInputBarState extends State<ChatInputBar>
               itemBuilder: (context, index) {
                 final shortcut = _quickReplies[index];
                 final sending = _quickReplySendingId == shortcut.id;
-                return GestureDetector(
+                return AppInteractiveSurface(
                   key: ValueKey('quickReply-${shortcut.id}'),
-                  behavior: HitTestBehavior.opaque,
                   onTap: sending
                       ? null
                       : () => unawaited(_sendQuickReply(shortcut)),
@@ -3669,7 +3654,7 @@ class _ChatInputBarState extends State<ChatInputBar>
   /// the More panel instead.
 
   Widget _inputRow(
-    _ReplyKeyboard? replyKeyboard, {
+    BotKeyboard? replyKeyboard, {
     required AiSettingsController? aiSettings,
     bool desktop = false,
     bool simple = false,
@@ -3744,27 +3729,26 @@ class _ChatInputBarState extends State<ChatInputBar>
                   !simpleBot &&
                   !editing &&
                   (vm.peerIsBot || _guestQueries.isNotEmpty)) ...[
-                Semantics(
-                  button: true,
-                  label: AppStrings.t(AppStringKeys.chatInputBarOpenBotMenu),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _showBotMenu,
-                    onLongPress: () => _showBotMenu(forceMenu: true),
-                    child: Container(
-                      width: 36,
-                      height: 36,
-                      margin: const EdgeInsets.only(right: 8),
-                      decoration: BoxDecoration(
-                        color: c.searchFill,
-                        borderRadius: BorderRadius.circular(AppRadius.control),
-                      ),
-                      alignment: Alignment.center,
-                      child: AppIcon(
-                        HeroAppIcons.bot,
-                        size: 20,
-                        color: c.textSecondary,
-                      ),
+                AppInteractiveSurface(
+                  semanticLabel: AppStrings.t(
+                    AppStringKeys.chatInputBarOpenBotMenu,
+                  ),
+                  borderRadius: BorderRadius.circular(AppRadius.control),
+                  onTap: _showBotMenu,
+                  onLongPress: () => _showBotMenu(forceMenu: true),
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    margin: const EdgeInsets.only(right: 8),
+                    decoration: BoxDecoration(
+                      color: c.searchFill,
+                      borderRadius: BorderRadius.circular(AppRadius.control),
+                    ),
+                    alignment: Alignment.center,
+                    child: AppIcon(
+                      HeroAppIcons.bot,
+                      size: 20,
+                      color: c.textSecondary,
                     ),
                   ),
                 ),
@@ -3813,9 +3797,8 @@ class _ChatInputBarState extends State<ChatInputBar>
                                 !desktop &&
                                 vm.canChooseMessageSender &&
                                 sender != null) ...[
-                              GestureDetector(
+                              AppInteractiveSurface(
                                 key: const ValueKey('composerSenderPicker'),
-                                behavior: HitTestBehavior.opaque,
                                 onTap: _showSenderPicker,
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -3839,7 +3822,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                             Expanded(
                               child: Shortcuts(
                                 shortcuts: {
-                                  ..._composerEnterShortcuts(
+                                  ...enterToSendShortcuts(
                                     enterToSend: widget.enterToSend,
                                     macOS:
                                         desktop &&
@@ -3860,9 +3843,9 @@ class _ChatInputBarState extends State<ChatInputBar>
                                             return null;
                                           },
                                         ),
-                                    _SendComposerIntent:
+                                    SendMessageIntent:
                                         _ConditionalComposerAction<
-                                          _SendComposerIntent
+                                          SendMessageIntent
                                         >(
                                           canInvoke: () =>
                                               !_hasActiveTextComposition,
@@ -3906,10 +3889,8 @@ class _ChatInputBarState extends State<ChatInputBar>
                                             _formatSelection(intent.action),
                                           ),
                                         ),
-                                    _InsertComposerLineBreakIntent:
-                                        CallbackAction<
-                                          _InsertComposerLineBreakIntent
-                                        >(
+                                    InsertLineBreakIntent:
+                                        CallbackAction<InsertLineBreakIntent>(
                                           onInvoke: (_) {
                                             _insertComposerLineBreak();
                                             return null;
@@ -4100,32 +4081,31 @@ class _ChatInputBarState extends State<ChatInputBar>
                               ),
                             ),
                             if (!desktop && !hasText && replyKeyboard != null)
-                              Semantics(
-                                button: true,
-                                label: _replyKeyboardVisible
+                              AppInteractiveSurface(
+                                key: const ValueKey(
+                                  'composerReplyKeyboardToggle',
+                                ),
+                                semanticLabel: _replyKeyboardVisible
                                     ? AppStrings.t(
                                         AppStringKeys.chatHideBotKeyboard,
                                       )
                                     : AppStrings.t(
                                         AppStringKeys.chatShowBotKeyboard,
                                       ),
-                                child: GestureDetector(
-                                  key: const ValueKey(
-                                    'composerReplyKeyboardToggle',
-                                  ),
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: _toggleReplyKeyboard,
-                                  child: SizedBox(
-                                    width: 32,
-                                    height: 24,
-                                    child: Center(
-                                      child: AppIcon(
-                                        _replyKeyboardVisible
-                                            ? HeroAppIcons.chevronDown
-                                            : HeroAppIcons.tableCells,
-                                        size: _replyKeyboardVisible ? 22 : 23,
-                                        color: c.textSecondary,
-                                      ),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.md,
+                                ),
+                                onTap: _toggleReplyKeyboard,
+                                child: SizedBox(
+                                  width: 32,
+                                  height: 24,
+                                  child: Center(
+                                    child: AppIcon(
+                                      _replyKeyboardVisible
+                                          ? HeroAppIcons.chevronDown
+                                          : HeroAppIcons.tableCells,
+                                      size: _replyKeyboardVisible ? 22 : 23,
+                                      color: c.textSecondary,
                                     ),
                                   ),
                                 ),
@@ -4219,31 +4199,30 @@ class _ChatInputBarState extends State<ChatInputBar>
       mainAxisSize: MainAxisSize.min,
       children: [
         if (_showsAiSendPrefix(editing: editing)) ...[
-          Semantics(
-            button: true,
-            label: AppStringKeys.telegramAiEditorTelegramAIEditor.l10n(context),
-            child: GestureDetector(
-              key: const ValueKey('composerAiPrefixButton'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => unawaited(_openTelegramAiEditor()),
-              child: Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppTheme.brand.withValues(alpha: 0.10),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: AppTheme.brand.withValues(alpha: 0.34),
-                    width: 0.75,
-                  ),
+          AppInteractiveSurface(
+            key: const ValueKey('composerAiPrefixButton'),
+            semanticLabel: AppStringKeys.telegramAiEditorTelegramAIEditor.l10n(
+              context,
+            ),
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => unawaited(_openTelegramAiEditor()),
+            child: Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppTheme.brand.withValues(alpha: 0.10),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: AppTheme.brand.withValues(alpha: 0.34),
+                  width: 0.75,
                 ),
-                child: AppIcon(
-                  HeroAppIcons.palette,
-                  key: const ValueKey('composerAiStyleIcon'),
-                  size: 19,
-                  color: AppTheme.brand,
-                ),
+              ),
+              child: AppIcon(
+                HeroAppIcons.palette,
+                key: const ValueKey('composerAiStyleIcon'),
+                size: 19,
+                color: AppTheme.brand,
               ),
             ),
           ),
@@ -4517,22 +4496,19 @@ class _ChatInputBarState extends State<ChatInputBar>
       AppStringKeys.chatAutoDeleteCountdown,
       {'value1': TDParse.formatDuration(vm.messageAutoDeleteTime)},
     );
-    return Semantics(
+    return AppInteractiveSurface(
       key: const ValueKey('composerAutoDeleteIndicator'),
-      button: true,
-      label: label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => showToast(context, label),
-        child: SizedBox(
-          width: 28,
-          height: 28,
-          child: Center(
-            child: AppIcon(
-              HeroAppIcons.stopwatch,
-              size: 18,
-              color: context.colors.textTertiary,
-            ),
+      semanticLabel: label,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      onTap: () => showToast(context, label),
+      child: SizedBox(
+        width: 28,
+        height: 28,
+        child: Center(
+          child: AppIcon(
+            HeroAppIcons.stopwatch,
+            size: 18,
+            color: context.colors.textTertiary,
           ),
         ),
       ),
@@ -4564,70 +4540,67 @@ class _ChatInputBarState extends State<ChatInputBar>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Semantics(
-              button: true,
-              expanded: expanded,
-              label: AppStringKeys.aiReplyProcessTitle.l10n(context),
-              value: isWorking
+            AppInteractiveSurface(
+              semanticLabel: AppStringKeys.aiReplyProcessTitle.l10n(context),
+              semanticValue: isWorking
                   ? AppStringKeys.topicChatLoading.l10n(context)
                   : null,
-              child: GestureDetector(
-                key: const ValueKey('composerAiReplyProcessToggle'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  setState(() {
-                    _aiReplyProgressExpanded = !_aiReplyProgressExpanded;
-                  });
-                  _notifyComposerGeometryChanged();
-                },
-                child: SizedBox(
-                  height: 34,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Row(
-                      children: [
+              expanded: expanded,
+
+              key: const ValueKey('composerAiReplyProcessToggle'),
+              onTap: () {
+                setState(() {
+                  _aiReplyProgressExpanded = !_aiReplyProgressExpanded;
+                });
+                _notifyComposerGeometryChanged();
+              },
+              child: SizedBox(
+                height: 34,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    children: [
+                      ExcludeSemantics(
+                        child: AppIcon(
+                          HeroAppIcons.wandMagicSparkles,
+                          size: 14,
+                          color: AppTheme.brand,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          AppStringKeys.aiReplyProcessTitle.l10n(context),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.1,
+                            fontWeight: FontWeight.w500,
+                            color: c.textPrimary,
+                          ),
+                        ),
+                      ),
+                      if (isWorking) ...[
+                        const SizedBox(width: 8),
                         ExcludeSemantics(
-                          child: AppIcon(
-                            HeroAppIcons.wandMagicSparkles,
-                            size: 14,
+                          child: AppActivityIndicator(
+                            size: 13,
                             color: AppTheme.brand,
                           ),
                         ),
-                        const SizedBox(width: 7),
-                        Expanded(
-                          child: Text(
-                            AppStringKeys.aiReplyProcessTitle.l10n(context),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              height: 1.1,
-                              fontWeight: FontWeight.w500,
-                              color: c.textPrimary,
-                            ),
-                          ),
-                        ),
-                        if (isWorking) ...[
-                          const SizedBox(width: 8),
-                          ExcludeSemantics(
-                            child: AppActivityIndicator(
-                              size: 13,
-                              color: AppTheme.brand,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(width: 7),
-                        ExcludeSemantics(
-                          child: AppIcon(
-                            expanded
-                                ? HeroAppIcons.chevronUp
-                                : HeroAppIcons.chevronDown,
-                            size: 15,
-                            color: c.textTertiary,
-                          ),
-                        ),
                       ],
-                    ),
+                      const SizedBox(width: 7),
+                      ExcludeSemantics(
+                        child: AppIcon(
+                          expanded
+                              ? HeroAppIcons.chevronUp
+                              : HeroAppIcons.chevronDown,
+                          size: 15,
+                          color: c.textTertiary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -4690,9 +4663,9 @@ class _ChatInputBarState extends State<ChatInputBar>
       button: true,
       label: AppStringKeys.composerRichText.l10n(context),
       excludeSemantics: true,
-      child: GestureDetector(
+      child: AppInteractiveSurface(
         key: const ValueKey('composerRichTextConvertButton'),
-        behavior: HitTestBehavior.opaque,
+        borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: () => unawaited(_openRichTextComposer()),
         child: SizedBox(
           width: 32,
@@ -4712,15 +4685,17 @@ class _ChatInputBarState extends State<ChatInputBar>
   Widget _aiReplyInputButton(ChatMessage target) {
     final working = _aiReplyWorkingTargetId == target.id;
     return Semantics(
-      button: true,
       liveRegion: working,
-      label: working
-          ? AppStringKeys.confirmCancel.l10n(context)
-          : AppStringKeys.aiReplyAction.l10n(context),
-      value: working ? AppStringKeys.topicChatLoading.l10n(context) : null,
-      child: GestureDetector(
+      child: AppInteractiveSurface(
+        semanticLabel: working
+            ? AppStringKeys.confirmCancel.l10n(context)
+            : AppStringKeys.aiReplyAction.l10n(context),
+        semanticValue: working
+            ? AppStringKeys.topicChatLoading.l10n(context)
+            : null,
+
         key: const ValueKey('composerAiReplyButton'),
-        behavior: HitTestBehavior.opaque,
+        borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: working
             ? () => _invalidateAiReplyGeneration(clearProgress: true)
             : () => unawaited(_generateAiReply(target)),
@@ -4751,36 +4726,33 @@ class _ChatInputBarState extends State<ChatInputBar>
   static const double _replyKeyboardMiniAppActionMaxWidth = 156;
 
   Widget _replyKeyboardMiniAppAction(
-    _ReplyKeyboard keyboard,
+    BotKeyboard keyboard,
     MessageButton button,
   ) {
     final colors = _replyKeyboardButtonColors(button, prominent: true);
-    return Semantics(
-      button: true,
-      label: button.text,
-      child: GestureDetector(
-        key: const ValueKey('composerReplyKeyboardMiniAppAction'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => unawaited(_openReplyKeyboardWebApp(keyboard, button)),
-        onLongPress: () => _showBotMenu(forceMenu: true),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: _replyKeyboardMiniAppActionMaxWidth,
+    return AppInteractiveSurface(
+      key: const ValueKey('composerReplyKeyboardMiniAppAction'),
+      semanticLabel: button.text,
+      onTap: () => unawaited(_openReplyKeyboardWebApp(keyboard, button)),
+      onLongPress: () => _showBotMenu(forceMenu: true),
+      borderRadius: BorderRadius.circular(19),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: _replyKeyboardMiniAppActionMaxWidth,
+        ),
+        child: Container(
+          height: 38,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: colors.background,
+            borderRadius: BorderRadius.circular(19),
+            border: Border.all(color: colors.border, width: 2),
           ),
-          child: Container(
-            height: 38,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: colors.background,
-              borderRadius: BorderRadius.circular(19),
-              border: Border.all(color: colors.border, width: 2),
-            ),
-            child: BotButtonLabel(
-              button: button,
-              color: colors.foreground,
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-            ),
+          child: BotButtonLabel(
+            button: button,
+            color: colors.foreground,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ),
@@ -4803,13 +4775,10 @@ class _ChatInputBarState extends State<ChatInputBar>
     );
   }
 
-  Widget _replyKeyboardButtonCell(
-    _ReplyKeyboard keyboard,
-    MessageButton button,
-  ) {
+  Widget _replyKeyboardButtonCell(BotKeyboard keyboard, MessageButton button) {
     final colors = _replyKeyboardButtonColors(button, prominent: false);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.control),
       onTap: () => _pressReplyKeyboardButton(keyboard, button),
       child: Container(
         key: ValueKey('reply-keyboard-button-${button.text}'),
@@ -4832,7 +4801,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     );
   }
 
-  Widget _replyKeyboardPanel(_ReplyKeyboard keyboard) {
+  Widget _replyKeyboardPanel(BotKeyboard keyboard) {
     final c = context.colors;
     return Container(
       key: const ValueKey('composerReplyKeyboardPanel'),
@@ -4870,7 +4839,7 @@ class _ChatInputBarState extends State<ChatInputBar>
 
   Widget _desktopIconStrip({
     required AiSettingsController? aiSettings,
-    required _ReplyKeyboard? replyKeyboard,
+    required BotKeyboard? replyKeyboard,
   }) {
     final c = context.colors;
     final sender = vm.selectedMessageSender;
@@ -4917,6 +4886,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                       ),
                     ],
                     CompositedTransformTarget(
+                      key: const ValueKey('desktopComposerMediaTarget'),
                       link: _desktopMediaPopoverLink,
                       child: OverlayPortal(
                         controller: _desktopMediaPopoverController,
@@ -5030,6 +5000,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                         AppStringKeys.messageSendOptionsScheduledMessages,
                       ),
                       active: false,
+                      marked: vm.hasScheduledMessages,
                       onTap: _openScheduledMessages,
                     ),
                     if (webAppButton != null && replyKeyboard != null)
@@ -5135,6 +5106,7 @@ class _ChatInputBarState extends State<ChatInputBar>
         '${AppStringKeys.composerSend.l10n(context)}: ${sender.title}';
     final radius = BorderRadius.circular(AppRadius.md);
     return CompositedTransformTarget(
+      key: const ValueKey('desktopComposerSenderTarget'),
       link: _desktopSenderPopoverLink,
       child: OverlayPortal(
         controller: _desktopSenderPopoverController,
@@ -5185,6 +5157,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     required String semanticLabel,
     required bool active,
     bool enabled = true,
+    bool marked = false,
     VoidCallback? onTap,
     VoidCallback? onLongPress,
   }) {
@@ -5205,14 +5178,33 @@ class _ChatInputBarState extends State<ChatInputBar>
           child: SizedBox.square(
             dimension: 44,
             child: Center(
-              child: AppIcon(
-                icon,
-                size: 18,
-                color: !enabled
-                    ? context.colors.textTertiary.withValues(alpha: 0.52)
-                    : active
-                    ? AppTheme.brand
-                    : context.colors.textSecondary,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AppIcon(
+                    icon,
+                    size: 18,
+                    color: !enabled
+                        ? context.colors.textTertiary.withValues(alpha: 0.52)
+                        : active
+                        ? AppTheme.brand
+                        : context.colors.textSecondary,
+                  ),
+                  // Something waits behind this button.
+                  if (marked)
+                    Positioned(
+                      top: -2,
+                      right: -3,
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: AppTheme.brand,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -5689,8 +5681,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       ),
     ];
     final c = context.colors;
-    Widget tile((IconData, String, VoidCallback) item) => GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    Widget tile((IconData, String, VoidCallback) item) => AppInteractiveSurface(
       onTap: () {
         _setPanel(_Panel.none);
         item.$3();
@@ -6054,17 +6045,19 @@ class _ChatInputBarState extends State<ChatInputBar>
         ),
       );
     }
-    return GridView.builder(
-      key: const ValueKey('gifPanelGrid'),
-      padding: const EdgeInsets.all(8),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        childAspectRatio: 1.2,
-        mainAxisSpacing: 4,
-        crossAxisSpacing: 4,
+    return TapCursor(
+      child: GridView.builder(
+        key: const ValueKey('gifPanelGrid'),
+        padding: const EdgeInsets.all(8),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 3,
+          childAspectRatio: 1.2,
+          mainAxisSpacing: 4,
+          crossAxisSpacing: 4,
+        ),
+        itemCount: items.length,
+        itemBuilder: (_, index) => _gifTile(items[index]),
       ),
-      itemCount: items.length,
-      itemBuilder: (_, index) => _gifTile(items[index]),
     );
   }
 
@@ -6088,53 +6081,26 @@ class _ChatInputBarState extends State<ChatInputBar>
         ),
       );
     }
-    return NotificationListener<ScrollNotification>(
-      onNotification: _onStickerPanelScrollNotification,
-      child: CustomScrollView(
-        key: const ValueKey('stickerPanelScroll'),
-        controller: _stickerPanelScroll,
-        slivers: [
-          const SliverToBoxAdapter(child: SizedBox(height: 8)),
-          if (favorites.isNotEmpty) ...[
-            Builder(
-              builder: (context) {
-                _favoritesHeaderContext = context;
-                return SliverToBoxAdapter(
-                  child: _mediaSubsectionHeader(
-                    const ValueKey('mediaStickerPack-favorites'),
-                    AppStrings.t(AppStringKeys.mediaFavorites),
-                  ),
-                );
-              },
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.all(12),
-              sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 4,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                ),
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) => _stickerTile(favorites[index]),
-                  childCount: favorites.length,
-                ),
+    return TapCursor(
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onStickerPanelScrollNotification,
+        child: CustomScrollView(
+          key: const ValueKey('stickerPanelScroll'),
+          controller: _stickerPanelScroll,
+          slivers: [
+            const SliverToBoxAdapter(child: SizedBox(height: 8)),
+            if (favorites.isNotEmpty) ...[
+              Builder(
+                builder: (context) {
+                  _favoritesHeaderContext = context;
+                  return SliverToBoxAdapter(
+                    child: _mediaSubsectionHeader(
+                      const ValueKey('mediaStickerPack-favorites'),
+                      AppStrings.t(AppStringKeys.mediaFavorites),
+                    ),
+                  );
+                },
               ),
-            ),
-          ],
-          for (final pack in packs) ...[
-            SliverToBoxAdapter(child: _mediaStickerPackHeader(pack)),
-            if (!pack.loaded && pack.stickers.isEmpty)
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 14),
-                  child: SizedBox(
-                    height: 24,
-                    child: Center(child: AppActivityIndicator(size: 22)),
-                  ),
-                ),
-              )
-            else
               SliverPadding(
                 padding: const EdgeInsets.all(12),
                 sliver: SliverGrid(
@@ -6144,17 +6110,47 @@ class _ChatInputBarState extends State<ChatInputBar>
                     crossAxisSpacing: 8,
                   ),
                   delegate: SliverChildBuilderDelegate(
-                    (context, index) => _stickerTile(
-                      pack.stickers[index],
-                      recent: pack.id == StickerStore.recentPackId,
-                    ),
-                    childCount: pack.stickers.length,
+                    (context, index) => _stickerTile(favorites[index]),
+                    childCount: favorites.length,
                   ),
                 ),
               ),
+            ],
+            for (final pack in packs) ...[
+              SliverToBoxAdapter(child: _mediaStickerPackHeader(pack)),
+              if (!pack.loaded && pack.stickers.isEmpty)
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 14),
+                    child: SizedBox(
+                      height: 24,
+                      child: Center(child: AppActivityIndicator(size: 22)),
+                    ),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.all(12),
+                  sliver: SliverGrid(
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 4,
+                          mainAxisSpacing: 8,
+                          crossAxisSpacing: 8,
+                        ),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) => _stickerTile(
+                        pack.stickers[index],
+                        recent: pack.id == StickerStore.recentPackId,
+                      ),
+                      childCount: pack.stickers.length,
+                    ),
+                  ),
+                ),
+            ],
+            const SliverToBoxAdapter(child: SizedBox(height: 8)),
           ],
-          const SliverToBoxAdapter(child: SizedBox(height: 8)),
-        ],
+        ),
       ),
     );
   }
@@ -6256,58 +6252,60 @@ class _ChatInputBarState extends State<ChatInputBar>
   /// panel's own category strip.
 
   Widget _emojiContent() {
-    return NotificationListener<ScrollNotification>(
-      onNotification: _onEmojiPanelScrollNotification,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final columns = emojiPanelColumnCount(constraints.maxWidth);
-          _emojiPanelColumns = columns;
-          return CustomScrollView(
-            key: const ValueKey('emojiPanelScroll'),
-            controller: _emojiPanelScroll,
-            slivers: [
-              const SliverToBoxAdapter(child: SizedBox(height: 8)),
-              ...standardEmojiSectionSlivers(
-                context: context,
-                columns: columns,
-                hasRecents:
-                    EmojiRecentsStore.shared.renderableEntries.isNotEmpty,
-                insert: _controller.insertText,
-                insertCustom: _controller.insertCustomEmoji,
-              ),
-              for (final pack in EmojiStore.shared.customPacks) ...[
-                SliverToBoxAdapter(
-                  child: _mediaSubsectionHeader(
-                    ValueKey('mediaEmojiPack-${pack.id}'),
-                    pack.title,
-                  ),
+    return TapCursor(
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onEmojiPanelScrollNotification,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = emojiPanelColumnCount(constraints.maxWidth);
+            _emojiPanelColumns = columns;
+            return CustomScrollView(
+              key: const ValueKey('emojiPanelScroll'),
+              controller: _emojiPanelScroll,
+              slivers: [
+                const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                ...standardEmojiSectionSlivers(
+                  context: context,
+                  columns: columns,
+                  hasRecents:
+                      EmojiRecentsStore.shared.renderableEntries.isNotEmpty,
+                  insert: _controller.insertText,
+                  insertCustom: _controller.insertCustomEmoji,
                 ),
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  sliver: SliverGrid(
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: columns,
-                      mainAxisExtent: emojiPanelCellExtent,
+                for (final pack in EmojiStore.shared.customPacks) ...[
+                  SliverToBoxAdapter(
+                    child: _mediaSubsectionHeader(
+                      ValueKey('mediaEmojiPack-${pack.id}'),
+                      pack.title,
                     ),
-                    delegate: SliverChildBuilderDelegate((context, index) {
-                      final item = pack.emoji[index];
-                      return item.customEmojiId != 0
-                          ? EmojiPanelCell(
-                              customItem: item,
-                              onTap: () => _controller.insertCustomEmoji(
-                                item.customEmojiId,
-                                item.emoji,
-                              ),
-                            )
-                          : const SizedBox();
-                    }, childCount: pack.emoji.length),
                   ),
-                ),
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    sliver: SliverGrid(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        mainAxisExtent: emojiPanelCellExtent,
+                      ),
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final item = pack.emoji[index];
+                        return item.customEmojiId != 0
+                            ? EmojiPanelCell(
+                                customItem: item,
+                                onTap: () => _controller.insertCustomEmoji(
+                                  item.customEmojiId,
+                                  item.emoji,
+                                ),
+                              )
+                            : const SizedBox();
+                      }, childCount: pack.emoji.length),
+                    ),
+                  ),
+                ],
+                const SliverToBoxAdapter(child: SizedBox(height: 8)),
               ],
-              const SliverToBoxAdapter(child: SizedBox(height: 8)),
-            ],
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -6418,9 +6416,9 @@ class _ChatInputBarState extends State<ChatInputBar>
     required VoidCallback onTap,
     required Widget child,
   }) {
-    return GestureDetector(
+    return AppInteractiveSurface(
       key: key,
-      behavior: HitTestBehavior.opaque,
+      borderRadius: BorderRadius.circular(AppRadius.control),
       onTap: onTap,
       child: Container(
         width: 44,
@@ -6562,43 +6560,36 @@ class _ChatInputBarState extends State<ChatInputBar>
         ],
       );
       return Expanded(
-        child: Semantics(
-          button: true,
+        child: AppInteractiveSurface(
+          key: item.key,
+          semanticLabel: item.label,
           selected: selected,
-          enabled: enabled ? null : false,
-          label: item.label,
-          child: GestureDetector(
-            key: item.key,
-            behavior: HitTestBehavior.opaque,
-            onTap: item.onTap,
-            // The highlight always fills the whole segment. Unselected
-            // segments have no colour at all, so a change fades the tint
-            // itself instead of passing through grey on the way to
-            // transparent black.
-            child: AnimatedContainer(
-              key: selected
-                  ? ValueKey(
-                      'mediaSegmentSelected-${_segmentKindLabel(item.key)}',
-                    )
-                  : null,
-              duration: reduceMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 180),
-              curve: Curves.easeOut,
-              height: 30,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: selected ? highlight : null,
-                // Concentric with the 9pt track inside its 2pt padding.
-                borderRadius: BorderRadius.circular(7),
-              ),
-              // Large text scales shrink the content, never the highlight.
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: content,
-                ),
+          enabled: enabled,
+          borderRadius: BorderRadius.circular(7),
+          onTap: item.onTap,
+          child: AnimatedContainer(
+            key: selected
+                ? ValueKey(
+                    'mediaSegmentSelected-${_segmentKindLabel(item.key)}',
+                  )
+                : null,
+            duration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: selected ? highlight : null,
+              // Concentric with the 9pt track inside its 2pt padding.
+              borderRadius: BorderRadius.circular(7),
+            ),
+            // Large text scales shrink the content, never the highlight.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: content,
               ),
             ),
           ),
@@ -6623,22 +6614,25 @@ class _ChatInputBarState extends State<ChatInputBar>
     if (_gifSearchResults.isEmpty && _gifSearchNextOffset.isEmpty) {
       return _panelSearchState();
     }
-    return GridView.builder(
-      padding: const EdgeInsets.all(8),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        childAspectRatio: 1.2,
-        mainAxisSpacing: 4,
-        crossAxisSpacing: 4,
+    return TapCursor(
+      child: GridView.builder(
+        padding: const EdgeInsets.all(8),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 3,
+          childAspectRatio: 1.2,
+          mainAxisSpacing: 4,
+          crossAxisSpacing: 4,
+        ),
+        itemCount:
+            _gifSearchResults.length +
+            (_gifSearchNextOffset.isNotEmpty ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index == _gifSearchResults.length) {
+            return _gifSearchLoadMoreTile();
+          }
+          return _gifTile(_gifSearchResults[index], search: true);
+        },
       ),
-      itemCount:
-          _gifSearchResults.length + (_gifSearchNextOffset.isNotEmpty ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (index == _gifSearchResults.length) {
-          return _gifSearchLoadMoreTile();
-        }
-        return _gifTile(_gifSearchResults[index], search: true);
-      },
     );
   }
 
@@ -6671,9 +6665,10 @@ class _ChatInputBarState extends State<ChatInputBar>
             ),
           ),
           if (_panelSearch.text.isNotEmpty)
-            GestureDetector(
+            LabeledTap(
+              label: AppStrings.t(AppStringKeys.searchHistoryClearAction),
               key: const ValueKey('composerMediaSearchClear'),
-              behavior: HitTestBehavior.opaque,
+              borderRadius: BorderRadius.circular(AppRadius.md),
               onTap: _panelSearch.clear,
               child: SizedBox(
                 width: 30,
@@ -6696,54 +6691,55 @@ class _ChatInputBarState extends State<ChatInputBar>
     final count = _emojiSearchResults.length + _customEmojiSearchResults.length;
     if (count == 0) return _panelSearchState();
     return LayoutBuilder(
-      builder: (context, constraints) => GridView.builder(
-        padding: const EdgeInsets.all(12),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: emojiPanelColumnCount(constraints.maxWidth),
-        ),
-        itemCount: count,
-        itemBuilder: (context, index) {
-          if (index < _emojiSearchResults.length) {
-            final emoji = _emojiSearchResults[index];
-            return EmojiPanelCell(
-              key: ValueKey('emojiSearch-$emoji'),
-              emoji: emoji,
+      builder: (context, constraints) => TapCursor(
+        child: GridView.builder(
+          padding: const EdgeInsets.all(12),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: emojiPanelColumnCount(constraints.maxWidth),
+          ),
+          itemCount: count,
+          itemBuilder: (context, index) {
+            if (index < _emojiSearchResults.length) {
+              final emoji = _emojiSearchResults[index];
+              return EmojiPanelCell(
+                key: ValueKey('emojiSearch-$emoji'),
+                emoji: emoji,
+                onTap: () {
+                  EmojiRecentsStore.shared.record(emoji);
+                  _controller.insertText(emoji);
+                },
+              );
+            }
+            final item =
+                _customEmojiSearchResults[index - _emojiSearchResults.length];
+            return AppInteractiveSurface(
+              key: ValueKey('customEmojiSearch-${item.customEmojiId}'),
               onTap: () {
-                EmojiRecentsStore.shared.record(emoji);
-                _controller.insertText(emoji);
+                if (item.customEmojiId != 0) {
+                  EmojiRecentsStore.shared.recordCustom(
+                    item.customEmojiId,
+                    item.emoji,
+                  );
+                  _controller.insertCustomEmoji(item.customEmojiId, item.emoji);
+                } else if (item.emoji.isNotEmpty) {
+                  EmojiRecentsStore.shared.record(item.emoji);
+                  _controller.insertText(item.emoji);
+                }
               },
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: item.customEmojiId != 0
+                    ? CustomEmojiView(
+                        id: item.customEmojiId,
+                        fallbackText: item.emoji,
+                        size: 34,
+                        color: context.colors.textPrimary,
+                      )
+                    : StickerPreview(item: item),
+              ),
             );
-          }
-          final item =
-              _customEmojiSearchResults[index - _emojiSearchResults.length];
-          return GestureDetector(
-            key: ValueKey('customEmojiSearch-${item.customEmojiId}'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              if (item.customEmojiId != 0) {
-                EmojiRecentsStore.shared.recordCustom(
-                  item.customEmojiId,
-                  item.emoji,
-                );
-                _controller.insertCustomEmoji(item.customEmojiId, item.emoji);
-              } else if (item.emoji.isNotEmpty) {
-                EmojiRecentsStore.shared.record(item.emoji);
-                _controller.insertText(item.emoji);
-              }
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(2),
-              child: item.customEmojiId != 0
-                  ? CustomEmojiView(
-                      id: item.customEmojiId,
-                      fallbackText: item.emoji,
-                      size: 34,
-                      color: context.colors.textPrimary,
-                    )
-                  : StickerPreview(item: item),
-            ),
-          );
-        },
+          },
+        ),
       ),
     );
   }
@@ -7469,16 +7465,18 @@ class _ChatInputBarState extends State<ChatInputBar>
     if (_stickerSearchResults.isEmpty) {
       return _panelSearchState();
     }
-    return GridView.builder(
-      padding: const EdgeInsets.all(12),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 4,
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
+    return TapCursor(
+      child: GridView.builder(
+        padding: const EdgeInsets.all(12),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 4,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+        ),
+        itemCount: _stickerSearchResults.length,
+        itemBuilder: (context, index) =>
+            _stickerTile(_stickerSearchResults[index], search: true),
       ),
-      itemCount: _stickerSearchResults.length,
-      itemBuilder: (context, index) =>
-          _stickerTile(_stickerSearchResults[index], search: true),
     );
   }
 
@@ -7486,57 +7484,48 @@ class _ChatInputBarState extends State<ChatInputBar>
     StickerItem item, {
     bool search = false,
     bool recent = false,
-  }) => GestureDetector(
+  }) => AppInteractiveSurface(
     key: ValueKey(search ? 'stickerSearch-${item.id}' : 'sticker-${item.id}'),
-    behavior: HitTestBehavior.opaque,
     onTap: () => unawaited(_sendStickerItem(item)),
-    // Search results are not recents, so only the pack grid passes
-    // recent: true; favorites tiles know their state through the store.
     onLongPress: () => _showStickerTileActions(item, isRecentTile: recent),
     onSecondaryTap: () => _showStickerTileActions(item, isRecentTile: recent),
     child: StickerPreview(item: item),
   );
 
-  Widget _gifTile(GifItem item, {bool search = false}) => GestureDetector(
+  Widget _gifTile(GifItem item, {bool search = false}) => AppInteractiveSurface(
     key: ValueKey(search ? 'gifSearch-${item.id}' : 'gif-${item.id}'),
-    behavior: HitTestBehavior.opaque,
     onTap: () => unawaited(_sendGifItem(item)),
     onLongPress: () => _showGifTileActions(item),
     onSecondaryTap: () => _showGifTileActions(item),
     child: widget.gifPreviewBuilder?.call(item) ?? GifPreview(item: item),
   );
 
-  Widget _gifSearchLoadMoreTile() => Semantics(
-    button: true,
-    label: AppStrings.t(AppStringKeys.chatInputBarLoadMoreGIFResults),
-    child: GestureDetector(
-      key: const ValueKey('gifSearchLoadMore'),
-      behavior: HitTestBehavior.opaque,
-      onTap: _gifSearchLoadingMore
-          ? null
-          : () => unawaited(_loadMoreGifSearch()),
-      child: Center(
-        child: _gifSearchLoadingMore
-            ? const AppActivityIndicator(size: 22)
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppIcon(
-                    HeroAppIcons.chevronDown,
-                    size: 22,
+  Widget _gifSearchLoadMoreTile() => AppInteractiveSurface(
+    semanticLabel: AppStrings.t(AppStringKeys.chatInputBarLoadMoreGIFResults),
+
+    key: const ValueKey('gifSearchLoadMore'),
+    onTap: _gifSearchLoadingMore ? null : () => unawaited(_loadMoreGifSearch()),
+    child: Center(
+      child: _gifSearchLoadingMore
+          ? const AppActivityIndicator(size: 22)
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppIcon(
+                  HeroAppIcons.chevronDown,
+                  size: 22,
+                  color: context.colors.textSecondary,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  AppStrings.t(AppStringKeys.momentsMore),
+                  style: TextStyle(
+                    fontSize: 12,
                     color: context.colors.textSecondary,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    AppStrings.t(AppStringKeys.momentsMore),
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: context.colors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-      ),
+                ),
+              ],
+            ),
     ),
   );
 }

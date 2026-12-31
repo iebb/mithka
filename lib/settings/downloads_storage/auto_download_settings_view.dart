@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/error_toast.dart';
 import '../../components/settings_selection_row.dart';
 import '../../components/ui_components.dart';
@@ -219,9 +220,9 @@ class _AutoDownloadSettingsViewState extends State<AutoDownloadSettingsView> {
                 AppStringKeys.autoDownloadSettingsNetworkRoaming,
           }.entries)
             Expanded(
-              child: GestureDetector(
+              child: AppInteractiveSurface(
                 key: ValueKey('auto-download-network-${entry.key}'),
-                behavior: HitTestBehavior.opaque,
+                borderRadius: BorderRadius.circular(AppRadius.control),
                 onTap: () => setState(() => _network = entry.key),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 160),

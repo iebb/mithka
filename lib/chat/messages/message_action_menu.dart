@@ -856,6 +856,13 @@ class MessageActionMenu extends StatelessWidget {
         if (allowDelete) MessageAction.delete,
       ];
     }
+    // It may be answered and removed, nothing that would keep it.
+    if (message.selfDestruct != null) {
+      return [
+        if (allowReply) MessageAction.reply,
+        if (allowDelete) MessageAction.delete,
+      ];
+    }
     final result = <MessageAction>[];
     if (_hasCopyableText) {
       result.add(MessageAction.copy);

@@ -12,11 +12,13 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka_call/mithka_call.dart';
 import 'package:provider/provider.dart';
+
 import '../app/app_navigator.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
@@ -25,6 +27,7 @@ import '../components/toast.dart';
 import '../theme/app_theme.dart';
 import 'call_elapsed_text.dart';
 import 'call_manager.dart';
+import 'call_microphone_notice.dart';
 import 'desktop_call_media.dart';
 import 'remote_assist/remote_assist_actions.dart';
 import 'remote_assist/remote_assist_controller.dart';
@@ -221,16 +224,29 @@ class _CallScreenState extends State<CallScreen> {
     return SafeArea(
       child: Column(
         children: [
-          SizedBox(height: isVideoActive ? (isLandscape ? 8 : 12) : 56),
-          _header(call, compact: isVideoActive),
-          if (!isVideoActive &&
-              call.phase == CallPhase.active &&
-              call.emojis.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 24),
-              child: _secureRow(call.emojis),
+          // Scrolls when large text leaves too little room, so that the
+          // buttons below always stay in reach.
+          Expanded(
+            child: SingleChildScrollView(
+              // The empty part belongs to the picture underneath.
+              hitTestBehavior: HitTestBehavior.deferToChild,
+              child: Column(
+                children: [
+                  SizedBox(height: isVideoActive ? (isLandscape ? 8 : 12) : 56),
+                  // As wide as the screen, or the header would hug its text.
+                  const SizedBox(width: double.infinity),
+                  _header(call, compact: isVideoActive),
+                  if (!isVideoActive &&
+                      call.phase == CallPhase.active &&
+                      call.emojis.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 24),
+                      child: _secureRow(call.emojis),
+                    ),
+                ],
+              ),
             ),
-          const Spacer(),
+          ),
           Padding(
             padding: EdgeInsets.only(bottom: isLandscape ? 12 : 40, top: 12),
             child: _controls(call, horizontal: isLandscape),
@@ -348,30 +364,26 @@ class _CallScreenState extends State<CallScreen> {
     );
   }
 
-  Widget _flipCameraButton() {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        _keepOverlayVisible();
-        widget.manager.switchCamera();
-      },
-      child: Container(
-        width: 40,
-        height: 40,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.35),
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-        ),
-        child: const AppIcon(
-          HeroAppIcons.rotate,
-          size: 22,
-          color: Colors.white,
-        ),
+  Widget _flipCameraButton() => AppInteractiveSurface(
+    key: const Key('callSwitchCamera'),
+    semanticLabel: AppStrings.t(AppStringKeys.callSwitchCamera),
+    onTap: () {
+      _keepOverlayVisible();
+      widget.manager.switchCamera();
+    },
+    borderRadius: BorderRadius.circular(20),
+    child: Container(
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.35),
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
       ),
-    );
-  }
+      child: const AppIcon(HeroAppIcons.rotate, size: 22, color: Colors.white),
+    ),
+  );
 
   Widget _minimizeButton() => AppInteractiveSurface(
     key: const Key('callMinimize'),
@@ -514,9 +526,22 @@ class _CallScreenState extends State<CallScreen> {
     final m = widget.manager;
     if (m.isVideoEnabled) {
       m.disableVideo();
-    } else {
+    } else if (_desktop == null) {
       m.enableVideo(m.useFrontCamera);
+    } else {
+      unawaited(_enableDesktopVideo());
     }
+  }
+
+  /// A computer may have no camera, or may not let the app use it. The button
+  /// did nothing at all in the first case.
+  Future<void> _enableDesktopVideo() async {
+    final overlay =
+        Overlay.maybeOf(context, rootOverlay: true) ??
+        appNavigatorKey.currentState?.overlay;
+    final problem = await widget.manager.enableDesktopVideo();
+    if (problem == null || overlay == null || !overlay.mounted) return;
+    showToastOverlay(overlay, AppStrings.t(problem));
   }
 
   Widget _header(ActiveCall call, {required bool compact}) {
@@ -537,10 +562,19 @@ class _CallScreenState extends State<CallScreen> {
         color: Colors.white.withValues(alpha: 0.75),
       ),
     );
+    final desktop = _desktop;
+    final microphone =
+        desktop == null ||
+            call.phase == CallPhase.ringingIncoming ||
+            call.phase == CallPhase.ending
+        ? null
+        : CallMicrophoneNotice(media: desktop);
     if (compact) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: Column(children: [name, const SizedBox(height: 4), status]),
+        child: Column(
+          children: [name, const SizedBox(height: 4), status, ?microphone],
+        ),
       );
     }
     return Column(
@@ -550,6 +584,7 @@ class _CallScreenState extends State<CallScreen> {
         name,
         const SizedBox(height: 8),
         status,
+        ?microphone,
       ],
     );
   }
@@ -769,6 +804,7 @@ class _CallScreenState extends State<CallScreen> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ...buildToggles(slotWidth, compact: true),
                 SizedBox(
@@ -789,6 +825,8 @@ class _CallScreenState extends State<CallScreen> {
         Row(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
+          // A caption of two lines must not lift its button.
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: toggles,
         ),
         const SizedBox(height: 30),
@@ -851,14 +889,21 @@ class _CallButton extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        ExcludeSemantics(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: compact ? 11 : 13,
-              color: Colors.white.withValues(alpha: 0.85),
+        // The caption belongs to the button for a finger or a mouse as well.
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: onTap,
+          child: ExcludeSemantics(
+            child: Text(
+              label,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: compact ? 11 : 13,
+                color: Colors.white.withValues(alpha: 0.85),
+              ),
             ),
           ),
         ),
@@ -909,14 +954,21 @@ class _CallToggle extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        ExcludeSemantics(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: compact ? 11 : 13,
-              color: Colors.white.withValues(alpha: 0.85),
+        // The caption belongs to the button for a finger or a mouse as well.
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: onTap,
+          child: ExcludeSemantics(
+            child: Text(
+              label,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: compact ? 11 : 13,
+                color: Colors.white.withValues(alpha: 0.85),
+              ),
             ),
           ),
         ),

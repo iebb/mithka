@@ -162,6 +162,10 @@ Render it with the count, and `{count}` is substituted for you:
 AppStrings.plural(AppStringKeys.chatMemberCount, members)
 ```
 
+`AppStrings.t` picks the form as well: the count is the first placeholder that
+holds a whole number, so a set may also be written with `{value1}`. Use it when
+the text has further placeholders of its own.
+
 Each locale declares its categories in `translations/locales.json`, and must
 supply exactly those: `one`/`other` for English, French, Spanish, and German;
 `other` alone for Chinese, Japanese, and Korean. French groups zero with one.

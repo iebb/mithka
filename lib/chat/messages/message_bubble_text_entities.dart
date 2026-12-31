@@ -276,6 +276,9 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
           widgets.add(const SizedBox(height: 5));
         }
       }
+      if (widgets.isNotEmpty && widgets.last is! SizedBox) {
+        widgets.add(const SizedBox(height: 5));
+      }
       widgets.add(
         block.isPreBlock
             ? _preBlock(
@@ -654,18 +657,23 @@ extension _MessageBubbleTextEntities on _MessageBubbleState {
         key: const ValueKey('message-inline-code'),
         behavior: HitTestBehavior.opaque,
         onTap: () => _copyMonospaceText(segment),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-          decoration: BoxDecoration(
-            color: _codeBackgroundColor,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-          ),
-          child: Text(
-            segment,
-            // `CodeHighlighting.Span(smallerSize: true)`: inline code sits
-            // below the body by its own length's decrement.
-            style: style.copyWith(
-              fontSize: AppTextSize.messageInlineCode(fontSize, segment.length),
+        child: TapCursor(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+            decoration: BoxDecoration(
+              color: _codeBackgroundColor,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+            ),
+            child: Text(
+              segment,
+              // `CodeHighlighting.Span(smallerSize: true)`: inline code sits
+              // below the body by its own length's decrement.
+              style: style.copyWith(
+                fontSize: AppTextSize.messageInlineCode(
+                  fontSize,
+                  segment.length,
+                ),
+              ),
             ),
           ),
         ),

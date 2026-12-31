@@ -5,7 +5,9 @@ import '../chat/messages/quick_reaction_choice.dart';
 import '../chat/stickers/custom_emoji.dart';
 import '../chat/stickers/emoji_store.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/labeled_tap.dart';
+import '../components/reorder_drag.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
@@ -72,7 +74,6 @@ class _QuickReactionSettingsViewState extends State<QuickReactionSettingsView> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     final controller = context.watch<ThemeController>();
     return SettingsPageScaffold(
       title: AppStrings.t(AppStringKeys.quickReactionsTitle),
@@ -88,18 +89,7 @@ class _QuickReactionSettingsViewState extends State<QuickReactionSettingsView> {
             children: [
               const SettingsSectionHeader(AppStringKeys.quickReactionsSelected),
               _selectedStrip(selected),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.xxl,
-                  AppSpacing.sm,
-                  AppSpacing.xxl,
-                  AppSpacing.xl,
-                ),
-                child: Text(
-                  AppStrings.t(AppStringKeys.quickReactionsHint),
-                  style: AppTextStyle.footnote(c.textTertiary),
-                ),
-              ),
+              const SettingsNote(text: AppStringKeys.quickReactionsHint),
               const SettingsSectionHeader(
                 AppStringKeys.quickReactionsAvailable,
               ),
@@ -135,7 +125,7 @@ class _QuickReactionSettingsViewState extends State<QuickReactionSettingsView> {
             return DragTarget<QuickReactionChoice>(
               onWillAcceptWithDetails: (details) => details.data != reaction,
               onAcceptWithDetails: (details) => _move(details.data, index),
-              builder: (context, candidates, _) => LongPressDraggable(
+              builder: (context, candidates, _) => ReorderDraggable(
                 data: reaction,
                 axis: Axis.horizontal,
                 feedback: Directionality(
@@ -326,10 +316,6 @@ class _QuickReactionSettingsViewState extends State<QuickReactionSettingsView> {
             ),
     );
     if (onTap == null) return tile;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: tile,
-    );
+    return AppInteractiveSurface(onTap: onTap, child: tile);
   }
 }

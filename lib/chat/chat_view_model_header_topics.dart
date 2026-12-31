@@ -38,6 +38,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     firstContactInfo = ChatFirstContactInfo.fromActionBar(
       chat.obj('action_bar'),
     );
+    notices = ChatNotices.fromChat(chat);
     _applyBusinessBotManageBar(chat.obj('business_bot_manage_bar'));
     lastReadOutboxId = chat.int64('last_read_outbox_message_id') ?? 0;
     if (shouldApplyInitialChatReadState(
@@ -49,6 +50,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     }
     unreadMentionCount = chat.integer('unread_mention_count') ?? 0;
     unreadReactionCount = chat.integer('unread_reaction_count') ?? 0;
+    unreadPollVoteCount = chat.integer('unread_poll_vote_count') ?? 0;
     isMarkedUnread = chat.boolean('is_marked_as_unread') ?? false;
     hasProtectedContent =
         chat.boolean('has_protected_content') ?? hasProtectedContent;
@@ -59,6 +61,8 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     }
     isForum = chat.boolean('view_as_topics') ?? false;
     messageAutoDeleteTime = _autoDeleteSeconds(chat);
+    unawaited(_loadBotKeyboard(chat.int64('reply_markup_message_id') ?? 0));
+    hasScheduledMessages = chat.boolean('has_scheduled_messages') ?? false;
     _setPaidMessageStarCount(_paidMessageStars(chat), notify: false);
     _applyRemoteDraft(chat.obj('draft_message'), force: true, notify: false);
     final kind = TDParse.chatKind(chat);
@@ -171,6 +175,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
             }
             _applyPeerBotCapabilities(user, notify: false);
             peerIsDeleted = TDParse.isDeletedUser(user);
+            peerTrust = PeerTrust.of(user);
             peerOnline = !peerIsDeleted && TDParse.isUserOnline(user);
             peerPresence = TDParse.userAvatarPresence(user);
             peerStatusText = TDParse.userStatus(user);
@@ -241,6 +246,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
               );
             }
             isChannel = sg.boolean('is_channel') ?? false;
+            peerTrust = PeerTrust.of(sg);
             channelSignsMessages = sg.boolean('sign_messages') ?? false;
             final usernames = sg.obj('usernames');
             final activeUsernames = usernames?['active_usernames'];
@@ -1387,6 +1393,13 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
   /// Applies a live `updateUser` for the private-chat peer. A peer that
   /// becomes deleted while open must lose the composer and call affordances
   /// at once, without waiting for the chat to be reopened.
+  void _applyPeerTrust(Map<String, dynamic> peer) {
+    final next = PeerTrust.of(peer);
+    if (next == peerTrust) return;
+    peerTrust = next;
+    notifyListeners();
+  }
+
   void _applyPeerUserUpdate(Map<String, dynamic> user, {bool notify = true}) {
     if (isGroup || user.int64('id') != peerUserId) return;
     final deleted = TDParse.isDeletedUser(user);

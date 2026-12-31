@@ -237,11 +237,15 @@ class _VersionPair extends StatelessWidget {
     child: Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(
-          current,
-          style: AppTextStyle.body(
-            colors.textSecondary,
-          ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+        Flexible(
+          child: Text(
+            current,
+            style: AppTextStyle.body(
+              colors.textSecondary,
+            ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),

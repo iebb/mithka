@@ -30,7 +30,11 @@ class PlaylistFolderVisibility extends ChangeNotifier {
 
   void initialize(SharedPreferences prefs) {
     _prefs = prefs;
-    _hidden = prefs.getBool(key) ?? true;
+    final value = prefs.getBool(key) ?? true;
+    if (_hidden == value) return;
+    _hidden = value;
+    // Changed in another window.
+    notifyListeners();
   }
 
   bool get hidden => _hidden;

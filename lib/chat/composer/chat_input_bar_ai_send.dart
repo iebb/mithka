@@ -950,13 +950,13 @@ extension _ChatInputBarAiSend on _ChatInputBarState {
     final start = selection.start;
     final end = selection.end;
     if (action == _ComposerFormatAction.link) {
-      final url = await showGeneralDialog<String>(
-        context: context,
-        barrierDismissible: true,
-        barrierLabel: AppStringKeys.countryPickerCancel.l10n(context),
-        barrierColor: Colors.black.withValues(alpha: 0.36),
-        transitionDuration: const Duration(milliseconds: 160),
-        pageBuilder: (dialogContext, _, _) => const _ComposerLinkDialog(),
+      final url = await showAppTextEntryDialog(
+        context,
+        title: AppStrings.t(AppStringKeys.composerFormatLink),
+        hint: AppStrings.t(AppStringKeys.composerFormatLinkPlaceholder),
+        actionLabel: AppStrings.t(AppStringKeys.composerFormatApply),
+        keyboardType: TextInputType.url,
+        allowEmpty: false,
       );
       if (!mounted || url == null || url.trim().isEmpty) return;
       final normalized = _normalizeComposerUrl(url);

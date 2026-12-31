@@ -29,6 +29,7 @@ import '../../chat/composer/rich_message_bot_relay.dart';
 import '../../chat/composer/rich_message_source.dart';
 import '../../chat/composer/rich_text_composer_view.dart';
 import '../../chat/composer/scheduled_messages_view.dart';
+import '../../chat/favorite_sticker_store.dart';
 import '../../chat/group_scheduled_deletion.dart';
 import '../../chat/links_search/link_preview_fixer.dart';
 import '../../chat/media/audio_search_view.dart';
@@ -39,9 +40,13 @@ import '../../chat/stickers/chat_sticker_packs_view.dart';
 import '../../chats/chat_folder_tag_controller.dart';
 import '../../chats/folder_muted_badge_store.dart';
 import '../../chats/local_folder_order_store.dart';
+import '../../chats/local_pin_store.dart';
+import '../../chats/playlist_folder_visibility.dart';
 import '../../chats/search_view.dart';
+import '../../components/app_actions.dart';
 import '../../components/confirm_dialog.dart';
 import '../../components/discard_guard.dart';
+import '../../components/empty_state.dart';
 import '../../components/error_toast.dart';
 import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
@@ -338,6 +343,13 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
       startScheduler: false,
     );
     FolderMutedBadgeStore.shared.initialize(widget.prefs);
+    // Without its preferences each of these reads "off" here, and a switch
+    // turned in this window is never written.
+    PlaylistFolderVisibility.shared.initialize(widget.prefs);
+    LocalPinStore.shared.initialize(widget.prefs);
+    FavoriteStickerStore.shared
+      ..initialize(widget.prefs)
+      ..setActiveAccountUserId(widget.arguments.accountUserId);
     // Telegram §1.4 surfaces reached from a utility window (chat info's kept
     // messages row and per-chat recording switch): these singletons are
     // process-wide and this window runs in its own process, so without the
@@ -389,6 +401,12 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
         _safetyNotice,
         KeywordBlocker.shared,
         CountryMessageFilter.shared,
+        LinkPreviewFixer.shared,
+        PlaylistFolderVisibility.shared,
+        LocalPinStore.shared,
+        FavoriteStickerStore.shared,
+        // The main window does the deleting: it has to hear "off" at once.
+        GroupScheduledDeletionController.shared,
         _desktopHotkeys!,
       ]) {
         _attachSettingsSyncSource(source);
@@ -656,7 +674,6 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
     final attachments = result?.files
         .map((file) => file.path)
         .whereType<String>()
-        .take(10)
         .map(
           (path) => OutgoingAttachment(
             path: path,
@@ -993,6 +1010,7 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
       ChangeNotifierProvider.value(value: _theme),
       ChangeNotifierProvider.value(value: _translation),
       ChangeNotifierProvider.value(value: _ai),
+      ChangeNotifierProvider.value(value: PlaylistFolderVisibility.shared),
       ChangeNotifierProvider.value(value: _locale),
       ChangeNotifierProvider.value(value: _groupRemarks),
       ChangeNotifierProvider.value(value: _folderTags),
@@ -1016,6 +1034,7 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
           notify: false,
         );
         return MaterialApp(
+          actions: appActions,
           navigatorKey: appNavigatorKey,
           title: widget.arguments.title,
           debugShowCheckedModeBanner: false,
@@ -1171,7 +1190,7 @@ class _DesktopDraftUtilityRoot extends StatefulWidget {
 }
 
 class _DesktopDraftUtilityRootState extends State<_DesktopDraftUtilityRoot> {
-  late final Future<TelegramAiFormattedText> _draft = widget.loadDraft();
+  late Future<TelegramAiFormattedText> _draft = widget.loadDraft();
 
   @override
   Widget build(BuildContext context) => FutureBuilder<TelegramAiFormattedText>(
@@ -1181,14 +1200,16 @@ class _DesktopDraftUtilityRootState extends State<_DesktopDraftUtilityRoot> {
       if (draft == null) {
         return Scaffold(
           backgroundColor: context.colors.background,
-          body: Center(
-            child: snapshot.hasError
-                ? Text(
-                    friendlyErrorText(snapshot.error!),
-                    style: TextStyle(color: context.colors.textSecondary),
-                  )
-                : const AppActivityIndicator(size: 24),
-          ),
+          body:
+              snapshot.hasError &&
+                  snapshot.connectionState == ConnectionState.done
+              ? AppEmptyState.failed(
+                  title: friendlyErrorText(snapshot.error!),
+                  onRetry: () => setState(() {
+                    _draft = widget.loadDraft();
+                  }),
+                )
+              : const Center(child: AppActivityIndicator(size: 24)),
         );
       }
       return widget.builder(draft);

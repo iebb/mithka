@@ -767,11 +767,15 @@ class _ExceptionCountAction extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              notificationExceptionCountLabel(count),
-              style: AppTextStyle.footnote(
-                c.linkBlue,
-                weight: AppTextWeight.medium,
+            Flexible(
+              child: Text(
+                notificationExceptionCountLabel(count),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.footnote(
+                  c.linkBlue,
+                  weight: AppTextWeight.medium,
+                ),
               ),
             ),
             const SizedBox(width: 1),
@@ -1357,8 +1361,7 @@ class _ReactionSourceRow extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              child: AppInteractiveSurface(
                 onTap: value ? onTap : null,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,

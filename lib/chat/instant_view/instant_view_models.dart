@@ -492,7 +492,9 @@ class IvButton {
 }
 
 IvButton parseIvButton(Map<String, dynamic>? json) {
-  final text = json?.str('text') ?? '';
+  // Formatted text in an article, a plain string everywhere else.
+  final raw = json?['text'];
+  final text = raw is String ? raw : ivTextToPlain(parseIvText(raw));
   final type = json?.obj('type');
   final url = type?.type == 'inlineKeyboardButtonTypeUrl'
       ? (type?.str('url') ?? '')

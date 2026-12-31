@@ -236,15 +236,19 @@ class _LinkPreviewMenuRow extends StatelessWidget {
             children: [
               AppIcon(icon, size: 19, color: colors.textSecondary),
               const SizedBox(width: 14),
-              Text(
-                label,
-                style: AppTextStyle.bodyLarge(
-                  colors.textPrimary,
-                  weight: AppTextWeight.medium,
+              Expanded(
+                child: Text(
+                  label,
+                  style: AppTextStyle.bodyLarge(
+                    colors.textPrimary,
+                    weight: AppTextWeight.medium,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               if (selected) ...[
-                const Spacer(),
+                const SizedBox(width: 10),
                 AppIcon(HeroAppIcons.check, size: 19, color: colors.linkBlue),
               ],
             ],

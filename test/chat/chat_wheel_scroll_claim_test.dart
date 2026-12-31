@@ -254,4 +254,51 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     await tester.pump();
   });
+
+  testWidgets('a smaller window keeps the newest message in view', (
+    tester,
+  ) async {
+    final readPos = await pumpChat(tester, clearCache: true);
+    await settleTranscript(tester, readPos);
+    double gap() {
+      final list = find.descendant(
+        of: find.byType(ChatView),
+        matching: find.byType(CustomScrollView),
+      );
+      return tester.getRect(list.first).bottom -
+          tester
+              .getRect(find.byKey(const ValueKey('messageTextBubble-$_newest')))
+              .bottom;
+    }
+
+    final before = gap();
+    for (final size in const [
+      Size(390, 640),
+      Size(390, 500),
+      Size(390, 844),
+      Size(520, 700),
+      Size(340, 700),
+    ]) {
+      tester.view.physicalSize = size;
+      for (var frame = 0; frame < 6; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(gap(), moreOrLessEquals(before, epsilon: 2), reason: '$size');
+    }
+
+    // Someone reading further up stays where they are.
+    readPos().jumpTo(readPos().maxScrollExtent - 300);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final reading = readPos().pixels;
+    tester.view.physicalSize = const Size(340, 600);
+    for (var frame = 0; frame < 6; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(readPos().pixels, moreOrLessEquals(reading, epsilon: 2));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 }

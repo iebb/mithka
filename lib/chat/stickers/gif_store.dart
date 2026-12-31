@@ -110,7 +110,9 @@ class GifStore extends ChangeNotifier {
     if (!force && loading && _loadedSlot == slot) return;
     _loadedSlot = slot;
     loading = true;
-    notifyListeners();
+    // A page asks for this while it is being built, and the message box that
+    // listens cannot be marked for a rebuild then.
+    scheduleMicrotask(notifyListeners);
     try {
       final response = await TdClient.shared.query({
         '@type': 'getSavedAnimations',

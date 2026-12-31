@@ -18,6 +18,7 @@ class BotApiEndpointView extends StatefulWidget {
 
 class _BotApiEndpointViewState extends State<BotApiEndpointView> {
   final _endpoint = TextEditingController();
+  String _saved = '';
   final _focusNode = FocusNode();
   bool _loading = true;
   bool _saving = false;
@@ -47,10 +48,10 @@ class _BotApiEndpointViewState extends State<BotApiEndpointView> {
     try {
       final endpoint = await TdClient.shared.configuredBotApiEndpoint();
       if (!mounted) return;
-      _endpoint.text = endpoint.toString();
+      _endpoint.text = _saved = endpoint.toString();
     } on Object {
       if (!mounted) return;
-      _error = AppStringKeys.editProfileSaveFailed.l10n(context);
+      _error = AppStringKeys.errorGeneric.l10n(context);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -65,7 +66,7 @@ class _BotApiEndpointViewState extends State<BotApiEndpointView> {
     try {
       final endpoint = await TdClient.shared.setBotApiEndpoint(_endpoint.text);
       if (!mounted) return;
-      _endpoint.text = endpoint.toString();
+      _endpoint.text = _saved = endpoint.toString();
       showToast(context, AppStringKeys.aiSaved);
     } on FormatException catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -87,7 +88,8 @@ class _BotApiEndpointViewState extends State<BotApiEndpointView> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final enabled = !_saving && _endpoint.text.trim().isNotEmpty;
+    final endpoint = _endpoint.text.trim();
+    final enabled = !_saving && endpoint.isNotEmpty && endpoint != _saved;
     return SettingsPageScaffold(
       title: AppStringKeys.loginBotApiEndpoint,
       onBack: () => Navigator.of(context).pop(),

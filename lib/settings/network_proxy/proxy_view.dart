@@ -34,6 +34,7 @@ import '../../components/app_confirm_dialog.dart';
 import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/error_toast.dart';
 import '../../components/settings_selection_row.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -513,7 +514,9 @@ class _ProxyViewState extends State<ProxyView> {
     try {
       await owner.query({'@type': 'removeProxy', 'proxy_id': id});
       removedNow = true;
-    } catch (_) {}
+    } catch (error) {
+      if (mounted) showErrorToast(context, error);
+    }
     if (removedNow &&
         removed.isNotEmpty &&
         _isOwnerCurrent(owner, ownerGeneration)) {
@@ -796,18 +799,6 @@ class _ProxyViewState extends State<ProxyView> {
           : SettingsListView(
               children: [
                 _card([
-                  SettingsRow(
-                    key: const ValueKey('proxy-ipv6'),
-                    title: AppStrings.t(AppStringKeys.proxyPreferIpv6),
-                    showChevron: false,
-                    enabled: !_changing,
-                    leading: AppCheckbox(
-                      value: _preferIpv6,
-                      enabled: !_changing,
-                      onChanged: (value) => _change(ipv6: value),
-                    ),
-                    onTap: () => _change(ipv6: !_preferIpv6),
-                  ),
                   _modeRow(ProxyMode.disabled, AppStringKeys.proxyDisabled),
                   _modeRow(ProxyMode.system, AppStringKeys.proxySystem),
                   _modeRow(ProxyMode.custom, AppStringKeys.proxyCustom),
@@ -827,6 +818,18 @@ class _ProxyViewState extends State<ProxyView> {
                 SettingsNote(
                   text: AppStrings.t(AppStringKeys.proxyDescription),
                 ),
+                const SizedBox(height: AppSpacing.lg),
+                // Also for a connection without a proxy, so not one of the
+                // choices above.
+                _card([
+                  SettingsSwitchRow(
+                    key: const ValueKey('proxy-ipv6'),
+                    title: AppStrings.t(AppStringKeys.proxyPreferIpv6),
+                    value: _preferIpv6,
+                    enabled: !_changing,
+                    onChanged: (value) => _change(ipv6: value),
+                  ),
+                ]),
               ],
             ),
     );
@@ -841,47 +844,19 @@ class _ProxyViewState extends State<ProxyView> {
   }
 
   Widget _modeRow(ProxyMode mode, String title) {
-    final selected = _mode == mode;
     final failed =
         mode == ProxyMode.system &&
         _owner != null &&
         widget.accounts.registry.systemProxyUnavailable(_owner!.clientId);
-    return Semantics(
-      checked: selected,
-      inMutuallyExclusiveGroup: true,
-      child: SettingsRow(
-        key: ValueKey('proxy-mode-${mode.name}'),
-        title: AppStrings.t(title),
-        subtitle: failed
-            ? AppStrings.t(AppStringKeys.proxySystemUnavailable)
-            : null,
-        subtitleMaxLines: null,
-        enabled: !_changing,
-        showChevron: false,
-        leading: Container(
-          width: 22,
-          height: 22,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              width: 2,
-              color: selected ? AppTheme.brand : context.colors.textSecondary,
-            ),
-          ),
-          child: selected
-              ? Container(
-                  width: 12,
-                  height: 12,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppTheme.brand,
-                  ),
-                )
-              : null,
-        ),
-        onTap: () => _change(mode: mode),
-      ),
+    return SettingsChoiceRow(
+      key: ValueKey('proxy-mode-${mode.name}'),
+      title: AppStrings.t(title),
+      subtitle: failed
+          ? AppStrings.t(AppStringKeys.proxySystemUnavailable)
+          : null,
+      selected: _mode == mode,
+      enabled: !_changing,
+      onTap: () => _change(mode: mode),
     );
   }
 

@@ -26,6 +26,7 @@ import '../chat/links_search/link_handler.dart';
 import '../chat/media/shared_media_view.dart';
 import '../chat/stickers/custom_emoji.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop_row_actions.dart';
 import '../components/drawer_controller.dart' as dc;
@@ -482,8 +483,8 @@ class _ProfileViewState extends State<ProfileView> {
     if (!hasStatus && !premium) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(left: 6),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: LabeledTap(
+        label: AppStrings.t(AppStringKeys.emojiStatusSetTitle),
         onTap: _openStatusPicker,
         child: hasStatus
             ? StatusEmojiView(
@@ -574,8 +575,7 @@ class _ProfileViewState extends State<ProfileView> {
 
   Widget _row(AppIconData icon, Color color, String label, VoidCallback onTap) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       child: SizedBox(
         height: 54,
@@ -650,8 +650,7 @@ class _ProfileViewState extends State<ProfileView> {
             ),
             const InsetDivider(leadingInset: 64),
           ],
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          AppInteractiveSurface(
             onTap: () => accounts.addAccount(context.read<AuthManager>()),
             child: SizedBox(
               height: 54,
@@ -799,8 +798,7 @@ class _ProfileViewState extends State<ProfileView> {
           child: Row(
             children: [
               const SizedBox(width: 16),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              AppInteractiveSurface(
                 onTap: () => _root.push(
                   MaterialPageRoute(builder: (_) => const SettingsView()),
                 ),
@@ -828,8 +826,7 @@ class _ProfileViewState extends State<ProfileView> {
                       ? Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
+                            AppInteractiveSurface(
                               onTap: () => _root.push(
                                 MaterialPageRoute(
                                   builder: (_) => const GhostModeSettingsView(),
@@ -842,22 +839,14 @@ class _ProfileViewState extends State<ProfileView> {
                         )
                       : const SizedBox.shrink(),
                 ),
-              GestureDetector(
+              LabeledTap(
                 key: const ValueKey('sidebar-theme-toggle-button'),
-                behavior: HitTestBehavior.opaque,
+                label: isDark
+                    ? AppStrings.t(AppStringKeys.profileDayMode)
+                    : AppStrings.t(AppStringKeys.profileNightMode),
                 onTap: () => theme.toggleDayNight(Theme.of(context).brightness),
-                // A long press is the way back to 跟随系统: one short tick,
-                // stored like any other mode change. No Tooltip here — its
-                // long-press trigger would swallow the gesture and paint a
-                // grey label over the sidebar.
                 onLongPress: theme.followSystem,
-                child: _barItem(
-                  isDark ? HeroAppIcons.sun : HeroAppIcons.moon,
-                  isDark
-                      ? AppStrings.t(AppStringKeys.profileDayMode)
-                      : AppStrings.t(AppStringKeys.profileNightMode),
-                  tooltipOnLongPress: false,
-                ),
+                child: _barGlyph(isDark ? HeroAppIcons.sun : HeroAppIcons.moon),
               ),
               const Spacer(),
             ],
@@ -878,24 +867,16 @@ class _ProfileViewState extends State<ProfileView> {
     unawaited(ProxyStatusController.shared.refresh());
   }
 
-  Widget _barItem(
-    AppIconData icon,
-    String label, {
-    bool tooltipOnLongPress = true,
-  }) {
-    final c = context.colors;
-    final glyph = SizedBox(
-      width: 48,
-      height: 48,
-      child: Center(child: AppIcon(icon, size: 24, color: c.textPrimary)),
-    );
-    if (!tooltipOnLongPress) {
-      // Keep the label for screen readers without giving the pointer a
-      // long-press handler that competes with the temporary switch.
-      return Semantics(label: label, button: true, child: glyph);
-    }
-    return Tooltip(message: label, child: glyph);
-  }
+  Widget _barItem(AppIconData icon, String label) =>
+      Tooltip(message: label, child: _barGlyph(icon));
+
+  Widget _barGlyph(AppIconData icon) => SizedBox(
+    width: 48,
+    height: 48,
+    child: Center(
+      child: AppIcon(icon, size: 24, color: context.colors.textPrimary),
+    ),
+  );
 
   /// The sidebar's ghost-mode glyph: eyeSlash that lights up in the brand
   /// colour while ghost mode is intercepting, so the shortcut doubles as a
@@ -993,36 +974,29 @@ class _AccountActionRowState extends State<AccountActionRow> {
         height: _rowExtent(context),
         child: DesktopRowActionRegion(
           actions: actions,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            onTap: widget.onTap,
-            child: ColoredBox(
-              color: c.card,
-              child: Stack(
-                children: [
-                  Padding(
+          child: ColoredBox(
+            color: c.card,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                AppInteractiveSurface(
+                  semanticLabel: widget.semanticLabel,
+                  onTap: widget.onTap,
+                  child: Padding(
                     padding: const EdgeInsets.only(right: 44),
-                    child: Semantics(
-                      container: true,
-                      button: true,
-                      label: widget.semanticLabel,
-                      onTap: widget.onTap,
-                      excludeSemantics: true,
-                      child: widget.child,
-                    ),
+                    child: widget.child,
                   ),
-                  Positioned(
-                    right: 10,
-                    top: 13,
-                    child: DesktopRowActionButton(
-                      key: const ValueKey('account-row-actions'),
-                      actions: actions,
-                      semanticLabel: AppStringKeys.notificationOptions,
-                    ),
+                ),
+                Positioned(
+                  right: 10,
+                  top: 13,
+                  child: DesktopRowActionButton(
+                    key: const ValueKey('account-row-actions'),
+                    actions: actions,
+                    semanticLabel: AppStringKeys.notificationOptions,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

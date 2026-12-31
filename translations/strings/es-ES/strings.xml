@@ -67,6 +67,23 @@
     <string name="accountBackupStorageOnDevice">En este dispositivo</string>
     <string name="accountBackupTitle">Copia de seguridad de cuentas</string>
     <string name="accountBackupUnavailable">La copia de seguridad de cuentas no está disponible en este dispositivo o distribución.</string>
+    <string name="accountNoticeAppeal">Apelar</string>
+    <string name="accountNoticeBotConnected">Se ha conectado un bot a tu cuenta</string>
+    <string name="accountNoticeDisconnect">No he sido yo, desconectar</string>
+    <string name="accountNoticeFrozen">Esta cuenta está congelada</string>
+    <string name="accountNoticeFrozenDeletion">Puedes leer mensajes, pero no enviarlos. La cuenta se eliminará el {value1} si no apelas.</string>
+    <string name="accountNoticeFrozenMessage">Puedes leer mensajes, pero no enviarlos.</string>
+    <string name="accountNoticeLoggedOutMessage">Es posible que otra persona haya obtenido tu código de inicio de sesión. Nunca compartas estos códigos y activa la verificación en dos pasos.</string>
+    <string name="accountNoticeLoggedOutTitle">Sesión cerrada en el dispositivo</string>
+    <string name="accountNoticeNewLogin">Nuevo inicio de sesión en tu cuenta</string>
+    <string name="accountNoticeNewLoginFor">Nuevo inicio de sesión en {value1}</string>
+    <string name="accountNoticeNotMe">No he sido yo, cerrar sesión</string>
+    <string name="accountNoticeTermsAge">Al aceptar, confirmas que tienes al menos {value1} años.</string>
+    <string name="accountNoticeTermsAgree">Aceptar</string>
+    <string name="accountNoticeTermsDeclineMessage">Telegram no permite conservar una cuenta sin aceptarlos. Puedes decidirlo más tarde o eliminar la cuenta.</string>
+    <string name="accountNoticeTermsDeclineTitle">¿Rechazar los nuevos términos?</string>
+    <string name="accountNoticeTermsTitle">Nuevos términos del servicio</string>
+    <string name="accountNoticeWasMe">He sido yo</string>
         <string name="accountPickerTitle">Elige una cuenta</string>
     <string name="accountPickerMessage">Este chat no está en la cuenta actual. Elige en qué cuenta abrirlo.</string>
     <string name="accountPickerHasChat">Tiene este chat</string>
@@ -92,7 +109,10 @@
     <string name="accountSecurityEnterANewPassword">Introduce una nueva contraseña.</string>
     <string name="accountSecurityEnterCodeSentToRecoveryEmail">Introduce el código enviado a tu correo de recuperación.</string>
     <string name="accountSecurityEnterCodeSentToValue1">Introduce el código enviado a {value1}.</string>
-    <string name="accountSecurityInactivityDaysValue1">{value1} días</string>
+    <plurals name="accountSecurityInactivityDaysValue1">
+        <item quantity="one">{value1} día</item>
+        <item quantity="other">{value1} días</item>
+    </plurals>
     <string name="accountSecurityInactivityEighteenMonths">18 meses</string>
     <string name="accountSecurityInactivityOneMonth">1 mes</string>
     <string name="accountSecurityInactivityOneYear">1 año</string>
@@ -104,6 +124,7 @@
     <string name="accountSecurityNewPhoneNumber">Nuevo número de teléfono</string>
     <string name="accountSecurityNewRecoveryEmail">Nuevo correo electrónico de recuperación</string>
     <string name="accountSecurityPasswordHint">Pista para la contraseña</string>
+    <string name="accountSecurityPasswordPending">Tu contraseña aún no está activa. Introduce el código enviado a {value1}.</string>
     <string name="accountSecurityPasswordRecovered">Contraseña recuperada.</string>
     <string name="accountSecurityPasswordRecovery">Recuperar contraseña</string>
     <string name="accountSecurityPermanentlyDeleteTelegramAccount">¿Eliminar permanentemente la cuenta de Telegram?</string>
@@ -134,6 +155,10 @@
     <string name="addMembersDoneWithCount">Listo ({value1})</string>
     <string name="addMembersInviteMembersTitle">Invitar miembros</string>
     <string name="addMembersInvitePermissionError">No se pudo invitar; quizá no tienes permiso</string>
+    <plurals name="addMembersNotAllowed">
+        <item quantity="one">No se pudo añadir a {count} persona por su configuración de privacidad.</item>
+        <item quantity="other">No se pudo añadir a {count} personas por su configuración de privacidad.</item>
+    </plurals>
     <string name="addPeopleFindGroups">Buscar grupos</string>
     <string name="addPeopleFindPeople">Buscar personas</string>
     <string name="addPeopleGroupNameOrLinkPlaceholder">Nombre o enlace del grupo</string>
@@ -169,7 +194,10 @@
     <string name="aiModelProvider">Proporcionado por {value1}</string>
     <string name="aiModels">Modelos</string>
     <string name="aiModelsFailed">No se pudieron cargar los modelos. Revisa el punto de conexión y la clave de API.</string>
-    <string name="aiModelsLoaded">Se cargaron {value1} modelos</string>
+    <plurals name="aiModelsLoaded">
+        <item quantity="one">Se cargó {value1} modelo</item>
+        <item quantity="other">Se cargaron {value1} modelos</item>
+    </plurals>
     <string name="aiNoModel">Ningún modelo seleccionado</string>
     <string name="aiNoProvider">Aún no hay proveedores añadidos</string>
     <string name="aiOnDevicePrivacy">El texto usado por las funciones de IA se procesa por completo en este dispositivo con Apple Intelligence y no se envía a un servidor.</string>
@@ -210,7 +238,7 @@
     <string name="aiReplyProcessReading">Revisando los mensajes recientes y el mensaje de destino.</string>
     <string name="aiReplyProcessTitle">Proceso de respuesta con IA</string>
     <string name="aiReplyProcessWriting">Escribiendo una respuesta lista para enviar con tu estilo.</string>
-    <string name="aiReplyPrompts">Prompts de respuesta</string>
+    <string name="aiReplyPrompts">Instrucciones de respuesta</string>
     <string name="aiReplyProtectedMessage">La respuesta con IA no está disponible para este mensaje protegido.</string>
     <string name="aiReplyRefusedValue1">El modelo de respuesta lo rechazó: {value1}</string>
     <string name="aiReplyReplyingTo">En respuesta a {value1}</string>
@@ -241,7 +269,7 @@
     <string name="aiSettingsTitle">Ajustes de IA</string>
     <string name="aiShowComposerButton">Mostrar botón de IA en el cuadro de mensaje</string>
     <string name="aiShowComposerButtonDescription">Desactívalo para quitar el botón de destellos junto al campo de mensaje.</string>
-    <string name="aiSummarizePrompts">Prompts de resumen</string>
+    <string name="aiSummarizePrompts">Instrucciones de resumen</string>
     <string name="aiSummarizeUsing">Resumir con</string>
     <string name="aiSummaryActions">Tareas</string>
     <string name="aiSummaryAssembling">Preparando el resumen…</string>
@@ -250,7 +278,10 @@
     <string name="aiSummaryDecisions">Decisiones</string>
     <string name="aiSummaryDisclaimer">Este resumen fue generado por IA y puede estar incompleto o contener errores. Úsalo solo como referencia.</string>
     <string name="aiSummaryFailed">No se pudieron resumir estos mensajes.</string>
-    <string name="aiSummaryFoundCount">Se encontraron {value1} mensajes no leídos</string>
+    <plurals name="aiSummaryFoundCount">
+        <item quantity="one">Se encontró {value1} mensaje no leído</item>
+        <item quantity="other">Se encontraron {value1} mensajes no leídos</item>
+    </plurals>
     <string name="aiSummaryHighlights">Puntos destacados</string>
     <string name="aiSummaryHistoryIncomplete">No se pudo cargar parte del historial no leído.</string>
     <string name="aiSummaryIncomplete">Se cubrieron {value1} de {value2} mensajes no leídos.</string>
@@ -262,13 +293,19 @@
     <string name="aiSummaryOverview">Resumen general</string>
     <string name="aiSummaryPartialFailure">Algunas solicitudes de IA fallaron.</string>
     <string name="aiSummaryPrivate">Solo visible para ti</string>
-    <string name="aiSummaryProcessedCount">Se procesaron {value1} mensajes</string>
+    <plurals name="aiSummaryProcessedCount">
+        <item quantity="one">Se procesó {value1} mensaje</item>
+        <item quantity="other">Se procesaron {value1} mensajes</item>
+    </plurals>
     <string name="aiSummaryQuestions">Preguntas abiertas</string>
     <string name="aiSummaryRant">Comentario de la IA</string>
     <string name="aiSummaryReading">Leyendo mensajes no leídos…</string>
     <string name="aiSummaryReadingCount">Leyendo mensajes no leídos… {value1} encontrados</string>
     <string name="aiSummaryRetry">Reintentar</string>
-    <string name="aiSummaryRunningCount">Resumiendo {value1} mensajes no leídos</string>
+    <plurals name="aiSummaryRunningCount">
+        <item quantity="one">Resumiendo {value1} mensaje no leído</item>
+        <item quantity="other">Resumiendo {value1} mensajes no leídos</item>
+    </plurals>
     <string name="aiSummarySampled">El chat se muestreó para ajustarse al contexto del modelo.</string>
     <string name="aiSummaryTechnicalDetails">Detalles técnicos</string>
     <string name="aiSummaryThinking">Pensando…</string>
@@ -283,7 +320,6 @@
     <string name="aiTestPromptHint">Escribe un mensaje para enviar</string>
     <string name="aiTestResponse">Respuesta</string>
     <string name="aiTokenContext">Ventana de contexto de {value1}K tokens</string>
-    <string name="aiTranslatePrompts">Prompts de traducción</string>
     <string name="aiTranslateUsing">Traducir con</string>
     <string name="aiUnreadSummary">Resumen de chats no leídos</string>
     <string name="aiUnreadSummaryDescription">Añade un botón de IA junto al número de no leídos. Los resúmenes usan el idioma de los mensajes.</string>
@@ -458,23 +494,142 @@
     <string name="autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor">Se aplica por separado a Wi-Fi, datos móviles y roaming. Con la descarga automática desactivada, los vídeos aún se pueden reproducir mientras se descargan.</string>
     <string name="avatarCropDesktopHint">Arrastra para mover, desplázate para ampliar</string>
     <string name="avatarCropHint">Arrastra para mover, pellizca para ampliar</string>
+    <string name="botLoginQuestion">¿Iniciar sesión en {value1}?</string>
+    <string name="botPasswordExplain">{value1} necesita tu contraseña de verificación en dos pasos para continuar. Telegram la comprueba; el bot no la ve.</string>
+    <string name="botShareChatAddsBot">Si el bot aún no está en este chat, se añadirá.</string>
+    <string name="botShareChatMakesAdmin">El bot también será administrador de este chat.</string>
+    <string name="botShareChatQuestion">¿Compartir «{value1}» con {value2}?</string>
+    <plurals name="botShareLimit">
+        <item quantity="one">Puedes elegir {count} persona.</item>
+        <item quantity="other">Puedes elegir hasta {count} personas.</item>
+    </plurals>
+    <string name="botShareNoChats">No tienes ningún chat que este bot pueda usar.</string>
+    <string name="botShareWith">Compartir con {value1}</string>
+    <plurals name="businessSettingsLinkOpenCount">
+        <item quantity="one">{value1} apertura</item>
+        <item quantity="other">{value1} aperturas</item>
+    </plurals>
+    <plurals name="businessToolsExcludedChatCount">
+        <item quantity="one">{value1} chat excluido</item>
+        <item quantity="other">{value1} chats excluidos</item>
+    </plurals>
+    <plurals name="businessToolsMessageCount">
+        <item quantity="one">{value1} mensaje</item>
+        <item quantity="other">{value1} mensajes</item>
+    </plurals>
+    <plurals name="businessToolsSelectedChatCount">
+        <item quantity="one">{value1} chat seleccionado</item>
+        <item quantity="other">{value1} chats seleccionados</item>
+    </plurals>
     <string name="callIncomingVideo">Videollamada entrante</string>
     <string name="callIncomingVoice">Llamada de voz entrante</string>
+    <plurals name="channelPostForwards">
+        <item quantity="one">Reenviado {value1} vez</item>
+        <item quantity="other">Reenviado {value1} veces</item>
+    </plurals>
+    <plurals name="channelPostViews">
+        <item quantity="one">{value1} vista</item>
+        <item quantity="other">{value1} vistas</item>
+    </plurals>
+    <plurals name="chatAdministratorEditTryAgainInValue1Seconds">
+        <item quantity="one"> Vuelve a intentarlo en {value1} segundo.</item>
+        <item quantity="other"> Vuelve a intentarlo en {value1} segundos.</item>
+    </plurals>
     <string name="chatAdministratorManageTopics">Gestionar temas</string>
+    <plurals name="chatAndOthersCount">
+        <item quantity="one"> y {value1} más</item>
+        <item quantity="other"> y {value1} más</item>
+    </plurals>
     <string name="chatClearHistoryFailed">No se pudo vaciar el historial. Inténtalo de nuevo.</string>
     <string name="chatDeleteChat">Eliminar chat</string>
     <string name="chatDeleteForEveryoneNote">Se eliminará para todos en este chat.</string>
     <string name="chatDeleteOptionForEveryone">Eliminar también para {value1}</string>
-    <string name="chatDeleteSelectedForEveryone">¿Eliminar los {value1} mensajes seleccionados para todos en este chat?</string>
+    <plurals name="chatDeleteSelectedForEveryone">
+        <item quantity="one">¿Eliminar {value1} mensaje seleccionado para todos en este chat?</item>
+        <item quantity="other">¿Eliminar los {value1} mensajes seleccionados para todos en este chat?</item>
+    </plurals>
+    <plurals name="chatDeleteSelectedMessagesConfirmation">
+        <item quantity="one">¿Seguro que quieres eliminar {value1} mensaje seleccionado?</item>
+        <item quantity="other">¿Seguro que quieres eliminar los {value1} mensajes seleccionados?</item>
+    </plurals>
+    <plurals name="chatFolderManagementValue1ChatsTapToCopy">
+        <item quantity="one">{value1} chat · copiar enlace</item>
+        <item quantity="other">{value1} chats · copiar enlace</item>
+    </plurals>
     <string name="chatForwardOptionCancel">No reenviar</string>
+    <plurals name="chatForwardPendingCount">
+        <item quantity="one">Reenviar {value1} mensaje</item>
+        <item quantity="other">Reenviar {value1} mensajes</item>
+    </plurals>
+    <plurals name="chatInfoValue1Stories">
+        <item quantity="one">{value1} historia</item>
+        <item quantity="other">{value1} historias</item>
+    </plurals>
+    <string name="chatJumpToLatest">Últimos mensajes</string>
     <string name="chatLeaveFinalQuestion">¿Salir de «{value1}»?</string>
     <string name="chatListLocalPinAbout">Fija más chats que el límite de {value1} de Telegram. Los fijados adicionales se quedan en este dispositivo y no se sincronizan.</string>
+    <plurals name="chatListSelectedCountValue1">
+        <item quantity="one">{value1} chat seleccionado</item>
+        <item quantity="other">{value1} chats seleccionados</item>
+    </plurals>
+    <plurals name="chatMembersOnline">
+        <item quantity="one">{count} en línea</item>
+        <item quantity="other">{count} en línea</item>
+    </plurals>
+    <plurals name="chatMessagesForwardedCount">
+        <item quantity="one">{value1} mensaje reenviado</item>
+        <item quantity="other">{value1} mensajes reenviados</item>
+    </plurals>
+    <plurals name="chatMessagesSavedCount">
+        <item quantity="one">{value1} mensaje guardado</item>
+        <item quantity="other">{value1} mensajes guardados</item>
+    </plurals>
+    <plurals name="chatNewMessagesCount">
+        <item quantity="one">{value1} mensaje nuevo</item>
+        <item quantity="other">{value1} mensajes nuevos</item>
+    </plurals>
+    <string name="chatNoticeBlockQuestion">¿Bloquear a {value1}?</string>
+    <string name="chatNoticeBlocked">Has bloqueado a esta persona.</string>
+    <string name="chatNoticeBotInvite">Alguien te invitó a este bot.</string>
+    <string name="chatNoticeJoinRequestAdmin">{value1} administra «{value2}», al que pediste unirte.</string>
+    <plurals name="chatNoticeJoinRequests">
+        <item quantity="one">{count} solicitud de unión</item>
+        <item quantity="other">{count} solicitudes de unión</item>
+    </plurals>
+    <string name="chatNoticeLiveStream">Transmisión en directo en curso</string>
+    <string name="chatNoticeVideoChat">Videochat en curso</string>
+    <plurals name="chatReactionUsersCount">
+        <item quantity="one">Mostrar {value1} reacción</item>
+        <item quantity="other">Mostrar {value1} reacciones</item>
+    </plurals>
+    <string name="chatReportPickMessage">Telegram necesita saber de qué mensaje se trata. Abre su menú y elige «{value1}».</string>
+    <string name="chatSearchOlderMessages">Buscar en mensajes anteriores</string>
+    <string name="chatSelectMessage">Seleccionar mensaje</string>
+    <plurals name="chatSelectedMessagesCount">
+        <item quantity="one">{value1} mensaje seleccionado</item>
+        <item quantity="other">{value1} mensajes seleccionados</item>
+    </plurals>
+    <string name="chatServiceActor">{value1}: {value2}</string>
     <string name="chatStickerPacksAddAllMessage">Se añadirán a tu cuenta en todos tus dispositivos.</string>
     <plurals name="chatStickerPacksAddAllTitle">
         <item quantity="one">¿Añadir {count} pack?</item>
         <item quantity="other">¿Añadir {count} packs?</item>
     </plurals>
+    <plurals name="chatUnreadMessagesCount">
+        <item quantity="one">{value1} mensaje sin leer</item>
+        <item quantity="other">{value1} mensajes sin leer</item>
+    </plurals>
+    <string name="chatUserAddedUsers">{value1} añadió a {value2}</string>
+    <string name="chatUserRemovedUser">{value1} eliminó a {value2}</string>
     <string name="checklistComposerPremiumRequired">Para enviar listas necesitas Telegram Premium, que esta cuenta no tiene.</string>
+    <plurals name="composerAttachmentsLeftOut">
+        <item quantity="one">Se omitió {value1} archivo. El límite es {value2}.</item>
+        <item quantity="other">Se omitieron {value1} archivos. El límite es {value2}.</item>
+    </plurals>
+    <plurals name="composerSendFilesQuestion">
+        <item quantity="one">¿Enviar {value1} archivo a {value2}?</item>
+        <item quantity="other">¿Enviar {value1} archivos a {value2}?</item>
+    </plurals>
     <string name="confirmApproveAllMessage">Se admitirá a las {value1} personas que esperan.</string>
     <string name="confirmDeclineAllMessage">Se rechazará a las {value1} personas que esperan.</string>
     <string name="contactShareConfirmAction">Compartir</string>
@@ -685,7 +840,6 @@
     <string name="businessSettingsHoursSet">Horario personalizado</string>
     <string name="businessSettingsLinkDraft">Mensaje sugerido</string>
     <string name="businessSettingsLinkDraftHint">Mensaje opcional para quienes abran este enlace</string>
-    <string name="businessSettingsLinkOpenCount">{value1} aperturas</string>
     <string name="businessSettingsLinkTitle">Título del enlace</string>
     <string name="businessSettingsLinkTitleHint">Por ejemplo, Soporte</string>
     <string name="businessSettingsLocation">Ubicación</string>
@@ -771,13 +925,11 @@
     <string name="businessToolsEnds">Finaliza</string>
     <string name="businessToolsEnterAShortcutNameAndMessage">Escribe un nombre de atajo y un mensaje</string>
     <string name="businessToolsEnterAShortcutNameFirst">Escribe primero un nombre de atajo</string>
-    <string name="businessToolsExcludedChatCount">{value1} chats excluidos</string>
     <string name="businessToolsExistingChats">Chats existentes</string>
     <string name="businessToolsGreetingMessage">Mensaje de bienvenida</string>
     <string name="businessToolsGreetingSticker">Sticker de saludo</string>
     <string name="businessToolsInvertSelectedChats">Todos excepto los chats seleccionados</string>
     <string name="businessToolsMessage">Mensaje</string>
-    <string name="businessToolsMessageCount">{value1} mensajes</string>
     <string name="businessToolsMessages">Mensajes</string>
     <string name="businessToolsNewChats">Chats nuevos</string>
     <string name="businessToolsNewQuickReply">Nueva respuesta rápida</string>
@@ -812,7 +964,6 @@
     <string name="businessToolsRightViewGiftsAndStars">Ver regalos y estrellas</string>
     <string name="businessToolsSchedule">Horario</string>
     <string name="businessToolsSelectedBot">Seleccionado: {value1}</string>
-    <string name="businessToolsSelectedChatCount">{value1} chats seleccionados</string>
     <string name="businessToolsSendAfterNoActivityFor">Enviar después de no haber actividad durante</string>
     <string name="businessToolsSendAwayMessage">Enviar mensaje de ausencia</string>
     <string name="businessToolsSendGreetingMessage">Enviar mensaje de bienvenida</string>
@@ -828,6 +979,84 @@
     <string name="callDecline">Rechazar</string>
     <string name="callDisableVideo">Desactivar vídeo</string>
     <string name="callEnableVideo">Activar vídeo</string>
+    <string name="callCameraNotAllowed">Permite el acceso a la cámara en los ajustes del sistema</string>
+    <string name="folderInviteDone">Carpeta añadida</string>
+    <string name="folderInviteExplain">Te unirás a los chats que elijas y se añadirán a esta carpeta.</string>
+    <plurals name="folderInviteJoin">
+        <item quantity="one">Unirse a {count} chat</item>
+        <item quantity="other">Unirse a {count} chats</item>
+    </plurals>
+    <string name="folderInviteNothingNew">Ya tienes esta carpeta con todos sus chats.</string>
+    <string name="globalThemeCustomColor">Color personalizado</string>
+    <plurals name="groupAdminMinutes">
+        <item quantity="one">{value1} minuto</item>
+        <item quantity="other">{value1} minutos</item>
+    </plurals>
+    <plurals name="groupAdminReactionCount">
+        <item quantity="one">{value1} reacción</item>
+        <item quantity="other">{value1} reacciones</item>
+    </plurals>
+    <plurals name="groupAdminSeconds">
+        <item quantity="one">{value1} segundo</item>
+        <item quantity="other">{value1} segundos</item>
+    </plurals>
+    <plurals name="groupAdministrationPeopleCanAddUpToValue1DifferentReactions">
+        <item quantity="one">Cada persona puede añadir {value1} reacción a un mensaje.</item>
+        <item quantity="other">Cada persona puede añadir hasta {value1} reacciones diferentes a un mensaje.</item>
+    </plurals>
+    <string name="groupAdministrationStatAverageStoryViews">Promedio de vistas por historia</string>
+    <string name="groupAdministrationStatPeriod">{value1} – {value2}, en comparación con el periodo anterior.</string>
+    <plurals name="groupAdministrationValue1JoinedMembers">
+        <item quantity="one">{value1} miembro unido</item>
+        <item quantity="other">{value1} miembros unidos</item>
+    </plurals>
+    <string name="groupManagementLogChangedSetting">Cambió «{value1}»</string>
+    <string name="groupManagementLogStoppedPoll">Cerró una encuesta</string>
+    <string name="groupManagementLogTurnedOff">Desactivó «{value1}»</string>
+    <string name="groupManagementLogTurnedOn">Activó «{value1}»</string>
+    <string name="imageEditOpenFailed">No se puede abrir esta imagen</string>
+    <plurals name="keywordBlockerRulesAdded">
+        <item quantity="one">Se añadió {value1} regla</item>
+        <item quantity="other">Se añadieron {value1} reglas</item>
+    </plurals>
+    <string name="linkHandlerAuctionEnded">Finalizada</string>
+    <string name="liveLocation">Ubicación en tiempo real</string>
+    <string name="liveLocationEnded">Ya no se comparte</string>
+    <string name="liveLocationNoEnd">Se comparte hasta que se detenga</string>
+    <string name="liveLocationPreview">[Ubicación en tiempo real]</string>
+    <string name="liveLocationUntil">Se comparte hasta: {value1}</string>
+    <string name="locationPickerMyLocation">Mi ubicación</string>
+    <string name="loginEmailExplain">Telegram envía los códigos de inicio de sesión a esta dirección, para que puedas entrar sin SMS.</string>
+    <string name="loginEmailExplainCurrent">Los códigos se envían a {value1}. Introduce otra dirección para cambiarla.</string>
+    <string name="loginEmailSaved">Correo de inicio de sesión guardado</string>
+    <string name="loginEmailTitle">Correo de inicio de sesión</string>
+    <string name="mapCredit">© OpenStreetMap</string>
+    <string name="messageFactCheck">Verificación de datos</string>
+    <string name="messageNotPlayed">Sin reproducir</string>
+    <string name="messageSendOptionsLess">Reducir</string>
+    <string name="messageSendOptionsMore">Aumentar</string>
+    <string name="messageStatusRead">Leído</string>
+    <string name="messageStatusSent">Enviado</string>
+    <string name="menuServices">Servicios</string>
+    <string name="menuHideApp">Ocultar Mithka</string>
+    <string name="menuHideOthers">Ocultar otros</string>
+    <string name="menuShowAll">Mostrar todo</string>
+    <string name="menuShowApp">Mostrar Mithka</string>
+    <string name="menuQuitApp">Salir de Mithka</string>
+    <string name="menuEdit">Edición</string>
+    <string name="menuUndo">Deshacer</string>
+    <string name="menuRedo">Rehacer</string>
+    <string name="menuCloseWindow">Cerrar ventana</string>
+    <string name="menuCut">Cortar</string>
+    <string name="menuPaste">Pegar</string>
+    <string name="menuPasteMatchStyle">Pegar con el mismo estilo</string>
+    <string name="menuSelectAll">Seleccionar todo</string>
+    <string name="menuView">Visualización</string>
+    <string name="menuWindow">Ventana</string>
+    <string name="menuMinimize">Minimizar</string>
+    <string name="menuZoom">Zoom</string>
+    <string name="menuBringAllToFront">Traer todo al frente</string>
+    <string name="menuHelp">Ayuda</string>
     <string name="callEndToEndEncrypted">Cifrado de extremo a extremo</string>
     <string name="callEnded">Llamada finalizada</string>
     <string name="callFrontCamera">Cámara frontal</string>
@@ -876,6 +1105,51 @@
     <string name="messageFilterSection">Filtrado de mensajes</string>
     <string name="messageFilterShowFiltered">Mostrar mensajes filtrados</string>
     <string name="messageFilterShowFilteredHint">Los mensajes filtrados aparecen como una burbuja translúcida; mantén pulsado para verlos.</string>
+    <string name="miniAppRemoveEmojiStatus">¿Quitar tu estado con emoji?</string>
+    <string name="miniAppSetEmojiStatus">¿Usar el estado con emoji que sugiere {value1}?</string>
+    <string name="momentsComments">Comentarios</string>
+    <string name="momentsLike">Me gusta</string>
+    <plurals name="momentsLikedByListWithOthers">
+        <item quantity="one">A {value1}, ... y {value2} más les gusta</item>
+        <item quantity="other">A {value1}, ... y {value2} más les gusta</item>
+    </plurals>
+    <plurals name="momentsNewPostsCount">
+        <item quantity="one">{value1} publicación nueva</item>
+        <item quantity="other">{value1} publicaciones nuevas</item>
+    </plurals>
+    <plurals name="notificationExceptions">
+        <item quantity="one">{value1} excepción</item>
+        <item quantity="other">{value1} excepciones</item>
+    </plurals>
+    <string name="paidReaction">Reacción con estrellas</string>
+    <string name="paidReactionViewOnly">Aquí puedes ver las reacciones con estrellas, pero no enviarlas</string>
+    <string name="paymentReceipt">Recibo</string>
+    <string name="peerTrustFake">FALSO</string>
+    <string name="peerTrustFakeExplain">Muchas personas han denunciado que se hace pasar por una persona u organización conocida.</string>
+    <string name="peerTrustScam">ESTAFA</string>
+    <string name="peerTrustScamExplain">Muchas personas lo han denunciado como estafa. Ten cuidado si te piden dinero.</string>
+    <string name="peerTrustVerified">Verificado</string>
+    <string name="pollComposerCorrectAnswer">Respuesta correcta</string>
+    <plurals name="pollResultsVotesWithDetailedStatistics">
+        <item quantity="one">{value1} voto · estadísticas detalladas disponibles</item>
+        <item quantity="other">{value1} votos · estadísticas detalladas disponibles</item>
+    </plurals>
+    <string name="privacySessionUnconfirmed">Nuevo inicio de sesión sin confirmar</string>
+    <plurals name="profileDetailChannelSubscribers">
+        <item quantity="one">{value1} suscriptor</item>
+        <item quantity="other">{value1} suscriptores</item>
+    </plurals>
+    <string name="reminderLoginEmailAdd">Añadir correo</string>
+    <string name="reminderLoginEmailTitle">Añade un correo de inicio de sesión</string>
+    <string name="reminderPasswordForgotten">La olvidé</string>
+    <string name="reminderPasswordMessage">La necesitarás la próxima vez que inicies sesión.</string>
+    <string name="reminderPasswordRight">La contraseña es correcta</string>
+    <string name="reminderPasswordTitle">¿Aún recuerdas tu contraseña de dos pasos?</string>
+    <string name="reminderPhoneMessage">Sin él podrías perder el acceso a tu cuenta.</string>
+    <string name="reminderPhoneTitle">¿{value1} sigue siendo tu número?</string>
+    <string name="reminderPhoneYes">Sí</string>
+    <string name="reminderSetPasswordMessage">Así, un código de inicio de sesión no bastará para entrar.</string>
+    <string name="reminderSetPasswordTitle">Protege tu cuenta con una contraseña</string>
     <string name="remoteAssistTitle">Asistencia remota</string>
     <string name="remoteAssistRequestControl">Solicitar control de su ordenador</string>
     <string name="remoteAssistInvite">Invitar a controlar este ordenador</string>
@@ -1003,10 +1277,8 @@
     <string name="chatAdministratorEditTransferBlocked">La propiedad no se puede transferir desde esta sesión.</string>
     <string name="chatAdministratorEditTransferOwnership">Transferir propiedad</string>
     <string name="chatAdministratorEditTransferPasswordPromptValue1">{value1} pasará a ser el propietario. Introduce tu contraseña de verificación en dos pasos para continuar.</string>
-    <string name="chatAdministratorEditTryAgainInValue1Seconds" xml:space="preserve"> Vuelve a intentarlo en {value1} segundos.</string>
     <string name="chatAdminsOnlyPosting">Solo los administradores pueden publicar</string>
     <string name="chatAllMembersMuted">Todos los miembros están silenciados</string>
-    <string name="chatAndOthersCount" xml:space="preserve"> y {value1} más</string>
     <string name="chatAutoDeleteCountdown">El mensaje se eliminará automáticamente en {value1}</string>
     <string name="chatBlockUserConfirm">Bloquear usuario</string>
     <string name="chatBlockUserDone">Usuario bloqueado y denuncia enviada</string>
@@ -1040,7 +1312,6 @@
     <string name="chatDeleteOptionReportSpam">Denunciar spam</string>
     <string name="chatDeleteScopeGroupDescription">Elige si quieres eliminar este chat solo para ti o para todos los miembros.</string>
     <string name="chatDeleteScopePrivateDescription">Elige si quieres eliminar este chat solo para ti o para ambas partes.</string>
-    <string name="chatDeleteSelectedMessagesConfirmation">¿Seguro que quieres eliminar los {value1} mensajes seleccionados?</string>
     <string name="chatDeleteSingleMessageQuestion">¿Seguro que quieres eliminar este mensaje?</string>
     <string name="chatDeleteUnavailable">Este chat no se puede eliminar.</string>
     <string name="chatDeletedAccountName">Cuenta eliminada</string>
@@ -1082,8 +1353,8 @@
     <string name="chatFolderManagementFolderNamesMustContain112Characters">Los nombres de las carpetas deben contener entre 1 y 12 caracteres.</string>
     <string name="chatFolderManagementFolderTags">Etiquetas de carpeta</string>
     <string name="chatFolderManagementFolders">Carpetas</string>
-    <string name="chatFolderManagementHideMutedUnreadBadge">Ocultar el indicador de no leídos de los chats silenciados</string>
-    <string name="chatFolderManagementHideMutedUnreadBadgeHint">Los chats silenciados permanecen en la carpeta pero no cuentan para su indicador de no leídos.</string>
+    <string name="chatFolderManagementHideMutedUnreadBadge">No contar los chats silenciados</string>
+    <string name="chatFolderManagementHideMutedUnreadBadgeHint">Permanecen en sus carpetas, pero no cuentan en los indicadores de no leídos.</string>
     <string name="chatFolderManagementIncludeBots">Bots</string>
     <string name="chatFolderManagementIncludeChannels">Canales</string>
     <string name="chatFolderManagementIncludeContacts">Contactos</string>
@@ -1111,11 +1382,9 @@
     <string name="chatFolderManagementSelectAtLeastOneGroupOrChannel">Selecciona al menos un grupo o canal</string>
     <string name="chatFolderManagementShowFolderTagsInChatList">Mostrar las etiquetas de carpeta en la lista de chats</string>
     <string name="chatFolderManagementThisFolderHasNoChatsThatCanBe">Esta carpeta no tiene chats que se puedan compartir.</string>
-    <string name="chatFolderManagementValue1ChatsTapToCopy">{value1} chats · copiar enlace</string>
     <string name="chatForwardFailed">No se pudo reenviar: {value1}</string>
     <string name="chatForwardProtected">Este mensaje está protegido y no se puede reenviar</string>
     <string name="chatForwardPending">Reenviar mensaje</string>
-    <string name="chatForwardPendingCount">Reenviar {value1} mensajes</string>
     <string name="chatForwardPendingMore">y {value1} más</string>
     <string name="chatForwardOptionsTitle">Opciones de reenvío</string>
     <string name="chatForwardChangeRecipient">Cambiar destinatario</string>
@@ -1193,7 +1462,6 @@
     <string name="chatInfoSearchHistory">Buscar en el historial</string>
     <string name="chatInfoStories">Historias</string>
     <string name="chatInfoTitle">Información del chat</string>
-    <string name="chatInfoValue1Stories">{value1} historias</string>
     <string name="chatInlineSwitchButtonUnsupported">El botón de cambio inline aún no es compatible</string>
     <string name="chatInputBarActionFailed">La acción falló</string>
     <string name="chatInputBarAnswerGuestQuery">Responder consulta de invitado</string>
@@ -1257,7 +1525,6 @@
     <string name="chatListMarkAllRead">Marcar todo como leído</string>
     <string name="chatListRemoveFromFolder">Quitar de la carpeta</string>
     <string name="chatListSelectAll">Seleccionar todo</string>
-    <string name="chatListSelectedCountValue1">{value1} chats seleccionados</string>
     <string name="chatListNoChats">Aún no hay chats</string>
     <string name="chatListScanQrCode">Escanear código QR</string>
     <string name="chatListAddToFolder">Añadir a carpeta</string>
@@ -1306,15 +1573,12 @@
     <string name="chatMenu">Menú</string>
     <string name="chatMessageInputPlaceholder">Enviar mensaje…</string>
     <string name="chatMessageRequired">El mensaje no puede estar vacío</string>
-    <string name="chatMessagesForwardedCount">{value1} mensajes reenviados</string>
-    <string name="chatMessagesSavedCount">{value1} mensajes guardados</string>
     <string name="chatMoreActionsUnsupported">Aún no hay más acciones disponibles</string>
     <string name="chatMute">Silenciar</string>
     <string name="chatMuteFor1Hour">Durante 1 hora</string>
     <string name="chatMuteFor2Days">Durante 2 días</string>
     <string name="chatMuteFor8Hours">Durante 8 horas</string>
     <string name="chatMuteForever">Para siempre</string>
-    <string name="chatNewMessagesCount">{value1} mensajes nuevos</string>
     <string name="chatNewMessagesDivider">Mensajes nuevos a continuación</string>
     <string name="chatNoTopics">No hay temas</string>
     <string name="chatPeopleDoingAction">{value1} personas activas…</string>
@@ -1325,12 +1589,10 @@
     <string name="chatReactionReportMessage">¿Denunciar la reacción de {value1} por contenido ofensivo o abusivo?</string>
     <string name="chatReactionReportSent">Reacción denunciada</string>
     <string name="chatReactionReportTitle">¿Denunciar reacción?</string>
-    <string name="chatReactionUsersCount">Mostrar {value1} reacciones</string>
     <string name="chatReactionUsersLoadFailed">No se pudieron cargar las reacciones</string>
     <string name="chatReactionUsersRetry">Reintentar</string>
     <string name="chatReportConfirm">Denunciar</string>
     <string name="chatReportFailed">No se pudo enviar la denuncia: {value1}</string>
-    <string name="chatReportMessage">¿Denunciar este mensaje por contenido ofensivo o abusivo?</string>
     <string name="chatReportSent">Denuncia enviada</string>
     <string name="chatReportTitle">¿Denunciar contenido?</string>
     <string name="chatRequestToJoin">Solicitar unirse</string>
@@ -1369,7 +1631,6 @@
     <string name="chatSearchTokenFrom">de:</string>
     <string name="chatSearchTokenHint">Prueba from: o has:</string>
     <string name="chatSelectUntilHere">Seleccionar hasta aquí</string>
-    <string name="chatSelectedMessagesCount">{value1} mensajes seleccionados</string>
     <string name="chatSendFailedBlocked">No se puede enviar este mensaje porque una de las dos personas bloqueó a la otra.</string>
     <string name="chatSendFailedGeneric">Telegram rechazó el mensaje: {value1}</string>
     <string name="chatSendFailedInsufficientStars">No tienes suficientes estrellas de Telegram para enviar este mensaje.</string>
@@ -1432,7 +1693,6 @@
     <string name="chatTranslationTranslateTo">Traducir al {value1}</string>
     <string name="chatTyping">Escribiendo…</string>
     <string name="chatUnmute">Quitar silencio</string>
-    <string name="chatUnreadMessagesCount">{value1} mensajes sin leer</string>
     <string name="chatUserBoostedChannel">{value1} impulsó este canal</string>
     <string name="chatUserBoostedGroup">{value1} impulsó este grupo</string>
     <string name="chatUserDoingAction">{value1} está {value2}</string>
@@ -1499,7 +1759,7 @@
     <string name="checklistComposerAllowOthersToMarkTasks">Permitir que otros marquen tareas</string>
     <string name="checklistComposerAllowOthersToMarkTasksDetail">Los miembros pueden completar tareas o marcarlas como no hechas.</string>
     <string name="checklistComposerNewChecklistTitle">Nueva lista</string>
-    <string name="checklistComposerPremiumLimitHint">Máximo 30 elementos · Crear listas requiere Telegram Premium</string>
+    <string name="checklistComposerPremiumLimitHint">Hasta 30 tareas</string>
     <string name="checklistComposerTaskLabel">Tarea {value1}</string>
     <string name="checklistComposerTitleLabel">Título de la lista</string>
     <string name="cloudThemeApply">Aplicar tema</string>
@@ -1525,7 +1785,7 @@
     <string name="communityChatsYouCanView">Chats que puedes ver</string>
         <string name="communityEditAction">Editar perfil</string>
     <string name="communityEditChangePhoto">Cambiar la foto de la comunidad</string>
-    <string name="communityEditChangePhotoHint">Toca la foto para cambiarla</string>
+    <string name="communityEditChangePhotoHint">Selecciona la foto para cambiarla</string>
     <string name="communityEditNameLabel">Nombre</string>
     <string name="communityEditNameTitle">Nombre de la comunidad</string>
     <string name="communityEditPhotoSaveFailed">No se pudo actualizar la foto de la comunidad</string>
@@ -1746,7 +2006,6 @@
     <string name="editProfileBio">Biografía</string>
     <string name="editProfileBioPlaceholder">Cuéntanos algo sobre ti</string>
     <string name="editProfileBirthDay">Día {value1}</string>
-    <string name="editProfileBirthMonth">Mes {value1}</string>
     <string name="editProfileBirthYear">Año {value1}</string>
     <string name="editProfileChangeAvatar">Cambiar avatar</string>
     <string name="editProfileChangeBio">Editar biografía</string>
@@ -1943,17 +2202,14 @@
     <string name="groupAdminLinked">Vinculado</string>
     <string name="groupAdminMessagesSection">Mensajes</string>
     <string name="groupAdminMinute">1 minuto</string>
-    <string name="groupAdminMinutes">{value1} minutos</string>
     <string name="groupAdminNotLinked">Sin vincular</string>
     <string name="groupAdminNotSet">Sin establecer</string>
     <string name="groupAdminOff">Desactivado</string>
     <string name="groupAdminProfileSection">Perfil</string>
     <string name="groupAdminProtectContent">Proteger contenido</string>
-    <string name="groupAdminReactionCount">{value1} reacciones</string>
     <string name="groupAdminRefresh">Recargar</string>
     <string name="groupAdminRemovePhoto">Quitar foto</string>
     <string name="groupAdminRemovePhotoConfirm">¿Quitar la foto del chat?</string>
-    <string name="groupAdminSeconds">{value1} segundos</string>
     <string name="groupAdminShowSenderProfiles">Mostrar perfiles de remitentes</string>
     <string name="groupAdminSignMessages">Firmar mensajes</string>
     <string name="groupAdminSlowMode">Modo lento</string>
@@ -1990,7 +2246,6 @@
     <string name="groupAdministrationCustomReactions">Reacciones personalizadas</string>
     <string name="groupAdministrationDeclineAll">Rechazar todo</string>
     <string name="groupAdministrationDeleteTopicAndMessages">¿Eliminar “{value1}” y todos los mensajes?</string>
-    <string name="groupAdministrationDetailedGraphDataIsLoadedFromTelegramAnd">Los datos gráficos detallados se cargan desde Telegram y se resumen aquí.</string>
     <string name="groupAdministrationEditInviteLink">Editar enlace de invitación</string>
     <string name="groupAdministrationEditTopic">Editar tema</string>
     <string name="groupAdministrationExpiration">Caducidad</string>
@@ -2013,13 +2268,12 @@
     <string name="groupAdministrationNeverExpires">Nunca caduca</string>
     <string name="groupAdministrationNewInviteLink">Nuevo enlace de invitación</string>
     <string name="groupAdministrationNewTopic">Nuevo tema</string>
-    <string name="groupAdministrationNextLevel">Siguiente nivel</string>
+    <string name="groupAdministrationNextLevel">Impulsos para el siguiente nivel</string>
     <string name="groupAdministrationNoActiveInviteLinks">No hay enlaces de invitación activos</string>
     <string name="groupAdministrationNoMembersJoinedThroughLink">Ningún miembro se unió a través de este enlace</string>
     <string name="groupAdministrationNoOtherTopics">Ningún otro tema</string>
     <string name="groupAdministrationNoPendingJoinRequests">No hay solicitudes de unión pendientes</string>
     <string name="groupAdministrationOverview">Resumen</string>
-    <string name="groupAdministrationPeopleCanAddUpToValue1DifferentReactions">Cada persona puede añadir hasta {value1} reacciones diferentes a un mensaje.</string>
     <string name="groupAdministrationPerMessageLimit">Límite por mensaje</string>
     <string name="groupAdministrationPinnedTopicsDragToReorder">Temas fijados · arrastrar para reordenar</string>
     <string name="groupAdministrationPremiumGiveaways">Sorteos Premium</string>
@@ -2043,7 +2297,6 @@
     <string name="groupAdministrationStatisticsArenTAvailableValue1">Las estadísticas no están disponibles: {value1}</string>
     <string name="groupAdministrationTopicIcon">Icono de tema</string>
     <string name="groupAdministrationUserValue1">Usuario {value1}</string>
-    <string name="groupAdministrationValue1JoinedMembers">{value1} miembros unidos</string>
     <string name="groupAdministrationValue1Pending">{value1} pendientes</string>
     <string name="groupAdministrationValue1PurchaseOptions">{value1} opciones de compra</string>
     <string name="groupAdministrationValue1ReadyToLaunch">{value1} listos para lanzar</string>
@@ -2304,7 +2557,6 @@
     <string name="keywordBlockerInputPlaceholder">Introduce una palabra clave</string>
     <string name="keywordBlockerListUrl">URL de la lista de palabras clave</string>
     <string name="keywordBlockerRuleAdded">Palabra clave bloqueada: {value1}</string>
-    <string name="keywordBlockerRulesAdded">Se añadieron {value1} reglas</string>
     <string name="keywordBlockerRulesUpToDate">Las reglas ya están actualizadas</string>
     <string name="keywordBlockerTitle">Bloqueo por palabras clave</string>
     <string name="languageMithkaLanguage">Idioma de la app</string>
@@ -2324,11 +2576,6 @@
     <string name="linkBrowserReload">Recargar</string>
     <string name="linkBrowserTitle">Navegador</string>
     <string name="linkHandlerAddBotAsAdministratorValue1Value2">¿Añadir a @{value1} como administrador de {value2}?</string>
-    <string name="linkHandlerAlsoAccessPhone">Esta solicitud también pide acceso a tu número de teléfono.</string>
-    <string name="linkHandlerAlsoSendMessages">Esta solicitud también pide permiso para enviar mensajes.</string>
-    <string name="linkHandlerAlsoSendMessagesAndAccessPhone">Esta solicitud también pide enviar mensajes y acceder a tu número de teléfono.</string>
-    <string name="linkHandlerAuthorizationCode">Código de autorización</string>
-    <string name="linkHandlerAuthorizeDomain">¿Autorizar {value1}?</string>
     <string name="linkHandlerBoostChat">Impulsar el chat</string>
     <string name="linkHandlerBuyTelegramStars">Comprar estrellas de Telegram</string>
     <string name="linkHandlerCallSubtitle">Esta llamada no está vinculada a ningún chat. Revisa el número de participantes y únete de forma segura con Telegram.</string>
@@ -2391,7 +2638,6 @@
     <string name="linkHandlerStarsPickerSubtitleWithPurposeValue1Value2">Elige un paquete con al menos {value1} estrellas para {value2}.</string>
     <string name="linkHandlerStarsPurchaseUnavailable">Compra de estrellas no disponible</string>
     <string name="linkHandlerStoreDependencySubtitleValue1">{value1} no está disponible en Mithka. No se ha cobrado nada. Usa la app oficial de Telegram.</string>
-    <string name="linkHandlerTelegramLogin">Inicio de sesión de Telegram</string>
     <string name="linkHandlerTelegramPassportRequest">Solicitud de Telegram Passport</string>
     <string name="linkHandlerTelegramPremium">Telegram Premium</string>
     <string name="linkHandlerTelegramPremiumGift">Regalo de Telegram Premium</string>
@@ -2729,11 +2975,9 @@
     <string name="momentsLikeFailed">No se pudo dar Me gusta: {value1}</string>
     <string name="momentsLiked">Te gusta</string>
     <string name="momentsLikedByCount">A {value1} personas les gusta</string>
-    <string name="momentsLikedByListWithOthers">A {value1}, ... y {value2} más les gusta</string>
     <string name="momentsLoadingPosts">Cargando publicaciones…</string>
     <string name="momentsMore">Más</string>
     <string name="momentsMusic">Música</string>
-    <string name="momentsNewPostsCount">{value1} publicaciones nuevas</string>
     <string name="momentsNoChannelContent">Aún no hay contenido del canal</string>
     <string name="momentsNoComments">Aún no hay comentarios</string>
     <string name="momentsNoFriendPosts">Aún no hay publicaciones de amigos</string>
@@ -2836,7 +3080,6 @@
     <string name="notificationChannels">Canales</string>
     <string name="notificationCurrentAccount">Cuenta actual</string>
     <string name="notificationException">{value1} excepción</string>
-    <string name="notificationExceptions">{value1} excepciones</string>
     <string name="notificationExceptionsTitle">Excepciones</string>
     <string name="notificationExceptionChatValue1">Chat {value1}</string>
     <string name="notificationExceptionCustom">Ajustes personalizados</string>
@@ -2943,7 +3186,6 @@
     <string name="pollResultsFilterVoters">Filtrar votantes</string>
     <string name="pollResultsPollResults">Resultados de la encuesta</string>
     <string name="pollResultsUnableToLoadVoters">No se pudieron cargar los votantes</string>
-    <string name="pollResultsVotesWithDetailedStatistics">{value1} votos · estadísticas detalladas disponibles</string>
     <string name="premiumLabel">Premium</string>
     <string name="presenceConnecting">Conectando…</string>
     <string name="presenceDisconnected">Desconectado</string>
@@ -3223,7 +3465,7 @@
     <string name="qrScannerTitle">Escanear código QR</string>
     <string name="quickReactionsAvailable">Reacciones disponibles</string>
     <string name="quickReactionsCount">{value1} seleccionadas</string>
-    <string name="quickReactionsHint">Toca para añadir o quitar. Mantén pulsadas y arrastra las reacciones seleccionadas para reordenarlas.</string>
+    <string name="quickReactionsHint">Selecciona para añadir o quitar. Arrastra las reacciones seleccionadas para reordenarlas.</string>
     <string name="quickReactionsKeepOne">Conserva al menos una reacción rápida.</string>
     <string name="quickReactionsLimit">Elige hasta 9 reacciones rápidas.</string>
     <string name="quickReactionsSelected">Seleccionadas</string>
@@ -3297,7 +3539,7 @@
     <string name="richTextRelayBotConfigure">Configurar</string>
     <string name="richTextRelayBotConfigured">Configurado</string>
     <string name="richTextRelayBotConnected">Conectado a {value1}</string>
-    <string name="richTextRelayBotCreateDescription">Crea un bot con @BotFather, pega arriba su token y después abre el bot en Telegram y pulsa Iniciar.</string>
+    <string name="richTextRelayBotCreateDescription">Crea un bot con @BotFather, pega arriba su token y después abre el bot en Telegram y elige Iniciar.</string>
     <string name="richTextRelayBotDescription">Las cuentas sin Premium pueden usar un bot propio para retransmitir mensajes enriquecidos de solo texto. Inicia primero el bot. El token se almacena de forma segura en este dispositivo.</string>
     <string name="richTextRelayBotNotConfigured">Sin configurar</string>
     <string name="richTextRelayBotOpenBotFather">Crear un bot con @BotFather</string>
@@ -3425,6 +3667,7 @@
     <string name="sharedContactCall">Llamar</string>
     <string name="sharedContactCopyNumber">Copiar número de teléfono</string>
     <string name="sharedContactMessage">Mensaje</string>
+    <string name="sharedContactNotOnTelegram">Este número aún no tiene cuenta de Telegram</string>
     <string name="sharedContactViewProfile">Ver perfil</string>
     <string name="sharedMediaCacheDeleteFailed">No se pudo eliminar la caché</string>
     <string name="sharedMediaCacheDeleted">Caché local eliminada</string>
@@ -3504,6 +3747,10 @@
     <string name="stickerStudioDone">Listo</string>
     <string name="stickerStudioEmpty">Los packs que crees aparecerán aquí.</string>
     <string name="stickerStudioEmptySet">Este pack no tiene stickers.</string>
+    <plurals name="stickerStudioItemCount">
+        <item quantity="one">{value1} · {value2} elemento</item>
+        <item quantity="other">{value1} · {value2} elementos</item>
+    </plurals>
     <string name="stickerStudioLinkCopied">Enlace copiado</string>
     <string name="stickerStudioLinkInvalid">No se pudo abrir el enlace</string>
     <string name="stickerStudioOpenLink">Abrir enlace</string>
@@ -3516,7 +3763,6 @@
     <string name="stickerStudioFormatVideo">Vídeo VP9 · hasta 256 KB</string>
     <string name="stickerStudioFormatWebp">PNG o WEBP · hasta 512 KB</string>
     <string name="stickerStudioHorizontalShift">Desplazamiento horizontal</string>
-    <string name="stickerStudioItemCount">{value1} · {value2} elementos</string>
     <string name="stickerStudioKeywordsHint">Separadas por comas, hasta 20</string>
     <string name="stickerStudioLinkPrefixEmoji">t.me/addemoji/</string>
     <string name="stickerStudioLinkPrefixStickers">t.me/addstickers/</string>
@@ -3534,14 +3780,18 @@
     <string name="stickerStudioRefresh">Recargar</string>
     <string name="stickerStudioRemove">Quitar</string>
     <string name="stickerStudioRemoveMessage">El sticker se quitará de este pack.</string>
-    <string name="stickerStudioRemoveSelectedTitle">¿Eliminar {value1} stickers?</string>
     <string name="stickerStudioRemoveSelectedMessage">Los stickers seleccionados se quitarán de este pack.</string>
     <string name="stickerStudioRemoveSelectedFailed">Se quitaron {value1} de {value2} stickers. Los demás fallaron: intenta quitar de nuevo los stickers restantes.</string>
+    <plurals name="stickerStudioRemoveSelectedTitle">
+        <item quantity="one">¿Eliminar {value1} sticker?</item>
+        <item quantity="other">¿Eliminar {value1} stickers?</item>
+    </plurals>
     <string name="stickerStudioRemoveSticker">¿Quitar el sticker?</string>
     <string name="stickerStudioRemoveThumbnail">Quitar la miniatura</string>
     <string name="stickerStudioRename">Cambiar nombre del pack</string>
     <string name="stickerStudioReorderHint">Mantén pulsado y arrastra para reordenar los stickers.</string>
-    <string name="stickerStudioSelectHint">Toca los stickers para seleccionarlos</string>
+    <string name="stickerStudioReorderHintDesktop">Arrastra los stickers para reordenarlos.</string>
+    <string name="stickerStudioSelectHint">Elige los stickers</string>
     <string name="stickerStudioSelectedCount">{value1} seleccionados</string>
     <string name="stickerStudioRepaint">Recolorear según el texto circundante</string>
     <string name="stickerStudioSave">Guardar</string>
@@ -3636,15 +3886,24 @@
     <string name="storageUsageNoCachedChatMedia">No hay multimedia de chats en caché.</string>
     <string name="storageUsageStorageByChat">Almacenamiento por chat</string>
     <string name="storageUsageStorageUsage">Uso de almacenamiento</string>
-    <string name="storageUsageValue1CachedFiles">{value1} archivos en caché</string>
+    <plurals name="storageUsageValue1CachedFiles">
+        <item quantity="one">{value1} archivo en caché</item>
+        <item quantity="other">{value1} archivos en caché</item>
+    </plurals>
     <string name="storePurchaseComplete">Compra completada</string>
     <string name="storePurchaseFailed">No se pudo completar la compra.</string>
     <string name="storePurchaseRetryNote">Si ya se te cobró, volver a intentarlo solo confirma ese pago. No se te cobrará dos veces.</string>
     <string name="storePurchaseWaiting">Esperando a la App Store…</string>
     <string name="storiesActiveCount">{value1} activas</string>
     <string name="storiesAdd">Añadir historia</string>
-    <string name="storiesCountNew">{value1} historias · Nuevas</string>
-    <string name="storiesCountViewed">{value1} historias · Vistas</string>
+    <plurals name="storiesCountNew">
+        <item quantity="one">{value1} historia · Nueva</item>
+        <item quantity="other">{value1} historias · Nuevas</item>
+    </plurals>
+    <plurals name="storiesCountViewed">
+        <item quantity="one">{value1} historia · Vista</item>
+        <item quantity="other">{value1} historias · Vistas</item>
+    </plurals>
     <string name="storiesCreate">Crear una historia</string>
     <string name="storiesEmptyDescription">Las historias nuevas de tus contactos aparecerán aquí.</string>
     <string name="storiesEmptyTitle">Aún no hay historias activas</string>
@@ -3688,6 +3947,7 @@
     <string name="storyAuthoringMyStory">Mi historia</string>
     <string name="storyAuthoringNoRecentMessages">No hay mensajes recientes</string>
     <string name="storyAuthoringNoUpgradedGiftsAreAvailable">No hay regalos mejorados disponibles</string>
+    <string name="storyAuthoringPartlyPublished">Se publicaron {value1} y luego se detuvo: {value2}</string>
     <string name="storyAuthoringPostingUnavailable">No se pueden publicar historias</string>
     <string name="storyAuthoringPremiumRequired">Se requiere Telegram Premium</string>
     <string name="storyAuthoringPreparingMedia">Preparando el archivo…</string>
@@ -3697,7 +3957,10 @@
     <string name="storyAuthoringSecondsFromStart">Segundos desde el inicio</string>
     <string name="storyAuthoringStoryLink">Enlace de la historia</string>
     <string name="storyAuthoringThisMessageCannotBeSharedInAStory">Este mensaje no se puede compartir en una historia.</string>
-    <string name="storyAuthoringValue1ItemsCouldNotBeOpened">{value1} elementos no se pudieron abrir</string>
+    <plurals name="storyAuthoringValue1ItemsCouldNotBeOpened">
+        <item quantity="one">{value1} elemento no se pudo abrir</item>
+        <item quantity="other">{value1} elementos no se pudieron abrir</item>
+    </plurals>
     <string name="storyAuthoringWeeklyLimitReached">Se alcanzó el límite semanal de historias</string>
     <string name="storyCamera">Cámara</string>
     <string name="storyCameraAccessDescription">Se necesita acceso a la cámara para hacer fotos y grabar vídeos.</string>
@@ -3714,13 +3977,19 @@
     <string name="storyClickableAreas">Áreas interactivas</string>
     <string name="storyClickableAreasHint">Añade un enlace, una reacción o un lugar</string>
     <string name="storyGallery">Galería</string>
-    <string name="storyHours">{value1} horas</string>
+    <plurals name="storyHours">
+        <item quantity="one">{value1} hora</item>
+        <item quantity="other">{value1} horas</item>
+    </plurals>
     <string name="storyKeepOnProfile">Conservar en el perfil</string>
     <string name="storyLoadFailed">No se pudo cargar la historia</string>
     <string name="storyManagementActions">Más acciones de la historia</string>
     <string name="storyManagementActive">Activas</string>
     <string name="storyManagementAddStories">Añadir historias</string>
-    <string name="storyManagementAlbumCount">{value1} historias</string>
+    <plurals name="storyManagementAlbumCount">
+        <item quantity="one">{value1} historia</item>
+        <item quantity="other">{value1} historias</item>
+    </plurals>
     <string name="storyManagementAlbumNameHint">Nombre del álbum (1–12 caracteres)</string>
     <string name="storyManagementAlbumOpenFailed">No se pudo abrir el álbum: {value1}</string>
     <string name="storyManagementAlbumUpdateFailedValue1">Error al actualizar el álbum: {value1}</string>
@@ -3799,6 +4068,11 @@
     <string name="storyShared">Historia compartida</string>
     <string name="storyUiComponentsWorking">Procesando</string>
     <string name="storyUnsupported">Historia no compatible</string>
+    <string name="storyUploadFailed">Historia no publicada</string>
+    <plurals name="storyUploading">
+        <item quantity="one">Subiendo {count} historia…</item>
+        <item quantity="other">Subiendo {count} historias…</item>
+    </plurals>
     <string name="storyViewerMute">Silenciar</string>
     <string name="storyViewerNoViewerIdentitiesAreAvailable">No hay identidades de espectadores disponibles.</string>
     <string name="storyViewerReport">Reportar</string>
@@ -3877,10 +4151,15 @@
     <string name="tabMoments">Momentos</string>
     <string name="tabSelectChannelContent">Seleccionar contenido del canal</string>
     <string name="tabSelectContact">Seleccionar contacto</string>
+    <string name="tdMessageAppDataReceived">Recibió datos de «{value1}»</string>
+    <string name="tdMessageAppDataSent">Envió datos de «{value1}» al bot</string>
     <string name="tdMessageAutoDeleteTimerChanged">La eliminación automática se estableció en {value1}</string>
     <string name="tdMessageAutoDeleteTimerDisabled">La eliminación automática está desactivada</string>
     <string name="tdMessageBoostedChannel">Impulsó este canal</string>
     <string name="tdMessageBoostedGroup">Impulsó este grupo</string>
+    <string name="tdMessageBotCreated">Creó un bot</string>
+    <string name="tdMessageBotInvited">Te invitó a este bot</string>
+    <string name="tdMessageBotMayWrite">Permitió que este bot envíe mensajes</string>
     <string name="tdMessageChannelCreated">Canal creado</string>
     <string name="tdMessageChannelNameChanged">El nombre del canal cambió a {value1}</string>
     <string name="tdMessageChannelPhotoDeleted">Foto del canal eliminada</string>
@@ -3888,17 +4167,75 @@
     <string name="tdMessageChannelVideoChatEnded">Transmisión en directo finalizada</string>
     <string name="tdMessageChannelVideoChatStarted">Transmisión en directo iniciada</string>
     <string name="tdMessageChecklist">[Lista]</string>
+    <plurals name="tdMessageChecklistAdded">
+        <item quantity="one">Añadió {count} tarea a la lista</item>
+        <item quantity="other">Añadió {count} tareas a la lista</item>
+    </plurals>
+    <plurals name="tdMessageChecklistDone">
+        <item quantity="one">Completó {count} tarea</item>
+        <item quantity="other">Completó {count} tareas</item>
+    </plurals>
+    <plurals name="tdMessageChecklistUndone">
+        <item quantity="one">Reabrió {count} tarea</item>
+        <item quantity="other">Reabrió {count} tareas</item>
+    </plurals>
+    <plurals name="tdMessageDaysDuration">
+        <item quantity="one">{value1} día</item>
+        <item quantity="other">{value1} días</item>
+    </plurals>
+    <string name="tdMessageExpiredVideoMessage">[Videomensaje caducado]</string>
+    <string name="tdMessageExpiredVoice">[Mensaje de voz caducado]</string>
+    <string name="tdMessageFreeByLink">Los mensajes son gratuitos gracias a un enlace personal</string>
+    <string name="tdMessageGameScore">Consiguió {value1} puntos en un juego</string>
+    <string name="tdMessageGeneralTopicHidden">Se ocultó el tema General</string>
+    <string name="tdMessageGeneralTopicShown">El tema General vuelve a mostrarse</string>
+    <string name="tdMessageGroupCall">Llamada grupal</string>
+    <string name="tdMessageGroupCallMissed">Llamada grupal perdida</string>
+    <plurals name="tdMessageHoursDuration">
+        <item quantity="one">{value1} hora</item>
+        <item quantity="other">{value1} horas</item>
+    </plurals>
+    <string name="tdMessageInvitedToVideoChat">Invitó a personas al videochat</string>
+    <string name="tdMessageJoinedFromCommunity">Se unió desde la comunidad</string>
+    <plurals name="tdMessageMinutesDuration">
+        <item quantity="one">{value1} minuto</item>
+        <item quantity="other">{value1} minutos</item>
+    </plurals>
+    <string name="tdMessageOwnerChanged">Este chat tiene un nuevo propietario</string>
+    <string name="tdMessageOwnerLeft">El propietario salió de este chat</string>
+    <string name="tdMessagePaid">Pagó {value1}</string>
+    <plurals name="tdMessagePaidMessagesRefunded">
+        <item quantity="one">Se reembolsó {count} mensaje de pago</item>
+        <item quantity="other">Se reembolsaron {count} mensajes de pago</item>
+    </plurals>
+    <string name="tdMessagePassportData">Compartió datos de Telegram Passport</string>
+    <string name="tdMessagePaymentReceived">Pago recibido: {value1}</string>
+    <string name="tdMessagePaymentRefunded">Pago reembolsado: {value1}</string>
+    <string name="tdMessagePollOptionAdded">Añadió «{value1}» a la encuesta</string>
+    <string name="tdMessagePollOptionDeleted">Quitó «{value1}» de la encuesta</string>
+    <string name="tdMessageProtectionOffRequested">Pidió desactivar la protección de contenido</string>
+    <string name="tdMessageProximity">Se acercó a {value1} m</string>
+    <string name="tdMessageScreenshotTaken">Se hizo una captura de pantalla</string>
+    <plurals name="tdMessageSecondsDuration">
+        <item quantity="one">{value1} segundo</item>
+        <item quantity="other">{value1} segundos</item>
+    </plurals>
+    <string name="tdMessageSharedChat">Compartió un chat con el bot</string>
+    <string name="tdMessageSharedPeople">Compartió personas con el bot</string>
+    <string name="tdMessageSuggestedBirthday">Sugirió una fecha de cumpleaños</string>
+    <string name="tdMessageSuggestedPhoto">Sugirió una foto de perfil</string>
+    <string name="tdMessageVideoChatScheduled">Videochat programado para el {value1}</string>
+    <string name="tdMessageWalletRequest">Solicitud de conexión de monedero de {value1}</string>
     <string name="tdMessageWidget">[Widget]</string>
     <string name="messageWidgetTitle">Widget</string>
     <string name="messageWidgetTapToLoad">Cargar widget</string>
     <string name="messageWidgetLoading">Cargando widget…</string>
     <string name="messageWidgetUnsupported">Este dispositivo aún no puede mostrar widgets</string>
-    <string name="messageWidgetStopped">Widget detenido. Toca para recargarlo.</string>
+    <string name="messageWidgetStopped">El widget se detuvo. Recargar</string>
     <string name="messageWidgetOpenLinkTitle">¿Abrir este enlace?</string>
     <string name="messageWidgetOpenLinkConfirm">Abrir</string>
     <string name="messageWidgetCopied">Copiado: {value1}</string>
     <string name="tdMessageContactCard">[Tarjeta de contacto]</string>
-    <string name="tdMessageDaysDuration">{value1} días</string>
     <string name="tdMessageDice">[Dado]</string>
     <string name="tdMessageExpiredPhoto">[Foto caducada]</string>
     <string name="tdMessageExpiredVideo">[Vídeo caducado]</string>
@@ -3915,7 +4252,6 @@
     <string name="tdMessageGroupUpgraded">Grupo actualizado a supergrupo</string>
     <string name="tdMessageGroupVideoChatEnded">Videochat del grupo finalizado</string>
     <string name="tdMessageGroupVideoChatStarted">Videochat del grupo iniciado</string>
-    <string name="tdMessageHoursDuration">{value1} horas</string>
     <string name="tdMessageJoinedChannel">Se unió al canal</string>
     <string name="tdMessageJoinedChannelByLink">Se unió al canal mediante un enlace</string>
     <string name="tdMessageJoinedGroupByLink">Se unió al grupo mediante un enlace</string>
@@ -3927,7 +4263,6 @@
     <string name="tdMessageMemberLeftChannel">Un miembro salió del canal</string>
     <string name="tdMessageMemberLeftGroup">Un miembro salió del grupo</string>
     <string name="tdMessageMessagePinned">Fijó un mensaje</string>
-    <string name="tdMessageMinutesDuration">{value1} minutos</string>
     <string name="tdMessageMusic">[Música]</string>
     <string name="tdMessageNewMemberJoinedChannel">Un nuevo miembro se unió al canal</string>
     <string name="tdMessageNewMemberJoinedGroup">Un nuevo miembro se unió al grupo</string>
@@ -3947,7 +4282,6 @@
     <string name="tdMessageProduct">[Producto]</string>
     <string name="tdMessageProtectedContentDisabled">Protección de contenido desactivada</string>
     <string name="tdMessageProtectedContentEnabled">Protección de contenido activada</string>
-    <string name="tdMessageSecondsDuration">{value1} segundos</string>
     <string name="tdMessageSticker">Sticker</string>
     <string name="tdMessageStickerPreview">[Sticker]</string>
     <string name="tdMessageStickerWithEmoji">[Sticker {value1}]</string>
@@ -4037,6 +4371,7 @@
     <string name="telegramInvoiceCheckoutShippingSection">Envío</string>
     <string name="telegramInvoiceCheckoutStateOrRegion">Estado o región</string>
     <string name="telegramInvoiceCheckoutStreetAddress">Dirección postal</string>
+    <string name="telegramInvoiceCheckoutTipLimit">La propina puede ser de hasta {value1}.</string>
     <string name="telegramInvoiceCheckoutTipSection">Propina</string>
     <string name="telegramInvoiceCheckoutTipValue1">Propina ({value1})</string>
     <string name="telegramInvoiceCheckoutTokenizedByStripe">Tokenizado de forma segura por Stripe</string>
@@ -4083,22 +4418,25 @@
     <string name="topicChatAllTopics">Todos los temas</string>
     <string name="topicChatAwaitingYourPost">Esperando tu publicación</string>
     <string name="topicChatBeKindPrompt">Sé amable al escribir</string>
-    <string name="topicChatBrowseCount">{value1} vistas</string>
+    <plurals name="topicChatBrowseCount">
+        <item quantity="one">{value1} vista</item>
+        <item quantity="other">{value1} vistas</item>
+    </plurals>
     <string name="topicChatChannelMembers">Miembros del canal</string>
     <string name="topicChatChannelMessages">Mensajes del canal</string>
     <string name="topicChatChannelNumber">Canal n.º {value1}</string>
     <string name="topicChatChannelSettings">Ajustes del canal</string>
-    <string name="topicChatCommentCount">{value1} comentarios</string>
     <string name="topicChatCloseTopic">Cerrar el tema</string>
+    <plurals name="topicChatCommentCount">
+        <item quantity="one">{value1} comentario</item>
+        <item quantity="other">{value1} comentarios</item>
+    </plurals>
     <string name="topicChatReopenTopic">Reabrir el tema</string>
     <string name="topicChatComposerPlaceholder">Comparte ideas, pies de foto o enlaces</string>
     <string name="topicChatExpand">Expandir</string>
     <string name="topicChatGroupChatTitle">Chat del tema</string>
     <string name="topicChatInvite">Invitar</string>
-    <string name="topicChatLeave">Salir</string>
     <string name="topicChatLeaveChannel">Salir del canal</string>
-    <string name="topicChatLeaveChannelConfirm">Al salir de «{value1}», se eliminará este canal de tema. ¿Continuar?</string>
-    <string name="topicChatLeaveChannelFailed">No se pudo salir del canal</string>
     <string name="topicChatLikeCommentSummary">{value1} me gusta · {value2} comentarios</string>
     <string name="topicChatLoading">Cargando</string>
     <string name="topicChatMarkAllRead">Marcar todo como leído</string>
@@ -4107,7 +4445,6 @@
         <item quantity="one">{count} miembro</item>
         <item quantity="other">{count} miembros</item>
     </plurals>
-    <string name="topicChatMostRelevant">Más relevantes</string>
     <string name="topicChatMuteFailed">No se pudieron silenciar las notificaciones</string>
     <string name="topicChatMuteMessagesToggle">Silenciar mensajes</string>
     <string name="topicChatMyProfile">Mi perfil</string>
@@ -4115,19 +4452,26 @@
     <string name="topicChatPinToggle">Fijar arriba</string>
     <string name="topicChatPinnedPrefix" xml:space="preserve">Fijado | </string>
     <string name="topicChatPublish">Publicar</string>
-    <string name="topicChatReplyCount">{value1} respuestas</string>
+    <plurals name="topicChatReplyCount">
+        <item quantity="one">{value1} respuesta</item>
+        <item quantity="other">{value1} respuestas</item>
+    </plurals>
     <string name="topicChatSearch">Buscar</string>
-    <string name="topicChatSelectSection">Seleccionar sección</string>
-    <string name="topicChatSelectTime">Seleccionar hora</string>
     <string name="topicChatSetPinnedFailed">No se pudo fijar arriba</string>
     <string name="topicChatShare">Compartir</string>
-    <string name="topicChatTopicCount">{value1} temas</string>
+    <plurals name="topicChatTopicCount">
+        <item quantity="one">{value1} tema</item>
+        <item quantity="other">{value1} temas</item>
+    </plurals>
     <string name="topicChatTopicTitle">Tema</string>
     <string name="topicChatUsers">Usuarios</string>
+    <string name="topicChatViewAsChat">Ver como chat</string>
     <string name="topicPostContentActionFailed">Error al realizar la acción</string>
     <string name="topicPostContentCopied">Copiado</string>
     <string name="topicPostContentCopiedQuery">Consulta copiada</string>
     <string name="topicPostContentFile">Archivo</string>
+    <string name="topicSearchNothing">No se encontraron temas ni mensajes</string>
+    <string name="topicSearchPrompt">Busca en los temas y mensajes de este grupo</string>
     <string name="transferBoostChunkSize">Tamaño de bloque</string>
     <string name="transferBoostDescription">Envía más solicitudes a la vez para acelerar las transferencias. Los valores altos pueden ser más lentos con conexiones débiles. Reinicia Mithka para aplicar los cambios.</string>
     <string name="transferBoostDisabled">Desactivado</string>
@@ -4167,15 +4511,16 @@
     <string name="translationSettingsAiPromptCustom">Personalizadas</string>
     <string name="translationSettingsAiPromptDefault">Predeterminadas</string>
     <string name="translationSettingsAiPromptDescription">Edita las instrucciones enviadas a la IA. Los idiomas de origen y destino, el contexto reciente y el mensaje actual se añaden automáticamente como datos estructurados.</string>
-    <string name="translationSettingsAiPromptEmpty">Las instrucciones de traducción no pueden estar vacías.</string>
     <string name="translationSettingsAiPromptReset">Restablecer valores predeterminados</string>
-    <string name="translationSettingsAiPromptSave">Guardar instrucciones</string>
     <string name="translationSettingsAiProvider">Proveedor de IA</string>
     <string name="translationSettingsAiSection">Traducción con IA</string>
     <string name="translationSettingsFallbackDescription">Las opciones activadas se prueban de arriba abajo.</string>
     <string name="translationSettingsDoNotTranslate">No traducir</string>
     <string name="translationSettingsDisplayStyle">Visualización de traducción</string>
-    <string name="translationSettingsLanguageCount">{value1} idiomas</string>
+    <plurals name="translationSettingsLanguageCount">
+        <item quantity="one">{value1} idioma</item>
+        <item quantity="other">{value1} idiomas</item>
+    </plurals>
     <string name="translationSettingsNone">Ninguno</string>
     <string name="translationSettingsOptionsSection">Opciones de traducción</string>
     <string name="translationSettingsOptionUnavailable">No disponible hasta que se configure o sea compatible con este dispositivo.</string>
@@ -4187,6 +4532,7 @@
     <string name="translationSettingsTranslateChats">Traducir chats enteros</string>
     <string name="translationSystem">Traducción del sistema</string>
     <string name="translationTelegram">Traducción de Telegram</string>
+    <string name="unreadPollVotes">Nuevos votos en encuestas</string>
     <string name="updateAction">Actualizar</string>
     <string name="updateDownloadingTitle">Actualizando Mithka</string>
     <string name="updateInstallAction">Instalar y reiniciar</string>
@@ -4221,6 +4567,7 @@
     <string name="videoDebuggerVolumeNormalized">Volumen / normalizado</string>
     <string name="videoDebuggerWaitingForSize">Esperando el tamaño</string>
     <string name="videoDebuggerWaitingForStreamEvents">Esperando eventos de transmisión</string>
+    <string name="videoNotePaused">En pausa · {value1}</string>
     <string name="videoPlayerAutoplay">Reproducción automática</string>
     <string name="videoPlayerExitFullscreen">Salir de pantalla completa</string>
     <string name="videoPlayerOnDemand">A la carta</string>
@@ -4281,7 +4628,7 @@
     <string name="videoPlayerWaitingForFile">Esperando el archivo de vídeo</string>
     <string name="videoTrimFailed">No se creó el vídeo recortado.</string>
     <string name="voiceNotePreviewVoiceMessage">Mensaje de voz</string>
-    <string name="mediaSpoilerReveal">Spoiler. Toca para mostrar</string>
+    <string name="mediaSpoilerReveal">Spoiler. Mostrar</string>
     <string name="downloadsTasks">Tareas de descarga</string>
     <string name="downloadsCacheHint">Contenido multimedia en caché de tus chats, incluidos los archivados. Carga más para encontrar elementos anteriores.</string>
     <string name="sharedMediaFilterCached">En caché / activos</string>
@@ -4390,7 +4737,6 @@
     <string name="channelPanelDiscussion">Debatir</string>
     <string name="channelPanelDirect">Mensajes directos</string>
     <string name="channelPostStats">Mostrar vistas y reenvíos en las publicaciones del canal</string>
-    <string name="channelPostViews">{value1} vistas</string>
     <string name="composerLinkPreviewTitle">Vista previa del enlace</string>
     <string name="composerLinkPreviewAbove">Vista previa sobre el texto</string>
     <string name="composerLinkPreviewBelow">Vista previa bajo el texto</string>
@@ -4407,7 +4753,7 @@
     <string name="settingsResetDatabaseMessage">¿Eliminar la base de datos local de mensajes y volver a sincronizarla desde el servidor? También se borran la caché multimedia, los packs de emojis, el historial de búsqueda, los borradores y las descargas guardadas. Los ajustes y la sesión se mantienen.</string>
     <string name="settingsResetDatabaseExitHint">La aplicación se cerrará por completo al terminar el restablecimiento. Vuelve a abrirla para continuar.</string>
     <string name="autoDownloadChatTypesTitle">Descargar automáticamente en</string>
-    <string name="autoDownloadChatTypesDetail">Solo los chats de los tipos marcados descargan multimedia automáticamente.</string>
+    <string name="autoDownloadChatTypesDetail">Solo los chats de los tipos activados aquí descargan multimedia automáticamente.</string>
     <string name="autoDownloadChatContacts">Contactos</string>
     <string name="autoDownloadChatPrivate">Chats privados</string>
     <string name="autoDownloadChatGroups">Grupos</string>
@@ -4481,7 +4827,6 @@
     <string name="videoNotePreparing">Preparando…</string>
     <string name="channelDeleteTopic">Eliminar tema</string>
     <string name="channelMarkAllReadFailed">No se pudo marcar todo como leído</string>
-    <string name="channelPostForwards">Reenviado {value1} veces</string>
     <string name="vipBadgeLabel">VIP</string>
     <string name="supporterIconAccess">Sin Supporter, elige el pingüino gratis de hoy o cualquier icono estándar. Con Supporter, elige cualquier pingüino. Tu icono se mantiene hasta que lo cambies.</string>
     <string name="pushServiceTitle">Servicio push</string>
@@ -4577,7 +4922,6 @@
     <string name="storyNotifyEnable">Activar notificaciones de historias</string>
     <string name="storyNotifyMute">Silenciar notificaciones de historias</string>
     <string name="storyPublished">Historia publicada</string>
-    <string name="storyPublishedCount">{count} historias publicadas</string>
     <string name="storyStealthActivate">Activar modo sigiloso</string>
     <string name="storyStealthActive">Modo sigiloso activo</string>
     <string name="storyStealthViewsHidden">Modo sigiloso · vistas ocultas</string>
@@ -4622,10 +4966,17 @@
     <string name="botInfoDescriptionHint">Describe lo que hace tu bot</string>
     <string name="botInfoBotFatherNote">Los comandos, el botón de menú y otros ajustes se gestionan mediante @BotFather.</string>
     <string name="personalChatPickerEmpty">Aún no hay canales adecuados. Un canal personal debe ser un canal que administres.</string>
-    <string name="profileDetailChannelSubscribers">{value1} suscriptores</string>
     <string name="profileDetailTelegramId">ID de Telegram</string>
     <string name="profileDetailCopyId">Copiar ID</string>
     <string name="profileDetailCopyLinkAndroid">Copiar enlace (Android)</string>
     <string name="profileDetailCopyLinkIos">Copiar enlace (iOS)</string>
     <string name="profileDetailChannel">Canal</string>
+    <string name="webLoginAllowMessages">Permitir que me escriba</string>
+    <string name="webLoginAs">Cuenta: {value1}</string>
+    <string name="webLoginDone">Sesión iniciada</string>
+    <string name="webLoginExplain">Recibirá tu nombre, nombre de usuario y foto de perfil. Si no eres tú, pulsa Cancelar.</string>
+    <string name="webLoginNoCode">Ninguno de estos</string>
+    <string name="webLoginPickCode">¿Qué código muestra el sitio web?</string>
+    <string name="webLoginSharePhone">Compartir mi número de teléfono</string>
+    <string name="webLoginUnverifiedApp">una app no verificada</string>
 </resources>

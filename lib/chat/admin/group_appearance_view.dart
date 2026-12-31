@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/empty_state.dart';
 import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -48,7 +50,8 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
 
   final TdClient _client = TdClient.shared;
   bool _loading = true;
-  bool _loadFailed = false;
+  bool _failed = false;
+  bool _loaded = false;
   int _boostLevel = 0;
   int _profileColorId = -1;
   int _profileIconId = 0;
@@ -69,11 +72,15 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
     _load();
   }
 
-  Future<void> _load() async {
+  void _retry() {
     setState(() {
       _loading = true;
-      _loadFailed = false;
+      _failed = false;
     });
+    _load();
+  }
+
+  Future<void> _load() async {
     try {
       final values = await Future.wait([
         _client.query({'@type': 'getChat', 'chat_id': widget.chatId}),
@@ -127,11 +134,10 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
         state,
         dark: context.colors.background.computeLuminance() < 0.45,
       );
+      _loaded = true;
     } catch (_) {
-      // The boost levels and feature gates are only known from these
-      // queries; rendering the settings over unloaded defaults would offer
-      // boost-gated controls TDLib would reject. Show a retry instead.
-      if (mounted) setState(() => _loadFailed = true);
+      // Without the boost level every choice would look locked.
+      _failed = !_loaded;
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -184,9 +190,7 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
   }
 
   bool _canUse(int level) =>
-      !_loadFailed &&
-      widget.canChangeInfo &&
-      (level <= 0 || _boostLevel >= level);
+      !_failed && widget.canChangeInfo && (level <= 0 || _boostLevel >= level);
 
   void _explainLock(int level) {
     if (!widget.canChangeInfo) {
@@ -400,9 +404,12 @@ class _GroupAppearanceViewState extends State<GroupAppearanceView> {
           ),
           Expanded(
             child: _loading
-                ? const Center(child: _GroupAppearanceSpinner())
-                : _loadFailed
-                ? _GroupAppearanceLoadError(onRetry: _load)
+                ? const Center(child: AppActivityIndicator(size: 24))
+                : _failed
+                ? AppEmptyState.failed(
+                    actionKey: const ValueKey('group-appearance-load-retry'),
+                    onRetry: _retry,
+                  )
                 : SettingsListView(
                     children: [
                       _boostCard(),
@@ -609,80 +616,6 @@ class _ProfileColorOption {
   final int id;
   final List<int> colors;
   final int requiredLevel;
-}
-
-class _GroupAppearanceLoadError extends StatelessWidget {
-  const _GroupAppearanceLoadError({required this.onRetry});
-
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              AppStrings.t(AppStringKeys.groupManagementLoadFailed),
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: c.textSecondary),
-            ),
-            const SizedBox(height: 12),
-            GestureDetector(
-              key: const ValueKey('group-appearance-load-retry'),
-              behavior: HitTestBehavior.opaque,
-              onTap: onRetry,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 8,
-                ),
-                child: Text(
-                  AppStrings.t(AppStringKeys.groupManagementRetry),
-                  style: TextStyle(fontSize: 15, color: AppTheme.brand),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _GroupAppearanceSpinner extends StatefulWidget {
-  const _GroupAppearanceSpinner();
-
-  @override
-  State<_GroupAppearanceSpinner> createState() =>
-      _GroupAppearanceSpinnerState();
-}
-
-class _GroupAppearanceSpinnerState extends State<_GroupAppearanceSpinner>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 850),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => RotationTransition(
-    turns: _controller,
-    child: AppIcon(
-      HeroAppIcons.rotate,
-      size: 24,
-      color: context.colors.textTertiary,
-    ),
-  );
 }
 
 /// The boost level a locked option needs.

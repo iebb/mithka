@@ -6,11 +6,13 @@ import 'package:provider/provider.dart';
 
 import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
 import '../../components/empty_state.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/error_text.dart';
 import '../../platform/adaptive_platform.dart';
+import '../../tdlib/edited_formatted_text.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -119,15 +121,26 @@ class _ScheduledMessagesViewState extends State<ScheduledMessagesView> {
       actionLabel: AppStrings.t(AppStringKeys.scheduledMessagesSaveAction),
     );
     if (!mounted || text == null || text.isEmpty) return;
+    final content = entry.raw.obj('content');
+    final isText = content?.type == 'messageText';
+    final edited = editedFormattedText(
+      content?.obj(isText ? 'text' : 'caption'),
+      text,
+    );
     // 盘古之白 for the text as it is authored; a scheduled message has not gone
-    // out yet, so it follows the sending switch rather than the edit one. The
-    // draft has no entities, so the tokens TDLib will detect in it are protected
-    // from the raw text.
-    final spaced = context.read<ThemeController>().panguOnSend
-        ? PanguSpacing.transformUnannotated(text).text
-        : text;
+    // out yet, so it follows the sending switch rather than the edit one.
+    final spaced = PanguSpacing.gated(
+      enabled: context.read<ThemeController>().panguOnSend,
+      text: text,
+      entities: edited.objects('entities') ?? const [],
+    );
+    final formatted = {
+      '@type': 'formattedText',
+      'text': spaced.text,
+      'entities': spaced.entities,
+    };
     try {
-      if (entry.raw.obj('content')?.type == 'messageText') {
+      if (isText) {
         final linkPreview = LinkPreviewFixer.shared.optionsFor(text);
         await _client.query({
           '@type': 'editMessageText',
@@ -135,7 +148,7 @@ class _ScheduledMessagesViewState extends State<ScheduledMessagesView> {
           'message_id': entry.message.id,
           'input_message_content': {
             '@type': 'inputMessageText',
-            'text': {'@type': 'formattedText', 'text': spaced},
+            'text': formatted,
             'link_preview_options': ?linkPreview,
           },
         });
@@ -144,10 +157,9 @@ class _ScheduledMessagesViewState extends State<ScheduledMessagesView> {
           '@type': 'editMessageCaption',
           'chat_id': widget.chatId,
           'message_id': entry.message.id,
-          'caption': {'@type': 'formattedText', 'text': spaced},
+          'caption': formatted,
           'show_caption_above_media':
-              entry.raw.obj('content')?.boolean('show_caption_above_media') ??
-              false,
+              content?.boolean('show_caption_above_media') ?? false,
         });
       }
       await _load();
@@ -271,25 +283,10 @@ class _ScheduledMessagesViewState extends State<ScheduledMessagesView> {
     );
   }
 
-  Widget _refreshAction() => Semantics(
-    button: true,
-    label: AppStrings.t(
-      AppStringKeys.scheduledMessagesRefreshScheduledMessages,
-    ),
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _loading ? null : () => unawaited(_load()),
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: AppIcon(
-          HeroAppIcons.arrowsRotate,
-          size: 19,
-          color: _loading
-              ? context.colors.textTertiary
-              : context.colors.textPrimary,
-        ),
-      ),
-    ),
+  Widget _refreshAction() => HeaderIconAction(
+    icon: HeroAppIcons.arrowsRotate,
+    label: AppStringKeys.scheduledMessagesRefreshScheduledMessages,
+    onTap: _loading ? null : () => unawaited(_load()),
   );
 
   Widget _messageCard(_ScheduledMessage entry) {
@@ -372,8 +369,7 @@ class _ScheduledMessagesViewState extends State<ScheduledMessagesView> {
     VoidCallback onTap, {
     bool destructive = false,
   }) => Expanded(
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    child: AppInteractiveSurface(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 7),
@@ -418,7 +414,7 @@ class _ScheduledMessagesViewState extends State<ScheduledMessagesView> {
     if (entry.sendDate <= 0) {
       return AppStrings.t(AppStringKeys.scheduledMessagesScheduled);
     }
-    final when = DateText.messageDetailLabel(entry.sendDate);
+    final when = DateText.quoteLabel(entry.sendDate);
     final repeated = switch (entry.repeatPeriod) {
       86400 => AppStringKeys.scheduledMessagesRepeatsDailyValue1,
       604800 => AppStringKeys.scheduledMessagesRepeatsWeeklyValue1,

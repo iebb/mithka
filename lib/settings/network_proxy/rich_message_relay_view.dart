@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../../chat/composer/rich_message_bot_relay.dart';
 import '../../chat/links_search/link_handler.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/app_text_selection_toolbar.dart';
 import '../../components/confirm_dialog.dart';
 import '../../components/error_toast.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -151,9 +153,14 @@ class _RichMessageRelayViewState extends State<RichMessageRelayView> {
                           onSubmitted: (_) => _save(),
                         ),
                       ),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      LabeledTap(
+                        label: AppStrings.t(
+                          _obscure
+                              ? AppStringKeys.loginShowPassword
+                              : AppStringKeys.loginHidePassword,
+                        ),
                         onTap: () => setState(() => _obscure = !_obscure),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
                         child: Padding(
                           padding: const EdgeInsets.all(8),
                           child: AppIcon(
@@ -205,9 +212,8 @@ class _RichMessageRelayViewState extends State<RichMessageRelayView> {
     return Semantics(
       link: true,
       button: true,
-      child: GestureDetector(
+      child: AppInteractiveSurface(
         key: const ValueKey('rich-message-open-botfather'),
-        behavior: HitTestBehavior.opaque,
         onTap: () => openLink(context, 'https://t.me/BotFather'),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),

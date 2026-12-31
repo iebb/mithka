@@ -22,6 +22,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import '../../chat/media/media_download_service.dart';
 import '../../chat/media/video_player_view.dart';
 import '../../chat/media/video_stream_debugger.dart';
+import '../../components/app_actions.dart';
 import '../../components/app_icons.dart';
 import '../../components/toast.dart';
 import '../../l10n/app_localizations.dart';
@@ -344,6 +345,7 @@ class _DesktopVideoWindowAppState extends State<DesktopVideoWindowApp>
     final darkBase = ThemeData.dark();
     final rootTextStyle = typography(AppTextStyle.body(Colors.white));
     return MaterialApp(
+      actions: appActions,
       title: arguments.title,
       debugShowCheckedModeBanner: false,
       locale: AppLocalizations.resolve(appLocale ?? systemLocale),

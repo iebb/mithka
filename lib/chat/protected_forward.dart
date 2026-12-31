@@ -139,7 +139,8 @@ Future<ProtectedForwardPlan> forwardProtectedAsCopy({
       continue;
     }
     final content = message.obj('content');
-    if (!canCopyContent(content)) {
+    // Media that goes once it was seen is never copied.
+    if (message['self_destruct_type'] != null || !canCopyContent(content)) {
       skipped.add(id);
       continue;
     }

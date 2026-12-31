@@ -250,43 +250,6 @@ class _UnreadSummarySession {
   void dispose() => onDispose?.call();
 }
 
-class _ChecklistDialogButton extends StatelessWidget {
-  const _ChecklistDialogButton({
-    required this.label,
-    required this.foreground,
-    required this.onTap,
-    this.fill,
-  });
-
-  final String label;
-  final Color foreground;
-  final VoidCallback? onTap;
-  final Color? fill;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: onTap,
-    child: Container(
-      height: 38,
-      alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(19),
-      ),
-      child: Text(
-        label.l10n(context),
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w500,
-          color: foreground,
-        ),
-      ),
-    ),
-  );
-}
-
 class _MessageDeleteOptionsDialog extends StatefulWidget {
   const _MessageDeleteOptionsDialog({
     required this.canActOnSender,
@@ -444,8 +407,7 @@ class _MessageDeleteOptionsDialogState
     required VoidCallback onTap,
   }) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 9),
@@ -495,8 +457,7 @@ class _MessageDeleteOptionsDialogState
     required Color color,
     required VoidCallback? onTap,
   }) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -599,8 +560,7 @@ class _ChatEditChoiceDialog<T> extends StatelessWidget {
               ),
             ),
             for (final choice in choices)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              AppInteractiveSurface(
                 onTap: () => Navigator.of(context).pop(choice.value),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -726,9 +686,7 @@ class _ReactionUsersSheetState extends State<_ReactionUsersSheet> {
     );
   }
 
-  String _reactionKey(MessageReaction reaction) => reaction.customEmojiId != 0
-      ? 'custom:${reaction.customEmojiId}'
-      : 'emoji:${reaction.emoji ?? ''}';
+  String _reactionKey(MessageReaction reaction) => reactionBucketKey(reaction);
 
   bool _canReport(MessageReactionUser user) =>
       _allowReport && !user.isDeleted && user.senderId != widget.viewModel.meId;
@@ -774,8 +732,8 @@ class _ReactionUsersSheetState extends State<_ReactionUsersSheet> {
   Widget _reactionTab(AppColors c, MessageReaction reaction) {
     final selected = _reactionKey(reaction) == _reactionKey(_selected);
     final foreground = selected ? Colors.white : c.textSecondary;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.control),
       onTap: () => setState(() => _selected = reaction),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),
@@ -830,9 +788,9 @@ class _ReactionUsersSheetState extends State<_ReactionUsersSheet> {
                     style: TextStyle(fontSize: 14, color: c.textSecondary),
                   ),
                   const SizedBox(height: 12),
-                  GestureDetector(
+                  AppInteractiveSurface(
                     key: const ValueKey('reaction-users-retry'),
-                    behavior: HitTestBehavior.opaque,
+                    borderRadius: BorderRadius.circular(AppRadius.control),
                     onTap: _retrySelected,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -894,9 +852,9 @@ class _ReactionUsersSheetState extends State<_ReactionUsersSheet> {
             Text(time, style: TextStyle(fontSize: 12, color: c.textTertiary)),
           ],
           if (reportable)
-            GestureDetector(
+            LabeledTap(
+              label: AppStrings.t(AppStringKeys.momentsMore),
               key: ValueKey('reactionUserReport-${user.senderId}'),
-              behavior: HitTestBehavior.opaque,
               onTap: () => unawaited(_showUserActions(user)),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
@@ -911,9 +869,8 @@ class _ReactionUsersSheetState extends State<_ReactionUsersSheet> {
       ),
     );
     if (user.isDeleted) return row;
-    return GestureDetector(
+    return AppInteractiveSurface(
       key: ValueKey('reactionUser-${user.senderId}'),
-      behavior: HitTestBehavior.opaque,
       onTap: () => widget.onOpenSender(user),
       child: row,
     );
@@ -1076,8 +1033,9 @@ class _MessageTextSelectionDialogState
                               ),
                             ),
                           ),
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
+                          LabeledTap(
+                            label: AppStrings.t(AppStringKeys.musicPlayerClose),
+                            borderRadius: BorderRadius.circular(AppRadius.md),
                             onTap: () => Navigator.of(context).pop(),
                             child: Padding(
                               padding: const EdgeInsets.all(8),
@@ -1201,8 +1159,7 @@ class _TextSelectionAction extends StatelessWidget {
     final c = context.colors;
     final enabled = onTap != null;
     final color = enabled ? c.textPrimary : c.textTertiary;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,

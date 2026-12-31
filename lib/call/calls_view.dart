@@ -5,7 +5,9 @@ import 'package:provider/provider.dart';
 
 import '../app/primary_chat_launcher.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/empty_state.dart';
+import '../components/labeled_tap.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -237,23 +239,10 @@ class _CallsViewState extends State<CallsView> {
     await _loadMore();
   }
 
-  Widget _refreshAction() => Semantics(
-    button: true,
-    label: AppStrings.t(AppStringKeys.callsRefreshCalls),
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _loading ? null : () => unawaited(_refreshCalls()),
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: AppIcon(
-          HeroAppIcons.arrowsRotate,
-          size: 19,
-          color: _loading
-              ? context.colors.textTertiary
-              : context.colors.textPrimary,
-        ),
-      ),
-    ),
+  Widget _refreshAction() => HeaderIconAction(
+    icon: HeroAppIcons.arrowsRotate,
+    label: AppStringKeys.callsRefreshCalls,
+    onTap: _loading ? null : () => unawaited(_refreshCalls()),
   );
 }
 
@@ -322,8 +311,7 @@ class _CallRow extends StatelessWidget {
     final direction = entry.message.isOutgoing
         ? AppStringKeys.callsOutgoing
         : AppStringKeys.callsIncoming;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       child: Container(
         color: c.card,
@@ -410,17 +398,13 @@ class _CallButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
+    return LabeledTap(
       label: semanticLabel.l10n(context),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          width: 42,
-          height: 44,
-          child: Center(child: AppIcon(icon, size: 19, color: AppTheme.brand)),
-        ),
+      onTap: onTap,
+      child: SizedBox(
+        width: 42,
+        height: 44,
+        child: Center(child: AppIcon(icon, size: 19, color: AppTheme.brand)),
       ),
     );
   }
@@ -433,8 +417,7 @@ class _LoadMoreFailure extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onRetry,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 18),

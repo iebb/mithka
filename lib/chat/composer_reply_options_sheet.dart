@@ -340,11 +340,15 @@ class _ReplyOptionMenuRow extends StatelessWidget {
             children: [
               AppIcon(icon, size: 19, color: color ?? colors.textSecondary),
               const SizedBox(width: 14),
-              Text(
-                label,
-                style: AppTextStyle.bodyLarge(
-                  color ?? colors.textPrimary,
-                  weight: AppTextWeight.medium,
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.bodyLarge(
+                    color ?? colors.textPrimary,
+                    weight: AppTextWeight.medium,
+                  ),
                 ),
               ),
             ],

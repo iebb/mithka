@@ -141,10 +141,11 @@ class _DesktopHotkeySettingsViewState extends State<DesktopHotkeySettingsView> {
             : AppStringKeys.desktopHotkeysControlEnterDetail,
         {
           'value1':
-              // Command+Enter always sends on a Mac, so it names sending and
-              // never the line break.
-              !theme.enterToSend &&
-                  defaultTargetPlatform == TargetPlatform.macOS
+              // Shift+Enter starts a new line either way; Command+Enter always
+              // sends on a Mac.
+              theme.enterToSend
+              ? 'Shift'
+              : defaultTargetPlatform == TargetPlatform.macOS
               ? '⌘'
               : 'Ctrl',
         },

@@ -182,8 +182,7 @@ class _VideoNotePreviewViewState extends State<VideoNotePreviewView> {
           NavHeader(
             title: AppStrings.t(AppStringKeys.videoNotePreviewVideoMessage),
             onBack: () => Navigator.of(context).pop(),
-            trailing: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            trailing: AppInteractiveSurface(
               onTap: _ready && !_exporting ? _send : null,
               child: Text(
                 _exporting

@@ -11,14 +11,17 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../chat/admin/group_remark_controller.dart';
 import '../chat/stickers/custom_emoji.dart';
 import '../components/app_icons.dart';
+import '../components/peer_trust_badge.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import '../platform/adaptive_platform.dart';
 import '../settings/appearance/accent_palette.dart';
+import '../tdlib/peer_trust.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/content_size.dart';
@@ -100,6 +103,7 @@ class ChatRowView extends StatelessWidget {
           : 0,
       titleAccessoryWidth:
           (titleTrailing != null ? 22 : 0) +
+          PeerTrustBadge.widthIn(chat.trust) +
           (chat.peerEmojiStatusId != 0 && theme.chatListStatusEmojiMode.visible
               ? 21
               : 0) +
@@ -196,6 +200,11 @@ class ChatRowView extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (chat.trust != PeerTrust.none &&
+                      !showSavedMessagesIdentity) ...[
+                    const SizedBox(width: AppSpacing.xs),
+                    IgnoreBaseline(child: PeerTrustBadge(chat.trust)),
+                  ],
                   if (titleTrailing case final trailing?) ...[
                     const SizedBox(width: AppSpacing.sm),
                     IgnoreBaseline(child: trailing),
@@ -425,6 +434,7 @@ class ChatRowView extends StatelessWidget {
   bool get _hasIndicators =>
       chat.unreadMentionCount > 0 ||
       chat.unreadReactionCount > 0 ||
+      chat.unreadPollVoteCount > 0 ||
       _pinned ||
       chat.isMuted ||
       (trailingIndicator != null && !isDesktopTargetPlatform());
@@ -450,6 +460,13 @@ class ChatRowView extends StatelessWidget {
             icon: HeroAppIcons.heart,
             count: chat.unreadReactionCount,
             label: AppStrings.t(AppStringKeys.notificationReactions),
+          ),
+        if (chat.unreadPollVoteCount > 0)
+          _UnreadActivityBadge(
+            key: const ValueKey('chat-row-unread-poll-vote'),
+            icon: HeroAppIcons.chartBar,
+            count: chat.unreadPollVoteCount,
+            label: AppStrings.t(AppStringKeys.unreadPollVotes),
           ),
         if (_pinned)
           AppPinIcon(

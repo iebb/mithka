@@ -212,6 +212,24 @@ extension _ChatViewTranscript on _ChatViewState {
     return result;
   }
 
+  /// Puts more messages after the center. False when none are left for it.
+  bool _widenTranscriptPivot() {
+    final current = _transcriptPivot;
+    final entries = _transcriptCache;
+    if (current == null || entries == null || !_scroll.hasClients) return false;
+    final wider = widerTranscriptPivot<_TranscriptEntry>(
+      currentPivot: current,
+      entries: entries,
+      firstOrderIdOf: (entry) => _transcriptOrderId(entry.first),
+      estimatedExtentOf: _estimatedEntryExtent,
+      viewportExtent: _scroll.position.viewportDimension,
+    );
+    if (wider == null) return false;
+    _transcriptPivot = wider;
+    _transcriptPivotFrozen = false;
+    return true;
+  }
+
   void _resetTranscriptPivot() {
     _transcriptPivot = null;
     _transcriptPivotFrozen = false;
@@ -804,7 +822,14 @@ extension _ChatViewTranscript on _ChatViewState {
   Future<void> _toggleMessageReaction(
     ChatMessage message,
     MessageReaction reaction,
-  ) => _sendReaction(() => _vm.toggleReaction(message, reaction));
+  ) async {
+    // It costs Stars and cannot be taken back, so a tap must not send one.
+    if (reaction.isPaid) {
+      showToast(context, AppStringKeys.paidReactionViewOnly);
+      return;
+    }
+    await _sendReaction(() => _vm.toggleReaction(message, reaction));
+  }
 
   void _dismissActionOverlay() {
     if (_actionTarget == null) return;

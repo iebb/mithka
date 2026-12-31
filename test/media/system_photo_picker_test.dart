@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:mithka/media/app_asset_picker.dart';
 import 'package:mithka/theme/theme_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -202,4 +204,53 @@ void main() {
       isFalse,
     );
   });
+
+  testWidgets('a computer picks from a file dialog, never the photo library', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    final before = ImagePickerPlatform.instance;
+    addTearDown(() => ImagePickerPlatform.instance = before);
+    final files = [
+      for (var i = 0; i < 4; i++) write('$i.jpg', [i]),
+    ];
+    ImagePickerPlatform.instance = _FileDialog(files);
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (value) {
+            context = value;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+
+    final selection = await tester.runAsync(
+      () => AppAssetPicker.pickDetailed(
+        context,
+        type: AppAssetPickerType.image,
+        maxAssets: 3,
+      ),
+    );
+
+    expect(selection!.assets, hasLength(3));
+    expect(selection.leftOutCount, 1);
+    await tester.pump();
+    expect(find.textContaining('1'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    debugDefaultTargetPlatformOverride = null;
+  });
+}
+
+class _FileDialog extends ImagePickerPlatform {
+  _FileDialog(this.files);
+
+  final List<XFile> files;
+
+  @override
+  Future<List<XFile>> getMultiImageWithOptions({
+    MultiImagePickerOptions options = const MultiImagePickerOptions(),
+  }) async => files;
 }

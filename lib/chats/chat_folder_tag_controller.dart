@@ -301,6 +301,7 @@ ChatRowMetrics chatRowMetricsFor(
     folderTags: tags?.tagsFor(chat.folderIds).isNotEmpty ?? false,
     mentions: chat.unreadMentionCount,
     reactions: chat.unreadReactionCount,
+    pollVotes: chat.unreadPollVoteCount,
     pinned: pinned ?? chat.isPinned,
     muted: chat.isMuted,
     trailingWidth: trailingWidth,

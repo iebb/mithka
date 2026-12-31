@@ -941,14 +941,7 @@ class _ImageEditViewState extends State<ImageEditView> {
                 child: _loadFailed
                     ? Center(
                         child: Text(
-                          AppStrings.t(
-                            AppStringKeys.composerOpenAttachmentFailed,
-                            {
-                              'value1': AppStrings.t(
-                                AppStringKeys.composerImage,
-                              ),
-                            },
-                          ),
+                          AppStrings.t(AppStringKeys.imageEditOpenFailed),
                           style: const TextStyle(color: Colors.white),
                         ),
                       )

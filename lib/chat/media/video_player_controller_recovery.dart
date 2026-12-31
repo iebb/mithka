@@ -417,7 +417,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     // decoding (and sounding) with nothing ever disposing it.
     final superseded = _controller;
     if (superseded != null && !identical(superseded, c)) {
-      superseded.removeListener(_onTick);
+      superseded.removeListener(_onTickListener);
       unawaited(
         _releasePlaybackResources(
           controller: superseded,
@@ -428,7 +428,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
         ),
       );
     }
-    c.addListener(_onTick);
+    c.addListener(_onTickListener);
     _recordDebugEvent(
       '${_debugTimestamp()}  controller ready  ${_VideoPlayerViewState._fmt(c.value.duration)}',
     );
@@ -764,7 +764,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     final oldController = _controller;
     final resume = _lastKnownPlaybackPosition;
     final shouldPlay = _lastKnownPlaybackWasPlaying;
-    oldController?.removeListener(_onTick);
+    oldController?.removeListener(_onTickListener);
     _streamStallTimer?.cancel();
     _streamStallTimer = null;
     _streamStallPosition = null;

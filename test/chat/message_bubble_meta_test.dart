@@ -165,10 +165,12 @@ void main() {
       tester.getCenter(find.byKey(const ValueKey('messageTextBubble-9'))),
     );
     await tester.pump();
-    expect(
-      find.byKey(const ValueKey('messageTappedTimestamp')),
-      findsOneWidget,
-    );
+    final time = find.byKey(const ValueKey('messageTappedTimestamp'));
+    expect(time, findsOneWidget);
+    // The overlay it lives in is as large as the window; its plate is not.
+    final plate = find.ancestor(of: time, matching: find.byType(Stack)).first;
+    expect(tester.getSize(plate).width, lessThan(120));
+    expect(tester.getSize(plate).height, lessThan(24));
   });
 
   testWidgets('a captioned album keeps the time inside the card corner', (

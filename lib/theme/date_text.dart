@@ -34,6 +34,14 @@ class DateText {
     return _dateLabel(date, now);
   }
 
+  /// The day alone, today's as well: "12/25".
+  static String dayLabel(int unix) => unix <= 0
+      ? ''
+      : _dateLabel(
+          DateTime.fromMillisecondsSinceEpoch(unix * 1000),
+          DateTime.now(),
+        );
+
   /// Centered in-conversation separator.
   static String separatorLabel(int unix) {
     if (unix <= 0) return '';

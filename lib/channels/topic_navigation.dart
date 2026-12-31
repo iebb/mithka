@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+
 import '../app/adaptive_split_layout.dart';
 import '../chat/stickers/custom_emoji.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/full_page_back_swipe.dart';
+import '../components/labeled_tap.dart';
+import '../components/reorder_drag.dart';
 import '../components/strip_arrows.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
@@ -336,63 +340,59 @@ class _TopicNavigation extends StatelessWidget {
             : rawColor == 0
             ? c.textSecondary
             : Color(0xFF000000 | (rawColor & 0xFFFFFF));
-        return Semantics(
-          button: true,
+        return AppInteractiveSurface(
+          semanticLabel: name,
           selected: selected,
-          label: name,
-          child: GestureDetector(
-            key: ValueKey('topic-navigation-item-${topic?.id ?? "all"}'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => onSelected(topic?.id),
-            child: Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: vertical && selected ? c.insetFill : null,
-                borderRadius: vertical
-                    ? BorderRadius.circular(AppRadius.control)
-                    : null,
-                border: !vertical && selected
-                    ? Border(
-                        bottom: BorderSide(color: AppTheme.brand, width: 3),
-                      )
-                    : null,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (iconId != 0)
-                    CustomEmojiView(id: iconId)
-                  else
-                    AppIcon(HeroAppIcons.hashtag, color: color, size: 20),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: selected
-                            ? FontWeight.w500
-                            : FontWeight.w400,
-                        color: selected ? AppTheme.brand : c.textPrimary,
-                      ),
+
+          key: ValueKey('topic-navigation-item-${topic?.id ?? "all"}'),
+          borderRadius: vertical
+              ? BorderRadius.circular(AppRadius.control)
+              : BorderRadius.zero,
+          onTap: () => onSelected(topic?.id),
+          child: Container(
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: vertical && selected ? c.insetFill : null,
+              borderRadius: vertical
+                  ? BorderRadius.circular(AppRadius.control)
+                  : null,
+              border: !vertical && selected
+                  ? Border(bottom: BorderSide(color: AppTheme.brand, width: 3))
+                  : null,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (iconId != 0)
+                  CustomEmojiView(id: iconId)
+                else
+                  AppIcon(HeroAppIcons.hashtag, color: color, size: 20),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+                      color: selected ? AppTheme.brand : c.textPrimary,
                     ),
                   ),
-                  if (topic != null && topic.unreadCount > 0) ...[
-                    const SizedBox(width: 6),
-                    UnreadBadge(
-                      key: ValueKey('topic-navigation-unread-${topic.id}'),
-                      count: topic.unreadCount,
-                      muted: topic.isMuted,
-                      onClear: onMarkRead == null
-                          ? null
-                          : () => onMarkRead!(topic.id),
-                    ),
-                  ],
+                ),
+                if (topic != null && topic.unreadCount > 0) ...[
+                  const SizedBox(width: 6),
+                  UnreadBadge(
+                    key: ValueKey('topic-navigation-unread-${topic.id}'),
+                    count: topic.unreadCount,
+                    muted: topic.isMuted,
+                    onClear: onMarkRead == null
+                        ? null
+                        : () => onMarkRead!(topic.id),
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
         );
@@ -436,30 +436,27 @@ class _RailHeader extends StatelessWidget {
             ),
           ),
           if (onMarkAllRead != null)
-            Semantics(
-              button: true,
-              label: AppStringKeys.topicChatMarkAllRead.l10n(context),
-              child: GestureDetector(
-                key: const ValueKey('topic-list-mark-all-read'),
-                behavior: HitTestBehavior.opaque,
-                onTap: onMarkAllRead,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: AppSpacing.sm,
-                  ),
-                  child: AppIcon(
-                    HeroAppIcons.circleCheck,
-                    size: 20,
-                    color: c.textSecondary,
-                  ),
+            AppInteractiveSurface(
+              key: const ValueKey('topic-list-mark-all-read'),
+              semanticLabel: AppStringKeys.topicChatMarkAllRead.l10n(context),
+              onTap: onMarkAllRead,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
+                ),
+                child: AppIcon(
+                  HeroAppIcons.circleCheck,
+                  size: 20,
+                  color: c.textSecondary,
                 ),
               ),
             ),
           if (onCreateTopic != null)
-            GestureDetector(
+            LabeledTap(
+              label: AppStrings.t(AppStringKeys.groupAdministrationNewTopic),
               key: const ValueKey('topic-list-create'),
-              behavior: HitTestBehavior.opaque,
+              borderRadius: BorderRadius.circular(AppRadius.md),
               onTap: onCreateTopic,
               child: Padding(
                 padding: const EdgeInsets.only(
@@ -740,7 +737,7 @@ class _TopicTabStripState extends State<TopicTabStrip> {
       },
       itemBuilder: (context, index) {
         final topic = pinned[index];
-        return ReorderableDelayedDragStartListener(
+        return ReorderDragListener(
           key: ValueKey('topic-tab-reorder-${topic.id}'),
           index: index,
           child: Padding(
@@ -920,7 +917,7 @@ class _TopicTabsSideBarState extends State<TopicTabsSideBar> {
       },
       itemBuilder: (context, index) {
         final topic = pinned[index];
-        return ReorderableDelayedDragStartListener(
+        return ReorderDragListener(
           key: ValueKey('topic-tab-reorder-${topic.id}'),
           index: index,
           child: _SideTopicTab(
@@ -984,139 +981,136 @@ class _SideTopicTab extends StatelessWidget {
         ? c.textSecondary
         : Color(0xFF000000 | (rawColor & 0xFFFFFF));
     final longPress = onLongPress;
-    return Semantics(
-      button: true,
+    return AppInteractiveSurface(
+      semanticLabel: name,
       selected: selected,
-      label: name,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        onLongPress: longPress == null
-            ? null
-            : () {
-                final box = context.findRenderObject() as RenderBox?;
-                if (box == null || !box.hasSize) return;
-                longPress(box.localToGlobal(Offset.zero) & box.size);
-              },
-        onSecondaryTap: longPress == null
-            ? null
-            : () {
-                final box = context.findRenderObject() as RenderBox?;
-                if (box == null || !box.hasSize) return;
-                longPress(box.localToGlobal(Offset.zero) & box.size);
-              },
-        child: Stack(
-          children: [
-            if (selected)
-              Positioned(
-                left: 0,
-                top: AppSpacing.sm,
-                bottom: AppSpacing.sm,
-                child: Container(
-                  width: 3,
-                  decoration: BoxDecoration(
-                    color: AppTheme.brand,
-                    borderRadius: const BorderRadius.horizontal(
-                      right: Radius.circular(AppRadius.sm),
-                    ),
+
+      onTap: onTap,
+      onLongPress: longPress == null
+          ? null
+          : () {
+              final box = context.findRenderObject() as RenderBox?;
+              if (box == null || !box.hasSize) return;
+              longPress(box.localToGlobal(Offset.zero) & box.size);
+            },
+      onSecondaryTap: longPress == null
+          ? null
+          : () {
+              final box = context.findRenderObject() as RenderBox?;
+              if (box == null || !box.hasSize) return;
+              longPress(box.localToGlobal(Offset.zero) & box.size);
+            },
+      child: Stack(
+        children: [
+          if (selected)
+            Positioned(
+              left: 0,
+              top: AppSpacing.sm,
+              bottom: AppSpacing.sm,
+              child: Container(
+                width: 3,
+                decoration: BoxDecoration(
+                  color: AppTheme.brand,
+                  borderRadius: const BorderRadius.horizontal(
+                    right: Radius.circular(AppRadius.sm),
                   ),
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.xs,
-                vertical: AppSpacing.sm,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // The glyph slot is fixed: the unread pill's touch box is
-                  // 32dp and sits above the glyph, so Clip.none let it push
-                  // the row (and therefore the whole rail) taller than its
-                  // siblings whenever a topic was unread.
-                  //
-                  // Nothing may CLIP that slot. The pill's visual sits in the
-                  // top-right of its own 32dp hit box, and the rail is only
-                  // 64dp wide, so a `Clip.antiAlias` here cut the badge's top
-                  // and right edge off — the reported "the side rail's unread
-                  // badge is cut off". The pill paints itself outside its box
-                  // by design (`Clip.none` inside `UnreadBadge`), so the slot
-                  // has to let it through too.
-                  SizedBox(
-                    width: double.infinity,
-                    height: 34,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      alignment: Alignment.center,
-                      children: [
-                        if (iconId != 0)
-                          CustomEmojiView(id: iconId, size: 26)
-                        else if (isAll)
-                          // The All row wears the same accent square as the
-                          // strip's All tab: the compose glyph on a brand
-                          // tile when this account may start a topic, the
-                          // neutral inbox glyph otherwise.
-                          Container(
-                            width: 26,
-                            height: 26,
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? AppTheme.brand
-                                  : AppTheme.brand.withValues(alpha: 0.22),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Center(
-                              child: AppIcon(
-                                canCreateTopics
-                                    ? HeroAppIcons.penToSquare
-                                    : HeroAppIcons.inbox,
-                                size: 15,
-                                color: selected
-                                    ? AppTheme.onBrand
-                                    : AppTheme.brand,
-                              ),
-                            ),
-                          )
-                        else
-                          AppIcon(
-                            HeroAppIcons.hashtag,
-                            size: 26,
-                            color: iconColor,
-                          ),
-                        if (showUnreadBadge && !isAll && unread > 0)
-                          Positioned(
-                            top: -2,
-                            right: 0,
-                            child: UnreadBadge(
-                              key: ValueKey('topic-tab-unread-${topic!.id}'),
-                              count: unread,
-                              muted: topic!.isMuted,
-                              label: _badgeLabel(unread),
-                              hitSize: 32,
-                              onClear: onClearUnread,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    name,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: AppTextSize.tiny,
-                      height: 1.15,
-                      fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
-                      color: selected ? AppTheme.brand : c.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
             ),
-          ],
-        ),
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xs,
+              vertical: AppSpacing.sm,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // The glyph slot is fixed: the unread pill's touch box is
+                // 32dp and sits above the glyph, so Clip.none let it push
+                // the row (and therefore the whole rail) taller than its
+                // siblings whenever a topic was unread.
+                //
+                // Nothing may CLIP that slot. The pill's visual sits in the
+                // top-right of its own 32dp hit box, and the rail is only
+                // 64dp wide, so a `Clip.antiAlias` here cut the badge's top
+                // and right edge off — the reported "the side rail's unread
+                // badge is cut off". The pill paints itself outside its box
+                // by design (`Clip.none` inside `UnreadBadge`), so the slot
+                // has to let it through too.
+                SizedBox(
+                  width: double.infinity,
+                  height: 34,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      if (iconId != 0)
+                        CustomEmojiView(id: iconId, size: 26)
+                      else if (isAll)
+                        // The All row wears the same accent square as the
+                        // strip's All tab: the compose glyph on a brand
+                        // tile when this account may start a topic, the
+                        // neutral inbox glyph otherwise.
+                        Container(
+                          width: 26,
+                          height: 26,
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? AppTheme.brand
+                                : AppTheme.brand.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Center(
+                            child: AppIcon(
+                              canCreateTopics
+                                  ? HeroAppIcons.penToSquare
+                                  : HeroAppIcons.inbox,
+                              size: 15,
+                              color: selected
+                                  ? AppTheme.onBrand
+                                  : AppTheme.brand,
+                            ),
+                          ),
+                        )
+                      else
+                        AppIcon(
+                          HeroAppIcons.hashtag,
+                          size: 26,
+                          color: iconColor,
+                        ),
+                      if (showUnreadBadge && !isAll && unread > 0)
+                        Positioned(
+                          top: -2,
+                          right: 0,
+                          child: UnreadBadge(
+                            key: ValueKey('topic-tab-unread-${topic!.id}'),
+                            count: unread,
+                            muted: topic!.isMuted,
+                            label: _badgeLabel(unread),
+                            hitSize: 32,
+                            onClear: onClearUnread,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  name,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: AppTextSize.tiny,
+                    height: 1.15,
+                    fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+                    color: selected ? AppTheme.brand : c.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1158,22 +1152,19 @@ class _TopicTabsPlacementToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: topicTabsMoveLabelKey(placement).l10n(context),
-      child: GestureDetector(
-        key: const ValueKey('topic-tabs-placement-toggle'),
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          width: width,
-          height: double.infinity,
-          child: Center(
-            child: AppIcon(
-              topicTabsMoveIcon(placement),
-              size: 18,
-              color: context.colors.textSecondary,
-            ),
+    return AppInteractiveSurface(
+      key: const ValueKey('topic-tabs-placement-toggle'),
+      semanticLabel: topicTabsMoveLabelKey(placement).l10n(context),
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      onTap: onTap,
+      child: SizedBox(
+        width: width,
+        height: double.infinity,
+        child: Center(
+          child: AppIcon(
+            topicTabsMoveIcon(placement),
+            size: 18,
+            color: context.colors.textSecondary,
           ),
         ),
       ),
@@ -1194,34 +1185,29 @@ class _TopicTabsReorderDoneButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: AppStringKeys.topicTabsDone.l10n(context),
-      child: GestureDetector(
-        key: const ValueKey('topic-tabs-reorder-done'),
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 0 : AppSpacing.md,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppIcon(HeroAppIcons.check, size: 18, color: AppTheme.brand),
-              if (!compact) ...[
-                const SizedBox(width: 4),
-                Text(
-                  AppStringKeys.topicTabsDone.l10n(context),
-                  style: TextStyle(
-                    fontSize: AppTextSize.callout,
-                    fontWeight: FontWeight.w500,
-                    color: AppTheme.brand,
-                  ),
+    return AppInteractiveSurface(
+      semanticLabel: AppStringKeys.topicTabsDone.l10n(context),
+
+      key: const ValueKey('topic-tabs-reorder-done'),
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: compact ? 0 : AppSpacing.md),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIcon(HeroAppIcons.check, size: 18, color: AppTheme.brand),
+            if (!compact) ...[
+              const SizedBox(width: 4),
+              Text(
+                AppStringKeys.topicTabsDone.l10n(context),
+                style: TextStyle(
+                  fontSize: AppTextSize.callout,
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.brand,
                 ),
-              ],
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );
@@ -1277,8 +1263,7 @@ class _TopicTab extends StatelessWidget {
     // Everything on the label line shares one height; the badge may not
     // exceed it.
     const iconLineHeight = 17.0;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       onLongPress: longPress == null
           ? null
@@ -1294,9 +1279,6 @@ class _TopicTab extends StatelessWidget {
               if (box == null || !box.hasSize) return;
               longPress(box.localToGlobal(Offset.zero) & box.size);
             },
-      // The strip owns the height (44 * text scale); a tab fills it and ends
-      // its content at its trailing edge. Hard-coding 44 here desynced the two
-      // and let the icon+clock run past the bar at a large text scale.
       child: SizedBox(
         height: AppMetric.rowExtentFor(
           context,

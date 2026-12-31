@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/labeled_tap.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
@@ -38,9 +40,8 @@ class ChatTranslationPanel extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: GestureDetector(
+            child: AppInteractiveSurface(
               key: const ValueKey('chat-translation-toggle'),
-              behavior: HitTestBehavior.opaque,
               onTap: onToggle,
               child: Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 8, 0),

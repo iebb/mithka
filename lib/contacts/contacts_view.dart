@@ -21,6 +21,7 @@ import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/drawer_avatar.dart';
 import '../components/empty_state.dart';
+import '../components/list_keyboard.dart';
 import '../components/photo_avatar.dart';
 import '../components/root_tab_header.dart';
 import '../components/ui_components.dart';
@@ -36,7 +37,7 @@ import '../theme/theme_controller.dart';
 import 'add_people_view.dart';
 import 'contact_users.dart';
 
-bool contactMatchesQuery(Contact contact, String rawQuery) => _contactMatches(
+bool contactMatchesQuery(Contact contact, String rawQuery) => contactMatches(
   contact,
   rawQuery.trim().toLowerCase().replaceFirst(RegExp(r'^@+'), ''),
   lookupUserId: telegramUserIdFromQuery(rawQuery),
@@ -44,16 +45,6 @@ bool contactMatchesQuery(Contact contact, String rawQuery) => _contactMatches(
 
 /// Takes the already-normalised query so the tab filters normalise once per
 /// build instead of once per row.
-bool _contactMatches(Contact contact, String query, {int? lookupUserId}) {
-  if (query.isEmpty) return true;
-  if (lookupUserId != null && contact.id == lookupUserId) return true;
-  return contact.id.toString().contains(query) ||
-      contact.name.toLowerCase().contains(query) ||
-      contact.usernames.any(
-        (username) => username.toLowerCase().contains(query),
-      ) ||
-      (contact.username?.toLowerCase().contains(query) ?? false);
-}
 
 /// Contact-list row that follows the chat-list density in native desktop
 /// sidebars while retaining the established touch layout elsewhere.
@@ -159,6 +150,7 @@ class ContactsView extends StatefulWidget {
 class _ContactsViewState extends State<ContactsView> {
   final _vm = ContactsViewModel();
   final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
   Timer? _userIdLookupDebounce;
   int _userIdLookupRunId = 0;
   Contact? _resolvedUserById;
@@ -179,6 +171,7 @@ class _ContactsViewState extends State<ContactsView> {
   void dispose() {
     _userIdLookupDebounce?.cancel();
     _searchController.dispose();
+    _searchFocus.dispose();
     _vm.dispose();
     super.dispose();
   }
@@ -223,46 +216,49 @@ class _ContactsViewState extends State<ContactsView> {
               // The indexes are network-sized — 300 contacts, every joined group
               // and channel — and the old Column inflated all of them on every
               // keystroke and every view-model notification.
-              child: CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: widget.desktopSidebar
-                        ? _desktopToolbar()
-                        : _searchPill(),
-                  ),
-                  SliverToBoxAdapter(child: _tabs()),
-                  switch (_tab) {
-                    0 => _contactSliver(
-                      _filterContacts(
-                        _vm.contacts,
-                        contactQuery,
-                        lookupUserId: lookupUserId,
-                        includeBots: false,
+              child: ListKeyboard(
+                field: _searchFocus,
+                child: CustomScrollView(
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: widget.desktopSidebar
+                          ? _desktopToolbar()
+                          : _searchPill(),
+                    ),
+                    SliverToBoxAdapter(child: _tabs()),
+                    switch (_tab) {
+                      0 => _contactSliver(
+                        _filterContacts(
+                          _vm.contacts,
+                          contactQuery,
+                          lookupUserId: lookupUserId,
+                          includeBots: false,
+                        ),
+                        loading: _vm.contactsLoading || _resolvingUserById,
                       ),
-                      loading: _vm.contactsLoading || _resolvingUserById,
-                    ),
-                    1 => _chatSliver(
-                      _filterChats(_vm.groups, query),
-                      loading: _vm.chatsLoading,
-                    ),
-                    2 => _chatSliver(
-                      _filterChats(_vm.channels, query),
-                      loading: _vm.chatsLoading,
-                    ),
-                    _ => _contactSliver(
-                      _filterContacts(
-                        _vm.bots,
-                        contactQuery,
-                        lookupUserId: lookupUserId,
-                        includeBots: true,
+                      1 => _chatSliver(
+                        _filterChats(_vm.groups, query),
+                        loading: _vm.chatsLoading,
                       ),
-                      loading: _vm.contactsLoading || _resolvingUserById,
+                      2 => _chatSliver(
+                        _filterChats(_vm.channels, query),
+                        loading: _vm.chatsLoading,
+                      ),
+                      _ => _contactSliver(
+                        _filterContacts(
+                          _vm.bots,
+                          contactQuery,
+                          lookupUserId: lookupUserId,
+                          includeBots: true,
+                        ),
+                        loading: _vm.contactsLoading || _resolvingUserById,
+                      ),
+                    },
+                    SliverToBoxAdapter(
+                      child: SizedBox(height: BottomBarInset.of(context)),
                     ),
-                  },
-                  SliverToBoxAdapter(
-                    child: SizedBox(height: BottomBarInset.of(context)),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],
@@ -280,7 +276,7 @@ class _ContactsViewState extends State<ContactsView> {
     final matched = source
         .where(
           (contact) =>
-              _contactMatches(contact, query, lookupUserId: lookupUserId),
+              contactMatches(contact, query, lookupUserId: lookupUserId),
         )
         .toList();
     final resolved = _resolvedUserById;
@@ -480,6 +476,7 @@ class _ContactsViewState extends State<ContactsView> {
           Positioned.fill(
             child: TextField(
               controller: _searchController,
+              focusNode: _searchFocus,
               textAlign: TextAlign.center,
               textAlignVertical: TextAlignVertical.center,
               textInputAction: TextInputAction.search,
@@ -702,30 +699,33 @@ class _ContactsViewState extends State<ContactsView> {
         itemCount: contacts.length,
         itemBuilder: (context, index) {
           final contact = contacts[index];
-          return _rowCard(
-            context,
-            ContactRowView(
-              contact: contact,
-              desktopCompact: widget.desktopSidebar,
-              onTap: () => unawaited(
-                openAdaptiveUserProfile(
-                  context,
-                  userId: contact.id,
-                  name: contact.name,
-                  // The contacts tab owns a detail pane; a window would leave it
-                  // showing its "select a contact" placeholder.
-                  preferInlinePane: widget.onOpenDetail != null,
-                  openFallback: () => _openDetail(
-                    ProfileDetailView(
-                      userId: contact.id,
-                      name: contact.name,
-                      showBackButton: widget.onOpenDetail == null,
+          return ListKeyboardRow(
+            id: contact.id,
+            child: _rowCard(
+              context,
+              ContactRowView(
+                contact: contact,
+                desktopCompact: widget.desktopSidebar,
+                onTap: () => unawaited(
+                  openAdaptiveUserProfile(
+                    context,
+                    userId: contact.id,
+                    name: contact.name,
+                    // The contacts tab owns a detail pane; a window would leave it
+                    // showing its "select a contact" placeholder.
+                    preferInlinePane: widget.onOpenDetail != null,
+                    openFallback: () => _openDetail(
+                      ProfileDetailView(
+                        userId: contact.id,
+                        name: contact.name,
+                        showBackButton: widget.onOpenDetail == null,
+                      ),
                     ),
                   ),
                 ),
               ),
+              last: index == contacts.length - 1,
             ),
-            last: index == contacts.length - 1,
           );
         },
       ),
@@ -760,61 +760,64 @@ class _ContactsViewState extends State<ContactsView> {
         itemCount: chats.length,
         itemBuilder: (context, index) {
           final group = chats[index];
-          return _rowCard(
-            context,
-            AppInteractiveSurface(
-              semanticLabel: group.title,
-              onTap: () => unawaited(
-                openChatFromCurrentWindow(
-                  context,
-                  chatId: group.id,
-                  title: group.title,
-                  openFallback: () async => _openDetail(
-                    ChatView(
-                      chatId: group.id,
-                      title: group.title,
-                      showBackButton: widget.onOpenDetail == null,
-                      showHeaderDivider: widget.onOpenDetail == null,
+          return ListKeyboardRow(
+            id: group.id,
+            child: _rowCard(
+              context,
+              AppInteractiveSurface(
+                semanticLabel: group.title,
+                onTap: () => unawaited(
+                  openChatFromCurrentWindow(
+                    context,
+                    chatId: group.id,
+                    title: group.title,
+                    openFallback: () async => _openDetail(
+                      ChatView(
+                        chatId: group.id,
+                        title: group.title,
+                        showBackButton: widget.onOpenDetail == null,
+                        showHeaderDivider: widget.onOpenDetail == null,
+                      ),
+                      outsideTabs: true,
                     ),
-                    outsideTabs: true,
                   ),
                 ),
-              ),
-              child: SizedBox(
-                height: rowHeight,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.xl,
-                  ),
-                  child: Row(
-                    children: [
-                      PhotoAvatar(
-                        title: group.title,
-                        photo: group.photo,
-                        size: avatarSize,
-                        square: !circleGroups,
-                      ),
-                      const SizedBox(width: AppSpacing.lg),
-                      Expanded(
-                        child: Text(
-                          group.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: titleFontSize,
-                            fontWeight: widget.desktopSidebar
-                                ? AppTextWeight.medium
-                                : null,
-                            color: c.textPrimary,
+                child: SizedBox(
+                  height: rowHeight,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xl,
+                    ),
+                    child: Row(
+                      children: [
+                        PhotoAvatar(
+                          title: group.title,
+                          photo: group.photo,
+                          size: avatarSize,
+                          square: !circleGroups,
+                        ),
+                        const SizedBox(width: AppSpacing.lg),
+                        Expanded(
+                          child: Text(
+                            group.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: titleFontSize,
+                              fontWeight: widget.desktopSidebar
+                                  ? AppTextWeight.medium
+                                  : null,
+                              color: c.textPrimary,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
+              last: index == chats.length - 1,
             ),
-            last: index == chats.length - 1,
           );
         },
       ),

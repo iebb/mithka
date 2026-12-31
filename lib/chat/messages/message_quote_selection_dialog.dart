@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../../components/app_dialog.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../l10n/app_localizations.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
@@ -111,9 +113,8 @@ class _MessageQuoteSelectionDialogState
             child: Semantics(
               button: true,
               enabled: quote != null,
-              child: GestureDetector(
+              child: AppInteractiveSurface(
                 key: const ValueKey('message-quote-confirm'),
-                behavior: HitTestBehavior.opaque,
                 onTap: quote == null
                     ? null
                     : () => Navigator.of(context).pop(quote),

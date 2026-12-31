@@ -10,9 +10,12 @@ import 'package:latlong2/latlong.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 
+import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/app_text_selection_toolbar.dart';
 import '../../components/discard_guard.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
 import '../../media/app_asset_picker.dart';
@@ -1160,23 +1163,31 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
       children: [
         ReorderableDragStartListener(
           index: index,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (details) =>
-                unawaited(_showBlockActions(details.globalPosition, blockId)),
-            onLongPressStart: (details) =>
-                unawaited(_showBlockActions(details.globalPosition, blockId)),
-            child: Container(
-              width: 30,
-              constraints: const BoxConstraints(minHeight: 40),
-              alignment: Alignment.topCenter,
-              padding: const EdgeInsets.only(top: 11),
-              child: AppIcon(
-                HeroAppIcons.ellipsis,
-                size: 17,
-                color: c.textTertiary,
-              ),
-            ),
+          child: Builder(
+            builder: (handle) {
+              void openMenu() {
+                final box = handle.findRenderObject()! as RenderBox;
+                final below = box.localToGlobal(const Offset(8, 32));
+                unawaited(_showBlockActions(below, blockId));
+              }
+
+              return LabeledTap(
+                label: AppStringKeys.momentsMore.l10n(context),
+                onTap: openMenu,
+                onLongPress: openMenu,
+                child: Container(
+                  width: 30,
+                  constraints: const BoxConstraints(minHeight: 40),
+                  alignment: Alignment.topCenter,
+                  padding: const EdgeInsets.only(top: 11),
+                  child: AppIcon(
+                    HeroAppIcons.ellipsis,
+                    size: 17,
+                    color: c.textTertiary,
+                  ),
+                ),
+              );
+            },
           ),
         ),
         Expanded(child: _contentBlock(c, availableHeight, index)),
@@ -1366,9 +1377,9 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
         itemBuilder: (context, index) {
           final level = index + 1;
           final selected = block.headingLevel == level;
-          return GestureDetector(
+          return AppInteractiveSurface(
             key: ValueKey('rich-heading-level-$level'),
-            behavior: HitTestBehavior.opaque,
+            borderRadius: BorderRadius.circular(AppRadius.md),
             onTap: () {
               if (block.headingLevel == level) return;
               setState(() => block.headingLevel = level);
@@ -1544,17 +1555,15 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
     await _insertBlockKind(kind);
   }
 
-  Future<String?> _showRichValueDialog(String title, String hint) {
-    return showGeneralDialog<String>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: AppStringKeys.countryPickerCancel.l10n(context),
-      barrierColor: Colors.black.withValues(alpha: 0.36),
-      transitionDuration: const Duration(milliseconds: 160),
-      pageBuilder: (dialogContext, _, _) =>
-          _RichValueDialog(title: title, hint: hint),
-    );
-  }
+  Future<String?> _showRichValueDialog(String title, String hint) =>
+      showAppTextEntryDialog(
+        context,
+        title: AppStrings.t(title),
+        hint: AppStrings.t(hint),
+        actionLabel: AppStrings.t(AppStringKeys.composerFormatApply),
+        keyboardType: TextInputType.url,
+        allowEmpty: false,
+      );
 
   bool get _hasAnyText => _blocks.any(
     (block) => block.text?.controller.text.trim().isNotEmpty ?? false,
@@ -1609,9 +1618,9 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
               _buttonDraftEditor(c, row, index),
             ],
             const SizedBox(height: 8),
-            GestureDetector(
+            AppInteractiveSurface(
               key: const ValueKey('rich-button-add'),
-              behavior: HitTestBehavior.opaque,
+              borderRadius: BorderRadius.circular(AppRadius.md),
               onTap: row.buttons.length >= 8
                   ? null
                   : () {
@@ -1668,9 +1677,10 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
     return Tooltip(
       message: alignment.labelKey.l10n(context),
       excludeFromSemantics: true,
-      child: GestureDetector(
+      child: AppInteractiveSurface(
+        semanticLabel: alignment.labelKey.l10n(context),
         key: ValueKey('rich-button-align-${alignment.name}'),
-        behavior: HitTestBehavior.opaque,
+        borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: () => setState(() => row.alignment = alignment),
         child: Container(
           width: 30,
@@ -1785,9 +1795,9 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
       _RichButtonStyle.success => const Color(0xFF22A559),
       _RichButtonStyle.danger => const Color(0xFFE94B4B),
     };
-    return GestureDetector(
+    return AppInteractiveSurface(
       key: ValueKey('rich-button-style-${style.name}'),
-      behavior: HitTestBehavior.opaque,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
       onTap: () => setState(() => button.style = style),
       child: Container(
         constraints: const BoxConstraints(minHeight: 27),
@@ -1887,8 +1897,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
                 maxLines: 4,
               ),
               const SizedBox(height: 6),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              AppInteractiveSurface(
                 onTap: () => setState(() => draft.enabled = !draft.enabled),
                 child: Row(
                   children: [
@@ -1900,9 +1909,13 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
                       color: draft.enabled ? AppTheme.brand : c.textTertiary,
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      AppStringKeys.richTextComposerDetailsOpen.l10n(context),
-                      style: AppTextStyle.callout(c.textPrimary),
+                    Flexible(
+                      child: Text(
+                        AppStringKeys.richTextComposerDetailsOpen.l10n(context),
+                        style: AppTextStyle.callout(c.textPrimary),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ],
                 ),
@@ -1941,8 +1954,8 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
   Widget _mapBlockEditor(AppColors c, int index, _RichGenericDraft draft) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(2, 2, 12, 2),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: AppInteractiveSurface(
+        borderRadius: BorderRadius.circular(AppRadius.control),
         onTap: () => unawaited(_editMapBlock(index, draft)),
         child: Container(
           constraints: const BoxConstraints(minHeight: 68),
@@ -2160,14 +2173,17 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
           children: [
             Row(
               children: [
-                Text(
-                  'LaTeX',
-                  style: AppTextStyle.callout(
-                    c.textPrimary,
-                    weight: AppTextWeight.medium,
+                Expanded(
+                  child: Text(
+                    'LaTeX',
+                    style: AppTextStyle.callout(
+                      c.textPrimary,
+                      weight: AppTextWeight.medium,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                const Spacer(),
                 _miniIconButton(
                   c,
                   icon: HeroAppIcons.trash,
@@ -2599,39 +2615,37 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
         : selected
         ? AppTheme.brand
         : c.textSecondary;
-    return Semantics(
-      button: true,
-      enabled: enabled,
+    return AppInteractiveSurface(
+      semanticLabel: label,
       selected: selected,
-      label: label,
-      child: GestureDetector(
-        key: key,
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          width: 32,
-          height: 28,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
+      enabled: enabled,
+
+      key: key,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      onTap: onTap,
+      child: Container(
+        width: 32,
+        height: 28,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected
+              ? AppTheme.brand.withValues(alpha: 0.14)
+              : c.insetFill,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(
             color: selected
-                ? AppTheme.brand.withValues(alpha: 0.14)
-                : c.insetFill,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(
-              color: selected
-                  ? AppTheme.brand.withValues(alpha: 0.54)
-                  : c.divider,
-            ),
+                ? AppTheme.brand.withValues(alpha: 0.54)
+                : c.divider,
           ),
-          child: icon != null
-              ? AppIcon(icon, size: 16, color: foreground)
-              : Text(
-                  text!,
-                  style: AppTextStyle.caption(
-                    foreground,
-                  ).copyWith(fontWeight: FontWeight.w500),
-                ),
         ),
+        child: icon != null
+            ? AppIcon(icon, size: 16, color: foreground)
+            : Text(
+                text!,
+                style: AppTextStyle.caption(
+                  foreground,
+                ).copyWith(fontWeight: FontWeight.w500),
+              ),
       ),
     );
   }
@@ -2740,8 +2754,9 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
     return Tooltip(
       message: label,
       excludeFromSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: AppInteractiveSurface(
+        semanticLabel: label,
+        borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: onTap,
         child: Container(
           width: 32,
@@ -2757,8 +2772,8 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
   }
 
   Widget _textMiniButton(AppColors c, String label, VoidCallback? onTap) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.md),
       onTap: onTap,
       child: Container(
         constraints: const BoxConstraints(minWidth: 32, minHeight: 30),
@@ -2802,9 +2817,9 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
       button: true,
       label: AppStringKeys.countryPickerCancel.l10n(context),
       excludeSemantics: true,
-      child: GestureDetector(
+      child: AppInteractiveSurface(
         key: const ValueKey('richTextComposerClose'),
-        behavior: HitTestBehavior.opaque,
+        borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: _close,
         child: SizedBox(
           width: 44,
@@ -2843,9 +2858,8 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
       enabled: enabled,
       label: widget.submitText.l10n(context),
       excludeSemantics: true,
-      child: GestureDetector(
+      child: AppInteractiveSurface(
         key: const ValueKey('richTextComposerSubmit'),
-        behavior: HitTestBehavior.opaque,
         onTap: enabled ? _submit : null,
         child: SizedBox(
           height: height,
@@ -2984,9 +2998,9 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
       selected: selected,
       label: action.labelKey.l10n(context),
       excludeSemantics: true,
-      child: GestureDetector(
+      child: AppInteractiveSurface(
         key: ValueKey('rich-inline-${action.name}'),
-        behavior: HitTestBehavior.opaque,
+        borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: enabled ? onTap : null,
         child: Container(
           width: 34,
@@ -3043,9 +3057,8 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
         button: true,
         label: AppStringKeys.richTextComposerInsert.l10n(context),
         excludeSemantics: true,
-        child: GestureDetector(
+        child: AppInteractiveSurface(
           key: const ValueKey('richTextComposerInsertButton'),
-          behavior: HitTestBehavior.opaque,
           onTap: () {
             final box = buttonContext.findRenderObject() as RenderBox?;
             if (box == null) return;
@@ -3131,8 +3144,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
     required VoidCallback onTap,
   }) {
     final enabled = _attachmentCount < _maxAttachments;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: enabled ? onTap : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -3182,8 +3194,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              AppInteractiveSurface(
                 onTap: isPhoto ? () => _editAttachment(blockIndex) : null,
                 child: _attachmentPreview(
                   c,
@@ -3207,6 +3218,9 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
                       _mediaOverlayAction(
                         HeroAppIcons.trash,
                         () => _removeStructuredBlock(blockIndex),
+                        label: AppStringKeys.richTextComposerRemoveBlock.l10n(
+                          context,
+                        ),
                         destructive: true,
                       ),
                     ],
@@ -3247,9 +3261,9 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
         ),
         child: Row(
           children: [
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            AppInteractiveSurface(
               onTap: isPhoto ? () => _editAttachment(blockIndex) : null,
+              borderRadius: BorderRadius.circular(AppRadius.md),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(AppRadius.md),
                 child: _attachmentIcon(c, item, size: 70),
@@ -3296,10 +3310,12 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
   Widget _mediaOverlayAction(
     AppIconData icon,
     VoidCallback? onTap, {
+    required String label,
     bool destructive = false,
   }) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return LabeledTap(
+      label: label,
+      borderRadius: BorderRadius.circular(AppRadius.md),
       onTap: onTap,
       child: SizedBox(
         width: 36,
@@ -3456,7 +3472,19 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
   }
 
   void _insertAttachmentsAfterActive(Iterable<OutgoingAttachment> attachments) {
-    final items = attachments.take(_maxAttachments - _attachmentCount).toList();
+    final all = attachments.toList();
+    final items = all.take(_maxAttachments - _attachmentCount).toList();
+    if (items.length < all.length) {
+      showToast(
+        context,
+        AppStrings.plural(
+          AppStringKeys.composerAttachmentsLeftOut,
+          all.length - items.length,
+          {'value1': all.length - items.length, 'value2': _maxAttachments},
+        ),
+        visibleFor: const Duration(seconds: 3),
+      );
+    }
     if (items.isEmpty) return;
     var index = _blocks.indexWhere((block) => block.text == _activeTextBlock);
     if (index < 0) index = _blocks.length - 1;
@@ -3497,14 +3525,12 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
       if (!mounted || result == null) return;
       final paths = result.files.map((file) => file.path).whereType<String>();
       _insertAttachmentsAfterActive(
-        paths
-            .take(remaining)
-            .map(
-              (path) => OutgoingAttachment(
-                path: path,
-                kind: OutgoingAttachmentKind.document,
-              ),
-            ),
+        paths.map(
+          (path) => OutgoingAttachment(
+            path: path,
+            kind: OutgoingAttachmentKind.document,
+          ),
+        ),
       );
     } catch (_) {}
   }
@@ -3592,7 +3618,6 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
       _insertAttachmentsAfterActive(
         result.files
             .where((file) => file.path != null)
-            .take(remaining)
             .map(
               (file) => OutgoingAttachment(
                 path: file.path!,
@@ -3611,25 +3636,23 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
     required String label,
     required VoidCallback onTap,
   }) {
-    return Semantics(
-      button: true,
-      label: label,
-      child: Tooltip(
-        message: label,
-        excludeFromSemantics: true,
-        child: GestureDetector(
-          key: key,
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Container(
-            width: 34,
-            height: 34,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: AppIcon(icon, size: 18, color: c.textSecondary),
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: AppInteractiveSurface(
+        semanticLabel: label,
+
+        key: key,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: onTap,
+        child: Container(
+          width: 34,
+          height: 34,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.md),
           ),
+          child: AppIcon(icon, size: 18, color: c.textSecondary),
         ),
       ),
     );

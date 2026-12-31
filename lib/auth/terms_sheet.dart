@@ -222,37 +222,10 @@ class _TermsAcceptButtonState extends State<_TermsAcceptButton> {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppTheme.brand,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-      ),
-      child: AppInteractiveSurface(
-        semanticLabel: AppStrings.t(AppStringKeys.loginTermsAccept),
-        enabled: !_working,
-        onTap: _submit,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 54),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          alignment: Alignment.center,
-          child: _working
-              ? AppActivityIndicator(size: 20, color: AppTheme.onBrand)
-              : Text(
-                  // Telegram's BotWebAppDisclaimerCheck string contains
-                  // Markdown emphasis markers in several language packs.
-                  // This app-owned action uses our plain localized label so
-                  // those markers are never rendered literally.
-                  AppStrings.t(AppStringKeys.loginTermsAccept),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppTheme.onBrand,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-        ),
-      ),
+    return SettingsButton(
+      label: AppStringKeys.loginTermsAccept,
+      busy: _working,
+      onTap: _submit,
     );
   }
 }

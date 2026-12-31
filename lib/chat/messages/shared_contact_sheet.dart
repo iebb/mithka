@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
@@ -139,9 +141,8 @@ class _SharedContactSheet extends StatelessWidget {
           const SizedBox(height: 14),
           Divider(height: 1, color: c.divider),
           for (final action in actions)
-            GestureDetector(
+            AppInteractiveSurface(
               key: ValueKey('sharedContactAction-${action.$1.name}'),
-              behavior: HitTestBehavior.opaque,
               onTap: () => Navigator.of(context).pop(action.$1),
               child: SizedBox(
                 height: 52,

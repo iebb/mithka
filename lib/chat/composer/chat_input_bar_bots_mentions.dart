@@ -440,6 +440,15 @@ extension _ChatInputBarBots on _ChatInputBarState {
     _hasText = _controller.text.trim().isNotEmpty;
     _aiDraftEligible = isTelegramAiDraftEligible(_controller.text);
     if (_hasText) _quickReplyContextVisible = false;
+    if (previousVmState.botKeyboard != _syncedVmState.botKeyboard) {
+      // New keys come up by themselves; taken back, they leave.
+      _replyKeyboardVisible =
+          _activeReplyKeyboard() != null &&
+          !_hasText &&
+          // On a phone the caret means the system keyboard is up.
+          (!_focus.hasFocus || _usesNativeDesktopComposer(context)) &&
+          vm.editingMessage == null;
+    }
     if (vm.editingMessage == null) {
       _updateBotCommandSuggestions(force: true, rebuild: false);
     } else {
@@ -1063,21 +1072,12 @@ extension _ChatInputBarBots on _ChatInputBarState {
     showToast(context, detail);
   }
 
-  _ReplyKeyboard? _activeReplyKeyboard() {
-    for (final message in vm.messages.reversed) {
-      // Almost every message has no buttons; skipping them keeps this
-      // per-build whole-transcript walk allocation-free.
-      if (message.buttonRows.isEmpty) continue;
-      final rows = message.buttonRows
-          .map((row) => row.where((button) => button.isReplyKeyboard).toList())
-          .where((row) => row.isNotEmpty)
-          .toList();
-      if (rows.isNotEmpty) return _ReplyKeyboard(message: message, rows: rows);
-    }
-    return null;
+  BotKeyboard? _activeReplyKeyboard() {
+    final keyboard = vm.botKeyboard;
+    return keyboard == null || keyboard.rows.isEmpty ? null : keyboard;
   }
 
-  MessageButton? _webAppButton(_ReplyKeyboard? keyboard) {
+  MessageButton? _webAppButton(BotKeyboard? keyboard) {
     if (keyboard == null) return null;
     for (final row in keyboard.rows) {
       for (final button in row) {
@@ -1090,7 +1090,7 @@ extension _ChatInputBarBots on _ChatInputBarState {
   }
 
   Future<void> _openReplyKeyboardWebApp(
-    _ReplyKeyboard keyboard,
+    BotKeyboard keyboard,
     MessageButton button,
   ) async {
     final url = button.url;
@@ -1114,17 +1114,62 @@ extension _ChatInputBarBots on _ChatInputBarState {
     }
   }
 
-  void _pressReplyKeyboardButton(
-    _ReplyKeyboard keyboard,
-    MessageButton button,
-  ) {
+  void _pressReplyKeyboardButton(BotKeyboard keyboard, MessageButton button) {
     if (button.isWebApp) {
       unawaited(_openReplyKeyboardWebApp(keyboard, button));
       return;
     }
     if (button.type == 'keyboardButtonTypeText') {
-      vm.sendKeyboardButtonText(button.text);
+      vm.sendKeyboardButtonText(
+        button.text,
+        replyToMessageId: vm.isGroup ? keyboard.message.id : null,
+      );
+      vm.finishBotKeyboard(keyboard);
       widget.onMessageSent();
+      return;
+    }
+    final share = switch (button.type) {
+      'keyboardButtonTypeRequestPhoneNumber' => sharePhoneWithBot(context, vm),
+      'keyboardButtonTypeRequestUsers' => shareUsersWithBot(
+        context,
+        vm,
+        keyboard.message,
+        button,
+      ),
+      'keyboardButtonTypeRequestChat' => shareChatWithBot(
+        context,
+        vm,
+        keyboard.message,
+        button,
+      ),
+      _ => null,
+    };
+    if (share != null) {
+      unawaited(
+        share.then((sent) {
+          if (!sent || !mounted) return;
+          vm.finishBotKeyboard(keyboard);
+          widget.onMessageSent();
+        }),
+      );
+      return;
+    }
+    if (button.type == 'keyboardButtonTypeRequestLocation' &&
+        supportsLocationLookup) {
+      unawaited(_sendLocation());
+      return;
+    }
+    if (button.type == 'keyboardButtonTypeRequestPoll') {
+      final request = button.request;
+      unawaited(
+        _createPoll(
+          forcedQuiz: request?.boolean('force_quiz') ?? false
+              ? true
+              : request?.boolean('force_regular') ?? false
+              ? false
+              : null,
+        ),
+      );
       return;
     }
     if (button.type == 'keyboardButtonTypeRequestManagedBot') {

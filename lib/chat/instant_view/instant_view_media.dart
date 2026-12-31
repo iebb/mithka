@@ -15,7 +15,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/document_file_icon.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/media_pager.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/ui_components.dart';
@@ -193,14 +195,12 @@ class IvPhotoView extends StatelessWidget {
     if (ref == null) return image;
     return IvSpoilerMedia(
       enabled: hasSpoiler,
-      child: Semantics(
+      child: LabeledTap(
         label: AppStrings.t(AppStringKeys.historyKindPhoto),
-        image: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => openImagePreview(context, items: [ref]),
-          child: image,
-        ),
+        explainOnHover: false,
+        borderRadius: BorderRadius.circular(_mediaRadius),
+        onTap: () => openImagePreview(context, items: [ref]),
+        child: image,
       ),
     );
   }
@@ -289,8 +289,10 @@ class IvVideoView extends StatelessWidget {
     );
     return IvSpoilerMedia(
       enabled: hasSpoiler,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: LabeledTap(
+        label: AppStrings.t(AppStringKeys.historyKindVideo),
+        explainOnHover: false,
+        borderRadius: BorderRadius.circular(_mediaRadius),
         onTap: file == null
             ? null
             : () => _openVideo(context, file, poster, video),
@@ -434,8 +436,13 @@ class _IvAudioBlockViewState extends State<IvAudioBlockView> {
       padding: const EdgeInsets.all(10),
       child: Row(
         children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          LabeledTap(
+            label: AppStrings.t(
+              active && _player.isPlaying
+                  ? AppStringKeys.musicPlayerPause
+                  : AppStringKeys.musicPlayerPlay,
+            ),
+            borderRadius: BorderRadius.circular(21),
             onTap: _toggle,
             child: SizedBox.square(
               dimension: 42,
@@ -511,14 +518,10 @@ class _IvAudioBlockViewState extends State<IvAudioBlockView> {
                     style: AppTextStyle.caption(c.textSecondary),
                   ),
                 const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(2),
-                  child: LinearProgressIndicator(
-                    value: active ? progress.toDouble() : 0,
-                    minHeight: 3,
-                    backgroundColor: c.divider,
-                    color: AppTheme.brand,
-                  ),
+                AppProgressBar(
+                  value: active ? progress.toDouble() : 0,
+                  color: AppTheme.brand,
+                  trackColor: c.divider,
                 ),
               ],
             ),
@@ -673,7 +676,11 @@ class IvCollageView extends StatelessWidget {
           for (var i = start; i < end; i++) ...[
             if (i > start) SizedBox(width: gap),
             Expanded(
-              child: GestureDetector(
+              child: LabeledTap(
+                label:
+                    '${AppStrings.t(AppStringKeys.historyKindPhoto)} ${i + 1}',
+                explainOnHover: false,
+                borderRadius: BorderRadius.circular(4),
                 onTap: refs.isEmpty
                     ? null
                     : () => openImagePreview(
@@ -717,24 +724,23 @@ class IvSlideshowView extends StatelessWidget {
     return MediaPager(
       height: 250,
       itemCount: photos.length,
-      itemBuilder: (context, index) => Semantics(
+      itemBuilder: (context, index) => LabeledTap(
         label: '${AppStrings.t(AppStringKeys.historyKindPhoto)} ${index + 1}',
-        image: true,
-        child: GestureDetector(
-          onTap: refs.isEmpty
-              ? null
-              : () => openImagePreview(
-                  context,
-                  items: refs,
-                  startIndex: index.clamp(0, refs.length - 1),
-                ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(_mediaRadius),
-            child: TDImage(
-              photo: photos[index].photo.media.image,
-              cornerRadius: 0,
-              fit: BoxFit.contain,
-            ),
+        explainOnHover: false,
+        borderRadius: BorderRadius.circular(_mediaRadius),
+        onTap: refs.isEmpty
+            ? null
+            : () => openImagePreview(
+                context,
+                items: refs,
+                startIndex: index.clamp(0, refs.length - 1),
+              ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(_mediaRadius),
+          child: TDImage(
+            photo: photos[index].photo.media.image,
+            cornerRadius: 0,
+            fit: BoxFit.contain,
           ),
         ),
       ),
@@ -758,8 +764,7 @@ class IvEmbeddedView extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final poster = block.poster;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: block.url.isEmpty ? null : () => openIvUrl(context, block.url),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -931,17 +936,20 @@ class IvEmbeddedPostView extends StatelessWidget {
           ],
           if (block.url.isNotEmpty) ...[
             const SizedBox(height: 8),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            AppInteractiveSurface(
               onTap: () => openIvUrl(context, block.url),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Text(
-                    AppStrings.t(AppStringKeys.instantViewOpenInBrowser),
-                    style: AppTextStyle.caption(
-                      AppTheme.brand,
-                    ).copyWith(fontWeight: FontWeight.w500),
+                  Flexible(
+                    child: Text(
+                      AppStrings.t(AppStringKeys.instantViewOpenInBrowser),
+                      style: AppTextStyle.caption(
+                        AppTheme.brand,
+                      ).copyWith(fontWeight: FontWeight.w500),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   const SizedBox(width: 3),
                   AppIcon(
@@ -1051,9 +1059,9 @@ class IvMapView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: () => openIvUrl(context, _mapUrl),
+      borderRadius: BorderRadius.circular(_mediaRadius),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(_mediaRadius),
         child: Container(

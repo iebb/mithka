@@ -67,6 +67,23 @@
     <string name="accountBackupStorageOnDevice">此裝置</string>
     <string name="accountBackupTitle">帳户備份</string>
     <string name="accountBackupUnavailable">此裝置或發行版本無法使用帳户備份。</string>
+    <string name="accountNoticeAppeal">申訴</string>
+    <string name="accountNoticeBotConnected">你的帳戶連接了一個機械人</string>
+    <string name="accountNoticeDisconnect">不是我，中斷連接</string>
+    <string name="accountNoticeFrozen">此帳戶已被凍結</string>
+    <string name="accountNoticeFrozenDeletion">你可以查看訊息，但不能傳送。如不申訴，帳戶將於 {value1} 被刪除。</string>
+    <string name="accountNoticeFrozenMessage">你可以查看訊息，但不能傳送。</string>
+    <string name="accountNoticeLoggedOutMessage">其他人可能取得了你的登入驗證碼。請勿將驗證碼告訴任何人，並開啟兩步驟驗證。</string>
+    <string name="accountNoticeLoggedOutTitle">已將該裝置登出</string>
+    <string name="accountNoticeNewLogin">你的帳戶有新的登入</string>
+    <string name="accountNoticeNewLoginFor">{value1} 有新的登入</string>
+    <string name="accountNoticeNotMe">不是我，將其登出</string>
+    <string name="accountNoticeTermsAge">同意即表示你確認自己已年滿 {value1} 歲。</string>
+    <string name="accountNoticeTermsAgree">同意</string>
+    <string name="accountNoticeTermsDeclineMessage">不同意條款將無法保留 Telegram 帳戶。你可以稍後再決定，或刪除帳戶。</string>
+    <string name="accountNoticeTermsDeclineTitle">拒絕新的條款？</string>
+    <string name="accountNoticeTermsTitle">新的服務條款</string>
+    <string name="accountNoticeWasMe">是我</string>
         <string name="accountPickerTitle">選擇帳户</string>
     <string name="accountPickerMessage">目前帳户中沒有此聊天。請選擇要在哪個帳户中開啓。</string>
     <string name="accountPickerHasChat">有此聊天</string>
@@ -92,7 +109,9 @@
     <string name="accountSecurityEnterANewPassword">輸入新密碼。</string>
     <string name="accountSecurityEnterCodeSentToRecoveryEmail">請輸入寄送到你救援電郵的驗證碼。</string>
     <string name="accountSecurityEnterCodeSentToValue1">請輸入寄送到 {value1} 的驗證碼。</string>
-    <string name="accountSecurityInactivityDaysValue1">{value1} 天</string>
+    <plurals name="accountSecurityInactivityDaysValue1">
+        <item quantity="other">{value1} 天</item>
+    </plurals>
     <string name="accountSecurityInactivityEighteenMonths">18 個月</string>
     <string name="accountSecurityInactivityOneMonth">1 個月</string>
     <string name="accountSecurityInactivityOneYear">1 年</string>
@@ -104,6 +123,7 @@
     <string name="accountSecurityNewPhoneNumber">新電話號碼</string>
     <string name="accountSecurityNewRecoveryEmail">新的救援電郵</string>
     <string name="accountSecurityPasswordHint">密碼提示</string>
+    <string name="accountSecurityPasswordPending">密碼尚未生效。請輸入寄送到 {value1} 的驗證碼。</string>
     <string name="accountSecurityPasswordRecovered">密碼已恢復。</string>
     <string name="accountSecurityPasswordRecovery">密碼復原</string>
     <string name="accountSecurityPermanentlyDeleteTelegramAccount">永久刪除 Telegram 帳户？</string>
@@ -134,6 +154,9 @@
     <string name="addMembersDoneWithCount">完成（{value1}）</string>
     <string name="addMembersInviteMembersTitle">邀請成員</string>
     <string name="addMembersInvitePermissionError">邀請失敗，可能沒有權限</string>
+    <plurals name="addMembersNotAllowed">
+        <item quantity="other">由於對方的私隱設定，有 {count} 人未能加入。</item>
+    </plurals>
     <string name="addPeopleFindGroups">尋找群組</string>
     <string name="addPeopleFindPeople">尋找用户</string>
     <string name="addPeopleGroupNameOrLinkPlaceholder">群組名稱／連結</string>
@@ -169,7 +192,9 @@
     <string name="aiModelProvider">由 {value1} 提供</string>
     <string name="aiModels">模型</string>
     <string name="aiModelsFailed">無法載入模型，請檢查端點與 API 金鑰。</string>
-    <string name="aiModelsLoaded">已載入 {value1} 個模型</string>
+    <plurals name="aiModelsLoaded">
+        <item quantity="other">已載入 {value1} 個模型</item>
+    </plurals>
     <string name="aiNoModel">尚未選擇模型</string>
     <string name="aiNoProvider">尚未新增服務商</string>
     <string name="aiOnDevicePrivacy">AI 功能使用的文字完全由裝置上的 Apple Intelligence 處理，不會傳送到伺服器。</string>
@@ -250,7 +275,9 @@
     <string name="aiSummaryDecisions">決定</string>
     <string name="aiSummaryDisclaimer">此摘要由 AI 生成，可能有遺漏或錯誤，僅供參考。</string>
     <string name="aiSummaryFailed">無法摘要這些訊息。</string>
-    <string name="aiSummaryFoundCount">已找到 {value1} 則未讀訊息</string>
+    <plurals name="aiSummaryFoundCount">
+        <item quantity="other">已找到 {value1} 則未讀訊息</item>
+    </plurals>
     <string name="aiSummaryHighlights">重點</string>
     <string name="aiSummaryHistoryIncomplete">部分未讀歷史記錄未能載入。</string>
     <string name="aiSummaryIncomplete">已涵蓋 {value1}/{value2} 則未讀訊息。</string>
@@ -262,13 +289,17 @@
     <string name="aiSummaryOverview">概覽</string>
     <string name="aiSummaryPartialFailure">部分 AI 請求失敗。</string>
     <string name="aiSummaryPrivate">只有你看得到</string>
-    <string name="aiSummaryProcessedCount">已處理 {value1} 則訊息</string>
+    <plurals name="aiSummaryProcessedCount">
+        <item quantity="other">已處理 {value1} 則訊息</item>
+    </plurals>
     <string name="aiSummaryQuestions">待解問題</string>
     <string name="aiSummaryRant">鋭評</string>
     <string name="aiSummaryReading">正在讀取未讀訊息…</string>
     <string name="aiSummaryReadingCount">正在讀取未讀訊息… 已找到 {value1} 則</string>
     <string name="aiSummaryRetry">再試一次</string>
-    <string name="aiSummaryRunningCount">正在摘要 {value1} 則未讀訊息</string>
+    <plurals name="aiSummaryRunningCount">
+        <item quantity="other">正在摘要 {value1} 則未讀訊息</item>
+    </plurals>
     <string name="aiSummarySampled">為配合模型上下文，已對聊天內容進行抽樣。</string>
     <string name="aiSummaryTechnicalDetails">技術詳情</string>
     <string name="aiSummaryThinking">思考中…</string>
@@ -283,7 +314,6 @@
     <string name="aiTestPromptHint">輸入要傳送的內容</string>
     <string name="aiTestResponse">模型回應</string>
     <string name="aiTokenContext">{value1}K Token 上下文視窗</string>
-    <string name="aiTranslatePrompts">翻譯提示詞</string>
     <string name="aiTranslateUsing">翻譯所用模型</string>
     <string name="aiUnreadSummary">未讀聊天摘要</string>
     <string name="aiUnreadSummaryDescription">在未讀數旁顯示 AI 按鈕，摘要使用訊息本身的語言。</string>
@@ -458,22 +488,116 @@
     <string name="autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor">分別套用於 Wi-Fi、流動數據和漫遊。關閉自動下載後，影片仍可邊下載邊播放。</string>
     <string name="avatarCropDesktopHint">拖曳可移動，捲動可縮放</string>
     <string name="avatarCropHint">拖曳可移動，兩指可縮放</string>
+    <string name="botLoginQuestion">登入 {value1}？</string>
+    <string name="botPasswordExplain">{value1} 需要你的兩步驟驗證密碼才能繼續。密碼由 Telegram 驗證，機械人無法看到。</string>
+    <string name="botShareChatAddsBot">如果機械人不在此聊天中，將會被加入。</string>
+    <string name="botShareChatMakesAdmin">機械人亦會成為此聊天的管理員。</string>
+    <string name="botShareChatQuestion">將「{value1}」分享給 {value2}？</string>
+    <plurals name="botShareLimit">
+        <item quantity="other">最多可選擇 {count} 人。</item>
+    </plurals>
+    <string name="botShareNoChats">沒有適合此機械人的聊天。</string>
+    <string name="botShareWith">分享給 {value1}</string>
+    <plurals name="businessSettingsLinkOpenCount">
+        <item quantity="other">{value1} 次開啓</item>
+    </plurals>
+    <plurals name="businessToolsExcludedChatCount">
+        <item quantity="other">已排除 {value1} 個聊天</item>
+    </plurals>
+    <plurals name="businessToolsMessageCount">
+        <item quantity="other">{value1} 則訊息</item>
+    </plurals>
+    <plurals name="businessToolsSelectedChatCount">
+        <item quantity="other">已選擇 {value1} 個聊天</item>
+    </plurals>
     <string name="callIncomingVideo">視像來電</string>
     <string name="callIncomingVoice">語音來電</string>
+    <plurals name="channelPostForwards">
+        <item quantity="other">{value1} 次轉發</item>
+    </plurals>
+    <plurals name="channelPostViews">
+        <item quantity="other">{value1} 次閲讀</item>
+    </plurals>
+    <plurals name="chatAdministratorEditTryAgainInValue1Seconds">
+        <item quantity="other"> 請在 {value1} 秒後重試。</item>
+    </plurals>
     <string name="chatAdministratorManageTopics">管理話題</string>
+    <plurals name="chatAndOthersCount">
+        <item quantity="other">等 {value1} 人</item>
+    </plurals>
     <string name="chatClearHistoryFailed">無法清除聊天記錄，請再試一次。</string>
     <string name="chatDeleteChat">刪除聊天</string>
     <string name="chatDeleteForEveryoneNote">將為此聊天中的所有人刪除。</string>
     <string name="chatDeleteOptionForEveryone">同時為 {value1} 刪除</string>
-    <string name="chatDeleteSelectedForEveryone">為所有人刪除選取的 {value1} 則訊息？</string>
+    <plurals name="chatDeleteSelectedForEveryone">
+        <item quantity="other">為所有人刪除選取的 {value1} 則訊息？</item>
+    </plurals>
+    <plurals name="chatDeleteSelectedMessagesConfirmation">
+        <item quantity="other">確定要刪除選取的 {value1} 則訊息嗎？</item>
+    </plurals>
+    <plurals name="chatFolderManagementValue1ChatsTapToCopy">
+        <item quantity="other">{value1} 個聊天 · 複製連結</item>
+    </plurals>
     <string name="chatForwardOptionCancel">不轉發</string>
+    <plurals name="chatForwardPendingCount">
+        <item quantity="other">轉發 {value1} 則訊息</item>
+    </plurals>
+    <plurals name="chatInfoValue1Stories">
+        <item quantity="other">{value1} 則限時動態</item>
+    </plurals>
+    <string name="chatJumpToLatest">最新訊息</string>
     <string name="chatLeaveFinalQuestion">離開「{value1}」？</string>
     <string name="chatListLocalPinAbout">置頂超過 Telegram 上限（{value1} 個）的聊天，多出的部分只保存在本裝置，不會同步。</string>
+    <plurals name="chatListSelectedCountValue1">
+        <item quantity="other">已選擇 {value1} 個聊天</item>
+    </plurals>
+    <plurals name="chatMembersOnline">
+        <item quantity="other">{count} 人在線</item>
+    </plurals>
+    <plurals name="chatMessagesForwardedCount">
+        <item quantity="other">已轉發 {value1} 則訊息</item>
+    </plurals>
+    <plurals name="chatMessagesSavedCount">
+        <item quantity="other">已儲存 {value1} 則訊息</item>
+    </plurals>
+    <plurals name="chatNewMessagesCount">
+        <item quantity="other">{value1} 則新訊息</item>
+    </plurals>
+    <string name="chatNoticeBlockQuestion">封鎖 {value1}？</string>
+    <string name="chatNoticeBlocked">你已封鎖此人。</string>
+    <string name="chatNoticeBotInvite">有人邀請你使用此機器人。</string>
+    <string name="chatNoticeJoinRequestAdmin">{value1} 是你申請加入的「{value2}」的管理員。</string>
+    <plurals name="chatNoticeJoinRequests">
+        <item quantity="other">{count} 個加入請求</item>
+    </plurals>
+    <string name="chatNoticeLiveStream">頻道直播進行中</string>
+    <string name="chatNoticeVideoChat">視像聊天進行中</string>
+    <plurals name="chatReactionUsersCount">
+        <item quantity="other">顯示 {value1} 個回應</item>
+    </plurals>
+    <string name="chatReportPickMessage">Telegram 需要知道是哪則訊息。請開啟該訊息的選單，選擇「{value1}」。</string>
+    <string name="chatSearchOlderMessages">搜尋更早的訊息</string>
+    <string name="chatSelectMessage">選擇訊息</string>
+    <plurals name="chatSelectedMessagesCount">
+        <item quantity="other">已選取 {value1} 則訊息</item>
+    </plurals>
+    <string name="chatServiceActor">{value1}：{value2}</string>
     <string name="chatStickerPacksAddAllMessage">它們會新增至你的帳户，並在所有裝置上顯示。</string>
     <plurals name="chatStickerPacksAddAllTitle">
         <item quantity="other">新增 {count} 個貼圖包？</item>
     </plurals>
+    <plurals name="chatUnreadMessagesCount">
+        <item quantity="other">{value1} 則未讀訊息</item>
+    </plurals>
+    <string name="chatUserAddedUsers">{value1} 將 {value2} 加入了群組</string>
+    <string name="chatUserRemovedUser">{value1} 將 {value2} 移出了群組</string>
     <string name="checklistComposerPremiumRequired">傳送清單需要 Telegram Premium，此帳户尚未開通。</string>
+    <plurals name="composerAttachmentsLeftOut">
+        <item quantity="other">有 {value1} 個檔案未加入，最多可加入 {value2} 個。</item>
+    </plurals>
+    <plurals name="composerSendFilesQuestion">
+        <item quantity="other">將 {value1} 個檔案傳送給「{value2}」？</item>
+    </plurals>
     <string name="confirmApproveAllMessage">將核准全部 {value1} 位等候者。</string>
     <string name="confirmDeclineAllMessage">將拒絕全部 {value1} 位等候者。</string>
     <string name="contactShareConfirmAction">分享</string>
@@ -684,7 +808,6 @@
     <string name="businessSettingsHoursSet">自訂營業時間</string>
     <string name="businessSettingsLinkDraft">建議訊息</string>
     <string name="businessSettingsLinkDraftHint">選填，對方開啓此連結時預先填入的訊息</string>
-    <string name="businessSettingsLinkOpenCount">{value1} 次開啓</string>
     <string name="businessSettingsLinkTitle">連結標題</string>
     <string name="businessSettingsLinkTitleHint">例如：客服支援</string>
     <string name="businessSettingsLocation">位置</string>
@@ -770,13 +893,11 @@
     <string name="businessToolsEnds">結束</string>
     <string name="businessToolsEnterAShortcutNameAndMessage">輸入捷徑名稱和訊息</string>
     <string name="businessToolsEnterAShortcutNameFirst">請先輸入捷徑名稱</string>
-    <string name="businessToolsExcludedChatCount">已排除 {value1} 個聊天</string>
     <string name="businessToolsExistingChats">現有聊天</string>
     <string name="businessToolsGreetingMessage">問候語</string>
     <string name="businessToolsGreetingSticker">問候貼圖</string>
     <string name="businessToolsInvertSelectedChats">除所選聊天外的所有人</string>
     <string name="businessToolsMessage">訊息</string>
-    <string name="businessToolsMessageCount">{value1} 則訊息</string>
     <string name="businessToolsMessages">訊息</string>
     <string name="businessToolsNewChats">新聊天</string>
     <string name="businessToolsNewQuickReply">新的快速回覆</string>
@@ -811,7 +932,6 @@
     <string name="businessToolsRightViewGiftsAndStars">查看禮物和星星</string>
     <string name="businessToolsSchedule">時間表</string>
     <string name="businessToolsSelectedBot">已選擇：{value1}</string>
-    <string name="businessToolsSelectedChatCount">已選擇 {value1} 個聊天</string>
     <string name="businessToolsSendAfterNoActivityFor">無活動多久後傳送</string>
     <string name="businessToolsSendAwayMessage">傳送離線留言</string>
     <string name="businessToolsSendGreetingMessage">傳送問候語</string>
@@ -827,6 +947,77 @@
     <string name="callDecline">拒接</string>
     <string name="callDisableVideo">關閉視像</string>
     <string name="callEnableVideo">開啓視像</string>
+    <string name="callCameraNotAllowed">請在系統設定中允許相機權限</string>
+    <string name="folderInviteDone">已加入資料夾</string>
+    <string name="folderInviteExplain">將加入你選擇的聊天，並放入此資料夾。</string>
+    <plurals name="folderInviteJoin">
+        <item quantity="other">加入 {count} 個聊天</item>
+    </plurals>
+    <string name="folderInviteNothingNew">你已有此資料夾及其全部聊天。</string>
+    <string name="globalThemeCustomColor">自訂顏色</string>
+    <plurals name="groupAdminMinutes">
+        <item quantity="other">{value1} 分鐘</item>
+    </plurals>
+    <plurals name="groupAdminReactionCount">
+        <item quantity="other">{value1} 個回應</item>
+    </plurals>
+    <plurals name="groupAdminSeconds">
+        <item quantity="other">{value1} 秒</item>
+    </plurals>
+    <plurals name="groupAdministrationPeopleCanAddUpToValue1DifferentReactions">
+        <item quantity="other">每則訊息最多可加上 {value1} 種不同的回應。</item>
+    </plurals>
+    <string name="groupAdministrationStatAverageStoryViews">限時動態平均瀏覽量</string>
+    <string name="groupAdministrationStatPeriod">{value1} – {value2}，與上一時段相比。</string>
+    <plurals name="groupAdministrationValue1JoinedMembers">
+        <item quantity="other">{value1} 位成員已加入</item>
+    </plurals>
+    <string name="groupManagementLogChangedSetting">已修改「{value1}」</string>
+    <string name="groupManagementLogStoppedPoll">已結束投票</string>
+    <string name="groupManagementLogTurnedOff">已關閉「{value1}」</string>
+    <string name="groupManagementLogTurnedOn">已開啟「{value1}」</string>
+    <string name="imageEditOpenFailed">無法開啟此圖片</string>
+    <plurals name="keywordBlockerRulesAdded">
+        <item quantity="other">已新增 {value1} 條規則</item>
+    </plurals>
+    <string name="linkHandlerAuctionEnded">已結束</string>
+    <string name="liveLocation">即時位置</string>
+    <string name="liveLocationEnded">已停止分享</string>
+    <string name="liveLocationNoEnd">持續分享，直至停止</string>
+    <string name="liveLocationPreview">[即時位置]</string>
+    <string name="liveLocationUntil">分享至 {value1}</string>
+    <string name="locationPickerMyLocation">我的位置</string>
+    <string name="loginEmailExplain">Telegram 會將登入驗證碼傳送到此電郵，沒有短訊也能登入。</string>
+    <string name="loginEmailExplainCurrent">登入驗證碼會傳送到 {value1}。如需更改，請輸入其他電郵。</string>
+    <string name="loginEmailSaved">登入電郵已儲存</string>
+    <string name="loginEmailTitle">登入電郵</string>
+    <string name="mapCredit">© OpenStreetMap</string>
+    <string name="messageFactCheck">事實查核</string>
+    <string name="messageNotPlayed">尚未播放</string>
+    <string name="messageSendOptionsLess">減少</string>
+    <string name="messageSendOptionsMore">增加</string>
+    <string name="messageStatusRead">已讀</string>
+    <string name="messageStatusSent">已傳送</string>
+    <string name="menuServices">服務</string>
+    <string name="menuHideApp">隱藏 Mithka</string>
+    <string name="menuHideOthers">隱藏其他</string>
+    <string name="menuShowAll">全部顯示</string>
+    <string name="menuShowApp">顯示 Mithka</string>
+    <string name="menuQuitApp">結束 Mithka</string>
+    <string name="menuEdit">編輯</string>
+    <string name="menuUndo">還原</string>
+    <string name="menuRedo">重做</string>
+    <string name="menuCloseWindow">關閉視窗</string>
+    <string name="menuCut">剪下</string>
+    <string name="menuPaste">貼上</string>
+    <string name="menuPasteMatchStyle">貼上並符合樣式</string>
+    <string name="menuSelectAll">全選</string>
+    <string name="menuView">顯示方式</string>
+    <string name="menuWindow">視窗</string>
+    <string name="menuMinimize">縮到最小</string>
+    <string name="menuZoom">縮放</string>
+    <string name="menuBringAllToFront">將此程式所有視窗移至最前</string>
+    <string name="menuHelp">輔助說明</string>
     <string name="callEndToEndEncrypted">端對端加密</string>
     <string name="callEnded">通話結束</string>
     <string name="callFrontCamera">前置相機</string>
@@ -875,6 +1066,46 @@
     <string name="messageFilterSection">訊息過濾</string>
     <string name="messageFilterShowFiltered">顯示被過濾訊息</string>
     <string name="messageFilterShowFilteredHint">被過濾的訊息顯示為半透明佔位氣泡，長按查看內容</string>
+    <string name="miniAppRemoveEmojiStatus">移除你的表情狀態？</string>
+    <string name="miniAppSetEmojiStatus">使用 {value1} 建議的表情狀態？</string>
+    <string name="momentsComments">留言</string>
+    <string name="momentsLike">讚好</string>
+    <plurals name="momentsLikedByListWithOthers">
+        <item quantity="other">{value1} 和另外 {value2} 人按讚</item>
+    </plurals>
+    <plurals name="momentsNewPostsCount">
+        <item quantity="other">{value1} 則新動態</item>
+    </plurals>
+    <plurals name="notificationExceptions">
+        <item quantity="other">{value1} 個例外</item>
+    </plurals>
+    <string name="paidReaction">星星回應</string>
+    <string name="paidReactionViewOnly">星星回應在這裡只能查看，不能傳送</string>
+    <string name="paymentReceipt">收據</string>
+    <string name="peerTrustFake">假冒</string>
+    <string name="peerTrustFakeExplain">許多人檢舉此處冒充知名人士或機構。</string>
+    <string name="peerTrustScam">詐騙</string>
+    <string name="peerTrustScamExplain">許多人檢舉此處涉嫌詐騙。如果對方向你要錢，請務必小心。</string>
+    <string name="peerTrustVerified">已認證</string>
+    <string name="pollComposerCorrectAnswer">正確答案</string>
+    <plurals name="pollResultsVotesWithDetailedStatistics">
+        <item quantity="other">{value1} 票 · 提供詳細統計數據</item>
+    </plurals>
+    <string name="privacySessionUnconfirmed">新登入，尚未確認</string>
+    <plurals name="profileDetailChannelSubscribers">
+        <item quantity="other">{value1} 位訂閲者</item>
+    </plurals>
+    <string name="reminderLoginEmailAdd">新增電郵</string>
+    <string name="reminderLoginEmailTitle">新增登入電郵</string>
+    <string name="reminderPasswordForgotten">忘記了</string>
+    <string name="reminderPasswordMessage">下次登入時需要用到。</string>
+    <string name="reminderPasswordRight">密碼正確</string>
+    <string name="reminderPasswordTitle">你還記得兩步驟驗證密碼嗎？</string>
+    <string name="reminderPhoneMessage">如果號碼已停用，你可能會無法登入帳戶。</string>
+    <string name="reminderPhoneTitle">{value1} 還是你的號碼嗎？</string>
+    <string name="reminderPhoneYes">是</string>
+    <string name="reminderSetPasswordMessage">這樣僅憑登入驗證碼就無法登入。</string>
+    <string name="reminderSetPasswordTitle">設定密碼保護帳戶</string>
     <string name="remoteAssistTitle">遙距協助</string>
     <string name="remoteAssistRequestControl">請求控制對方電腦</string>
     <string name="remoteAssistInvite">邀請對方遙距協助</string>
@@ -1002,10 +1233,8 @@
     <string name="chatAdministratorEditTransferBlocked">無法從此工作階段轉讓所有權。</string>
     <string name="chatAdministratorEditTransferOwnership">轉讓所有權</string>
     <string name="chatAdministratorEditTransferPasswordPromptValue1">{value1} 將成為擁有者。請輸入你的兩步驟驗證密碼以繼續。</string>
-    <string name="chatAdministratorEditTryAgainInValue1Seconds" xml:space="preserve"> 請在 {value1} 秒後重試。</string>
     <string name="chatAdminsOnlyPosting">只有管理員可以發布內容</string>
     <string name="chatAllMembersMuted">已全員禁言</string>
-    <string name="chatAndOthersCount">等 {value1} 人</string>
     <string name="chatAutoDeleteCountdown">訊息將在 {value1} 後自動刪除</string>
     <string name="chatBlockUserConfirm">封鎖用户</string>
     <string name="chatBlockUserDone">已封鎖用户並送出檢舉</string>
@@ -1039,7 +1268,6 @@
     <string name="chatDeleteOptionReportSpam">檢舉垃圾內容</string>
     <string name="chatDeleteScopeGroupDescription">選擇僅為自己刪除此聊天，或為所有成員刪除。</string>
     <string name="chatDeleteScopePrivateDescription">選擇僅為自己刪除此聊天，或為雙方刪除。</string>
-    <string name="chatDeleteSelectedMessagesConfirmation">確定要刪除選取的 {value1} 則訊息嗎？</string>
     <string name="chatDeleteSingleMessageQuestion">確定要刪除這則訊息嗎？</string>
     <string name="chatDeleteUnavailable">無法刪除此聊天。</string>
     <string name="chatDeletedAccountName">已刪除帳户</string>
@@ -1081,8 +1309,8 @@
     <string name="chatFolderManagementFolderNamesMustContain112Characters">資料夾名稱必須為 1–12 個字元</string>
     <string name="chatFolderManagementFolderTags">資料夾標籤</string>
     <string name="chatFolderManagementFolders">資料夾</string>
-    <string name="chatFolderManagementHideMutedUnreadBadge">不顯示已靜音的未讀標記</string>
-    <string name="chatFolderManagementHideMutedUnreadBadgeHint">已靜音的聊天仍保留在資料夾中，但不計入其未讀標記。</string>
+    <string name="chatFolderManagementHideMutedUnreadBadge">不計入已靜音的聊天</string>
+    <string name="chatFolderManagementHideMutedUnreadBadgeHint">它們仍保留在資料夾中，但不計入未讀標記。</string>
     <string name="chatFolderManagementIncludeBots">機器人</string>
     <string name="chatFolderManagementIncludeChannels">頻道</string>
     <string name="chatFolderManagementIncludeContacts">聯絡人</string>
@@ -1110,11 +1338,9 @@
     <string name="chatFolderManagementSelectAtLeastOneGroupOrChannel">請至少選擇一個群組或頻道</string>
     <string name="chatFolderManagementShowFolderTagsInChatList">在聊天列表中顯示資料夾標籤</string>
     <string name="chatFolderManagementThisFolderHasNoChatsThatCanBe">此資料夾沒有可共享的聊天</string>
-    <string name="chatFolderManagementValue1ChatsTapToCopy">{value1} 個聊天 · 複製連結</string>
     <string name="chatForwardFailed">轉發失敗：{value1}</string>
     <string name="chatForwardProtected">此訊息受保護，無法轉發</string>
     <string name="chatForwardPending">轉發訊息</string>
-    <string name="chatForwardPendingCount">轉發 {value1} 則訊息</string>
     <string name="chatForwardPendingMore">以及另外 {value1} 則</string>
     <string name="chatForwardOptionsTitle">轉發選項</string>
     <string name="chatForwardChangeRecipient">更換收件人</string>
@@ -1192,7 +1418,6 @@
     <string name="chatInfoSearchHistory">搜尋聊天記錄</string>
     <string name="chatInfoStories">限時動態</string>
     <string name="chatInfoTitle">聊天資訊</string>
-    <string name="chatInfoValue1Stories">{value1} 則限時動態</string>
     <string name="chatInlineSwitchButtonUnsupported">暫不支援內嵌切換按鈕</string>
     <string name="chatInputBarActionFailed">操作失敗</string>
     <string name="chatInputBarAnswerGuestQuery">回覆訪客查詢</string>
@@ -1255,7 +1480,6 @@
     <string name="chatListMarkAllRead">全部標為已讀</string>
     <string name="chatListRemoveFromFolder">從資料夾移除</string>
     <string name="chatListSelectAll">全選</string>
-    <string name="chatListSelectedCountValue1">已選擇 {value1} 個聊天</string>
     <string name="chatListNoChats">尚未有聊天</string>
     <string name="chatListScanQrCode">掃描 QR Code</string>
     <string name="chatListAddToFolder">加入資料夾</string>
@@ -1303,15 +1527,12 @@
     <string name="chatMenu">選單</string>
     <string name="chatMessageInputPlaceholder">傳送訊息…</string>
     <string name="chatMessageRequired">訊息不能為空</string>
-    <string name="chatMessagesForwardedCount">已轉發 {value1} 則訊息</string>
-    <string name="chatMessagesSavedCount">已儲存 {value1} 則訊息</string>
     <string name="chatMoreActionsUnsupported">暫不支援更多操作</string>
     <string name="chatMute">靜音</string>
     <string name="chatMuteFor1Hour">1 小時</string>
     <string name="chatMuteFor2Days">2 天</string>
     <string name="chatMuteFor8Hours">8 小時</string>
     <string name="chatMuteForever">永久</string>
-    <string name="chatNewMessagesCount">{value1} 則新訊息</string>
     <string name="chatNewMessagesDivider">以下為新訊息</string>
     <string name="chatNoTopics">尚無話題</string>
     <string name="chatPeopleDoingAction">{value1} 人正在操作…</string>
@@ -1322,12 +1543,10 @@
     <string name="chatReactionReportMessage">將 {value1} 的回應檢舉為不當或濫用內容？</string>
     <string name="chatReactionReportSent">已檢舉回應</string>
     <string name="chatReactionReportTitle">檢舉回應？</string>
-    <string name="chatReactionUsersCount">顯示 {value1} 個回應</string>
     <string name="chatReactionUsersLoadFailed">無法載入回應</string>
     <string name="chatReactionUsersRetry">重試</string>
     <string name="chatReportConfirm">檢舉</string>
     <string name="chatReportFailed">無法送出檢舉：{value1}</string>
-    <string name="chatReportMessage">要將此訊息檢舉為令人反感或濫用內容嗎？</string>
     <string name="chatReportSent">檢舉已送出</string>
     <string name="chatReportTitle">檢舉內容？</string>
     <string name="chatRequestToJoin">申請加入</string>
@@ -1365,7 +1584,6 @@
     <string name="chatSearchTokenFrom">來自:</string>
     <string name="chatSearchTokenHint">試試 from: 或 has:</string>
     <string name="chatSelectUntilHere">選取到這裏</string>
-    <string name="chatSelectedMessagesCount">已選取 {value1} 則訊息</string>
     <string name="chatSendFailedBlocked">由於一方已封鎖另一方，無法傳送此訊息。</string>
     <string name="chatSendFailedGeneric">Telegram 拒絕傳送此訊息：{value1}</string>
     <string name="chatSendFailedInsufficientStars">你的 Telegram 星星不足，無法傳送此訊息。</string>
@@ -1425,7 +1643,6 @@
     <string name="chatTranslationTranslateTo">翻譯成{value1}</string>
     <string name="chatTyping">正在輸入…</string>
     <string name="chatUnmute">取消靜音</string>
-    <string name="chatUnreadMessagesCount">{value1} 則未讀訊息</string>
     <string name="chatUserBoostedChannel">{value1}已為本頻道助力</string>
     <string name="chatUserBoostedGroup">{value1}已為本群助力</string>
     <string name="chatUserDoingAction">{value1} {value2}</string>
@@ -1492,7 +1709,7 @@
     <string name="checklistComposerAllowOthersToMarkTasks">允許其他人標記任務</string>
     <string name="checklistComposerAllowOthersToMarkTasksDetail">成員可以完成任務，也可以標記為未完成。</string>
     <string name="checklistComposerNewChecklistTitle">新增清單</string>
-    <string name="checklistComposerPremiumLimitHint">最多 30 項 · 建立清單需要 Telegram Premium</string>
+    <string name="checklistComposerPremiumLimitHint">最多 30 項</string>
     <string name="checklistComposerTaskLabel">任務 {value1}</string>
     <string name="checklistComposerTitleLabel">清單標題</string>
     <string name="cloudThemeApply">套用主題</string>
@@ -1517,7 +1734,7 @@
     <string name="communityChatsYouCanView">你可以查看的聊天</string>
         <string name="communityEditAction">編輯資料</string>
     <string name="communityEditChangePhoto">更換社群頭像</string>
-    <string name="communityEditChangePhotoHint">點按頭像即可更換</string>
+    <string name="communityEditChangePhotoHint">點擊頭像即可更換</string>
     <string name="communityEditNameLabel">名稱</string>
     <string name="communityEditNameTitle">社群名稱</string>
     <string name="communityEditPhotoSaveFailed">社群頭像儲存失敗</string>
@@ -1738,7 +1955,6 @@
     <string name="editProfileBio">簡介</string>
     <string name="editProfileBioPlaceholder">介紹一下自己</string>
     <string name="editProfileBirthDay">{value1}日</string>
-    <string name="editProfileBirthMonth">{value1}月</string>
     <string name="editProfileBirthYear">{value1}年</string>
     <string name="editProfileChangeAvatar">更換頭像</string>
     <string name="editProfileChangeBio">修改簡介</string>
@@ -1930,17 +2146,14 @@
     <string name="groupAdminLinked">已連結</string>
     <string name="groupAdminMessagesSection">訊息</string>
     <string name="groupAdminMinute">1 分鐘</string>
-    <string name="groupAdminMinutes">{value1} 分鐘</string>
     <string name="groupAdminNotLinked">未連結</string>
     <string name="groupAdminNotSet">未設定</string>
     <string name="groupAdminOff">關閉</string>
     <string name="groupAdminProfileSection">資料</string>
     <string name="groupAdminProtectContent">保護內容</string>
-    <string name="groupAdminReactionCount">{value1} 個回應</string>
     <string name="groupAdminRefresh">重新整理</string>
     <string name="groupAdminRemovePhoto">移除照片</string>
     <string name="groupAdminRemovePhotoConfirm">移除聊天照片？</string>
-    <string name="groupAdminSeconds">{value1} 秒</string>
     <string name="groupAdminShowSenderProfiles">顯示傳送者資料</string>
     <string name="groupAdminSignMessages">訊息署名</string>
     <string name="groupAdminSlowMode">慢速模式</string>
@@ -1977,7 +2190,6 @@
     <string name="groupAdministrationCustomReactions">自訂回應</string>
     <string name="groupAdministrationDeclineAll">全部拒絕</string>
     <string name="groupAdministrationDeleteTopicAndMessages">刪除「{value1}」和所有訊息？</string>
-    <string name="groupAdministrationDetailedGraphDataIsLoadedFromTelegramAnd">詳細圖表資料會從 Telegram 載入並彙整在這裏。</string>
     <string name="groupAdministrationEditInviteLink">編輯邀請連結</string>
     <string name="groupAdministrationEditTopic">編輯話題</string>
     <string name="groupAdministrationExpiration">到期日</string>
@@ -2000,13 +2212,12 @@
     <string name="groupAdministrationNeverExpires">永不過期</string>
     <string name="groupAdministrationNewInviteLink">新增邀請連結</string>
     <string name="groupAdministrationNewTopic">新增話題</string>
-    <string name="groupAdministrationNextLevel">下一個級別</string>
+    <string name="groupAdministrationNextLevel">升至下一級所需助力</string>
     <string name="groupAdministrationNoActiveInviteLinks">沒有有效的邀請連結</string>
     <string name="groupAdministrationNoMembersJoinedThroughLink">沒有成員透過此連結加入</string>
     <string name="groupAdministrationNoOtherTopics">沒有其他話題</string>
     <string name="groupAdministrationNoPendingJoinRequests">沒有待處理的加入請求</string>
     <string name="groupAdministrationOverview">總覽</string>
-    <string name="groupAdministrationPeopleCanAddUpToValue1DifferentReactions">每則訊息最多可加上 {value1} 種不同的回應。</string>
     <string name="groupAdministrationPerMessageLimit">每則訊息上限</string>
     <string name="groupAdministrationPinnedTopicsDragToReorder">置頂話題 · 拖曳即可重新排序</string>
     <string name="groupAdministrationPremiumGiveaways">Premium 抽獎</string>
@@ -2030,7 +2241,6 @@
     <string name="groupAdministrationStatisticsArenTAvailableValue1">統計數據不可用：{value1}</string>
     <string name="groupAdministrationTopicIcon">話題圖像</string>
     <string name="groupAdministrationUserValue1">用户 {value1}</string>
-    <string name="groupAdministrationValue1JoinedMembers">{value1} 位成員已加入</string>
     <string name="groupAdministrationValue1Pending">{value1} 個待處理</string>
     <string name="groupAdministrationValue1PurchaseOptions">{value1} 個購買選項</string>
     <string name="groupAdministrationValue1ReadyToLaunch">{value1} 個可啟動</string>
@@ -2291,7 +2501,6 @@
     <string name="keywordBlockerInputPlaceholder">輸入關鍵字</string>
     <string name="keywordBlockerListUrl">關鍵字列表 URL</string>
     <string name="keywordBlockerRuleAdded">已封鎖關鍵字：{value1}</string>
-    <string name="keywordBlockerRulesAdded">已新增 {value1} 條規則</string>
     <string name="keywordBlockerRulesUpToDate">規則已是最新</string>
     <string name="keywordBlockerTitle">關鍵字封鎖</string>
     <string name="languageMithkaLanguage">應用程式語言</string>
@@ -2311,11 +2520,6 @@
     <string name="linkBrowserReload">重新載入</string>
     <string name="linkBrowserTitle">瀏覽器</string>
     <string name="linkHandlerAddBotAsAdministratorValue1Value2">將 @{value1} 新增為 {value2} 的管理員？</string>
-    <string name="linkHandlerAlsoAccessPhone">此請求還要求存取你的電話號碼。</string>
-    <string name="linkHandlerAlsoSendMessages">此請求還要求傳送訊息。</string>
-    <string name="linkHandlerAlsoSendMessagesAndAccessPhone">此請求還要求傳送訊息並存取你的電話號碼。</string>
-    <string name="linkHandlerAuthorizationCode">授權碼</string>
-    <string name="linkHandlerAuthorizeDomain">授權{value1}？</string>
     <string name="linkHandlerBoostChat">助力聊天</string>
     <string name="linkHandlerBuyTelegramStars">購買 Telegram 星星</string>
     <string name="linkHandlerCallSubtitle">此通話未關聯任何聊天。請先查看參與人數，然後透過 Telegram 安全加入。</string>
@@ -2378,7 +2582,6 @@
     <string name="linkHandlerStarsPickerSubtitleWithPurposeValue1Value2">請選擇一個至少包含 {value1} 顆星星的方案，用於{value2}。</string>
     <string name="linkHandlerStarsPurchaseUnavailable">無法購買星星</string>
     <string name="linkHandlerStoreDependencySubtitleValue1">Mithka 不支援{value1}。未產生任何費用，請改用 Telegram 官方應用程式。</string>
-    <string name="linkHandlerTelegramLogin">Telegram 登入</string>
     <string name="linkHandlerTelegramPassportRequest">Telegram 護照請求</string>
     <string name="linkHandlerTelegramPremium">Telegram Premium</string>
     <string name="linkHandlerTelegramPremiumGift">Telegram Premium 禮物</string>
@@ -2659,7 +2862,7 @@
     <string name="messageSendOptionsWhenOnline">上線時</string>
     <string name="messageSpecialContentViewResults">查看結果</string>
     <string name="messageStoryMention">你在此限時動態中被提及</string>
-    <string name="messageStoryOpen">點按查看</string>
+    <string name="messageStoryOpen">點擊查看</string>
     <string name="messageStoryShared">分享的限時動態</string>
     <string name="messageViewInChat">在聊天中查看</string>
     <string name="miniAppCannotStart">迷你應用程式暫時無法啓動</string>
@@ -2693,19 +2896,127 @@
     <string name="scheduledMessagesDesktopHint">點擊「傳送」旁的箭頭即可排程訊息。</string>
     <string name="settingsResetAction">重設</string>
     <string name="settingsResetDatabaseDescription">刪除保存在本裝置上的訊息、媒體、搜尋記錄、草稿和檔案。訊息會重新下載，登入狀態不變。</string>
+    <string name="sharedContactNotOnTelegram">此號碼尚未註冊 Telegram</string>
     <string name="stickerAddToFavorites">加入收藏</string>
     <string name="stickerMaskChin">下巴</string>
     <string name="stickerMaskEyes">眼睛</string>
     <string name="stickerMaskForehead">額頭</string>
     <string name="stickerMaskMouth">嘴巴</string>
+    <plurals name="stickerStudioItemCount">
+        <item quantity="other">{value1} · {value2} 項</item>
+    </plurals>
+    <plurals name="stickerStudioRemoveSelectedTitle">
+        <item quantity="other">移除 {value1} 個貼圖？</item>
+    </plurals>
+    <string name="stickerStudioReorderHintDesktop">拖曳貼圖可調整順序。</string>
+    <plurals name="storageUsageValue1CachedFiles">
+        <item quantity="other">{value1} 個快取檔案</item>
+    </plurals>
     <string name="storePurchaseComplete">購買完成</string>
     <string name="storePurchaseFailed">無法完成購買。</string>
     <string name="storePurchaseRetryNote">如果已經扣款，重試只會確認這筆付款，不會重複扣款。</string>
     <string name="storePurchaseWaiting">正在等待 App Store…</string>
+    <plurals name="storiesCountNew">
+        <item quantity="other">{value1} 則動態 · 最新</item>
+    </plurals>
+    <plurals name="storiesCountViewed">
+        <item quantity="other">{value1} 則動態 · 已看過</item>
+    </plurals>
     <string name="storyAreaEditorDesktopHint">拖曳可移動，捲動可調整大小，按住 Shift 捲動可旋轉。</string>
+    <string name="storyAuthoringPartlyPublished">已發佈 {value1} 則，其後中斷：{value2}</string>
+    <plurals name="storyAuthoringValue1ItemsCouldNotBeOpened">
+        <item quantity="other">{value1} 個項目無法開啓</item>
+    </plurals>
+    <plurals name="storyHours">
+        <item quantity="other">{value1} 小時</item>
+    </plurals>
+    <plurals name="storyManagementAlbumCount">
+        <item quantity="other">{value1} 則限時動態</item>
+    </plurals>
+    <string name="storyUploadFailed">限時動態未發佈</string>
+    <plurals name="storyUploading">
+        <item quantity="other">正在上載 {count} 則限時動態…</item>
+    </plurals>
     <string name="supporterBuyOnPhone">Supporter 透過 App Store 和 Google Play 發售，因此只能在手機上的 Mithka 應用程式購買。</string>
+    <string name="tdMessageAppDataReceived">已收到來自「{value1}」的資料</string>
+    <string name="tdMessageAppDataSent">已將「{value1}」的資料傳送給機器人</string>
+    <string name="tdMessageBotCreated">已建立機器人</string>
+    <string name="tdMessageBotInvited">邀請你使用此機器人</string>
+    <string name="tdMessageBotMayWrite">已允許此機器人傳送訊息</string>
+    <plurals name="tdMessageChecklistAdded">
+        <item quantity="other">已在清單中加入 {count} 項任務</item>
+    </plurals>
+    <plurals name="tdMessageChecklistDone">
+        <item quantity="other">已完成 {count} 項任務</item>
+    </plurals>
+    <plurals name="tdMessageChecklistUndone">
+        <item quantity="other">已將 {count} 項任務標示為未完成</item>
+    </plurals>
+    <plurals name="tdMessageDaysDuration">
+        <item quantity="other">{value1} 天</item>
+    </plurals>
+    <string name="tdMessageExpiredVideoMessage">[影片訊息已過期]</string>
+    <string name="tdMessageExpiredVoice">[語音訊息已過期]</string>
+    <string name="tdMessageFreeByLink">已透過個人連結免費傳送訊息</string>
+    <string name="tdMessageGameScore">在遊戲中取得 {value1} 分</string>
+    <string name="tdMessageGeneralTopicHidden">「一般」話題已隱藏</string>
+    <string name="tdMessageGeneralTopicShown">「一般」話題已重新顯示</string>
+    <string name="tdMessageGroupCall">群組通話</string>
+    <string name="tdMessageGroupCallMissed">未接群組通話</string>
+    <plurals name="tdMessageHoursDuration">
+        <item quantity="other">{value1} 小時</item>
+    </plurals>
+    <string name="tdMessageInvitedToVideoChat">已邀請成員加入視像聊天</string>
+    <string name="tdMessageJoinedFromCommunity">已從社群加入</string>
+    <plurals name="tdMessageMinutesDuration">
+        <item quantity="other">{value1} 分鐘</item>
+    </plurals>
+    <string name="tdMessageOwnerChanged">此聊天的擁有者已變更</string>
+    <string name="tdMessageOwnerLeft">擁有者已離開此聊天</string>
+    <string name="tdMessagePaid">已支付 {value1}</string>
+    <plurals name="tdMessagePaidMessagesRefunded">
+        <item quantity="other">已退回 {count} 則付費訊息的費用</item>
+    </plurals>
+    <string name="tdMessagePassportData">已分享 Telegram Passport 資料</string>
+    <string name="tdMessagePaymentReceived">已收到付款：{value1}</string>
+    <string name="tdMessagePaymentRefunded">付款已退回：{value1}</string>
+    <string name="tdMessagePollOptionAdded">已在投票中加入「{value1}」</string>
+    <string name="tdMessagePollOptionDeleted">已從投票中移除「{value1}」</string>
+    <string name="tdMessageProtectionOffRequested">已要求關閉內容保護</string>
+    <string name="tdMessageProximity">已接近至 {value1} 米以內</string>
+    <string name="tdMessageScreenshotTaken">有人擷取了螢幕畫面</string>
+    <plurals name="tdMessageSecondsDuration">
+        <item quantity="other">{value1} 秒</item>
+    </plurals>
+    <string name="tdMessageSharedChat">已向機器人分享聊天</string>
+    <string name="tdMessageSharedPeople">已向機器人分享用戶</string>
+    <string name="tdMessageSuggestedBirthday">已建議生日日期</string>
+    <string name="tdMessageSuggestedPhoto">已建議一張個人檔案相片</string>
+    <string name="tdMessageVideoChatScheduled">已預約視像聊天：{value1}</string>
+    <string name="tdMessageWalletRequest">{value1} 要求連接錢包</string>
+    <string name="telegramInvoiceCheckoutTipLimit">小費上限為 {value1}。</string>
     <string name="telegramMiniAppBiometricPromptSubtitle">迷你應用程式要求驗證你的身分。</string>
     <string name="telegramMiniAppBiometricPromptTitle">驗證你的身分</string>
+    <plurals name="topicChatBrowseCount">
+        <item quantity="other">瀏覽 {value1}</item>
+    </plurals>
+    <plurals name="topicChatCommentCount">
+        <item quantity="other">留言 {value1}</item>
+    </plurals>
+    <plurals name="topicChatReplyCount">
+        <item quantity="other">{value1} 則回覆</item>
+    </plurals>
+    <plurals name="topicChatTopicCount">
+        <item quantity="other">{value1} 個話題</item>
+    </plurals>
+    <string name="topicChatViewAsChat">以聊天形式查看</string>
+    <string name="topicSearchNothing">找不到話題或訊息</string>
+    <string name="topicSearchPrompt">搜尋此群組的話題和訊息</string>
+    <plurals name="translationSettingsLanguageCount">
+        <item quantity="other">{value1} 種語言</item>
+    </plurals>
+    <string name="unreadPollVotes">新的投票</string>
+    <string name="videoNotePaused">已暫停 · {value1}</string>
     <string name="vipBadgeLabel">VIP</string>
     <string name="supporterIconAccess">無需訂閲 Supporter，即可選擇今日免費企鵝或任意標準圖像。訂閲 Supporter 後，可自由選擇所有企鵝圖像。已選圖像會保持不變，直到你更換。</string>
     <string name="mithkaProSupportOnly">選一隻你喜歡的企鵝。</string>
@@ -2747,11 +3058,9 @@
     <string name="momentsLikeFailed">按讚失敗：{value1}</string>
     <string name="momentsLiked">已按讚</string>
     <string name="momentsLikedByCount">{value1} 人按讚</string>
-    <string name="momentsLikedByListWithOthers">{value1} 和另外 {value2} 人按讚</string>
     <string name="momentsLoadingPosts">載入動態…</string>
     <string name="momentsMore">更多</string>
     <string name="momentsMusic">音樂</string>
-    <string name="momentsNewPostsCount">{value1} 則新動態</string>
     <string name="momentsNoChannelContent">尚無頻道內容</string>
     <string name="momentsNoComments">尚無留言</string>
     <string name="momentsNoFriendPosts">尚無好友動態</string>
@@ -2853,7 +3162,6 @@
     <string name="notificationChannels">頻道</string>
     <string name="notificationCurrentAccount">目前帳户</string>
     <string name="notificationException">{value1} 個例外</string>
-    <string name="notificationExceptions">{value1} 個例外</string>
     <string name="notificationExceptionChatValue1">聊天 {value1}</string>
     <string name="notificationExceptionCustom">自訂設定</string>
     <string name="notificationExceptionCustomSound">自訂提示音</string>
@@ -2958,7 +3266,6 @@
     <string name="pollResultsFilterVoters">篩選投票者</string>
     <string name="pollResultsPollResults">投票結果</string>
     <string name="pollResultsUnableToLoadVoters">無法載入投票者</string>
-    <string name="pollResultsVotesWithDetailedStatistics">{value1} 票 · 提供詳細統計數據</string>
     <string name="premiumLabel">Premium</string>
     <string name="presenceConnecting">連線中…</string>
     <string name="presenceDisconnected">已中斷連線</string>
@@ -3238,7 +3545,7 @@
     <string name="qrScannerTitle">掃描 QR Code</string>
     <string name="quickReactionsAvailable">可用回應</string>
     <string name="quickReactionsCount">已選 {value1} 個</string>
-    <string name="quickReactionsHint">輕觸可新增或移除，長按並拖曳已選回應可調整順序。</string>
+    <string name="quickReactionsHint">點擊可新增或移除，拖曳已選回應可調整順序。</string>
     <string name="quickReactionsKeepOne">請至少保留一個快捷回應。</string>
     <string name="quickReactionsLimit">最多可選擇 9 個快捷回應。</string>
     <string name="quickReactionsSelected">已選擇</string>
@@ -3521,7 +3828,6 @@
     <string name="stickerStudioFormatVideo">VP9 影片 · 最大 256 KB</string>
     <string name="stickerStudioFormatWebp">PNG 或 WEBP · 最大 512 KB</string>
     <string name="stickerStudioHorizontalShift">水平位移</string>
-    <string name="stickerStudioItemCount">{value1} · {value2} 項</string>
     <string name="stickerStudioKeywordsHint">逗號分隔，最多 20 個</string>
     <string name="stickerStudioLinkPrefixEmoji">t.me/addemoji/</string>
     <string name="stickerStudioLinkPrefixStickers">t.me/addstickers/</string>
@@ -3539,14 +3845,13 @@
     <string name="stickerStudioRefresh">重新整理</string>
     <string name="stickerStudioRemove">移除</string>
     <string name="stickerStudioRemoveMessage">該貼圖將從本貼圖包中移除。</string>
-    <string name="stickerStudioRemoveSelectedTitle">移除 {value1} 個貼圖？</string>
     <string name="stickerStudioRemoveSelectedMessage">選取的貼圖將從該貼圖包中移除。</string>
     <string name="stickerStudioRemoveSelectedFailed">已移除 {value2} 個貼圖中的 {value1} 個。其餘失敗——請再次嘗試移除剩餘貼圖。</string>
     <string name="stickerStudioRemoveSticker">移除貼圖？</string>
     <string name="stickerStudioRemoveThumbnail">移除縮圖</string>
     <string name="stickerStudioRename">重新命名貼圖包</string>
     <string name="stickerStudioReorderHint">長按並拖曳即可重新排序貼圖。</string>
-    <string name="stickerStudioSelectHint">點按貼圖以選取</string>
+    <string name="stickerStudioSelectHint">請選擇貼圖</string>
     <string name="stickerStudioSelectedCount">已選 {value1} 項</string>
     <string name="stickerStudioRepaint">依周圍文字重新著色</string>
     <string name="stickerStudioSave">儲存</string>
@@ -3641,11 +3946,8 @@
     <string name="storageUsageNoCachedChatMedia">沒有快取的聊天媒體。</string>
     <string name="storageUsageStorageByChat">各聊天的儲存空間</string>
     <string name="storageUsageStorageUsage">儲存空間用量</string>
-    <string name="storageUsageValue1CachedFiles">{value1} 個快取檔案</string>
     <string name="storiesActiveCount">{value1} 則顯示中</string>
     <string name="storiesAdd">發佈動態</string>
-    <string name="storiesCountNew">{value1} 則動態 · 最新</string>
-    <string name="storiesCountViewed">{value1} 則動態 · 已看過</string>
     <string name="storiesCreate">建立限時動態</string>
     <string name="storiesEmptyDescription">聯絡人的新限時動態會顯示在這裏。</string>
     <string name="storiesEmptyTitle">目前沒有動態</string>
@@ -3697,7 +3999,6 @@
     <string name="storyAuthoringSecondsFromStart">距開頭的秒數</string>
     <string name="storyAuthoringStoryLink">限時動態連結</string>
     <string name="storyAuthoringThisMessageCannotBeSharedInAStory">此訊息無法分享到限時動態</string>
-    <string name="storyAuthoringValue1ItemsCouldNotBeOpened">{value1} 個項目無法開啓</string>
     <string name="storyAuthoringWeeklyLimitReached">已達到每週限時動態上限</string>
     <string name="storyCamera">相機</string>
     <string name="storyCameraAccessDescription">拍攝照片和錄製影片需要相機權限。</string>
@@ -3714,13 +4015,11 @@
     <string name="storyClickableAreas">可點選區域</string>
     <string name="storyClickableAreasHint">新增連結、回應或地點</string>
     <string name="storyGallery">相簿</string>
-    <string name="storyHours">{value1} 小時</string>
     <string name="storyKeepOnProfile">保留在個人資料</string>
     <string name="storyLoadFailed">動態載入失敗</string>
     <string name="storyManagementActions">更多限時動態操作</string>
     <string name="storyManagementActive">使用中</string>
     <string name="storyManagementAddStories">新增限時動態</string>
-    <string name="storyManagementAlbumCount">{value1} 則限時動態</string>
     <string name="storyManagementAlbumNameHint">動態集名稱（1–12 個字元）</string>
     <string name="storyManagementAlbumOpenFailed">無法開啓動態集：{value1}</string>
     <string name="storyManagementAlbumUpdateFailedValue1">動態集更新失敗：{value1}</string>
@@ -3889,15 +4188,14 @@
     <string name="tdMessageChecklist">[清單]</string>
     <string name="tdMessageWidget">[小工具]</string>
     <string name="messageWidgetTitle">小工具</string>
-    <string name="messageWidgetTapToLoad">輕觸以載入小工具</string>
+    <string name="messageWidgetTapToLoad">載入小工具</string>
     <string name="messageWidgetLoading">正在載入小工具…</string>
     <string name="messageWidgetUnsupported">此裝置暫不支援顯示小工具</string>
-    <string name="messageWidgetStopped">小工具已停止。輕觸重新載入。</string>
+    <string name="messageWidgetStopped">小工具已停止，點擊重新載入</string>
     <string name="messageWidgetOpenLinkTitle">要開啓此連結嗎？</string>
     <string name="messageWidgetOpenLinkConfirm">開啓</string>
     <string name="messageWidgetCopied">已複製：{value1}</string>
     <string name="tdMessageContactCard">[名片]</string>
-    <string name="tdMessageDaysDuration">{value1} 天</string>
     <string name="tdMessageDice">[骰子]</string>
     <string name="tdMessageExpiredPhoto">[照片已過期]</string>
     <string name="tdMessageExpiredVideo">[影片已過期]</string>
@@ -3914,7 +4212,6 @@
     <string name="tdMessageGroupUpgraded">群組已升級為超級群組</string>
     <string name="tdMessageGroupVideoChatEnded">群組視像聊天已結束</string>
     <string name="tdMessageGroupVideoChatStarted">群組視像聊天已開始</string>
-    <string name="tdMessageHoursDuration">{value1} 小時</string>
     <string name="tdMessageJoinedChannel">加入了頻道</string>
     <string name="tdMessageJoinedChannelByLink">透過連結加入了頻道</string>
     <string name="tdMessageJoinedGroupByLink">透過連結加入了群組</string>
@@ -3926,7 +4223,6 @@
     <string name="tdMessageMemberLeftChannel">有成員離開了頻道</string>
     <string name="tdMessageMemberLeftGroup">有成員離開了群組</string>
     <string name="tdMessageMessagePinned">已置頂一則訊息</string>
-    <string name="tdMessageMinutesDuration">{value1} 分鐘</string>
     <string name="tdMessageMusic">[音樂]</string>
     <string name="tdMessageNewMemberJoinedChannel">新成員加入了頻道</string>
     <string name="tdMessageNewMemberJoinedGroup">新成員加入了群組</string>
@@ -3946,7 +4242,6 @@
     <string name="tdMessageProduct">[商品]</string>
     <string name="tdMessageProtectedContentDisabled">內容保護已關閉</string>
     <string name="tdMessageProtectedContentEnabled">內容保護已開啓</string>
-    <string name="tdMessageSecondsDuration">{value1} 秒</string>
     <string name="tdMessageSticker">貼圖</string>
     <string name="tdMessageStickerPreview">[貼圖]</string>
     <string name="tdMessageStickerWithEmoji">[貼圖{value1}]</string>
@@ -4080,22 +4375,17 @@
     <string name="topicChatAllTopics">全部話題</string>
     <string name="topicChatAwaitingYourPost">期待你的分享</string>
     <string name="topicChatBeKindPrompt">請友善發言</string>
-    <string name="topicChatBrowseCount">瀏覽 {value1}</string>
     <string name="topicChatChannelMembers">頻道成員</string>
     <string name="topicChatChannelMessages">頻道訊息</string>
     <string name="topicChatChannelNumber">頻道號：{value1}</string>
     <string name="topicChatChannelSettings">頻道設定</string>
-    <string name="topicChatCommentCount">留言 {value1}</string>
     <string name="topicChatCloseTopic">關閉話題</string>
     <string name="topicChatReopenTopic">重新開啓話題</string>
     <string name="topicChatComposerPlaceholder">分享想法、圖片説明或連結</string>
     <string name="topicChatExpand">展開</string>
     <string name="topicChatGroupChatTitle">話題群組</string>
     <string name="topicChatInvite">邀請</string>
-    <string name="topicChatLeave">離開</string>
     <string name="topicChatLeaveChannel">離開頻道</string>
-    <string name="topicChatLeaveChannelConfirm">離開「{value1}」後將刪除此話題頻道。要繼續嗎？</string>
-    <string name="topicChatLeaveChannelFailed">離開頻道失敗</string>
     <string name="topicChatLikeCommentSummary">{value1} 讚 · {value2} 則留言</string>
     <string name="topicChatLoading">載入中</string>
     <string name="topicChatMarkAllRead">全部標為已讀</string>
@@ -4103,7 +4393,6 @@
     <plurals name="topicChatMemberCount">
         <item quantity="other">{count} 人</item>
     </plurals>
-    <string name="topicChatMostRelevant">最相關</string>
     <string name="topicChatMuteFailed">設定靜音失敗</string>
     <string name="topicChatMuteMessagesToggle">訊息靜音</string>
     <string name="topicChatMyProfile">我的個人資料</string>
@@ -4111,13 +4400,9 @@
     <string name="topicChatPinToggle">設為置頂</string>
     <string name="topicChatPinnedPrefix" xml:space="preserve">置頂 | </string>
     <string name="topicChatPublish">發布</string>
-    <string name="topicChatReplyCount">{value1} 則回覆</string>
     <string name="topicChatSearch">搜尋</string>
-    <string name="topicChatSelectSection">選擇版區</string>
-    <string name="topicChatSelectTime">選擇時間</string>
     <string name="topicChatSetPinnedFailed">設定置頂失敗</string>
     <string name="topicChatShare">分享</string>
-    <string name="topicChatTopicCount">{value1} 個話題</string>
     <string name="topicChatTopicTitle">話題</string>
     <string name="topicChatUsers">用户</string>
     <string name="topicPostContentActionFailed">按鈕操作失敗</string>
@@ -4163,15 +4448,12 @@
     <string name="translationSettingsAiPromptCustom">自訂</string>
     <string name="translationSettingsAiPromptDefault">預設</string>
     <string name="translationSettingsAiPromptDescription">編輯傳送給 AI 的指示。來源語言、目標語言、近期上下文和目前訊息會自動以結構化資料加入。</string>
-    <string name="translationSettingsAiPromptEmpty">翻譯提示詞不能為空。</string>
     <string name="translationSettingsAiPromptReset">重設為預設值</string>
-    <string name="translationSettingsAiPromptSave">儲存提示詞</string>
     <string name="translationSettingsAiProvider">AI 服務商</string>
     <string name="translationSettingsAiSection">AI 翻譯</string>
     <string name="translationSettingsFallbackDescription">將從上到下依序嘗試已啓用的選項。</string>
     <string name="translationSettingsDoNotTranslate">不要翻譯</string>
     <string name="translationSettingsDisplayStyle">翻譯顯示方式</string>
-    <string name="translationSettingsLanguageCount">{value1} 種語言</string>
     <string name="translationSettingsNone">無</string>
     <string name="translationSettingsOptionsSection">翻譯選項</string>
     <string name="translationSettingsOptionUnavailable">完成設定或此裝置支援後才能使用。</string>
@@ -4277,7 +4559,7 @@
     <string name="videoPlayerWaitingForFile">等待影片檔案</string>
     <string name="videoTrimFailed">未能產生修剪後的影片。</string>
     <string name="voiceNotePreviewVoiceMessage">語音訊息</string>
-    <string name="mediaSpoilerReveal">劇透內容，點一下即可顯示</string>
+    <string name="mediaSpoilerReveal">劇透內容，點擊顯示</string>
     <string name="downloadsTasks">下載任務</string>
     <string name="downloadsCacheHint">聊天與封存中的快取內容。可載入更多，尋找更早的檔案。</string>
     <string name="sharedMediaFilterCached">已快取／下載中</string>
@@ -4381,8 +4663,6 @@
     <string name="channelPanelDiscussion">討論</string>
     <string name="channelPanelDirect">私訊</string>
     <string name="channelPostStats">頻道帖子顯示閲讀次數和轉發次數</string>
-    <string name="channelPostViews">{value1} 次閲讀</string>
-    <string name="channelPostForwards">{value1} 次轉發</string>
     <string name="deleteTopic">刪除話題</string>
     <string name="readAllFailed">標示為已讀失敗</string>
     <string name="androidShareFailed">無法讀取分享的檔案</string>
@@ -4430,7 +4710,7 @@
     <string name="settingsResetDatabaseMessage">刪除本機訊息數據庫並重新從伺服器同步？媒體快取、表情符號包、搜尋記錄、草稿和已儲存的下載也會一併清除。設定和登入狀態會保留。</string>
     <string name="settingsResetDatabaseExitHint">重設完成後 App 會完全關閉，重新開啓即可。</string>
     <string name="autoDownloadChatTypesTitle">自動下載範圍</string>
-    <string name="autoDownloadChatTypesDetail">僅勾選的聊天類型會自動下載媒體。</string>
+    <string name="autoDownloadChatTypesDetail">只有在此開啟的聊天類型會自動下載媒體。</string>
     <string name="autoDownloadChatContacts">聯絡人</string>
     <string name="autoDownloadChatPrivate">私人聊天</string>
     <string name="autoDownloadChatGroups">群組</string>
@@ -4554,7 +4834,6 @@
     <string name="storyNotifyEnable">開啓限時動態通知</string>
     <string name="storyNotifyMute">關閉限時動態通知</string>
     <string name="storyPublished">限時動態已發佈</string>
-    <string name="storyPublishedCount">已發佈 {count} 則限時動態</string>
     <string name="storyStealthActivate">開啓隱身模式</string>
     <string name="storyStealthActive">隱身模式已開啓</string>
     <string name="storyStealthViewsHidden">隱身模式 · 觀看記錄已隱藏</string>
@@ -4598,10 +4877,17 @@
     <string name="botInfoDescriptionHint">告訴用户你的機器人有什麼用途</string>
     <string name="botInfoBotFatherNote">命令、選單按鈕等設定請透過 @BotFather 管理。</string>
     <string name="personalChatPickerEmpty">還沒有合適的頻道。個人頻道必須是你管理的頻道。</string>
-    <string name="profileDetailChannelSubscribers">{value1} 位訂閲者</string>
     <string name="profileDetailTelegramId">Telegram ID</string>
     <string name="profileDetailCopyId">複製 ID</string>
     <string name="profileDetailCopyLinkAndroid">複製連結 (Android)</string>
     <string name="profileDetailCopyLinkIos">複製連結 (iOS)</string>
     <string name="profileDetailChannel">頻道</string>
+    <string name="webLoginAllowMessages">允許傳訊息給我</string>
+    <string name="webLoginAs">帳戶：{value1}</string>
+    <string name="webLoginDone">已登入</string>
+    <string name="webLoginExplain">對方將取得你的姓名、用戶名和頭像。如果不是你本人操作，請按「取消」。</string>
+    <string name="webLoginNoCode">都不是</string>
+    <string name="webLoginPickCode">網站上顯示的是哪個驗證碼？</string>
+    <string name="webLoginSharePhone">分享我的電話號碼</string>
+    <string name="webLoginUnverifiedApp">未經驗證的應用程式</string>
 </resources>

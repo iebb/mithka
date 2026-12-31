@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
+import '../../components/discard_guard.dart';
 import '../../components/error_toast.dart';
 import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
@@ -107,7 +109,9 @@ class _AiSettingsViewState extends State<AiSettingsView> {
                   rows: [
                     SettingsRow(
                       key: const ValueKey('aiTranslationPromptRow'),
-                      title: AppStringKeys.aiTranslatePrompts.l10n(context),
+                      title: AppStringKeys.translationSettingsAiPrompt.l10n(
+                        context,
+                      ),
                       value: translation.hasCustomAiTranslationPrompt
                           ? AppStringKeys.translationSettingsAiPromptCustom
                                 .l10n(context)
@@ -240,7 +244,8 @@ class AiTranslationPromptEditorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _AiPromptEditorView(
-    titleKey: AppStringKeys.aiTranslatePrompts,
+    titleKey: AppStringKeys.translationSettingsAiPrompt,
+    descriptionKey: AppStringKeys.translationSettingsAiPromptDescription,
     fieldKey: const ValueKey('aiTranslationPromptField'),
     initialValue: translation.aiTranslationPrompt,
     defaultValue: defaultAiTranslationPrompt.trim(),
@@ -271,10 +276,12 @@ class _AiPromptEditorView extends StatefulWidget {
     required this.initialValue,
     required this.defaultValue,
     required this.onSave,
+    this.descriptionKey,
     this.maximumCharacters,
   });
 
   final String titleKey;
+  final String? descriptionKey;
   final Key fieldKey;
   final String initialValue;
   final String defaultValue;
@@ -288,8 +295,10 @@ class _AiPromptEditorView extends StatefulWidget {
 class _AiPromptEditorViewState extends State<_AiPromptEditorView> {
   late final TextEditingController _prompt = TextEditingController(
     text: widget.initialValue,
-  );
+  )..addListener(_changed);
   bool _saving = false;
+
+  void _changed() => setState(() {});
 
   @override
   void dispose() {
@@ -300,61 +309,76 @@ class _AiPromptEditorViewState extends State<_AiPromptEditorView> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return SettingsPageScaffold(
-      title: widget.titleKey.l10n(context),
-      onBack: () => Navigator.of(context).pop(),
-      child: SettingsListView(
-        children: [
-          Semantics(
-            textField: true,
-            label: widget.titleKey.l10n(context),
-            child: SettingsPanel(
-              padding: const EdgeInsets.all(AppSpacing.xl),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 260),
-                child: TextField(
-                  key: widget.fieldKey,
-                  controller: _prompt,
-                  minLines: 11,
-                  maxLines: null,
-                  maxLength: widget.maximumCharacters,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  keyboardType: TextInputType.multiline,
-                  textCapitalization: TextCapitalization.sentences,
-                  style: SettingsMetrics.title(
-                    c.textPrimary,
-                  ).copyWith(height: 1.4),
-                  cursorColor: AppTheme.brand,
-                  decoration: InputDecoration(
-                    border: InputBorder.none,
-                    isCollapsed: true,
-                    hintText: widget.defaultValue,
-                    hintStyle: AppTextStyle.body(
-                      c.textTertiary,
+    final text = _prompt.text.trim();
+    return DiscardGuard(
+      hasContent: () =>
+          !_saving && _prompt.text.trim() != widget.initialValue.trim(),
+      child: SettingsPageScaffold(
+        title: widget.titleKey.l10n(context),
+        onBack: () => unawaited(Navigator.of(context).maybePop()),
+        child: SettingsListView(
+          children: [
+            if (widget.descriptionKey case final description?) ...[
+              SettingsNote(text: description),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            Semantics(
+              textField: true,
+              label: widget.titleKey.l10n(context),
+              child: SettingsPanel(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 260),
+                  child: TextField(
+                    key: widget.fieldKey,
+                    controller: _prompt,
+                    minLines: 11,
+                    maxLines: null,
+                    maxLength: widget.maximumCharacters,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    keyboardType: TextInputType.multiline,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: SettingsMetrics.title(
+                      c.textPrimary,
                     ).copyWith(height: 1.4),
-                    counterText: '',
+                    cursorColor: AppTheme.brand,
+                    decoration: InputDecoration(
+                      border: InputBorder.none,
+                      isCollapsed: true,
+                      hintText: widget.defaultValue,
+                      hintStyle: AppTextStyle.body(
+                        c.textTertiary,
+                      ).copyWith(height: 1.4),
+                      counterText: '',
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _actionButton(
-            context,
-            label: AppStringKeys.accentColorPickerSave.l10n(context),
-            saving: _saving,
-            onTap: _save,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          _actionButton(
-            context,
-            label: AppStringKeys.translationSettingsAiPromptReset.l10n(context),
-            saving: _saving,
-            onTap: _reset,
-            kind: SettingsButtonKind.secondary,
-          ),
-        ],
+            const SizedBox(height: AppSpacing.md),
+            _actionButton(
+              context,
+              label: AppStringKeys.accentColorPickerSave.l10n(context),
+              saving: _saving,
+              onTap: text.isEmpty || text == widget.initialValue.trim()
+                  ? null
+                  : _save,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _actionButton(
+              context,
+              label: AppStringKeys.translationSettingsAiPromptReset.l10n(
+                context,
+              ),
+              saving: false,
+              onTap: _saving || text == widget.defaultValue
+                  ? null
+                  : () => _prompt.text = widget.defaultValue,
+              kind: SettingsButtonKind.secondary,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -363,18 +387,6 @@ class _AiPromptEditorViewState extends State<_AiPromptEditorView> {
     if (_saving) return;
     setState(() => _saving = true);
     await widget.onSave(_prompt.text);
-    if (!mounted) return;
-    showToast(context, AppStringKeys.aiSaved.l10n(context));
-    Navigator.of(context).pop();
-  }
-
-  Future<void> _reset() async {
-    if (_saving) return;
-    setState(() {
-      _saving = true;
-      _prompt.text = widget.defaultValue;
-    });
-    await widget.onSave(widget.defaultValue);
     if (!mounted) return;
     showToast(context, AppStringKeys.aiSaved.l10n(context));
     Navigator.of(context).pop();
@@ -1006,9 +1018,8 @@ class _AiModelEditorViewState extends State<AiModelEditorView> {
     AiSettingsController settings,
   ) {
     final c = context.colors;
-    return GestureDetector(
+    return AppInteractiveSurface(
       key: const ValueKey('aiModelDiscoveryError'),
-      behavior: HitTestBehavior.opaque,
       onTap: () => unawaited(_loadModels(settings)),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
@@ -1319,9 +1330,8 @@ Widget _pickerRow(
     value: value,
     onTap: onTap,
     child: ExcludeSemantics(
-      child: GestureDetector(
+      child: AppInteractiveSurface(
         key: key,
-        behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 62),

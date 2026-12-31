@@ -1,8 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
+
 import '../auth/country_picker.dart';
 import '../auth/telegram_country_names.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/country_flag.dart';
 import '../components/photo_avatar.dart';
 import '../l10n/app_localizations.dart';
@@ -98,8 +100,7 @@ class ChatFirstContactCard extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  AppInteractiveSurface(
                     onTap: onOpenProfile,
                     child: Row(
                       children: [

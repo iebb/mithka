@@ -1,13 +1,18 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../app/primary_chat_launcher.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/confirm_dialog.dart';
+import '../components/empty_state.dart';
+import '../components/error_toast.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
-import '../l10n/error_text.dart';
 import '../tdlib/json_helpers.dart';
+import '../tdlib/message_kind_label.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
@@ -31,7 +36,8 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
   _GlobalMediaFilter _mediaFilter = _GlobalMediaFilter.photoAndVideo;
   int _generation = 0;
   bool _loading = false;
-  String? _error;
+  bool _failed = false;
+  bool _limitReached = false;
 
   List<_DiscoveryPeer> _channels = const [];
   List<_DiscoveryPeer> _bots = const [];
@@ -83,7 +89,8 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
     if (_tab == tab) return;
     setState(() {
       _tab = tab;
-      _error = null;
+      _failed = false;
+      _limitReached = false;
     });
     unawaited(_run(reset: true));
   }
@@ -95,7 +102,8 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
     if (reset) {
       setState(() {
         _loading = true;
-        _error = null;
+        _failed = false;
+        _limitReached = false;
         _nextOffset = '';
         _requiredStarCount = 0;
         _agreedStarCount = null;
@@ -121,9 +129,9 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
         case _DiscoveryTab.media:
           await _loadMedia(query, generation, reset: reset);
       }
-    } catch (error) {
+    } catch (_) {
       if (mounted && generation == _generation) {
-        setState(() => _error = friendlyErrorText(error));
+        setState(() => _failed = true);
       }
     }
     if (!mounted || generation != _generation) return;
@@ -195,11 +203,7 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
       _requiredStarCount = page.requiredStarCount;
       return;
     }
-    if (page.limitsExceeded) {
-      _error = AppStrings.t(
-        AppStringKeys.publicDiscoveryPostSearchLimitReached,
-      );
-    }
+    _limitReached = page.limitsExceeded;
     final hits = await _hydrateMessages(page.messages);
     if (!mounted || generation != _generation) return;
     _hits = reset ? hits : [..._hits, ...hits];
@@ -227,12 +231,13 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
     setState(() {
       _loading = true;
       _requiredStarCount = 0;
-      _error = null;
+      _failed = false;
+      _limitReached = false;
     });
     try {
       await _loadPosts(_searchController.text.trim(), generation, reset: true);
-    } catch (error) {
-      if (mounted) setState(() => _error = friendlyErrorText(error));
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
     }
     if (mounted && generation == _generation) {
       setState(() => _loading = false);
@@ -302,7 +307,8 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
           'force': false,
         });
         chatId = chat.int64('id') ?? 0;
-      } catch (_) {
+      } catch (error) {
+        if (mounted) showErrorToast(context, error);
         return;
       }
     }
@@ -347,8 +353,7 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
         children: [
           for (final tab in _DiscoveryTab.values)
             Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              child: AppInteractiveSurface(
                 onTap: () => _selectTab(tab),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.end,
@@ -392,60 +397,17 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
     return Container(
       color: c.card,
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-      child: Container(
-        height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: c.insetFill,
-          borderRadius: BorderRadius.circular(AppRadius.control),
-        ),
-        child: Row(
-          children: [
-            AppIcon(
-              HeroAppIcons.magnifyingGlass,
-              size: 17,
-              color: c.textTertiary,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                controller: _searchController,
-                onChanged: _queryChanged,
-                textInputAction: TextInputAction.search,
-                style: TextStyle(fontSize: 15, color: c.textPrimary),
-                decoration: InputDecoration(
-                  border: InputBorder.none,
-                  isDense: true,
-                  hintText: switch (_tab) {
-                    _DiscoveryTab.channels => AppStrings.t(
-                      AppStringKeys.publicDiscoverySearchChannelsAndBots,
-                    ),
-                    _DiscoveryTab.posts => AppStrings.t(
-                      AppStringKeys.publicDiscoverySearchPublicPostsOrHashtag,
-                    ),
-                    _DiscoveryTab.media => AppStrings.t(
-                      AppStringKeys.publicDiscoverySearchAllChats,
-                    ),
-                  },
-                  hintStyle: TextStyle(fontSize: 15, color: c.textTertiary),
-                ),
-              ),
-            ),
-            if (_searchController.text.isNotEmpty)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  _searchController.clear();
-                  _queryChanged('');
-                },
-                child: AppIcon(
-                  HeroAppIcons.circleXmark,
-                  size: 18,
-                  color: c.textTertiary,
-                ),
-              ),
-          ],
-        ),
+      child: SettingsSearchField(
+        controller: _searchController,
+        onChanged: _queryChanged,
+        onWhite: true,
+        hintText: switch (_tab) {
+          _DiscoveryTab.channels =>
+            AppStringKeys.publicDiscoverySearchChannelsAndBots,
+          _DiscoveryTab.posts =>
+            AppStringKeys.publicDiscoverySearchPublicPostsOrHashtag,
+          _DiscoveryTab.media => AppStringKeys.publicDiscoverySearchAllChats,
+        },
       ),
     );
   }
@@ -463,8 +425,8 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
         itemBuilder: (context, index) {
           final filter = _GlobalMediaFilter.values[index];
           final selected = filter == _mediaFilter;
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          return AppInteractiveSurface(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
             onTap: () {
               if (selected) return;
               setState(() => _mediaFilter = filter);
@@ -505,13 +467,20 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
             (_tab != _DiscoveryTab.channels && _hits.isEmpty))) {
       return const Center(child: AppActivityIndicator());
     }
-    if (_error != null &&
+    if ((_failed || _limitReached) &&
         (_tab == _DiscoveryTab.channels
             ? _channels.isEmpty && _bots.isEmpty
             : _hits.isEmpty)) {
-      return _status(
-        HeroAppIcons.triangleExclamation,
-        AppStrings.t(AppStringKeys.publicDiscoverySearchFailed),
+      // Trying again does not help against a limit.
+      if (_limitReached) {
+        return const AppEmptyState(
+          icon: HeroAppIcons.magnifyingGlass,
+          title: AppStringKeys.publicDiscoveryPostSearchLimitReached,
+        );
+      }
+      return AppEmptyState.failed(
+        title: AppStringKeys.publicDiscoverySearchFailed,
+        onRetry: () => unawaited(_run(reset: true)),
       );
     }
     return switch (_tab) {
@@ -625,8 +594,7 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
 
   Widget _peerRow(_DiscoveryPeer peer) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: () => _openPeer(peer),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 9, 8, 9),
@@ -688,25 +656,11 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
                 ),
               ),
               const SizedBox(height: 16),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _confirmPaidSearch,
-                child: Container(
-                  height: 40,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppTheme.brand,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    AppStrings.t(AppStringKeys.confirmContinue),
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: AppTheme.onBrand,
-                    ),
-                  ),
+              SizedBox(
+                width: 240,
+                child: SettingsButton(
+                  label: AppStringKeys.confirmContinue,
+                  onTap: _confirmPaidSearch,
                 ),
               ),
             ],
@@ -741,12 +695,8 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
   Widget _messageRow(_DiscoveryHit hit) {
     final c = context.colors;
     final text = hit.message.text.trim();
-    final fallback = (hit.message.contentType ?? 'message').replaceFirst(
-      'message',
-      '',
-    );
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    final fallback = messageKindLabel(hit.message.contentType ?? '');
+    return AppInteractiveSurface(
       onTap: () => _openHit(hit),
       child: Container(
         color: c.card,
@@ -818,8 +768,7 @@ class _PublicDiscoveryViewState extends State<PublicDiscoveryView> {
   }
 
   Widget _loadMoreButton() {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: _loading ? null : () => _run(reset: false),
       child: Container(
         height: 54,

@@ -1,3 +1,4 @@
+import AVFoundation
 import Cocoa
 import FlutterMacOS
 import NaturalLanguage
@@ -98,6 +99,9 @@ class MainFlutterWindow: NSWindow {
     ReducedMotionPlugin.register(
       with: flutterViewController.registrar(forPlugin: "ReducedMotionPlugin")
     )
+    DesktopMediaEditorPlugin.register(
+      with: flutterViewController.registrar(forPlugin: "DesktopMediaEditorPlugin")
+    )
     MultiWindowManagerPlugin.RegisterGeneratedPlugins = { registry in
       RegisterGeneratedPlugins(registry: registry)
       MacOSAppIconPlugin.register(
@@ -120,6 +124,9 @@ class MainFlutterWindow: NSWindow {
       )
       ReducedMotionPlugin.register(
         with: registry.registrar(forPlugin: "ReducedMotionPlugin")
+      )
+      DesktopMediaEditorPlugin.register(
+        with: registry.registrar(forPlugin: "DesktopMediaEditorPlugin")
       )
     }
 
@@ -169,6 +176,75 @@ class MainFlutterWindow: NSWindow {
         button.frame.origin.y += delta
       }
     }
+  }
+}
+
+/// Cuts a video before it is sent, without encoding it again.
+final class DesktopMediaEditorPlugin: NSObject, FlutterPlugin {
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "mithka/media_editor", binaryMessenger: registrar.messenger)
+    registrar.addMethodCallDelegate(DesktopMediaEditorPlugin(), channel: channel)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "trimVideo" else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    guard let arguments = call.arguments as? [String: Any],
+      let path = arguments["path"] as? String,
+      let start = (arguments["startMs"] as? NSNumber)?.int64Value,
+      let end = (arguments["endMs"] as? NSNumber)?.int64Value,
+      start >= 0, end > start
+    else {
+      result(Self.failure("The video trim range is invalid"))
+      return
+    }
+    Self.trimVideo(at: URL(fileURLWithPath: path), startMs: start, endMs: end) { outcome in
+      DispatchQueue.main.async {
+        switch outcome {
+        case .success(let url): result(url.path)
+        case .failure(let error): result(Self.failure(error.localizedDescription))
+        }
+      }
+    }
+  }
+
+  static func trimVideo(
+    at source: URL, startMs: Int64, endMs: Int64,
+    completion: @escaping (Result<URL, Error>) -> Void
+  ) {
+    let asset = AVURLAsset(url: source)
+    guard
+      let exporter = AVAssetExportSession(
+        asset: asset, presetName: AVAssetExportPresetPassthrough)
+    else {
+      completion(.failure(CocoaError(.fileReadUnsupportedScheme)))
+      return
+    }
+    let mp4 = exporter.supportedFileTypes.contains(.mp4)
+    let output = FileManager.default.temporaryDirectory
+      .appendingPathComponent("mithka-trim-\(UUID().uuidString)")
+      .appendingPathExtension(mp4 ? "mp4" : "mov")
+    exporter.outputURL = output
+    exporter.outputFileType = mp4 ? .mp4 : .mov
+    exporter.shouldOptimizeForNetworkUse = true
+    exporter.timeRange = CMTimeRange(
+      start: CMTime(value: startMs, timescale: 1000),
+      duration: CMTime(value: endMs - startMs, timescale: 1000))
+    exporter.exportAsynchronously {
+      if exporter.status == .completed {
+        completion(.success(output))
+      } else {
+        try? FileManager.default.removeItem(at: output)
+        completion(.failure(exporter.error ?? CocoaError(.fileWriteUnknown)))
+      }
+    }
+  }
+
+  private static func failure(_ message: String) -> FlutterError {
+    FlutterError(code: "video_trim_failed", message: message, details: nil)
   }
 }
 
@@ -374,14 +450,35 @@ final class DesktopMediaDropView: NSView {
     return ["x": point.x, "y": isFlipped ? point.y : bounds.height - point.y]
   }
 
+  /// Files dragged from Finder, which are sent from where they lie. A folder is
+  /// not a file and cannot be sent.
+  static func filePaths(from pasteboard: NSPasteboard) -> [String] {
+    let urls =
+      pasteboard.readObjects(
+        forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    return urls.filter {
+      (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true
+    }.map(\.path)
+  }
+
+  /// No plus sign over a chat for something it cannot take.
+  private func operation(for sender: NSDraggingInfo) -> NSDragOperation {
+    let pasteboard = sender.draggingPasteboard
+    let types = pasteboard.types ?? []
+    guard types.contains(.fileURL) else { return .copy }
+    return Self.filePaths(from: pasteboard).isEmpty ? [] : .copy
+  }
+
   override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-    sendEvent("dragEnteredAt", flutterPosition(sender.draggingLocation))
-    return .copy
+    let operation = operation(for: sender)
+    if operation != [] {
+      sendEvent("dragEnteredAt", flutterPosition(sender.draggingLocation))
+    }
+    return operation
   }
 
   override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-    sendEvent("dragEnteredAt", flutterPosition(sender.draggingLocation))
-    return .copy
+    draggingEntered(sender)
   }
 
   override func draggingExited(_ sender: NSDraggingInfo?) {
@@ -394,6 +491,13 @@ final class DesktopMediaDropView: NSView {
 
   override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
     let position = flutterPosition(sender.draggingLocation)
+    let files = Self.filePaths(from: sender.draggingPasteboard)
+    if !files.isEmpty {
+      let dropID = UUID().uuidString
+      sendEvent("dropStartedAt", ["id": dropID, "x": position["x"]!, "y": position["y"]!])
+      sendEvent("dropFilesAt", ["id": dropID, "paths": files])
+      return true
+    }
     let images = DesktopClipboardImagesPlugin.readImages(from: sender.draggingPasteboard, limit: 10)
     guard !images.isEmpty else {
       sendEvent("dragExited", nil)
@@ -405,7 +509,7 @@ final class DesktopMediaDropView: NSView {
       let paths = Self.storeImages(images)
       DispatchQueue.main.async {
         self?.sendEvent(
-          "dropImagesAt",
+          "dropFilesAt",
           [
             "id": dropID, "paths": paths,
           ])

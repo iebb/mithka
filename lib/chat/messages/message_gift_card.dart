@@ -12,10 +12,13 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/desktop_affordances.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_image_loader.dart';
 import '../../tdlib/td_models.dart';
@@ -240,10 +243,13 @@ class _MessageGiftCardState extends State<MessageGiftCard> {
         onTapDown: widget.onTap == null ? null : (_) => _setPressed(true),
         onTapUp: widget.onTap == null ? null : (_) => _setPressed(false),
         onTapCancel: widget.onTap == null ? null : () => _setPressed(false),
-        child: GiftTintBuilder(
-          gift: gift,
-          accountSlot: slot,
-          builder: (context, palette, probe) => card(palette, probe),
+        child: TapCursor(
+          enabled: widget.onTap != null,
+          child: GiftTintBuilder(
+            gift: gift,
+            accountSlot: slot,
+            builder: (context, palette, probe) => card(palette, probe),
+          ),
         ),
       ),
     );

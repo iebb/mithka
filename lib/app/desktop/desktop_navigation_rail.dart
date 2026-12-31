@@ -700,12 +700,16 @@ class _DesktopApplicationLanguageHeader extends StatelessWidget {
                 color: c.textSecondary,
               ),
               const SizedBox(width: AppSpacing.sm),
-              Text(
-                label,
-                style: TextStyle(
-                  color: c.textPrimary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
@@ -1096,12 +1100,16 @@ class _DesktopAddAccountRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 9),
-            Text(
-              label,
-              style: TextStyle(
-                color: AppTheme.brand,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
+            Flexible(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: AppTheme.brand,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ],

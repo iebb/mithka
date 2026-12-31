@@ -12,13 +12,14 @@ import 'package:provider/provider.dart';
 
 import '../../components/app_icons.dart';
 import '../../components/confirm_dialog.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/settings_selection_row.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
 import 'ai_settings_controller.dart';
-import 'ai_translation_prompt.dart';
+import 'ai_settings_view.dart';
 import 'translation_api.dart';
 import 'translation_controller.dart';
 
@@ -28,120 +29,6 @@ class TranslationSettingsView extends StatefulWidget {
   @override
   State<TranslationSettingsView> createState() =>
       _TranslationSettingsViewState();
-}
-
-class _AiTranslationPromptEditorView extends StatefulWidget {
-  const _AiTranslationPromptEditorView({required this.translation});
-
-  final TranslationController translation;
-
-  @override
-  State<_AiTranslationPromptEditorView> createState() =>
-      _AiTranslationPromptEditorViewState();
-}
-
-class _AiTranslationPromptEditorViewState
-    extends State<_AiTranslationPromptEditorView> {
-  late final TextEditingController _prompt;
-
-  @override
-  void initState() {
-    super.initState();
-    _prompt = TextEditingController(
-      text: widget.translation.aiTranslationPrompt,
-    );
-  }
-
-  @override
-  void dispose() {
-    _prompt.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return SettingsPageScaffold(
-      title: AppStringKeys.translationSettingsAiPrompt.l10n(context),
-      onBack: () => Navigator.of(context).pop(),
-      child: SettingsListView(
-        children: [
-          Text(
-            AppStringKeys.translationSettingsAiPromptDescription.l10n(context),
-            style: AppTextStyle.footnote(c.textSecondary).copyWith(height: 1.4),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Semantics(
-            textField: true,
-            label: AppStringKeys.translationSettingsAiPrompt.l10n(context),
-            child: SettingsPanel(
-              padding: const EdgeInsets.all(AppSpacing.xl),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 300),
-                child: TextField(
-                  key: const ValueKey('aiTranslationPromptField'),
-                  controller: _prompt,
-                  minLines: 14,
-                  maxLines: null,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  keyboardType: TextInputType.multiline,
-                  textCapitalization: TextCapitalization.sentences,
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 14,
-                    height: 1.4,
-                  ),
-                  cursorColor: AppTheme.brand,
-                  decoration: InputDecoration(
-                    border: InputBorder.none,
-                    isCollapsed: true,
-                    hintText: defaultAiTranslationPrompt.trim(),
-                    hintStyle: TextStyle(
-                      color: c.textTertiary,
-                      fontSize: 14,
-                      height: 1.4,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _actionButton(
-            label: AppStringKeys.translationSettingsAiPromptSave.l10n(context),
-            onTap: _save,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          _actionButton(
-            label: AppStringKeys.translationSettingsAiPromptReset.l10n(context),
-            onTap: () => setState(
-              () => _prompt.text = defaultAiTranslationPrompt.trim(),
-            ),
-            kind: SettingsButtonKind.secondary,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _actionButton({
-    required String label,
-    required VoidCallback onTap,
-    SettingsButtonKind kind = SettingsButtonKind.primary,
-  }) => SettingsButton(label: label, onTap: onTap, kind: kind);
-
-  void _save() {
-    if (_prompt.text.trim().isEmpty) {
-      showToast(
-        context,
-        AppStringKeys.translationSettingsAiPromptEmpty.l10n(context),
-      );
-      return;
-    }
-    widget.translation.setAiTranslationPrompt(_prompt.text);
-    Navigator.of(context).pop();
-  }
 }
 
 class _GoogleCloudTranslationProviderListView extends StatelessWidget {
@@ -272,9 +159,14 @@ class _GoogleCloudTranslationProviderEditorViewState
             label: AppStringKeys.aiServerApiKey.l10n(context),
             hint: _loadingApiKey ? '••••••••' : '',
             obscureText: _obscureApiKey,
-            trailing: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            trailing: LabeledTap(
+              label: AppStrings.t(
+                _obscureApiKey
+                    ? AppStringKeys.loginShowPassword
+                    : AppStringKeys.loginHidePassword,
+              ),
               onTap: () => setState(() => _obscureApiKey = !_obscureApiKey),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               child: Padding(
                 padding: const EdgeInsets.all(8),
                 child: AppIcon(
@@ -289,12 +181,17 @@ class _GoogleCloudTranslationProviderEditorViewState
             text: AppStringKeys.translationGoogleCloudPrivacy.l10n(context),
           ),
           const SizedBox(height: AppSpacing.lg),
-          _googleCloudActionButton(
-            context,
-            key: const ValueKey('google-cloud-provider-save'),
-            label: AppStringKeys.aiSaveProvider.l10n(context),
-            saving: _saving,
-            onTap: _loadingApiKey ? null : _save,
+          ListenableBuilder(
+            listenable: _apiKey,
+            builder: (context, _) => _googleCloudActionButton(
+              context,
+              key: const ValueKey('google-cloud-provider-save'),
+              label: AppStringKeys.aiSaveProvider.l10n(context),
+              saving: _saving,
+              onTap: _loadingApiKey || _apiKey.text.trim().isEmpty
+                  ? null
+                  : _save,
+            ),
           ),
           if (widget.provider != null) ...[
             const SizedBox(height: AppSpacing.sm),
@@ -597,9 +494,8 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
                         .l10n(context),
                 onTap: () => Navigator.of(context).push(
                   AppPageRoute<void>(
-                    pageBuilder: (_, _, _) => _AiTranslationPromptEditorView(
-                      translation: translation,
-                    ),
+                    pageBuilder: (_, _, _) =>
+                        AiTranslationPromptEditorView(translation: translation),
                   ),
                 ),
               ),

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_picker/image_picker.dart';
@@ -8,8 +9,11 @@ import 'package:mithka/l10n/app_localizations.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:wechat_assets_picker/wechat_assets_picker.dart';
+
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
+import '../components/toast.dart';
+import '../platform/adaptive_platform.dart';
 import '../platform/ohos_media_bridge.dart';
 import '../platform/ohos_support.dart';
 import '../theme/app_theme.dart';
@@ -66,10 +70,15 @@ class AppAssetPickerSelection {
   const AppAssetPickerSelection({
     required this.assets,
     required this.failedCount,
+    this.leftOutCount = 0,
   });
 
   final List<AppPickedAsset> assets;
   final int failedCount;
+
+  /// Chosen beyond the limit, which the file dialog of a computer does not
+  /// know about.
+  final int leftOutCount;
 }
 
 abstract final class AppAssetPicker {
@@ -137,11 +146,30 @@ abstract final class AppAssetPicker {
     if (isOhosTarget) {
       return pickWithOhosSystemPicker(type: type, maxAssets: maxAssets);
     }
-    Future<AppAssetPickerSelection> systemPicker() => pickWithSystemPicker(
-      type: type,
-      maxAssets: maxAssets,
-      maxVideoDuration: maxVideoDuration,
-    );
+    Future<AppAssetPickerSelection> systemPicker() async {
+      final selection = await pickWithSystemPicker(
+        type: type,
+        maxAssets: maxAssets,
+        maxVideoDuration: maxVideoDuration,
+      );
+      if (selection.leftOutCount > 0 && context.mounted) {
+        showToast(
+          context,
+          AppStrings.plural(
+            AppStringKeys.composerAttachmentsLeftOut,
+            selection.leftOutCount,
+            {'value1': selection.leftOutCount, 'value2': maxAssets},
+          ),
+          visibleFor: const Duration(seconds: 3),
+        );
+      }
+      return selection;
+    }
+
+    // Computers keep pictures in folders. The photo library grid needs a
+    // permission the sandboxed Mac app does not have, and Windows and Linux
+    // have no such library: there it gave back nothing, without a word.
+    if (isDesktopTargetPlatform()) return systemPicker();
     final mobile = Platform.isIOS || Platform.isAndroid;
     if (mobile &&
         (context.read<ThemeController?>()?.useSystemPhotoPicker ?? false)) {
@@ -229,7 +257,8 @@ abstract final class AppAssetPicker {
     }
   }
 
-  /// The platform's own picker: PHPicker on iOS, the Photo Picker on Android.
+  /// The platform's own picker: PHPicker on iOS, the Photo Picker on Android,
+  /// a file dialog on a computer.
   /// It runs out of process, so it needs no photo library permission. It
   /// returns the chosen files as they are, without the in-app picker's
   /// downscaling, thumbnails or Live Photo video.
@@ -293,6 +322,7 @@ abstract final class AppAssetPicker {
     return AppAssetPickerSelection(
       assets: List.unmodifiable(assets),
       failedCount: failedCount,
+      leftOutCount: math.max(0, files.length - maxAssets),
     );
   }
 

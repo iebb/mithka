@@ -8,13 +8,16 @@
 
 import 'dart:async';
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../app/app_navigator.dart';
 import '../app/chat_deep_link_controller.dart';
 import '../app/chat_pane.dart';
 import '../app/ipad_window_chrome.dart';
+import '../chat/admin/add_members_view.dart';
 import '../chat/admin/chat_members_view.dart';
 import '../chat/admin/group_remark_controller.dart';
 import '../chat/chat_picker_view.dart';
@@ -30,8 +33,10 @@ import '../chat/messages/message_preview_text.dart';
 import '../chat/messages/message_replies_sheet.dart';
 import '../chat/messages/pangu_spacing.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/brand_mark.dart';
 import '../components/confirm_dialog.dart';
+import '../components/labeled_tap.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -54,10 +59,10 @@ import 'topic_list_host.dart';
 import 'topic_list_row.dart';
 import 'topic_navigation.dart';
 import 'topic_post_content.dart';
+import 'topic_search_view.dart';
 import 'topic_tabs_placement.dart';
 
 export 'bot_topic_prompt.dart';
-
 export 'topic_list_actions.dart'
     show
         ForumTopicReadTarget,
@@ -1693,9 +1698,7 @@ class _TopicChatViewState extends State<TopicChatView> {
 
   Future<void> _openSearch() async {
     final topicId = await Navigator.of(context).push<int>(
-      MaterialPageRoute(
-        builder: (_) => _TopicSearchView(chat: widget.chat, topics: _topics),
-      ),
+      MaterialPageRoute(builder: (_) => TopicSearchView(chat: widget.chat)),
     );
     if (!mounted || topicId == null) return;
     _selectTopic(topicId);
@@ -1717,7 +1720,8 @@ class _TopicChatViewState extends State<TopicChatView> {
         builder: (_) => _TopicChannelSettingsView(
           chat: widget.chat,
           currentTopic: currentTopic,
-          topics: _topics,
+          canManage: _canManageTopics,
+          canDelete: currentTopic != null && _canDeleteTopic(currentTopic),
           onOpenMessages: () {
             Navigator.of(context).pop();
             final topic = currentTopic;
@@ -2149,9 +2153,9 @@ class _TopicChatViewState extends State<TopicChatView> {
                   child: Row(
                     children: [
                       if (widget.showBackButton)
-                        GestureDetector(
+                        LabeledTap(
                           key: const ValueKey('topic-header-back'),
-                          behavior: HitTestBehavior.opaque,
+                          label: AppStrings.t(AppStringKeys.navigationBack),
                           onTap:
                               widget.onBack ??
                               () => Navigator.of(context).maybePop(),
@@ -2176,9 +2180,9 @@ class _TopicChatViewState extends State<TopicChatView> {
                       ),
                       const SizedBox(width: 10),
                       Expanded(child: _headerTitleBlock(title)),
-                      GestureDetector(
+                      LabeledTap(
                         key: const ValueKey('topic-header-search'),
-                        behavior: HitTestBehavior.opaque,
+                        label: AppStrings.t(AppStringKeys.topicChatSearch),
                         onTap: _openSearch,
                         child: Padding(
                           padding: const EdgeInsets.all(4),
@@ -2191,9 +2195,11 @@ class _TopicChatViewState extends State<TopicChatView> {
                       ),
                       if (listHiddenByUser) ...[
                         const SizedBox(width: AppSpacing.md),
-                        GestureDetector(
+                        LabeledTap(
                           key: const ValueKey('topic-header-list'),
-                          behavior: HitTestBehavior.opaque,
+                          label: AppStrings.t(
+                            AppStringKeys.groupAdministrationForumTopics,
+                          ),
                           onTap: () =>
                               context.read<TopicListHost?>()?.showList(),
                           child: Padding(
@@ -2207,9 +2213,9 @@ class _TopicChatViewState extends State<TopicChatView> {
                         ),
                       ],
                       const SizedBox(width: AppSpacing.md),
-                      GestureDetector(
+                      LabeledTap(
                         key: const ValueKey('topic-header-chat-mode'),
-                        behavior: HitTestBehavior.opaque,
+                        label: AppStrings.t(AppStringKeys.topicChatViewAsChat),
                         onTap: _openChatView,
                         child: Padding(
                           padding: const EdgeInsets.all(4),
@@ -2224,9 +2230,11 @@ class _TopicChatViewState extends State<TopicChatView> {
                           _canCreateTopics &&
                           (!_topicListOverlaid || _hasForumTabs)) ...[
                         const SizedBox(width: AppSpacing.md),
-                        GestureDetector(
+                        LabeledTap(
                           key: const ValueKey('topic-header-create-topic'),
-                          behavior: HitTestBehavior.opaque,
+                          label: AppStrings.t(
+                            AppStringKeys.groupAdministrationNewTopic,
+                          ),
                           onTap: _openCreateTopicDialog,
                           child: Padding(
                             padding: const EdgeInsets.all(4),
@@ -2240,9 +2248,11 @@ class _TopicChatViewState extends State<TopicChatView> {
                       ],
                       if (showsGroupTopicControls(widget.chat)) ...[
                         const SizedBox(width: AppSpacing.xl),
-                        GestureDetector(
+                        LabeledTap(
                           key: const ValueKey('topic-header-settings'),
-                          behavior: HitTestBehavior.opaque,
+                          label: AppStrings.t(
+                            AppStringKeys.topicChatChannelSettings,
+                          ),
                           onTap: _openSettings,
                           child: Padding(
                             padding: const EdgeInsets.all(4),
@@ -2713,392 +2723,6 @@ class _ExtraReactions extends StatelessWidget {
   }
 }
 
-class _TopicSearchView extends StatefulWidget {
-  const _TopicSearchView({required this.chat, required this.topics});
-
-  final ChatSummary chat;
-  final List<_ForumTopic> topics;
-
-  @override
-  State<_TopicSearchView> createState() => _TopicSearchViewState();
-}
-
-class _TopicSearchViewState extends State<_TopicSearchView> {
-  final _controller = TextEditingController();
-  Timer? _debounce;
-  List<ChatMessage> _results = const [];
-  List<_TopicNameSearchHit> _topicResults = const [];
-  bool _loading = false;
-
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _changed(String value) {
-    setState(() {});
-    _debounce?.cancel();
-    if (value.trim().isEmpty) {
-      setState(() {
-        _results = const [];
-        _topicResults = const [];
-      });
-      return;
-    }
-    _debounce = Timer(const Duration(milliseconds: 300), () => _run(value));
-  }
-
-  Future<void> _run(String query) async {
-    setState(() => _loading = true);
-    try {
-      final responses = await Future.wait([
-        TdClient.shared.query({
-          '@type': 'getForumTopics',
-          'chat_id': widget.chat.id,
-          'query': query,
-          'offset_date': 0,
-          'offset_message_id': 0,
-          'offset_forum_topic_id': 0,
-          'limit': 50,
-        }),
-        TdClient.shared.query({
-          '@type': 'searchChatMessages',
-          'chat_id': widget.chat.id,
-          'topic_id': null,
-          'query': query,
-          'sender_id': null,
-          'from_message_id': 0,
-          'offset': 0,
-          'limit': 50,
-          'filter': {'@type': 'searchMessagesFilterEmpty'},
-        }),
-      ]);
-      final results =
-          (responses[1].objects('messages') ?? const <Map<String, dynamic>>[])
-              .map(TDParse.message)
-              .whereType<ChatMessage>()
-              .where((message) => !message.isService)
-              .toList();
-      final topicResults = <_TopicNameSearchHit>[];
-      for (final topic
-          in responses[0].objects('topics') ?? const <Map<String, dynamic>>[]) {
-        final info = topic.obj('info') ?? topic;
-        final id = info.integer('forum_topic_id');
-        final name = info.str('name');
-        if (id == null || id == 0 || name == null || name.isEmpty) continue;
-        topicResults.add(_TopicNameSearchHit(id: id, name: name));
-      }
-      if (!mounted || query != _controller.text) return;
-      setState(() {
-        _results = results;
-        _topicResults = topicResults;
-        _loading = false;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return Scaffold(
-      backgroundColor: c.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 10, 14, 12),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: AppIcon(
-                      HeroAppIcons.chevronLeft,
-                      color: c.textPrimary,
-                    ),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Container(
-                      height: 42,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: c.insetFill,
-                        borderRadius: BorderRadius.circular(AppRadius.control),
-                      ),
-                      child: TextField(
-                        controller: _controller,
-                        autofocus: true,
-                        onChanged: _changed,
-                        style: TextStyle(fontSize: 16, color: c.textPrimary),
-                        decoration: InputDecoration(
-                          border: InputBorder.none,
-                          icon: AppIcon(
-                            HeroAppIcons.magnifyingGlass,
-                            color: c.textTertiary,
-                          ),
-                          hintText: AppStrings.t(AppStringKeys.topicChatSearch),
-                          suffixIcon: _controller.text.isEmpty
-                              ? null
-                              : IconButton(
-                                  icon: AppIcon(
-                                    HeroAppIcons.circleXmark,
-                                    color: c.textTertiary,
-                                  ),
-                                  onPressed: () {
-                                    _controller.clear();
-                                    _changed('');
-                                  },
-                                ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text(
-                      AppStringKeys.countryPickerCancel.l10n(context),
-                      style: TextStyle(color: AppTheme.brand),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
-              child: Row(
-                children: [
-                  _filterPill(c, AppStringKeys.topicChatSelectSection),
-                  const SizedBox(width: 10),
-                  _filterPill(c, AppStringKeys.topicChatSelectTime),
-                  const Spacer(),
-                  Text(
-                    AppStringKeys.topicChatMostRelevant.l10n(context),
-                    style: TextStyle(color: c.textPrimary),
-                  ),
-                  const SizedBox(width: 3),
-                  const AppIcon(HeroAppIcons.arrowsUpDown, size: 17),
-                ],
-              ),
-            ),
-            Expanded(
-              child: _loading
-                  ? const Center(child: AppActivityIndicator(size: 24))
-                  : _searchResults(c),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _searchResults(AppColors c) {
-    if (_topicResults.isEmpty && _results.isEmpty) {
-      return Center(
-        child: Text(
-          AppStringKeys.chatSearchNoMessagesFound.l10n(context),
-          style: TextStyle(fontSize: 14, color: c.textTertiary),
-        ),
-      );
-    }
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-      children: [
-        if (_topicResults.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 8, bottom: 6),
-            child: Text(
-              AppStringKeys.topicChatSelectSection.l10n(context),
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: c.textSecondary,
-              ),
-            ),
-          ),
-          for (final topic in _topicResults)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => Navigator.of(context).pop(topic.id),
-              child: Container(
-                height: 52,
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: c.divider)),
-                ),
-                child: Row(
-                  children: [
-                    AppIcon(
-                      HeroAppIcons.comments,
-                      size: 20,
-                      color: AppTheme.brand,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        topic.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 15, color: c.textPrimary),
-                      ),
-                    ),
-                    AppIcon(
-                      HeroAppIcons.chevronRight,
-                      size: 15,
-                      color: c.textTertiary,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-        if (_results.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 14, bottom: 2),
-            child: Text(
-              AppStringKeys.chatSearchMessageResultLabel.l10n(context),
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: c.textSecondary,
-              ),
-            ),
-          ),
-          for (final message in _results)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => pushAppChatRoute(
-                context,
-                AppChatPageRoute(
-                  builder: (_) => ChatView(
-                    chatId: widget.chat.id,
-                    title: widget.chat.title,
-                    initialMessageId: message.id,
-                  ),
-                ),
-              ),
-              child: Column(
-                children: [
-                  _SearchResultRow(message: message),
-                  Divider(height: 1, color: c.divider),
-                ],
-              ),
-            ),
-        ],
-      ],
-    );
-  }
-
-  Widget _filterPill(AppColors c, String text) {
-    return Container(
-      height: 34,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        border: Border.all(color: c.divider),
-        borderRadius: BorderRadius.circular(17),
-      ),
-      child: Row(
-        children: [
-          Text(
-            text.l10n(context),
-            style: TextStyle(fontSize: 14, color: c.textPrimary),
-          ),
-          const SizedBox(width: 6),
-          AppIcon(HeroAppIcons.chevronDown, size: 14, color: c.textPrimary),
-        ],
-      ),
-    );
-  }
-}
-
-class _TopicNameSearchHit {
-  const _TopicNameSearchHit({required this.id, required this.name});
-
-  final int id;
-  final String name;
-}
-
-class _SearchResultRow extends StatelessWidget {
-  const _SearchResultRow({required this.message});
-
-  final ChatMessage message;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final name = message.senderName ?? AppStringKeys.topicChatUsers;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          PhotoAvatar(title: name, photo: message.senderPhoto, size: 38),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    color: c.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (message.text.trim().isNotEmpty)
-                  Text(
-                    message.text,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      height: 1.35,
-                      color: c.textPrimary,
-                    ),
-                  ),
-                if (message.image != null) ...[
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    child: SizedBox(
-                      width: 160,
-                      height: 92,
-                      child: TDImage(photo: message.image, cornerRadius: 6),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Text(
-                      DateText.listLabel(message.date),
-                      style: TextStyle(fontSize: 13, color: c.textTertiary),
-                    ),
-                    const Spacer(),
-                    Text(
-                      AppStrings.t(AppStringKeys.topicChatLikeCommentSummary, {
-                        'value1': message.reactions.fold<int>(
-                          0,
-                          (sum, item) => sum + item.count,
-                        ),
-                        'value2': message.commentCount,
-                      }),
-                      style: TextStyle(fontSize: 13, color: c.textTertiary),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _TopicMemberInfo {
   const _TopicMemberInfo({required this.name, this.photo});
 
@@ -3110,14 +2734,18 @@ class _TopicChannelSettingsView extends StatefulWidget {
   const _TopicChannelSettingsView({
     required this.chat,
     required this.currentTopic,
-    required this.topics,
+    this.canManage = false,
+    this.canDelete = false,
     required this.onOpenMessages,
     required this.onTopicChanged,
   });
 
   final ChatSummary chat;
   final _ForumTopic? currentTopic;
-  final List<_ForumTopic> topics;
+
+  /// Whether this account may pin [currentTopic], and delete it.
+  final bool canManage;
+  final bool canDelete;
   final VoidCallback onOpenMessages;
   final Future<void> Function() onTopicChanged;
 
@@ -3130,6 +2758,7 @@ class _TopicChannelSettingsViewState extends State<_TopicChannelSettingsView> {
   final _members = <_TopicMemberInfo>[];
   int _memberCount = 0;
   bool _loadingMembers = true;
+  bool _canInvite = false;
   String _myProfileName = '';
   String? _shareLink;
   late bool _topicPinned = widget.currentTopic?.isPinned ?? false;
@@ -3157,6 +2786,7 @@ class _TopicChannelSettingsViewState extends State<_TopicChannelSettingsView> {
         'chat_id': widget.chat.id,
       });
       final type = chat.obj('type');
+      unawaited(_loadCanInvite(chat));
       String? resolvedShareLink;
       List<Map<String, dynamic>> raw = [];
       if (type?.type == 'chatTypeBasicGroup') {
@@ -3305,38 +2935,72 @@ class _TopicChannelSettingsViewState extends State<_TopicChannelSettingsView> {
 
   String _tdActionError(String fallback, Object error) {
     if (error is TdError && error.message.trim().isNotEmpty) {
-      return '$fallback：${error.message.trim()}';
+      return '$fallback: ${error.message.trim()}';
     }
     final text = error.toString().trim();
-    return text.isEmpty ? fallback : '$fallback：$text';
+    return text.isEmpty ? fallback : '$fallback: $text';
   }
 
-  Future<void> _exitTopic() async {
+  Future<void> _loadCanInvite(Map<String, dynamic> chat) async {
+    final everyone =
+        chat.obj('permissions')?.boolean('can_invite_users') ?? false;
+    try {
+      final me = await TdClient.shared.query({'@type': 'getMe'});
+      final member = await TdClient.shared.query({
+        '@type': 'getChatMember',
+        'chat_id': widget.chat.id,
+        'member_id': {
+          '@type': 'messageSenderUser',
+          'user_id': me.int64('id') ?? 0,
+        },
+      });
+      final status = member.obj('status');
+      final allowed = switch (status?.type) {
+        'chatMemberStatusCreator' => true,
+        'chatMemberStatusAdministrator' =>
+          status?.obj('rights')?.boolean('can_invite_users') ?? false,
+        'chatMemberStatusMember' => everyone,
+        'chatMemberStatusRestricted' =>
+          everyone &&
+              (status?.obj('permissions')?.boolean('can_invite_users') ??
+                  false),
+        _ => false,
+      };
+      if (mounted) setState(() => _canInvite = allowed);
+    } catch (_) {
+      // Unknown stays hidden.
+    }
+  }
+
+  /// Telegram has no way to leave one topic; this removes it for everyone.
+  Future<void> _deleteTopic() async {
     final topic = _topic;
-    if (topic == null) return;
+    if (topic == null || !widget.canDelete) return;
     final ok = await confirmDialog(
       context,
-      title: AppStringKeys.topicChatLeaveChannel,
-      message: AppStrings.t(AppStringKeys.topicChatLeaveChannelConfirm, {
-        'value1': topic.name,
-      }),
-      confirmText: AppStringKeys.topicChatLeave,
+      title: AppStrings.t(
+        AppStringKeys.groupAdministrationDeleteTopicAndMessages,
+        {'value1': topic.name},
+      ),
+      confirmText: AppStringKeys.chatDelete,
       destructive: true,
     );
-    if (!ok) return;
+    if (!ok || !mounted) return;
     try {
-      await TdClient.shared.query({
-        '@type': 'deleteForumTopic',
-        'chat_id': widget.chat.id,
-        'forum_topic_id': topic.id,
-        'message_thread_id': topic.id,
-      });
+      await TdClient.shared.query(
+        deleteForumTopicRequest(chatId: widget.chat.id, forumTopicId: topic.id),
+      );
       await widget.onTopicChanged();
       if (mounted) Navigator.of(context).pop();
-    } catch (_) {
-      if (mounted) {
-        showToast(context, AppStringKeys.topicChatLeaveChannelFailed);
-      }
+    } catch (error) {
+      if (!mounted) return;
+      showToast(
+        context,
+        AppStrings.t(
+          AppStringKeys.groupAdministrationCouldnTDeleteTopicValue1,
+          {'value1': error},
+        ),
+      );
     }
   }
 
@@ -3344,241 +3008,192 @@ class _TopicChannelSettingsViewState extends State<_TopicChannelSettingsView> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final topic = _topic;
-    return Scaffold(
+    return SettingsPageScaffold(
       key: const ValueKey('topic-settings'),
-      backgroundColor: c.groupedBackground,
-      body: SafeArea(
-        child: Column(
-          children: [
-            SizedBox(
-              height: 58,
-              child: Row(
-                children: [
-                  IconButton(
-                    key: const ValueKey('topic-settings-back'),
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: AppIcon(
-                      HeroAppIcons.chevronLeft,
-                      color: c.textPrimary,
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      AppStrings.t(
-                        AppStringKeys.topicChatChannelSettings,
-                      ).l10n(context),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                        color: c.textPrimary,
+      title: AppStrings.t(AppStringKeys.topicChatChannelSettings),
+      onBack: () => Navigator.of(context).pop(),
+      trailing: switch (_shareLink) {
+        final link? => LabeledTap(
+          key: const ValueKey('topic-settings-share'),
+          label: AppStrings.t(AppStringKeys.profileDetailCopyLink),
+          onTap: () async {
+            await Clipboard.setData(ClipboardData(text: link));
+            if (context.mounted) {
+              showToast(context, AppStringKeys.qrScannerCopied);
+            }
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: AppIcon(HeroAppIcons.link, size: 22, color: c.textPrimary),
+          ),
+        ),
+        null => null,
+      },
+      child: SettingsListView(
+        children: [
+          SettingsPanel(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                PhotoAvatar(
+                  title: widget.chat.title,
+                  photo: widget.chat.photo,
+                  size: 56,
+                  square: true,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.chat.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                          color: c.textPrimary,
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: 4),
+                      Text(
+                        AppStrings.t(AppStringKeys.topicChatChannelNumber, {
+                          'value1': widget.chat.id.abs(),
+                        }),
+                        style: TextStyle(fontSize: 13, color: c.textSecondary),
+                      ),
+                    ],
                   ),
-                  if (_shareLink case final link?)
-                    IconButton(
-                      key: const ValueKey('topic-settings-share'),
-                      onPressed: () async {
-                        await Clipboard.setData(ClipboardData(text: link));
-                        if (context.mounted) {
-                          showToast(context, AppStringKeys.qrScannerCopied);
-                        }
-                      },
-                      icon: AppIcon(HeroAppIcons.share, color: c.textPrimary),
-                    )
-                  else
-                    const SizedBox(width: 48),
-                ],
-              ),
+                ),
+              ],
             ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
-                children: [
-                  Row(
-                    children: [
-                      PhotoAvatar(
-                        title: widget.chat.title,
-                        photo: widget.chat.photo,
-                        size: 72,
-                        square: true,
+          ),
+          const SizedBox(height: 16),
+          SettingsCard(
+            children: [
+              SettingsRow(
+                key: const ValueKey('topic-settings-members'),
+                title: AppStrings.t(AppStringKeys.topicChatChannelMembers),
+                value: _loadingMembers
+                    ? AppStrings.t(AppStringKeys.topicChatLoading)
+                    : AppStrings.plural(
+                        AppStringKeys.topicChatMemberCount,
+                        _memberCount,
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              widget.chat.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w600,
-                                color: c.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              AppStrings.t(
-                                AppStringKeys.topicChatChannelNumber,
-                                {'value1': widget.chat.id.abs()},
-                              ).l10n(context),
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: c.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      AppIcon(
-                        HeroAppIcons.qrcode,
-                        size: 26,
-                        color: c.textPrimary,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 22),
-                  SettingsCard(
-                    children: [
-                      SettingsRow(
-                        key: const ValueKey('topic-settings-members'),
-                        title: AppStrings.t(
-                          AppStringKeys.topicChatChannelMembers,
-                        ),
-                        value: _loadingMembers
-                            ? AppStrings.t(AppStringKeys.topicChatLoading)
-                            : AppStrings.plural(
-                                AppStringKeys.topicChatMemberCount,
-                                _memberCount,
-                              ),
-                        onTap: _openMembers,
-                      ),
-                      _memberStrip(c),
-                    ],
-                  ),
-                  if (_myProfileName.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    SettingsCard(
-                      children: [
-                        SettingsRow(
-                          title: AppStringKeys.topicChatMyProfile,
-                          value: _myProfileName,
-                        ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  SettingsCard(
-                    children: [
-                      SettingsRow(
-                        title: AppStrings.t(
-                          AppStringKeys.topicChatChannelMessages,
-                        ),
-                        value:
-                            topic?.name ??
-                            AppStrings.t(AppStringKeys.topicChatAllTopics),
-                        onTap: widget.onOpenMessages,
-                      ),
-                      SettingsSwitchRow(
-                        title: AppStrings.t(AppStringKeys.topicChatPinToggle),
-                        value: _topicPinned,
-                        onChanged: topic == null
-                            ? (_) {}
-                            : (value) => unawaited(_setTopicPinned(value)),
-                      ),
-                      SettingsSwitchRow(
-                        title: AppStrings.t(
-                          AppStringKeys.topicChatMuteMessagesToggle,
-                        ),
-                        value: _topicMuted,
-                        onChanged: topic == null
-                            ? (_) {}
-                            : (value) => unawaited(_setTopicMuted(value)),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  if (topic != null)
-                    SettingsCard(
-                      children: [
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: _exitTopic,
-                          child: Center(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              child: Text(
-                                AppStrings.t(
-                                  AppStringKeys.topicChatLeaveChannel,
-                                ).l10n(context),
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  color: Color(0xFFFF3B30),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                ],
+                onTap: _openMembers,
               ),
+              if (_members.isNotEmpty || _canInvite) _memberStrip(c),
+            ],
+          ),
+          if (_myProfileName.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            SettingsCard(
+              children: [
+                SettingsRow(
+                  title: AppStringKeys.topicChatMyProfile,
+                  value: _myProfileName,
+                  showChevron: false,
+                ),
+              ],
             ),
           ],
-        ),
+          const SizedBox(height: 16),
+          SettingsCard.rows(
+            rows: [
+              SettingsRow(
+                title: AppStrings.t(AppStringKeys.topicChatChannelMessages),
+                value:
+                    topic?.name ??
+                    AppStrings.t(AppStringKeys.topicChatAllTopics),
+                onTap: widget.onOpenMessages,
+              ),
+              if (topic != null && widget.canManage)
+                SettingsSwitchRow(
+                  title: AppStrings.t(AppStringKeys.topicChatPinToggle),
+                  value: _topicPinned,
+                  onChanged: (value) => unawaited(_setTopicPinned(value)),
+                ),
+              if (topic != null)
+                SettingsSwitchRow(
+                  title: AppStrings.t(
+                    AppStringKeys.topicChatMuteMessagesToggle,
+                  ),
+                  value: _topicMuted,
+                  onChanged: (value) => unawaited(_setTopicMuted(value)),
+                ),
+            ],
+          ),
+          if (widget.canDelete) ...[
+            const SizedBox(height: 22),
+            SettingsButton(
+              label: AppStringKeys.deleteTopic,
+              kind: SettingsButtonKind.destructive,
+              onTap: _deleteTopic,
+            ),
+          ],
+        ],
       ),
     );
   }
 
   Widget _memberStrip(AppColors c) {
-    final people = _members.take(4).toList();
+    Widget tile(String name, Widget picture) => Column(
+      children: [
+        picture,
+        const SizedBox(height: 6),
+        Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 12, color: c.textSecondary),
+        ),
+      ],
+    );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       child: Row(
         children: [
-          for (final person in people) ...[
+          for (final person in _members.take(4))
             Expanded(
-              child: Column(
-                children: [
+              child: AppInteractiveSurface(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                onTap: _openMembers,
+                child: tile(
+                  person.name,
                   PhotoAvatar(
                     title: person.name,
                     photo: person.photo,
                     size: 42,
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    person.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: c.textSecondary),
-                  ),
-                ],
+                ),
               ),
             ),
-          ],
-          Expanded(
-            child: Column(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: c.insetFill,
-                    shape: BoxShape.circle,
+          if (_canInvite)
+            Expanded(
+              child: AppInteractiveSurface(
+                key: const ValueKey('topic-settings-invite'),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => AddMembersView(chatId: widget.chat.id),
                   ),
-                  child: AppIcon(HeroAppIcons.plus, color: c.textSecondary),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  AppStringKeys.topicChatInvite.l10n(context),
-                  style: TextStyle(fontSize: 12, color: c.textSecondary),
+                child: tile(
+                  AppStrings.t(AppStringKeys.topicChatInvite),
+                  Container(
+                    width: 42,
+                    height: 42,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: c.insetFill,
+                      shape: BoxShape.circle,
+                    ),
+                    child: AppIcon(HeroAppIcons.plus, color: c.textSecondary),
+                  ),
                 ),
-              ],
+              ),
             ),
-          ),
         ],
       ),
     );

@@ -272,6 +272,51 @@ class _DesktopPrimaryHotkeyBindingsState
   static bool get _hasMenuBar =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_hasMenuBar) unawaited(_nameMenus(AppLocalizations.of(context)));
+  }
+
+  /// The menu bar follows the app's language, which need not be the system's.
+  Future<void> _nameMenus(AppLocalizations l10n) async {
+    try {
+      await _menuChannel.invokeMethod<void>('setTitles', {
+        'services': l10n.t(AppStringKeys.menuServices),
+        'edit': l10n.t(AppStringKeys.menuEdit),
+        'view': l10n.t(AppStringKeys.menuView),
+        'window': l10n.t(AppStringKeys.menuWindow),
+        'help': l10n.t(AppStringKeys.menuHelp),
+        'orderFrontStandardAboutPanel:': l10n.t(
+          AppStringKeys.settingsAboutMithka,
+        ),
+        'openMithkaSettings:': '${l10n.t(AppStringKeys.profileSettings)}…',
+        'hide:': l10n.t(AppStringKeys.menuHideApp),
+        'hideOtherApplications:': l10n.t(AppStringKeys.menuHideOthers),
+        'unhideAllApplications:': l10n.t(AppStringKeys.menuShowAll),
+        'terminate:': l10n.t(AppStringKeys.menuQuitApp),
+        'undo:': l10n.t(AppStringKeys.menuUndo),
+        'redo:': l10n.t(AppStringKeys.menuRedo),
+        'cut:': l10n.t(AppStringKeys.menuCut),
+        'copy:': l10n.t(AppStringKeys.messageActionCopy),
+        'paste:': l10n.t(AppStringKeys.menuPaste),
+        'pasteAsPlainText:': l10n.t(AppStringKeys.menuPasteMatchStyle),
+        'delete:': l10n.t(AppStringKeys.chatDelete),
+        'selectAll:': l10n.t(AppStringKeys.menuSelectAll),
+        'performClose:': l10n.t(AppStringKeys.menuCloseWindow),
+        'performMiniaturize:': l10n.t(AppStringKeys.menuMinimize),
+        'performZoom:': l10n.t(AppStringKeys.menuZoom),
+        'arrangeInFront:': l10n.t(AppStringKeys.menuBringAllToFront),
+        'showMainWindow': l10n.t(AppStringKeys.menuShowApp),
+        'quitApplication': l10n.t(AppStringKeys.menuQuitApp),
+      });
+    } on MissingPluginException {
+      // A runner without the menu keeps its English titles.
+    } on PlatformException {
+      // As above.
+    }
+  }
+
   /// Settings in the macOS menu bar. It works from every window, and while the
   /// main one is hidden, but not past the app lock.
   Future<void> _handleMenu(MethodCall call) async {

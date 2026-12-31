@@ -991,7 +991,11 @@ class _MithkaVideoOnDemandPanelState extends State<_MithkaVideoOnDemandPanel> {
                   widget.wide ? 10 : 8,
                   8,
                 ),
-                itemExtent: 100,
+                itemExtent: AppMetric.rowExtentFor(
+                  context,
+                  base: 100,
+                  lines: const [13, 13, 12, 12],
+                ),
                 itemCount: widget.queue.items.length,
                 itemBuilder: (context, index) => _item(index),
               ),
@@ -1009,15 +1013,18 @@ class _MithkaVideoOnDemandPanelState extends State<_MithkaVideoOnDemandPanel> {
                 ),
                 child: Row(
                   children: [
-                    Text(
-                      AppStrings.t(AppStringKeys.videoPlayerAutoplay),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w400,
+                    Expanded(
+                      child: Text(
+                        AppStrings.t(AppStringKeys.videoPlayerAutoplay),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w400,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    const Spacer(),
                     _autoplayToggle(),
                   ],
                 ),
@@ -2259,12 +2266,19 @@ class _FocusableVideoTextButtonState extends State<_FocusableVideoTextButton> {
                   : null,
               borderRadius: BorderRadius.circular(AppRadius.control),
             ),
-            child: SizedBox(
-              width: widget.size.width,
-              height: widget.size.height,
+            // At least this large; a longer word makes it wider.
+            child: Container(
+              constraints: BoxConstraints(
+                minWidth: widget.size.width,
+                minHeight: widget.size.height,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
                 child: Text(
                   widget.text,
+                  maxLines: 1,
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: widget.fontSize,

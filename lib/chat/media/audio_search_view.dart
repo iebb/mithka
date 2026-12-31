@@ -11,11 +11,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
-import '../../app/ipad_window_chrome.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
+import '../../components/empty_state.dart';
 import '../../components/labeled_tap.dart';
+import '../../components/list_keyboard.dart';
 import '../../components/photo_avatar.dart';
-import '../../components/settings_window_chrome.dart';
+import '../../components/search_page_header.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../tdlib/json_helpers.dart';
@@ -109,16 +111,23 @@ class _AudioSearchViewState extends State<AudioSearchView> {
     _debounce = Timer(const Duration(milliseconds: 350), () => _search(q));
   }
 
-  Future<void> _search(String q) async {
-    setState(() => _loading = true);
+  bool _failed = false;
+
+  /// Where the next page starts; empty when there is none.
+  String _nextOffset = '';
+
+  Future<void> _search(String q, {bool more = false}) async {
+    if (more && (_loading || _nextOffset.isEmpty)) return;
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
     try {
       final res = await _client.query({
         '@type': 'searchMessages',
         'chat_list': {'@type': 'chatListMain'},
         'query': q,
-        'offset_date': 0,
-        'offset_chat_id': 0,
-        'offset_message_id': 0,
+        'offset': more ? _nextOffset : '',
         'limit': 50,
         'filter': {'@type': 'searchMessagesFilterAudio'},
         'min_date': 0,
@@ -134,18 +143,25 @@ class _AudioSearchViewState extends State<AudioSearchView> {
         }
         results.add(_AudioResult(sourceChatId: sourceChatId, message: message));
       }
-      for (final r in results.take(12)) {
-        unawaited(_resolveSource(r.sourceChatId));
+      for (final id in {for (final r in results) r.sourceChatId}) {
+        unawaited(_resolveSource(id));
       }
       if (!mounted || q != _query.trim()) return;
       setState(() {
-        _results = results;
+        _results = more ? [..._results, ...results] : results;
+        _nextOffset = res.str('next_offset') ?? '';
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
-      setState(() => _loading = false);
-      showToast(context, AppStrings.t(AppStringKeys.audioSearchFailed));
+      // The answer to an older search says nothing about this one.
+      if (!mounted || q != _query.trim()) return;
+      setState(() {
+        _loading = false;
+        _failed = _results.isEmpty;
+      });
+      if (more) {
+        showToast(context, AppStrings.t(AppStringKeys.audioSearchFailed));
+      }
     }
   }
 
@@ -233,115 +249,26 @@ class _AudioSearchViewState extends State<AudioSearchView> {
     );
   }
 
-  Widget _header() {
-    final c = context.colors;
-    return Container(
-      padding: headerChromePaddingOf(context),
-      decoration: BoxDecoration(
-        color: c.navBar,
-        border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
-      ),
-      child: SizedBox(
-        height: 50,
-        child: Stack(
-          children: [
-            // The header's own empty chrome carries the drag the missing
-            // title bar used to provide. It sits behind the row, so the
-            // search field keeps every gesture of its own.
-            Positioned.fill(
-              child: settingsWindowDragRegion(context, const SizedBox.expand()),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              child: Row(
-                children: [
-                  if (widget.showBackButton)
-                    LabeledTap(
-                      label: AppStrings.t(AppStringKeys.navigationBack),
-                      onTap: () => unawaited(_close()),
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 10),
-                        child: AppIcon(
-                          HeroAppIcons.chevronLeft,
-                          size: 22,
-                          color: c.textPrimary,
-                        ),
-                      ),
-                    ),
-                  Expanded(child: _searchField()),
-                  if (widget.onPickLocal != null ||
-                      widget.onPickLocalInWindow != null) ...[
-                    const SizedBox(width: 10),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _pickingLocal ? null : _pickLocal,
-                      child: AppIcon(
-                        HeroAppIcons.folder,
-                        size: 21,
-                        color: AppTheme.brand,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _searchField() {
-    final c = context.colors;
-    return Container(
-      height: 34,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: c.insetFill,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        children: [
-          AppIcon(
-            HeroAppIcons.magnifyingGlass,
-            size: 15,
-            color: c.textTertiary,
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: TextField(
-              controller: _controller,
-              focusNode: _focus,
-              autocorrect: false,
-              textInputAction: TextInputAction.search,
-              style: TextStyle(fontSize: 15, color: c.textPrimary),
-              decoration: InputDecoration(
-                hintText: AppStrings.t(
-                  AppStringKeys.audioSearchTelegramAudioTitle,
-                ),
-                border: InputBorder.none,
-                isCollapsed: true,
-              ),
-              onChanged: _onChanged,
-              onSubmitted: (v) => _search(v.trim()),
+  Widget _header() => SearchPageHeader(
+    controller: _controller,
+    focusNode: _focus,
+    hintText: AppStringKeys.audioSearchTelegramAudioTitle,
+    onChanged: _onChanged,
+    onSubmitted: (v) => _search(v.trim()),
+    onBack: widget.showBackButton ? () => unawaited(_close()) : null,
+    trailing: widget.onPickLocal == null && widget.onPickLocalInWindow == null
+        ? null
+        : LabeledTap(
+            label: AppStrings.t(AppStringKeys.searchTabFiles),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            onTap: _pickingLocal ? null : _pickLocal,
+            child: AppIcon(
+              HeroAppIcons.folder,
+              size: 21,
+              color: AppTheme.brand,
             ),
           ),
-          if (_query.isNotEmpty)
-            GestureDetector(
-              onTap: () {
-                _controller.clear();
-                _onChanged('');
-              },
-              child: AppIcon(
-                HeroAppIcons.xmark,
-                size: 16,
-                color: c.textTertiary,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  );
 
   Widget _body() {
     final c = context.colors;
@@ -356,6 +283,12 @@ class _AudioSearchViewState extends State<AudioSearchView> {
         ),
       );
     }
+    if (_failed && _results.isEmpty) {
+      return AppEmptyState.failed(
+        title: AppStringKeys.audioSearchFailed,
+        onRetry: () => unawaited(_search(_query.trim())),
+      );
+    }
     if (_results.isEmpty) {
       return Center(
         child: Text(
@@ -364,10 +297,23 @@ class _AudioSearchViewState extends State<AudioSearchView> {
         ),
       );
     }
-    return ListView.builder(
-      padding: EdgeInsets.zero,
-      itemCount: _results.length,
-      itemBuilder: (context, index) => _row(_results[index]),
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification.metrics.extentAfter < 600) {
+          unawaited(_search(_query.trim(), more: true));
+        }
+        return false;
+      },
+      child: ListKeyboard(
+        child: ListView.builder(
+          padding: EdgeInsets.zero,
+          itemCount: _results.length,
+          itemBuilder: (context, index) => ListKeyboardRow(
+            id: _results[index].message.id,
+            child: _row(_results[index]),
+          ),
+        ),
+      ),
     );
   }
 
@@ -376,8 +322,7 @@ class _AudioSearchViewState extends State<AudioSearchView> {
     final music = result.message.music!;
     final source = _sources[result.sourceChatId];
     final sending = _sendingMessageId == result.message.id;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: sending ? null : () => _send(result),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),

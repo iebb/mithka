@@ -10,15 +10,18 @@
 
 import 'dart:async';
 import 'dart:io';
-import 'package:flutter/cupertino.dart';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../../chat/media/image_edit_view.dart';
 import '../../chat/stickers/custom_emoji.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/app_wheel.dart';
+import '../../components/empty_state.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -94,11 +97,21 @@ class _EditProfileViewState extends State<EditProfileView> {
   bool _isPremium = false;
   bool _isBotApi = false;
   bool _loading = true;
+  bool _failed = false;
+  bool _loaded = false;
   bool _openedAvatarPicker = false;
 
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  void _retry() {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
     _load();
   }
 
@@ -143,14 +156,21 @@ class _EditProfileViewState extends State<EditProfileView> {
         final snapshot = ProfileContactSnapshot.fromFullInfo(full);
         _currentPhotoId = snapshot.currentPhotoId;
         _publicPhotoId = snapshot.publicPhotoId;
-        await _loadPhotos(uid);
+        // The strip fills in later: the page must not wait for it.
+        unawaited(_loadPhotos(uid));
         if (_personalChatId != 0) {
           unawaited(_resolvePersonalChatTitle(_personalChatId));
         }
       }
-    } catch (_) {}
+      _loaded = true;
+    } catch (_) {
+      // A bio or a birthday that did not load must not look empty: saving over
+      // it would lose the real one. A Bot API account has neither.
+      _failed = !_loaded && !_isBotApi;
+    }
     if (!mounted) return;
     setState(() => _loading = false);
+    if (_failed) return;
     if (widget.openAvatarPicker && !_openedAvatarPicker) {
       _openedAvatarPicker = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -170,6 +190,7 @@ class _EditProfileViewState extends State<EditProfileView> {
     } catch (_) {
       _photos = const [];
     }
+    if (mounted) setState(() {});
   }
 
   Future<void> _usePhoto(ProfilePhotoEntry entry) async {
@@ -559,8 +580,7 @@ class _EditProfileViewState extends State<EditProfileView> {
     required VoidCallback onTap,
   }) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
@@ -753,6 +773,8 @@ class _EditProfileViewState extends State<EditProfileView> {
       showBackButton: widget.showBackButton,
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))
+          : _failed
+          ? AppEmptyState.failed(onRetry: _retry)
           : SettingsListView(
               children: [
                 _identityCard(),
@@ -1293,7 +1315,6 @@ class _BirthdayPickerSheetState extends State<_BirthdayPickerSheet> {
   late int _day = widget.day ?? 1; // 1..31
   late final List<int> _years; // [thisYear .. 1900]
   late int _yearIdx; // 0 = 无年份, else _years[idx-1]
-  late final FixedExtentScrollController _mc, _dc, _yc;
 
   @override
   void initState() {
@@ -1303,17 +1324,6 @@ class _BirthdayPickerSheetState extends State<_BirthdayPickerSheet> {
     final hasYear = widget.year != null && widget.year != 0;
     _yearIdx = hasYear ? _years.indexOf(widget.year!) + 1 : 0;
     if (_yearIdx < 0) _yearIdx = 0;
-    _mc = FixedExtentScrollController(initialItem: _month - 1);
-    _dc = FixedExtentScrollController(initialItem: _day - 1);
-    _yc = FixedExtentScrollController(initialItem: _yearIdx);
-  }
-
-  @override
-  void dispose() {
-    _mc.dispose();
-    _dc.dispose();
-    _yc.dispose();
-    super.dispose();
   }
 
   void _done() {
@@ -1323,130 +1333,63 @@ class _BirthdayPickerSheetState extends State<_BirthdayPickerSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final labelStyle = TextStyle(fontSize: 18, color: c.textPrimary);
-    return Container(
-      height: 332,
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                CupertinoButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(
-                    AppStrings.t(AppStringKeys.countryPickerCancel),
-                    style: TextStyle(color: c.textSecondary),
-                  ),
-                ),
-                Text(
-                  AppStrings.t(AppStringKeys.profileDetailBirthday),
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                    color: c.textPrimary,
-                  ),
-                ),
-                CupertinoButton(
-                  onPressed: _done,
-                  child: Text(
-                    AppStrings.t(AppStringKeys.addMembersDone),
-                    style: TextStyle(
-                      color: AppTheme.brand,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            Expanded(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: CupertinoPicker(
-                      scrollController: _mc,
-                      itemExtent: 36,
-                      onSelectedItemChanged: (i) =>
-                          setState(() => _month = i + 1),
-                      children: [
-                        for (var m = 1; m <= 12; m++)
-                          Center(
-                            child: Text(
-                              AppStrings.t(
-                                AppStringKeys.editProfileBirthMonth,
-                                {'value1': m},
-                              ),
-                              style: labelStyle,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: CupertinoPicker(
-                      scrollController: _dc,
-                      itemExtent: 36,
-                      onSelectedItemChanged: (i) => _day = i + 1,
-                      children: [
-                        for (var d = 1; d <= 31; d++)
-                          Center(
-                            child: Text(
-                              AppStrings.t(AppStringKeys.editProfileBirthDay, {
-                                'value1': d,
-                              }),
-                              style: labelStyle,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: CupertinoPicker(
-                      scrollController: _yc,
-                      itemExtent: 36,
-                      onSelectedItemChanged: (i) => _yearIdx = i,
-                      children: [
-                        Center(
-                          child: Text(
-                            AppStrings.t(AppStringKeys.editProfileNoBirthYear),
-                            style: labelStyle,
-                          ),
-                        ),
-                        for (final y in _years)
-                          Center(
-                            child: Text(
-                              AppStrings.t(AppStringKeys.editProfileBirthYear, {
-                                'value1': y,
-                              }),
-                              style: labelStyle,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (widget.canClear)
-              CupertinoButton(
-                onPressed: () =>
-                    Navigator.of(context).pop(const _BdayResult.clear()),
-                child: Text(
-                  AppStrings.t(AppStringKeys.editProfileClearBirthday),
-                  style: TextStyle(color: AppTheme.tagRed),
-                ),
-              ),
+  Widget build(BuildContext context) => AppWheelSheet(
+    title: AppStrings.t(AppStringKeys.profileDetailBirthday),
+    onDone: _done,
+    wheels: [
+      Expanded(
+        child: AppWheel(
+          labels: [
+            for (var month = 1; month <= 12; month++)
+              DateFormat.MMMM().format(DateTime(2000, month)),
           ],
+          initial: _month - 1,
+          onChanged: (index) => _month = index + 1,
         ),
       ),
-    );
-  }
+      Expanded(
+        child: AppWheel(
+          labels: [
+            for (var day = 1; day <= 31; day++)
+              AppStrings.t(AppStringKeys.editProfileBirthDay, {'value1': day}),
+          ],
+          initial: _day - 1,
+          onChanged: (index) => _day = index + 1,
+        ),
+      ),
+      Expanded(
+        flex: 2,
+        child: AppWheel(
+          labels: [
+            AppStrings.t(AppStringKeys.editProfileNoBirthYear),
+            for (final year in _years)
+              AppStrings.t(AppStringKeys.editProfileBirthYear, {
+                'value1': year,
+              }),
+          ],
+          initial: _yearIdx,
+          onChanged: (index) => _yearIdx = index,
+        ),
+      ),
+    ],
+    footer: widget.canClear
+        ? Padding(
+            padding: const EdgeInsets.all(AppSpacing.xs),
+            child: AppInteractiveSurface(
+              onTap: () => Navigator.of(context).pop(const _BdayResult.clear()),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                  vertical: AppSpacing.md,
+                ),
+                child: Text(
+                  AppStrings.t(AppStringKeys.editProfileClearBirthday),
+                  style: AppTextStyle.bodyLarge(AppTheme.tagRed),
+                ),
+              ),
+            ),
+          )
+        : null,
+  );
 }

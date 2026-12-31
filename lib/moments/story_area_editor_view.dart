@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
+import '../components/labeled_tap.dart';
 import '../components/ui_components.dart';
 import '../platform/adaptive_platform.dart';
 import '../theme/app_theme.dart';
@@ -163,39 +165,44 @@ class _StoryAreaEditorViewState extends State<StoryAreaEditorView> {
                             itemCount: _areas.length,
                             separatorBuilder: (_, _) =>
                                 const SizedBox(width: 7),
-                            itemBuilder: (context, index) => GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => setState(() => _selected = index),
-                              child: Container(
-                                alignment: Alignment.center,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 11,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: index == _selected
-                                      ? AppTheme.brand
-                                      : c.insetFill,
+                            itemBuilder: (context, index) =>
+                                AppInteractiveSurface(
                                   borderRadius: BorderRadius.circular(
                                     AppRadius.xl,
                                   ),
-                                ),
-                                child: Text(
-                                  storyAreaDraftLabel(_areas[index]),
-                                  style: TextStyle(
-                                    color: index == _selected
-                                        ? Colors.white
-                                        : c.textPrimary,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
+                                  onTap: () =>
+                                      setState(() => _selected = index),
+                                  child: Container(
+                                    alignment: Alignment.center,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 11,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: index == _selected
+                                          ? AppTheme.brand
+                                          : c.insetFill,
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.xl,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      storyAreaDraftLabel(_areas[index]),
+                                      style: TextStyle(
+                                        color: index == _selected
+                                            ? Colors.white
+                                            : c.textPrimary,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
+                        LabeledTap(
+                          label: AppStrings.t(AppStringKeys.chatDelete),
+                          borderRadius: BorderRadius.circular(19),
                           onTap: _removeSelected,
                           child: Container(
                             width: 38,

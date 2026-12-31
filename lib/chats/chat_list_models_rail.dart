@@ -474,7 +474,7 @@ class ChatListSelectionHighlight extends StatelessWidget {
     final brand = AppTheme.brand;
     return Semantics(
       key: semanticsKey,
-      container: true,
+      // Part of the row's own node: apart from it, the row had no name.
       selected: true,
       child: Stack(
         fit: StackFit.passthrough,

@@ -297,7 +297,7 @@ class _InstantViewViewState extends State<InstantViewView> {
                       ).copyWith(fontWeight: AppTextWeight.medium),
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    Slider(
+                    AppValueScrubber(
                       key: const ValueKey('instantViewTextSizeSlider'),
                       min: _minInstantViewFontSize,
                       max: _maxInstantViewFontSize,
@@ -305,6 +305,10 @@ class _InstantViewViewState extends State<InstantViewView> {
                           (_maxInstantViewFontSize - _minInstantViewFontSize)
                               .round(),
                       value: size,
+                      semanticLabel: AppStrings.t(
+                        AppStringKeys.instantViewTextSize,
+                      ),
+                      semanticValueFormatter: (value) => '${value.round()}',
                       onChanged: (value) {
                         setSheetState(() => size = value);
                         _setFontSize(value);
@@ -437,7 +441,7 @@ class _InstantViewViewState extends State<InstantViewView> {
           SizedBox(
             height: 2,
             child: _loading
-                ? const LinearProgressIndicator(minHeight: 2)
+                ? const AppProgressBar(value: null, height: 2)
                 : const SizedBox.shrink(),
           ),
           Expanded(child: _body(context)),

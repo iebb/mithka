@@ -34,8 +34,7 @@ class ChannelPostRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final text = _displayText;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onOpenPost == null ? null : () => onOpenPost!(post),
       child: Container(
         color: c.background,
@@ -98,11 +97,15 @@ class ChannelPostRow extends StatelessWidget {
                             ),
                             const SizedBox(width: 8),
                           ],
-                          Text(
-                            DateText.listLabel(message.date),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: c.textTertiary,
+                          Flexible(
+                            child: Text(
+                              DateText.listLabel(message.date),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: c.textTertiary,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
@@ -285,70 +288,66 @@ class _PostMusicCard extends StatelessWidget {
                 final playing = active && player.isPlaying;
                 final loading = active && player.isLoading;
                 final canPlay = sameAccount && music.file != null;
-                return Semantics(
-                  button: true,
-                  enabled: canPlay,
-                  label:
+                return AppInteractiveSurface(
+                  key: ValueKey('moments-music-play-${message.id}'),
+                  semanticLabel:
                       (playing
                               ? AppStringKeys.musicPlayerPause
                               : AppStringKeys.musicPlayerPlay)
                           .l10n(context),
-                  child: GestureDetector(
-                    key: ValueKey('moments-music-play-${message.id}'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: !canPlay
-                        ? null
-                        : () => unawaited(
-                            player.playChat(
-                              ChatMessage(
-                                id: message.id,
-                                isOutgoing: message.isOutgoing,
-                                text: '',
-                                date: message.date,
-                                chatId: post.channel.id,
-                                senderName: post.channel.title,
-                                music: music,
-                              ),
-                              post.channel.id,
-                              title: post.channel.title,
+                  enabled: canPlay,
+                  onTap: !canPlay
+                      ? null
+                      : () => unawaited(
+                          player.playChat(
+                            ChatMessage(
+                              id: message.id,
+                              isOutgoing: message.isOutgoing,
+                              text: '',
+                              date: message.date,
+                              chatId: post.channel.id,
+                              senderName: post.channel.title,
+                              music: music,
+                            ),
+                            post.channel.id,
+                            title: post.channel.title,
+                          ),
+                        ),
+                  child: SizedBox.square(
+                    dimension: 52,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (music.cover != null)
+                          TDImage(
+                            photo: music.cover,
+                            accountSlot: post.accountSlot,
+                          ),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: music.cover == null
+                                ? AppTheme.brand
+                                : Colors.black.withValues(alpha: 0.45),
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.control,
                             ),
                           ),
-                    child: SizedBox.square(
-                      dimension: 52,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (music.cover != null)
-                            TDImage(
-                              photo: music.cover,
-                              accountSlot: post.accountSlot,
-                            ),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: music.cover == null
-                                  ? AppTheme.brand
-                                  : Colors.black.withValues(alpha: 0.45),
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.control,
-                              ),
-                            ),
-                            child: Center(
-                              child: loading
-                                  ? const AppActivityIndicator(
-                                      size: 20,
-                                      color: Colors.white,
-                                    )
-                                  : AppIcon(
-                                      playing
-                                          ? HeroAppIcons.pause
-                                          : HeroAppIcons.play,
-                                      size: 24,
-                                      color: Colors.white,
-                                    ),
-                            ),
+                          child: Center(
+                            child: loading
+                                ? const AppActivityIndicator(
+                                    size: 20,
+                                    color: Colors.white,
+                                  )
+                                : AppIcon(
+                                    playing
+                                        ? HeroAppIcons.pause
+                                        : HeroAppIcons.play,
+                                    size: 24,
+                                    color: Colors.white,
+                                  ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 );
@@ -551,8 +550,8 @@ class _InlineQuickReply extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: () => onTap(context),
       child: Container(
         height: 40,
@@ -570,9 +569,13 @@ class _InlineQuickReply extends StatelessWidget {
               allowAnimation: false,
             ),
             const SizedBox(width: 9),
-            Text(
-              AppStringKeys.momentsCommentPlaceholder.l10n(context),
-              style: TextStyle(fontSize: 14, color: c.textTertiary),
+            Flexible(
+              child: Text(
+                AppStringKeys.momentsCommentPlaceholder.l10n(context),
+                style: TextStyle(fontSize: 14, color: c.textTertiary),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ],
         ),
@@ -603,8 +606,7 @@ class _InlineComments extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (final comment in comments)
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          AppInteractiveSurface(
             onTap: () => pushAppChatRoute(
               context,
               AppChatPageRoute<void>(
@@ -732,9 +734,8 @@ class _PostImageGroup extends StatelessWidget {
     required int index,
     required Widget child,
   }) {
-    final tile = GestureDetector(
+    final tile = AppInteractiveSurface(
       key: ValueKey('moments-media-${messages[index].id}'),
-      behavior: HitTestBehavior.opaque,
       onTap: () => _openMedia(context, messages[index]),
       child: MessageMediaSpoiler(
         message: messages[index],
@@ -1150,9 +1151,8 @@ class _MomentsReactionControlState extends State<_MomentsReactionControl> {
     final icon = action == MomentsReactionAction.sendThumbsUp
         ? HeroAppIcons.thumbsUp
         : HeroAppIcons.faceSmile;
-    return GestureDetector(
+    return AppInteractiveSurface(
       key: ValueKey('${widget.keyNamespace}-action'),
-      behavior: HitTestBehavior.opaque,
       onTap: _sending
           ? null
           : action == MomentsReactionAction.sendThumbsUp
@@ -1287,9 +1287,8 @@ class _MomentsReactionSelector extends StatelessWidget {
           itemCount: choices.length,
           itemBuilder: (context, index) {
             final reaction = choices[index];
-            return GestureDetector(
+            return AppInteractiveSurface(
               key: ValueKey('moments-reaction-choice-${reaction.storageValue}'),
-              behavior: HitTestBehavior.opaque,
               onTap: () => Navigator.of(context).pop(reaction),
               child: SizedBox.square(
                 dimension: 42,

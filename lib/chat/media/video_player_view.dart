@@ -520,6 +520,10 @@ class _VideoOnDemandPlayerViewState extends State<VideoOnDemandPlayerView>
 
 class _VideoPlayerViewState extends State<VideoPlayerView>
     with WidgetsBindingObserver {
+  // Each mention of an extension method is a new closure, so one is kept here:
+  // removeListener would not find any other.
+  late final VoidCallback _onTickListener = _onTick;
+
   void _updateState(VoidCallback fn) => setState(fn);
 
   late final TdVideoStreamQuery _streamQuery = _trackDownloadOwnership(
@@ -963,7 +967,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     final controller = _controller;
     if (controller == null) return;
     _controller = null;
-    controller.removeListener(_onTick);
+    controller.removeListener(_onTickListener);
     _inactiveResume = controller.value.isInitialized
         ? controller.value.position
         : _lastKnownPlaybackPosition;
@@ -1093,7 +1097,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     _scrubThumbnailCache.clear();
     unawaited(_storePlaybackPosition(force: true));
     final controller = _controller;
-    controller?.removeListener(_onTick);
+    controller?.removeListener(_onTickListener);
     final preparedPiPId = _systemPiPId;
     unawaited(
       _releasePlaybackResources(

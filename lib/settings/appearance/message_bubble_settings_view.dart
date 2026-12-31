@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,6 +8,7 @@ import '../../chat/links_search/link_handler.dart';
 import '../../chat/messages/message_bubble_chat_preview.dart';
 import '../../chat/messages/message_bubble_repository_view.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -165,8 +167,7 @@ class _MessageBubbleSettingsViewState extends State<MessageBubbleSettingsView> {
                   ),
                   if (sourceLink != null) ...[
                     const SizedBox(height: 10),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
+                    AppInteractiveSurface(
                       onTap: () => openLink(context, sourceLink),
                       child: Text(
                         sourceLink,

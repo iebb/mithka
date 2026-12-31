@@ -12,6 +12,7 @@ import '../../components/app_interactive_surface.dart';
 import '../../components/desktop_affordances.dart';
 import '../../components/error_toast.dart';
 import '../../components/keyboard_inset_padding.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -204,8 +205,7 @@ class _AccountBackupViewState extends State<AccountBackupView> {
                   ),
                   Semantics(
                     button: true,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
+                    child: AppInteractiveSurface(
                       onTap: () => Navigator.of(dialogContext).pop(),
                       child: SizedBox(
                         height: 50,
@@ -644,9 +644,10 @@ class _SessionImportSheetState extends State<_SessionImportSheet> {
                           ),
                         ),
                       ),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      LabeledTap(
+                        label: AppStrings.t(AppStringKeys.musicPlayerClose),
                         onTap: () => Navigator.of(context).pop(),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
                         child: Padding(
                           padding: const EdgeInsets.all(8),
                           child: AppIcon(

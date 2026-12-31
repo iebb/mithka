@@ -883,7 +883,11 @@ class _VideoNoteRecorderViewState extends State<VideoNoteRecorderView>
                         borderRadius: BorderRadius.circular(AppRadius.lg),
                       ),
                       child: Text(
-                        _paused ? 'Paused · $_elapsedLabel' : _elapsedLabel,
+                        _paused
+                            ? AppStrings.t(AppStringKeys.videoNotePaused, {
+                                'value1': _elapsedLabel,
+                              })
+                            : _elapsedLabel,
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 14,

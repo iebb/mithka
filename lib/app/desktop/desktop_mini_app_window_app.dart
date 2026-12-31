@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../chat/mini_apps/telegram_mini_app_view.dart';
+import '../../components/app_actions.dart';
 import '../../components/keyboard_dismiss_on_tap.dart';
 import '../../l10n/app_localizations.dart';
 import '../../tdlib/td_client.dart';
@@ -122,6 +124,7 @@ class _DesktopMiniAppWindowAppState extends State<DesktopMiniAppWindowApp>
           notify: false,
         );
         return MaterialApp(
+          actions: appActions,
           navigatorKey: appNavigatorKey,
           title: arguments.title,
           debugShowCheckedModeBanner: false,

@@ -110,8 +110,12 @@ class _ResetDatabaseSettingsRowState extends State<ResetDatabaseSettingsRow> {
       // The wipe walks every account's database; a spinner-less value keeps
       // the row honest while that runs.
       value: _working ? '…' : '',
-      leading: const SettingsLeadingIcon(icon: HeroAppIcons.database),
+      leading: SettingsLeadingIcon(
+        icon: HeroAppIcons.database,
+        color: AppTheme.tagRed,
+      ),
       titleColor: AppTheme.tagRed,
+      showChevron: false,
       enabled: !_working,
       onTap: _reset,
     );

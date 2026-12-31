@@ -50,6 +50,9 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
   StreamSubscription<Map<String, dynamic>>? _updates;
   StreamSubscription<int>? _activeSlotChanges;
   String _twoStep = '';
+  String _loginEmail = '';
+  String _autoDelete = '';
+  String _awayFor = '';
   int _passwordRevision = 0;
   int _passkeyRevision = 0;
   int? _passkeyCount;
@@ -152,6 +155,9 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
     setState(() {
       _ruleValue.clear();
       _twoStep = '';
+      _loginEmail = '';
+      _autoDelete = '';
+      _awayFor = '';
       _passkeyCount = null;
     });
     unawaited(_load());
@@ -175,6 +181,7 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
       unawaited(_loadRule(entry.setting));
     }
     unawaited(_loadPasskeys());
+    unawaited(_loadTimers());
     final clientId = _client.activeClientId;
     final revision = ++_passwordRevision;
     try {
@@ -182,13 +189,43 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
         '@type': 'getPasswordState',
       }, clientId);
       if (_isCurrentPasswordRevision(revision, clientId)) {
-        setState(
-          () => _twoStep = (state.boolean('has_password') ?? false)
+        setState(() {
+          _twoStep = (state.boolean('has_password') ?? false)
               ? AppStringKeys.privacyEnabled
-              : AppStringKeys.privacyDisabled,
-        );
+              : AppStringKeys.privacyDisabled;
+          _loginEmail = state.str('login_email_address_pattern') ?? '';
+        });
       }
     } catch (_) {}
+  }
+
+  /// Each row stays without a value when its question fails.
+  Future<void> _loadTimers() async {
+    final clientId = _client.activeClientId;
+    Future<void> ask(
+      String request,
+      void Function(Map<String, dynamic> answer) show,
+    ) async {
+      try {
+        final answer = await _client.queryTo({'@type': request}, clientId);
+        if (mounted && _client.activeClientId == clientId) {
+          setState(() => show(answer));
+        }
+      } catch (_) {}
+    }
+
+    await Future.wait([
+      ask(
+        'getDefaultMessageAutoDeleteTime',
+        (answer) => _autoDelete = answer.type == 'messageAutoDeleteTime'
+            ? autoDeleteLabel(autoDeleteSecondsFrom(answer))
+            : '',
+      ),
+      ask('getAccountTtl', (answer) {
+        final days = answer.integer('days');
+        _awayFor = days == null ? '' : accountInactivityLabel(days);
+      }),
+    ]);
   }
 
   Future<void> _loadPasskeys() async {
@@ -252,7 +289,9 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
   /// Trailing label of the scheduled-deletion row: the chosen delay while the
   /// feature is on, blank while it is off.
   String get _scheduledDeletionValue {
-    if (!_scheduledDeletion.enabled) return '';
+    if (!_scheduledDeletion.enabled) {
+      return AppStrings.t(AppStringKeys.chatInfoAutoDeleteOff);
+    }
     return AppStrings.t(
       GroupScheduledDeletionController.durationLabelKey(
         _scheduledDeletion.durationSeconds,
@@ -308,6 +347,15 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
               _twoStep,
               () => _open(const TwoStepPasswordView()).then((_) => _load()),
             ),
+            if (_loginEmail.isNotEmpty)
+              _Row(
+                HeroAppIcons.at,
+                AppStrings.t(AppStringKeys.loginEmailTitle),
+                _loginEmail,
+                () => _open(
+                  LoginEmailView(currentPattern: _loginEmail),
+                ).then((_) => _load()),
+              ),
             _Row(
               HeroAppIcons.phone,
               AppStrings.t(AppStringKeys.accountSecurityChangePhoneNumber),
@@ -351,8 +399,8 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
             _Row(
               HeroAppIcons.stopwatch,
               AppStringKeys.chatInfoAutoDeleteMessages,
-              '',
-              () => _open(const AutoDeleteView()),
+              _autoDelete,
+              () => _open(const AutoDeleteView()).then((_) => _loadTimers()),
             ),
             _Row(
               HeroAppIcons.clock,
@@ -365,8 +413,10 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
             _Row(
               HeroAppIcons.stopwatch,
               AppStrings.t(AppStringKeys.accountSecurityDeleteAccountIfAwayFor),
-              '',
-              () => _open(const AccountInactivityView()),
+              _awayFor,
+              () => _open(
+                const AccountInactivityView(),
+              ).then((_) => _loadTimers()),
             ),
             _Row(
               HeroAppIcons.trash,

@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/empty_state.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -28,10 +30,19 @@ class ChatStickerSetPickerView extends StatefulWidget {
 class _ChatStickerSetPickerViewState extends State<ChatStickerSetPickerView> {
   List<_StickerSetChoice> _sets = const [];
   bool _loading = true;
+  bool _failed = false;
 
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  void _retry() {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
     _load();
   }
 
@@ -65,7 +76,11 @@ class _ChatStickerSetPickerViewState extends State<ChatStickerSetPickerView> {
         _loading = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
     }
   }
 
@@ -82,7 +97,9 @@ class _ChatStickerSetPickerViewState extends State<ChatStickerSetPickerView> {
           ),
           Expanded(
             child: _loading
-                ? const Center(child: _StickerSetSpinner())
+                ? const Center(child: AppActivityIndicator(size: 24))
+                : _failed
+                ? AppEmptyState.failed(onRetry: _retry)
                 : ListView.separated(
                     padding: const EdgeInsets.fromLTRB(12, 14, 12, 24),
                     itemCount: _sets.length + 1,
@@ -145,35 +162,4 @@ class _StickerSetChoice {
   final int id;
   final String title;
   final TdFileRef? thumbnail;
-}
-
-class _StickerSetSpinner extends StatefulWidget {
-  const _StickerSetSpinner();
-
-  @override
-  State<_StickerSetSpinner> createState() => _StickerSetSpinnerState();
-}
-
-class _StickerSetSpinnerState extends State<_StickerSetSpinner>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 850),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => RotationTransition(
-    turns: _controller,
-    child: AppIcon(
-      HeroAppIcons.rotate,
-      size: 24,
-      color: context.colors.textTertiary,
-    ),
-  );
 }

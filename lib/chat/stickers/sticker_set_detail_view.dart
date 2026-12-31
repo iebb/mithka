@@ -12,6 +12,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../tdlib/json_helpers.dart';
@@ -57,6 +58,7 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
   bool _installed = false;
   bool _owned = false;
   bool _loading = true;
+  bool _failed = false;
   bool _working = false;
   bool _exporting = false;
   int _exportCompleted = 0;
@@ -149,9 +151,8 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
   }
 
   Widget _menuItem(dynamic c, String label, StickerExportFormat format) {
-    return GestureDetector(
+    return AppInteractiveSurface(
       key: ValueKey('sticker-set-export-${format.name}'),
-      behavior: HitTestBehavior.opaque,
       onTap: _exporting ? null : () => _exportAll(format),
       child: SizedBox(
         height: 46,
@@ -161,13 +162,17 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
             children: [
               AppIcon(HeroAppIcons.folder, size: 20, color: c.textPrimary),
               const SizedBox(width: 11),
-              Text(
-                label,
-                style: TextStyle(
-                  color: c.textPrimary,
-                  fontSize: 15,
-                  decoration: TextDecoration.none,
-                  fontWeight: FontWeight.w400,
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 15,
+                    decoration: TextDecoration.none,
+                    fontWeight: FontWeight.w400,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
@@ -256,7 +261,11 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
         _loading = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
     }
   }
 
@@ -388,15 +397,12 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
                   ),
                 ),
                 const SizedBox(height: 15),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
-                  child: LinearProgressIndicator(
-                    key: const ValueKey('sticker-set-export-progress-bar'),
-                    value: progress,
-                    minHeight: 6,
-                    backgroundColor: c.insetFill,
-                    valueColor: AlwaysStoppedAnimation(AppTheme.brand),
-                  ),
+                AppProgressBar(
+                  key: const ValueKey('sticker-set-export-progress-bar'),
+                  value: progress,
+                  height: 6,
+                  color: AppTheme.brand,
+                  trackColor: c.insetFill,
                 ),
                 const SizedBox(height: 9),
                 Text(
@@ -424,8 +430,9 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (_canManage)
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          LabeledTap(
+            label: AppStrings.t(AppStringKeys.menuEdit),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             onTap: () async {
               if (!_canManage) return;
               await Navigator.of(context).push<void>(
@@ -446,9 +453,10 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
           ),
         CompositedTransformTarget(
           link: _menuLink,
-          child: GestureDetector(
+          child: LabeledTap(
+            label: AppStrings.t(AppStringKeys.momentsMore),
             key: const ValueKey('sticker-set-export-menu-button'),
-            behavior: HitTestBehavior.opaque,
+            borderRadius: BorderRadius.circular(AppRadius.md),
             onTap: _loading || _exporting || _stickers.isEmpty
                 ? null
                 : _toggleMenu,
@@ -527,7 +535,7 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
             ),
           ),
           const SizedBox(width: 12),
-          if (_cached == null)
+          if (_cached == null && !_failed)
             _toggleButton(c)
           else if (_loading)
             AppActivityIndicator(size: 22, color: c.textSecondary)
@@ -535,7 +543,10 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
             AppInteractiveSurface(
               key: const ValueKey('sticker-set-retry'),
               onTap: () {
-                setState(() => _loading = true);
+                setState(() {
+                  _loading = true;
+                  _failed = false;
+                });
                 _load();
               },
               child: Padding(
@@ -552,7 +563,8 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
   }
 
   Widget _toggleButton(dynamic c) {
-    return GestureDetector(
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.lg),
       onTap: _working ? null : _toggle,
       child: Container(
         height: 34,

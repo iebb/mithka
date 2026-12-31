@@ -3,9 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
+import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
 import '../../components/error_toast.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../theme/app_motion.dart';
@@ -25,22 +28,19 @@ Widget _aiTapLabel(
       : onTap == null
       ? context.colors.textTertiary
       : AppTheme.brand;
-  return Semantics(
-    button: true,
+  return AppInteractiveSurface(
+    semanticLabel: label,
     enabled: onTap != null,
-    label: label,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: color,
-            fontSize: 15,
-            fontWeight: FontWeight.w500,
-          ),
+
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
         ),
       ),
     ),
@@ -53,66 +53,64 @@ Widget _aiPrimaryButton(
   required VoidCallback? onTap,
   bool working = false,
   String? badge,
-}) => Semantics(
+}) => AppInteractiveSurface(
   key: const ValueKey('telegramAiPrimaryAction'),
-  button: true,
+  semanticLabel: badge == null ? label : '$label $badge',
   enabled: onTap != null,
-  label: badge == null ? label : '$label $badge',
-  child: GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: onTap,
-    child: AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
-      height: 46,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: onTap == null
-            ? AppTheme.brand.withValues(alpha: 0.42)
-            : AppTheme.brand,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
-      child: working
-          ? const AppActivityIndicator(size: 20, color: Colors.white)
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
+
+  borderRadius: BorderRadius.circular(AppRadius.card),
+  onTap: onTap,
+  child: AnimatedContainer(
+    duration: const Duration(milliseconds: 160),
+    height: SettingsMetrics.buttonHeight,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: onTap == null
+          ? AppTheme.brand.withValues(alpha: 0.42)
+          : AppTheme.brand,
+      borderRadius: BorderRadius.circular(AppRadius.card),
+    ),
+    child: working
+        ? const AppActivityIndicator(size: 20, color: Colors.white)
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              if (badge != null) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.38),
+                      width: 0.5,
+                    ),
+                  ),
+                  child: Text(
+                    badge,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      height: 1,
+                    ),
                   ),
                 ),
-                if (badge != null) ...[
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.38),
-                        width: 0.5,
-                      ),
-                    ),
-                    child: Text(
-                      badge,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        height: 1,
-                      ),
-                    ),
-                  ),
-                ],
               ],
-            ),
-    ),
+            ],
+          ),
   ),
 );
 
@@ -129,8 +127,7 @@ Widget _aiRow(
   return Semantics(
     button: onTap != null,
     enabled: onTap != null,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    child: AppInteractiveSurface(
       onTap: onTap,
       child: Padding(
         padding: padding,
@@ -558,9 +555,8 @@ class _TelegramAiEditorViewState extends State<TelegramAiEditorView> {
       button: true,
       enabled: !_working,
       selected: _addEmojis,
-      child: GestureDetector(
+      child: AppInteractiveSurface(
         key: const ValueKey('telegramAiEmojify'),
-        behavior: HitTestBehavior.opaque,
         onTap: _working
             ? null
             : () => setState(() {
@@ -631,9 +627,9 @@ class _TelegramAiEditorViewState extends State<TelegramAiEditorView> {
         button: true,
         enabled: enabled,
         selected: selected,
-        child: GestureDetector(
+        child: AppInteractiveSurface(
           key: ValueKey('telegramAiMode-${mode.name}'),
-          behavior: HitTestBehavior.opaque,
+          borderRadius: BorderRadius.circular(AppRadius.xxl),
           onTap: enabled ? () => _changeMode(mode) : null,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
@@ -799,9 +795,9 @@ class _TelegramAiEditorViewState extends State<TelegramAiEditorView> {
       button: true,
       enabled: onTap != null,
       selected: selected,
-      child: GestureDetector(
+      child: AppInteractiveSurface(
         key: key,
-        behavior: HitTestBehavior.opaque,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
@@ -853,9 +849,8 @@ class _TelegramAiEditorViewState extends State<TelegramAiEditorView> {
         Semantics(
           button: true,
           expanded: expanded,
-          child: GestureDetector(
+          child: AppInteractiveSurface(
             key: ValueKey('telegramAiStylePromptToggle-${style.name}'),
-            behavior: HitTestBehavior.opaque,
             onTap: () => setState(() {
               _expandedStylePromptName = expanded ? null : style.name;
             }),
@@ -990,115 +985,16 @@ class _TelegramAiStylesViewState extends State<TelegramAiStylesView> {
   }
 
   Future<void> _createOrEdit([TelegramAiStyle? style]) async {
-    final title = TextEditingController(text: style?.title ?? '');
-    final prompt = TextEditingController(text: style?.prompt ?? '');
-    var showCreator = style?.isCreator ?? false;
-    final result = await showAppModalSheet<(String, String, bool)>(
+    final result = await showGeneralDialog<(String, String, bool)>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) {
-          final c = context.colors;
-          return Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.viewInsetsOf(context).bottom,
-            ),
-            child: SafeArea(
-              top: false,
-              child: Container(
-                margin: const EdgeInsets.all(10),
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-                decoration: BoxDecoration(
-                  color: c.card,
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
-                  border: Border.all(color: c.divider, width: 0.5),
-                ),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        AppStrings.t(
-                          style == null
-                              ? AppStringKeys.telegramAiEditorCreateStyle
-                              : AppStringKeys.telegramAiEditorEditStyle,
-                        ),
-                        style: TextStyle(
-                          color: c.textPrimary,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      TextField(
-                        controller: title,
-                        autofocus: true,
-                        decoration: InputDecoration(
-                          labelText: AppStrings.t(
-                            AppStringKeys.businessSettingsStartPageTitle,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: prompt,
-                        minLines: 3,
-                        maxLines: 8,
-                        decoration: InputDecoration(
-                          labelText: AppStrings.t(
-                            AppStringKeys.telegramAiEditorStylePrompt,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      _aiToggleRow(
-                        context,
-                        title: AppStrings.t(
-                          AppStringKeys.telegramAiEditorShowMeAsCreator,
-                        ),
-                        value: showCreator,
-                        onChanged: (value) =>
-                            setSheetState(() => showCreator = value),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          _aiTapLabel(
-                            context,
-                            label: AppStrings.t(AppStringKeys.confirmCancel),
-                            onTap: () => Navigator.of(sheetContext).pop(),
-                          ),
-                          const SizedBox(width: 6),
-                          _aiTapLabel(
-                            context,
-                            label: AppStrings.t(
-                              AppStringKeys.accentColorPickerSave,
-                            ),
-                            onTap: () => Navigator.of(sheetContext).pop((
-                              title.text.trim(),
-                              prompt.text.trim(),
-                              showCreator,
-                            )),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
+      barrierDismissible: true,
+      barrierLabel: AppStrings.t(AppStringKeys.confirmCancel),
+      barrierColor: Colors.black.withValues(alpha: 0.52),
+      transitionDuration: AppMotion.duration(context, AppMotion.responsive),
+      transitionBuilder: AppMotion.dialogTransition,
+      pageBuilder: (_, _, _) => _StyleDialog(style: style),
     );
-    title.dispose();
-    prompt.dispose();
-    if (result == null || result.$1.isEmpty || result.$2.isEmpty || !mounted) {
-      return;
-    }
+    if (result == null || !mounted) return;
     TelegramAiStyle? saved;
     await _run(() async {
       if (style == null) {
@@ -1263,8 +1159,13 @@ class _TelegramAiStylesViewState extends State<TelegramAiStylesView> {
                                 ? () => _createOrEdit(style)
                                 : null,
                             trailing: style.isCustom && !widget.pickOnAdd
-                                ? GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
+                                ? LabeledTap(
+                                    label: AppStrings.t(
+                                      AppStringKeys.chatDelete,
+                                    ),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.md,
+                                    ),
                                     onTap: _working
                                         ? null
                                         : () => _delete(style),
@@ -1288,6 +1189,105 @@ class _TelegramAiStylesViewState extends State<TelegramAiStylesView> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Title, prompt and signature of an own style. It cannot be saved half filled:
+/// it used to close then, and what had been typed was gone.
+class _StyleDialog extends StatefulWidget {
+  const _StyleDialog({this.style});
+
+  final TelegramAiStyle? style;
+
+  @override
+  State<_StyleDialog> createState() => _StyleDialogState();
+}
+
+class _StyleDialogState extends State<_StyleDialog> {
+  late final _title = TextEditingController(text: widget.style?.title ?? '');
+  late final _prompt = TextEditingController(text: widget.style?.prompt ?? '');
+  late bool _showCreator = widget.style?.isCreator ?? false;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _prompt.dispose();
+    super.dispose();
+  }
+
+  Widget _field(
+    TextEditingController controller,
+    String label, {
+    bool autofocus = false,
+    int minLines = 1,
+    int maxLines = 1,
+  }) => AppDialogField(
+    child: Semantics(
+      label: AppStrings.t(label),
+      child: TextField(
+        controller: controller,
+        autofocus: autofocus,
+        minLines: minLines,
+        maxLines: maxLines,
+        onChanged: (_) => setState(() {}),
+        style: AppTextStyle.body(context.colors.dialogText),
+        decoration: InputDecoration(
+          hintText: AppStrings.t(label),
+          hintStyle: AppTextStyle.body(context.colors.textTertiary),
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final title = _title.text.trim(), prompt = _prompt.text.trim();
+    return AppDialogSurface(
+      title: AppStrings.t(
+        widget.style == null
+            ? AppStringKeys.telegramAiEditorCreateStyle
+            : AppStringKeys.telegramAiEditorEditStyle,
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _field(
+            _title,
+            AppStringKeys.businessSettingsStartPageTitle,
+            autofocus: true,
+          ),
+          const SizedBox(height: 10),
+          _field(
+            _prompt,
+            AppStringKeys.telegramAiEditorStylePrompt,
+            minLines: 3,
+            maxLines: 8,
+          ),
+          const SizedBox(height: 6),
+          SettingsSwitchRow(
+            title: AppStringKeys.telegramAiEditorShowMeAsCreator,
+            value: _showCreator,
+            onChanged: (value) => setState(() => _showCreator = value),
+          ),
+        ],
+      ),
+      actions: [
+        AppDialogAction(
+          label: AppStrings.t(AppStringKeys.confirmCancel),
+          onTap: () => Navigator.of(context).pop(),
+        ),
+        AppDialogAction(
+          label: AppStrings.t(AppStringKeys.accentColorPickerSave),
+          primary: true,
+          enabled: title.isNotEmpty && prompt.isNotEmpty,
+          onTap: () => Navigator.of(context).pop((title, prompt, _showCreator)),
+        ),
+      ],
     );
   }
 }

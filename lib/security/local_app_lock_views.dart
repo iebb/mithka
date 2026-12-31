@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/platform/app_haptics.dart';
 import 'package:provider/provider.dart';
+
 import '../auth/account_store.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/brand_mark.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
@@ -2317,8 +2320,7 @@ class _BiometricTextButton extends StatelessWidget {
     final accent = lockScreenStyle ? palette.accent : context.colors.linkBlue;
     return Semantics(
       button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: AppInteractiveSurface(
         onTap: enabled ? onTap : null,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
@@ -2476,8 +2478,8 @@ class _MethodChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(12),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(14),

@@ -402,14 +402,10 @@ class _StorageUsageViewState extends State<StorageUsageView> {
       title: AppStrings.t(AppStringKeys.settingsDataAndStorage),
       showBackButton: widget.showBackButton,
       onBack: () => Navigator.of(context).pop(),
-      trailing: AppInteractiveSurface(
+      trailing: HeaderIconAction(
+        icon: HeroAppIcons.arrowsRotate,
+        label: AppStringKeys.groupAdminRefresh,
         onTap: _loading ? null : () => unawaited(_load()),
-        semanticLabel: AppStrings.t(AppStringKeys.groupAdminRefresh),
-        borderRadius: BorderRadius.circular(AppRadius.control),
-        child: const Padding(
-          padding: EdgeInsets.all(7),
-          child: AppIcon(HeroAppIcons.arrowsRotate, size: 19),
-        ),
       ),
       child: _content(),
     );
@@ -1165,6 +1161,7 @@ class _StorageManagerViewState extends State<_StorageManagerView> {
           child: Row(
             children: [
               _selectionBox(
+                label: AppStrings.t(AppStringKeys.chatListSelectAll),
                 selected:
                     chats.isNotEmpty &&
                     chats.every((chat) => _selected.contains(chat.chatId)),
@@ -1319,6 +1316,7 @@ class _StorageManagerViewState extends State<_StorageManagerView> {
         child: Row(
           children: [
             _selectionBox(
+              label: title,
               selected: selected,
               desktopDense: desktopDense,
               onTap: () => setState(() {
@@ -1379,10 +1377,12 @@ class _StorageManagerViewState extends State<_StorageManagerView> {
   }
 
   Widget _selectionBox({
+    required String label,
     required bool selected,
     required bool desktopDense,
     required VoidCallback onTap,
   }) => AppInteractiveSurface(
+    semanticLabel: label,
     checked: selected,
     onTap: onTap,
     borderRadius: BorderRadius.circular(AppRadius.pill),

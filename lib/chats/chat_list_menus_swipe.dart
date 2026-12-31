@@ -46,6 +46,7 @@ class _DesktopTitleBarPlusMenuOverlay extends StatelessWidget {
               tween: Tween(begin: 0, end: 1),
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
                 onTap: () {},
                 child: child,
               ),
@@ -139,8 +140,7 @@ class _CommunityDirectoryView extends StatelessWidget {
               itemCount: entries.length,
               itemBuilder: (context, index) {
                 final entry = entries[index];
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                return AppInteractiveSurface(
                   onTap: () {
                     Navigator.of(context).pop();
                     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -318,8 +318,7 @@ class ChatFilterMenu extends StatelessWidget {
           itemBuilder: (context, index) {
             final filter = filters[index];
             final selectedFilter = filter.folderId == selected.folderId;
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            return AppInteractiveSurface(
               onTap: () => onSelect(filter),
               child: SizedBox(
                 height: AppMetric.popupMenuRowHeight(),
@@ -1055,7 +1054,7 @@ class _ChatSwipeRowState extends State<ChatSwipeRow>
       onHorizontalDragEnd: !horizontalDragEnabled
           ? null
           : (details) => _settle(details.primaryVelocity ?? 0),
-      child: widget.child,
+      child: TapCursor(enabled: widget.tapEnabled, child: widget.child),
     );
     final interactiveRow = desktopTouchGestures
         ? Listener(

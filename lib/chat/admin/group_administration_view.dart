@@ -3,8 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 
 import '../../components/app_confirm_dialog.dart';
+import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
@@ -19,6 +21,7 @@ import '../../settings/profile_account/edit_field_view.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/date_text.dart';
 import '../media/image_edit_view.dart';
 import '../stickers/custom_emoji.dart';
 import 'group_administration_service.dart';
@@ -50,6 +53,7 @@ class _GroupAdvancedAdministrationViewState
   final _service = GroupAdministrationService();
   bool _loading = true;
   bool _loadFailed = false;
+  String? _failure;
   bool _isChannel = false;
   bool _protectedContent = false;
   bool _hiddenMembers = false;
@@ -144,11 +148,10 @@ class _GroupAdvancedAdministrationViewState
       setState(() {
         _loading = false;
         _loadFailed = true;
+        _failure = context.l10n.t(AppStringKeys.groupAdminErrorLoad, {
+          'value1': error,
+        });
       });
-      showToast(
-        context,
-        context.l10n.t(AppStringKeys.groupAdminErrorLoad, {'value1': error}),
-      );
       return;
     }
     unawaited(_loadFullInfo());
@@ -355,6 +358,7 @@ class _GroupAdvancedAdministrationViewState
       context,
       title: AppStringKeys.groupAdminRemovePhotoConfirm.l10n(context),
       confirmText: AppStringKeys.stickerStudioRemove.l10n(context),
+      destructive: true,
     );
     if (!confirmed) return;
     try {
@@ -566,7 +570,7 @@ class _GroupAdvancedAdministrationViewState
     child: _loading
         ? const Center(child: AppActivityIndicator())
         : _loadFailed
-        ? _AdminLoadError(onRetry: _load)
+        ? _AdminLoadError(onRetry: _load, message: _failure)
         : SettingsListView(
             children: [
               _AdminSection(
@@ -586,28 +590,30 @@ class _GroupAdvancedAdministrationViewState
                         ? _editDescription
                         : null,
                   ),
-                  _AdminNavRow(
-                    title: _hasPhoto
-                        ? AppStringKeys.groupAdminChangePhoto.l10n(context)
-                        : AppStringKeys.groupAdminAddPhoto.l10n(context),
-                    leading: const SettingsLeadingIcon(
-                      icon: HeroAppIcons.camera,
+                  // Actions, not information: nobody without the right needs
+                  // to see them.
+                  if (_canChangeInfo)
+                    _AdminNavRow(
+                      title: _hasPhoto
+                          ? AppStringKeys.groupAdminChangePhoto.l10n(context)
+                          : AppStringKeys.groupAdminAddPhoto.l10n(context),
+                      leading: const SettingsLeadingIcon(
+                        icon: HeroAppIcons.camera,
+                      ),
+                      // Whether a photo exists at all comes from full info;
+                      // the remove action would misfire without it.
+                      onTap: _fullInfoKnown ? _changePhoto : null,
                     ),
-                    // Whether a photo exists at all comes from full info;
-                    // the remove action would misfire without it.
-                    onTap: _fullInfoKnown && _canChangeInfo
-                        ? _changePhoto
-                        : null,
-                  ),
-                  if (_hasPhoto)
+                  if (_hasPhoto && _canChangeInfo)
                     SettingsRow(
                       title: AppStringKeys.groupAdminRemovePhoto,
+                      showChevron: false,
                       titleColor: AppTheme.tagRed,
                       leading: SettingsLeadingIcon(
                         icon: HeroAppIcons.trash,
                         color: AppTheme.tagRed,
                       ),
-                      onTap: _canChangeInfo ? _removePhoto : null,
+                      onTap: _removePhoto,
                     ),
                 ],
               ),
@@ -739,9 +745,8 @@ class _GroupAdvancedAdministrationViewState
                               ),
                             ),
                           ),
-                          GestureDetector(
+                          AppInteractiveSurface(
                             key: const ValueKey('group-admin-full-info-retry'),
-                            behavior: HitTestBehavior.opaque,
                             onTap: _retryFullInfo,
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
@@ -931,7 +936,10 @@ class _ReactionConfigurationViewState extends State<ReactionConfigurationView> {
                     runSpacing: 10,
                     children: [
                       for (final emoji in _emoji)
-                        GestureDetector(
+                        LabeledTap(
+                          label: emoji,
+                          explainOnHover: false,
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                           onTap: () => setState(() {
                             if (!_selected.remove(emoji)) _selected.add(emoji);
                           }),
@@ -978,7 +986,9 @@ class _ReactionConfigurationViewState extends State<ReactionConfigurationView> {
                     runSpacing: 10,
                     children: [
                       for (final id in _customSelected)
-                        GestureDetector(
+                        LabeledTap(
+                          label: AppStrings.t(AppStringKeys.chatInfoRemove),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                           onTap: () =>
                               setState(() => _customSelected.remove(id)),
                           child: Container(
@@ -999,7 +1009,11 @@ class _ReactionConfigurationViewState extends State<ReactionConfigurationView> {
                             ),
                           ),
                         ),
-                      GestureDetector(
+                      LabeledTap(
+                        label: AppStrings.t(
+                          AppStringKeys.groupAdministrationAddCustomReaction,
+                        ),
+                        borderRadius: BorderRadius.circular(AppRadius.card),
                         onTap: _addCustomReaction,
                         child: Container(
                           width: 48,
@@ -1051,6 +1065,7 @@ class _DiscussionGroupPickerViewState extends State<DiscussionGroupPickerView> {
   List<int> _ids = const [];
   bool _loading = true;
   bool _failed = false;
+  String? _failure;
 
   @override
   void initState() {
@@ -1088,14 +1103,11 @@ class _DiscussionGroupPickerViewState extends State<DiscussionGroupPickerView> {
       setState(() {
         _loading = false;
         _failed = true;
-      });
-      showToast(
-        context,
-        AppStrings.t(
+        _failure = AppStrings.t(
           AppStringKeys.groupAdministrationCouldnTLoadDiscussionGroupsValue1,
           {'value1': error},
-        ),
-      );
+        );
+      });
     }
   }
 
@@ -1122,7 +1134,7 @@ class _DiscussionGroupPickerViewState extends State<DiscussionGroupPickerView> {
     child: _loading
         ? const Center(child: AppActivityIndicator())
         : _failed
-        ? _AdminLoadError(onRetry: _load)
+        ? _AdminLoadError(onRetry: _load, message: _failure)
         : SettingsListView(
             children: [
               _AdminSection(
@@ -1276,6 +1288,7 @@ class _ChatInviteLinksAdministrationViewState
         AppStringKeys.groupAdministrationRevokeThisInviteLink,
       ),
       confirmText: AppStrings.t(AppStringKeys.groupAdministrationRevoke),
+      destructive: true,
     );
     if (!ok) return;
     try {
@@ -1287,6 +1300,34 @@ class _ChatInviteLinksAdministrationViewState
           context,
           AppStrings.t(
             AppStringKeys.groupAdministrationCouldnTRevokeInviteLinkValue1,
+            {'value1': error},
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteRevoked(Map<String, dynamic> link) async {
+    final value = link.str('invite_link');
+    if (value == null) return;
+    final ok = await showAppConfirmDialog(
+      context,
+      title: AppStrings.t(
+        AppStringKeys.chatFolderManagementDeleteThisInviteLink,
+      ),
+      confirmText: AppStrings.t(AppStringKeys.chatDelete),
+      destructive: true,
+    );
+    if (!ok) return;
+    try {
+      await _service.deleteRevokedInviteLink(widget.chatId, value);
+      await _load();
+    } catch (error) {
+      if (mounted) {
+        showToast(
+          context,
+          AppStrings.t(
+            AppStringKeys.chatFolderManagementCouldnTDeleteInviteLinkValue1,
             {'value1': error},
           ),
         );
@@ -1324,30 +1365,15 @@ class _ChatInviteLinksAdministrationViewState
     trailing: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        AppInteractiveSurface(
-          semanticLabel: AppStrings.t(AppStringKeys.groupAdminRefresh),
+        HeaderIconAction(
+          icon: HeroAppIcons.arrowsRotate,
+          label: AppStringKeys.groupAdminRefresh,
           onTap: _loading ? null : _load,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            child: AppIcon(
-              HeroAppIcons.arrowsRotate,
-              size: AppIconSize.lg,
-              color: context.colors.textSecondary,
-            ),
-          ),
         ),
-        LabeledTap(
-          label: AppStrings.t(AppStringKeys.groupAdministrationNewInviteLink),
+        HeaderIconAction(
+          icon: HeroAppIcons.plus,
+          label: AppStringKeys.groupAdministrationNewInviteLink,
           onTap: _loading ? null : _create,
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: AppIcon(
-              HeroAppIcons.plus,
-              size: 23,
-              color: _loading ? context.colors.textTertiary : AppTheme.brand,
-            ),
-          ),
         ),
       ],
     ),
@@ -1398,28 +1424,51 @@ class _ChatInviteLinksAdministrationViewState
           : AppStrings.t(AppStringKeys.groupAdministrationJoinedCount, {
               'value1': count,
             }),
-      onTap: revoked ? () => _copy(value) : () => _edit(link),
-      leading: GestureDetector(
+      // Telegram lets nobody change an administrator's main link.
+      onTap: revoked || link.boolean('is_primary') == true
+          ? () => _copy(value)
+          : () => _edit(link),
+      leading: LabeledTap(
+        label: AppStrings.t(AppStringKeys.profileDetailCopyLink),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: () => _copy(value),
         child: AppIcon(HeroAppIcons.link, size: 20, color: AppTheme.brand),
       ),
       trailing: revoked
-          ? null
+          ? LabeledTap(
+              label: AppStrings.t(AppStringKeys.chatDelete),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              onTap: () => _deleteRevoked(link),
+              child: const Padding(
+                padding: EdgeInsets.all(6),
+                child: AppIcon(
+                  HeroAppIcons.trash,
+                  size: 18,
+                  color: Color(0xFFFF3B30),
+                ),
+              ),
+            )
           : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                GestureDetector(
+                LabeledTap(
+                  label: AppStrings.t(
+                    AppStringKeys.groupAdministrationInviteLinkAnalytics,
+                  ),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                   onTap: () => _analytics(link),
                   child: Padding(
                     padding: const EdgeInsets.all(6),
                     child: AppIcon(
-                      HeroAppIcons.tableColumns,
+                      HeroAppIcons.chartBar,
                       size: 18,
                       color: context.colors.textSecondary,
                     ),
                   ),
                 ),
-                GestureDetector(
+                LabeledTap(
+                  label: AppStrings.t(AppStringKeys.groupAdministrationRevoke),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                   onTap: () => _revoke(link),
                   child: const Padding(
                     padding: EdgeInsets.all(6),
@@ -1642,6 +1691,7 @@ class _InviteLinkAnalyticsViewState extends State<InviteLinkAnalyticsView> {
   final Map<int, String> _names = {};
   bool _loading = true;
   bool _failed = false;
+  String? _failure;
 
   @override
   void initState() {
@@ -1683,14 +1733,11 @@ class _InviteLinkAnalyticsViewState extends State<InviteLinkAnalyticsView> {
       setState(() {
         _loading = false;
         _failed = true;
-      });
-      showToast(
-        context,
-        AppStrings.t(
+        _failure = AppStrings.t(
           AppStringKeys.groupAdministrationCouldnTLoadInviteAnalyticsValue1,
           {'value1': error},
-        ),
-      );
+        );
+      });
     }
   }
 
@@ -1700,7 +1747,7 @@ class _InviteLinkAnalyticsViewState extends State<InviteLinkAnalyticsView> {
     child: _loading
         ? const Center(child: AppActivityIndicator())
         : _failed
-        ? _AdminLoadError(onRetry: _load)
+        ? _AdminLoadError(onRetry: _load, message: _failure)
         : CustomScrollView(
             slivers: [
               SliverPadding(
@@ -1774,6 +1821,7 @@ class _ChatJoinRequestsAdministrationViewState
   List<Map<String, dynamic>> _requests = const [];
   bool _loading = true;
   bool _failed = false;
+  String? _failure;
 
   @override
   void initState() {
@@ -1812,14 +1860,11 @@ class _ChatJoinRequestsAdministrationViewState
       setState(() {
         _loading = false;
         _failed = true;
-      });
-      showToast(
-        context,
-        AppStrings.t(
+        _failure = AppStrings.t(
           AppStringKeys.groupAdministrationCouldnTLoadJoinRequestsValue1,
           {'value1': error},
-        ),
-      );
+        );
+      });
     }
   }
 
@@ -1895,7 +1940,7 @@ class _ChatJoinRequestsAdministrationViewState
     child: _loading
         ? const Center(child: AppActivityIndicator())
         : _failed
-        ? _AdminLoadError(onRetry: _load)
+        ? _AdminLoadError(onRetry: _load, message: _failure)
         : CustomScrollView(
             slivers: [
               SliverPadding(
@@ -1997,7 +2042,9 @@ class _ChatJoinRequestsAdministrationViewState
               ],
             ),
           ),
-          GestureDetector(
+          LabeledTap(
+            label: AppStrings.t(AppStringKeys.suggestedPostApprove),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             onTap: () => _process(id, true),
             child: Padding(
               padding: const EdgeInsets.all(7),
@@ -2008,7 +2055,9 @@ class _ChatJoinRequestsAdministrationViewState
               ),
             ),
           ),
-          GestureDetector(
+          LabeledTap(
+            label: AppStrings.t(AppStringKeys.suggestedPostDecline),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             onTap: () => _process(id, false),
             child: const Padding(
               padding: EdgeInsets.all(7),
@@ -2049,6 +2098,7 @@ class _ForumTopicsAdministrationViewState
   List<Map<String, dynamic>> _topics = const [];
   bool _loading = true;
   bool _failed = false;
+  String? _failure;
 
   /// Topic mutations (create/edit/delete/pin/reorder) all require the
   /// can_manage_topics administrator right; the list itself stays readable
@@ -2099,14 +2149,11 @@ class _ForumTopicsAdministrationViewState
       setState(() {
         _loading = false;
         _failed = true;
-      });
-      showToast(
-        context,
-        AppStrings.t(
+        _failure = AppStrings.t(
           AppStringKeys.groupAdministrationCouldnTLoadForumTopicsValue1,
           {'value1': error},
-        ),
-      );
+        );
+      });
     }
   }
 
@@ -2213,6 +2260,7 @@ class _ForumTopicsAdministrationViewState
         },
       ),
       confirmText: AppStrings.t(AppStringKeys.chatDelete),
+      destructive: true,
     );
     if (!ok) return;
     try {
@@ -2295,23 +2343,15 @@ class _ForumTopicsAdministrationViewState
         .toList();
     return _AdminPage(
       title: AppStrings.t(AppStringKeys.groupAdministrationForumTopics),
-      trailing: GestureDetector(
+      trailing: HeaderIconAction(
+        icon: HeroAppIcons.plus,
+        label: AppStringKeys.groupAdministrationNewTopic,
         onTap: _canManageTopics ? _create : null,
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: AppIcon(
-            HeroAppIcons.plus,
-            size: 23,
-            color: _canManageTopics
-                ? AppTheme.brand
-                : context.colors.textTertiary,
-          ),
-        ),
       ),
       child: _loading
           ? const Center(child: AppActivityIndicator())
           : _failed
-          ? _AdminLoadError(onRetry: _load)
+          ? _AdminLoadError(onRetry: _load, message: _failure)
           : SettingsListView(
               children: [
                 if (pinned.isNotEmpty) ...[
@@ -2362,65 +2402,80 @@ class _ForumTopicsAdministrationViewState
     final info = topic.obj('info');
     final pinned = topic.boolean('is_pinned') ?? false;
     final general = info?.boolean('is_general') ?? false;
-    return Container(
+    final row = AppInteractiveSurface(
       key: ValueKey('forum-topic-${info?.integer('forum_topic_id') ?? 0}'),
-      height: 58,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _canManageTopics ? () => _edit(topic) : null,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  info?.str('name') ??
-                      AppStrings.t(AppStringKeys.topicChatTopicTitle),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.bodyLarge(context.colors.textPrimary),
-                ),
+      onTap: _canManageTopics ? () => _edit(topic) : null,
+      hoverColor: CardHoverTint.color,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: Container(
+        height: 58,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                info?.str('name') ??
+                    AppStrings.t(AppStringKeys.topicChatTopicTitle),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.bodyLarge(context.colors.textPrimary),
               ),
             ),
-          ),
-          GestureDetector(
-            onTap: _canManageTopics ? () => _togglePinned(topic) : null,
-            child: Padding(
-              padding: const EdgeInsets.all(7),
-              child: AppIcon(
-                HeroAppIcons.pin,
-                size: 18,
-                color: pinned ? AppTheme.brand : context.colors.textTertiary,
+            LabeledTap(
+              label: AppStrings.t(
+                pinned
+                    ? AppStringKeys.chatListUnpin
+                    : AppStringKeys.chatInfoPin,
               ),
-            ),
-          ),
-          if (!general && _canManageTopics)
-            GestureDetector(
-              onTap: () => _delete(topic),
-              child: const Padding(
-                padding: EdgeInsets.all(7),
-                child: AppIcon(
-                  HeroAppIcons.trash,
-                  size: 18,
-                  color: Color(0xFFFF3B30),
-                ),
-              ),
-            ),
-          if (index != null && _canManageTopics)
-            ReorderableDragStartListener(
-              index: index,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              onTap: _canManageTopics ? () => _togglePinned(topic) : null,
               child: Padding(
                 padding: const EdgeInsets.all(7),
                 child: AppIcon(
-                  HeroAppIcons.grip,
+                  HeroAppIcons.pin,
                   size: 18,
-                  color: context.colors.textTertiary,
+                  color: pinned ? AppTheme.brand : context.colors.textTertiary,
                 ),
               ),
             ),
-        ],
+            if (!general && _canManageTopics)
+              LabeledTap(
+                label: AppStrings.t(AppStringKeys.chatDelete),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                onTap: () => _delete(topic),
+                child: const Padding(
+                  padding: EdgeInsets.all(7),
+                  child: AppIcon(
+                    HeroAppIcons.trash,
+                    size: 18,
+                    color: Color(0xFFFF3B30),
+                  ),
+                ),
+              ),
+            if (index != null && _canManageTopics)
+              ReorderableDragStartListener(
+                index: index,
+                child: Padding(
+                  padding: const EdgeInsets.all(7),
+                  child: AppIcon(
+                    HeroAppIcons.bars,
+                    size: 18,
+                    color: context.colors.textTertiary,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
+    );
+    return Column(
+      key: ValueKey('forum-topic-${info?.integer('forum_topic_id') ?? 0}'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // The pinned card is a reorderable list, which draws no dividers.
+        if (index != null && index > 0) const SettingsDivider.text(),
+        row,
+      ],
     );
   }
 }
@@ -2484,17 +2539,11 @@ class _ChatStatisticsAdministrationViewState
       }
     } catch (error) {
       if (!mounted) return;
+      debugPrint('Loading statistics failed: $error');
       setState(() {
         _loading = false;
         _failed = true;
       });
-      showToast(
-        context,
-        AppStrings.t(
-          AppStringKeys.groupAdministrationStatisticsArenTAvailableValue1,
-          {'value1': error},
-        ),
-      );
     }
   }
 
@@ -2506,85 +2555,97 @@ class _ChatStatisticsAdministrationViewState
         : _failed
         ? _AdminLoadError(onRetry: _load)
         : _statistics == null
-        ? const AppEmptyState(
+        ? AppEmptyState(
             icon: HeroAppIcons.chartBar,
             title: AppStringKeys
                 .groupAdministrationStatisticsAreUnavailableForThisChat,
+            action: AppStringKeys.privacyRetry,
+            onAction: () {
+              setState(() => _loading = true);
+              unawaited(_load());
+            },
           )
         : SettingsListView(
             children: [
               _AdminSection(
                 title: AppStrings.t(AppStringKeys.groupAdministrationOverview),
-                children: [
-                  for (final entry in _statRows(_statistics!))
-                    _AdminNavRow(title: entry.$1, value: entry.$2),
-                ],
+                children: _statRows(_statistics!),
               ),
-              const SizedBox(height: 12),
-              Text(
-                AppStrings.t(
-                  AppStringKeys
-                      .groupAdministrationDetailedGraphDataIsLoadedFromTelegramAnd,
-                ),
-                style: AppTextStyle.footnote(context.colors.textTertiary),
-              ),
+              ?_statPeriod(),
             ],
           ),
   );
 
-  List<(String, String)> _statRows(Map<String, dynamic> value) {
-    String current(String key) {
-      final stat = value.obj(key);
-      final current = stat?.dbl('current');
-      return current == null ? '—' : current.round().toString();
+  List<Widget> _statRows(Map<String, dynamic> statistics) {
+    final number = NumberFormat.decimalPattern();
+    Widget? row(String label, String key, {bool onlyIfAny = false}) {
+      final stat = statistics.obj(key);
+      final value = stat?.dbl('value');
+      if (value == null || (onlyIfAny && value == 0)) return null;
+      final before = stat?.dbl('previous_value') ?? value;
+      final change = (value - before).round();
+      final growth = stat?.dbl('growth_rate_percentage')?.abs() ?? 0;
+      return SettingsRow(
+        title: AppStrings.t(label),
+        value: number.format(value.round()),
+        subtitle: change == 0
+            ? null
+            : '${change > 0 ? '+' : '−'}${number.format(change.abs())}'
+                  '${growth == 0 ? '' : ' (${growth.toStringAsFixed(1)}%)'}',
+        showChevron: false,
+      );
     }
 
-    if (value.type == 'chatStatisticsChannel') {
+    if (statistics.type == 'chatStatisticsChannel') {
+      final reachable = statistics.dbl('enabled_notifications_percentage');
       return [
-        (
-          AppStrings.t(AppStringKeys.groupAdministrationStatMembers),
-          current('member_count'),
+        ?row(AppStringKeys.groupAdministrationStatMembers, 'member_count'),
+        ?row(
+          AppStringKeys.groupAdministrationStatAverageMessageViews,
+          'mean_message_view_count',
         ),
-        (
-          AppStrings.t(
-            AppStringKeys.groupAdministrationStatAverageMessageViews,
+        ?row(
+          AppStringKeys.groupAdministrationStatAverageShares,
+          'mean_message_share_count',
+        ),
+        ?row(
+          AppStringKeys.groupAdministrationStatAverageReactions,
+          'mean_message_reaction_count',
+        ),
+        ?row(
+          AppStringKeys.groupAdministrationStatAverageStoryViews,
+          'mean_story_view_count',
+          onlyIfAny: true,
+        ),
+        if (reachable != null)
+          SettingsRow(
+            title: AppStrings.t(
+              AppStringKeys.groupAdministrationStatNotificationsEnabled,
+            ),
+            value: '${reachable.toStringAsFixed(1)}%',
+            showChevron: false,
           ),
-          current('mean_message_view_count'),
-        ),
-        (
-          AppStrings.t(AppStringKeys.groupAdministrationStatAverageShares),
-          current('mean_message_share_count'),
-        ),
-        (
-          AppStrings.t(AppStringKeys.groupAdministrationStatAverageReactions),
-          current('mean_message_reaction_count'),
-        ),
-        (
-          AppStrings.t(
-            AppStringKeys.groupAdministrationStatNotificationsEnabled,
-          ),
-          '${value.dbl('enabled_notifications_percentage')?.toStringAsFixed(1) ?? '—'}%',
-        ),
       ];
     }
     return [
-      (
-        AppStrings.t(AppStringKeys.groupAdministrationStatMembers),
-        current('member_count'),
-      ),
-      (
-        AppStrings.t(AppStringKeys.groupAdministrationStatMessages),
-        current('message_count'),
-      ),
-      (
-        AppStrings.t(AppStringKeys.groupAdministrationStatViewers),
-        current('viewer_count'),
-      ),
-      (
-        AppStrings.t(AppStringKeys.groupAdministrationStatSenders),
-        current('sender_count'),
-      ),
+      ?row(AppStringKeys.groupAdministrationStatMembers, 'member_count'),
+      ?row(AppStringKeys.groupAdministrationStatMessages, 'message_count'),
+      ?row(AppStringKeys.groupAdministrationStatViewers, 'viewer_count'),
+      ?row(AppStringKeys.groupAdministrationStatSenders, 'sender_count'),
     ];
+  }
+
+  Widget? _statPeriod() {
+    final period = _statistics?.obj('period');
+    final start = period?.integer('start_date') ?? 0;
+    final end = period?.integer('end_date') ?? 0;
+    if (start <= 0 || end <= 0) return null;
+    return SettingsNote(
+      text: AppStrings.t(AppStringKeys.groupAdministrationStatPeriod, {
+        'value1': DateText.dayLabel(start),
+        'value2': DateText.dayLabel(end),
+      }),
+    );
   }
 }
 
@@ -2606,6 +2667,7 @@ class _ChatBoostsAdministrationViewState
   List<Map<String, dynamic>> _boosts = const [];
   bool _loading = true;
   bool _failed = false;
+  String? _failure;
 
   @override
   void initState() {
@@ -2636,13 +2698,11 @@ class _ChatBoostsAdministrationViewState
       setState(() {
         _loading = false;
         _failed = true;
+        _failure = AppStrings.t(
+          AppStringKeys.groupAdministrationCouldnTLoadBoostsValue1,
+          {'value1': error},
+        );
       });
-      showToast(
-        context,
-        AppStrings.t(AppStringKeys.groupAdministrationCouldnTLoadBoostsValue1, {
-          'value1': error,
-        }),
-      );
     }
   }
 
@@ -2665,7 +2725,7 @@ class _ChatBoostsAdministrationViewState
       child: _loading
           ? const Center(child: AppActivityIndicator())
           : _failed
-          ? _AdminLoadError(onRetry: _load)
+          ? _AdminLoadError(onRetry: _load, message: _failure)
           : SettingsListView(
               children: [
                 _AdminSection(
@@ -2699,6 +2759,11 @@ class _ChatBoostsAdministrationViewState
                           AppStringKeys.groupAdministrationCopyBoostLink,
                         ),
                         value: _link,
+                        trailing: AppIcon(
+                          HeroAppIcons.documentDuplicate,
+                          size: 18,
+                          color: context.colors.textTertiary,
+                        ),
                         onTap: _copyLink,
                       ),
                   ],
@@ -2946,99 +3011,6 @@ class _AdminDiscreteSlider extends StatelessWidget {
   );
 }
 
-class _AdminDialog extends StatelessWidget {
-  const _AdminDialog({
-    required this.title,
-    required this.content,
-    required this.actions,
-  });
-
-  final String title;
-  final Widget content;
-  final List<Widget> actions;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 380),
-        child: Material(
-          type: MaterialType.transparency,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: context.colors.card,
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              border: Border.all(color: context.colors.divider, width: 0.5),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x44000000),
-                  blurRadius: 24,
-                  offset: Offset(0, 8),
-                ),
-              ],
-            ),
-            child: DefaultTextStyle(
-              style: AppTextStyle.body(context.colors.textPrimary),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-                    child: Text(
-                      title,
-                      textAlign: TextAlign.center,
-                      style: AppTextStyle.title(context.colors.textPrimary),
-                    ),
-                  ),
-                  Flexible(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(18, 6, 18, 18),
-                      child: content,
-                    ),
-                  ),
-                  Container(height: 0.5, color: context.colors.divider),
-                  SizedBox(height: 50, child: Row(children: actions)),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _AdminDialogAction extends StatelessWidget {
-  const _AdminDialogAction({
-    required this.label,
-    required this.onTap,
-    this.color,
-  });
-
-  final String label;
-  final VoidCallback onTap;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) => Expanded(
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Center(
-        child: Text(
-          label,
-          style: AppTextStyle.bodyLarge(
-            color ?? context.colors.textSecondary,
-            weight: AppTextWeight.medium,
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 class _AdminChoiceRow extends StatelessWidget {
   const _AdminChoiceRow({
     required this.title,
@@ -3090,38 +3062,18 @@ class _AdminEmptyRow extends StatelessWidget {
 /// instead of the "no results" empty state, which would read as a real empty
 /// group and offer no way back. Mirrors the member list's load-error card.
 class _AdminLoadError extends StatelessWidget {
-  const _AdminLoadError({required this.onRetry});
+  const _AdminLoadError({required this.onRetry, this.message});
 
   final VoidCallback onRetry;
 
+  /// What could not be loaded and why, when the page knows.
+  final String? message;
+
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            AppStrings.t(AppStringKeys.groupManagementLoadFailed),
-            textAlign: TextAlign.center,
-            style: AppTextStyle.body(context.colors.textSecondary),
-          ),
-          const SizedBox(height: 12),
-          GestureDetector(
-            key: const ValueKey('admin-load-retry'),
-            behavior: HitTestBehavior.opaque,
-            onTap: onRetry,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-              child: Text(
-                AppStrings.t(AppStringKeys.groupManagementRetry),
-                style: AppTextStyle.bodyLarge(AppTheme.brand),
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => AppEmptyState.failed(
+    title: message ?? AppStringKeys.errorGeneric,
+    actionKey: const ValueKey('admin-load-retry'),
+    onRetry: onRetry,
   );
 }
 
@@ -3181,21 +3133,25 @@ class _ForumTopicEditDialogState extends State<_ForumTopicEditDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => _AdminDialog(
+  Widget build(BuildContext context) => AppDialogSurface(
     title: widget.title,
     content: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        TextField(
-          controller: _controller,
-          autofocus: true,
-          maxLength: 128,
-          decoration: InputDecoration(
-            hintText: AppStrings.t(AppStringKeys.chatInputBarTopicName),
+        AppDialogField(
+          child: TextField(
+            controller: _controller,
+            autofocus: true,
+            maxLength: 128,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              hintText: AppStrings.t(AppStringKeys.chatInputBarTopicName),
+              border: InputBorder.none,
+            ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 14),
         if (widget.canChangeColor) ...[
           Text(AppStrings.t(AppStringKeys.groupAdministrationIconColor)),
           const SizedBox(height: 8),
@@ -3203,7 +3159,11 @@ class _ForumTopicEditDialogState extends State<_ForumTopicEditDialog> {
             spacing: 10,
             children: [
               for (final candidate in widget.colors)
-                GestureDetector(
+                LabeledTap(
+                  label:
+                      '${AppStrings.t(AppStringKeys.groupAdministrationIconColor)} ${widget.colors.indexOf(candidate) + 1}',
+                  explainOnHover: false,
+                  borderRadius: BorderRadius.circular(15),
                   onTap: () => setState(() => _color = candidate),
                   child: Container(
                     width: 30,
@@ -3221,8 +3181,7 @@ class _ForumTopicEditDialogState extends State<_ForumTopicEditDialog> {
           ),
           const SizedBox(height: 16),
         ],
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        AppInteractiveSurface(
           onTap: () async {
             final id = await Navigator.of(context).push<int>(
               MaterialPageRoute(
@@ -3260,13 +3219,14 @@ class _ForumTopicEditDialogState extends State<_ForumTopicEditDialog> {
       ],
     ),
     actions: [
-      _AdminDialogAction(
+      AppDialogAction(
         label: AppStrings.t(AppStringKeys.confirmCancel),
         onTap: () => Navigator.of(context).pop(),
       ),
-      _AdminDialogAction(
+      AppDialogAction(
         label: AppStrings.t(AppStringKeys.accentColorPickerSave),
-        color: AppTheme.brand,
+        primary: true,
+        enabled: _controller.text.trim().isNotEmpty,
         onTap: () => Navigator.of(context).pop(
           _ForumTopicDraft(
             name: _controller.text.trim(),

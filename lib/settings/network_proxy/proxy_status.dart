@@ -307,13 +307,24 @@ class ProxyStatusController extends ChangeNotifier {
     // answer would show one account's proxy on another account's sidebar.
     if (generation != _generation || _activeSlotOf() != slot) return;
     final readings = proxyReadingsFrom(results[0]);
-    final connectionState = results[1]?.type;
+    // TDLib has no such request and only reports changes, so after an account
+    // switch the last report is all there is to go by.
+    final connectionState = results[1]?.type ?? _lastReportedState(slot);
     // A failed read keeps the last one: claiming "no proxy" because a query
     // timed out would be a lie the indicator cannot take back.
     if (readings == null && connectionState == null) return;
     if (readings != null) _proxies = readings;
     if (connectionState != null) _connectionState = connectionState;
     _recompute();
+  }
+
+  static String? _lastReportedState(int slot) {
+    final client = TdClient.shared.clientId(slot);
+    if (client == null) return null;
+    return TdClient.shared
+        .latestConnectionStateUpdateForClient(client)
+        ?.obj('state')
+        ?.type;
   }
 
   /// Called by every path that adds, edits, enables, disables or removes a

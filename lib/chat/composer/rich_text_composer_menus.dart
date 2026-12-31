@@ -276,8 +276,7 @@ class _RichContextMenuRow extends StatelessWidget {
         : destructive
         ? const Color(0xFFFF5A52)
         : c.textPrimary;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: active ? onTap : null,
       child: Container(
         height: 48,
@@ -595,8 +594,7 @@ class _RichMenuRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       child: SizedBox(
         height: compact ? 48 : 44,
@@ -643,90 +641,5 @@ class _RichMenuRow extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class _RichValueDialog extends StatefulWidget {
-  const _RichValueDialog({required this.title, required this.hint});
-  final String title;
-  final String hint;
-
-  @override
-  State<_RichValueDialog> createState() => _RichValueDialogState();
-}
-
-class _RichValueDialogState extends State<_RichValueDialog> {
-  final controller = TextEditingController();
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return Center(
-      child: Container(
-        width: math.min(360, MediaQuery.sizeOf(context).width - 40),
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: c.card,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.title.l10n(context),
-              style: AppTextStyle.title(c.textPrimary),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: TextInputType.url,
-              textInputAction: TextInputAction.done,
-              onSubmitted: _submit,
-              style: AppTextStyle.body(c.textPrimary),
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: c.insetFill,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.control),
-                  borderSide: BorderSide.none,
-                ),
-                hintText: widget.hint.l10n(context),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _submit(controller.text),
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Text(
-                    AppStringKeys.composerFormatApply.l10n(context),
-                    style: AppTextStyle.callout(
-                      AppTheme.brand,
-                      weight: AppTextWeight.medium,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _submit(String value) {
-    if (value.trim().isEmpty) return;
-    Navigator.of(context).pop(value.trim());
   }
 }

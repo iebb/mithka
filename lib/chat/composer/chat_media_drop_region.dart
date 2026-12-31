@@ -7,17 +7,36 @@ import '../../components/app_icons.dart';
 import '../../theme/app_theme.dart';
 import 'outgoing_attachment.dart';
 
+/// What a dropped file is sent as: pictures and videos as such, music as music,
+/// everything else as a file.
+OutgoingAttachment droppedAttachment(String path) => OutgoingAttachment(
+  path: path,
+  fileName: path.split('/').last,
+  kind: switch (path.split('.').last.toLowerCase()) {
+    'gif' => OutgoingAttachmentKind.animation,
+    'jpg' ||
+    'jpeg' ||
+    'png' ||
+    'webp' ||
+    'heic' ||
+    'heif' => OutgoingAttachmentKind.photo,
+    'mp4' || 'mov' || 'm4v' => OutgoingAttachmentKind.video,
+    'mp3' || 'm4a' || 'flac' => OutgoingAttachmentKind.audio,
+    _ => OutgoingAttachmentKind.document,
+  },
+);
+
 class ChatMediaDropRegion extends StatefulWidget {
   const ChatMediaDropRegion({
     super.key,
     required this.child,
     required this.enabled,
-    required this.onImagesDropped,
+    required this.onFilesDropped,
   });
 
   final Widget child;
   final bool enabled;
-  final Future<void> Function(List<OutgoingAttachment>) onImagesDropped;
+  final Future<void> Function(List<OutgoingAttachment>) onFilesDropped;
 
   @override
   State<ChatMediaDropRegion> createState() => _ChatMediaDropRegionState();
@@ -62,13 +81,13 @@ class _ChatMediaDropRegionState extends State<ChatMediaDropRegion> {
 
   static Future<void> _dispatchNativeDropEvent(MethodCall call) async {
     final args = call.arguments;
-    if (call.method == 'dropImagesAt') {
+    if (call.method == 'dropFilesAt') {
       if (args is! Map || args['id'] is! String) return;
       final pending = _pendingDrops.remove(args['id']);
       if (pending != null &&
-          identical(pending.$1.widget.onImagesDropped, pending.$2)) {
+          identical(pending.$1.widget.onFilesDropped, pending.$2)) {
         await pending.$1._handleNativeDropEvent(
-          MethodCall('dropImages', args['paths']),
+          MethodCall('dropFiles', args['paths']),
         );
       }
       return;
@@ -102,9 +121,9 @@ class _ChatMediaDropRegionState extends State<ChatMediaDropRegion> {
       if (target != null && id is String) {
         // Keep the original recipient while AppKit copies into our temporary
         // directory. Changing chats during that work must not retarget a drop.
-        _pendingDrops[id] = (target, target.widget.onImagesDropped);
+        _pendingDrops[id] = (target, target.widget.onFilesDropped);
       }
-    } else if (call.method == 'dropImages') {
+    } else if (call.method == 'dropFiles') {
       await target?._handleNativeDropEvent(call);
     }
   }
@@ -117,33 +136,23 @@ class _ChatMediaDropRegionState extends State<ChatMediaDropRegion> {
         }
       case 'dragExited':
         if (_draggingOver && mounted) setState(() => _draggingOver = false);
-      case 'dropImages':
+      case 'dropFiles':
         if (_draggingOver && mounted) setState(() => _draggingOver = false);
         if (!_canReceive) return;
-        final receiver = widget.onImagesDropped;
+        final receiver = widget.onFilesDropped;
         final paths = (call.arguments as List<Object?>? ?? const [])
             .whereType<String>()
-            .where((path) => path.isNotEmpty && File(path).existsSync())
-            .take(10);
+            .where((path) => path.isNotEmpty && File(path).existsSync());
         final attachments = await resolveAttachmentListDimensions(
-          paths.map(
-            (path) => OutgoingAttachment(
-              path: path,
-              kind: _isGif(path)
-                  ? OutgoingAttachmentKind.animation
-                  : OutgoingAttachmentKind.photo,
-            ),
-          ),
+          paths.map(droppedAttachment),
         );
         if (_canReceive &&
-            identical(widget.onImagesDropped, receiver) &&
+            identical(widget.onFilesDropped, receiver) &&
             attachments.isNotEmpty) {
           await receiver(attachments);
         }
     }
   }
-
-  bool _isGif(String path) => path.toLowerCase().endsWith('.gif');
 
   @override
   Widget build(BuildContext context) {
@@ -166,7 +175,7 @@ class _ChatMediaDropRegionState extends State<ChatMediaDropRegion> {
                       border: Border.all(color: AppTheme.brand, width: 2),
                     ),
                     child: AppIcon(
-                      HeroAppIcons.image,
+                      HeroAppIcons.paperPlane,
                       size: 32,
                       color: AppTheme.brand,
                     ),

@@ -4,6 +4,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 import '../chat/stickers/custom_emoji.dart';
 import '../chat/stickers/emoji_store.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -54,8 +55,7 @@ Future<void> showEmojiStatusPicker(
           itemCount: ids.length,
           itemBuilder: (context, index) {
             final id = ids[index];
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            return AppInteractiveSurface(
               onTap: () => pick(id),
               child: Padding(
                 padding: const EdgeInsets.all(5),
@@ -90,6 +90,7 @@ Future<void> showEmojiStatusPicker(
             alignment: Alignment.bottomCenter,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
               onTap: () {},
               child: Container(
                 decoration: BoxDecoration(
@@ -122,20 +123,22 @@ Future<void> showEmojiStatusPicker(
                                   ),
                                   child: Row(
                                     children: [
-                                      Text(
-                                        AppStrings.t(
-                                          AppStringKeys.emojiStatusSetTitle,
-                                        ),
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w500,
-                                          color: c.textPrimary,
+                                      Expanded(
+                                        child: Text(
+                                          AppStrings.t(
+                                            AppStringKeys.emojiStatusSetTitle,
+                                          ),
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w500,
+                                            color: c.textPrimary,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
-                                      const Spacer(),
                                       if (currentStatusId != 0)
-                                        GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
+                                        AppInteractiveSurface(
                                           onTap: () => pick(0),
                                           child: Text(
                                             AppStrings.t(
@@ -276,8 +279,8 @@ Widget _statusTabStrip(
 ) {
   Widget tab(int i, Widget child) {
     final active = i == selected;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.control),
       onTap: () => onTap(i),
       child: Container(
         width: 42,

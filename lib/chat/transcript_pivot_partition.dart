@@ -50,6 +50,37 @@ TranscriptPivot? resolveTranscriptPivot<Entry>({
   return TranscriptPivot(firstOrderIdOf(entries[index]));
 }
 
+/// A cutoff older than [currentPivot], or null when nothing older is loaded.
+///
+/// [resolveTranscriptPivot] goes by estimated heights. Where those are far too
+/// tall it finds the cutoff that has just proved too short once more, and the
+/// repair of the short arm then ran again on every frame.
+TranscriptPivot? widerTranscriptPivot<Entry>({
+  required TranscriptPivot currentPivot,
+  required List<Entry> entries,
+  required int Function(Entry entry) firstOrderIdOf,
+  required double Function(Entry entry) estimatedExtentOf,
+  required double viewportExtent,
+}) {
+  if (entries.isEmpty ||
+      firstOrderIdOf(entries.first) >= currentPivot.cutoffMessageId) {
+    return null;
+  }
+  for (var scale = 1; ; scale *= 2) {
+    final pivot = resolveTranscriptPivot<Entry>(
+      currentPivot: null,
+      initialWindowLoaded: true,
+      entries: entries,
+      firstOrderIdOf: firstOrderIdOf,
+      estimatedExtentOf: estimatedExtentOf,
+      viewportExtent: viewportExtent,
+      tailViewports: 2.0 * scale,
+      minimumTailEntries: 4 * scale,
+    )!;
+    if (pivot.cutoffMessageId < currentPivot.cutoffMessageId) return pivot;
+  }
+}
+
 /// Whether a provisional pending-only cutoff must be replaced now that a
 /// server-assigned message ID exists.
 ///

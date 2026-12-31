@@ -6,7 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
+import '../../components/enter_to_send.dart';
 import '../../components/keyboard_inset_padding.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../tdlib/json_helpers.dart';
@@ -829,9 +832,8 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                       ),
                     ),
                     if (widget.onViewInChat != null && _replyTarget != null)
-                      GestureDetector(
+                      AppInteractiveSurface(
                         key: const ValueKey('messageRepliesViewInChat'),
-                        behavior: HitTestBehavior.opaque,
                         onTap: () {
                           final target = _viewInChatTarget();
                           Navigator.of(context).pop();
@@ -919,8 +921,9 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                         style: TextStyle(fontSize: 13, color: c.linkBlue),
                       ),
                     ),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
+                    LabeledTap(
+                      label: AppStrings.t(AppStringKeys.confirmCancel),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                       onTap: () => setState(() => _replyTo = null),
                       child: AppIcon(
                         HeroAppIcons.circleXmark,
@@ -934,42 +937,52 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
             Row(
               children: [
                 Expanded(
-                  child: TextField(
-                    key: const ValueKey('messageRepliesInput'),
+                  child: EnterToSend(
                     controller: _replyController,
-                    focusNode: _replyFocus,
-                    minLines: 1,
-                    maxLines: 4,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _sendPlainReply(),
-                    onChanged: (_) => setState(() {}),
-                    style: TextStyle(fontSize: 15, color: c.textPrimary),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      filled: true,
-                      fillColor: c.insetFill,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 12,
+                    onSend: _sendPlainReply,
+                    child: TextField(
+                      key: const ValueKey('messageRepliesInput'),
+                      controller: _replyController,
+                      focusNode: _replyFocus,
+                      minLines: 1,
+                      maxLines: 4,
+                      textInputAction: EnterToSend.action,
+                      onSubmitted: (_) => _sendPlainReply(),
+                      onChanged: (_) => setState(() {}),
+                      style: TextStyle(fontSize: 15, color: c.textPrimary),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        filled: true,
+                        fillColor: c.insetFill,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 12,
+                        ),
+                        border: OutlineInputBorder(
+                          borderSide: BorderSide.none,
+                          borderRadius: BorderRadius.circular(
+                            AppRadius.control,
+                          ),
+                        ),
+                        hintText: replyTo == null
+                            ? null
+                            : AppStrings.t(
+                                AppStringKeys.momentsReplyToUserPlaceholder,
+                                {'value1': _replySenderName(replyTo)},
+                              ),
+                        hintStyle: TextStyle(
+                          fontSize: 15,
+                          color: c.textTertiary,
+                        ),
                       ),
-                      border: OutlineInputBorder(
-                        borderSide: BorderSide.none,
-                        borderRadius: BorderRadius.circular(AppRadius.control),
-                      ),
-                      hintText: replyTo == null
-                          ? null
-                          : AppStrings.t(
-                              AppStringKeys.momentsReplyToUserPlaceholder,
-                              {'value1': _replySenderName(replyTo)},
-                            ),
-                      hintStyle: TextStyle(fontSize: 15, color: c.textTertiary),
                     ),
                   ),
                 ),
                 const SizedBox(width: 14),
-                GestureDetector(
+                LabeledTap(
+                  label: AppStrings.t(AppStringKeys.composerEmoji),
                   key: const ValueKey('messageRepliesEmoji'),
-                  behavior: HitTestBehavior.opaque,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                   onTap: () {
                     _replyFocus.unfocus();
                     setState(() {
@@ -986,9 +999,10 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                   ),
                 ),
                 const SizedBox(width: 14),
-                GestureDetector(
+                LabeledTap(
+                  label: AppStrings.t(AppStringKeys.composerStickers),
                   key: const ValueKey('messageRepliesStickers'),
-                  behavior: HitTestBehavior.opaque,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                   onTap: () {
                     _replyFocus.unfocus();
                     setState(() {
@@ -1005,9 +1019,10 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                   ),
                 ),
                 const SizedBox(width: 14),
-                GestureDetector(
+                LabeledTap(
+                  label: AppStrings.t(AppStringKeys.avatarPreviewMention),
                   key: const ValueKey('messageRepliesMention'),
-                  behavior: HitTestBehavior.opaque,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                   onTap: _insertMention,
                   child: AppIcon(
                     HeroAppIcons.at,
@@ -1016,9 +1031,10 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                   ),
                 ),
                 const SizedBox(width: 14),
-                GestureDetector(
+                LabeledTap(
+                  label: AppStrings.t(AppStringKeys.composerRichText),
                   key: const ValueKey('messageRepliesRichText'),
-                  behavior: HitTestBehavior.opaque,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                   onTap: _openRichReply,
                   child: AppIcon(
                     HeroAppIcons.penToSquare,
@@ -1027,9 +1043,10 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                   ),
                 ),
                 const SizedBox(width: 14),
-                GestureDetector(
+                LabeledTap(
+                  label: AppStrings.t(AppStringKeys.composerSend),
                   key: const ValueKey('messageRepliesSend'),
-                  behavior: HitTestBehavior.opaque,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                   onTap: _sending || _replyController.text.trim().isEmpty
                       ? null
                       : _sendPlainReply,
@@ -1079,8 +1096,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
           crossAxisCount: 8,
         ),
         itemCount: emoji.length,
-        itemBuilder: (context, index) => GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        itemBuilder: (context, index) => AppInteractiveSurface(
           onTap: () {
             final value = emoji[index];
             final selection = _replyController.selection;
@@ -1142,8 +1158,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   children: [
                     for (final candidate in packs)
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      AppInteractiveSurface(
                         onTap: () {
                           setState(() => _stickerPackId = candidate.id);
                           if (!candidate.loaded) {
@@ -1190,8 +1205,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                         itemCount: pack.stickers.length,
                         itemBuilder: (context, index) {
                           final sticker = pack.stickers[index];
-                          return GestureDetector(
-                            behavior: HitTestBehavior.opaque,
+                          return AppInteractiveSurface(
                             onTap: () => unawaited(_sendSticker(sticker)),
                             child: StickerPreview(item: sticker),
                           );
@@ -1247,8 +1261,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
     required _ReplySheetAction action,
   }) {
     final c = menuContext.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: () => Navigator.of(menuContext).pop(action),
       child: SizedBox(
         height: 54,
@@ -1258,7 +1271,14 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
             children: [
               AppIcon(icon, size: 22, color: c.textPrimary),
               const SizedBox(width: 14),
-              Text(label, style: TextStyle(fontSize: 16, color: c.textPrimary)),
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(fontSize: 16, color: c.textPrimary),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
         ),

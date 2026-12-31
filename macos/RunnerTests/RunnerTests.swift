@@ -62,6 +62,22 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual((fileImages.first?["data"] as? FlutterStandardTypedData)?.data, png)
   }
 
+  func testDroppedFilesKeepTheirPathsAndFoldersAreLeftOut() throws {
+    let pasteboard = NSPasteboard.withUniqueName()
+    defer { pasteboard.releaseGlobally() }
+    let folder = FileManager.default.temporaryDirectory
+      .appendingPathComponent("mithka-drop-test-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let files = (1...12).map { folder.appendingPathComponent("report \($0).pdf") }
+    try files.forEach { try Data("x".utf8).write(to: $0) }
+    pasteboard.writeObjects(([folder] + files).map { $0 as NSURL })
+    XCTAssertEqual(DesktopMediaDropView.filePaths(from: pasteboard).count, 12)
+    pasteboard.clearContents()
+    pasteboard.writeObjects([folder as NSURL])
+    XCTAssertTrue(DesktopMediaDropView.filePaths(from: pasteboard).isEmpty)
+  }
+
   @MainActor
   func testDesktopDropCoordinatesAreRelativeToTheFlutterView() {
     let parent = MouseRecipientView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))

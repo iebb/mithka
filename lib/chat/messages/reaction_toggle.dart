@@ -20,8 +20,9 @@ const int maxReactionPreviewReactors = 3;
 
 /// The identity of a reaction bucket: a custom emoji by document id, otherwise
 /// by its emoji. Two buckets that render the same chip share this key.
-String reactionBucketKey(MessageReaction reaction) =>
-    reaction.customEmojiId != 0
+String reactionBucketKey(MessageReaction reaction) => reaction.isPaid
+    ? 'paid'
+    : reaction.customEmojiId != 0
     ? 'custom:${reaction.customEmojiId}'
     : 'emoji:${reaction.emoji ?? ''}';
 

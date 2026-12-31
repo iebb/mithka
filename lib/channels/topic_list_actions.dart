@@ -9,9 +9,11 @@
 //
 
 import 'package:flutter/material.dart';
+
 import '../chat/stickers/custom_emoji.dart';
 import '../components/app_dialog.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../l10n/app_localizations.dart';
 import '../notifications/notification_settings_payload.dart';
 import '../profile/profile_icon_picker_view.dart';
@@ -140,9 +142,8 @@ class _TopicDraftDialogState extends State<TopicDraftDialog> {
             ),
             const SizedBox(height: 14),
           ],
-          GestureDetector(
+          AppInteractiveSurface(
             key: const ValueKey('topic-draft-emoji'),
-            behavior: HitTestBehavior.opaque,
             onTap: () async {
               final id = await Navigator.of(context).push<int>(
                 MaterialPageRoute(
@@ -504,40 +505,37 @@ class TopicMenuRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final foreground = action.destructive ? AppTheme.tagRed : c.textPrimary;
-    return Semantics(
-      button: true,
-      label: action.label,
-      child: GestureDetector(
-        key: ValueKey('topic-menu-${action.key}'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          Navigator.of(context).pop();
-          action.onSelected();
-        },
-        child: Container(
-          height: 50,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: c.divider, width: 0.5)),
-          ),
-          child: Row(
-            children: [
-              AppIcon(action.icon, size: 19, color: foreground),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  action.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    color: foreground,
-                  ),
+    return AppInteractiveSurface(
+      semanticLabel: action.label,
+
+      key: ValueKey('topic-menu-${action.key}'),
+      onTap: () {
+        Navigator.of(context).pop();
+        action.onSelected();
+      },
+      child: Container(
+        height: 50,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: c.divider, width: 0.5)),
+        ),
+        child: Row(
+          children: [
+            AppIcon(action.icon, size: 19, color: foreground),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                action.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                  color: foreground,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

@@ -1159,7 +1159,8 @@ extension _DisplayAppearanceHelpers on AppearanceView {
       title: label,
       value: value ?? '',
       leading: leading,
-      onTap: minimumTapExtent == null ? onTap : null,
+      // Under IgnorePointer when the larger target around it takes the tap.
+      onTap: onTap,
     );
     if (minimumTapExtent == null) return row;
     return AppInteractiveSurface(

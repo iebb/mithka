@@ -18,12 +18,14 @@ import '../../call/calls_view.dart';
 import '../../chats/search_view.dart';
 import '../../components/app_confirm_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
+import '../../components/error_toast.dart';
 import '../../components/toast.dart';
+import '../../components/ui_components.dart';
 import '../../contacts/add_people_view.dart';
 import '../../contacts/contacts_view.dart';
 import '../../contacts/create_group_view.dart';
 import '../../l10n/currency_text.dart';
-import '../../l10n/error_text.dart';
 import '../../moments/story_authoring_view.dart';
 import '../../moments/story_viewer_view.dart';
 import '../../profile/profile_view.dart';
@@ -66,11 +68,13 @@ import '../mini_apps/telegram_payment_service.dart';
 import '../mini_apps/telegram_premium_features.dart';
 import '../mini_apps/telegram_store_purchase_view.dart';
 import '../stickers/sticker_set_detail_view.dart';
+import 'folder_invite_sheet.dart';
 import 'internal_browser_view.dart';
 import 'internal_chat_link_router.dart';
 import 'link_browser.dart';
 import 'telegram_link.dart';
 import 'telegram_link_details_view.dart';
+import 'web_login.dart';
 
 export '../mini_apps/telegram_premium_features.dart';
 
@@ -555,7 +559,13 @@ Future<void> _dispatchInternalLinkType(
       }
     case 'internalLinkTypeOauth':
       if (context.mounted) {
-        await _processOauthLink(context, nav, type, query: query);
+        await confirmWebLogin(
+          context,
+          url: type.str('url')?.trim() ?? '',
+          accountSlot: sourceChat?.accountSlot ?? TdClient.shared.activeSlot,
+          query: query,
+          openUrl: _launchExternal,
+        );
       }
     case 'internalLinkTypePassportDataRequest':
       await _openPassportRequest(nav, type, query: query);
@@ -790,8 +800,8 @@ class _ThemeDialogAction extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  Widget build(BuildContext context) => AppInteractiveSurface(
+    borderRadius: BorderRadius.circular(19),
     onTap: onTap,
     child: Container(
       height: 38,
@@ -1281,11 +1291,7 @@ Future<void> _addBotToChannel(
     '@type': 'setChatMemberStatus',
     'chat_id': picked.id,
     'member_id': {'@type': 'messageSenderUser', 'user_id': botUserId},
-    'status': {
-      '@type': 'chatMemberStatusAdministrator',
-      'custom_title': '',
-      'rights': rights,
-    },
+    'status': {'@type': 'chatMemberStatusAdministrator', 'rights': rights},
   });
   await _openChat(nav, picked.id, sourceChat: sourceChat, query: queryAccount);
 }
@@ -1530,40 +1536,19 @@ Future<void> _openChatBoost(
           ),
         ],
         trailing: Builder(
-          builder: (context) => Semantics(
-            button: true,
-            label: AppStrings.t(AppStringKeys.linkHandlerOpenChat),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                Navigator.of(context).pop();
-                unawaited(
-                  _openChat(
-                    nav,
-                    chatId,
-                    sourceChat: sourceChat,
-                    query: queryAccount,
-                  ),
-                );
-              },
-              child: Container(
-                width: double.infinity,
-                height: 46,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppTheme.brand,
-                  borderRadius: BorderRadius.circular(AppRadius.card),
+          builder: (context) => SettingsButton(
+            label: AppStringKeys.linkHandlerOpenChat,
+            onTap: () {
+              Navigator.of(context).pop();
+              unawaited(
+                _openChat(
+                  nav,
+                  chatId,
+                  sourceChat: sourceChat,
+                  query: queryAccount,
                 ),
-                child: Text(
-                  AppStrings.t(AppStringKeys.linkHandlerOpenChat),
-                  style: TextStyle(
-                    color: AppTheme.onBrand,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),
@@ -1743,84 +1728,6 @@ class _QueryInstantViewSource implements InstantViewSource {
     if (page.isEmpty) throw InstantViewUnavailable(url);
     return page;
   }
-}
-
-Future<void> _processOauthLink(
-  BuildContext context,
-  NavigatorState nav,
-  Map<String, dynamic> type, {
-  _TdLinkQuery? query,
-}) async {
-  final queryAccount = query ?? TdClient.shared.query;
-  final url = type.str('url')?.trim() ?? '';
-  if (url.isEmpty) return;
-  final info = await queryAccount({
-    '@type': 'getOauthLinkInfo',
-    'url': url,
-    'in_app_origin': '',
-  });
-  if (!context.mounted) return;
-  var matchCode = '';
-  if (info.boolean('match_code_first') == true) {
-    final value = await nav.push<String>(
-      MaterialPageRoute(
-        builder: (_) => EditFieldView(
-          title: AppStrings.t(AppStringKeys.linkHandlerAuthorizationCode),
-          initial: '',
-          hint: AppStrings.t(AppStringKeys.linkHandlerEnterMatchingCode),
-          maxLength: 64,
-        ),
-      ),
-    );
-    if (value == null || value.isEmpty) {
-      await queryAccount({'@type': 'declineOauthRequest', 'url': url});
-      return;
-    }
-    matchCode = value;
-    await queryAccount({
-      '@type': 'checkOauthRequestMatchCode',
-      'url': url,
-      'match_code': matchCode,
-    });
-  }
-  if (!context.mounted) return;
-  final domain = info.str('domain') ?? '';
-  final location = info.str('location') ?? '';
-  final asksWrite = info.boolean('request_write_access') ?? false;
-  final asksPhone = info.boolean('request_phone_number_access') ?? false;
-  final additionalPermission = asksWrite && asksPhone
-      ? AppStrings.t(AppStringKeys.linkHandlerAlsoSendMessagesAndAccessPhone)
-      : asksWrite
-      ? AppStrings.t(AppStringKeys.linkHandlerAlsoSendMessages)
-      : asksPhone
-      ? AppStrings.t(AppStringKeys.linkHandlerAlsoAccessPhone)
-      : '';
-  final accepted = await showAppConfirmDialog(
-    context,
-    title: AppStrings.t(AppStringKeys.linkHandlerAuthorizeDomain, {
-      'value1': domain.isEmpty
-          ? AppStrings.t(AppStringKeys.linkHandlerTelegramLogin)
-          : domain,
-    }),
-    message: [
-      if (location.isNotEmpty) location,
-      if (additionalPermission.isNotEmpty) additionalPermission,
-    ].join('\n'),
-    confirmText: AppStrings.t(AppStringKeys.confirmContinue),
-  );
-  if (!accepted) {
-    await queryAccount({'@type': 'declineOauthRequest', 'url': url});
-    return;
-  }
-  final result = await queryAccount({
-    '@type': 'acceptOauthRequest',
-    'url': url,
-    'match_code': matchCode,
-    'allow_write_access': asksWrite,
-    'allow_phone_number_access': asksPhone,
-  });
-  final redirect = result.str('url')?.trim() ?? '';
-  if (redirect.isNotEmpty) await _launchExternal(redirect);
 }
 
 Future<void> _openPassportRequest(
@@ -2423,10 +2330,8 @@ Future<bool> _preflightStorePurchase(
   }
 }
 
-String _premiumGiftLabel(int months) => switch (months) {
-  1 => '1 month of Telegram Premium',
-  _ => '$months months of Telegram Premium',
-};
+String _premiumGiftLabel(int months) =>
+    AppStrings.plural(AppStringKeys.giftPremiumMonths, months);
 
 Future<void> _openVideoChat(
   BuildContext context,
@@ -2481,42 +2386,21 @@ Future<void> _openUnboundGroupCall(
             ),
           ],
           trailing: Builder(
-            builder: (pageContext) => Semantics(
-              button: true,
-              label: AppStrings.t(AppStringKeys.linkHandlerJoinCall),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () async {
-                  try {
-                    await pageContext.read<CallManager>().joinUnboundGroupCall(
-                      inviteLink: inviteLink,
-                      title: AppStrings.t(AppStringKeys.privacyCalls),
-                    );
-                    if (pageContext.mounted) Navigator.of(pageContext).pop();
-                  } catch (error) {
-                    if (pageContext.mounted) {
-                      showToast(pageContext, friendlyErrorText(error));
-                    }
+            builder: (pageContext) => SettingsButton(
+              label: AppStringKeys.linkHandlerJoinCall,
+              onTap: () async {
+                try {
+                  await pageContext.read<CallManager>().joinUnboundGroupCall(
+                    inviteLink: inviteLink,
+                    title: AppStrings.t(AppStringKeys.privacyCalls),
+                  );
+                  if (pageContext.mounted) Navigator.of(pageContext).pop();
+                } catch (error) {
+                  if (pageContext.mounted) {
+                    showToast(pageContext, friendlyErrorText(error));
                   }
-                },
-                child: Container(
-                  width: double.infinity,
-                  height: 46,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppTheme.brand,
-                    borderRadius: BorderRadius.circular(AppRadius.card),
-                  ),
-                  child: Text(
-                    AppStrings.t(AppStringKeys.linkHandlerJoinCall),
-                    style: TextStyle(
-                      color: AppTheme.onBrand,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ),
+                }
+              },
             ),
           ),
         ),
@@ -2671,12 +2555,16 @@ Future<void> _openGiftAuction(
           ),
           TelegramLinkDetail(
             AppStrings.t(AppStringKeys.linkHandlerDetailStatus),
-            (state?.type ?? 'unknown').replaceFirst('auctionState', ''),
+            AppStrings.t(
+              state?.type == 'auctionStateFinished'
+                  ? AppStringKeys.linkHandlerAuctionEnded
+                  : AppStringKeys.storyManagementActive,
+            ),
           ),
-          if ((state?.int64('minimum_bid_star_count') ?? 0) > 0)
+          if ((state?.int64('min_bid') ?? 0) > 0)
             TelegramLinkDetail(
               AppStrings.t(AppStringKeys.linkHandlerDetailMinimumBid),
-              '⭐ ${state?.int64('minimum_bid_star_count')}',
+              '⭐ ${state?.int64('min_bid')}',
             ),
         ],
       ),
@@ -2912,7 +2800,10 @@ Future<void> _joinInvite(
       case 'chatJoinResultDeclined':
         showToast(context, AppStrings.t(AppStringKeys.chatJoinDeclined));
     }
-  } catch (_) {}
+  } catch (error) {
+    // An expired link used to do nothing at all.
+    if (context.mounted) showErrorToast(context, error);
+  }
 }
 
 Future<void> _joinFolderInvite(
@@ -2922,31 +2813,61 @@ Future<void> _joinFolderInvite(
   _TdLinkQuery? query,
 }) async {
   final queryAccount = query ?? TdClient.shared.query;
-  final info = await queryAccount({
-    '@type': 'checkChatFolderInviteLink',
-    'invite_link': url,
-  });
-  final folder = info.obj('chat_folder_info');
-  final title =
-      folder?.str('title') ?? AppStrings.t(AppStringKeys.chatInfoChatFolders);
-  if (!context.mounted) return;
-  final ok = await showAppConfirmDialog(
-    context,
-    title: AppStrings.t(AppStringKeys.linkHandlerJoin),
-    message: AppStrings.t(AppStringKeys.linkHandlerJoinNamedGroupQuestion, {
-      'value1': title,
-    }),
-    confirmText: AppStrings.t(AppStringKeys.linkHandlerJoin),
-  );
-  if (!ok) return;
   try {
+    final info = await queryAccount({
+      '@type': 'checkChatFolderInviteLink',
+      'invite_link': url,
+    });
+    final folder = info.obj('chat_folder_info');
+    final name = folder?.obj('name')?.obj('text')?.str('text')?.trim() ?? '';
+    final missing = info.int64Array('missing_chat_ids') ?? const <int>[];
+    if (missing.isEmpty) {
+      if (context.mounted) {
+        showToast(context, AppStrings.t(AppStringKeys.folderInviteNothingNew));
+      }
+      return;
+    }
+    final chats = await Future.wait([
+      for (final id in missing) _folderInviteChat(queryAccount, id),
+    ]);
+    if (!context.mounted) return;
+    final picked = await showFolderInviteSheet(
+      context,
+      title: name.isEmpty
+          ? AppStrings.t(AppStringKeys.chatInfoChatFolders)
+          : name,
+      chats: chats,
+    );
+    if (picked == null || picked.isEmpty) return;
     await queryAccount({
       '@type': 'addChatFolderByInviteLink',
       'invite_link': url,
+      'chat_ids': picked,
     });
-  } catch (_) {}
-  if (nav.mounted) {
-    nav.popUntil((route) => route.isFirst);
+    if (!context.mounted) return;
+    showToast(context, AppStrings.t(AppStringKeys.folderInviteDone));
+  } catch (error) {
+    if (context.mounted) showErrorToast(context, error);
+    return;
+  }
+  if (nav.mounted) nav.popUntil((route) => route.isFirst);
+}
+
+Future<FolderInviteChat> _folderInviteChat(_TdLinkQuery query, int id) async {
+  try {
+    final chat = await query({'@type': 'getChat', 'chat_id': id});
+    return FolderInviteChat(
+      id: id,
+      title: TDParse.chatTitle(chat),
+      photo: TDParse.smallPhoto(chat.obj('photo')),
+    );
+  } catch (_) {
+    return FolderInviteChat(
+      id: id,
+      title: AppStrings.t(AppStringKeys.groupAdministrationChatValue1, {
+        'value1': id,
+      }),
+    );
   }
 }
 

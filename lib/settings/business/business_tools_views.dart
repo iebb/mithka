@@ -1,20 +1,23 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../chat/chat_picker_view.dart';
+import '../../chat/composer/message_send_options.dart';
 import '../../chat/stickers/sticker_item.dart';
 import '../../chat/stickers/sticker_preview.dart';
 import '../../chat/stickers/sticker_store.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
+import '../../components/discard_guard.dart';
 import '../../components/empty_state.dart';
 import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
 import '../../tdlib/json_helpers.dart';
+import '../../tdlib/message_kind_label.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_motion.dart';
@@ -122,12 +125,19 @@ class _BusinessIntroStickerPickerViewState
 
   void _changed() {
     if (!mounted) return;
-    if (!_store.packs.any((pack) => pack.id == _activePackId) &&
-        _store.packs.isNotEmpty) {
-      _activePackId = _store.packs.first.id;
+    if (!_packs.any((pack) => pack.id == _activePackId) && _packs.isNotEmpty) {
+      _activePackId = _packs.first.id;
+      if (!_packs.first.loaded) unawaited(_store.loadPack(_packs.first.id));
     }
     setState(() {});
   }
+
+  /// Without the tabs that turned out empty, such as Recents before any
+  /// sticker was sent.
+  List<StickerPack> get _packs => [
+    for (final pack in _store.packs)
+      if (!pack.loaded || pack.stickers.isNotEmpty) pack,
+  ];
 
   void _selectPack(StickerPack pack) {
     setState(() => _activePackId = pack.id);
@@ -137,8 +147,9 @@ class _BusinessIntroStickerPickerViewState
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final packs = _packs;
     StickerPack? active;
-    for (final pack in _store.packs) {
+    for (final pack in packs) {
       if (pack.id == _activePackId) active = pack;
     }
     final stickers = active?.stickers ?? const <StickerItem>[];
@@ -147,7 +158,7 @@ class _BusinessIntroStickerPickerViewState
       onBack: () => Navigator.of(context).pop(),
       child: Column(
         children: [
-          if (_store.packs.isNotEmpty)
+          if (packs.isNotEmpty)
             SizedBox(
               height: 58,
               child: ListView.separated(
@@ -156,10 +167,10 @@ class _BusinessIntroStickerPickerViewState
                   horizontal: 12,
                   vertical: 8,
                 ),
-                itemCount: _store.packs.length,
+                itemCount: packs.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 8),
                 itemBuilder: (_, index) {
-                  final pack = _store.packs[index];
+                  final pack = packs[index];
                   final selected = pack.id == _activePackId;
                   return LabeledTap(
                     label: pack.title,
@@ -215,8 +226,7 @@ class _BusinessIntroStickerPickerViewState
                     itemCount: stickers.length,
                     itemBuilder: (_, index) {
                       final sticker = stickers[index];
-                      return GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      return AppInteractiveSurface(
                         onTap: () => Navigator.of(context).pop(sticker),
                         child: StickerPreview(item: sticker),
                       );
@@ -320,8 +330,11 @@ class _BusinessQuickRepliesViewState extends State<BusinessQuickRepliesView> {
     return SettingsPageScaffold(
       title: AppStrings.t(AppStringKeys.businessToolsQuickReplies),
       onBack: () => Navigator.of(context).pop(),
-      trailingIcon: HeroAppIcons.plus,
-      onTrailing: () => _edit(null),
+      trailing: HeaderIconAction(
+        icon: HeroAppIcons.plus,
+        label: AppStringKeys.businessToolsCreateQuickReply,
+        onTap: () => _edit(null),
+      ),
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))
           : _loadFailed
@@ -348,8 +361,7 @@ class _BusinessQuickRepliesViewState extends State<BusinessQuickRepliesView> {
                   padding: const EdgeInsets.only(bottom: 9),
                   child: _surface(
                     context,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
+                    child: AppInteractiveSurface(
                       onTap: () => _edit(shortcut),
                       child: SizedBox(
                         height: AppMetric.rowExtentFor(
@@ -406,7 +418,7 @@ class _BusinessQuickRepliesViewState extends State<BusinessQuickRepliesView> {
                                 child: Padding(
                                   padding: const EdgeInsets.all(10),
                                   child: AppIcon(
-                                    HeroAppIcons.grip,
+                                    HeroAppIcons.bars,
                                     size: 19,
                                     color: c.textTertiary,
                                   ),
@@ -576,7 +588,7 @@ class _BusinessQuickReplyEditorViewState
     try {
       await _service.editText(
         shortcutId: widget.shortcut!.id,
-        messageId: message.id,
+        message: message,
         text: text.trim(),
       );
       await _loadMessages();
@@ -663,123 +675,127 @@ class _BusinessQuickReplyEditorViewState
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     final existing = widget.shortcut != null;
-    return SettingsPageScaffold(
-      title: AppStrings.t(
-        existing
-            ? AppStringKeys.businessToolsEditQuickReply
-            : AppStringKeys.businessToolsNewQuickReply,
-      ),
-      onBack: () => Navigator.of(context).pop(),
-      trailing: ListenableBuilder(
-        listenable: Listenable.merge([_name, _firstMessage]),
-        builder: (context, _) => SettingsHeaderAction(
-          label: AppStringKeys.addMembersDone,
-          enabled:
-              _name.text.trim().isNotEmpty &&
-              (widget.shortcut != null || _firstMessage.text.trim().isNotEmpty),
-          working: _saving,
-          onTap: _save,
+    return DiscardGuard(
+      hasContent: () =>
+          !_saving &&
+          (_firstMessage.text.trim().isNotEmpty ||
+              _name.text.trim() != (widget.shortcut?.name ?? '')),
+      rebuildsWhileTyping: false,
+      child: SettingsPageScaffold(
+        title: AppStrings.t(
+          existing
+              ? AppStringKeys.businessToolsEditQuickReply
+              : AppStringKeys.businessToolsNewQuickReply,
         ),
-      ),
-      child: SettingsListView(
-        children: [
-          _label(context, AppStringKeys.businessToolsShortcut),
-          _surface(
-            context,
-            child: CupertinoTextField(
-              controller: _name,
-              prefix: Padding(
-                padding: const EdgeInsets.only(left: 14),
-                child: Text('/', style: SettingsMetrics.title(c.textSecondary)),
-              ),
-              maxLength: 32,
-              placeholder: AppStrings.t(AppStringKeys.businessToolsShortcut),
-              padding: const EdgeInsets.all(14),
-              style: SettingsMetrics.title(c.textPrimary),
-              placeholderStyle: TextStyle(color: c.textTertiary),
-              decoration: const BoxDecoration(),
-            ),
+        onBack: () => unawaited(Navigator.of(context).maybePop()),
+        trailing: ListenableBuilder(
+          listenable: Listenable.merge([_name, _firstMessage]),
+          builder: (context, _) => SettingsHeaderAction(
+            label: AppStringKeys.addMembersDone,
+            enabled:
+                _name.text.trim().isNotEmpty &&
+                (widget.shortcut != null ||
+                    _firstMessage.text.trim().isNotEmpty),
+            working: _saving,
+            onTap: _save,
           ),
-          if (!existing) ...[
-            const SizedBox(height: 16),
-            _label(context, AppStringKeys.businessToolsMessage),
+        ),
+        child: SettingsListView(
+          children: [
+            _label(context, AppStringKeys.businessToolsShortcut),
             _surface(
               context,
-              child: CupertinoTextField(
-                controller: _firstMessage,
-                maxLength: 4096,
-                minLines: 5,
-                maxLines: 10,
-                placeholder: AppStrings.t(
-                  AppStringKeys.businessToolsReusableResponse,
-                ),
-                padding: const EdgeInsets.all(14),
-                style: SettingsMetrics.title(c.textPrimary),
-                placeholderStyle: TextStyle(color: c.textTertiary),
-                decoration: const BoxDecoration(),
+              child: SettingsTextBox(
+                controller: _name,
+                prefix: '/',
+                maxLength: 32,
+                hint: AppStrings.t(AppStringKeys.businessToolsShortcut),
               ),
             ),
-          ] else ...[
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: _label(context, AppStringKeys.businessToolsMessages),
-                ),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _addMessage,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 4, 4, 8),
-                    child: Text(
-                      AppStrings.t(AppStringKeys.businessToolsAddMessage),
-                      style: TextStyle(fontSize: 14, color: AppTheme.brand),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: AppActivityIndicator(size: 22)),
-              )
-            else if (_loadFailed)
-              AppEmptyState.failed(onRetry: () => unawaited(_loadMessages()))
-            else
+            if (!existing) ...[
+              const SizedBox(height: 16),
+              _label(context, AppStringKeys.businessToolsMessage),
               _surface(
                 context,
-                child: Column(
-                  children: [
-                    for (var index = 0; index < _messages.length; index++) ...[
-                      _messageRow(_messages[index]),
-                      if (index < _messages.length - 1)
-                        const InsetDivider(leadingInset: 14),
-                    ],
-                  ],
+                child: SettingsTextBox(
+                  controller: _firstMessage,
+                  maxLength: 4096,
+                  minLines: 5,
+                  maxLines: 10,
+                  hint: AppStrings.t(
+                    AppStringKeys.businessToolsReusableResponse,
+                  ),
                 ),
               ),
-            const SizedBox(height: 22),
-            SettingsButton(
-              label: AppStringKeys.businessToolsDeleteQuickReply,
-              kind: SettingsButtonKind.destructive,
-              onTap: _deleteShortcut,
-            ),
+            ] else ...[
+              const SizedBox(height: 20),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: _label(context, AppStringKeys.businessToolsMessages),
+                  ),
+                  AppInteractiveSurface(
+                    onTap: _addMessage,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        10,
+                        4,
+                        SettingsMetrics.inset,
+                        AppSpacing.sm,
+                      ),
+                      child: Text(
+                        AppStrings.t(AppStringKeys.businessToolsAddMessage),
+                        style: AppTextStyle.footnote(AppTheme.brand),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: AppActivityIndicator(size: 22)),
+                )
+              else if (_loadFailed)
+                AppEmptyState.failed(onRetry: () => unawaited(_loadMessages()))
+              else
+                _surface(
+                  context,
+                  child: Column(
+                    children: [
+                      for (
+                        var index = 0;
+                        index < _messages.length;
+                        index++
+                      ) ...[
+                        _messageRow(_messages[index]),
+                        if (index < _messages.length - 1)
+                          const InsetDivider(leadingInset: 14),
+                      ],
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 22),
+              SettingsButton(
+                label: AppStringKeys.businessToolsDeleteQuickReply,
+                kind: SettingsButtonKind.destructive,
+                onTap: _deleteShortcut,
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
 
   Widget _messageRow(BusinessQuickReplyMessage message) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    final kind = messageKindLabel(message.contentType);
+    return AppInteractiveSurface(
       onTap: () => _editMessage(message),
       onLongPress: () => _deleteMessage(message),
-      onSecondaryTap: () => _deleteMessage(message),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
@@ -794,11 +810,13 @@ class _BusinessQuickReplyEditorViewState
                     overflow: TextOverflow.ellipsis,
                     style: SettingsMetrics.title(c.textPrimary),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    message.contentType.replaceFirst('message', ''),
-                    style: TextStyle(fontSize: 12, color: c.textSecondary),
-                  ),
+                  if (kind.isNotEmpty && kind != message.preview) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      kind,
+                      style: TextStyle(fontSize: 12, color: c.textSecondary),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -808,6 +826,22 @@ class _BusinessQuickReplyEditorViewState
                   : HeroAppIcons.lock,
               size: 17,
               color: c.textTertiary,
+            ),
+            const SizedBox(width: 8),
+            LabeledTap(
+              label: AppStrings.t(AppStringKeys.chatDelete),
+              onTap: () => _deleteMessage(message),
+              borderRadius: BorderRadius.circular(AppRadius.control),
+              child: SizedBox.square(
+                dimension: 32,
+                child: Center(
+                  child: AppIcon(
+                    HeroAppIcons.trash,
+                    size: 17,
+                    color: c.textTertiary,
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -952,8 +986,7 @@ class _BusinessQuickReplyPickerViewState
                 final shortcut = shortcuts[index];
                 return _surface(
                   context,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  child: AppInteractiveSurface(
                     onTap: () => _send(shortcut),
                     child: Padding(
                       padding: const EdgeInsets.all(14),
@@ -1447,9 +1480,11 @@ class _BusinessAwayMessageViewState extends State<BusinessAwayMessageView> {
 
   Future<void> _pickDate(bool start) async {
     final initial = start ? _start : _end;
-    final selected = await showAppCupertinoModalPopup<DateTime>(
+    final selected = await showOwnedSchedulePicker(
       context: context,
-      builder: (context) => _BusinessDateTimeSheet(initial: initial),
+      initial: initial,
+      firstDate: DateTime.now().subtract(const Duration(minutes: 1)),
+      lastDate: DateTime.now().add(const Duration(days: 366)),
     );
     if (selected == null || !mounted) return;
     setState(() {
@@ -1611,7 +1646,14 @@ class _BusinessConnectedBotViewState extends State<BusinessConnectedBotView> {
   bool _loadFailed = false;
   bool _everLoaded = false;
   bool _saving = false;
+
+  /// The bot connected now, which is the one to disconnect.
+  int _connectedBotId = 0;
+
+  /// The bot found for [_checkedUsername]. It is only the chosen one while that
+  /// name still stands in the field.
   int _botUserId = 0;
+  String _checkedUsername = '';
   String _botName = '';
   String _connectionDetail = '';
   BusinessRecipientsDraft _recipients = const BusinessRecipientsDraft();
@@ -1629,6 +1671,11 @@ class _BusinessConnectedBotViewState extends State<BusinessConnectedBotView> {
     super.dispose();
   }
 
+  String get _typedUsername =>
+      _username.text.trim().replaceFirst('@', '').toLowerCase();
+
+  bool get _isChecked => _botUserId != 0 && _typedUsername == _checkedUsername;
+
   Future<void> _load() async {
     try {
       final info = await _service.connectedBot();
@@ -1640,10 +1687,12 @@ class _BusinessConnectedBotViewState extends State<BusinessConnectedBotView> {
       }
       if (!mounted) return;
       setState(() {
+        _connectedBotId = id;
         _botUserId = id;
         _botName = user == null ? '' : TDParse.userName(user);
         _username.text =
             _activeUsername(user?.obj('usernames')) ?? _username.text;
+        _checkedUsername = _typedUsername;
         _recipients = BusinessRecipientsDraft.fromJson(bot?.obj('recipients'));
         _rights = BusinessBotRightsDraft.fromJson(bot?.obj('rights'));
         final device = info?.str('device_model') ?? '';
@@ -1690,14 +1739,17 @@ class _BusinessConnectedBotViewState extends State<BusinessConnectedBotView> {
   }
 
   Future<void> _resolve() async {
-    if (_username.text.trim().isEmpty) return;
+    final username = _typedUsername;
+    if (username.isEmpty) return;
     setState(() => _saving = true);
     try {
-      final user = await _service.resolveBot(_username.text);
+      final user = await _service.resolveBot(username);
       if (!mounted) return;
       setState(() {
         _botUserId = user.int64('id') ?? 0;
+        _checkedUsername = username;
         _botName = TDParse.userName(user);
+        if (_botUserId != _connectedBotId) _connectionDetail = '';
       });
     } catch (error) {
       if (mounted) {
@@ -1715,9 +1767,9 @@ class _BusinessConnectedBotViewState extends State<BusinessConnectedBotView> {
 
   Future<void> _save() async {
     if (_saving) return;
-    if (_botUserId == 0) {
+    if (!_isChecked) {
       await _resolve();
-      if (_botUserId == 0) return;
+      if (!mounted || !_isChecked) return;
     }
     setState(() => _saving = true);
     try {
@@ -1742,7 +1794,7 @@ class _BusinessConnectedBotViewState extends State<BusinessConnectedBotView> {
   }
 
   Future<void> _delete() async {
-    if (_botUserId == 0) return;
+    if (_connectedBotId == 0) return;
     final confirmed = await confirmDialog(
       context,
       title: AppStrings.t(AppStringKeys.businessToolsDisconnectBotVariant2),
@@ -1755,7 +1807,7 @@ class _BusinessConnectedBotViewState extends State<BusinessConnectedBotView> {
     if (!confirmed || !mounted) return;
     setState(() => _saving = true);
     try {
-      await _service.deleteConnectedBot(_botUserId);
+      await _service.deleteConnectedBot(_connectedBotId);
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
       if (mounted) {
@@ -1773,11 +1825,19 @@ class _BusinessConnectedBotViewState extends State<BusinessConnectedBotView> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _username,
+      builder: (context, _) => _page(context),
+    );
+  }
+
+  Widget _page(BuildContext context) {
     final c = context.colors;
+    final canCheck = _typedUsername.isNotEmpty && !_saving;
     return _BusinessToolScaffold(
       title: AppStrings.t(AppStringKeys.businessToolsConnectedBot),
       saving: _saving,
-      onSave: _save,
+      onSave: _isChecked || _typedUsername.isNotEmpty ? _save : null,
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))
           : _loadFailed
@@ -1790,37 +1850,29 @@ class _BusinessConnectedBotViewState extends State<BusinessConnectedBotView> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: CupertinoTextField(
+                        child: SettingsTextBox(
                           controller: _username,
-                          prefix: Padding(
-                            padding: const EdgeInsets.only(left: 14),
-                            child: Text(
-                              '@',
-                              style: SettingsMetrics.title(c.textSecondary),
-                            ),
-                          ),
-                          placeholder: 'business_bot',
-                          padding: const EdgeInsets.all(14),
-                          style: SettingsMetrics.title(c.textPrimary),
-                          placeholderStyle: TextStyle(color: c.textTertiary),
-                          decoration: const BoxDecoration(),
+                          prefix: '@',
+                          hint: 'business_bot',
                         ),
                       ),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: _resolve,
+                      AppInteractiveSurface(
+                        enabled: canCheck,
+                        onTap: canCheck ? _resolve : null,
                         child: Padding(
                           padding: const EdgeInsets.all(14),
                           child: Text(
                             AppStrings.t(AppStringKeys.businessToolsCheck),
-                            style: SettingsMetrics.title(AppTheme.brand),
+                            style: SettingsMetrics.title(
+                              canCheck ? AppTheme.brand : c.textTertiary,
+                            ),
                           ),
                         ),
                       ),
                     ],
                   ),
                 ),
-                if (_botName.isNotEmpty) ...[
+                if (_botName.isNotEmpty && _isChecked) ...[
                   const SizedBox(height: 8),
                   Text(
                     _connectionDetail.isEmpty
@@ -1866,17 +1918,12 @@ class _BusinessConnectedBotViewState extends State<BusinessConnectedBotView> {
                     ],
                   ),
                 ),
-                if (_botUserId != 0) ...[
-                  const SizedBox(height: 22),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _delete,
-                    child: Center(
-                      child: Text(
-                        AppStrings.t(AppStringKeys.businessToolsDisconnectBot),
-                        style: SettingsMetrics.title(AppTheme.tagRed),
-                      ),
-                    ),
+                if (_connectedBotId != 0) ...[
+                  const SizedBox(height: AppSpacing.xl),
+                  SettingsButton(
+                    label: AppStringKeys.businessToolsDisconnectBot,
+                    kind: SettingsButtonKind.destructive,
+                    onTap: _saving ? null : _delete,
                   ),
                 ],
               ],
@@ -1902,7 +1949,7 @@ class BusinessRecipientsEditor extends StatelessWidget {
       MaterialPageRoute(
         builder: (_) => ChatPickerView(
           title: AppStrings.t(AppStringKeys.businessToolsChoosePrivateChat),
-          allowChannels: false,
+          allowedKinds: const {ChatKind.privateChat},
         ),
       ),
     );
@@ -2024,41 +2071,101 @@ class BusinessRecipientsEditor extends StatelessWidget {
     List<int> ids,
     ValueChanged<int> onRemove,
   ) {
-    final c = context.colors;
-    return Padding(
+    return Container(
+      alignment: AlignmentDirectional.centerStart,
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       child: Wrap(
         spacing: 6,
         runSpacing: 6,
         children: [
-          for (final id in ids)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onRemove(id),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                decoration: BoxDecoration(
-                  color: c.insetFill,
-                  borderRadius: BorderRadius.circular(AppRadius.control),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '$id',
-                      style: TextStyle(fontSize: 12, color: c.textSecondary),
-                    ),
-                    const SizedBox(width: 5),
-                    AppIcon(
-                      HeroAppIcons.xmark,
-                      size: 12,
-                      color: c.textTertiary,
-                    ),
-                  ],
-                ),
-              ),
+          for (final id in ids.toSet())
+            _ChatChip(
+              key: ValueKey(id),
+              chatId: id,
+              onRemove: () => onRemove(id),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// A chosen chat by its name, with the mark that takes it out again.
+class _ChatChip extends StatefulWidget {
+  const _ChatChip({super.key, required this.chatId, required this.onRemove});
+
+  final int chatId;
+  final VoidCallback onRemove;
+
+  @override
+  State<_ChatChip> createState() => _ChatChipState();
+}
+
+class _ChatChipState extends State<_ChatChip> {
+  String _title = '';
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    var title = '';
+    try {
+      final chat = await TdClient.shared.query({
+        '@type': 'getChat',
+        'chat_id': widget.chatId,
+      });
+      title = chat.str('title')?.trim() ?? '';
+    } catch (_) {
+      // Chosen on another device and not opened here yet: a private chat has
+      // the number of its person.
+      try {
+        title = TDParse.userName(
+          await TdClient.shared.query({
+            '@type': 'getUser',
+            'user_id': widget.chatId,
+          }),
+        );
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(
+      () => _title = title.isEmpty
+          ? AppStrings.t(AppStringKeys.chatDeletedAccountName)
+          : title,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return AppInteractiveSurface(
+      semanticLabel: '${AppStrings.t(AppStringKeys.chatInfoRemove)}: $_title',
+      borderRadius: BorderRadius.circular(AppRadius.control),
+      onTap: widget.onRemove,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+        decoration: BoxDecoration(
+          color: c.insetFill,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                _title.isEmpty ? '…' : _title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: c.textSecondary),
+              ),
+            ),
+            const SizedBox(width: 5),
+            AppIcon(HeroAppIcons.xmark, size: 12, color: c.textTertiary),
+          ],
+        ),
       ),
     );
   }
@@ -2192,7 +2299,9 @@ class _BusinessToolScaffold extends StatelessWidget {
 
   final String title;
   final bool saving;
-  final VoidCallback onSave;
+
+  /// Null while there is nothing to save.
+  final VoidCallback? onSave;
   final Widget child;
 
   @override
@@ -2203,7 +2312,8 @@ class _BusinessToolScaffold extends StatelessWidget {
       trailing: SettingsHeaderAction(
         label: AppStringKeys.addMembersDone,
         working: saving,
-        onTap: onSave,
+        enabled: onSave != null,
+        onTap: () => onSave?.call(),
       ),
       child: child,
     );
@@ -2241,90 +2351,33 @@ class _BusinessTextEditorViewState extends State<_BusinessTextEditorView> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
-    return SettingsPageScaffold(
-      title: widget.title,
-      onBack: () => Navigator.of(context).pop(),
-      trailing: SettingsHeaderAction(
-        label: AppStringKeys.addMembersDone,
-        onTap: () => Navigator.of(context).pop(_controller.text),
-      ),
-      child: SettingsListView(
-        children: [
-          _surface(
-            context,
-            child: CupertinoTextField(
-              controller: _controller,
-              maxLength: widget.maxLength,
-              minLines: widget.minLines,
-              maxLines: 12,
-              autofocus: true,
-              padding: const EdgeInsets.all(14),
-              style: SettingsMetrics.title(c.textPrimary),
-              decoration: const BoxDecoration(),
-            ),
+    return DiscardGuard(
+      hasContent: () => _controller.text.trim() != widget.initial.trim(),
+      rebuildsWhileTyping: false,
+      child: SettingsPageScaffold(
+        title: widget.title,
+        onBack: () => unawaited(Navigator.of(context).maybePop()),
+        trailing: ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) => SettingsHeaderAction(
+            label: AppStringKeys.addMembersDone,
+            enabled: _controller.text.trim().isNotEmpty,
+            onTap: () => Navigator.of(context).pop(_controller.text),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BusinessDateTimeSheet extends StatefulWidget {
-  const _BusinessDateTimeSheet({required this.initial});
-
-  final DateTime initial;
-
-  @override
-  State<_BusinessDateTimeSheet> createState() => _BusinessDateTimeSheetState();
-}
-
-class _BusinessDateTimeSheetState extends State<_BusinessDateTimeSheet> {
-  late DateTime _selected = widget.initial;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: Container(
-        height: 330,
-        decoration: BoxDecoration(
-          color: c.card,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
         ),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  CupertinoButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text(
-                      AppStrings.t(AppStringKeys.countryPickerCancel),
-                    ),
-                  ),
-                  CupertinoButton(
-                    onPressed: () => Navigator.of(context).pop(_selected),
-                    child: Text(AppStrings.t(AppStringKeys.addMembersDone)),
-                  ),
-                ],
+        child: SettingsListView(
+          children: [
+            _surface(
+              context,
+              child: SettingsTextBox(
+                controller: _controller,
+                maxLength: widget.maxLength,
+                minLines: widget.minLines,
+                maxLines: 12,
+                autofocus: true,
               ),
-              Expanded(
-                child: CupertinoDatePicker(
-                  initialDateTime: widget.initial,
-                  minimumDate: DateTime.now().subtract(
-                    const Duration(minutes: 1),
-                  ),
-                  maximumDate: DateTime.now().add(const Duration(days: 366)),
-                  use24hFormat: true,
-                  onDateTimeChanged: (value) => _selected = value,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

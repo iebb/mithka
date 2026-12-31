@@ -1,11 +1,13 @@
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
+
 import '../l10n/app_localizations.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import 'app_dialog.dart';
 import 'app_icons.dart';
 import 'app_interactive_surface.dart';
+import 'labeled_tap.dart';
 
 /// Project-owned calendar for picking a day — the search bar's "jump to date"
 /// sheet. The framework's Material/Cupertino pickers are deliberately not used;
@@ -154,6 +156,7 @@ class _AppDatePickerDialogState extends State<_AppDatePickerDialog> {
               _MonthChevron(
                 key: const ValueKey('appDatePickerPrevMonth'),
                 icon: HeroAppIcons.chevronLeft,
+                label: AppStrings.t(AppStringKeys.musicPlayerPreviousTrack),
                 onTap: () => _shift(-1),
               ),
               Expanded(
@@ -169,6 +172,7 @@ class _AppDatePickerDialogState extends State<_AppDatePickerDialog> {
               _MonthChevron(
                 key: const ValueKey('appDatePickerNextMonth'),
                 icon: HeroAppIcons.chevronRight,
+                label: AppStrings.t(AppStringKeys.musicPlayerNextTrack),
                 onTap: () => _shift(1),
               ),
             ],
@@ -224,9 +228,12 @@ class _AppDatePickerDialogState extends State<_AppDatePickerDialog> {
           enabled && validSelected != null && validSelected.day == day;
       cells.add(
         Expanded(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: enabled ? () => setState(() => _selectedDate = date) : null,
+          child: AppInteractiveSurface(
+            selected: selected,
+            enabled: enabled,
+            showHover: !selected,
+            borderRadius: BorderRadius.circular(17),
+            onTap: () => setState(() => _selectedDate = date),
             child: SizedBox.square(
               dimension: 34,
               child: Center(
@@ -271,15 +278,22 @@ class _AppDatePickerDialogState extends State<_AppDatePickerDialog> {
 }
 
 class _MonthChevron extends StatelessWidget {
-  const _MonthChevron({super.key, required this.icon, required this.onTap});
+  const _MonthChevron({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
+  final String label;
   final AppIconData icon;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return AppInteractiveSurface(
+    return LabeledTap(
+      label: label,
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.sm),
       child: SizedBox.square(

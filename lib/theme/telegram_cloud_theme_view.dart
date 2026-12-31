@@ -2,8 +2,10 @@ import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
+
 import '../chat/appearance/chat_wallpaper.dart';
 import '../components/app_confirm_dialog.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/ui_components.dart';
 import 'app_theme.dart';
 import 'telegram_cloud_theme.dart';
@@ -147,11 +149,11 @@ class TelegramCloudThemePreviewView extends StatelessWidget {
     child: SafeArea(
       top: false,
       minimum: const EdgeInsets.all(AppSpacing.xl),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: AppInteractiveSurface(
+        borderRadius: BorderRadius.circular(AppRadius.card),
         onTap: () => _applyTheme(context, colors),
         child: Container(
-          height: 48,
+          height: SettingsMetrics.buttonHeight,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: theme.accentColor,
@@ -159,10 +161,9 @@ class TelegramCloudThemePreviewView extends StatelessWidget {
           ),
           child: Text(
             AppStringKeys.cloudThemeApply.l10n(context),
-            style: AppTextStyle.bodyLarge(
+            style: SettingsMetrics.title(
               accentForeground(theme.accentColor),
-              weight: AppTextWeight.medium,
-            ),
+            ).copyWith(fontWeight: AppTextWeight.medium),
           ),
         ),
       ),

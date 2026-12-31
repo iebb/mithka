@@ -139,8 +139,7 @@ class _MomentsComposerHeader extends StatelessWidget {
                   border: Border.all(color: c.divider),
                   borderRadius: BorderRadius.circular(AppRadius.card),
                 ),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                child: AppInteractiveSurface(
                   onTap: onCompose,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -186,6 +185,9 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
   Timer? _debounce;
   String _query = '';
   bool _loading = false;
+  bool _failed = false;
+  int _runId = 0;
+  String _nextOffset = '';
   List<ChannelPost> _results = const [];
 
   List<ChatSummary> get _channels =>
@@ -210,8 +212,11 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
     _debounce?.cancel();
     final query = value.trim();
     if (query.isEmpty) {
+      _runId++;
       setState(() {
         _loading = false;
+        _failed = false;
+        _nextOffset = '';
         _results = const [];
       });
       return;
@@ -220,66 +225,98 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
   }
 
   Future<void> _run(String query) async {
-    final channels = _channels;
-    if (channels.isEmpty) {
-      setState(() {
-        _loading = false;
-        _results = const [];
-      });
-      return;
-    }
-    setState(() => _loading = true);
-    final currentQuery = query;
-    try {
-      final batches = await Future.wait(
-        channels.map((channel) => _searchChannel(channel, currentQuery)),
-      );
-      final results = batches.expand((items) => items).toList()
-        ..sort((a, b) => b.message.date.compareTo(a.message.date));
-      if (!mounted || _query.trim() != currentQuery) return;
-      setState(() {
-        _results = results.take(120).toList();
-        _loading = false;
-      });
-      _hydrateAuthors(_results);
-    } catch (_) {
-      if (mounted && _query.trim() == currentQuery) {
-        setState(() => _loading = false);
-      }
-    }
+    _debounce?.cancel();
+    if (query.isEmpty || _channels.isEmpty) return;
+    final run = ++_runId;
+    setState(() {
+      _loading = true;
+      _failed = false;
+      _results = const [];
+      _nextOffset = '';
+    });
+    await _loadPage(query, run);
   }
 
-  Future<List<ChannelPost>> _searchChannel(
-    ChatSummary channel,
-    String query,
-  ) async {
+  void _loadMore() {
+    if (_loading || _nextOffset.isEmpty) return;
+    setState(() => _loading = true);
+    unawaited(_loadPage(_query.trim(), _runId));
+  }
+
+  /// Telegram searches all channels in one go. Asking each channel by itself
+  /// sent hundreds of requests for one word. Only a page that belongs to one
+  /// channel asks that channel.
+  Future<void> _loadPage(String query, int run) async {
     final accountSlot = TdClient.shared.activeSlot;
+    final channels = {for (final channel in _channels) channel.id: channel};
+    final single = channels.length == 1 ? channels.keys.first : null;
+    final posts = <ChannelPost>[];
+    var offset = _nextOffset;
     try {
-      final response = await TdClient.shared.queryForSlot({
-        '@type': 'searchChatMessages',
-        'chat_id': channel.id,
-        'query': query,
-        'sender_id': null,
-        'from_message_id': 0,
-        'offset': 0,
-        'limit': 30,
-        'filter': {'@type': 'searchMessagesFilterEmpty'},
-      }, accountSlot);
-      final rawMessages =
-          response.objects('messages') ?? const <Map<String, dynamic>>[];
-      return [
-        for (final raw in rawMessages)
-          if ((raw.int64('chat_id') ?? channel.id) == channel.id)
-            if (TDParse.message(raw) case final message?)
-              if (!message.isService)
-                ChannelPost(
-                  channel: channel,
-                  message: message,
-                  accountSlot: accountSlot,
-                ),
-      ];
+      // A page can hold nothing this list shows; look a little further then.
+      for (var page = 0; page < 5 && posts.isEmpty; page++) {
+        final response = await TdClient.shared.queryForSlot(
+          single == null
+              ? {
+                  '@type': 'searchMessages',
+                  'chat_list': null,
+                  'query': query,
+                  'offset': offset,
+                  'limit': 50,
+                  'filter': null,
+                  'chat_type_filter': {
+                    '@type': 'searchMessagesChatTypeFilterChannel',
+                  },
+                  'min_date': 0,
+                  'max_date': 0,
+                }
+              : {
+                  '@type': 'searchChatMessages',
+                  'chat_id': single,
+                  'query': query,
+                  'sender_id': null,
+                  'from_message_id': int.tryParse(offset) ?? 0,
+                  'offset': 0,
+                  'limit': 50,
+                  'filter': null,
+                },
+          accountSlot,
+        );
+        if (!mounted || run != _runId) return;
+        for (final raw
+            in response.objects('messages') ?? const <Map<String, dynamic>>[]) {
+          final channel = channels[raw.int64('chat_id')];
+          final message = TDParse.message(raw);
+          if (channel == null || message == null || message.isService) continue;
+          posts.add(
+            ChannelPost(
+              channel: channel,
+              message: message,
+              accountSlot: accountSlot,
+            ),
+          );
+        }
+        final from = response.int64('next_from_message_id') ?? 0;
+        offset = single == null
+            ? response.str('next_offset') ?? ''
+            : from == 0
+            ? ''
+            : '$from';
+        if (offset.isEmpty) break;
+      }
+      setState(() {
+        _results = [..._results, ...posts];
+        // Five pages without a post for this list: enough.
+        _nextOffset = posts.isEmpty ? '' : offset;
+        _loading = false;
+      });
+      _hydrateAuthors(posts);
     } catch (_) {
-      return const [];
+      if (!mounted || run != _runId) return;
+      setState(() {
+        _loading = false;
+        _failed = _results.isEmpty;
+      });
     }
   }
 
@@ -411,8 +448,11 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
                         ),
                       ),
                       if (_query.isNotEmpty)
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
+                        LabeledTap(
+                          label: AppStrings.t(
+                            AppStringKeys.searchHistoryClearAction,
+                          ),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                           onTap: () {
                             _controller.clear();
                             _onChanged('');
@@ -455,6 +495,9 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
         ),
       );
     }
+    if (_failed) {
+      return AppEmptyState.failed(onRetry: () => _run(_query.trim()));
+    }
     if (_results.isEmpty) {
       return Center(
         child: Text(
@@ -466,27 +509,33 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
         ),
       );
     }
-    return ListView.builder(
-      padding: EdgeInsets.zero,
-      itemCount: _results.length,
-      itemBuilder: (context, index) {
-        final post = _results[index];
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ChannelPostRow(
-              post: post,
-              meName: widget.meName,
-              mePhoto: widget.mePhoto,
-              onOpenPost: _openPost,
-              showInlineReply: false,
-              showInlineComments: false,
-            ),
-            if (index != _results.length - 1)
-              const InsetDivider(leadingInset: 0),
-          ],
-        );
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification.metrics.extentAfter < 600) _loadMore();
+        return false;
       },
+      child: ListView.builder(
+        padding: EdgeInsets.zero,
+        itemCount: _results.length,
+        itemBuilder: (context, index) {
+          final post = _results[index];
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ChannelPostRow(
+                post: post,
+                meName: widget.meName,
+                mePhoto: widget.mePhoto,
+                onOpenPost: _openPost,
+                showInlineReply: false,
+                showInlineComments: false,
+              ),
+              if (index != _results.length - 1)
+                const InsetDivider(leadingInset: 0),
+            ],
+          );
+        },
+      ),
     );
   }
 }
@@ -505,70 +554,26 @@ void openChannelPostOriginal(BuildContext context, ChannelPost post) {
 }
 
 Future<void> showChannelPostMenu(BuildContext context, ChannelPost post) {
-  final anchor = context.findRenderObject() as RenderBox?;
-  final overlay =
-      Navigator.of(context).overlay?.context.findRenderObject() as RenderBox?;
-  if (anchor == null || overlay == null) {
+  final anchor = context.findRenderObject();
+  if (anchor is! RenderBox || !anchor.hasSize) {
     openChannelPostOriginal(context, post);
     return Future.value();
   }
-  final anchorTopLeft = anchor.localToGlobal(Offset.zero, ancestor: overlay);
-  final anchorBottomRight = anchor.localToGlobal(
-    anchor.size.bottomRight(Offset.zero),
-    ancestor: overlay,
-  );
-  final anchorRect = Rect.fromLTRB(
-    anchorTopLeft.dx,
-    anchorTopLeft.dy,
-    anchorBottomRight.dx,
-    anchorBottomRight.dy + 4,
-  );
-  return showMenu<_ChannelPostMenuAction>(
+  return showAppAnchoredMenu(
     context: context,
-    position: RelativeRect.fromRect(anchorRect, Offset.zero & overlay.size),
-    color: context.colors.card,
-    elevation: 8,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppRadius.card),
-    ),
-    items: [
-      PopupMenuItem<_ChannelPostMenuAction>(
-        value: _ChannelPostMenuAction.openOriginal,
-        height: AppMetric.menuRowHeight,
-        child: Row(
-          children: [
-            SizedBox(
-              width: AppMetric.menuIconSlot,
-              child: AppIcon(
-                HeroAppIcons.arrowTopRight,
-                size: AppIconSize.lg + 1,
-                color: context.colors.textPrimary,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.xl),
-            Text(
-              AppStringKeys.momentsOpenOriginalMessage.l10n(context),
-              style: TextStyle(
-                fontSize: AppTextSize.bodyLarge,
-                color: context.colors.textPrimary,
-              ),
-            ),
-          ],
-        ),
+    anchor: anchor.localToGlobal(Offset.zero) & anchor.size,
+    actions: [
+      AppMenuAction(
+        key: 'open-original',
+        label: AppStringKeys.momentsOpenOriginalMessage.l10n(context),
+        icon: HeroAppIcons.arrowTopRight,
+        onSelected: () {
+          if (context.mounted) openChannelPostOriginal(context, post);
+        },
       ),
     ],
-  ).then((action) {
-    if (!context.mounted) return;
-    switch (action) {
-      case _ChannelPostMenuAction.openOriginal:
-        openChannelPostOriginal(context, post);
-      case null:
-        break;
-    }
-  });
+  );
 }
-
-enum _ChannelPostMenuAction { openOriginal }
 
 class _ChannelPostOverflowButton extends StatelessWidget {
   const _ChannelPostOverflowButton({required this.post});
@@ -578,8 +583,8 @@ class _ChannelPostOverflowButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return LabeledTap(
+      label: AppStrings.t(AppStringKeys.momentsMore),
       onTap: () => showChannelPostMenu(context, post),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
@@ -614,6 +619,7 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
   String _meName = AppStrings.t(AppStringKeys.chatMeLabel);
   TdFileRef? _mePhoto;
   bool _loading = true;
+  bool _failed = false;
   bool _sending = false;
 
   ChannelPost get post => widget.post;
@@ -691,7 +697,10 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
 
   Future<void> _loadComments() async {
     if (!mounted) return;
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
     try {
       final target = await _resolveThreadTarget();
       if (target == null) {
@@ -822,7 +831,11 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
         _loading = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = _comments.isEmpty;
+      });
     }
   }
 
@@ -1013,6 +1026,12 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
                       child: Center(child: AppActivityIndicator(size: 24)),
                     ),
                   )
+                else if (_failed)
+                  SliverToBoxAdapter(
+                    child: AppEmptyState.failed(
+                      onRetry: () => unawaited(_loadComments()),
+                    ),
+                  )
                 else
                   _CommentThreadList(
                     post: post,
@@ -1059,8 +1078,9 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
                         style: TextStyle(fontSize: 13, color: c.linkBlue),
                       ),
                     ),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
+                    LabeledTap(
+                      label: AppStrings.t(AppStringKeys.confirmCancel),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                       onTap: () => setState(() => _replyTo = null),
                       child: AppIcon(
                         HeroAppIcons.circleXmark,
@@ -1083,32 +1103,37 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
                   PhotoAvatar(title: _meName, photo: _mePhoto, size: 28),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: TextField(
+                    child: EnterToSend(
                       controller: _replyController,
-                      focusNode: _replyFocus,
-                      minLines: 1,
-                      maxLines: 3,
-                      textInputAction: TextInputAction.send,
-                      onTap: () => _beginReply(_replyTo),
-                      onSubmitted: (_) => _sendReply(),
-                      style: TextStyle(fontSize: 15, color: c.textPrimary),
-                      decoration: InputDecoration(
-                        border: InputBorder.none,
-                        isCollapsed: true,
-                        hintText: replyTo == null
-                            ? AppStrings.t(
-                                AppStringKeys.momentsCommentPlaceholder,
-                              )
-                            : AppStrings.t(
-                                AppStringKeys.momentsReplyToUserPlaceholder,
-                                {'value1': replyTo.senderName},
-                              ),
-                        hintStyle: TextStyle(color: c.textTertiary),
+                      onSend: _sendReply,
+                      child: TextField(
+                        controller: _replyController,
+                        focusNode: _replyFocus,
+                        minLines: 1,
+                        maxLines: 3,
+                        textInputAction: EnterToSend.action,
+                        onTap: () => _beginReply(_replyTo),
+                        onSubmitted: (_) => _sendReply(),
+                        style: TextStyle(fontSize: 15, color: c.textPrimary),
+                        decoration: InputDecoration(
+                          border: InputBorder.none,
+                          isCollapsed: true,
+                          hintText: replyTo == null
+                              ? AppStrings.t(
+                                  AppStringKeys.momentsCommentPlaceholder,
+                                )
+                              : AppStrings.t(
+                                  AppStringKeys.momentsReplyToUserPlaceholder,
+                                  {'value1': replyTo.senderName},
+                                ),
+                          hintStyle: TextStyle(color: c.textTertiary),
+                        ),
                       ),
                     ),
                   ),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  LabeledTap(
+                    label: AppStrings.t(AppStringKeys.composerSend),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     onTap: _sendReply,
                     child: Padding(
                       padding: const EdgeInsets.only(left: 10),
@@ -1348,8 +1373,7 @@ class _DetailCommentTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final avatarSize = nested ? 30.0 : 38.0;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: () => onReply(comment),
       child: Padding(
         padding: EdgeInsets.only(left: nested ? 52 : 0, top: nested ? 10 : 0),
@@ -1430,7 +1454,10 @@ class _DetailCommentTile extends StatelessWidget {
               messageId: comment.messageId,
               keyNamespace: 'moments-comment-reaction-${comment.messageId}',
               onReactionSent: onReactionSent,
-              hiddenBuilder: _reactionContent,
+              // A bare number says nothing about what it counts.
+              hiddenBuilder: (context) => comment.reactionCount > 0
+                  ? _reactionContent(context, HeroAppIcons.heart)
+                  : const SizedBox.shrink(),
               contentBuilder: _reactionContent,
             ),
           ],
@@ -1544,23 +1571,25 @@ class _ChannelPostComposerViewState extends State<ChannelPostComposerView> {
       color: c.groupedBackground,
       child: Row(
         children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          AppInteractiveSurface(
             onTap: () => unawaited(Navigator.of(context).maybePop()),
             child: Text(
               AppStringKeys.countryPickerCancel.l10n(context),
               style: AppTextStyle.bodyLarge(c.textPrimary),
             ),
           ),
-          const Spacer(),
-          Text(
-            AppStringKeys.momentsCreatePostTitle.l10n(context),
-            style: AppTextStyle.title(
-              c.textPrimary,
-              weight: AppTextWeight.semibold,
+          Expanded(
+            child: Text(
+              AppStringKeys.momentsCreatePostTitle.l10n(context),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: AppTextStyle.title(
+                c.textPrimary,
+                weight: AppTextWeight.semibold,
+              ),
             ),
           ),
-          const Spacer(),
           SettingsHeaderAction(
             label: AppStringKeys.momentsPostAction,
             enabled: _canSend,
@@ -1661,8 +1690,8 @@ class _ChannelPostComposerViewState extends State<ChannelPostComposerView> {
         Positioned(
           top: AppSpacing.xs,
           right: AppSpacing.xs,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          child: LabeledTap(
+            label: AppStrings.t(AppStringKeys.chatInfoRemove),
             onTap: () => setState(() => _attachments.removeAt(index)),
             child: Container(
               width: AppMetric.overlayCloseButton,
@@ -1704,8 +1733,8 @@ class _ChannelPostComposerViewState extends State<ChannelPostComposerView> {
 
   Widget _addImageTile() {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.md),
       onTap: _pickImages,
       child: Container(
         width: AppMetric.mediaTile,
@@ -1740,8 +1769,8 @@ class _ChannelPostComposerViewState extends State<ChannelPostComposerView> {
     final c = context.colors;
     return Row(
       children: [
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        AppInteractiveSurface(
+          borderRadius: BorderRadius.circular(AppRadius.md),
           onTap: () => unawaited(_openRichTextComposer()),
           child: Container(
             height: AppMetric.composerFormatButtonHeight,
@@ -1881,23 +1910,36 @@ class _ChannelPostComposerViewState extends State<ChannelPostComposerView> {
             final channel = widget.channels[index];
             final selected = channel.id == _channel?.id;
             final c = context.colors;
-            return ListTile(
-              leading: PhotoAvatar(
-                title: channel.title,
-                photo: channel.photo,
-                size: 38,
-                square: true,
-              ),
-              title: Text(
-                channel.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 16, color: c.textPrimary),
-              ),
-              trailing: selected
-                  ? AppIcon(HeroAppIcons.circleCheck, color: AppTheme.brand)
-                  : null,
+            return AppInteractiveSurface(
+              selected: selected,
               onTap: () => Navigator.of(context).pop(channel),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xl,
+                  vertical: AppSpacing.md,
+                ),
+                child: Row(
+                  children: [
+                    PhotoAvatar(
+                      title: channel.title,
+                      photo: channel.photo,
+                      size: 38,
+                      square: true,
+                    ),
+                    const SizedBox(width: AppSpacing.lg),
+                    Expanded(
+                      child: Text(
+                        channel.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 16, color: c.textPrimary),
+                      ),
+                    ),
+                    if (selected)
+                      AppIcon(HeroAppIcons.circleCheck, color: AppTheme.brand),
+                  ],
+                ),
+              ),
             );
           },
         ),

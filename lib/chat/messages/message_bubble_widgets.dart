@@ -35,20 +35,25 @@ class _RichDetailsBlockState extends State<_RichDetailsBlock> {
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => setState(() => _open = !_open),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Row(
-                children: [
-                  Expanded(child: widget.header),
-                  const SizedBox(width: 8),
-                  AppIcon(
-                    _open
-                        ? HeroAppIcons.chevronDown
-                        : HeroAppIcons.chevronRight,
-                    size: 16,
-                    color: widget.color,
-                  ),
-                ],
+            child: TapCursor(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(child: widget.header),
+                    const SizedBox(width: 8),
+                    AppIcon(
+                      _open
+                          ? HeroAppIcons.chevronDown
+                          : HeroAppIcons.chevronRight,
+                      size: 16,
+                      color: widget.color,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

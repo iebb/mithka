@@ -61,6 +61,25 @@ void main() {
       expect(AppStrings.pluralForLocale('en', 'memberCount', 5), '5 members');
     });
 
+    test('t picks the form from the first whole number it is given', () {
+      expect(
+        AppStrings.tForLocale('en', 'memberCount', {'count': 1}),
+        '1 member',
+      );
+      expect(
+        AppStrings.tForLocale('en', 'memberCount', {'count': '1'}),
+        '1 member',
+      );
+      expect(
+        AppStrings.tForLocale('en', 'memberCount', {'count': 2}),
+        '2 members',
+      );
+      expect(
+        AppStrings.tForLocale('en', 'memberCount', {'count': '1.2K'}),
+        '1.2K members',
+      );
+    });
+
     test('extra placeholders travel alongside {count}', () {
       LocaleCatalogues.install([
         catalogue(

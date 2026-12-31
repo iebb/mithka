@@ -1,8 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../../l10n/app_localizations.dart';
 
 abstract final class VideoTrimService {
   static const _channel = MethodChannel('mithka/media_editor');
+
+  /// Windows and Linux have nothing that cuts a video.
+  static bool get isSupported =>
+      defaultTargetPlatform != TargetPlatform.windows &&
+      defaultTargetPlatform != TargetPlatform.linux;
 
   static Future<String> trim({
     required String path,

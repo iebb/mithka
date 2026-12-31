@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:provider/provider.dart';
+import '../../components/desktop_affordances.dart';
 import '../../components/toast.dart';
 import '../../l10n/app_localizations.dart';
 import '../../tdlib/td_models.dart';
@@ -182,30 +183,32 @@ class _TelegramRichTextState extends State<TelegramRichText> {
     final effectiveStyle = hasCustomEmoji
         ? baseStyle.copyWith(height: 1.0)
         : baseStyle;
-    return RichText(
-      locale: effectiveStyle.locale ?? resolvedLocale,
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: widget.maxLines,
-      overflow: widget.overflow,
-      textAlign: widget.textAlign,
-      textHeightBehavior: hasCustomEmoji
-          ? const TextHeightBehavior(
-              applyHeightToFirstAscent: false,
-              applyHeightToLastDescent: false,
-              leadingDistribution: TextLeadingDistribution.even,
-            )
-          : null,
-      text: TextSpan(
-        style: effectiveStyle,
-        children: [
-          ..._memoizedSpans(context, effectiveStyle, linkColor),
-          if (widget.trailingSpan != null) widget.trailingSpan!,
-        ],
+    return SelectableTextCursor(
+      child: RichText(
+        locale: effectiveStyle.locale ?? resolvedLocale,
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: widget.maxLines,
+        overflow: widget.overflow,
+        textAlign: widget.textAlign,
+        textHeightBehavior: hasCustomEmoji
+            ? const TextHeightBehavior(
+                applyHeightToFirstAscent: false,
+                applyHeightToLastDescent: false,
+                leadingDistribution: TextLeadingDistribution.even,
+              )
+            : null,
+        text: TextSpan(
+          style: effectiveStyle,
+          children: [
+            ..._memoizedSpans(context, effectiveStyle, linkColor),
+            if (widget.trailingSpan != null) widget.trailingSpan!,
+          ],
+        ),
+        selectionRegistrar: SelectionContainer.maybeOf(context),
+        selectionColor:
+            Theme.of(context).textSelectionTheme.selectionColor ??
+            AppTheme.brand.withValues(alpha: 0.28),
       ),
-      selectionRegistrar: SelectionContainer.maybeOf(context),
-      selectionColor:
-          Theme.of(context).textSelectionTheme.selectionColor ??
-          AppTheme.brand.withValues(alpha: 0.28),
     );
   }
 
@@ -618,13 +621,15 @@ class _TelegramRichTextState extends State<TelegramRichText> {
         key: const ValueKey('telegram-rich-inline-code'),
         behavior: HitTestBehavior.opaque,
         onTap: () => _copyMonospaceText(segment),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-          decoration: BoxDecoration(
-            color: _codeBackgroundColor,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: TapCursor(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+            decoration: BoxDecoration(
+              color: _codeBackgroundColor,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+            ),
+            child: Text(segment, style: style),
           ),
-          child: Text(segment, style: style),
         ),
       ),
     );

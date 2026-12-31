@@ -13,8 +13,10 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+
 import '../chat/messages/media_preview_geometry.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../media/media_metadata.dart';
 import '../theme/app_theme.dart';
 
@@ -132,11 +134,7 @@ class _MediaSnapshotViewState extends State<MediaSnapshotView> {
     }
     final onTap = widget.onTap;
     if (onTap == null) return body;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: body,
-    );
+    return AppInteractiveSurface(onTap: onTap, child: body);
   }
 
   Widget _image(BuildContext context, String path) {

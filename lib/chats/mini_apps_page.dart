@@ -10,6 +10,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 
 import '../chat/mini_apps/telegram_mini_app_recents.dart';
 import '../chat/mini_apps/telegram_mini_app_view.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -31,7 +32,7 @@ class _MiniAppsSearchTabState extends State<MiniAppsSearchTab> {
   void didUpdateWidget(covariant MiniAppsSearchTab oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.query == widget.query) return;
-    setState(() => _apps = _load());
+    _apps = _load();
   }
 
   Future<List<TelegramMiniAppRecent>> _load() =>
@@ -54,7 +55,10 @@ class _MiniAppsSearchTabState extends State<MiniAppsSearchTab> {
     if (!opened && mounted) {
       showToast(context, AppStrings.t(AppStringKeys.miniAppCannotStart));
     }
-    if (mounted) setState(() => _apps = _load());
+    if (!mounted) return;
+    setState(() {
+      _apps = _load();
+    });
   }
 
   @override
@@ -127,8 +131,7 @@ class _MiniAppTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       child: Column(
         mainAxisSize: MainAxisSize.min,

@@ -1,7 +1,8 @@
 //
 //  add_members_view.dart
 //
-//  邀请成员: pick contacts and add them to an existing group via addChatMembers.
+//  邀请成员: pick contacts and add them to an existing group in the way
+//  its kind allows (addPeopleToChat).
 //  Reached from the member grid's 邀请 tile in Chat Info.
 //
 
@@ -14,12 +15,12 @@ import '../../components/empty_state.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
+import '../../contacts/contact_pick_list.dart';
 import '../../contacts/contact_users.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
 
-@visibleForTesting
 String addMembersDoneLabel(String doneText, int selectionCount) {
   return selectionCount <= 0 ? doneText : '$doneText ($selectionCount)';
 }
@@ -34,6 +35,8 @@ class AddMembersView extends StatefulWidget {
 
 class _AddMembersViewState extends State<AddMembersView> {
   final TdClient _client = TdClient.shared;
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   List<Contact> _contacts = [];
   final Set<int> _selected = {};
   bool _loading = true;
@@ -44,6 +47,13 @@ class _AddMembersViewState extends State<AddMembersView> {
   void initState() {
     super.initState();
     _loadContacts();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _searchFocus.dispose();
+    super.dispose();
   }
 
   Future<void> _loadContacts() async {
@@ -72,12 +82,13 @@ class _AddMembersViewState extends State<AddMembersView> {
     if (_selected.isEmpty || _adding) return;
     setState(() => _adding = true);
     try {
-      await _client.query({
-        '@type': 'addChatMembers',
-        'chat_id': widget.chatId,
-        'user_ids': _selected.toList(),
-      });
+      final refused = await addPeopleToChat(
+        _client.query,
+        chatId: widget.chatId,
+        userIds: _selected.toList(),
+      );
       if (!mounted) return;
+      showPeopleNotAdded(context, refused);
       Navigator.of(context).pop();
     } catch (_) {
       if (mounted) {
@@ -98,6 +109,13 @@ class _AddMembersViewState extends State<AddMembersView> {
       body: Column(
         children: [
           _header(),
+          if (_contacts.isNotEmpty)
+            ContactFilterField(
+              controller: _search,
+              focusNode: _searchFocus,
+              autofocus: true,
+              onChanged: () => setState(() {}),
+            ),
           Expanded(child: _list()),
         ],
       ),
@@ -134,10 +152,11 @@ class _AddMembersViewState extends State<AddMembersView> {
         title: AppStringKeys.contactsNoContacts,
       );
     }
-    return ListView.builder(
-      padding: EdgeInsets.zero,
-      itemCount: _contacts.length,
-      itemBuilder: (context, i) => _row(_contacts[i]),
+    return ContactPickList(
+      contacts: _contacts,
+      query: _search.text,
+      field: _searchFocus,
+      row: _row,
     );
   }
 

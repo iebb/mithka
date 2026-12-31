@@ -88,18 +88,20 @@ extension _MessageBubbleMediaCards on _MessageBubbleState {
       media: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => widget.bubble.onPlayVideo?.call(message),
-        child: ClipRRect(
-          borderRadius: borderRadius,
-          child: SizedBox(
-            width: width,
-            height: size.height,
-            child: FittedBox(
-              fit: BoxFit.cover,
-              clipBehavior: Clip.hardEdge,
-              child: SizedBox(
-                width: size.width,
-                height: size.height,
-                child: media,
+        child: TapCursor(
+          child: ClipRRect(
+            borderRadius: borderRadius,
+            child: SizedBox(
+              width: width,
+              height: size.height,
+              child: FittedBox(
+                fit: BoxFit.cover,
+                clipBehavior: Clip.hardEdge,
+                child: SizedBox(
+                  width: size.width,
+                  height: size.height,
+                  child: media,
+                ),
               ),
             ),
           ),
@@ -198,7 +200,9 @@ extension _MessageBubbleMediaCards on _MessageBubbleState {
       onTap: () => unawaited(openDownloadedFile(context, path)),
       onLongPress: _handleLongPress,
       onSecondaryTapUp: _handleSecondaryTapUp,
-      child: SizedBox(width: box.width, height: box.height, child: sticker),
+      child: TapCursor(
+        child: SizedBox(width: box.width, height: box.height, child: sticker),
+      ),
     );
   }
 

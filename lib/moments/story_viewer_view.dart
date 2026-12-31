@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../app/ipad_window_chrome.dart';
 import '../app/primary_chat_launcher.dart';
 import '../chat/chat_picker_view.dart';
@@ -26,6 +27,7 @@ import '../chat/stickers/custom_emoji.dart';
 import '../components/app_dialog.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
+import '../components/labeled_tap.dart';
 import '../components/photo_avatar.dart';
 import '../components/settings_window_chrome.dart';
 import '../components/toast.dart';
@@ -709,9 +711,10 @@ class _StoryViewerViewState extends State<StoryViewerView>
                       ),
                     ),
                     if (_current?.isVideo ?? false) _headerVideoVolumeButton(),
-                    GestureDetector(
+                    LabeledTap(
+                      label: AppStrings.t(AppStringKeys.momentsMore),
                       key: const ValueKey('storyMoreActions'),
-                      behavior: HitTestBehavior.opaque,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                       onTap: _showMoreActions,
                       child: const SizedBox(
                         width: 36,
@@ -1071,8 +1074,8 @@ class _StoryViewerViewState extends State<StoryViewerView>
       height: height.clamp(38, size.height),
       child: Transform.rotate(
         angle: angle,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        child: AppInteractiveSurface(
+          borderRadius: BorderRadius.circular(AppRadius.card),
           onTap: () => unawaited(_openStoryArea(type)),
           child: Container(
             alignment: Alignment.center,
@@ -1196,9 +1199,10 @@ class _StoryViewerViewState extends State<StoryViewerView>
                       ),
                     ),
                   ),
-                  GestureDetector(
+                  LabeledTap(
+                    label: AppStrings.t(AppStringKeys.composerSend),
                     key: const ValueKey('storyReplySend'),
-                    behavior: HitTestBehavior.opaque,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     onTap: _sendingReply ? null : () => unawaited(_sendReply()),
                     child: SizedBox(
                       width: 38,
@@ -1251,9 +1255,9 @@ class _StoryViewerViewState extends State<StoryViewerView>
     required VoidCallback? onTap,
     VoidCallback? onLongPress,
     required Widget child,
-  }) => GestureDetector(
+  }) => AppInteractiveSurface(
     key: key,
-    behavior: HitTestBehavior.opaque,
+    borderRadius: BorderRadius.circular(22),
     onTap: onTap,
     onLongPress: onLongPress,
     onSecondaryTap: onLongPress,
@@ -1318,9 +1322,8 @@ class _StoryViewerViewState extends State<StoryViewerView>
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               for (final reaction in reactions)
-                GestureDetector(
+                AppInteractiveSurface(
                   key: ValueKey('storyReaction-$reaction'),
-                  behavior: HitTestBehavior.opaque,
                   onTap: () => Navigator.of(context).pop(reaction),
                   child: SizedBox(
                     width: 42,
@@ -1727,8 +1730,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
     required AppIconData icon,
     required String label,
     bool destructive = false,
-  }) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  }) => AppInteractiveSurface(
     onTap: () => Navigator.of(context).pop(value),
     child: SizedBox(
       height: 52,
@@ -1742,11 +1744,15 @@ class _StoryViewerViewState extends State<StoryViewerView>
               color: destructive ? AppTheme.tagRed : Colors.white,
             ),
             const SizedBox(width: 13),
-            Text(
-              label.l10n(context),
-              style: TextStyle(
-                fontSize: 15,
-                color: destructive ? AppTheme.tagRed : Colors.white,
+            Flexible(
+              child: Text(
+                label.l10n(context),
+                style: TextStyle(
+                  fontSize: 15,
+                  color: destructive ? AppTheme.tagRed : Colors.white,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
@@ -1784,8 +1790,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     for (final option in options)
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      AppInteractiveSurface(
                         onTap: () =>
                             Navigator.of(context).pop(option.str('id') ?? ''),
                         child: SizedBox(

@@ -7,12 +7,15 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../../chats/chat_delete_dialog.dart';
 import '../../chats/chat_delete_policy.dart';
 import '../../chats/chat_removal_actions.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -289,7 +292,7 @@ class _GroupManagementViewState extends State<GroupManagementView> {
           ),
           Expanded(
             child: _loading
-                ? const Center(child: _GroupManagementSpinner())
+                ? const Center(child: AppActivityIndicator(size: 24))
                 : _loadFailed
                 ? _GroupManagementLoadError(
                     onRetry: _load,
@@ -406,11 +409,10 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                                   ),
                                 ),
                               ),
-                              GestureDetector(
+                              AppInteractiveSurface(
                                 key: const ValueKey(
                                   'group-management-meta-retry',
                                 ),
-                                behavior: HitTestBehavior.opaque,
                                 onTap: _retrySupergroupMeta,
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
@@ -946,9 +948,8 @@ class _GroupManagementLoadError extends StatelessWidget {
                 style: TextStyle(fontSize: 15, color: c.textSecondary),
               ),
               const SizedBox(height: 16),
-              GestureDetector(
+              AppInteractiveSurface(
                 key: const ValueKey('group-management-load-retry'),
-                behavior: HitTestBehavior.opaque,
                 onTap: onRetry,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -967,36 +968,4 @@ class _GroupManagementLoadError extends StatelessWidget {
       ),
     );
   }
-}
-
-class _GroupManagementSpinner extends StatefulWidget {
-  const _GroupManagementSpinner();
-
-  @override
-  State<_GroupManagementSpinner> createState() =>
-      _GroupManagementSpinnerState();
-}
-
-class _GroupManagementSpinnerState extends State<_GroupManagementSpinner>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 850),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => RotationTransition(
-    turns: _controller,
-    child: AppIcon(
-      HeroAppIcons.rotate,
-      size: 24,
-      color: context.colors.textTertiary,
-    ),
-  );
 }

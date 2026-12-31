@@ -390,8 +390,8 @@ class _LongMessagePromptAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.control),
       onTap: onTap,
       child: Container(
         height: 44,
@@ -537,8 +537,7 @@ class _ComposerFormatMenu extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     for (final action in _ComposerFormatAction.values)
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      AppInteractiveSurface(
                         onTap: () => Navigator.of(context).pop(action),
                         child: SizedBox(
                           height: _rowHeight,
@@ -588,126 +587,5 @@ class _ComposerFormatMenu extends StatelessWidget {
         ),
       ],
     );
-  }
-}
-
-class _ComposerLinkDialog extends StatefulWidget {
-  const _ComposerLinkDialog();
-
-  @override
-  State<_ComposerLinkDialog> createState() => _ComposerLinkDialogState();
-}
-
-class _ComposerLinkDialogState extends State<_ComposerLinkDialog> {
-  final _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return Center(
-      child: Container(
-        width: math.min(360, MediaQuery.sizeOf(context).width - 40),
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-        decoration: BoxDecoration(
-          color: c.card,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: c.divider, width: 0.5),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              AppStringKeys.composerFormatLink.l10n(context),
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: c.textPrimary,
-                decoration: TextDecoration.none,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Container(
-              decoration: BoxDecoration(
-                color: c.insetFill,
-                borderRadius: BorderRadius.circular(AppRadius.control),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: TextField(
-                controller: _controller,
-                autofocus: true,
-                keyboardType: TextInputType.url,
-                textInputAction: TextInputAction.done,
-                autocorrect: false,
-                enableSuggestions: false,
-                onSubmitted: _submit,
-                style: TextStyle(fontSize: 16, color: c.textPrimary),
-                decoration: InputDecoration(
-                  hintText: AppStringKeys.composerFormatLinkPlaceholder.l10n(
-                    context,
-                  ),
-                  hintStyle: TextStyle(color: c.textTertiary),
-                  border: InputBorder.none,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                _dialogAction(
-                  context,
-                  AppStringKeys.countryPickerCancel,
-                  () => Navigator.of(context).pop(),
-                ),
-                const SizedBox(width: 8),
-                _dialogAction(
-                  context,
-                  AppStringKeys.composerFormatApply,
-                  () => _submit(_controller.text),
-                  primary: true,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _dialogAction(
-    BuildContext context,
-    String label,
-    VoidCallback onTap, {
-    bool primary = false,
-  }) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Text(
-          label.l10n(context),
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: primary ? FontWeight.w500 : FontWeight.w400,
-            color: primary ? AppTheme.brand : context.colors.textSecondary,
-            decoration: TextDecoration.none,
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _submit(String value) {
-    final url = value.trim();
-    if (url.isEmpty) return;
-    Navigator.of(context).pop(url);
   }
 }

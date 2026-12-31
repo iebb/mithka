@@ -9,6 +9,7 @@
 import 'package:flutter/material.dart';
 
 import '../../components/app_icons.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
@@ -130,7 +131,11 @@ class _EditFieldViewState extends State<EditFieldView> {
                   valueListenable: _controller,
                   builder: (context, value, _) => value.text.isEmpty
                       ? const SizedBox.shrink()
-                      : GestureDetector(
+                      : LabeledTap(
+                          label: AppStrings.t(
+                            AppStringKeys.searchHistoryClearAction,
+                          ),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                           onTap: () => _controller.clear(),
                           child: Padding(
                             padding: const EdgeInsets.only(left: 8, top: 2),

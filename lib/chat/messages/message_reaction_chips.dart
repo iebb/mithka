@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
+import '../../components/app_icons.dart';
+import '../../components/desktop_affordances.dart';
 import '../../components/photo_avatar.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
@@ -191,31 +194,33 @@ class _MessageReactionChipsState extends State<MessageReactionChips> {
       onSecondaryTap: widget.canSeeReactorList && onShow != null
           ? () => onShow(widget.message, r)
           : null,
-      child: Container(
-        height: 26,
-        // A lone emoji closes at the reference's 31pt, but with equal sides:
-        // the 8/3 split left the glyph visibly off-centre in the pill, which is
-        // exactly the case a channel's first reaction shows. 8 + emoji 20 + 4 +
-        // count + 8 stays the box once there is a count, and an avatar stack
-        // keeps the reference's short 4pt tail.
-        padding: EdgeInsets.only(
-          left: avatars == null && r.count <= 1 ? 5.5 : 8,
-          right: avatars == null ? (r.count <= 1 ? 5.5 : 8) : 4,
-        ),
-        decoration: BoxDecoration(
-          color: fill,
-          borderRadius: BorderRadius.circular(13),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _glyph(r, foreground),
-            if (avatars != null) ...[
-              const SizedBox(width: 4),
-              avatars,
-            ] else if (r.count > 1)
-              _count(r, foreground),
-          ],
+      child: TapCursor(
+        child: Container(
+          height: 26,
+          // A lone emoji closes at the reference's 31pt, but with equal sides:
+          // the 8/3 split left the glyph visibly off-centre in the pill, which is
+          // exactly the case a channel's first reaction shows. 8 + emoji 20 + 4 +
+          // count + 8 stays the box once there is a count, and an avatar stack
+          // keeps the reference's short 4pt tail.
+          padding: EdgeInsets.only(
+            left: avatars == null && r.count <= 1 ? 5.5 : 8,
+            right: avatars == null ? (r.count <= 1 ? 5.5 : 8) : 4,
+          ),
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _glyph(r, foreground),
+              if (avatars != null) ...[
+                const SizedBox(width: 4),
+                avatars,
+              ] else if (r.count > 1)
+                _count(r, foreground),
+            ],
+          ),
         ),
       ),
     );
@@ -225,7 +230,16 @@ class _MessageReactionChipsState extends State<MessageReactionChips> {
     // A fixed 20x20 box, centred: an emoji's line box is taller than its
     // glyph, so a bare Text in the row sat a couple of dp low in the pill —
     // visible on a lone reaction, where nothing else shares the row.
-    final glyph = r.customEmojiId != 0
+    final glyph = r.isPaid
+        ? Semantics(
+            label: AppStrings.t(AppStringKeys.paidReaction),
+            child: const AppIcon(
+              HeroAppIcons.solidStar,
+              size: 20,
+              color: Color(0xFFFFBE00),
+            ),
+          )
+        : r.customEmojiId != 0
         ? CustomEmojiView(id: r.customEmojiId, color: color)
         : Text(
             r.emoji ?? '',

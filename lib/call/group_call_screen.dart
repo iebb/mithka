@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:ui';
 
@@ -8,14 +9,19 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
+import '../app/app_navigator.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/desktop_affordances.dart';
 import '../components/photo_avatar.dart';
+import '../components/reorder_drag.dart';
 import '../components/settings_window_chrome.dart';
+import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import 'call_elapsed_text.dart';
+import 'call_microphone_notice.dart';
 import 'desktop_call_media.dart';
 import 'group_call_controller.dart';
 
@@ -47,6 +53,8 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
               child: Column(
                 children: [
                   _topBar(session.title, participants.length),
+                  if (widget.controller.desktop case final desktop?)
+                    CallMicrophoneNotice(media: desktop),
                   Expanded(
                     child: participants.isEmpty
                         ? _joiningState(session)
@@ -176,22 +184,42 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
                   ? AppStringKeys.callDisableVideo
                   : AppStringKeys.callEnableVideo,
             ),
-            onTap: () => widget.controller.setVideoEnabled(
-              !widget.controller.isVideoEnabled,
-              front: widget.controller.useFrontCamera,
-            ),
+            isOn: widget.controller.isVideoEnabled,
+            onTap: _toggleVideo,
           ),
-          if (widget.controller.isVideoEnabled) ...[
+          if (widget.controller.isVideoEnabled &&
+              widget.controller.canSwitchCamera) ...[
             const SizedBox(width: 10),
             _GlassButton(
               icon: HeroAppIcons.rotate,
-              tooltip: AppStrings.t(AppStringKeys.callCamera),
+              tooltip: AppStrings.t(AppStringKeys.callSwitchCamera),
               onTap: widget.controller.switchCamera,
             ),
           ],
         ],
       ),
     );
+  }
+
+  void _toggleVideo() {
+    final controller = widget.controller;
+    if (controller.desktop == null || controller.isVideoEnabled) {
+      controller.setVideoEnabled(
+        !controller.isVideoEnabled,
+        front: controller.useFrontCamera,
+      );
+      return;
+    }
+    unawaited(_enableDesktopVideo());
+  }
+
+  Future<void> _enableDesktopVideo() async {
+    final overlay =
+        Overlay.maybeOf(context, rootOverlay: true) ??
+        appNavigatorKey.currentState?.overlay;
+    final problem = await widget.controller.enableDesktopVideo();
+    if (problem == null || overlay == null || !overlay.mounted) return;
+    showToastOverlay(overlay, AppStrings.t(problem));
   }
 
   Widget _joiningState(ActiveGroupCall session) {
@@ -283,7 +311,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
               ? null
               : Border.all(color: Colors.white, width: 2),
         ),
-        child: LongPressDraggable<String>(
+        child: ReorderDraggable<String>(
           data: participant.key,
           feedback: Material(
             color: Colors.transparent,
@@ -341,43 +369,74 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
   }
 
   void _showParticipants() {
-    final participants = widget.controller.participants;
+    final controller = widget.controller;
     showAppModalSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF202A34),
       showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: ListView.separated(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
-          itemCount: participants.length,
-          separatorBuilder: (_, _) =>
-              Divider(color: Colors.white.withValues(alpha: 0.08), height: 1),
-          itemBuilder: (_, index) {
-            final participant = participants[index];
-            return ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-              leading: PhotoAvatar(
-                title: participant.name,
-                photo: participant.photo,
-                size: 42,
+      // People join, leave and mute while the list is open.
+      builder: (sheetContext) => ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) {
+          if (controller.session == null) {
+            // The call is over, and the list with it.
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!context.mounted) return;
+              if (ModalRoute.of(context)?.isCurrent ?? false) {
+                Navigator.of(context).pop();
+              }
+            });
+          }
+          final participants = controller.participants;
+          return SafeArea(
+            child: ListView.separated(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+              itemCount: participants.length,
+              separatorBuilder: (_, _) => Divider(
+                color: Colors.white.withValues(alpha: 0.08),
+                height: 1,
               ),
-              title: Text(
-                participant.name,
-                style: const TextStyle(color: Colors.white),
-              ),
-              trailing: AppIcon(
-                participant.isMuted
-                    ? HeroAppIcons.microphoneSlash
-                    : HeroAppIcons.microphone,
-                size: 19,
-                color: participant.isSpeaking
-                    ? const Color(0xFF31D17C)
-                    : Colors.white.withValues(alpha: 0.55),
-              ),
-            );
-          },
-        ),
+              itemBuilder: (_, index) {
+                final participant = participants[index];
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  child: Row(
+                    children: [
+                      PhotoAvatar(
+                        title: participant.name,
+                        photo: participant.photo,
+                        size: 42,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          participant.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      AppIcon(
+                        participant.isMuted
+                            ? HeroAppIcons.microphoneSlash
+                            : HeroAppIcons.microphone,
+                        size: 19,
+                        color: participant.isSpeaking
+                            ? const Color(0xFF31D17C)
+                            : Colors.white.withValues(alpha: 0.55),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          );
+        },
       ),
     );
   }
@@ -476,11 +535,15 @@ class _ParticipantTile extends StatelessWidget {
           Stack(
             clipBehavior: Clip.none,
             children: [
+              // The ring keeps its room, or the name and the avatar would move
+              // each time somebody starts to talk.
               AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
-                padding: EdgeInsets.all(participant.isSpeaking ? 3 : 0),
-                decoration: const BoxDecoration(
-                  color: Color(0xFF31D17C),
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: participant.isSpeaking
+                      ? const Color(0xFF31D17C)
+                      : const Color(0x0031D17C),
                   shape: BoxShape.circle,
                 ),
                 child: PhotoAvatar(
@@ -489,10 +552,10 @@ class _ParticipantTile extends StatelessWidget {
                   size: compactVoiceTile ? 78 : 92,
                 ),
               ),
-              Positioned(right: -3, bottom: -3, child: _micBadge()),
+              Positioned(right: 0, bottom: 0, child: _micBadge()),
             ],
           ),
-          const SizedBox(height: 11),
+          const SizedBox(height: 8),
           Text(
             participant.name,
             maxLines: 1,
@@ -541,31 +604,37 @@ class _GlassButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onTap,
+    this.isOn = false,
   });
 
   final AppIconData icon;
   final String tooltip;
   final VoidCallback onTap;
 
+  /// Filled while what it turns on is on.
+  final bool isOn;
+
   @override
   Widget build(BuildContext context) {
     return DesktopTooltip(
       message: tooltip,
-      child: Semantics(
-        button: true,
-        label: tooltip,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Container(
-            width: 46,
-            height: 46,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.28),
-              borderRadius: BorderRadius.circular(AppRadius.card),
-            ),
-            child: AppIcon(icon, size: 23, color: Colors.white),
+      child: AppInteractiveSurface(
+        semanticLabel: tooltip,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        hoverColor: Colors.white.withValues(alpha: 0.12),
+        child: Container(
+          width: 46,
+          height: 46,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: isOn ? Colors.white : Colors.white.withValues(alpha: 0.28),
+            borderRadius: BorderRadius.circular(AppRadius.card),
+          ),
+          child: AppIcon(
+            icon,
+            size: 23,
+            color: isOn ? Colors.black : Colors.white,
           ),
         ),
       ),
@@ -597,23 +666,20 @@ class _SquareCallButton extends StatelessWidget {
     final name = label.l10n(context);
     return DesktopTooltip(
       message: name,
-      child: Semantics(
-        button: true,
+      child: AppInteractiveSurface(
+        semanticLabel: name,
         toggled: toggled,
-        label: name,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Container(
-            width: 66,
-            height: 66,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: background,
-              borderRadius: BorderRadius.circular(AppRadius.xl),
-            ),
-            child: AppIcon(icon, size: 29, color: foreground),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        child: Container(
+          width: 66,
+          height: 66,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(AppRadius.xl),
           ),
+          child: AppIcon(icon, size: 29, color: foreground),
         ),
       ),
     );

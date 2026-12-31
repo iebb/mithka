@@ -710,7 +710,8 @@ extension ChatViewModelHistory on ChatViewModel {
         .where(
           (message) =>
               (!message.isOutgoing && !message.isService) ||
-              message.hasUnreadReactions,
+              message.hasUnreadReactions ||
+              message.hasUnreadPollVotes,
         )
         .toList(growable: false);
     if (viewed.isEmpty) return;
@@ -787,6 +788,43 @@ extension ChatViewModelHistory on ChatViewModel {
       }
     }
     _consumeViewedMentions([messageId], force: true);
+  }
+
+  /// The next own poll with new votes. Telegram marks them read once the poll
+  /// was in view, and sends the new count. Null when there is none; throws when
+  /// Telegram could not be asked.
+  Future<int?> nextUnreadPollVote() async {
+    final found = await _queryHistory({
+      '@type': 'searchChatMessages',
+      'chat_id': chatId,
+      'query': '',
+      'sender_id': null,
+      'from_message_id': 0,
+      'offset': 0,
+      'limit': 10,
+      'filter': {'@type': 'searchMessagesFilterUnreadPollVote'},
+    });
+    return found.objects('messages')?.firstOrNull?.int64('id');
+  }
+
+  /// Looks at [messageIds], or at every poll of the chat without them.
+  Future<bool> markPollVotesRead([List<int>? messageIds]) async {
+    if (_blocksReadReports) return true;
+    try {
+      await _client.query(
+        messageIds == null
+            ? {'@type': 'readAllChatPollVotes', 'chat_id': chatId}
+            : {
+                '@type': 'viewMessages',
+                'chat_id': chatId,
+                'message_ids': messageIds,
+                'force_read': true,
+              },
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> markUnreadReactionRead(int messageId) async {

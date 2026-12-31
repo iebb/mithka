@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/links_search/chat_message_search_bar.dart';
 import 'package:mithka/chat/links_search/chat_message_search_controller.dart';
+import 'package:mithka/chat/links_search/chat_search_query.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/tdlib/td_client.dart';
 
@@ -198,5 +199,34 @@ void main() {
     expect(requests.single['query'], 'item');
     expect(requests.single['sender_id']['user_id'], 501);
     expect(requests.single['filter']['@type'], 'searchMessagesFilterEmpty');
+  });
+
+  test('taking a typed filter back leaves the other words', () {
+    String without(String raw, ChatSearchTokenKind kind) =>
+        withoutTypedFilter(raw, kind);
+    const raw = 'from:"Alice Lee" hello has:photo in:Work has:nothing';
+    expect(
+      without(raw, ChatSearchTokenKind.from),
+      'hello has:photo in:Work has:nothing',
+    );
+    expect(
+      without(raw, ChatSearchTokenKind.has),
+      'from:"Alice Lee" hello in:Work has:nothing',
+    );
+    expect(
+      without(raw, ChatSearchTokenKind.chat),
+      'from:"Alice Lee" hello has:photo has:nothing',
+    );
+  });
+
+  testWidgets('a kind button replaces a typed kind', (tester) async {
+    final c = ChatMessageSearchController(chatId: _chatId);
+    addTearDown(c.dispose);
+    c.open(initialQuery: 'hello has:voice');
+    expect(c.filter, ChatSearchFilter.voice);
+    c.setFilter(ChatSearchFilter.all);
+    expect(c.filter, ChatSearchFilter.all);
+    expect(c.textController.text, 'hello ');
+    await tester.pump(const Duration(milliseconds: 350));
   });
 }

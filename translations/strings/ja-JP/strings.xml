@@ -67,6 +67,23 @@
     <string name="accountBackupStorageOnDevice">この端末</string>
     <string name="accountBackupTitle">アカウントバックアップ</string>
     <string name="accountBackupUnavailable">このデバイスまたは配布版ではアカウントのバックアップを利用できません。</string>
+    <string name="accountNoticeAppeal">異議を申し立てる</string>
+    <string name="accountNoticeBotConnected">アカウントにボットが接続されました</string>
+    <string name="accountNoticeDisconnect">自分ではない（接続を解除）</string>
+    <string name="accountNoticeFrozen">このアカウントは凍結されています</string>
+    <string name="accountNoticeFrozenDeletion">メッセージは読めますが、送信はできません。異議を申し立てない場合、{value1} にアカウントが削除されます。</string>
+    <string name="accountNoticeFrozenMessage">メッセージは読めますが、送信はできません。</string>
+    <string name="accountNoticeLoggedOutMessage">他の人がログインコードを入手した可能性があります。コードは誰にも教えず、2段階認証を有効にしてください。</string>
+    <string name="accountNoticeLoggedOutTitle">端末をログアウトしました</string>
+    <string name="accountNoticeNewLogin">アカウントへの新しいログイン</string>
+    <string name="accountNoticeNewLoginFor">{value1} への新しいログイン</string>
+    <string name="accountNoticeNotMe">自分ではない（ログアウト）</string>
+    <string name="accountNoticeTermsAge">同意すると、{value1}歳以上であることを確認したことになります。</string>
+    <string name="accountNoticeTermsAgree">同意する</string>
+    <string name="accountNoticeTermsDeclineMessage">同意しない場合、Telegramのアカウントは維持できません。後で決めるか、アカウントを削除できます。</string>
+    <string name="accountNoticeTermsDeclineTitle">新しい規約を拒否しますか？</string>
+    <string name="accountNoticeTermsTitle">新しい利用規約</string>
+    <string name="accountNoticeWasMe">自分です</string>
         <string name="accountPickerTitle">アカウントを選択</string>
     <string name="accountPickerMessage">このチャットは現在のアカウントにありません。開くアカウントを選択してください。</string>
     <string name="accountPickerHasChat">チャットあり</string>
@@ -92,7 +109,9 @@
     <string name="accountSecurityEnterANewPassword">新しいパスワードを入力してください。</string>
     <string name="accountSecurityEnterCodeSentToRecoveryEmail">リカバリーメールに送信されたコードを入力してください。</string>
     <string name="accountSecurityEnterCodeSentToValue1">{value1} に送信されたコードを入力してください。</string>
-    <string name="accountSecurityInactivityDaysValue1">{value1} 日</string>
+    <plurals name="accountSecurityInactivityDaysValue1">
+        <item quantity="other">{value1} 日</item>
+    </plurals>
     <string name="accountSecurityInactivityEighteenMonths">18 か月</string>
     <string name="accountSecurityInactivityOneMonth">1 か月</string>
     <string name="accountSecurityInactivityOneYear">1 年</string>
@@ -104,6 +123,7 @@
     <string name="accountSecurityNewPhoneNumber">新しい電話番号</string>
     <string name="accountSecurityNewRecoveryEmail">新しいリカバリーメール</string>
     <string name="accountSecurityPasswordHint">パスワードのヒント</string>
+    <string name="accountSecurityPasswordPending">パスワードはまだ有効になっていません。{value1} に送信されたコードを入力してください。</string>
     <string name="accountSecurityPasswordRecovered">パスワードが回復されました。</string>
     <string name="accountSecurityPasswordRecovery">パスワードを回復する</string>
     <string name="accountSecurityPermanentlyDeleteTelegramAccount">Telegram アカウントを完全に削除しますか?</string>
@@ -134,6 +154,9 @@
     <string name="addMembersDoneWithCount">完了（{value1}）</string>
     <string name="addMembersInviteMembersTitle">メンバーを招待</string>
     <string name="addMembersInvitePermissionError">招待に失敗しました。権限がない可能性があります</string>
+    <plurals name="addMembersNotAllowed">
+        <item quantity="other">プライバシー設定により、{count} 人を追加できませんでした。</item>
+    </plurals>
     <string name="addPeopleFindGroups">グループを探す</string>
     <string name="addPeopleFindPeople">ユーザーを探す</string>
     <string name="addPeopleGroupNameOrLinkPlaceholder">グループ名／リンク</string>
@@ -169,7 +192,9 @@
     <string name="aiModelProvider">{value1} が提供</string>
     <string name="aiModels">モデル</string>
     <string name="aiModelsFailed">モデルを読み込めません。エンドポイントと API キーを確認してください。</string>
-    <string name="aiModelsLoaded">{value1} 個のモデルを読み込みました</string>
+    <plurals name="aiModelsLoaded">
+        <item quantity="other">{value1} 個のモデルを読み込みました</item>
+    </plurals>
     <string name="aiNoModel">モデル未選択</string>
     <string name="aiNoProvider">プロバイダー未追加</string>
     <string name="aiOnDevicePrivacy">AI 機能で使用するテキストは、この端末上の Apple Intelligence だけで処理され、サーバーには送信されません。</string>
@@ -250,7 +275,9 @@
     <string name="aiSummaryDecisions">決定事項</string>
     <string name="aiSummaryDisclaimer">この要約は AI が生成したもので、不完全または不正確な場合があります。参考情報としてご利用ください。</string>
     <string name="aiSummaryFailed">メッセージを要約できませんでした。</string>
-    <string name="aiSummaryFoundCount">{value1} 件の未読メッセージが見つかりました</string>
+    <plurals name="aiSummaryFoundCount">
+        <item quantity="other">{value1} 件の未読メッセージが見つかりました</item>
+    </plurals>
     <string name="aiSummaryHighlights">ハイライト</string>
     <string name="aiSummaryHistoryIncomplete">一部の未読履歴を読み込めませんでした。</string>
     <string name="aiSummaryIncomplete">未読メッセージ {value2} 件のうち {value1} 件を要約しました。</string>
@@ -262,13 +289,17 @@
     <string name="aiSummaryOverview">概要</string>
     <string name="aiSummaryPartialFailure">一部の AI リクエストが失敗しました。</string>
     <string name="aiSummaryPrivate">自分だけに表示</string>
-    <string name="aiSummaryProcessedCount">{value1} 件のメッセージを処理しました</string>
+    <plurals name="aiSummaryProcessedCount">
+        <item quantity="other">{value1} 件のメッセージを処理しました</item>
+    </plurals>
     <string name="aiSummaryQuestions">未解決の質問</string>
     <string name="aiSummaryRant">AI のひとこと</string>
     <string name="aiSummaryReading">未読メッセージを読み込み中…</string>
     <string name="aiSummaryReadingCount">未読メッセージを読み込み中… {value1} 件取得</string>
     <string name="aiSummaryRetry">もう一度試す</string>
-    <string name="aiSummaryRunningCount">{value1} 件の未読メッセージを要約中</string>
+    <plurals name="aiSummaryRunningCount">
+        <item quantity="other">{value1} 件の未読メッセージを要約中</item>
+    </plurals>
     <string name="aiSummarySampled">モデルのコンテキストに収めるため、一部のメッセージのみを使用しました。</string>
     <string name="aiSummaryTechnicalDetails">技術的な詳細</string>
     <string name="aiSummaryThinking">考えています…</string>
@@ -283,7 +314,6 @@
     <string name="aiTestPromptHint">送信するメッセージを入力</string>
     <string name="aiTestResponse">応答</string>
     <string name="aiTokenContext">{value1}K トークンのコンテキストウインドウ</string>
-    <string name="aiTranslatePrompts">翻訳プロンプト</string>
     <string name="aiTranslateUsing">翻訳に使用</string>
     <string name="aiUnreadSummary">未読チャットの要約</string>
     <string name="aiUnreadSummaryDescription">未読数の横に AI ボタンを表示します。要約にはメッセージの言語が使われます。</string>
@@ -458,22 +488,116 @@
     <string name="autoDownloadSettingsTheseSettingsAreAppliedDirectlyToTDLibFor">Wi-Fi、モバイルデータ、ローミングのそれぞれに適用されます。自動ダウンロードがオフでも、動画はダウンロード中に再生できます。</string>
     <string name="avatarCropDesktopHint">ドラッグで移動、スクロールで拡大縮小</string>
     <string name="avatarCropHint">ドラッグで移動、ピンチで拡大縮小</string>
+    <string name="botLoginQuestion">{value1} にログインしますか？</string>
+    <string name="botPasswordExplain">続行するには2段階認証のパスワードが必要です（{value1}）。確認はTelegramが行い、ボットには表示されません。</string>
+    <string name="botShareChatAddsBot">ボットがまだこのチャットにいない場合は追加されます。</string>
+    <string name="botShareChatMakesAdmin">ボットはこのチャットの管理者にもなります。</string>
+    <string name="botShareChatQuestion">「{value1}」を {value2} と共有しますか？</string>
+    <plurals name="botShareLimit">
+        <item quantity="other">最大{count}人まで選択できます。</item>
+    </plurals>
+    <string name="botShareNoChats">このボットが利用できるチャットはありません。</string>
+    <string name="botShareWith">{value1} と共有</string>
+    <plurals name="businessSettingsLinkOpenCount">
+        <item quantity="other">{value1} 回開かれました</item>
+    </plurals>
+    <plurals name="businessToolsExcludedChatCount">
+        <item quantity="other">除外するチャット {value1} 件</item>
+    </plurals>
+    <plurals name="businessToolsMessageCount">
+        <item quantity="other">{value1} 件のメッセージ</item>
+    </plurals>
+    <plurals name="businessToolsSelectedChatCount">
+        <item quantity="other">選択したチャット {value1} 件</item>
+    </plurals>
     <string name="callIncomingVideo">ビデオ通話の着信</string>
     <string name="callIncomingVoice">音声通話の着信</string>
+    <plurals name="channelPostForwards">
+        <item quantity="other">{value1} 回転送されました</item>
+    </plurals>
+    <plurals name="channelPostViews">
+        <item quantity="other">{value1} 回表示</item>
+    </plurals>
+    <plurals name="chatAdministratorEditTryAgainInValue1Seconds">
+        <item quantity="other"> {value1} 秒後にもう一度お試しください。</item>
+    </plurals>
     <string name="chatAdministratorManageTopics">トピックの管理</string>
+    <plurals name="chatAndOthersCount">
+        <item quantity="other">ほか{value1}人</item>
+    </plurals>
     <string name="chatClearHistoryFailed">履歴を消去できませんでした。もう一度お試しください。</string>
     <string name="chatDeleteChat">チャットを削除</string>
     <string name="chatDeleteForEveryoneNote">このチャットの全員から削除されます。</string>
     <string name="chatDeleteOptionForEveryone">{value1} の側でも削除</string>
-    <string name="chatDeleteSelectedForEveryone">選択した {value1} 件のメッセージを全員から削除しますか？</string>
+    <plurals name="chatDeleteSelectedForEveryone">
+        <item quantity="other">選択した {value1} 件のメッセージを全員から削除しますか？</item>
+    </plurals>
+    <plurals name="chatDeleteSelectedMessagesConfirmation">
+        <item quantity="other">選択した{value1}件のメッセージを削除しますか？</item>
+    </plurals>
+    <plurals name="chatFolderManagementValue1ChatsTapToCopy">
+        <item quantity="other">{value1} 件のチャット · リンクをコピー</item>
+    </plurals>
     <string name="chatForwardOptionCancel">転送しない</string>
+    <plurals name="chatForwardPendingCount">
+        <item quantity="other">{value1} 件のメッセージを転送</item>
+    </plurals>
+    <plurals name="chatInfoValue1Stories">
+        <item quantity="other">{value1} 件のストーリー</item>
+    </plurals>
+    <string name="chatJumpToLatest">最新のメッセージ</string>
     <string name="chatLeaveFinalQuestion">「{value1}」を退出しますか？</string>
     <string name="chatListLocalPinAbout">Telegramの上限（{value1}件）を超えてチャットをピン留めできます。超過分はこの端末のみに保存され、同期されません。</string>
+    <plurals name="chatListSelectedCountValue1">
+        <item quantity="other">{value1} 件のチャットを選択中</item>
+    </plurals>
+    <plurals name="chatMembersOnline">
+        <item quantity="other">{count}人がオンライン</item>
+    </plurals>
+    <plurals name="chatMessagesForwardedCount">
+        <item quantity="other">{value1}件のメッセージを転送しました</item>
+    </plurals>
+    <plurals name="chatMessagesSavedCount">
+        <item quantity="other">{value1}件のメッセージを保存しました</item>
+    </plurals>
+    <plurals name="chatNewMessagesCount">
+        <item quantity="other">{value1}件の新着メッセージ</item>
+    </plurals>
+    <string name="chatNoticeBlockQuestion">{value1} をブロックしますか？</string>
+    <string name="chatNoticeBlocked">このユーザーをブロックしています。</string>
+    <string name="chatNoticeBotInvite">このボットに招待されています。</string>
+    <string name="chatNoticeJoinRequestAdmin">{value1} は、参加をリクエストした「{value2}」の管理者です。</string>
+    <plurals name="chatNoticeJoinRequests">
+        <item quantity="other">参加リクエスト {count} 件</item>
+    </plurals>
+    <string name="chatNoticeLiveStream">ライブ配信中です</string>
+    <string name="chatNoticeVideoChat">ビデオチャットが進行中です</string>
+    <plurals name="chatReactionUsersCount">
+        <item quantity="other">{value1} 件のリアクションを表示</item>
+    </plurals>
+    <string name="chatReportPickMessage">どのメッセージか指定する必要があります。メッセージのメニューを開いて「{value1}」を選んでください。</string>
+    <string name="chatSearchOlderMessages">さらに古いメッセージを検索</string>
+    <string name="chatSelectMessage">メッセージを選択</string>
+    <plurals name="chatSelectedMessagesCount">
+        <item quantity="other">{value1} 件のメッセージを選択中</item>
+    </plurals>
+    <string name="chatServiceActor">{value1}: {value2}</string>
     <string name="chatStickerPacksAddAllMessage">お使いのすべての端末でアカウントに追加されます。</string>
     <plurals name="chatStickerPacksAddAllTitle">
         <item quantity="other">{count} 個のセットを追加しますか？</item>
     </plurals>
+    <plurals name="chatUnreadMessagesCount">
+        <item quantity="other">{value1}件の未読メッセージ</item>
+    </plurals>
+    <string name="chatUserAddedUsers">{value1} が {value2} を追加しました</string>
+    <string name="chatUserRemovedUser">{value1} が {value2} を削除しました</string>
     <string name="checklistComposerPremiumRequired">チェックリストの送信には Telegram Premium が必要です。このアカウントは未加入です。</string>
+    <plurals name="composerAttachmentsLeftOut">
+        <item quantity="other">{value1} 件のファイルは追加されませんでした。上限は {value2} 件です。</item>
+    </plurals>
+    <plurals name="composerSendFilesQuestion">
+        <item quantity="other">{value2} に {value1} 件のファイルを送信しますか？</item>
+    </plurals>
     <string name="confirmApproveAllMessage">待機中の {value1} 人全員を承認します。</string>
     <string name="confirmDeclineAllMessage">待機中の {value1} 人全員を拒否します。</string>
     <string name="contactShareConfirmAction">共有</string>
@@ -684,7 +808,6 @@
     <string name="businessSettingsHoursSet">カスタム営業時間</string>
     <string name="businessSettingsLinkDraft">入力済みメッセージ</string>
     <string name="businessSettingsLinkDraftHint">このリンクを開いた人に表示する任意のメッセージ</string>
-    <string name="businessSettingsLinkOpenCount">{value1} 回開かれました</string>
     <string name="businessSettingsLinkTitle">リンクのタイトル</string>
     <string name="businessSettingsLinkTitleHint">例：サポート</string>
     <string name="businessSettingsLocation">所在地</string>
@@ -770,13 +893,11 @@
     <string name="businessToolsEnds">終了</string>
     <string name="businessToolsEnterAShortcutNameAndMessage">ショートカット名とメッセージを入力してください</string>
     <string name="businessToolsEnterAShortcutNameFirst">最初にショートカット名を入力してください</string>
-    <string name="businessToolsExcludedChatCount">除外するチャット {value1} 件</string>
     <string name="businessToolsExistingChats">既存のチャット</string>
     <string name="businessToolsGreetingMessage">挨拶文</string>
     <string name="businessToolsGreetingSticker">グリーティングステッカー</string>
     <string name="businessToolsInvertSelectedChats">選択したチャット以外のすべて</string>
     <string name="businessToolsMessage">メッセージ</string>
-    <string name="businessToolsMessageCount">{value1} 件のメッセージ</string>
     <string name="businessToolsMessages">メッセージ</string>
     <string name="businessToolsNewChats">新しいチャット</string>
     <string name="businessToolsNewQuickReply">新しいクイック返信</string>
@@ -811,7 +932,6 @@
     <string name="businessToolsRightViewGiftsAndStars">ギフトとスターを表示</string>
     <string name="businessToolsSchedule">スケジュール</string>
     <string name="businessToolsSelectedBot">選択済み: {value1}</string>
-    <string name="businessToolsSelectedChatCount">選択したチャット {value1} 件</string>
     <string name="businessToolsSendAfterNoActivityFor">この期間やり取りがなければ送信</string>
     <string name="businessToolsSendAwayMessage">不在メッセージを送信</string>
     <string name="businessToolsSendGreetingMessage">挨拶文を送信</string>
@@ -827,6 +947,77 @@
     <string name="callDecline">拒否</string>
     <string name="callDisableVideo">ビデオをオフ</string>
     <string name="callEnableVideo">ビデオをオン</string>
+    <string name="callCameraNotAllowed">システム設定でカメラの使用を許可してください</string>
+    <string name="folderInviteDone">フォルダーを追加しました</string>
+    <string name="folderInviteExplain">選んだチャットに参加し、このフォルダーに追加します。</string>
+    <plurals name="folderInviteJoin">
+        <item quantity="other">{count} 件のチャットに参加</item>
+    </plurals>
+    <string name="folderInviteNothingNew">このフォルダーとそのチャットはすべて追加済みです。</string>
+    <string name="globalThemeCustomColor">カスタムカラー</string>
+    <plurals name="groupAdminMinutes">
+        <item quantity="other">{value1} 分</item>
+    </plurals>
+    <plurals name="groupAdminReactionCount">
+        <item quantity="other">{value1} 件のリアクション</item>
+    </plurals>
+    <plurals name="groupAdminSeconds">
+        <item quantity="other">{value1} 秒</item>
+    </plurals>
+    <plurals name="groupAdministrationPeopleCanAddUpToValue1DifferentReactions">
+        <item quantity="other">1 つのメッセージに付けられるリアクションは、1 人あたり最大 {value1} 種類です。</item>
+    </plurals>
+    <string name="groupAdministrationStatAverageStoryViews">ストーリーの平均閲覧数</string>
+    <string name="groupAdministrationStatPeriod">{value1} ～ {value2}（前の期間との比較）</string>
+    <plurals name="groupAdministrationValue1JoinedMembers">
+        <item quantity="other">参加メンバー {value1} 人</item>
+    </plurals>
+    <string name="groupManagementLogChangedSetting">「{value1}」を変更しました</string>
+    <string name="groupManagementLogStoppedPoll">投票を締め切りました</string>
+    <string name="groupManagementLogTurnedOff">「{value1}」をオフにしました</string>
+    <string name="groupManagementLogTurnedOn">「{value1}」をオンにしました</string>
+    <string name="imageEditOpenFailed">この画像を開けません</string>
+    <plurals name="keywordBlockerRulesAdded">
+        <item quantity="other">{value1} 件のルールを追加しました</item>
+    </plurals>
+    <string name="linkHandlerAuctionEnded">終了</string>
+    <string name="liveLocation">ライブ位置情報</string>
+    <string name="liveLocationEnded">共有は終了しました</string>
+    <string name="liveLocationNoEnd">停止するまで共有</string>
+    <string name="liveLocationPreview">[ライブ位置情報]</string>
+    <string name="liveLocationUntil">{value1} まで共有</string>
+    <string name="locationPickerMyLocation">現在地</string>
+    <string name="loginEmailExplain">ログインコードがこのアドレスに届くので、SMSがなくてもログインできます。</string>
+    <string name="loginEmailExplainCurrent">ログインコードは {value1} に送信されます。変更するには別のアドレスを入力してください。</string>
+    <string name="loginEmailSaved">ログイン用メールを保存しました</string>
+    <string name="loginEmailTitle">ログイン用メール</string>
+    <string name="mapCredit">© OpenStreetMap</string>
+    <string name="messageFactCheck">ファクトチェック</string>
+    <string name="messageNotPlayed">未再生</string>
+    <string name="messageSendOptionsLess">減らす</string>
+    <string name="messageSendOptionsMore">増やす</string>
+    <string name="messageStatusRead">既読</string>
+    <string name="messageStatusSent">送信済み</string>
+    <string name="menuServices">サービス</string>
+    <string name="menuHideApp">Mithkaを非表示</string>
+    <string name="menuHideOthers">ほかを非表示</string>
+    <string name="menuShowAll">すべてを表示</string>
+    <string name="menuShowApp">Mithkaを表示</string>
+    <string name="menuQuitApp">Mithkaを終了</string>
+    <string name="menuEdit">編集</string>
+    <string name="menuUndo">取り消す</string>
+    <string name="menuRedo">やり直す</string>
+    <string name="menuCloseWindow">ウインドウを閉じる</string>
+    <string name="menuCut">カット</string>
+    <string name="menuPaste">ペースト</string>
+    <string name="menuPasteMatchStyle">ペーストしてスタイルを合わせる</string>
+    <string name="menuSelectAll">すべてを選択</string>
+    <string name="menuView">表示</string>
+    <string name="menuWindow">ウインドウ</string>
+    <string name="menuMinimize">しまう</string>
+    <string name="menuZoom">拡大／縮小</string>
+    <string name="menuBringAllToFront">すべてを手前に移動</string>
+    <string name="menuHelp">ヘルプ</string>
     <string name="callEndToEndEncrypted">エンドツーエンド暗号化</string>
     <string name="callEnded">通話終了</string>
     <string name="callFrontCamera">フロントカメラ</string>
@@ -875,6 +1066,46 @@
     <string name="messageFilterSection">メッセージフィルタリング</string>
     <string name="messageFilterShowFiltered">フィルタ済みメッセージを表示</string>
     <string name="messageFilterShowFilteredHint">フィルタ済みメッセージは半透明のプレースホルダーバブルで表示され、長押しで内容を確認できます。</string>
+    <string name="miniAppRemoveEmojiStatus">絵文字ステータスを削除しますか？</string>
+    <string name="miniAppSetEmojiStatus">{value1} が提案する絵文字ステータスを使いますか？</string>
+    <string name="momentsComments">コメント</string>
+    <string name="momentsLike">いいね</string>
+    <plurals name="momentsLikedByListWithOthers">
+        <item quantity="other">{value1}、...ほか{value2}人がいいねしました</item>
+    </plurals>
+    <plurals name="momentsNewPostsCount">
+        <item quantity="other">{value1} 件の新着投稿</item>
+    </plurals>
+    <plurals name="notificationExceptions">
+        <item quantity="other">例外 {value1} 件</item>
+    </plurals>
+    <string name="paidReaction">スターのリアクション</string>
+    <string name="paidReactionViewOnly">スターのリアクションは表示のみで、ここからは送信できません</string>
+    <string name="paymentReceipt">領収書</string>
+    <string name="peerTrustFake">偽物</string>
+    <string name="peerTrustFakeExplain">有名な人物や団体になりすましていると、多くの人に報告されています。</string>
+    <string name="peerTrustScam">詐欺</string>
+    <string name="peerTrustScamExplain">詐欺として多くの人に報告されています。お金を求められた場合はご注意ください。</string>
+    <string name="peerTrustVerified">認証済み</string>
+    <string name="pollComposerCorrectAnswer">正解</string>
+    <plurals name="pollResultsVotesWithDetailedStatistics">
+        <item quantity="other">{value1} 票 · 詳細な統計が利用可能</item>
+    </plurals>
+    <string name="privacySessionUnconfirmed">新しいログイン（未確認）</string>
+    <plurals name="profileDetailChannelSubscribers">
+        <item quantity="other">サブスクライバー {value1} 人</item>
+    </plurals>
+    <string name="reminderLoginEmailAdd">メールを追加</string>
+    <string name="reminderLoginEmailTitle">ログイン用メールを追加</string>
+    <string name="reminderPasswordForgotten">忘れました</string>
+    <string name="reminderPasswordMessage">次にログインするときに必要です。</string>
+    <string name="reminderPasswordRight">パスワードは正しいです</string>
+    <string name="reminderPasswordTitle">2段階認証のパスワードを覚えていますか？</string>
+    <string name="reminderPhoneMessage">使えない番号のままだと、アカウントにログインできなくなることがあります。</string>
+    <string name="reminderPhoneTitle">{value1} は今もあなたの番号ですか？</string>
+    <string name="reminderPhoneYes">はい</string>
+    <string name="reminderSetPasswordMessage">ログインコードだけではログインできなくなります。</string>
+    <string name="reminderSetPasswordTitle">パスワードでアカウントを保護しましょう</string>
     <string name="remoteAssistTitle">リモートアシスト</string>
     <string name="remoteAssistRequestControl">相手のパソコンの操作をリクエスト</string>
     <string name="remoteAssistInvite">このパソコンの操作を相手に依頼</string>
@@ -1002,10 +1233,8 @@
     <string name="chatAdministratorEditTransferBlocked">このセッションからは所有権を譲渡できません。</string>
     <string name="chatAdministratorEditTransferOwnership">所有権を譲渡する</string>
     <string name="chatAdministratorEditTransferPasswordPromptValue1">{value1} が所有者になります。続行するには2段階認証のパスワードを入力してください。</string>
-    <string name="chatAdministratorEditTryAgainInValue1Seconds" xml:space="preserve"> {value1} 秒後にもう一度お試しください。</string>
     <string name="chatAdminsOnlyPosting">管理者のみ投稿できます</string>
     <string name="chatAllMembersMuted">全員がミュートされています</string>
-    <string name="chatAndOthersCount">ほか{value1}人</string>
     <string name="chatAutoDeleteCountdown">メッセージは{value1}後に自動削除されます</string>
     <string name="chatBlockUserConfirm">ユーザーをブロック</string>
     <string name="chatBlockUserDone">ユーザーをブロックし、報告を送信しました</string>
@@ -1039,7 +1268,6 @@
     <string name="chatDeleteOptionReportSpam">スパムとして報告</string>
     <string name="chatDeleteScopeGroupDescription">このチャットを自分だけ削除するか、全メンバーから削除するか選択してください。</string>
     <string name="chatDeleteScopePrivateDescription">このチャットを自分だけ削除するか、双方から削除するか選択してください。</string>
-    <string name="chatDeleteSelectedMessagesConfirmation">選択した{value1}件のメッセージを削除しますか？</string>
     <string name="chatDeleteSingleMessageQuestion">このメッセージを削除しますか？</string>
     <string name="chatDeleteUnavailable">このチャットは削除できません。</string>
     <string name="chatDeletedAccountName">削除されたアカウント</string>
@@ -1081,8 +1309,8 @@
     <string name="chatFolderManagementFolderNamesMustContain112Characters">フォルダー名は 1～12 文字で入力してください</string>
     <string name="chatFolderManagementFolderTags">フォルダータグ</string>
     <string name="chatFolderManagementFolders">フォルダー</string>
-    <string name="chatFolderManagementHideMutedUnreadBadge">ミュート中の未読バッジを非表示</string>
-    <string name="chatFolderManagementHideMutedUnreadBadgeHint">ミュート中のチャットはフォルダに残りますが、未読バッジにはカウントされません。</string>
+    <string name="chatFolderManagementHideMutedUnreadBadge">ミュート中のチャットを数えない</string>
+    <string name="chatFolderManagementHideMutedUnreadBadgeHint">フォルダには残りますが、未読バッジには含まれません。</string>
     <string name="chatFolderManagementIncludeBots">ボット</string>
     <string name="chatFolderManagementIncludeChannels">チャンネル</string>
     <string name="chatFolderManagementIncludeContacts">連絡先</string>
@@ -1110,11 +1338,9 @@
     <string name="chatFolderManagementSelectAtLeastOneGroupOrChannel">少なくとも 1 つのグループまたはチャンネルを選択してください</string>
     <string name="chatFolderManagementShowFolderTagsInChatList">チャットリストにフォルダータグを表示</string>
     <string name="chatFolderManagementThisFolderHasNoChatsThatCanBe">このフォルダーには共有できるチャットがありません</string>
-    <string name="chatFolderManagementValue1ChatsTapToCopy">{value1} 件のチャット · リンクをコピー</string>
     <string name="chatForwardFailed">転送に失敗しました：{value1}</string>
     <string name="chatForwardProtected">このメッセージは保護されているため転送できません</string>
     <string name="chatForwardPending">メッセージを転送</string>
-    <string name="chatForwardPendingCount">{value1} 件のメッセージを転送</string>
     <string name="chatForwardPendingMore">他 {value1} 件</string>
     <string name="chatForwardOptionsTitle">転送オプション</string>
     <string name="chatForwardChangeRecipient">宛先を変更</string>
@@ -1192,7 +1418,6 @@
     <string name="chatInfoSearchHistory">チャット履歴を検索</string>
     <string name="chatInfoStories">ストーリー</string>
     <string name="chatInfoTitle">チャット情報</string>
-    <string name="chatInfoValue1Stories">{value1} 件のストーリー</string>
     <string name="chatInlineSwitchButtonUnsupported">インライン切り替えボタンはまだ対応していません</string>
     <string name="chatInputBarActionFailed">操作に失敗しました</string>
     <string name="chatInputBarAnswerGuestQuery">ゲストの質問に答える</string>
@@ -1255,7 +1480,6 @@
     <string name="chatListMarkAllRead">すべて既読にする</string>
     <string name="chatListRemoveFromFolder">フォルダーから削除</string>
     <string name="chatListSelectAll">すべて選択</string>
-    <string name="chatListSelectedCountValue1">{value1} 件のチャットを選択中</string>
     <string name="chatListNoChats">チャットはまだありません</string>
     <string name="chatListScanQrCode">QRコードをスキャン</string>
     <string name="chatListAddToFolder">フォルダーに追加</string>
@@ -1303,15 +1527,12 @@
     <string name="chatMenu">メニュー</string>
     <string name="chatMessageInputPlaceholder">メッセージを送信…</string>
     <string name="chatMessageRequired">メッセージを入力してください</string>
-    <string name="chatMessagesForwardedCount">{value1}件のメッセージを転送しました</string>
-    <string name="chatMessagesSavedCount">{value1}件のメッセージを保存しました</string>
     <string name="chatMoreActionsUnsupported">その他の操作はまだ対応していません</string>
     <string name="chatMute">ミュート</string>
     <string name="chatMuteFor1Hour">1 時間</string>
     <string name="chatMuteFor2Days">2 日間</string>
     <string name="chatMuteFor8Hours">8 時間</string>
     <string name="chatMuteForever">無期限</string>
-    <string name="chatNewMessagesCount">{value1}件の新着メッセージ</string>
     <string name="chatNewMessagesDivider">ここから新着メッセージ</string>
     <string name="chatNoTopics">トピックはありません</string>
     <string name="chatPeopleDoingAction">{value1}人が操作中…</string>
@@ -1322,12 +1543,10 @@
     <string name="chatReactionReportMessage">{value1} のリアクションを不適切または虐待的なコンテンツとして報告しますか？</string>
     <string name="chatReactionReportSent">リアクションを報告しました</string>
     <string name="chatReactionReportTitle">リアクションを報告しますか？</string>
-    <string name="chatReactionUsersCount">{value1} 件のリアクションを表示</string>
     <string name="chatReactionUsersLoadFailed">リアクションを読み込めませんでした</string>
     <string name="chatReactionUsersRetry">再試行</string>
     <string name="chatReportConfirm">報告</string>
     <string name="chatReportFailed">報告を送信できませんでした: {value1}</string>
-    <string name="chatReportMessage">このメッセージを不適切または迷惑な内容として報告しますか？</string>
     <string name="chatReportSent">報告を送信しました</string>
     <string name="chatReportTitle">内容を報告しますか？</string>
     <string name="chatRequestToJoin">参加をリクエスト</string>
@@ -1365,7 +1584,6 @@
     <string name="chatSearchTokenFrom">from:</string>
     <string name="chatSearchTokenHint">from: や has: が使えます</string>
     <string name="chatSelectUntilHere">ここまで選択</string>
-    <string name="chatSelectedMessagesCount">{value1} 件のメッセージを選択中</string>
     <string name="chatSendFailedBlocked">どちらかが相手をブロックしているため、このメッセージは送信できません。</string>
     <string name="chatSendFailedGeneric">Telegram がメッセージを拒否しました：{value1}</string>
     <string name="chatSendFailedInsufficientStars">このメッセージを送信するための Telegram スターが不足しています。</string>
@@ -1425,7 +1643,6 @@
     <string name="chatTranslationTranslateTo">{value1}に翻訳</string>
     <string name="chatTyping">入力中…</string>
     <string name="chatUnmute">ミュートを解除</string>
-    <string name="chatUnreadMessagesCount">{value1}件の未読メッセージ</string>
     <string name="chatUserBoostedChannel">{value1}がこのチャンネルをブーストしました</string>
     <string name="chatUserBoostedGroup">{value1}がこのグループをブーストしました</string>
     <string name="chatUserDoingAction">{value1} が{value2}</string>
@@ -1492,7 +1709,7 @@
     <string name="checklistComposerAllowOthersToMarkTasks">他の人がタスクをマークできるようにする</string>
     <string name="checklistComposerAllowOthersToMarkTasksDetail">メンバーはタスクを完了にしたり未完了に戻したりできます。</string>
     <string name="checklistComposerNewChecklistTitle">新しいチェックリスト</string>
-    <string name="checklistComposerPremiumLimitHint">最大30項目 · チェックリストの作成には Telegram Premium が必要です</string>
+    <string name="checklistComposerPremiumLimitHint">最大30件</string>
     <string name="checklistComposerTaskLabel">タスク {value1}</string>
     <string name="checklistComposerTitleLabel">チェックリスト名</string>
     <string name="cloudThemeApply">テーマを適用</string>
@@ -1517,7 +1734,7 @@
     <string name="communityChatsYouCanView">閲覧できるチャット</string>
         <string name="communityEditAction">プロフィールを編集</string>
     <string name="communityEditChangePhoto">コミュニティの写真を変更</string>
-    <string name="communityEditChangePhotoHint">写真をタップして変更できます</string>
+    <string name="communityEditChangePhotoHint">写真を選択すると変更できます</string>
     <string name="communityEditNameLabel">名前</string>
     <string name="communityEditNameTitle">コミュニティ名</string>
     <string name="communityEditPhotoSaveFailed">コミュニティの写真を更新できませんでした</string>
@@ -1738,7 +1955,6 @@
     <string name="editProfileBio">自己紹介</string>
     <string name="editProfileBioPlaceholder">自己紹介を入力</string>
     <string name="editProfileBirthDay">{value1}日</string>
-    <string name="editProfileBirthMonth">{value1}月</string>
     <string name="editProfileBirthYear">{value1}年</string>
     <string name="editProfileChangeAvatar">プロフィール画像を変更</string>
     <string name="editProfileChangeBio">自己紹介を編集</string>
@@ -1768,8 +1984,8 @@
     <string name="editProfileSetUsername">ユーザー名を設定</string>
     <string name="editProfileStaticAvatar">写真アバター</string>
     <string name="editProfileStaticAvatarDescription">静止画像を切り抜いてアップロード</string>
-    <string name="editProfileTapToFillBio">タップして自己紹介を入力</string>
-    <string name="editProfileTapToSet">タップして設定</string>
+    <string name="editProfileTapToFillBio">自己紹介を追加</string>
+    <string name="editProfileTapToSet">設定する</string>
     <string name="editProfileTitle">プロフィールを編集</string>
     <string name="editProfileUsername">ユーザー名</string>
     <string name="editProfileUsernameUnavailable">このユーザー名は使用できません</string>
@@ -1935,17 +2151,14 @@
     <string name="groupAdminLinked">リンク済み</string>
     <string name="groupAdminMessagesSection">メッセージ</string>
     <string name="groupAdminMinute">1 分</string>
-    <string name="groupAdminMinutes">{value1} 分</string>
     <string name="groupAdminNotLinked">未リンク</string>
     <string name="groupAdminNotSet">未設定</string>
     <string name="groupAdminOff">オフ</string>
     <string name="groupAdminProfileSection">プロフィール</string>
     <string name="groupAdminProtectContent">コンテンツを保護</string>
-    <string name="groupAdminReactionCount">{value1} 件のリアクション</string>
     <string name="groupAdminRefresh">再読み込み</string>
     <string name="groupAdminRemovePhoto">写真を削除</string>
     <string name="groupAdminRemovePhotoConfirm">チャット写真を削除しますか？</string>
-    <string name="groupAdminSeconds">{value1} 秒</string>
     <string name="groupAdminShowSenderProfiles">送信者のプロフィールを表示</string>
     <string name="groupAdminSignMessages">メッセージに署名</string>
     <string name="groupAdminSlowMode">スローモード</string>
@@ -1982,7 +2195,6 @@
     <string name="groupAdministrationCustomReactions">カスタムリアクション</string>
     <string name="groupAdministrationDeclineAll">すべて拒否</string>
     <string name="groupAdministrationDeleteTopicAndMessages">「{value1}」とすべてのメッセージを削除しますか?</string>
-    <string name="groupAdministrationDetailedGraphDataIsLoadedFromTelegramAnd">詳細なグラフデータは Telegram からロードされ、ここにまとめられます。</string>
     <string name="groupAdministrationEditInviteLink">招待リンクを編集</string>
     <string name="groupAdministrationEditTopic">トピックを編集</string>
     <string name="groupAdministrationExpiration">有効期限</string>
@@ -2005,13 +2217,12 @@
     <string name="groupAdministrationNeverExpires">無期限</string>
     <string name="groupAdministrationNewInviteLink">新しい招待リンク</string>
     <string name="groupAdministrationNewTopic">新しいトピック</string>
-    <string name="groupAdministrationNextLevel">次のレベル</string>
+    <string name="groupAdministrationNextLevel">次のレベルに必要なブースト</string>
     <string name="groupAdministrationNoActiveInviteLinks">アクティブな招待リンクはありません</string>
     <string name="groupAdministrationNoMembersJoinedThroughLink">このリンクから参加したメンバーはいません</string>
     <string name="groupAdministrationNoOtherTopics">他のトピックはありません</string>
     <string name="groupAdministrationNoPendingJoinRequests">保留中の参加リクエストはありません</string>
     <string name="groupAdministrationOverview">概要</string>
-    <string name="groupAdministrationPeopleCanAddUpToValue1DifferentReactions">1 つのメッセージに付けられるリアクションは、1 人あたり最大 {value1} 種類です。</string>
     <string name="groupAdministrationPerMessageLimit">メッセージごとの制限</string>
     <string name="groupAdministrationPinnedTopicsDragToReorder">ピン留めされたトピック · ドラッグして並べ替える</string>
     <string name="groupAdministrationPremiumGiveaways">Premium のプレゼント企画</string>
@@ -2035,7 +2246,6 @@
     <string name="groupAdministrationStatisticsArenTAvailableValue1">統計は利用できません: {value1}</string>
     <string name="groupAdministrationTopicIcon">トピックアイコン</string>
     <string name="groupAdministrationUserValue1">ユーザー {value1}</string>
-    <string name="groupAdministrationValue1JoinedMembers">参加メンバー {value1} 人</string>
     <string name="groupAdministrationValue1Pending">承認待ち {value1} 人</string>
     <string name="groupAdministrationValue1PurchaseOptions">購入オプション {value1} 件</string>
     <string name="groupAdministrationValue1ReadyToLaunch">{value1} 件開始可能</string>
@@ -2296,7 +2506,6 @@
     <string name="keywordBlockerInputPlaceholder">キーワードを入力</string>
     <string name="keywordBlockerListUrl">キーワードリスト URL</string>
     <string name="keywordBlockerRuleAdded">ブロックしたキーワード: {value1}</string>
-    <string name="keywordBlockerRulesAdded">{value1} 件のルールを追加しました</string>
     <string name="keywordBlockerRulesUpToDate">ルールは最新です</string>
     <string name="keywordBlockerTitle">キーワードブロック</string>
     <string name="languageMithkaLanguage">アプリの言語</string>
@@ -2316,11 +2525,6 @@
     <string name="linkBrowserReload">再読み込み</string>
     <string name="linkBrowserTitle">ブラウザ</string>
     <string name="linkHandlerAddBotAsAdministratorValue1Value2">@{value1} を {value2} の管理者として追加しますか？</string>
-    <string name="linkHandlerAlsoAccessPhone">このリクエストでは、電話番号へのアクセスも求められます。</string>
-    <string name="linkHandlerAlsoSendMessages">このリクエストではメッセージの送信も求められます。</string>
-    <string name="linkHandlerAlsoSendMessagesAndAccessPhone">このリクエストでは、メッセージの送信と電話番号へのアクセスも求められます。</string>
-    <string name="linkHandlerAuthorizationCode">認証コード</string>
-    <string name="linkHandlerAuthorizeDomain">{value1} を承認しますか?</string>
     <string name="linkHandlerBoostChat">チャットをブースト</string>
     <string name="linkHandlerBuyTelegramStars">Telegram スターを購入</string>
     <string name="linkHandlerCallSubtitle">この通話はチャットに紐づいていません。参加者数を確認してから、Telegram で安全に参加してください。</string>
@@ -2383,7 +2587,6 @@
     <string name="linkHandlerStarsPickerSubtitleWithPurposeValue1Value2">{value2} 用に {value1} スター以上のパッケージを選んでください。</string>
     <string name="linkHandlerStarsPurchaseUnavailable">スターは購入できません</string>
     <string name="linkHandlerStoreDependencySubtitleValue1">{value1} は Mithka では利用できません。料金は発生していません。公式の Telegram アプリをご利用ください。</string>
-    <string name="linkHandlerTelegramLogin">Telegram ログイン</string>
     <string name="linkHandlerTelegramPassportRequest">Telegram Passport のリクエスト</string>
     <string name="linkHandlerTelegramPremium">Telegram Premium</string>
     <string name="linkHandlerTelegramPremiumGift">Telegram Premium ギフト</string>
@@ -2668,7 +2871,7 @@
     <string name="messageSendOptionsWhenOnline">オンライン時</string>
     <string name="messageSpecialContentViewResults">結果を表示</string>
     <string name="messageStoryMention">このストーリーであなたがメンションされました</string>
-    <string name="messageStoryOpen">タップして表示</string>
+    <string name="messageStoryOpen">ストーリーを表示</string>
     <string name="messageStoryShared">共有されたストーリー</string>
     <string name="messageViewInChat">チャットで表示</string>
     <string name="miniAppCannotStart">現在、ミニアプリを起動できません</string>
@@ -2715,11 +2918,9 @@
     <string name="momentsLikeFailed">いいねに失敗しました: {value1}</string>
     <string name="momentsLiked">いいね済み</string>
     <string name="momentsLikedByCount">{value1} 人がいいねしました</string>
-    <string name="momentsLikedByListWithOthers">{value1}、...ほか{value2}人がいいねしました</string>
     <string name="momentsLoadingPosts">投稿を読み込み中…</string>
     <string name="momentsMore">もっと見る</string>
     <string name="momentsMusic">音楽</string>
-    <string name="momentsNewPostsCount">{value1} 件の新着投稿</string>
     <string name="momentsNoChannelContent">チャンネルのコンテンツはありません</string>
     <string name="momentsNoComments">コメントはありません</string>
     <string name="momentsNoFriendPosts">友達の投稿はありません</string>
@@ -2821,7 +3022,6 @@
     <string name="notificationChannels">チャンネル</string>
     <string name="notificationCurrentAccount">現在のアカウント</string>
     <string name="notificationException">例外 {value1} 件</string>
-    <string name="notificationExceptions">例外 {value1} 件</string>
     <string name="notificationExceptionsTitle">例外</string>
     <string name="notificationExceptionChatValue1">チャット {value1}</string>
     <string name="notificationExceptionCustom">カスタム設定</string>
@@ -2927,7 +3127,6 @@
     <string name="pollResultsFilterVoters">投票者を絞り込む</string>
     <string name="pollResultsPollResults">結果</string>
     <string name="pollResultsUnableToLoadVoters">投票者を読み込めません</string>
-    <string name="pollResultsVotesWithDetailedStatistics">{value1} 票 · 詳細な統計が利用可能</string>
     <string name="premiumLabel">Premium</string>
     <string name="presenceConnecting">接続中…</string>
     <string name="presenceDisconnected">未接続</string>
@@ -3207,7 +3406,7 @@
     <string name="qrScannerTitle">QRコードをスキャン</string>
     <string name="quickReactionsAvailable">利用可能なリアクション</string>
     <string name="quickReactionsCount">{value1}個選択済み</string>
-    <string name="quickReactionsHint">タップして追加・削除できます。選択したリアクションを長押ししてドラッグすると並べ替えられます。</string>
+    <string name="quickReactionsHint">選択して追加・削除できます。選択したリアクションはドラッグで並べ替えられます。</string>
     <string name="quickReactionsKeepOne">クイックリアクションを1つ以上残してください。</string>
     <string name="quickReactionsLimit">クイックリアクションは9個まで選択できます。</string>
     <string name="quickReactionsSelected">選択済み</string>
@@ -3281,7 +3480,7 @@
     <string name="richTextRelayBotConfigure">設定する</string>
     <string name="richTextRelayBotConfigured">設定済み</string>
     <string name="richTextRelayBotConnected">{value1} に接続済み</string>
-    <string name="richTextRelayBotCreateDescription">@BotFather でボットを作成し、上にトークンを貼り付けてから、Telegram でボットを開いて「開始」をタップしてください。</string>
+    <string name="richTextRelayBotCreateDescription">@BotFather でボットを作成し、上にトークンを貼り付けてから、Telegram でボットを開いて「開始」を選択してください。</string>
     <string name="richTextRelayBotDescription">Premium でないアカウントは、所有するボットでテキストのみのリッチメッセージを中継できます。先にボットを開始してください。トークンはこの端末に安全に保存されます。</string>
     <string name="richTextRelayBotNotConfigured">未設定</string>
     <string name="richTextRelayBotOpenBotFather">@BotFather でボットを作成</string>
@@ -3329,7 +3528,7 @@
     <string name="savedMessagesSearchSavedMessages">保存済みメッセージを検索</string>
     <string name="savedMessagesSourceChat">元のチャット</string>
     <string name="savedMessagesTagLabel">タグラベル</string>
-    <string name="savedMessagesTapToRetry">タップして再試行してください</string>
+    <string name="savedMessagesTapToRetry">再試行</string>
     <string name="scheduledMessagesContentAnimation">GIF</string>
     <string name="scheduledMessagesContentDefault">予約メッセージ</string>
     <string name="scheduledMessagesContentDocument">ファイル</string>
@@ -3409,6 +3608,7 @@
     <string name="sharedContactCall">通話</string>
     <string name="sharedContactCopyNumber">電話番号をコピー</string>
     <string name="sharedContactMessage">メッセージ</string>
+    <string name="sharedContactNotOnTelegram">この番号はまだ Telegram に登録されていません</string>
     <string name="sharedContactViewProfile">プロフィールを見る</string>
     <string name="sharedMediaCacheDeleteFailed">キャッシュの削除に失敗しました</string>
     <string name="sharedMediaCacheDeleted">ローカルキャッシュを削除しました</string>
@@ -3487,6 +3687,9 @@
     <string name="stickerStudioDone">完了</string>
     <string name="stickerStudioEmpty">作成したセットがここに表示されます。</string>
     <string name="stickerStudioEmptySet">このセットにはステッカーがありません。</string>
+    <plurals name="stickerStudioItemCount">
+        <item quantity="other">{value1} · {value2} 個</item>
+    </plurals>
     <string name="stickerStudioLinkCopied">リンクをコピーしました</string>
     <string name="stickerStudioLinkInvalid">リンクを開けませんでした</string>
     <string name="stickerStudioOpenLink">リンクを開く</string>
@@ -3499,7 +3702,6 @@
     <string name="stickerStudioFormatVideo">VP9 動画 · 最大 256 KB</string>
     <string name="stickerStudioFormatWebp">PNG または WEBP · 最大 512 KB</string>
     <string name="stickerStudioHorizontalShift">水平方向の位置</string>
-    <string name="stickerStudioItemCount">{value1} · {value2} 個</string>
     <string name="stickerStudioKeywordsHint">カンマ区切り、最大20個</string>
     <string name="stickerStudioLinkPrefixEmoji">t.me/addemoji/</string>
     <string name="stickerStudioLinkPrefixStickers">t.me/addstickers/</string>
@@ -3517,14 +3719,17 @@
     <string name="stickerStudioRefresh">再読み込み</string>
     <string name="stickerStudioRemove">削除</string>
     <string name="stickerStudioRemoveMessage">このステッカーはこのセットから削除されます。</string>
-    <string name="stickerStudioRemoveSelectedTitle">{value1}件のステッカーを削除しますか？</string>
     <string name="stickerStudioRemoveSelectedMessage">選択したステッカーはこのセットから削除されます。</string>
     <string name="stickerStudioRemoveSelectedFailed">{value2}枚中{value1}枚のステッカーを削除しました。残りは失敗しました。残ったステッカーをもう一度削除してみてください。</string>
+    <plurals name="stickerStudioRemoveSelectedTitle">
+        <item quantity="other">{value1}件のステッカーを削除しますか？</item>
+    </plurals>
     <string name="stickerStudioRemoveSticker">ステッカーを削除しますか？</string>
     <string name="stickerStudioRemoveThumbnail">サムネイルを削除</string>
     <string name="stickerStudioRename">セットの名前を変更</string>
     <string name="stickerStudioReorderHint">長押ししてドラッグすると並べ替えられます。</string>
-    <string name="stickerStudioSelectHint">ステッカーをタップして選択します</string>
+    <string name="stickerStudioReorderHintDesktop">ステッカーをドラッグすると並べ替えられます。</string>
+    <string name="stickerStudioSelectHint">ステッカーを選択</string>
     <string name="stickerStudioSelectedCount">{value1}件選択中</string>
     <string name="stickerStudioRepaint">周囲のテキストに合わせて再着色</string>
     <string name="stickerStudioSave">保存</string>
@@ -3619,15 +3824,21 @@
     <string name="storageUsageNoCachedChatMedia">キャッシュされたチャット メディアはありません。</string>
     <string name="storageUsageStorageByChat">チャット別のストレージ</string>
     <string name="storageUsageStorageUsage">ストレージの使用状況</string>
-    <string name="storageUsageValue1CachedFiles">キャッシュ済みファイル {value1} 件</string>
+    <plurals name="storageUsageValue1CachedFiles">
+        <item quantity="other">キャッシュ済みファイル {value1} 件</item>
+    </plurals>
     <string name="storePurchaseComplete">購入が完了しました</string>
     <string name="storePurchaseFailed">購入を完了できませんでした。</string>
     <string name="storePurchaseRetryNote">すでに請求されている場合、再試行はその支払いの確認だけを行います。二重に請求されることはありません。</string>
     <string name="storePurchaseWaiting">App Store の応答を待っています…</string>
     <string name="storiesActiveCount">{value1}件公開中</string>
     <string name="storiesAdd">ストーリーを追加</string>
-    <string name="storiesCountNew">{value1}件のストーリー · 新着</string>
-    <string name="storiesCountViewed">{value1}件のストーリー · 閲覧済み</string>
+    <plurals name="storiesCountNew">
+        <item quantity="other">{value1}件のストーリー · 新着</item>
+    </plurals>
+    <plurals name="storiesCountViewed">
+        <item quantity="other">{value1}件のストーリー · 閲覧済み</item>
+    </plurals>
     <string name="storiesCreate">ストーリーを作成</string>
     <string name="storiesEmptyDescription">連絡先の新しいストーリーがここに表示されます。</string>
     <string name="storiesEmptyTitle">公開中のストーリーはありません</string>
@@ -3671,6 +3882,7 @@
     <string name="storyAuthoringMyStory">マイストーリー</string>
     <string name="storyAuthoringNoRecentMessages">最近のメッセージはありません</string>
     <string name="storyAuthoringNoUpgradedGiftsAreAvailable">利用できるアップグレード済みギフトはありません</string>
+    <string name="storyAuthoringPartlyPublished">{value1} 件を公開した後に停止しました: {value2}</string>
     <string name="storyAuthoringPostingUnavailable">ストーリーを投稿できません</string>
     <string name="storyAuthoringPremiumRequired">Telegram Premium が必要です</string>
     <string name="storyAuthoringPreparingMedia">メディアを準備中…</string>
@@ -3680,7 +3892,9 @@
     <string name="storyAuthoringSecondsFromStart">先頭からの秒数</string>
     <string name="storyAuthoringStoryLink">ストーリーリンク</string>
     <string name="storyAuthoringThisMessageCannotBeSharedInAStory">このメッセージはストーリーで共有できません</string>
-    <string name="storyAuthoringValue1ItemsCouldNotBeOpened">{value1} 件の項目を開けませんでした</string>
+    <plurals name="storyAuthoringValue1ItemsCouldNotBeOpened">
+        <item quantity="other">{value1} 件の項目を開けませんでした</item>
+    </plurals>
     <string name="storyAuthoringWeeklyLimitReached">週あたりのストーリー上限に達しました</string>
     <string name="storyCamera">カメラ</string>
     <string name="storyCameraAccessDescription">写真と動画の撮影にはカメラへのアクセスが必要です。</string>
@@ -3697,13 +3911,17 @@
     <string name="storyClickableAreas">タップ可能なエリア</string>
     <string name="storyClickableAreasHint">リンク、リアクション、場所を追加</string>
     <string name="storyGallery">ギャラリー</string>
-    <string name="storyHours">{value1}時間</string>
+    <plurals name="storyHours">
+        <item quantity="other">{value1}時間</item>
+    </plurals>
     <string name="storyKeepOnProfile">プロフィールに保存</string>
     <string name="storyLoadFailed">ストーリーの読み込みに失敗しました</string>
     <string name="storyManagementActions">その他のストーリー操作</string>
     <string name="storyManagementActive">公開中</string>
     <string name="storyManagementAddStories">ストーリーを追加</string>
-    <string name="storyManagementAlbumCount">{value1}件のストーリー</string>
+    <plurals name="storyManagementAlbumCount">
+        <item quantity="other">{value1}件のストーリー</item>
+    </plurals>
     <string name="storyManagementAlbumNameHint">アルバム名（1〜12 文字）</string>
     <string name="storyManagementAlbumOpenFailed">アルバムを開けませんでした：{value1}</string>
     <string name="storyManagementAlbumUpdateFailedValue1">アルバムの更新に失敗しました: {value1}</string>
@@ -3782,6 +4000,10 @@
     <string name="storyShared">ストーリーを共有しました</string>
     <string name="storyUiComponentsWorking">処理中</string>
     <string name="storyUnsupported">このストーリーは現在対応していません</string>
+    <string name="storyUploadFailed">ストーリーを公開できませんでした</string>
+    <plurals name="storyUploading">
+        <item quantity="other">ストーリー{count}件をアップロード中…</item>
+    </plurals>
     <string name="storyViewerMute">ミュート</string>
     <string name="storyViewerNoViewerIdentitiesAreAvailable">表示できる視聴者がいません</string>
     <string name="storyViewerReport">報告</string>
@@ -3860,10 +4082,15 @@
     <string name="tabMoments">投稿</string>
     <string name="tabSelectChannelContent">チャンネルの内容を選択</string>
     <string name="tabSelectContact">連絡先を選択</string>
+    <string name="tdMessageAppDataReceived">「{value1}」のデータを受信しました</string>
+    <string name="tdMessageAppDataSent">「{value1}」のデータをボットに送信しました</string>
     <string name="tdMessageAutoDeleteTimerChanged">メッセージの自動削除を{value1}に設定しました</string>
     <string name="tdMessageAutoDeleteTimerDisabled">メッセージの自動削除をオフにしました</string>
     <string name="tdMessageBoostedChannel">このチャンネルをブーストしました</string>
     <string name="tdMessageBoostedGroup">このグループをブーストしました</string>
+    <string name="tdMessageBotCreated">ボットを作成しました</string>
+    <string name="tdMessageBotInvited">このボットに招待しました</string>
+    <string name="tdMessageBotMayWrite">このボットからのメッセージを許可しました</string>
     <string name="tdMessageChannelCreated">チャンネルが作成されました</string>
     <string name="tdMessageChannelNameChanged">チャンネル名が{value1}に変更されました</string>
     <string name="tdMessageChannelPhotoDeleted">チャンネルの写真が削除されました</string>
@@ -3871,17 +4098,67 @@
     <string name="tdMessageChannelVideoChatEnded">ライブ配信が終了しました</string>
     <string name="tdMessageChannelVideoChatStarted">ライブ配信が開始されました</string>
     <string name="tdMessageChecklist">[チェックリスト]</string>
+    <plurals name="tdMessageChecklistAdded">
+        <item quantity="other">チェックリストに {count} 件のタスクを追加しました</item>
+    </plurals>
+    <plurals name="tdMessageChecklistDone">
+        <item quantity="other">{count} 件のタスクを完了しました</item>
+    </plurals>
+    <plurals name="tdMessageChecklistUndone">
+        <item quantity="other">{count} 件のタスクを未完了に戻しました</item>
+    </plurals>
+    <plurals name="tdMessageDaysDuration">
+        <item quantity="other">{value1}日</item>
+    </plurals>
+    <string name="tdMessageExpiredVideoMessage">[期限切れのビデオメッセージ]</string>
+    <string name="tdMessageExpiredVoice">[期限切れのボイスメッセージ]</string>
+    <string name="tdMessageFreeByLink">個人リンクによりメッセージは無料です</string>
+    <string name="tdMessageGameScore">ゲームで {value1} 点を獲得しました</string>
+    <string name="tdMessageGeneralTopicHidden">「一般」トピックを非表示にしました</string>
+    <string name="tdMessageGeneralTopicShown">「一般」トピックを再表示しました</string>
+    <string name="tdMessageGroupCall">グループ通話</string>
+    <string name="tdMessageGroupCallMissed">グループ通話の不在着信</string>
+    <plurals name="tdMessageHoursDuration">
+        <item quantity="other">{value1}時間</item>
+    </plurals>
+    <string name="tdMessageInvitedToVideoChat">ビデオチャットに招待しました</string>
+    <string name="tdMessageJoinedFromCommunity">コミュニティから参加しました</string>
+    <plurals name="tdMessageMinutesDuration">
+        <item quantity="other">{value1}分</item>
+    </plurals>
+    <string name="tdMessageOwnerChanged">このチャットのオーナーが変わりました</string>
+    <string name="tdMessageOwnerLeft">オーナーがこのチャットを退出しました</string>
+    <string name="tdMessagePaid">{value1} を支払いました</string>
+    <plurals name="tdMessagePaidMessagesRefunded">
+        <item quantity="other">有料メッセージ {count} 件が返金されました</item>
+    </plurals>
+    <string name="tdMessagePassportData">Telegram Passport のデータを共有しました</string>
+    <string name="tdMessagePaymentReceived">お支払いを受け取りました: {value1}</string>
+    <string name="tdMessagePaymentRefunded">返金されました: {value1}</string>
+    <string name="tdMessagePollOptionAdded">投票に「{value1}」を追加しました</string>
+    <string name="tdMessagePollOptionDeleted">投票から「{value1}」を削除しました</string>
+    <string name="tdMessageProtectionOffRequested">コンテンツ保護の解除をリクエストしました</string>
+    <string name="tdMessageProximity">{value1} m 以内に近づきました</string>
+    <string name="tdMessageScreenshotTaken">スクリーンショットが撮影されました</string>
+    <plurals name="tdMessageSecondsDuration">
+        <item quantity="other">{value1}秒</item>
+    </plurals>
+    <string name="tdMessageSharedChat">チャットをボットに共有しました</string>
+    <string name="tdMessageSharedPeople">ユーザーをボットに共有しました</string>
+    <string name="tdMessageSuggestedBirthday">誕生日を提案しました</string>
+    <string name="tdMessageSuggestedPhoto">プロフィール写真を提案しました</string>
+    <string name="tdMessageVideoChatScheduled">ビデオチャットの予定: {value1}</string>
+    <string name="tdMessageWalletRequest">{value1} からのウォレット接続リクエスト</string>
     <string name="tdMessageWidget">[ウィジェット]</string>
     <string name="messageWidgetTitle">ウィジェット</string>
-    <string name="messageWidgetTapToLoad">タップしてウィジェットを読み込む</string>
+    <string name="messageWidgetTapToLoad">ウィジェットを読み込む</string>
     <string name="messageWidgetLoading">ウィジェットを読み込み中…</string>
     <string name="messageWidgetUnsupported">このデバイスはまだウィジェットを表示できません</string>
-    <string name="messageWidgetStopped">ウィジェットが停止しました。タップして再読み込み。</string>
+    <string name="messageWidgetStopped">ウィジェットが停止しました。再読み込み</string>
     <string name="messageWidgetOpenLinkTitle">このリンクを開きますか？</string>
     <string name="messageWidgetOpenLinkConfirm">開く</string>
     <string name="messageWidgetCopied">コピーしました：{value1}</string>
     <string name="tdMessageContactCard">[連絡先カード]</string>
-    <string name="tdMessageDaysDuration">{value1}日</string>
     <string name="tdMessageDice">[サイコロ]</string>
     <string name="tdMessageExpiredPhoto">[期限切れの写真]</string>
     <string name="tdMessageExpiredVideo">[期限切れの動画]</string>
@@ -3898,7 +4175,6 @@
     <string name="tdMessageGroupUpgraded">グループがスーパーグループにアップグレードされました</string>
     <string name="tdMessageGroupVideoChatEnded">グループビデオチャットが終了しました</string>
     <string name="tdMessageGroupVideoChatStarted">グループビデオチャットが開始されました</string>
-    <string name="tdMessageHoursDuration">{value1}時間</string>
     <string name="tdMessageJoinedChannel">チャンネルに参加しました</string>
     <string name="tdMessageJoinedChannelByLink">リンクからチャンネルに参加しました</string>
     <string name="tdMessageJoinedGroupByLink">リンクからグループチャットに参加しました</string>
@@ -3910,7 +4186,6 @@
     <string name="tdMessageMemberLeftChannel">メンバーがチャンネルを退出しました</string>
     <string name="tdMessageMemberLeftGroup">メンバーがグループチャットを退出しました</string>
     <string name="tdMessageMessagePinned">メッセージをピン留めしました</string>
-    <string name="tdMessageMinutesDuration">{value1}分</string>
     <string name="tdMessageMusic">[音楽]</string>
     <string name="tdMessageNewMemberJoinedChannel">新しいメンバーがチャンネルに参加しました</string>
     <string name="tdMessageNewMemberJoinedGroup">新しいメンバーがグループチャットに参加しました</string>
@@ -3930,7 +4205,6 @@
     <string name="tdMessageProduct">[商品]</string>
     <string name="tdMessageProtectedContentDisabled">コンテンツ保護が無効になりました</string>
     <string name="tdMessageProtectedContentEnabled">コンテンツ保護が有効になりました</string>
-    <string name="tdMessageSecondsDuration">{value1}秒</string>
     <string name="tdMessageSticker">ステッカー</string>
     <string name="tdMessageStickerPreview">[ステッカー]</string>
     <string name="tdMessageStickerWithEmoji">[ステッカー{value1}]</string>
@@ -4020,6 +4294,7 @@
     <string name="telegramInvoiceCheckoutShippingSection">配送</string>
     <string name="telegramInvoiceCheckoutStateOrRegion">州または地域</string>
     <string name="telegramInvoiceCheckoutStreetAddress">住所</string>
+    <string name="telegramInvoiceCheckoutTipLimit">チップは {value1} までです。</string>
     <string name="telegramInvoiceCheckoutTipSection">チップ</string>
     <string name="telegramInvoiceCheckoutTipValue1">チップ ({value1})</string>
     <string name="telegramInvoiceCheckoutTokenizedByStripe">Stripe が安全にトークン化</string>
@@ -4066,22 +4341,23 @@
     <string name="topicChatAllTopics">すべてのトピック</string>
     <string name="topicChatAwaitingYourPost">投稿をお待ちしています</string>
     <string name="topicChatBeKindPrompt">思いやりのある発言を</string>
-    <string name="topicChatBrowseCount">閲覧 {value1}</string>
+    <plurals name="topicChatBrowseCount">
+        <item quantity="other">閲覧 {value1}</item>
+    </plurals>
     <string name="topicChatChannelMembers">チャンネルメンバー</string>
     <string name="topicChatChannelMessages">チャンネルメッセージ</string>
     <string name="topicChatChannelNumber">チャンネル番号：{value1}</string>
     <string name="topicChatChannelSettings">チャンネル設定</string>
-    <string name="topicChatCommentCount">コメント {value1}</string>
     <string name="topicChatCloseTopic">トピックを閉じる</string>
+    <plurals name="topicChatCommentCount">
+        <item quantity="other">コメント {value1}</item>
+    </plurals>
     <string name="topicChatReopenTopic">トピックを再開する</string>
     <string name="topicChatComposerPlaceholder">考え、画像の説明、リンクを共有</string>
     <string name="topicChatExpand">展開</string>
     <string name="topicChatGroupChatTitle">トピックグループチャット</string>
     <string name="topicChatInvite">招待</string>
-    <string name="topicChatLeave">退出</string>
     <string name="topicChatLeaveChannel">チャンネルを退出</string>
-    <string name="topicChatLeaveChannelConfirm">「{value1}」を退出すると、このトピックチャンネルは削除されます。続行しますか？</string>
-    <string name="topicChatLeaveChannelFailed">チャンネルの退出に失敗しました</string>
     <string name="topicChatLikeCommentSummary">{value1} 件のいいね · {value2} 件のコメント</string>
     <string name="topicChatLoading">読み込み中</string>
     <string name="topicChatMarkAllRead">すべて既読にする</string>
@@ -4089,7 +4365,6 @@
     <plurals name="topicChatMemberCount">
         <item quantity="other">{count}人</item>
     </plurals>
-    <string name="topicChatMostRelevant">関連度順</string>
     <string name="topicChatMuteFailed">通知オフの設定に失敗しました</string>
     <string name="topicChatMuteMessagesToggle">メッセージ通知をオフ</string>
     <string name="topicChatMyProfile">自分のプロフィール</string>
@@ -4097,19 +4372,24 @@
     <string name="topicChatPinToggle">ピン留め</string>
     <string name="topicChatPinnedPrefix" xml:space="preserve">ピン留め | </string>
     <string name="topicChatPublish">投稿</string>
-    <string name="topicChatReplyCount">{value1} 件の返信</string>
+    <plurals name="topicChatReplyCount">
+        <item quantity="other">{value1} 件の返信</item>
+    </plurals>
     <string name="topicChatSearch">検索</string>
-    <string name="topicChatSelectSection">セクションを選択</string>
-    <string name="topicChatSelectTime">時間を選択</string>
     <string name="topicChatSetPinnedFailed">ピン留めの設定に失敗しました</string>
     <string name="topicChatShare">共有</string>
-    <string name="topicChatTopicCount">{value1} 件のトピック</string>
+    <plurals name="topicChatTopicCount">
+        <item quantity="other">{value1} 件のトピック</item>
+    </plurals>
     <string name="topicChatTopicTitle">トピック</string>
     <string name="topicChatUsers">ユーザー</string>
+    <string name="topicChatViewAsChat">チャットとして表示</string>
     <string name="topicPostContentActionFailed">ボタン操作に失敗しました</string>
     <string name="topicPostContentCopied">コピーしました</string>
     <string name="topicPostContentCopiedQuery">検索内容をコピーしました</string>
     <string name="topicPostContentFile">ファイル</string>
+    <string name="topicSearchNothing">トピックもメッセージも見つかりません</string>
+    <string name="topicSearchPrompt">このグループのトピックとメッセージを検索</string>
     <string name="transferBoostChunkSize">チャンクサイズ</string>
     <string name="transferBoostDescription">同時に送るリクエストを増やして転送を高速化します。接続が弱い場合、高い設定ではかえって遅くなることがあります。変更を適用するには Mithka を再起動してください。</string>
     <string name="transferBoostDisabled">無効</string>
@@ -4149,15 +4429,15 @@
     <string name="translationSettingsAiPromptCustom">カスタム</string>
     <string name="translationSettingsAiPromptDefault">デフォルト</string>
     <string name="translationSettingsAiPromptDescription">AI に送る指示を編集します。翻訳元と翻訳先の言語、直近の文脈、現在のメッセージは構造化データとして自動的に追加されます。</string>
-    <string name="translationSettingsAiPromptEmpty">翻訳プロンプトを空にはできません。</string>
     <string name="translationSettingsAiPromptReset">デフォルトに戻す</string>
-    <string name="translationSettingsAiPromptSave">プロンプトを保存</string>
     <string name="translationSettingsAiProvider">AI プロバイダー</string>
     <string name="translationSettingsAiSection">AI 翻訳</string>
     <string name="translationSettingsFallbackDescription">有効なオプションを上から順に試します。</string>
     <string name="translationSettingsDoNotTranslate">翻訳しない</string>
     <string name="translationSettingsDisplayStyle">翻訳の表示</string>
-    <string name="translationSettingsLanguageCount">{value1}言語</string>
+    <plurals name="translationSettingsLanguageCount">
+        <item quantity="other">{value1}言語</item>
+    </plurals>
     <string name="translationSettingsNone">なし</string>
     <string name="translationSettingsOptionsSection">翻訳オプション</string>
     <string name="translationSettingsOptionUnavailable">設定されるか、このデバイスでサポートされるまで利用できません。</string>
@@ -4169,6 +4449,7 @@
     <string name="translationSettingsTranslateChats">チャット全体を翻訳</string>
     <string name="translationSystem">システム翻訳</string>
     <string name="translationTelegram">Telegram 翻訳</string>
+    <string name="unreadPollVotes">投票への新しい回答</string>
     <string name="updateAction">更新</string>
     <string name="updateDownloadingTitle">Mithka を更新中</string>
     <string name="updateInstallAction">インストールして再起動</string>
@@ -4203,6 +4484,7 @@
     <string name="videoDebuggerVolumeNormalized">音量 / 正規化</string>
     <string name="videoDebuggerWaitingForSize">サイズを待機中</string>
     <string name="videoDebuggerWaitingForStreamEvents">ストリームイベントを待機中</string>
+    <string name="videoNotePaused">一時停止中 · {value1}</string>
     <string name="videoPlayerAutoplay">自動再生</string>
     <string name="videoPlayerExitFullscreen">全画面表示を終了</string>
     <string name="videoPlayerOnDemand">オンデマンド</string>
@@ -4263,7 +4545,7 @@
     <string name="videoPlayerWaitingForFile">動画ファイルを待機中</string>
     <string name="videoTrimFailed">トリミングした動画を作成できませんでした。</string>
     <string name="voiceNotePreviewVoiceMessage">ボイスメッセージ</string>
-    <string name="mediaSpoilerReveal">ネタバレ。タップして表示</string>
+    <string name="mediaSpoilerReveal">ネタバレ。表示する</string>
     <string name="downloadsTasks">ダウンロードタスク</string>
     <string name="downloadsCacheHint">チャットとアーカイブ内のキャッシュです。古い項目を探すにはさらに読み込んでください。</string>
     <string name="sharedMediaFilterCached">キャッシュ／転送中</string>
@@ -4367,7 +4649,6 @@
     <string name="channelPanelDiscussion">ディスカッション</string>
     <string name="channelPanelDirect">ダイレクトメッセージ</string>
     <string name="channelPostStats">チャンネル投稿に表示回数と転送数を表示</string>
-    <string name="channelPostViews">{value1} 回表示</string>
     <string name="composerLinkPreviewTitle">リンクプレビュー</string>
     <string name="composerLinkPreviewAbove">テキストの上にプレビュー</string>
     <string name="composerLinkPreviewBelow">テキストの下にプレビュー</string>
@@ -4384,7 +4665,7 @@
     <string name="settingsResetDatabaseMessage">ローカルのメッセージデータベースを削除し、サーバーから再同期しますか？メディアキャッシュ、絵文字セット、検索履歴、下書き、保存済みのダウンロードも削除されます。設定とログイン状態は保持されます。</string>
     <string name="settingsResetDatabaseExitHint">リセットが完了するとアプリは完全に終了します。もう一度起動してください。</string>
     <string name="autoDownloadChatTypesTitle">自動ダウンロードする場所</string>
-    <string name="autoDownloadChatTypesDetail">チェックした種類のチャットだけがメディアを自動で取得します。</string>
+    <string name="autoDownloadChatTypesDetail">ここでオンにした種類のチャットだけがメディアを自動で取得します。</string>
     <string name="autoDownloadChatContacts">連絡先</string>
     <string name="autoDownloadChatPrivate">プライベートチャット</string>
     <string name="autoDownloadChatGroups">グループ</string>
@@ -4458,7 +4739,6 @@
     <string name="videoNotePreparing">準備中…</string>
     <string name="channelDeleteTopic">トピックを削除</string>
     <string name="channelMarkAllReadFailed">すべてを既読にできませんでした</string>
-    <string name="channelPostForwards">{value1} 回転送されました</string>
     <string name="vipBadgeLabel">VIP</string>
     <string name="supporterIconAccess">サポーターでなくても、今日の無料ペンギンや標準アイコンを選べます。サポーターなら、すべてのペンギンから自由に選べます。選んだアイコンは、自分で変更するまでそのまま使えます。</string>
     <string name="pushServiceTitle">プッシュサービス</string>
@@ -4554,7 +4834,6 @@
     <string name="storyNotifyEnable">ストーリー通知をオンにする</string>
     <string name="storyNotifyMute">ストーリー通知をオフにする</string>
     <string name="storyPublished">ストーリーを公開しました</string>
-    <string name="storyPublishedCount">{count} 件のストーリーを公開しました</string>
     <string name="storyStealthActivate">ステルスモードを有効にする</string>
     <string name="storyStealthActive">ステルスモードが有効です</string>
     <string name="storyStealthViewsHidden">ステルスモード · 閲覧数は非表示</string>
@@ -4598,10 +4877,17 @@
     <string name="botInfoDescriptionHint">ボットの機能をユーザーに伝えましょう</string>
     <string name="botInfoBotFatherNote">コマンド、メニューボタンなどの設定は @BotFather で管理します。</string>
     <string name="personalChatPickerEmpty">設定できるチャンネルがまだありません。個人チャンネルに設定できるのは、自分が管理しているチャンネルだけです。</string>
-    <string name="profileDetailChannelSubscribers">サブスクライバー {value1} 人</string>
     <string name="profileDetailTelegramId">Telegram ID</string>
     <string name="profileDetailCopyId">IDをコピー</string>
     <string name="profileDetailCopyLinkAndroid">リンクをコピー (Android)</string>
     <string name="profileDetailCopyLinkIos">リンクをコピー (iOS)</string>
     <string name="profileDetailChannel">チャンネル</string>
+    <string name="webLoginAllowMessages">メッセージの受信を許可</string>
+    <string name="webLoginAs">アカウント: {value1}</string>
+    <string name="webLoginDone">ログインしました</string>
+    <string name="webLoginExplain">あなたの名前、ユーザー名、プロフィール写真が送られます。心当たりがない場合は「キャンセル」を押してください。</string>
+    <string name="webLoginNoCode">どれでもない</string>
+    <string name="webLoginPickCode">Webサイトに表示されているコードはどれですか？</string>
+    <string name="webLoginSharePhone">電話番号を共有</string>
+    <string name="webLoginUnverifiedApp">未確認のアプリ</string>
 </resources>

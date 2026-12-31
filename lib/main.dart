@@ -47,6 +47,7 @@ import 'app/render_failure_card.dart';
 import 'app/scaled_app_view.dart';
 import 'app/telemetry_config.dart';
 import 'app/video_window_telemetry.dart';
+import 'auth/account_notices.dart';
 import 'auth/account_store.dart';
 import 'auth/auth_manager.dart';
 import 'call/call_manager.dart';
@@ -68,6 +69,7 @@ import 'chats/folder_muted_badge_store.dart';
 import 'chats/local_folder_order_store.dart';
 import 'chats/local_pin_store.dart';
 import 'chats/playlist_folder_visibility.dart';
+import 'components/app_actions.dart';
 import 'components/drawer_controller.dart' as dc;
 import 'config/build_flags.dart';
 import 'history/message_history_settings.dart';
@@ -292,6 +294,7 @@ Future<void> _bootstrapAndRunApp() async {
   // Bring TDLib up first: session restore is the longest serial chain in a
   // launch, and nothing below depends on it — the widget tree attaches to
   // AuthManager's stream whenever it is ready.
+  AccountNotices.shared.start();
   final auth = AuthManager()..start();
   // Seed the version Telegram's Devices screen shows. PackageInfo is a
   // platform-channel read, so it cannot block the launch: TDLib boots with
@@ -792,6 +795,10 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
         }
         HiddenSenderStore.shared.initialize(widget.prefs);
         CountryMessageFilter.shared.initialize(widget.prefs);
+        LinkPreviewFixer.shared.initialize(widget.prefs);
+        PlaylistFolderVisibility.shared.initialize(widget.prefs);
+        LocalPinStore.shared.syncSwitch(widget.prefs);
+        FavoriteStickerStore.shared.syncSwitch(widget.prefs);
         GroupScheduledDeletionController.shared.initialize(widget.prefs);
         if (allowTelegramTosViolations) {
           GhostModeController.shared.initialize(widget.prefs);
@@ -991,6 +998,7 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
             notify: false,
           );
           return MaterialApp(
+            actions: appActions,
             navigatorKey: appNavigatorKey,
             title: 'Mithka',
             debugShowCheckedModeBanner: false,

@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:mithka_call/mithka_call.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../l10n/app_localizations.dart';
 import '../platform/ohos_support.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
@@ -597,7 +598,7 @@ class CallManager extends ChangeNotifier {
   void enableVideo(bool front) {
     final desktop = this.desktop;
     if (desktop != null) {
-      unawaited(_enableDesktopVideo(desktop));
+      unawaited(enableDesktopVideo());
       return;
     }
     isVideoEnabled = true;
@@ -607,18 +608,23 @@ class CallManager extends ChangeNotifier {
   }
 
   /// A voice call has not asked for the camera yet, and there may be none.
-  Future<void> _enableDesktopVideo(DesktopCallMedia desktop) async {
+  /// Returns the text that says why the camera stayed off, or null.
+  Future<String?> enableDesktopVideo() async {
+    final desktop = this.desktop;
     final active = call;
+    if (desktop == null || active == null) return null;
     final allowed = await desktop.requestPermission(CallPermission.camera);
-    if (active == null || !identical(call, active)) return;
-    _desktopCameras = desktop.cameraCount;
-    if (!allowed || _desktopCameras == 0) {
-      if (!allowed) desktop.openPermissionSettings(CallPermission.camera);
-      return;
+    if (!identical(call, active)) return null;
+    if (!allowed) {
+      desktop.openPermissionSettings(CallPermission.camera);
+      return AppStringKeys.callCameraNotAllowed;
     }
+    _desktopCameras = desktop.cameraCount;
+    if (_desktopCameras == 0) return AppStringKeys.storyCameraUnavailable;
     isVideoEnabled = true;
     _engine.setVideoEnabled(true);
     notifyListeners();
+    return null;
   }
 
   /// Turn the outgoing camera off and return to the voice-call surface. The call

@@ -13,6 +13,7 @@ import '../../call/remote_assist/remote_assist_protocol.dart';
 import '../../components/app_confirm_dialog.dart';
 import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/empty_state.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -113,26 +114,23 @@ class _RemoteAssistContactsViewState extends State<RemoteAssistContactsView> {
       onBack: () => Navigator.of(context).pop(),
       child: _loading
           ? const Center(child: AppActivityIndicator())
+          : contacts == null || contacts.isEmpty
+          ? AppEmptyState(
+              icon: HeroAppIcons.computer,
+              title: contacts == null
+                  ? AppStringKeys.remoteAssistUnavailable
+                  : AppStringKeys.remoteAssistContactsEmpty,
+            )
           : SettingsListView(
               children: [
-                if (contacts == null)
-                  const SettingsNote(
-                    text: AppStringKeys.remoteAssistUnavailable,
-                  )
-                else if (contacts.isEmpty)
-                  const SettingsNote(
-                    text: AppStringKeys.remoteAssistContactsEmpty,
-                  )
-                else ...[
-                  for (final contact in contacts)
-                    _contactSection(context, contact),
-                  const SettingsNote(
-                    text: AppStringKeys.remoteAssistAnswerWhenAwayNote,
-                  ),
-                  const SettingsNote(
-                    text: AppStringKeys.remoteAssistContactsNote,
-                  ),
-                ],
+                for (final contact in contacts)
+                  _contactSection(context, contact),
+                const SettingsNote(
+                  text: AppStringKeys.remoteAssistAnswerWhenAwayNote,
+                ),
+                const SettingsNote(
+                  text: AppStringKeys.remoteAssistContactsNote,
+                ),
               ],
             ),
     );

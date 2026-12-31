@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/desktop_affordances.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/ui_components.dart';
 import '../../tdlib/td_client.dart';
@@ -50,53 +52,56 @@ class MessageContactCardContent extends StatelessWidget {
       key: const ValueKey('messageContactCard'),
       behavior: HitTestBehavior.opaque,
       onTap: onOpen,
-      child: Container(
-        constraints: const BoxConstraints(minWidth: 230, maxWidth: 290),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius:
-              borderRadius ?? BorderRadius.circular(AppRadius.control),
-        ),
-        child: Row(
-          children: [
-            _ContactCardAvatar(
-              userId: contact.userId,
-              title: contact.displayName,
-              initials: initials,
-              accountSlot: accountSlot,
-              accent: messageCardAccent(background, foreground),
-            ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    contact.displayName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: foreground,
-                    ),
-                  ),
-                  if (contact.phoneNumber.isNotEmpty) ...[
-                    const SizedBox(height: 3),
+      child: TapCursor(
+        enabled: onOpen != null,
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 230, maxWidth: 290),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius:
+                borderRadius ?? BorderRadius.circular(AppRadius.control),
+          ),
+          child: Row(
+            children: [
+              _ContactCardAvatar(
+                userId: contact.userId,
+                title: contact.displayName,
+                initials: initials,
+                accountSlot: accountSlot,
+                accent: messageCardAccent(background, foreground),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      TDParse.formatPhone(contact.phoneNumber),
+                      contact.displayName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, color: secondary),
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: foreground,
+                      ),
                     ),
+                    if (contact.phoneNumber.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        TDParse.formatPhone(contact.phoneNumber),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, color: secondary),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            if (contact.userId > 0)
-              AppIcon(HeroAppIcons.chevronRight, size: 17, color: secondary),
-          ],
+              if (contact.userId > 0)
+                AppIcon(HeroAppIcons.chevronRight, size: 17, color: secondary),
+            ],
+          ),
         ),
       ),
     );
@@ -296,17 +301,23 @@ class MessagePollContent extends StatelessWidget {
                         key: const ValueKey('messagePollStop'),
                         behavior: HitTestBehavior.opaque,
                         onTap: onStop,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 3,
-                          ),
-                          child: Text(
-                            AppStringKeys.messagePollStop.l10n(context),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: messageCardAccent(background, foreground),
+                        child: TapCursor(
+                          enabled: onStop != null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 3,
+                            ),
+                            child: Text(
+                              AppStringKeys.messagePollStop.l10n(context),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: messageCardAccent(
+                                  background,
+                                  foreground,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -315,29 +326,32 @@ class MessagePollContent extends StatelessWidget {
                 ),
                 if (poll.canAddOption || poll.canGetVoters) ...[
                   const SizedBox(height: 7),
-                  Row(
-                    children: [
-                      if (poll.canAddOption)
-                        _PollTextAction(
-                          key: const ValueKey('messagePollAddOption'),
-                          label: AppStrings.t(
-                            AppStringKeys.pollComposerAddOption,
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 12,
+                      children: [
+                        if (poll.canAddOption)
+                          _PollTextAction(
+                            key: const ValueKey('messagePollAddOption'),
+                            label: AppStrings.t(
+                              AppStringKeys.pollComposerAddOption,
+                            ),
+                            accent: messageCardAccent(background, foreground),
+                            onTap: onAddOption,
                           ),
-                          accent: messageCardAccent(background, foreground),
-                          onTap: onAddOption,
-                        ),
-                      if (poll.canAddOption && poll.canGetVoters)
-                        const Spacer(),
-                      if (poll.canGetVoters)
-                        _PollTextAction(
-                          key: const ValueKey('messagePollViewResults'),
-                          label: AppStrings.t(
-                            AppStringKeys.messageSpecialContentViewResults,
+                        if (poll.canGetVoters)
+                          _PollTextAction(
+                            key: const ValueKey('messagePollViewResults'),
+                            label: AppStrings.t(
+                              AppStringKeys.messageSpecialContentViewResults,
+                            ),
+                            accent: messageCardAccent(background, foreground),
+                            onTap: onShowResults,
                           ),
-                          accent: messageCardAccent(background, foreground),
-                          onTap: onShowResults,
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ],
@@ -366,14 +380,17 @@ class _PollTextAction extends StatelessWidget {
   Widget build(BuildContext context) => GestureDetector(
     behavior: HitTestBehavior.opaque,
     onTap: onTap,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w500,
-          color: accent,
+    child: TapCursor(
+      enabled: onTap != null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: accent,
+          ),
         ),
       ),
     ),
@@ -408,66 +425,69 @@ class _PollOptionRow extends StatelessWidget {
       key: ValueKey('messagePollOption-${option.index}'),
       behavior: HitTestBehavior.opaque,
       onTap: enabled ? onTap : null,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              child: FractionallySizedBox(
-                alignment: Alignment.centerLeft,
-                widthFactor: percentage / 100,
-                child: Container(color: accent.withValues(alpha: 0.13)),
-              ),
-            ),
-          ),
-          Container(
-            constraints: const BoxConstraints(minHeight: 38),
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(
-                color: option.isChosen
-                    ? accent
-                    : secondary.withValues(alpha: 0.3),
-                width: option.isChosen ? 1.2 : 0.7,
-              ),
-            ),
-            child: Row(
-              children: [
-                if (option.isBeingChosen)
-                  const AppActivityIndicator(size: 17)
-                else
-                  AppIcon(
-                    option.isChosen
-                        ? HeroAppIcons.circleCheck
-                        : (multiple
-                              ? HeroAppIcons.square
-                              : HeroAppIcons.circle),
-                    size: 18,
-                    color: option.isChosen ? accent : secondary,
-                  ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    option.text,
-                    style: TextStyle(fontSize: 14, color: foreground),
-                  ),
+      child: TapCursor(
+        enabled: enabled,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                child: FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: percentage / 100,
+                  child: Container(color: accent.withValues(alpha: 0.13)),
                 ),
-                if (showResults) ...[
-                  const SizedBox(width: 7),
-                  Text(
-                    '$percentage%',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
+              ),
+            ),
+            Container(
+              constraints: const BoxConstraints(minHeight: 38),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(
+                  color: option.isChosen
+                      ? accent
+                      : secondary.withValues(alpha: 0.3),
+                  width: option.isChosen ? 1.2 : 0.7,
+                ),
+              ),
+              child: Row(
+                children: [
+                  if (option.isBeingChosen)
+                    const AppActivityIndicator(size: 17)
+                  else
+                    AppIcon(
+                      option.isChosen
+                          ? HeroAppIcons.circleCheck
+                          : (multiple
+                                ? HeroAppIcons.square
+                                : HeroAppIcons.circle),
+                      size: 18,
                       color: option.isChosen ? accent : secondary,
                     ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      option.text,
+                      style: TextStyle(fontSize: 14, color: foreground),
+                    ),
                   ),
+                  if (showResults) ...[
+                    const SizedBox(width: 7),
+                    Text(
+                      '$percentage%',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: option.isChosen ? accent : secondary,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -525,32 +545,35 @@ class MessageChecklistContent extends StatelessWidget {
               onTap: checklist.canMarkTasksAsDone && onToggleTask != null
                   ? () => onToggleTask?.call(task)
                   : null,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 5),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AppIcon(
-                      task.isCompleted
-                          ? HeroAppIcons.circleCheck
-                          : HeroAppIcons.circle,
-                      size: 19,
-                      color: task.isCompleted ? AppTheme.brand : secondary,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        task.text,
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: task.isCompleted ? secondary : foreground,
-                          decoration: task.isCompleted
-                              ? TextDecoration.lineThrough
-                              : TextDecoration.none,
+              child: TapCursor(
+                enabled: checklist.canMarkTasksAsDone && onToggleTask != null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AppIcon(
+                        task.isCompleted
+                            ? HeroAppIcons.circleCheck
+                            : HeroAppIcons.circle,
+                        size: 19,
+                        color: task.isCompleted ? AppTheme.brand : secondary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          task.text,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: task.isCompleted ? secondary : foreground,
+                            decoration: task.isCompleted
+                                ? TextDecoration.lineThrough
+                                : TextDecoration.none,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -568,28 +591,40 @@ class MessageChecklistContent extends StatelessWidget {
                 ),
               ),
               if (checklist.canAddTasks && onAddTask != null)
-                GestureDetector(
-                  key: const ValueKey('messageChecklistAddTask'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onAddTask,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AppIcon(
-                        HeroAppIcons.plus,
-                        size: 15,
-                        color: messageCardAccent(background, foreground),
+                Flexible(
+                  child: GestureDetector(
+                    key: const ValueKey('messageChecklistAddTask'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onAddTask,
+                    child: TapCursor(
+                      enabled: onAddTask != null,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AppIcon(
+                            HeroAppIcons.plus,
+                            size: 15,
+                            color: messageCardAccent(background, foreground),
+                          ),
+                          const SizedBox(width: 3),
+                          Flexible(
+                            child: Text(
+                              AppStringKeys.messageChecklistAdd.l10n(context),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: messageCardAccent(
+                                  background,
+                                  foreground,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 3),
-                      Text(
-                        AppStringKeys.messageChecklistAdd.l10n(context),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: messageCardAccent(background, foreground),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
             ],
@@ -623,61 +658,65 @@ class MessageStoryContent extends StatelessWidget {
     key: const ValueKey('messageStoryCard'),
     behavior: HitTestBehavior.opaque,
     onTap: onOpen,
-    child: Container(
-      width: 250,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: borderRadius ?? BorderRadius.circular(AppRadius.control),
-        border: Border.all(
-          color: messageCardAccent(
-            background,
-            foreground,
-          ).withValues(alpha: 0.35),
-          width: 0.8,
+    child: TapCursor(
+      enabled: onOpen != null,
+      child: Container(
+        width: 250,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius:
+              borderRadius ?? BorderRadius.circular(AppRadius.control),
+          border: Border.all(
+            color: messageCardAccent(
+              background,
+              foreground,
+            ).withValues(alpha: 0.35),
+            width: 0.8,
+          ),
         ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              gradient: AppTheme.brandGradient,
-              borderRadius: BorderRadius.circular(AppRadius.card),
+        child: Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                gradient: AppTheme.brandGradient,
+                borderRadius: BorderRadius.circular(AppRadius.card),
+              ),
+              child: const AppIcon(
+                HeroAppIcons.images,
+                size: 23,
+                color: Colors.white,
+              ),
             ),
-            child: const AppIcon(
-              HeroAppIcons.images,
-              size: 23,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(width: 11),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  AppStringKeys.messageStoryShared.l10n(context),
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    color: foreground,
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    AppStringKeys.messageStoryShared.l10n(context),
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: foreground,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  story.viaMention
-                      ? AppStringKeys.messageStoryMention.l10n(context)
-                      : AppStringKeys.messageStoryOpen.l10n(context),
-                  style: TextStyle(fontSize: 12, color: secondary),
-                ),
-              ],
+                  const SizedBox(height: 3),
+                  Text(
+                    story.viaMention
+                        ? AppStringKeys.messageStoryMention.l10n(context)
+                        : AppStringKeys.messageStoryOpen.l10n(context),
+                    style: TextStyle(fontSize: 12, color: secondary),
+                  ),
+                ],
+              ),
             ),
-          ),
-          AppIcon(HeroAppIcons.chevronRight, size: 17, color: secondary),
-        ],
+            AppIcon(HeroAppIcons.chevronRight, size: 17, color: secondary),
+          ],
+        ),
       ),
     ),
   );
@@ -691,13 +730,19 @@ class MessageSummaryCardContent extends StatelessWidget {
     required this.foreground,
     required this.secondary,
     this.borderRadius,
+    this.width,
   });
+
+  static const double maxWidth = 300;
 
   final MessageSummaryCard card;
   final Color background;
   final Color foreground;
   final Color secondary;
   final BorderRadius? borderRadius;
+
+  /// Set when buttons hang below; otherwise the card fits its text.
+  final double? width;
 
   AppIconData get _icon => switch (card.kind) {
     MessageSummaryKind.game => HeroAppIcons.grip,
@@ -710,7 +755,8 @@ class MessageSummaryCardContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     key: ValueKey('messageSummaryCard-${card.kind.name}'),
-    constraints: const BoxConstraints(minWidth: 240, maxWidth: 300),
+    width: width,
+    constraints: const BoxConstraints(minWidth: 240, maxWidth: maxWidth),
     decoration: BoxDecoration(
       color: background,
       borderRadius: borderRadius ?? BorderRadius.circular(AppRadius.control),

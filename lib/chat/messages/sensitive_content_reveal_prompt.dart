@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../components/desktop_affordances.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
@@ -165,15 +166,17 @@ class _SensitiveContentChoiceRow extends StatelessWidget {
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 42),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              label,
-              style: AppTextStyle.body(color, weight: AppTextWeight.medium),
+      child: TapCursor(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 42),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                label,
+                style: AppTextStyle.body(color, weight: AppTextWeight.medium),
+              ),
             ),
           ),
         ),

@@ -16,6 +16,7 @@ import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/discard_guard.dart';
 import '../../components/error_toast.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../media/app_asset_picker.dart';
@@ -71,12 +72,16 @@ class PollComposerView extends StatefulWidget {
     this.showBackButton = true,
     this.onClose,
     this.onSubmit,
+    this.forcedQuiz,
   });
 
   final int maxOptions;
   final bool showBackButton;
   final FutureOr<void> Function()? onClose;
   final FutureOr<void> Function(PollComposerResult result)? onSubmit;
+
+  /// Only a quiz (true) or only an ordinary poll (false) will do.
+  final bool? forcedQuiz;
 
   @override
   State<PollComposerView> createState() => _PollComposerViewState();
@@ -108,7 +113,7 @@ class _PollComposerViewState extends State<PollComposerView> {
   bool _allowAdding = false;
   bool _shuffle = false;
   bool _hideResults = false;
-  bool _quiz = false;
+  late bool _quiz = widget.forcedQuiz ?? false;
   int _openPeriod = 0;
 
   int get _maxOptions => widget.maxOptions.clamp(2, 100);
@@ -344,11 +349,12 @@ class _PollComposerViewState extends State<PollComposerView> {
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   _card([
-                    _toggleRow(
-                      AppStrings.t(AppStringKeys.pollComposerQuizMode),
-                      _quiz,
-                      _setQuiz,
-                    ),
+                    if (widget.forcedQuiz == null)
+                      _toggleRow(
+                        AppStrings.t(AppStringKeys.pollComposerQuizMode),
+                        _quiz,
+                        _setQuiz,
+                      ),
                     if (!isOhos) ...[
                       _toggleRow(
                         AppStrings.t(
@@ -458,9 +464,12 @@ class _PollComposerViewState extends State<PollComposerView> {
       child: Row(
         children: [
           if (_quiz) ...[
-            GestureDetector(
+            AppInteractiveSurface(
+              semanticLabel: AppStrings.t(
+                AppStringKeys.pollComposerCorrectAnswer,
+              ),
               key: ValueKey('pollCorrect-$index'),
-              behavior: HitTestBehavior.opaque,
+              borderRadius: BorderRadius.circular(12),
               onTap: () => _toggleCorrect(index),
               child: Container(
                 width: 24,
@@ -522,8 +531,13 @@ class _PollComposerViewState extends State<PollComposerView> {
             ),
           ),
           if (!isOhos)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            LabeledTap(
+              label: AppStrings.t(
+                option.mediaPath == null
+                    ? AppStringKeys.editProfileAddPhoto
+                    : AppStringKeys.chatInfoRemove,
+              ),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               onTap: () => option.mediaPath == null
                   ? _pickOptionMedia(index)
                   : setState(() => option.mediaPath = null),
@@ -539,8 +553,9 @@ class _PollComposerViewState extends State<PollComposerView> {
               ),
             ),
           if (_options.length > 2)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            LabeledTap(
+              label: AppStrings.t(AppStringKeys.chatInfoRemove),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               onTap: () => _removeOption(index),
               child: Padding(
                 padding: const EdgeInsets.all(8),
@@ -632,8 +647,7 @@ class _PollComposerViewState extends State<PollComposerView> {
                 ),
               ),
               for (final value in _durations)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                AppInteractiveSurface(
                   onTap: () => Navigator.of(sheetContext).pop(value.$1),
                   child: SizedBox(
                     height: 48,
@@ -692,7 +706,8 @@ class _PollComposerViewState extends State<PollComposerView> {
     onTap: onRemove == null ? onTap : null,
     trailing: onRemove == null
         ? null
-        : AppInteractiveSurface(
+        : LabeledTap(
+            label: AppStrings.t(AppStringKeys.chatInfoRemove),
             onTap: onRemove,
             borderRadius: BorderRadius.circular(AppRadius.sm),
             child: Padding(

@@ -193,7 +193,9 @@ class _SavedTagsDialogState extends State<_SavedTagsDialog> {
           }
           if (snapshot.hasError) {
             return AppInteractiveSurface(
-              onTap: () => setState(() => _result = _load()),
+              onTap: () => setState(() {
+                _result = _load();
+              }),
               child: Text(AppStringKeys.savedMessagesTapToRetry.l10n(context)),
             );
           }

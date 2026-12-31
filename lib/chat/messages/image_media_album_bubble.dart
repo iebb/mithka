@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:provider/provider.dart';
 
 import '../../components/app_icons.dart';
+import '../../components/desktop_affordances.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -19,6 +20,7 @@ import '../../theme/message_name_colors.dart';
 import '../../theme/telegram_cloud_theme.dart';
 import '../../theme/theme_controller.dart';
 import '../appearance/chat_appearance_preview.dart';
+import '../message_parts.dart';
 import 'bubble_band_layout.dart';
 import 'desktop_message_quote_source.dart';
 import 'desktop_message_text_selection.dart';
@@ -268,30 +270,34 @@ class ImageMediaAlbumBubble extends StatelessWidget {
           return Rect.zero;
         }
 
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => onAvatarTap?.call(first),
-          onLongPress: outgoing
-              ? null
-              : onAvatarLongPressAt != null
-              ? () => onAvatarLongPressAt?.call(first, boundsOf())
-              : () => onAvatarLongPress?.call(first),
-          onSecondaryTap: outgoing || onAvatarSecondaryTap == null
-              ? null
-              : () => onAvatarSecondaryTap?.call(first, boundsOf()),
-          child: Semantics(
-            label: avatarTitle,
-            excludeSemantics: true,
-            child: PhotoAvatar(
-              title: avatarTitle,
-              photo: avatarPhoto,
-              size: 38 * ContentSizeScope.of(context).appScale,
-              isDeleted:
-                  !outgoing &&
-                  (isGroup ? first.senderIsDeleted : peerIsDeleted),
-              onlinePresence: showAvatarOnlineStatus && !outgoing
-                  ? (isGroup ? first.senderPresence : peerPresence)
-                  : AvatarPresence.none,
+        return MessagePartHint.last(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onAvatarTap?.call(first),
+            onLongPress: outgoing
+                ? null
+                : onAvatarLongPressAt != null
+                ? () => onAvatarLongPressAt?.call(first, boundsOf())
+                : () => onAvatarLongPress?.call(first),
+            onSecondaryTap: outgoing || onAvatarSecondaryTap == null
+                ? null
+                : () => onAvatarSecondaryTap?.call(first, boundsOf()),
+            child: TapCursor(
+              child: Semantics(
+                label: avatarTitle,
+                excludeSemantics: true,
+                child: PhotoAvatar(
+                  title: avatarTitle,
+                  photo: avatarPhoto,
+                  size: 38 * ContentSizeScope.of(context).appScale,
+                  isDeleted:
+                      !outgoing &&
+                      (isGroup ? first.senderIsDeleted : peerIsDeleted),
+                  onlinePresence: showAvatarOnlineStatus && !outgoing
+                      ? (isGroup ? first.senderPresence : peerPresence)
+                      : AvatarPresence.none,
+                ),
+              ),
             ),
           ),
         );
@@ -1043,30 +1049,35 @@ class ImageMediaAlbumBubble extends StatelessWidget {
       key: ValueKey('messageForwardHeader-${message.id}'),
       behavior: HitTestBehavior.opaque,
       onTap: canOpenOriginal ? () => onOpenForwarded!.call(message) : null,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIcon(
-            HeroAppIcons.forward,
-            size: 11,
-            color: colors.linkBlue.withValues(alpha: 0.9),
-          ),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              AppStrings.t(AppStringKeys.messageBubbleForwardedFrom, {
-                'value1': message.forwardDisplayName,
-              }),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: AppTextSize.chatSecondary(AppTextSize.messageBody()),
-                fontWeight: FontWeight.w500,
-                color: colors.linkBlue,
+      child: TapCursor(
+        enabled: canOpenOriginal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIcon(
+              HeroAppIcons.forward,
+              size: 11,
+              color: colors.linkBlue.withValues(alpha: 0.9),
+            ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                AppStrings.t(AppStringKeys.messageBubbleForwardedFrom, {
+                  'value1': message.forwardDisplayName,
+                }),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: AppTextSize.chatSecondary(
+                    AppTextSize.messageBody(),
+                  ),
+                  fontWeight: FontWeight.w500,
+                  color: colors.linkBlue,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1077,24 +1088,29 @@ class ImageMediaAlbumBubble extends StatelessWidget {
       key: ValueKey('messageViaBotHeader-${message.id}'),
       behavior: HitTestBehavior.opaque,
       onTap: onTapViaBot != null ? () => onTapViaBot!.call(message) : null,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(
-              AppStrings.t(AppStringKeys.messageBubbleViaBot, {
-                'value1': message.viaBotDisplayName,
-              }),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: AppTextSize.chatSecondary(AppTextSize.messageBody()),
-                fontWeight: FontWeight.w500,
-                color: colors.linkBlue,
+      child: TapCursor(
+        enabled: onTapViaBot != null,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                AppStrings.t(AppStringKeys.messageBubbleViaBot, {
+                  'value1': message.viaBotDisplayName,
+                }),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: AppTextSize.chatSecondary(
+                    AppTextSize.messageBody(),
+                  ),
+                  fontWeight: FontWeight.w500,
+                  color: colors.linkBlue,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1238,61 +1254,63 @@ class ImageMediaAlbumBubble extends StatelessWidget {
               ? null
               : (details) =>
                     showActions(pointerPosition: details.globalPosition),
-          child: SizedBox(
-            key: message.id == targetMessageId && targetKey != null
-                ? targetKey
-                : ValueKey('messageImageAlbumTile-${message.id}'),
-            width: width,
-            height: height,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                IgnorePointer(
-                  ignoring: selecting,
-                  child: MessageMediaSpoiler(
-                    message: message,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        imageBuilder?.call(context, message, width, height) ??
-                            TDImage(
-                              photo: message.image,
-                              cornerRadius: AppRadius.sm,
-                              cacheWidth: _cachePx(context, width),
-                              cacheHeight: _cachePx(context, height),
-                              showProgress: true,
-                            ),
-                        if (message.video != null)
-                          Center(
-                            child: Container(
-                              width: 42,
-                              height: 42,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.45),
-                                shape: BoxShape.circle,
+          child: TapCursor(
+            child: SizedBox(
+              key: message.id == targetMessageId && targetKey != null
+                  ? targetKey
+                  : ValueKey('messageImageAlbumTile-${message.id}'),
+              width: width,
+              height: height,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  IgnorePointer(
+                    ignoring: selecting,
+                    child: MessageMediaSpoiler(
+                      message: message,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          imageBuilder?.call(context, message, width, height) ??
+                              TDImage(
+                                photo: message.image,
+                                cornerRadius: AppRadius.sm,
+                                cacheWidth: _cachePx(context, width),
+                                cacheHeight: _cachePx(context, height),
+                                showProgress: true,
                               ),
-                              child: const AppIcon(
-                                HeroAppIcons.play,
-                                color: Colors.white,
-                                size: 21,
+                          if (message.video != null)
+                            Center(
+                              child: Container(
+                                width: 42,
+                                height: 42,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.45),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const AppIcon(
+                                  HeroAppIcons.play,
+                                  color: Colors.white,
+                                  size: 21,
+                                ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                if (selecting)
-                  Positioned(
-                    top: 6,
-                    right: 6,
-                    child: IgnorePointer(
-                      child: _selectionIndicator(context, message),
+                  if (selecting)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: IgnorePointer(
+                        child: _selectionIndicator(context, message),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -1343,38 +1361,40 @@ class ImageMediaAlbumBubble extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => onOpenComments?.call(message),
-      child: Container(
-        key: ValueKey('messageCommentsAttachment-${message.id}'),
-        width: width,
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(
-              color: outgoing
-                  ? outgoingTextColor.withValues(alpha: 0.16)
-                  : colors.divider.withValues(alpha: 0.7),
-              width: 0.5,
-            ),
-          ),
-        ),
-        child: Row(
-          children: [
-            AppIcon(HeroAppIcons.comments, size: 18, color: accent),
-            const SizedBox(width: 7),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: foreground,
-                ),
+      child: TapCursor(
+        child: Container(
+          key: ValueKey('messageCommentsAttachment-${message.id}'),
+          width: width,
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(
+                color: outgoing
+                    ? outgoingTextColor.withValues(alpha: 0.16)
+                    : colors.divider.withValues(alpha: 0.7),
+                width: 0.5,
               ),
             ),
-            AppIcon(HeroAppIcons.chevronRight, size: 17, color: accent),
-          ],
+          ),
+          child: Row(
+            children: [
+              AppIcon(HeroAppIcons.comments, size: 18, color: accent),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: foreground,
+                  ),
+                ),
+              ),
+              AppIcon(HeroAppIcons.chevronRight, size: 17, color: accent),
+            ],
+          ),
         ),
       ),
     );

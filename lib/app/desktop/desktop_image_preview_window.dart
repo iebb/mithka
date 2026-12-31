@@ -12,6 +12,7 @@ import '../../chat/media/full_image_viewer.dart' show ImageViewerMessageActions;
 import '../../chat/media/image_edit_view.dart';
 import '../../chat/media/image_text_dialog.dart';
 import '../../chat/media/media_download_service.dart';
+import '../../components/app_actions.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/ui_components.dart';
@@ -284,6 +285,7 @@ class _DesktopImagePreviewWindowAppState
       locale: typographyLocale,
     );
     return WidgetsApp(
+      actions: appActions,
       color: const Color(0xFF0C0D0F),
       debugShowCheckedModeBanner: false,
       title: arguments.title,

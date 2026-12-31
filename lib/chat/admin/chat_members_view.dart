@@ -6,13 +6,18 @@
 //  each user's name/photo/role, and lists them with role tags + online dots.
 //
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
+
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
 import '../../components/desktop_row_actions.dart';
+import '../../components/empty_state.dart';
+import '../../components/list_keyboard.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -91,12 +96,14 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   List<GroupMember> _members = [];
   int _total = 0;
   bool _loading = true;
+  bool _failed = false;
   bool _loadingMore = false;
   bool _hasMore = false;
   int _nextOffset = 0;
   int? _supergroupId;
   bool _isBasicGroup = false;
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   String _searchQuery = '';
   int _searchRunId = 0;
 
@@ -111,7 +118,6 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   bool _isCreator = false;
   int? _selfId;
   bool _isChannel = false;
-  bool _loadFailed = false;
   int? _openRowId;
 
   /// Pins every query this view issues to the account that was active when
@@ -172,6 +178,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
     _accountLease?.release();
     _accountLease = null;
     _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -203,11 +210,20 @@ class _ChatMembersViewState extends State<ChatMembersView> {
     await _load(epoch: epoch);
   }
 
+  void _retry() {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    unawaited(_load());
+  }
+
   Future<void> _load({int? epoch}) async {
     // A result only applies while its epoch is current: a slower earlier
     // search or page load must never repopulate a list a newer request
     // already owns. Null (initial load) always applies.
     final myEpoch = epoch ?? ++_listEpoch;
+    var failed = false;
     try {
       final chat = await _query({'@type': 'getChat', 'chat_id': widget.chatId});
       final type = chat.obj('type');
@@ -243,16 +259,18 @@ class _ChatMembersViewState extends State<ChatMembersView> {
           // getSupergroupMembers only returns an approximate count. Only the
           // member list needs it, and the query can stall behind Telegram's
           // flood limits, so skip it for the administrator and banned lists.
-          int? fullCount;
-          if (!searching && widget.mode == ChatMembersMode.members) {
-            try {
-              final fullInfo = await _query({
-                '@type': 'getSupergroupFullInfo',
-                'supergroup_id': sgid,
-              });
-              fullCount = fullInfo.integer('member_count');
-            } catch (_) {}
-          }
+          // Asked together with the list: one after the other doubles the wait
+          // on a slow network.
+          final fullCountRequest =
+              !searching && widget.mode == ChatMembersMode.members
+              ? _query({
+                  '@type': 'getSupergroupFullInfo',
+                  'supergroup_id': sgid,
+                }).then<int?>(
+                  (info) => info.integer('member_count'),
+                  onError: (Object _) => null,
+                )
+              : Future<int?>.value();
           final res = await _query(
             searching
                 ? {
@@ -280,6 +298,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
                   },
           );
           raw = res.objects('members') ?? const <Map<String, dynamic>>[];
+          final fullCount = await fullCountRequest;
           if (!mounted || myEpoch != _listEpoch) return;
           if (searching) {
             final lookupUserId = telegramUserIdFromQuery(_searchQuery);
@@ -322,16 +341,15 @@ class _ChatMembersViewState extends State<ChatMembersView> {
         }
       }
       await _resolve(raw, epoch: myEpoch);
-      if (mounted && myEpoch == _listEpoch) _loadFailed = false;
-    } catch (_) {
-      // A failed list query is not an empty group: surface the failure with
-      // a retry instead of the "no results" empty state.
-      if (mounted && myEpoch == _listEpoch) {
-        setState(() => _loadFailed = true);
-      }
+    } catch (error) {
+      debugPrint('Members could not be loaded: $error');
+      failed = true;
     }
     if (mounted && myEpoch == _listEpoch) {
-      setState(() => _loading = false);
+      setState(() {
+        _loading = false;
+        _failed = failed;
+      });
     }
   }
 
@@ -745,6 +763,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
           userId: member.id,
           name: member.name,
           status: member.rawStatus,
+          title: member.title ?? '',
           canEdit: _canPromote && _canModerateTarget(member),
           // Target-effective tag editability: includes self retitling and
           // _canManageTags + target editability for others, independent of
@@ -760,6 +779,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
               member.role != MemberRole.owner &&
               member.id != _selfId,
           isChannel: _isChannel,
+          isBasicGroup: _isBasicGroup,
         ),
       ),
     );
@@ -769,7 +789,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   Future<void> _reload() async {
     setState(() {
       _loading = true;
-      _loadFailed = false;
+      _failed = false;
       _members = [];
       _openRowId = null;
     });
@@ -923,6 +943,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
                 key: const ValueKey('chat-members-search'),
                 hintText: AppStringKeys.chatMembersSearchHint,
                 controller: _search,
+                focusNode: _searchFocus,
                 compact: true,
                 onWhite: true,
                 onChanged: _onSearchChanged,
@@ -932,39 +953,11 @@ class _ChatMembersViewState extends State<ChatMembersView> {
           Expanded(
             child: _loading && _visibleMembers.isEmpty
                 ? const Center(child: AppActivityIndicator(size: 24))
-                : _loadFailed && _visibleMembers.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          AppStrings.t(AppStringKeys.groupManagementLoadFailed),
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: c.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        GestureDetector(
-                          key: const ValueKey('chat-members-load-retry'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: _reload,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 18,
-                              vertical: 8,
-                            ),
-                            child: Text(
-                              AppStrings.t(AppStringKeys.groupManagementRetry),
-                              style: TextStyle(
-                                fontSize: 15,
-                                color: AppTheme.brand,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                : _failed && _visibleMembers.isEmpty
+                ? AppEmptyState.failed(
+                    title: AppStringKeys.groupManagementLoadFailed,
+                    actionKey: const ValueKey('chat-members-load-retry'),
+                    onRetry: _retry,
                   )
                 : _visibleMembers.isEmpty
                 ? Center(
@@ -980,110 +973,119 @@ class _ChatMembersViewState extends State<ChatMembersView> {
                       }
                       return false;
                     },
-                    child: ListView.builder(
-                      padding: EdgeInsets.zero,
-                      itemCount: _visibleMembers.length + (_hasMore ? 1 : 0),
-                      itemBuilder: (context, i) {
-                        if (i >= _visibleMembers.length) {
-                          return const SizedBox(
-                            height: 52,
-                            child: Center(
-                              child: AppActivityIndicator(size: 18),
-                            ),
+                    child: ListKeyboard(
+                      field: widget.mode == ChatMembersMode.members
+                          ? _searchFocus
+                          : null,
+                      child: ListView.builder(
+                        padding: EdgeInsets.zero,
+                        itemCount: _visibleMembers.length + (_hasMore ? 1 : 0),
+                        itemBuilder: (context, i) {
+                          if (i >= _visibleMembers.length) {
+                            return const SizedBox(
+                              height: 52,
+                              child: Center(
+                                child: AppActivityIndicator(size: 18),
+                              ),
+                            );
+                          }
+                          final m = _visibleMembers[i];
+                          final leadingActions = <MemberRowAction>[
+                            if (_canPromote && m.role == MemberRole.member)
+                              MemberRowAction(
+                                title: AppStringKeys.chatMembersPromote,
+                                icon: HeroAppIcons.userPlus,
+                                color: AppTheme.brand,
+                                onTap: () => _openAdministratorEditor(m),
+                              ),
+                            if (_canEditNameplate(m) &&
+                                m.role == MemberRole.admin)
+                              MemberRowAction(
+                                title: AppStringKeys.chatMembersSetTitle,
+                                icon: HeroAppIcons.idBadge,
+                                color: const Color(0xFF16A085),
+                                onTap: () => _editTitle(m),
+                              ),
+                            if (_canManageTags && m.role == MemberRole.member)
+                              MemberRowAction(
+                                title: AppStringKeys.chatMembersMemberTag,
+                                icon: HeroAppIcons.idBadge,
+                                color: const Color(0xFF16A085),
+                                onTap: () => _editMemberTag(m),
+                              ),
+                          ];
+                          final trailingActions = <MemberRowAction>[
+                            if (widget.mode == ChatMembersMode.banned &&
+                                _canRemove &&
+                                _canModerateTarget(m))
+                              MemberRowAction(
+                                title: AppStringKeys.chatMembersUnban,
+                                icon: HeroAppIcons.circleCheck,
+                                color: AppTheme.brand,
+                                onTap: () => _unbanMember(m),
+                              )
+                            else if (widget.mode ==
+                                    ChatMembersMode.administrators &&
+                                _canPromote &&
+                                m.role == MemberRole.admin &&
+                                _canModerateTarget(m))
+                              MemberRowAction(
+                                title: AppStringKeys.chatMembersDemote,
+                                icon: HeroAppIcons.circleMinus,
+                                color: AppTheme.tagRed,
+                                onTap: () => _confirmDemote(m),
+                              )
+                            else if (_isRestricted(m) &&
+                                _canRestrict &&
+                                _canModerateTarget(m))
+                              MemberRowAction(
+                                title: AppStringKeys.chatMembersUnrestrict,
+                                icon: HeroAppIcons.check,
+                                color: const Color(0xFF16A085),
+                                onTap: () => _unrestrict(m),
+                              )
+                            else ...[
+                              if (_canRestrict && _canModerateTarget(m))
+                                MemberRowAction(
+                                  title: AppStringKeys.chatMembersRestrict,
+                                  icon: HeroAppIcons.microphoneSlash,
+                                  color: AppTheme.tagRed,
+                                  onTap: () => _restrict(m),
+                                ),
+                              if (_canRemove && _canModerateTarget(m))
+                                MemberRowAction(
+                                  title: AppStringKeys.chatInfoRemove,
+                                  icon: HeroAppIcons.trash,
+                                  color: AppTheme.tagRed,
+                                  onTap: () => _confirmRemove(m),
+                                ),
+                            ],
+                          ];
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ListKeyboardRow(
+                                id: m.id,
+                                child: MemberActionRow(
+                                  rowId: m.id,
+                                  openRowId: _openRowId,
+                                  onOpenChanged: (id) =>
+                                      setState(() => _openRowId = id),
+                                  leadingActions: leadingActions,
+                                  trailingActions: trailingActions,
+                                  onTap:
+                                      widget.mode ==
+                                          ChatMembersMode.administrators
+                                      ? () => _openAdministratorRow(m)
+                                      : () => _openMemberProfile(m),
+                                  child: _memberRow(m),
+                                ),
+                              ),
+                              const InsetDivider(leadingInset: 70),
+                            ],
                           );
-                        }
-                        final m = _visibleMembers[i];
-                        final leadingActions = <MemberRowAction>[
-                          if (_canPromote && m.role == MemberRole.member)
-                            MemberRowAction(
-                              title: AppStringKeys.chatMembersPromote,
-                              icon: HeroAppIcons.userPlus,
-                              color: AppTheme.brand,
-                              onTap: () => _openAdministratorEditor(m),
-                            ),
-                          if (_canEditNameplate(m) &&
-                              m.role == MemberRole.admin)
-                            MemberRowAction(
-                              title: AppStringKeys.chatMembersSetTitle,
-                              icon: HeroAppIcons.idBadge,
-                              color: const Color(0xFF16A085),
-                              onTap: () => _editTitle(m),
-                            ),
-                          if (_canManageTags && m.role == MemberRole.member)
-                            MemberRowAction(
-                              title: AppStringKeys.chatMembersMemberTag,
-                              icon: HeroAppIcons.idBadge,
-                              color: const Color(0xFF16A085),
-                              onTap: () => _editMemberTag(m),
-                            ),
-                        ];
-                        final trailingActions = <MemberRowAction>[
-                          if (widget.mode == ChatMembersMode.banned &&
-                              _canRemove &&
-                              _canModerateTarget(m))
-                            MemberRowAction(
-                              title: AppStringKeys.chatMembersUnban,
-                              icon: HeroAppIcons.circleCheck,
-                              color: AppTheme.brand,
-                              onTap: () => _unbanMember(m),
-                            )
-                          else if (widget.mode ==
-                                  ChatMembersMode.administrators &&
-                              _canPromote &&
-                              m.role == MemberRole.admin &&
-                              _canModerateTarget(m))
-                            MemberRowAction(
-                              title: AppStringKeys.chatMembersDemote,
-                              icon: HeroAppIcons.circleMinus,
-                              color: AppTheme.tagRed,
-                              onTap: () => _confirmDemote(m),
-                            )
-                          else if (_isRestricted(m) &&
-                              _canRestrict &&
-                              _canModerateTarget(m))
-                            MemberRowAction(
-                              title: AppStringKeys.chatMembersUnrestrict,
-                              icon: HeroAppIcons.check,
-                              color: const Color(0xFF16A085),
-                              onTap: () => _unrestrict(m),
-                            )
-                          else ...[
-                            if (_canRestrict && _canModerateTarget(m))
-                              MemberRowAction(
-                                title: AppStringKeys.chatMembersRestrict,
-                                icon: HeroAppIcons.microphoneSlash,
-                                color: AppTheme.tagRed,
-                                onTap: () => _restrict(m),
-                              ),
-                            if (_canRemove && _canModerateTarget(m))
-                              MemberRowAction(
-                                title: AppStringKeys.chatInfoRemove,
-                                icon: HeroAppIcons.trash,
-                                color: AppTheme.tagRed,
-                                onTap: () => _confirmRemove(m),
-                              ),
-                          ],
-                        ];
-                        return Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            MemberActionRow(
-                              rowId: m.id,
-                              openRowId: _openRowId,
-                              onOpenChanged: (id) =>
-                                  setState(() => _openRowId = id),
-                              leadingActions: leadingActions,
-                              trailingActions: trailingActions,
-                              onTap:
-                                  widget.mode == ChatMembersMode.administrators
-                                  ? () => _openAdministratorRow(m)
-                                  : () => _openMemberProfile(m),
-                              child: _memberRow(m),
-                            ),
-                            const InsetDivider(leadingInset: 70),
-                          ],
-                        );
-                      },
+                        },
+                      ),
                     ),
                   ),
           ),
@@ -1330,11 +1332,7 @@ class _MemberActionRowState extends State<MemberActionRow> {
       );
       return DesktopRowActionRegion(
         actions: actions,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: content,
-        ),
+        child: AppInteractiveSurface(onTap: widget.onTap, child: content),
       );
     }
     return ClipRect(

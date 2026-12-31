@@ -360,6 +360,14 @@ extension _ChatViewChrome on _ChatViewState {
                   // row is a pointer gesture, so the menu has to open where
                   // the finger is, not at the row's box.
                   child: GestureDetector(
+                    onSecondaryTapUp: topic == null
+                        ? null
+                        : (details) => unawaited(
+                            _showTopicMenu(
+                              topic,
+                              details.globalPosition & Size.zero,
+                            ),
+                          ),
                     onLongPressStart: topic == null
                         ? null
                         : (details) {
@@ -371,27 +379,41 @@ extension _ChatViewChrome on _ChatViewState {
                               ),
                             );
                           },
-                    child: ListTile(
-                      leading: _forumTopicIcon(topic, all, c, current: current),
-                      title: Text(
-                        (all ? AppStringKeys.topicChatAllTopics : topic!.name)
-                            .l10n(context),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: current ? AppTheme.brand : c.textPrimary,
-                          fontSize: 16,
-                          fontWeight: current ? FontWeight.w500 : null,
-                        ),
-                      ),
-                      // The centered sheet variant lays tiles out at a narrow
-                      // width; an unsized badge can exceed the whole row, so
-                      // wrap the trailing slot in a bounded box.
-                      trailing: _topicSelectorTrailing(topic, all, current),
+                    child: AppInteractiveSurface(
                       onTap: () {
                         Navigator.of(sheetContext).pop();
                         _openTopicTranscript(topic?.id);
                       },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.xl,
+                          vertical: AppSpacing.md,
+                        ),
+                        child: Row(
+                          children: [
+                            _forumTopicIcon(topic, all, c, current: current),
+                            const SizedBox(width: AppSpacing.lg),
+                            Expanded(
+                              child: Text(
+                                (all
+                                        ? AppStringKeys.topicChatAllTopics
+                                        : topic!.name)
+                                    .l10n(context),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: current
+                                      ? AppTheme.brand
+                                      : c.textPrimary,
+                                  fontSize: 16,
+                                  fontWeight: current ? FontWeight.w500 : null,
+                                ),
+                              ),
+                            ),
+                            ?_topicSelectorTrailing(topic, all, current),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 );
@@ -1047,6 +1069,12 @@ extension _ChatViewChrome on _ChatViewState {
   );
   Future<void> _markAllMentionsRead() async {
     if (!await _vm.markAllMentionsRead() && mounted) {
+      showToast(context, AppStrings.t(AppStringKeys.channelMarkAllReadFailed));
+    }
+  }
+
+  Future<void> _markAllPollVotesRead() async {
+    if (!await _vm.markPollVotesRead() && mounted) {
       showToast(context, AppStrings.t(AppStringKeys.channelMarkAllReadFailed));
     }
   }

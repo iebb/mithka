@@ -7,7 +7,9 @@ import 'package:intl/intl.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/desktop_affordances.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/ui_components.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
@@ -575,8 +577,10 @@ class _MessageSendOptionsSheetState extends State<_MessageSendOptionsSheet> {
                                 : widget.effects[index - 1];
                             final selected =
                                 _value.effectId == (effect?.id ?? 0);
-                            return GestureDetector(
-                              behavior: HitTestBehavior.opaque,
+                            return AppInteractiveSurface(
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.card,
+                              ),
                               onTap: () => setState(
                                 () => _value = _value.copyWith(
                                   effectId: effect?.id ?? 0,
@@ -618,8 +622,8 @@ class _MessageSendOptionsSheetState extends State<_MessageSendOptionsSheet> {
                     ],
                     if (widget.onOpenScheduledMessages != null) ...[
                       const SizedBox(height: 10),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      AppInteractiveSurface(
+                        borderRadius: BorderRadius.circular(AppRadius.card),
                         onTap: () {
                           widget.onOpenScheduledMessages?.call();
                         },
@@ -656,29 +660,12 @@ class _MessageSendOptionsSheetState extends State<_MessageSendOptionsSheet> {
               ),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
-                child: GestureDetector(
+                child: SettingsButton(
                   key: const ValueKey('messageSendOptionsConfirm'),
-                  behavior: HitTestBehavior.opaque,
+                  label: _value.hasScheduling
+                      ? AppStringKeys.messageSendOptionsSchedule
+                      : AppStringKeys.composerSend,
                   onTap: () => widget.onSubmit(_value),
-                  child: Container(
-                    height: 50,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: AppTheme.brand,
-                      borderRadius: BorderRadius.circular(AppRadius.card),
-                    ),
-                    child: Text(
-                      (_value.hasScheduling
-                              ? AppStringKeys.messageSendOptionsSchedule
-                              : AppStringKeys.composerSend)
-                          .l10n(context),
-                      style: TextStyle(
-                        color: AppTheme.onBrand,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
                 ),
               ),
             ),
@@ -754,8 +741,8 @@ class _MessageSendOptionsSheetState extends State<_MessageSendOptionsSheet> {
     required String title,
     required bool value,
     required ValueChanged<bool> onChanged,
-  }) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  }) => AppInteractiveSurface(
+    borderRadius: BorderRadius.circular(AppRadius.card),
     onTap: () => onChanged(!value),
     child: Container(
       height: 52,
@@ -781,8 +768,8 @@ class _MessageSendOptionsSheetState extends State<_MessageSendOptionsSheet> {
   );
 
   Widget _choice(String label, bool selected, VoidCallback onTap) =>
-      GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      AppInteractiveSurface(
+        borderRadius: BorderRadius.circular(AppRadius.control),
         onTap: onTap,
         child: Container(
           height: 38,
@@ -1059,6 +1046,9 @@ class _OwnedSchedulePickerState extends State<_OwnedSchedulePicker> {
                     children: [
                       _OwnedIconButton(
                         icon: HeroAppIcons.chevronLeft,
+                        label: AppStrings.t(
+                          AppStringKeys.musicPlayerPreviousTrack,
+                        ),
                         onTap: () => _changeMonth(-1),
                       ),
                       Expanded(
@@ -1073,6 +1063,7 @@ class _OwnedSchedulePickerState extends State<_OwnedSchedulePicker> {
                       ),
                       _OwnedIconButton(
                         icon: HeroAppIcons.chevronRight,
+                        label: AppStrings.t(AppStringKeys.musicPlayerNextTrack),
                         onTap: () => _changeMonth(1),
                       ),
                     ],
@@ -1182,8 +1173,7 @@ class _OwnedSchedulePickerState extends State<_OwnedSchedulePicker> {
         final inMonth = _sameMonth(day, _visibleMonth);
         final selected = _sameDay(day, _selectedDay);
         final c = context.colors;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        return AppInteractiveSurface(
           onTap: enabled ? () => _selectDay(day) : null,
           child: Center(
             child: Container(
@@ -1218,14 +1208,20 @@ class _OwnedSchedulePickerState extends State<_OwnedSchedulePicker> {
 }
 
 class _OwnedIconButton extends StatelessWidget {
-  const _OwnedIconButton({required this.icon, required this.onTap});
+  const _OwnedIconButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
+  final String label;
   final AppIconData icon;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  Widget build(BuildContext context) => LabeledTap(
+    label: label,
+    borderRadius: BorderRadius.circular(AppRadius.md),
     onTap: onTap,
     child: SizedBox(
       width: 40,
@@ -1260,7 +1256,11 @@ class _OwnedTimeStepper extends StatelessWidget {
       ),
       child: Row(
         children: [
-          _OwnedIconButton(icon: HeroAppIcons.minus, onTap: onDecrease),
+          _OwnedIconButton(
+            icon: HeroAppIcons.minus,
+            label: AppStrings.t(AppStringKeys.messageSendOptionsLess),
+            onTap: onDecrease,
+          ),
           Expanded(
             child: Text(
               value,
@@ -1271,7 +1271,11 @@ class _OwnedTimeStepper extends StatelessWidget {
               ),
             ),
           ),
-          _OwnedIconButton(icon: HeroAppIcons.plus, onTap: onIncrease),
+          _OwnedIconButton(
+            icon: HeroAppIcons.plus,
+            label: AppStrings.t(AppStringKeys.messageSendOptionsMore),
+            onTap: onIncrease,
+          ),
         ],
       ),
     );
@@ -1293,8 +1297,8 @@ class _OwnedPickerAction extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  Widget build(BuildContext context) => AppInteractiveSurface(
+    borderRadius: BorderRadius.circular(AppRadius.card),
     onTap: onTap,
     child: Container(
       height: 48,

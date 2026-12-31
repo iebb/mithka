@@ -27,6 +27,7 @@ import '../../auth/account_store.dart';
 import '../../chats/qr_scanner_view.dart';
 import '../../components/app_confirm_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/error_toast.dart';
 import '../../components/toast.dart';
 import '../../moments/story_authoring_view.dart';
@@ -1380,8 +1381,10 @@ class _TelegramMiniAppViewState extends State<TelegramMiniAppView>
       final accepted = await showAppConfirmDialog(
         context,
         title: customEmojiId == 0
-            ? 'Remove your emoji status?'
-            : '${widget.launch.title} suggests a new emoji status.',
+            ? AppStrings.t(AppStringKeys.miniAppRemoveEmojiStatus)
+            : AppStrings.t(AppStringKeys.miniAppSetEmojiStatus, {
+                'value1': widget.launch.title,
+              }),
         confirmText: AppStringKeys.confirmContinue,
       );
       if (!accepted) {
@@ -2352,19 +2355,16 @@ class _MiniAppNativeDialogAction extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: label,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Center(
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppTextStyle.bodyLarge(color, weight: AppTextWeight.medium),
-        ),
+  Widget build(BuildContext context) => AppInteractiveSurface(
+    semanticLabel: label,
+
+    onTap: onTap,
+    child: Center(
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppTextStyle.bodyLarge(color, weight: AppTextWeight.medium),
       ),
     ),
   );
@@ -2473,18 +2473,15 @@ class _MiniAppToolbarAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onPressed,
-        child: SizedBox(
-          width: 42,
-          height: 44,
-          child: Center(
-            child: AppIcon(icon, size: size, color: context.colors.textPrimary),
-          ),
+    return AppInteractiveSurface(
+      semanticLabel: label,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      onTap: onPressed,
+      child: SizedBox(
+        width: 42,
+        height: 44,
+        child: Center(
+          child: AppIcon(icon, size: size, color: context.colors.textPrimary),
         ),
       ),
     );
@@ -2555,58 +2552,56 @@ class _MiniAppBottomButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final background = state.color ?? fallbackColor;
     final foreground = state.textColor ?? fallbackTextColor;
-    return Semantics(
-      button: true,
+    return AppInteractiveSurface(
+      semanticLabel: state.text,
       enabled: onPressed != null,
-      label: state.text,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onPressed,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          width: double.infinity,
-          height: 46,
+
+      borderRadius: BorderRadius.circular(AppRadius.control),
+      onTap: onPressed,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        width: double.infinity,
+        height: 46,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: onPressed == null
+              ? background.withValues(alpha: 0.45)
+              : background,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+        ),
+        child: Stack(
           alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: onPressed == null
-                ? background.withValues(alpha: 0.45)
-                : background,
-            borderRadius: BorderRadius.circular(AppRadius.control),
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              if (state.hasShineEffect)
-                Positioned.fill(child: _MiniAppButtonShine(color: foreground)),
-              if (state.isProgressVisible)
-                _MiniAppProgressGlyph(color: foreground)
-              else
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (state.iconCustomEmojiId != 0) ...[
-                      CustomEmojiView(
-                        id: state.iconCustomEmojiId,
-                        color: foreground,
-                      ),
-                      const SizedBox(width: 7),
-                    ],
-                    Flexible(
-                      child: Text(
-                        state.text,
-                        style: TextStyle(
-                          color: onPressed == null
-                              ? foreground.withValues(alpha: 0.72)
-                              : foreground,
-                          fontSize: 16,
-                          fontWeight: context.appFontWeight(FontWeight.w500),
-                        ),
+          children: [
+            if (state.hasShineEffect)
+              Positioned.fill(child: _MiniAppButtonShine(color: foreground)),
+            if (state.isProgressVisible)
+              _MiniAppProgressGlyph(color: foreground)
+            else
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (state.iconCustomEmojiId != 0) ...[
+                    CustomEmojiView(
+                      id: state.iconCustomEmojiId,
+                      color: foreground,
+                    ),
+                    const SizedBox(width: 7),
+                  ],
+                  Flexible(
+                    child: Text(
+                      state.text,
+                      style: TextStyle(
+                        color: onPressed == null
+                            ? foreground.withValues(alpha: 0.72)
+                            : foreground,
+                        fontSize: 16,
+                        fontWeight: context.appFontWeight(FontWeight.w500),
                       ),
                     ),
-                  ],
-                ),
-            ],
-          ),
+                  ),
+                ],
+              ),
+          ],
         ),
       ),
     );

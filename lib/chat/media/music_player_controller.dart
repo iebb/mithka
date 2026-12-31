@@ -8,16 +8,20 @@
 
 import 'dart:async';
 import 'dart:math';
+
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:heroicons_flutter/heroicons_flutter.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../app/app_navigator.dart';
 import '../../app/chat_deep_link_controller.dart';
+import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/full_page_back_swipe.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../media/media_metadata.dart';
@@ -1122,7 +1126,13 @@ class _GlobalMusicPlayerBarState extends State<GlobalMusicPlayerBar> {
         onHorizontalDragCancel: _onHorizontalDragCancel,
         child: SizedBox(
           width: double.infinity,
-          height: musicPlayerBarHeight + widget.bottomPadding,
+          height:
+              AppMetric.rowExtentFor(
+                context,
+                base: musicPlayerBarHeight,
+                lines: const [14, 12],
+              ) +
+              widget.bottomPadding,
           child: ClipRect(
             child: Stack(
               fit: StackFit.expand,
@@ -1224,8 +1234,7 @@ class _MusicPlayerBarContents extends StatelessWidget {
         _MusicCover(music: music, size: 40),
         const SizedBox(width: 10),
         Expanded(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          child: AppInteractiveSurface(
             onTap: () => _openOriginal(message),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -1607,8 +1616,7 @@ class _MusicMiniPlayerCardState extends State<MusicMiniPlayerCard> {
           _MusicCover(music: music, size: 40),
           const SizedBox(width: 8),
           Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            child: AppInteractiveSurface(
               onTap: () => _openOriginal(message),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -1645,8 +1653,7 @@ class _MusicMiniPlayerCardState extends State<MusicMiniPlayerCard> {
 
   Widget _pill(BuildContext context, MessageMusic music) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: controller.expand,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -1793,8 +1800,13 @@ class _CollapsedMusicPlayer extends StatelessWidget {
           alignment: Alignment.center,
           children: [
             _MusicCover(music: music, size: 52),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            LabeledTap(
+              label: AppStrings.t(
+                controller.isPlaying
+                    ? AppStringKeys.musicPlayerPause
+                    : AppStringKeys.musicPlayerPlay,
+              ),
+              borderRadius: BorderRadius.circular(AppRadius.card),
               onTap: controller.toggleCurrent,
               child: Container(
                 width: 52,
@@ -2159,20 +2171,16 @@ class _MiniButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
+    return AppInteractiveSurface(
+      semanticLabel: tooltip,
       enabled: onTap != null,
-      label: tooltip,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Opacity(
-          opacity: onTap == null ? 0.42 : 1,
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: Center(child: child),
-          ),
+      onTap: onTap,
+      child: Opacity(
+        opacity: onTap == null ? 0.42 : 1,
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Center(child: child),
         ),
       ),
     );
@@ -2373,8 +2381,7 @@ class _MusicQueueSheetState extends State<_MusicQueueSheet> {
                       Row(
                         children: [
                           Expanded(
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
+                            child: AppInteractiveSurface(
                               onTap: controller.cycleMode,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
@@ -2388,11 +2395,15 @@ class _MusicQueueSheetState extends State<_MusicQueueSheet> {
                                       color: c.textSecondary,
                                     ),
                                     const SizedBox(width: 8),
-                                    Text(
-                                      _modeLabel(controller.mode),
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: c.textSecondary,
+                                    Flexible(
+                                      child: Text(
+                                        _modeLabel(controller.mode),
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: c.textSecondary,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
                                   ],
@@ -2676,8 +2687,8 @@ class _MusicPlaylistsSheet extends StatelessWidget {
                         style: TextStyle(fontSize: 14, color: c.textSecondary),
                       ),
                       const SizedBox(height: 18),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      AppInteractiveSurface(
+                        borderRadius: BorderRadius.circular(AppRadius.xl),
                         onTap: () => unawaited(_create(context)),
                         child: Container(
                           height: 42,
@@ -2715,8 +2726,7 @@ class _MusicPlaylistsSheet extends StatelessWidget {
                     ),
                     itemBuilder: (context, index) {
                       final playlist = controller.playlists[index];
-                      return GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      return AppInteractiveSurface(
                         onTap: () => unawaited(_select(context, playlist)),
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(18, 12, 14, 12),
@@ -2789,205 +2799,14 @@ class _MusicPlaylistsSheet extends StatelessWidget {
   }
 }
 
-class _CreatePlaylistDialog extends StatefulWidget {
-  const _CreatePlaylistDialog();
-
-  @override
-  State<_CreatePlaylistDialog> createState() => _CreatePlaylistDialogState();
-}
-
-class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
-  late final TextEditingController _controller = TextEditingController()
-    ..addListener(_handleTextChanged);
-  final FocusNode _focusNode = FocusNode();
-
-  bool get _canCreate => _controller.text.trim().isNotEmpty;
-
-  void _handleTextChanged() => setState(() {});
-
-  void _submit() {
-    final value = _controller.text.trim();
-    if (value.isNotEmpty) Navigator.of(context).pop(value);
-  }
-
-  @override
-  void dispose() {
-    _controller
-      ..removeListener(_handleTextChanged)
-      ..dispose();
-    _focusNode.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-    return AnimatedPadding(
-      duration: const Duration(milliseconds: 160),
-      curve: Curves.easeOut,
-      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + keyboardInset),
-      child: Center(
-        child: Container(
-          width: min(MediaQuery.sizeOf(context).width - 40, 360),
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-          decoration: BoxDecoration(
-            color: c.card,
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            boxShadow: [
-              BoxShadow(
-                color: _musicBlack.withValues(alpha: 0.18),
-                blurRadius: 28,
-                offset: const Offset(0, 12),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                AppStrings.t(AppStringKeys.musicPlayerCreatePlaylist),
-                style: TextStyle(
-                  color: c.textPrimary,
-                  fontSize: 19,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                height: 46,
-                alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color: c.insetFill,
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                ),
-                child: Stack(
-                  alignment: Alignment.centerLeft,
-                  children: [
-                    if (_controller.text.isEmpty)
-                      IgnorePointer(
-                        child: Text(
-                          AppStrings.t(AppStringKeys.musicPlayerPlaylistName),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: c.textTertiary, fontSize: 15),
-                        ),
-                      ),
-                    EditableText(
-                      controller: _controller,
-                      focusNode: _focusNode,
-                      autofocus: true,
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => _submit(),
-                      style: TextStyle(color: c.textPrimary, fontSize: 15),
-                      cursorColor: musicPlayerAccent,
-                      backgroundCursorColor: c.textTertiary,
-                      selectionColor: musicPlayerAccent.withValues(alpha: 0.2),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  _DialogActionButton(
-                    label: AppStrings.t(AppStringKeys.countryPickerCancel),
-                    color: c.textSecondary,
-                    onTap: () => Navigator.of(context).pop(),
-                  ),
-                  const SizedBox(width: 8),
-                  _DialogActionButton(
-                    label: AppStrings.t(
-                      AppStringKeys.musicPlayerCreatePlaylist,
-                    ),
-                    color: _musicWhite,
-                    fillColor: musicPlayerAccent,
-                    enabled: _canCreate,
-                    onTap: _submit,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
+Future<String?> _promptForPlaylistName(BuildContext context) =>
+    showAppTextEntryDialog(
+      context,
+      title: AppStrings.t(AppStringKeys.musicPlayerCreatePlaylist),
+      hint: AppStrings.t(AppStringKeys.musicPlayerPlaylistName),
+      actionLabel: AppStrings.t(AppStringKeys.chatInfoCreate),
+      allowEmpty: false,
     );
-  }
-}
-
-class _DialogActionButton extends StatelessWidget {
-  const _DialogActionButton({
-    required this.label,
-    required this.color,
-    required this.onTap,
-    this.fillColor,
-    this.enabled = true,
-  });
-
-  final String label;
-  final Color color;
-  final Color? fillColor;
-  final VoidCallback onTap;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: enabled ? onTap : null,
-        child: Opacity(
-          opacity: enabled ? 1 : 0.38,
-          child: Container(
-            height: 38,
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 17),
-            decoration: BoxDecoration(
-              color: fillColor,
-              borderRadius: BorderRadius.circular(19),
-            ),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: color,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-Future<String?> _promptForPlaylistName(BuildContext context) async {
-  final value = await showGeneralDialog<String>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: AppStrings.t(AppStringKeys.countryPickerCancel),
-    barrierColor: const Color(0x78000000),
-    transitionDuration: const Duration(milliseconds: 180),
-    pageBuilder: (dialogContext, _, _) => const _CreatePlaylistDialog(),
-    transitionBuilder: (dialogContext, animation, _, child) => FadeTransition(
-      opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
-      child: ScaleTransition(
-        scale: Tween<double>(begin: 0.96, end: 1).animate(
-          CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
-        ),
-        child: child,
-      ),
-    ),
-  );
-  final normalized = value?.trim();
-  return normalized == null || normalized.isEmpty ? null : normalized;
-}
 
 Future<void> _showPlaylistTracks(
   BuildContext context,
@@ -3270,8 +3089,7 @@ class _QueueRow extends StatelessWidget {
     final music = message.music;
     if (music == null) return const SizedBox.shrink();
     final active = controller.current?.music?.file?.id == music.file?.id;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: () {
         Navigator.of(context).pop();
         final play = onPlay;
@@ -3324,23 +3142,20 @@ class _QueueRow extends StatelessWidget {
                 color: musicPlayerAccent,
               ),
             if (onRemove != null && (!active || allowRemovingActive))
-              Semantics(
-                button: true,
-                label: AppStrings.t(
+              AppInteractiveSurface(
+                semanticLabel: AppStrings.t(
                   AppStringKeys.musicPlayerRemoveFromPlaylist,
                 ),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onRemove,
-                  child: SizedBox(
-                    width: 30,
-                    height: 30,
-                    child: Center(
-                      child: AppIcon(
-                        HeroAppIcons.xmark,
-                        size: 14,
-                        color: c.textTertiary,
-                      ),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                onTap: onRemove,
+                child: SizedBox(
+                  width: 30,
+                  height: 30,
+                  child: Center(
+                    child: AppIcon(
+                      HeroAppIcons.xmark,
+                      size: 14,
+                      color: c.textTertiary,
                     ),
                   ),
                 ),
@@ -3362,24 +3177,21 @@ class _SheetIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Semantics(
-      button: true,
+    return AppInteractiveSurface(
+      semanticLabel: tooltip,
       enabled: onTap != null,
-      label: tooltip,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          width: 34,
-          height: 30,
-          child: Center(
-            child: AppIcon(
-              icon,
-              size: 17,
-              color: onTap == null
-                  ? c.textTertiary.withValues(alpha: 0.42)
-                  : c.textTertiary,
-            ),
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      onTap: onTap,
+      child: SizedBox(
+        width: 34,
+        height: 30,
+        child: Center(
+          child: AppIcon(
+            icon,
+            size: 17,
+            color: onTap == null
+                ? c.textTertiary.withValues(alpha: 0.42)
+                : c.textTertiary,
           ),
         ),
       ),

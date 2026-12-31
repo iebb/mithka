@@ -11,6 +11,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/notifications/scope_notification_settings.dart';
@@ -30,6 +31,8 @@ import '../settings/privacy_security/keyword_blocker.dart';
 import '../settings/privacy_security/message_filter_settings.dart';
 import '../tdlib/forum_topic_index.dart';
 import '../tdlib/json_helpers.dart';
+import '../tdlib/message_self_destruct.dart';
+import '../tdlib/peer_trust.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../tdlib/td_requests.dart';
@@ -37,9 +40,11 @@ import '../tdlib/td_user_index.dart';
 import 'ai_translation/ai_reply_service.dart';
 import 'ai_translation/telegram_ai_service.dart';
 import 'ai_translation/unread_chat_summary_models.dart';
+import 'bot_keyboard.dart';
 import 'chat_auto_scroll_policy.dart';
 import 'chat_first_contact_info.dart';
 import 'chat_message_merge.dart';
+import 'chat_notice.dart';
 import 'chat_open_performance.dart';
 import 'chat_send_failure.dart';
 import 'chat_unread_progress.dart';
@@ -60,6 +65,7 @@ import 'messages/message_text_quote.dart';
 import 'messages/pangu_spacing.dart';
 import 'messages/quick_reaction_choice.dart';
 import 'messages/reaction_toggle.dart';
+import 'pending_bot_reply.dart';
 import 'protected_forward.dart';
 import 'secret_chat_service.dart';
 import 'sponsored_messages_cache.dart';
@@ -67,8 +73,8 @@ import 'stickers/gif_item.dart';
 import 'stickers/sticker_item.dart';
 import 'widgets/message_widget_policy.dart';
 
-part 'chat_view_model_actions.dart';
 part 'chat_header_state_cache.dart';
+part 'chat_view_model_actions.dart';
 part 'chat_view_model_header_topics.dart';
 part 'chat_view_model_history_paging.dart';
 part 'chat_view_model_sending.dart';
@@ -495,12 +501,29 @@ class ChatViewModel extends ChangeNotifier {
   TdFileRef? peerPhoto;
 
   ChatFirstContactInfo? firstContactInfo;
+  ChatNotices notices = const ChatNotices();
 
   ChatKind? chatKind;
 
   bool isGroup = false;
 
   int memberCount = 0;
+
+  /// What a bot is writing at this moment. Kept apart from [messages]: it is
+  /// no message yet and cannot be read, answered or forwarded.
+  final PendingBotReplyController pendingReply = PendingBotReplyController();
+  bool _askedPendingReplyPeriod = false;
+
+  /// The bot keyboard in force under the composer, if any.
+  BotKeyboard? botKeyboard;
+
+  /// Messages wait in this chat for their time to be sent.
+  bool hasScheduledMessages = false;
+
+  /// Members online now, as Telegram reports it while the chat is open.
+  int onlineMemberCount = 0;
+
+  PeerTrust peerTrust = PeerTrust.none;
 
   int? peerUserId;
 
@@ -660,6 +683,9 @@ class ChatViewModel extends ChangeNotifier {
   int unreadMentionCount = 0;
 
   int unreadReactionCount = 0;
+
+  /// Own polls with votes nobody looked at yet.
+  int unreadPollVoteCount = 0;
 
   bool isMarkedUnread = false;
 
@@ -1155,7 +1181,9 @@ class ChatViewModel extends ChangeNotifier {
   /// Subtitle under the title: online/last-seen plus transient chat actions.
   /// Group member count lives in the title, not here.
   String get subtitle {
-    final base = isGroup || peerIsBot
+    final base = isGroup && !isChannel && onlineMemberCount > 1
+        ? AppStrings.plural(AppStringKeys.chatMembersOnline, onlineMemberCount)
+        : isGroup || peerIsBot
         ? ''
         : (peerOnline
               ? AppStrings.t(AppStringKeys.presenceOnline)
@@ -1921,6 +1949,7 @@ class ChatViewModel extends ChangeNotifier {
     _typingTimer?.cancel();
     _draftSaveTimer?.cancel();
     _coalescedNotifyTimer?.cancel();
+    pendingReply.dispose();
     for (final waiter in _messageSendWaiters.values) {
       if (!waiter.isCompleted) {
         waiter.completeError(StateError('Chat view model was disposed'));
@@ -2934,12 +2963,116 @@ class ChatViewModel extends ChangeNotifier {
     });
   }
 
-  bool sendKeyboardButtonText(String text) {
+  Future<void> _loadBotKeyboard(int messageId) async {
+    if (messageId == 0 || isForumTopicTranscript) {
+      if (messageId == 0) _applyBotKeyboard(null);
+      return;
+    }
+    try {
+      final raw = await _client.queryTo({
+        '@type': 'getMessage',
+        'chat_id': chatId,
+        'message_id': messageId,
+      }, _accountClientId);
+      if (!_isDisposed) _applyBotKeyboard(raw);
+    } catch (_) {
+      // The message is gone, and its keyboard with it.
+    }
+  }
+
+  void _applyBotKeyboard(Map<String, dynamic>? raw) {
+    final message = raw == null ? null : _parseMessage(raw);
+    final keyboard = message == null ? null : BotKeyboard.parse(raw!, message);
+    if (keyboard == null && botKeyboard == null) return;
+    final isNew = keyboard?.message.id != botKeyboard?.message.id;
+    botKeyboard = keyboard;
+    if (isNew &&
+        keyboard != null &&
+        keyboard.asksForReply &&
+        canSendMessages &&
+        replyTo == null &&
+        editingMessage == null) {
+      setReply(keyboard.message);
+      return;
+    }
+    notifyListeners();
+  }
+
+  void _applyPendingReply(Map<String, dynamic> update) {
+    final reply = PendingBotReply.parse(
+      update,
+      botUserId: peerUserId,
+      // The bubble keeps the time at which the bot began.
+      date:
+          pendingReply.value?.message.date ??
+          DateTime.now().millisecondsSinceEpoch ~/ 1000,
+    );
+    if (reply == null) return;
+    if (isForumTopicTranscript && reply.topicId != forumTopicId) return;
+    pendingReply.show(reply);
+    _resolveRichMessagesIfNeeded([reply.message]);
+    if (_askedPendingReplyPeriod) return;
+    _askedPendingReplyPeriod = true;
+    unawaited(
+      _client
+          .queryTo({
+            '@type': 'getOption',
+            'name': 'pending_text_message_period',
+          }, _accountClientId)
+          .then<void>((option) {
+            final seconds = option.integer('value') ?? 0;
+            if (seconds > 0) pendingReply.period = seconds;
+          }, onError: (_) {}),
+    );
+  }
+
+  Future<void> stopPendingReply() async {
+    final reply = pendingReply.value;
+    if (reply == null || !reply.canStop) return;
+    if (reply.staysWhenStopped) {
+      pendingReply.show(reply.stopped());
+    } else {
+      pendingReply.clear();
+    }
+    await _client.queryTo({
+      '@type': 'stopPendingMessage',
+      'chat_id': chatId,
+      'topic_id': reply.topicId == 0
+          ? null
+          : {'@type': 'messageTopicForum', 'forum_topic_id': reply.topicId},
+      'draft_id': reply.draftId,
+    }, _accountClientId);
+  }
+
+  /// Tells Telegram that a one-time keyboard did its job.
+  void finishBotKeyboard(BotKeyboard keyboard) {
+    if (!keyboard.isOneTime) return;
+    botKeyboard = null;
+    notifyListeners();
+    unawaited(
+      _client
+          .queryTo({
+            '@type': 'deleteChatReplyMarkup',
+            'chat_id': chatId,
+            'message_id': keyboard.message.id,
+          }, _accountClientId)
+          .then<void>((_) {}, onError: (_) {}),
+    );
+  }
+
+  /// Sends the text of a bot key. In a group it answers the message the
+  /// keyboard came with, or most bots would never see it.
+  bool sendKeyboardButtonText(String text, {int? replyToMessageId}) {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return false;
     _submitMessageRequestWithoutWaiting({
       '@type': 'sendMessage',
       'chat_id': chatId,
+      if (replyToMessageId != null)
+        'reply_to': {
+          '@type': 'inputMessageReplyToMessage',
+          'message_id': replyToMessageId,
+        },
       'input_message_content': {
         '@type': 'inputMessageText',
         'text': {'@type': 'formattedText', 'text': trimmed},
@@ -2957,16 +3090,25 @@ class ChatViewModel extends ChangeNotifier {
 
   Future<Map<String, dynamic>> answerCallbackButton(
     int messageId,
-    MessageButton button,
-  ) async {
+    MessageButton button, {
+    String? password,
+  }) async {
     final answer = await _client.query({
       '@type': 'getCallbackQueryAnswer',
       'chat_id': chatId,
       'message_id': messageId,
-      'payload': {
-        '@type': 'callbackQueryPayloadData',
-        'data': button.data ?? '',
-      },
+      'payload': button.type == 'inlineKeyboardButtonTypeCallbackGame'
+          ? {
+              '@type': 'callbackQueryPayloadGame',
+              'game_short_name': await _gameShortName(messageId),
+            }
+          : {
+              '@type': password == null
+                  ? 'callbackQueryPayloadData'
+                  : 'callbackQueryPayloadDataWithPassword',
+              'password': ?password,
+              'data': button.data ?? '',
+            },
     });
     await _refreshMessage(messageId);
     unawaited(
@@ -2976,6 +3118,15 @@ class ChatViewModel extends ChangeNotifier {
       ),
     );
     return answer;
+  }
+
+  Future<String> _gameShortName(int messageId) async {
+    final raw = await _client.query({
+      '@type': 'getMessage',
+      'chat_id': chatId,
+      'message_id': messageId,
+    });
+    return raw.obj('content')?.obj('game')?.str('short_name') ?? '';
   }
 
   Future<void> _refreshMessage(int messageId) async {
@@ -3478,9 +3629,111 @@ class ChatViewModel extends ChangeNotifier {
     _removeMessages(ids);
   }
 
-  Future<void> reportMessage(ChatMessage message) async {
-    await _reportTelegramContent(message);
+  /// Hides the bar Telegram put above the chat, on every device.
+  void dismissActionBar() {
+    notices = notices.withoutActionBar();
+    notifyListeners();
+    _client.send({'@type': 'removeChatActionBar', 'chat_id': chatId});
   }
+
+  /// One step of reporting the whole chat; see `runReportFlow`.
+  Future<Map<String, dynamic>> reportChat({
+    required String optionId,
+    required String text,
+  }) => _client.queryTo({
+    '@type': 'reportChat',
+    'chat_id': chatId,
+    'message_ids': const <int>[],
+    'option_id': optionId,
+    'text': text,
+  }, _accountClientId);
+
+  /// Back to the main list, and with the usual notifications: a chat that was
+  /// archived by itself was muted with it.
+  Future<void> unarchive() async {
+    await _client.queryTo({
+      '@type': 'addChatToList',
+      'chat_id': chatId,
+      'chat_list': {'@type': 'chatListMain'},
+    }, _accountClientId);
+    await _client.queryTo({
+      '@type': 'setChatNotificationSettings',
+      'chat_id': chatId,
+      'notification_settings': inheritedChatNotificationSettings(
+        muteFor: 0,
+        useDefaultMuteFor: true,
+      ),
+    }, _accountClientId);
+  }
+
+  /// Tells Telegram that [message] was looked at or listened to: the sender
+  /// sees it, and the time of something that goes by itself starts to run.
+  void reportContentOpened(ChatMessage message) {
+    if (message.id <= 0 || isPendingChatMessage(message)) return;
+    // Something that must go is always reported; hiding that it was opened
+    // would keep it.
+    if (message.selfDestruct == null &&
+        allowTelegramTosViolations &&
+        GhostModeController.shared.shouldBlockRead(chatId).isBlock) {
+      return;
+    }
+    if (!message.isOutgoing) _markContentOpened(message.id);
+    unawaited(
+      _client
+          .queryTo({
+            '@type': 'openMessageContent',
+            'chat_id': message.chatId ?? chatId,
+            'message_id': message.id,
+          }, _accountClientId)
+          .then<void>(
+            (_) {},
+            onError: (Object error) {
+              debugPrint('Reporting opened content failed: $error');
+            },
+          ),
+    );
+  }
+
+  void _markContentOpened(int messageId) {
+    var changed = false;
+    for (final message in _messageRefs(messageId)) {
+      final voice = message.voice;
+      if (voice != null && !voice.isListened) {
+        voice.isListened = true;
+        changed = true;
+      }
+      if (!message.isVideoNoteViewed) {
+        message.isVideoNoteViewed = true;
+        changed = true;
+      }
+    }
+    if (changed) notifyListeners();
+  }
+
+  /// Drops self-destructing media that was seen, without waiting for Telegram
+  /// to confirm it.
+  void forgetSelfDestruct(ChatMessage message) {
+    MessageSelfDestruct.markSpent(message);
+    unawaited(_refreshMessage(message.id));
+  }
+
+  /// The account that owns this pane, as Telegram describes it.
+  Future<Map<String, dynamic>> ownUser() =>
+      _client.queryTo({'@type': 'getMe'}, _accountClientId);
+
+  /// One step of reporting [message]; see `runReportFlow`. The write stays on
+  /// the client that owns this pane, however long the questions take.
+  Future<Map<String, dynamic>> reportMessage(
+    ChatMessage message, {
+    String optionId = '',
+    String text = '',
+  }) => _client.queryTo({
+    '@type': 'reportChat',
+    'chat_id': chatId,
+    'message_ids': [message.id],
+    'option_id': optionId,
+    'text': text,
+  }, _accountClientId);
 
   /// Reports one sender's reaction on a message. The caller must have checked
   /// the message's `can_report_reactions` property first; the write stays on
@@ -3520,11 +3773,6 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> blockAndReportSender(ChatMessage message) async {
-    await blockSender(message);
-    unawaited(_reportTelegramContent(message).catchError((_) {}));
-  }
-
   Map<String, dynamic>? _messageSenderFor(ChatMessage message) {
     final senderId = message.senderId;
     if (senderId == null) return null;
@@ -3532,23 +3780,6 @@ class ChatViewModel extends ChangeNotifier {
       return {'@type': 'messageSenderUser', 'user_id': senderId};
     }
     return {'@type': 'messageSenderChat', 'chat_id': senderId};
-  }
-
-  Future<void> _reportTelegramContent(ChatMessage message) async {
-    final sender = _messageSenderFor(message);
-    final base = <String, dynamic>{
-      '@type': 'reportChat',
-      'chat_id': chatId,
-      'message_ids': [message.id],
-      'sender_id': sender,
-      'option_id': '',
-      'text': 'Objectionable or abusive content reported from Mithka.',
-    };
-    final result = await _client.query(base);
-    if (result.type != 'reportChatResultOptionRequired') return;
-    final options = result.objects('options') ?? const <Map<String, dynamic>>[];
-    if (options.isEmpty) return;
-    await _client.query({...base, 'option_id': options.first['id'] ?? ''});
   }
 
   Future<void> editMessageText(
@@ -3796,6 +4027,8 @@ class ChatViewModel extends ChangeNotifier {
     'updateChatUnreadMentionCount',
     'updateMessageMentionRead',
     'updateChatUnreadReactionCount',
+    'updateChatUnreadPollVoteCount',
+    'updateMessageContainsUnreadPollVotes',
     'updateMessageUnreadReactions',
     'updateMessageSendSucceeded',
     'updateMessageSendAcknowledged',
@@ -3827,9 +4060,17 @@ class ChatViewModel extends ChangeNotifier {
     'updateUserStatus',
     'updateMessageEdited',
     'updateMessageInteractionInfo',
+    'updateMessageContentOpened',
     'updateMessageIsPinned',
     'updateAvailableMessageEffects',
-    'updateBlockMessageSender',
+    'updateChatBlockList',
+    'updateChatPendingJoinRequests',
+    'updateChatVideoChat',
+    'updateChatReplyMarkup',
+    'updatePendingMessage',
+    'updateChatHasScheduledMessages',
+    'updateMessageFactCheck',
+    'updateChatOnlineMemberCount',
   ];
 
   // MARK: - Reactions
@@ -4919,7 +5160,7 @@ class ChatViewModel extends ChangeNotifier {
     final blockedUserService = BlockedUserService.shared;
     // The full pass re-evaluates blockedByUser for the whole transcript. The
     // other inputs to it announce themselves (KeywordBlocker notifies,
-    // updateBlockMessageSender reloads), but this toggle does not, so a change
+    // updateChatBlockList reloads), but this toggle does not, so a change
     // has to fall back.
     if (blockedUserService.enabled != _marksBlockedUsers) {
       _applyKeywordFilter();

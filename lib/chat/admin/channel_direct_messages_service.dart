@@ -1,7 +1,10 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+
 import '../../config/build_flags.dart';
 import '../../settings/privacy_security/ghost_mode_controller.dart';
+import '../../tdlib/edited_formatted_text.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -755,27 +758,39 @@ class ChannelDirectMessageTopicController extends ChangeNotifier {
     await _refreshMessage(messageId);
   }
 
-  Future<void> editText(int messageId, String text) async {
+  Future<void> editText(ChatMessage message, String text) async {
     await _client.query({
       '@type': 'editMessageText',
       'chat_id': chatId,
-      'message_id': messageId,
+      'message_id': message.id,
       'input_message_content': {
         '@type': 'inputMessageText',
-        'text': {'@type': 'formattedText', 'text': text.trim()},
+        'text': editedFormattedText({
+          'text': message.text,
+          'entities': [
+            for (final entity in message.textEntities) entity.toTdJson(),
+          ],
+        }, text.trim()),
       },
     });
-    await _refreshMessage(messageId);
+    await _refreshMessage(message.id);
   }
 
-  Future<void> saveDraft(String text) => _client.query(
-    directMessagesTopicDraftRequest(
-      chatId: chatId,
-      topicId: topicId,
-      text: text,
-      date: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-    ),
-  );
+  Future<void> saveDraft(String text) async {
+    try {
+      await _client.query(
+        directMessagesTopicDraftRequest(
+          chatId: chatId,
+          topicId: topicId,
+          text: text,
+          date: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        ),
+      );
+    } catch (error) {
+      // The page may be closing already; nobody is left to tell.
+      debugPrint('Saving a direct message draft failed: $error');
+    }
+  }
 
   Future<void> _refreshMessage(int messageId) async {
     final response = await _client.query({

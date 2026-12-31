@@ -56,9 +56,7 @@ class _DesktopDownloadLocationViewState
             children: [
               SettingsRow(
                 title: AppStringKeys.storageDownloadSaveFolder.l10n(context),
-                leading: const SettingsLeadingIcon(
-                  icon: HeroAppIcons.solidFolder,
-                ),
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.folder),
                 subtitle: snapshot.hasError
                     ? AppStringKeys.storageDownloadLocationFailed.l10n(context)
                     : snapshot.data ??

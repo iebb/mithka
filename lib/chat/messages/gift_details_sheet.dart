@@ -7,10 +7,13 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/labeled_tap.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -113,9 +116,10 @@ class GiftDetailsSheet extends StatelessWidget {
           label: AppStringKeys.musicPlayerClose.l10n(context),
           onTap: () => Navigator.of(context).maybePop(),
           excludeSemantics: true,
-          child: GestureDetector(
+          child: LabeledTap(
+            label: AppStrings.t(AppStringKeys.musicPlayerClose),
             key: const ValueKey('giftDetailsClose'),
-            behavior: HitTestBehavior.opaque,
+            borderRadius: BorderRadius.circular(AppRadius.md),
             onTap: () => Navigator.of(context).maybePop(),
             child: SizedBox.square(
               dimension: _closeHitSize,

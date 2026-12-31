@@ -5,13 +5,14 @@ import '../theme/app_theme.dart';
 import 'app_interactive_surface.dart';
 
 /// Project-styled confirmation dialog without Material or Cupertino widgets.
+/// Without a [cancelText] there is one button, for something to read only.
 Future<bool> showAppConfirmDialog(
   BuildContext context, {
   required String title,
   String? message,
   Widget? content,
   required String confirmText,
-  String cancelText = AppStringKeys.countryPickerCancel,
+  String? cancelText = AppStringKeys.countryPickerCancel,
   AppColors? colors,
   bool destructive = false,
 }) async {
@@ -19,7 +20,7 @@ Future<bool> showAppConfirmDialog(
   final result = await showGeneralDialog<bool>(
     context: context,
     barrierDismissible: true,
-    barrierLabel: cancelText.l10n(context),
+    barrierLabel: (cancelText ?? confirmText).l10n(context),
     barrierColor: const Color(0x99000000),
     transitionDuration: AppMotion.duration(context, AppMotion.responsive),
     pageBuilder: (dialogContext, _, _) => Semantics(
@@ -87,7 +88,7 @@ Future<bool> showAppConfirmDialog(
                     child: const SizedBox(height: 1),
                   ),
                   _DialogActions(
-                    cancelLabel: cancelText.l10n(dialogContext),
+                    cancelLabel: cancelText?.l10n(dialogContext),
                     confirmLabel: confirmText.l10n(dialogContext),
                     cancelColor: c.textSecondary,
                     confirmColor: destructive ? AppTheme.tagRed : c.linkBlue,
@@ -118,7 +119,7 @@ class _DialogActions extends StatelessWidget {
     required this.onConfirm,
   });
 
-  final String cancelLabel;
+  final String? cancelLabel;
   final String confirmLabel;
   final Color cancelColor;
   final Color confirmColor;
@@ -132,18 +133,21 @@ class _DialogActions extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final stackActions = constraints.maxWidth < 300 || scaledBodySize >= 22;
+        final cancelLabel = this.cancelLabel;
+        final confirm = _DialogAction(
+          key: const ValueKey('app-confirm-accept'),
+          label: confirmLabel,
+          color: confirmColor,
+          autofocus: cancelLabel == null,
+          onTap: onConfirm,
+        );
+        if (cancelLabel == null) return confirm;
         final cancel = _DialogAction(
           key: const ValueKey('app-confirm-cancel'),
           label: cancelLabel,
           color: cancelColor,
           autofocus: true,
           onTap: onCancel,
-        );
-        final confirm = _DialogAction(
-          key: const ValueKey('app-confirm-accept'),
-          label: confirmLabel,
-          color: confirmColor,
-          onTap: onConfirm,
         );
 
         if (stackActions) {

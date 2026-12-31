@@ -207,10 +207,6 @@ extension ChatViewModelActions on ChatViewModel {
     _removeMessages(ids);
   }
 
-  Future<void> reportMessage(ChatMessage message) async {
-    await _reportTelegramContent(message);
-  }
-
   /// Reports one sender's reaction on a message. The caller must have checked
   /// the message's `can_report_reactions` property first; the write stays on
   /// the client that owns this pane, so a dialog confirmed after an account
@@ -249,11 +245,6 @@ extension ChatViewModelActions on ChatViewModel {
     }
   }
 
-  Future<void> blockAndReportSender(ChatMessage message) async {
-    await blockSender(message);
-    unawaited(_reportTelegramContent(message).catchError((_) {}));
-  }
-
   Map<String, dynamic>? _messageSenderFor(ChatMessage message) {
     final senderId = message.senderId;
     if (senderId == null) return null;
@@ -261,23 +252,6 @@ extension ChatViewModelActions on ChatViewModel {
       return {'@type': 'messageSenderUser', 'user_id': senderId};
     }
     return {'@type': 'messageSenderChat', 'chat_id': senderId};
-  }
-
-  Future<void> _reportTelegramContent(ChatMessage message) async {
-    final sender = _messageSenderFor(message);
-    final base = <String, dynamic>{
-      '@type': 'reportChat',
-      'chat_id': chatId,
-      'message_ids': [message.id],
-      'sender_id': sender,
-      'option_id': '',
-      'text': 'Objectionable or abusive content reported from Mithka.',
-    };
-    final result = await _client.query(base);
-    if (result.type != 'reportChatResultOptionRequired') return;
-    final options = result.objects('options') ?? const <Map<String, dynamic>>[];
-    if (options.isEmpty) return;
-    await _client.query({...base, 'option_id': options.first['id'] ?? ''});
   }
 
   Future<void> editMessageText(

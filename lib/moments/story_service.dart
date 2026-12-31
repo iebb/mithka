@@ -1,3 +1,4 @@
+import '../l10n/app_localizations.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 
@@ -680,3 +681,26 @@ class StoryService {
     'report_spam': reportSpam,
   });
 }
+
+/// Why Telegram does not take a story, from its `CanPostStoryResult` type.
+String storyLimitMessage(String? type) => switch (type) {
+  'canPostStoryResultPremiumNeeded' => AppStrings.t(
+    AppStringKeys.storyAuthoringPremiumRequired,
+  ),
+  'canPostStoryResultBoostNeeded' => AppStrings.t(
+    AppStringKeys.storyAuthoringBoostsNeeded,
+  ),
+  'canPostStoryResultActiveStoryLimitExceeded' => AppStrings.t(
+    AppStringKeys.storyAuthoringActiveLimitReached,
+  ),
+  'canPostStoryResultWeeklyLimitExceeded' => AppStrings.t(
+    AppStringKeys.storyAuthoringWeeklyLimitReached,
+  ),
+  'canPostStoryResultMonthlyLimitExceeded' => AppStrings.t(
+    AppStringKeys.storyAuthoringMonthlyLimitReached,
+  ),
+  'canPostStoryResultLiveStoryIsActive' => AppStrings.t(
+    AppStringKeys.storyAuthoringLiveAlreadyActive,
+  ),
+  _ => AppStrings.t(AppStringKeys.storyAuthoringPostingUnavailable),
+};

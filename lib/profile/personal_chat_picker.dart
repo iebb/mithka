@@ -13,6 +13,10 @@ import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
+import '../components/empty_state.dart';
+import '../components/labeled_tap.dart';
+import '../components/list_keyboard.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
 import '../tdlib/json_helpers.dart';
@@ -41,10 +45,19 @@ class _PersonalChatPickerSheetState extends State<_PersonalChatPickerSheet> {
   final TdClient _client = TdClient.shared;
   List<ChatSummary> _chats = const [];
   bool _loading = true;
+  bool _failed = false;
 
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  void _retry() {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
     _load();
   }
 
@@ -80,7 +93,10 @@ class _PersonalChatPickerSheetState extends State<_PersonalChatPickerSheet> {
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _loading = false);
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
     }
   }
 
@@ -113,7 +129,9 @@ class _PersonalChatPickerSheetState extends State<_PersonalChatPickerSheet> {
                           ).copyWith(fontSize: 17),
                         ),
                       ),
-                      GestureDetector(
+                      LabeledTap(
+                        label: AppStrings.t(AppStringKeys.musicPlayerClose),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
                         onTap: () => Navigator.of(context).pop(),
                         child: AppIcon(
                           HeroAppIcons.xmark,
@@ -129,6 +147,8 @@ class _PersonalChatPickerSheetState extends State<_PersonalChatPickerSheet> {
                     padding: EdgeInsets.all(AppSpacing.xxl),
                     child: AppActivityIndicator(size: 22),
                   )
+                else if (_failed)
+                  AppEmptyState.failed(onRetry: _retry)
                 else if (_chats.isEmpty)
                   Padding(
                     padding: const EdgeInsets.all(AppSpacing.xxl),
@@ -139,52 +159,56 @@ class _PersonalChatPickerSheetState extends State<_PersonalChatPickerSheet> {
                   )
                 else
                   Flexible(
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: _chats.length,
-                      separatorBuilder: (_, _) =>
-                          const InsetDivider(leadingInset: 72),
-                      itemBuilder: (context, index) {
-                        final chat = _chats[index];
-                        return GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => Navigator.of(context).pop(chat.id),
-                          child: SizedBox(
-                            height: 60,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                              ),
-                              child: Row(
-                                children: [
-                                  PhotoAvatar(
-                                    title: chat.title,
-                                    photo: chat.photo,
-                                    size: 42,
+                    child: ListKeyboard(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: _chats.length,
+                        separatorBuilder: (_, _) =>
+                            const InsetDivider(leadingInset: 72),
+                        itemBuilder: (context, index) {
+                          final chat = _chats[index];
+                          return ListKeyboardRow(
+                            id: chat.id,
+                            child: AppInteractiveSurface(
+                              onTap: () => Navigator.of(context).pop(chat.id),
+                              child: SizedBox(
+                                height: 60,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
                                   ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      chat.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        color: c.textPrimary,
+                                  child: Row(
+                                    children: [
+                                      PhotoAvatar(
+                                        title: chat.title,
+                                        photo: chat.photo,
+                                        size: 42,
                                       ),
-                                    ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Text(
+                                          chat.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            color: c.textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                      AppIcon(
+                                        HeroAppIcons.chevronRight,
+                                        size: 16,
+                                        color: c.textTertiary,
+                                      ),
+                                    ],
                                   ),
-                                  AppIcon(
-                                    HeroAppIcons.chevronRight,
-                                    size: 16,
-                                    color: c.textTertiary,
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
                   ),
               ],

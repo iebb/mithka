@@ -2,10 +2,13 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
+
 import '../chat/appearance/chat_wallpaper.dart';
 import '../chat/appearance/chat_wallpaper_color_view.dart';
 import '../components/app_confirm_dialog.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
+import '../components/labeled_tap.dart';
 import '../components/strip_arrows.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
@@ -242,8 +245,8 @@ class _GlobalThemeViewState extends State<GlobalThemeView> {
   }) {
     final c = _pageColors;
     final selected = _targetBrightness == brightness;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.control),
       onTap: () => setState(() => _targetBrightness = brightness),
       child: AnimatedContainer(
         key: ValueKey('global-theme-brightness-${brightness.name}'),
@@ -301,7 +304,7 @@ class _GlobalThemeViewState extends State<GlobalThemeView> {
     final themes = _communityThemes;
     if (themes == null) {
       return SizedBox(
-        height: 126,
+        height: AppMetric.rowExtentFor(context, base: 126, lines: const [12]),
         child: Center(
           child: Text(
             AppStringKeys.globalThemeLoading.l10n(context),
@@ -331,7 +334,7 @@ class _GlobalThemeViewState extends State<GlobalThemeView> {
   ) {
     final themes = source.toList(growable: false);
     return SizedBox(
-      height: 126,
+      height: AppMetric.rowExtentFor(context, base: 126, lines: const [12]),
       child: StripArrows(
         color: _pageColors.groupedBackground,
         child: ListView.separated(
@@ -390,9 +393,9 @@ class _GlobalThemeViewState extends State<GlobalThemeView> {
       );
     }
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: SizedBox(
         width: 142,
         child: Column(
@@ -592,9 +595,10 @@ class _GlobalThemeViewState extends State<GlobalThemeView> {
                     ),
                   );
                 }
-                return GestureDetector(
+                return LabeledTap(
+                  label: AppStrings.t(AppStringKeys.globalThemeCustomColor),
                   key: const ValueKey('global-theme-custom-accent'),
-                  behavior: HitTestBehavior.opaque,
+                  borderRadius: BorderRadius.circular(17),
                   onTap: () => _chooseCustomAccent(controller, theme),
                   child: Container(
                     width: 34,
@@ -624,8 +628,9 @@ class _GlobalThemeViewState extends State<GlobalThemeView> {
     required Color color,
     required bool selected,
     required VoidCallback onTap,
-  }) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  }) => AppInteractiveSurface(
+    semanticLabel: AppStrings.t(AppStringKeys.appearanceColor),
+    borderRadius: BorderRadius.circular(17),
     onTap: onTap,
     child: Container(
       width: 34,

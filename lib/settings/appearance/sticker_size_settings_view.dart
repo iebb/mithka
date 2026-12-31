@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/brand_mark.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -84,31 +85,16 @@ class StickerSizeSettingsView extends StatelessWidget {
                 ),
                 SizedBox(
                   height: 44,
-                  child: SliderTheme(
-                    data: SliderTheme.of(context).copyWith(
-                      trackHeight: 3,
-                      activeTrackColor: AppTheme.brand,
-                      inactiveTrackColor: colors.divider,
-                      thumbColor: colors.card,
-                      overlayColor: AppTheme.brand.withValues(alpha: 0.12),
-                      thumbShape: const RoundSliderThumbShape(
-                        enabledThumbRadius: 9,
-                        elevation: 2,
-                      ),
-                      overlayShape: const RoundSliderOverlayShape(
-                        overlayRadius: 20,
-                      ),
-                      tickMarkShape: SliderTickMarkShape.noTickMark,
-                    ),
-                    child: Slider(
-                      key: const ValueKey('sticker-size-slider'),
-                      value: percent.toDouble().clamp(20, 140),
-                      min: 20,
-                      max: 140,
-                      divisions: 24,
-                      onChanged: (value) => theme.stickerMediaSize =
-                          14 + (value - 100) * 15 / 100,
-                    ),
+                  child: AppValueScrubber(
+                    key: const ValueKey('sticker-size-slider'),
+                    value: percent.toDouble().clamp(20, 140),
+                    min: 20,
+                    max: 140,
+                    divisions: 24,
+                    semanticLabel: AppStrings.t(AppStringKeys.stickerSizeTitle),
+                    semanticValueFormatter: (value) => '${value.round()}%',
+                    onChanged: (value) =>
+                        theme.stickerMediaSize = 14 + (value - 100) * 15 / 100,
                   ),
                 ),
                 Padding(
@@ -135,12 +121,19 @@ class StickerSizeSettingsView extends StatelessWidget {
                 ),
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton(
+                  child: AppInteractiveSurface(
                     key: const ValueKey('sticker-size-reset'),
-                    onPressed: () => theme.stickerMediaSize = 14,
-                    child: Text(
-                      AppStrings.t(AppStringKeys.stickerSizeReset),
-                      style: TextStyle(color: colors.linkBlue, fontSize: 14),
+                    onTap: () => theme.stickerMediaSize = 14,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.sm,
+                      ),
+                      child: Text(
+                        AppStrings.t(AppStringKeys.stickerSizeReset),
+                        style: TextStyle(color: colors.linkBlue, fontSize: 14),
+                      ),
                     ),
                   ),
                 ),

@@ -126,6 +126,27 @@ void main() {
     expect(ben.link.sharing, isFalse);
   });
 
+  testWidgets('Escape declines a request and cancels a wait', (tester) async {
+    await pump(tester, ben);
+    await ask(tester, RemoteAssistMode.control);
+    await settleUi(tester);
+    expect(allow, findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settleUi(tester);
+    expect(ben.session, isNull);
+    expect(ben.link.sharing, isFalse);
+
+    await pump(tester, ann);
+    await settleUi(tester);
+    ann.controller.dismissFailure();
+    await ask(tester, RemoteAssistMode.control);
+    await settleUi(tester);
+    expect(ann.phase, RemoteAssistPhase.waiting);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settleUi(tester);
+    expect(ann.session, isNull);
+  });
+
   testWidgets('Decline always works and shares nothing', (tester) async {
     await pump(tester, ben);
     await ask(tester, RemoteAssistMode.control);

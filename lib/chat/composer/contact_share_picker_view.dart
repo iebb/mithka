@@ -6,8 +6,8 @@ import 'package:mithka/l10n/app_localizations.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
-import '../../components/desktop_affordances.dart';
 import '../../components/empty_state.dart';
+import '../../components/list_keyboard.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/ui_components.dart';
 import '../../contacts/contact_users.dart';
@@ -164,36 +164,11 @@ class _ContactSharePickerViewState extends State<ContactSharePickerView> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-            child: Container(
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: 11),
-              decoration: BoxDecoration(
-                color: c.searchFill,
-                borderRadius: BorderRadius.circular(AppRadius.control),
-              ),
-              child: Row(
-                children: [
-                  AppIcon(
-                    HeroAppIcons.magnifyingGlass,
-                    size: 17,
-                    color: c.textTertiary,
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: TextField(
-                      controller: _search,
-                      focusNode: _searchFocus,
-                      autofocus: isDesktopTargetPlatform(),
-                      decoration: InputDecoration.collapsed(
-                        hintText: AppStringKeys.contactShareSearch.l10n(
-                          context,
-                        ),
-                      ),
-                      style: TextStyle(fontSize: 15, color: c.textPrimary),
-                    ),
-                  ),
-                ],
-              ),
+            child: SettingsSearchField(
+              hintText: AppStringKeys.contactShareSearch,
+              controller: _search,
+              focusNode: _searchFocus,
+              autofocus: isDesktopTargetPlatform(),
             ),
           ),
           Expanded(
@@ -208,7 +183,7 @@ class _ContactSharePickerViewState extends State<ContactSharePickerView> {
                       style: TextStyle(fontSize: 14, color: c.textSecondary),
                     ),
                   )
-                : ResultsUnderField(
+                : ListKeyboard(
                     field: _searchFocus,
                     child: ListView.separated(
                       padding: const EdgeInsets.only(bottom: 18),
@@ -220,66 +195,74 @@ class _ContactSharePickerViewState extends State<ContactSharePickerView> {
                         final phone = TDParse.formatPhone(
                           contact.card.phoneNumber,
                         );
-                        return AppInteractiveSurface(
-                          key: ValueKey('shareContact-${contact.card.userId}'),
-                          semanticLabel: contact.card.displayName,
-                          onTap: () => _select(contact.card),
-                          child: Container(
-                            height: AppMetric.rowExtentFor(
-                              context,
-                              base: 64,
-                              lines: const [15, 13],
+                        return ListKeyboardRow(
+                          id: contact.card.userId,
+                          child: AppInteractiveSurface(
+                            key: ValueKey(
+                              'shareContact-${contact.card.userId}',
                             ),
-                            color: c.card,
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            child: Row(
-                              children: [
-                                PhotoAvatar(
-                                  title: contact.card.displayName,
-                                  photo: contact.photo,
-                                  size: 44,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        contact.card.displayName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w500,
-                                          color: c.textPrimary,
-                                        ),
-                                      ),
-                                      // A contact saved without a name is
-                                      // already titled by its number.
-                                      if (phone !=
-                                          contact.card.displayName) ...[
-                                        const SizedBox(height: 3),
+                            semanticLabel: contact.card.displayName,
+                            onTap: () => _select(contact.card),
+                            child: Container(
+                              height: AppMetric.rowExtentFor(
+                                context,
+                                base: 64,
+                                lines: const [15, 13],
+                              ),
+                              color: c.card,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              child: Row(
+                                children: [
+                                  PhotoAvatar(
+                                    title: contact.card.displayName,
+                                    photo: contact.photo,
+                                    size: 44,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
                                         Text(
-                                          phone,
+                                          contact.card.displayName,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            fontSize: 13,
-                                            color: c.textSecondary,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w500,
+                                            color: c.textPrimary,
                                           ),
                                         ),
+                                        // A contact saved without a name is
+                                        // already titled by its number.
+                                        if (phone !=
+                                            contact.card.displayName) ...[
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            phone,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              color: c.textSecondary,
+                                            ),
+                                          ),
+                                        ],
                                       ],
-                                    ],
+                                    ),
                                   ),
-                                ),
-                                AppIcon(
-                                  HeroAppIcons.paperPlane,
-                                  size: 18,
-                                  color: AppTheme.brand,
-                                ),
-                              ],
+                                  AppIcon(
+                                    HeroAppIcons.paperPlane,
+                                    size: 18,
+                                    color: AppTheme.brand,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         );

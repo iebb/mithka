@@ -14,6 +14,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../l10n/app_localizations.dart';
@@ -502,8 +504,9 @@ class _IvCopyButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return LabeledTap(
+      label: AppStrings.t(AppStringKeys.messageActionCopy),
+      borderRadius: BorderRadius.circular(AppRadius.md),
       onTap: () async {
         await Clipboard.setData(ClipboardData(text: text));
         if (!context.mounted) return;
@@ -530,8 +533,8 @@ class _IvMath extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(8),
       onTap: () async {
         await Clipboard.setData(ClipboardData(text: expression));
         if (!context.mounted) return;
@@ -763,8 +766,7 @@ class _IvExpandableQuoteState extends State<_IvExpandableQuote> {
             for (final block in widget.blocks)
               IvBlockView(block: block, ctx: widget.ctx.nested),
           if (_collapsible)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            AppInteractiveSurface(
               onTap: () => setState(() => _expanded = !_expanded),
               child: Padding(
                 padding: const EdgeInsets.only(top: 6),
@@ -1054,8 +1056,7 @@ class _IvDetailsState extends State<_IvDetails> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          AppInteractiveSurface(
             onTap: () => setState(() => _open = !_open),
             child: Row(
               children: [

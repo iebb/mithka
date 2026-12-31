@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../components/app_icons.dart';
+import '../components/labeled_tap.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -179,7 +180,9 @@ class _ProfileMusicSheetState extends State<_ProfileMusicSheet> {
                           ).copyWith(fontSize: 17),
                         ),
                       ),
-                      GestureDetector(
+                      LabeledTap(
+                        label: AppStrings.t(AppStringKeys.musicPlayerClose),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
                         onTap: _close,
                         child: AppIcon(
                           HeroAppIcons.xmark,
@@ -304,9 +307,10 @@ class _ProfileMusicSheetState extends State<_ProfileMusicSheet> {
                 ),
               ),
             ),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            LabeledTap(
+              label: AppStrings.t(AppStringKeys.chatInfoRemove),
               onTap: () => unawaited(_remove(index)),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               child: Padding(
                 padding: const EdgeInsets.all(8),
                 child: AppIcon(

@@ -7,7 +7,10 @@
 
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -183,9 +186,8 @@ class _StickerViewerState extends State<StickerViewer> {
     final icon = destination == StickerExportDestination.photos
         ? HeroAppIcons.image
         : HeroAppIcons.folder;
-    return GestureDetector(
+    return AppInteractiveSurface(
       key: ValueKey('sticker-export-${destination.name}-${format.name}'),
-      behavior: HitTestBehavior.opaque,
       onTap: _exporting
           ? null
           : () => _exportSticker(destination: destination, format: format),
@@ -282,9 +284,10 @@ class _StickerViewerState extends State<StickerViewer> {
               children: [
                 CompositedTransformTarget(
                   link: _exportMenuLink,
-                  child: GestureDetector(
+                  child: LabeledTap(
+                    label: AppStrings.t(AppStringKeys.momentsMore),
                     key: const ValueKey('sticker-export-menu-button'),
-                    behavior: HitTestBehavior.opaque,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     onTap: _exporting ? null : _toggleExportMenu,
                     child: SizedBox(
                       width: 44,
@@ -355,8 +358,7 @@ class _StickerViewerState extends State<StickerViewer> {
     final canOpen = (_message.stickerSetId ?? 0) != 0;
     return SafeArea(
       top: false,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: AppInteractiveSurface(
         onTap: canOpen ? _openSet : null,
         child: Container(
           height: 92,

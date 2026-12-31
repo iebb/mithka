@@ -1,10 +1,13 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+
 import '../chat/links_search/link_handler.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/scanner_circle_button.dart';
 import '../components/toast.dart';
 import '../platform/camera_permission.dart';
@@ -215,9 +218,8 @@ class _QrScannerViewState extends State<QrScannerView>
   Widget _cameraPermissionView() => ColoredBox(
     color: Colors.black,
     child: Center(
-      child: GestureDetector(
+      child: AppInteractiveSurface(
         key: const ValueKey('qr-scanner-camera-retry'),
-        behavior: HitTestBehavior.opaque,
         onTap: _retryCameraPermission,
         child: Padding(
           padding: const EdgeInsets.all(36),
@@ -590,8 +592,7 @@ class _QrChoiceCard extends StatelessWidget {
           ),
           itemBuilder: (context, index) {
             final candidate = choices[index];
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            return AppInteractiveSurface(
               onTap: () => onSelect(candidate),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
@@ -820,10 +821,13 @@ class _CardIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // On a phone too: a long press says what the picture does.
     return Tooltip(
       message: tooltip,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      child: AppInteractiveSurface(
+        semanticLabel: tooltip,
+        borderRadius: BorderRadius.circular(19),
         onTap: onTap,
         child: Container(
           width: 38,

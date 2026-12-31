@@ -102,32 +102,26 @@ int unreadReactionCountAfterReading(int currentCount, int readCount) =>
 int? messageSendUpdateChatId(Map<String, dynamic> update) =>
     update.int64('chat_id') ?? update.obj('message')?.int64('chat_id');
 
-/// Message contents whose attachment a live update can replace outright.
-const _mediaContentTypes = {
-  'messagePhoto',
-  'messageVideo',
-  'messageAnimation',
-  'messageVideoNote',
-  'messageVoiceNote',
-  'messageAudio',
-  'messageDocument',
-  'messageSticker',
-};
+/// Contents a live update can change in place: they are nothing but text.
+const _textContentTypes = {'messageText', 'messageRichMessage'};
 
 /// Whether a live content update has to re-read the message from TDLib.
 ///
 /// Editing a message can swap its media for a different kind entirely, and the
 /// in-place merge only ever hydrated an outgoing video — an edited message kept
 /// whatever attachment it had before, including a thumbnail path whose file
-/// TDLib had already deleted. A message that is still uploading keeps that
+/// TDLib had already deleted. New votes in a poll, ticks in a checklist and the
+/// next position of a live location arrive this way as well. A message that is still uploading keeps that
 /// merge instead, because only the local copy knows where its source file is.
 @visibleForTesting
 bool mediaContentUpdateNeedsRefresh({
   required String? contentType,
   required bool isSending,
+  String? shownType,
 }) {
-  if (contentType == null || !_mediaContentTypes.contains(contentType)) {
-    return false;
+  if (contentType == null) return false;
+  if (_textContentTypes.contains(contentType)) {
+    return shownType != null && shownType != contentType;
   }
   return !(isSending && contentType == 'messageVideo');
 }

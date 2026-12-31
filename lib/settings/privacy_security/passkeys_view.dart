@@ -137,19 +137,10 @@ class _PasskeysViewState extends State<PasskeysView> {
     return SettingsPageScaffold(
       title: AppStrings.t(AppStringKeys.passkeysTitle),
       onBack: () => Navigator.of(context).pop(),
-      trailing: AppInteractiveSurface(
-        semanticLabel: AppStrings.t(AppStringKeys.passkeysAdd),
+      trailing: HeaderIconAction(
+        icon: HeroAppIcons.plus,
+        label: AppStringKeys.passkeysAdd,
         onTap: _working ? null : () => unawaited(_add()),
-        enabled: !_working,
-        borderRadius: BorderRadius.circular(AppRadius.control),
-        child: Padding(
-          padding: const EdgeInsets.only(left: 12),
-          child: AppIcon(
-            HeroAppIcons.plus,
-            size: 24,
-            color: _working ? c.textTertiary : c.textPrimary,
-          ),
-        ),
       ),
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))

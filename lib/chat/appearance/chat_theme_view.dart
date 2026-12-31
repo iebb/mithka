@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/strip_arrows.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -133,7 +135,12 @@ class _ChatThemeViewState extends State<ChatThemeView> {
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadius.lg),
       child: SizedBox(
-        height: 270,
+        // Two bubbles and a title: they need the room large text takes.
+        height: AppMetric.rowExtentFor(
+          context,
+          base: 270,
+          lines: const [15, 15, 15, 15, 13, 13, 14],
+        ),
         child: ChatWallpaperBackground(
           measuresPhoto: true,
           wallpaper: wallpaper,
@@ -284,8 +291,8 @@ class _ChatThemeViewState extends State<ChatThemeView> {
   }) {
     final c = context.colors;
     final locked = access != null && !access.allowed;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: locked ? () => _showBoostRequirement(access.requiredLevel) : onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),

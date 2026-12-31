@@ -126,9 +126,13 @@ class MessageHistoryEntryView extends StatelessWidget {
                     const Expanded(child: SizedBox.shrink()),
                   ],
                   const SizedBox(width: 8),
-                  Text(
-                    _formatDateTime(entry.date),
-                    style: AppTextStyle.footnote(c.textTertiary),
+                  Flexible(
+                    child: Text(
+                      _formatDateTime(entry.date),
+                      style: AppTextStyle.footnote(c.textTertiary),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   if (trailing != null) ...[
                     const SizedBox(width: 8),

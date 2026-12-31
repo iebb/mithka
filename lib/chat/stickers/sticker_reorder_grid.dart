@@ -3,7 +3,7 @@
 //
 //  A lazy, long-press drag-reorderable sticker grid, the gesture Telegram
 //  clients use to reorder stickers in a pack. Flutter has no built-in
-//  reorderable grid, so this pairs one SliverGrid of [LongPressDraggable]
+//  reorderable grid, so this pairs one SliverGrid of [ReorderDraggable]
 //  cells with drop resolution computed from the live cell geometry: the drop
 //  target is the cell under the pointer when the drag ends, matched against
 //  each mounted cell's rectangle. The grid stays lazy — only painted cells
@@ -15,7 +15,7 @@
 //  cancellation, a disabling rebuild while the drag is live, or dispose)
 //  ends the drag, drops the feedback, stops the autoscroll, and writes
 //  nothing. A second pointer touching during a drag never starts a
-//  competing gesture (LongPressDraggable's single-flight recognizer plus
+//  competing gesture ([ReorderDraggable]'s single-flight recognizer plus
 //  [_startDrag]'s guard).
 //
 //  Motion contract: no tickers, no AnimationControllers. Reduced motion
@@ -25,7 +25,10 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+
+import '../../components/reorder_drag.dart';
 import '../../theme/app_theme.dart';
 
 /// Persists a reorder; [newIndex] is the final position of the dragged item
@@ -341,7 +344,7 @@ class _StickerReorderGridSliverState extends State<StickerReorderGridSliver> {
                     _recordPointerDown(index, event.pointer),
                 onPointerCancel: (event) =>
                     _markPointerCancelled(index, event.pointer),
-                child: LongPressDraggable<int>(
+                child: ReorderDraggable<int>(
                   data: index,
                   maxSimultaneousDrags: 1,
                   dragAnchorStrategy: pointerDragAnchorStrategy,

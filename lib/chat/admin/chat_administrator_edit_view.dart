@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../../components/app_dialog.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../settings/profile_account/edit_field_view.dart';
@@ -15,17 +17,22 @@ class ChatAdministratorEditView extends StatefulWidget {
     required this.userId,
     required this.name,
     required this.status,
+    this.title = '',
     required this.canEdit,
     this.canManageTags = false,
     this.showTitleField = true,
     this.canTransferOwnership = false,
     this.isChannel = false,
+    this.isBasicGroup = false,
   });
 
   final int chatId;
   final int userId;
   final String name;
   final Map<String, dynamic>? status;
+
+  /// The title shown beside the name in the group; channels have none.
+  final String title;
   final bool canEdit;
 
   /// Target-effective permission to edit the target's nameplate tag (from
@@ -40,6 +47,7 @@ class ChatAdministratorEditView extends StatefulWidget {
   final bool showTitleField;
   final bool canTransferOwnership;
   final bool isChannel;
+  final bool isBasicGroup;
 
   @override
   State<ChatAdministratorEditView> createState() =>
@@ -122,6 +130,23 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
     _ => AppStrings.t(_labels[key] ?? key),
   };
 
+  /// Rights Telegram gives a meaning in this kind of chat. The others would be
+  /// switches without an effect.
+  bool _applies(String key) => switch (key) {
+    'can_post_messages' ||
+    'can_edit_messages' ||
+    'can_manage_direct_messages' => widget.isChannel,
+    'can_pin_messages' || 'can_manage_tags' => !widget.isChannel,
+    'can_manage_topics' ||
+    'is_anonymous' => !widget.isChannel && !widget.isBasicGroup,
+    'can_manage_chat' ||
+    'can_promote_members' ||
+    'can_post_stories' ||
+    'can_edit_stories' ||
+    'can_delete_stories' => !widget.isBasicGroup,
+    _ => true,
+  };
+
   late final Map<String, bool> _rights;
   late String _customTitle;
   String _initialTitle = '';
@@ -168,7 +193,10 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
       for (final key in _allRightKeys)
         key: existing?.boolean(key) ?? (isAdmin ? false : _defaultRight(key)),
     };
-    _customTitle = widget.status?.str('custom_title')?.trim() ?? '';
+    _customTitle = widget.title.trim();
+    if (_customTitle.isEmpty) {
+      _customTitle = widget.status?.str('custom_title')?.trim() ?? '';
+    }
     _initialTitle = _customTitle;
     _loadSelf();
     _loadExistingTitle();
@@ -388,8 +416,7 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
             title: widget.name,
             onBack: () => Navigator.of(context).pop(),
             trailing: _canSave
-                ? GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                ? AppInteractiveSurface(
                     onTap: _save,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -409,7 +436,7 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(12, 16, 12, 24),
               children: [
-                if (widget.showTitleField) ...[
+                if (widget.showTitleField && !widget.isChannel) ...[
                   // The nameplate row stays visible on administrator screens
                   // so read-only viewers can inspect the current title; it is
                   // tappable only for a self retitle or an editable target.
@@ -434,17 +461,17 @@ class _ChatAdministratorEditViewState extends State<ChatAdministratorEditView> {
                   ),
                 ),
                 _section([
-                  for (final entry in _labels.entries) ...[
-                    if (entry.key != _labels.keys.first)
-                      const InsetDivider(leadingInset: 14),
+                  for (final (index, key)
+                      in _labels.keys.where(_applies).indexed) ...[
+                    if (index > 0) const InsetDivider(leadingInset: 14),
                     SettingsSwitchRow(
-                      title: _labelFor(entry.key),
-                      value: _rights[entry.key] ?? false,
+                      title: _labelFor(key),
+                      value: _rights[key] ?? false,
                       // Without edit rights the switches must read as
                       // disabled, not accept taps that silently do nothing.
                       enabled: widget.canEdit,
                       onChanged: (value) =>
-                          setState(() => _rights[entry.key] = value),
+                          setState(() => _rights[key] = value),
                     ),
                   ],
                 ]),

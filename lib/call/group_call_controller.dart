@@ -1,7 +1,11 @@
 import 'dart:async';
 import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart';
+import 'package:mithka_call/mithka_call.dart' show CallPermission;
 import 'package:permission_handler/permission_handler.dart';
+
+import '../l10n/app_localizations.dart';
 import '../platform/ohos_support.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
@@ -196,6 +200,7 @@ class GroupCallController extends ChangeNotifier {
   bool isMuted = false;
   bool isSpeaker = true;
   bool isVideoEnabled = false;
+  int _desktopCameras = 0;
   bool useFrontCamera = true;
   bool isMinimized = false;
 
@@ -267,6 +272,7 @@ class GroupCallController extends ChangeNotifier {
     isMuted = false;
     isSpeaker = true;
     isVideoEnabled = isVideo;
+    if (isVideo) _desktopCameras = desktop?.cameraCount ?? 0;
     _inviteHash = inviteHash;
     _unboundInviteLink = '';
     notifyListeners();
@@ -337,6 +343,7 @@ class GroupCallController extends ChangeNotifier {
     isMuted = false;
     isSpeaker = true;
     isVideoEnabled = isVideo;
+    if (isVideo) _desktopCameras = desktop?.cameraCount ?? 0;
     final response = await _client.query(
       buildJoinUnboundGroupCallRequest(
         inviteLink: link,
@@ -461,10 +468,28 @@ class GroupCallController extends ChangeNotifier {
     final current = session;
     if (current == null) return;
     isVideoEnabled = enabled;
+    if (enabled) _desktopCameras = desktop?.cameraCount ?? 0;
     useFrontCamera = front;
     current.isVideo = current.isVideo || enabled;
     notifyListeners();
     unawaited(_setVideoEnabled(enabled, front: front));
+  }
+
+  /// Turns the camera of a computer on. Returns the text that says why it stays
+  /// off, or null; the button used to read "on" without any picture.
+  Future<String?> enableDesktopVideo() async {
+    final desktop = this.desktop;
+    final current = session;
+    if (desktop == null || current == null) return null;
+    final allowed = await desktop.requestPermission(CallPermission.camera);
+    if (session != current) return null;
+    if (!allowed) {
+      desktop.openPermissionSettings(CallPermission.camera);
+      return AppStringKeys.callCameraNotAllowed;
+    }
+    if (desktop.cameraCount == 0) return AppStringKeys.storyCameraUnavailable;
+    setVideoEnabled(true);
+    return null;
   }
 
   Future<void> _setVideoEnabled(bool enabled, {required bool front}) async {
@@ -515,6 +540,9 @@ class GroupCallController extends ChangeNotifier {
     }
     await _engine.connect(responsePayload);
   }
+
+  /// A phone always has two cameras; a computer often has one.
+  bool get canSwitchCamera => desktop == null || _desktopCameras > 1;
 
   void switchCamera() {
     useFrontCamera = !useFrontCamera;

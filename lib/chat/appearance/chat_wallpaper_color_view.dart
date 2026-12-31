@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/labeled_tap.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -36,6 +40,7 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
   int _intensity = 35;
   bool _moving = false;
   bool _loadingPatterns = true;
+  bool _patternsFailed = false;
 
   @override
   void initState() {
@@ -68,7 +73,11 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
         _loadingPatterns = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _loadingPatterns = false);
+      if (!mounted) return;
+      setState(() {
+        _loadingPatterns = false;
+        _patternsFailed = true;
+      });
     }
   }
 
@@ -162,7 +171,20 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
             SizedBox(
               height: 92,
               child: _loadingPatterns
-                  ? const Center(child: _ColorSpinner())
+                  ? const Center(child: AppActivityIndicator(size: 22))
+                  : _patternsFailed
+                  ? Center(
+                      child: SettingsHeaderAction(
+                        label: AppStringKeys.privacyRetry,
+                        onTap: () {
+                          setState(() {
+                            _loadingPatterns = true;
+                            _patternsFailed = false;
+                          });
+                          unawaited(_loadPatterns());
+                        },
+                      ),
+                    )
                   : ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: _patterns.length + 1,
@@ -395,8 +417,8 @@ class _ChatWallpaperColorViewState extends State<ChatWallpaperColorView> {
     VoidCallback onTap,
   ) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: onTap,
       child: Container(
         height: 46,
@@ -587,35 +609,4 @@ class _PlainTrackPainter extends CustomPainter {
   @override
   bool shouldRepaint(_PlainTrackPainter oldDelegate) =>
       oldDelegate.color != color;
-}
-
-class _ColorSpinner extends StatefulWidget {
-  const _ColorSpinner();
-
-  @override
-  State<_ColorSpinner> createState() => _ColorSpinnerState();
-}
-
-class _ColorSpinnerState extends State<_ColorSpinner>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 850),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => RotationTransition(
-    turns: _controller,
-    child: AppIcon(
-      HeroAppIcons.circleNotch,
-      size: 22,
-      color: context.colors.linkBlue,
-    ),
-  );
 }

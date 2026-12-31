@@ -23,6 +23,10 @@ class _DesktopMessageTextSelectionAreaState
     extends State<DesktopMessageTextSelectionArea> {
   final _localKey = GlobalKey<SelectionAreaState>();
   final _delegate = _DragOnlySelectionDelegate();
+
+  /// A click still focuses the text for copying. Tab passes it by: a page of
+  /// messages was a page of stops that showed nothing.
+  final _focus = FocusNode(debugLabel: 'Message text', skipTraversal: true);
   int? _mousePointer;
   double _mouseDistanceMoved = 0;
 
@@ -62,6 +66,7 @@ class _DesktopMessageTextSelectionAreaState
   @override
   void dispose() {
     _delegate.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -73,6 +78,7 @@ class _DesktopMessageTextSelectionAreaState
     onPointerCancel: _endPointer,
     child: SelectionArea(
       key: _selectionAreaKey,
+      focusNode: _focus,
       contextMenuBuilder: (_, _) => const SizedBox.shrink(),
       child: SelectionContainer(delegate: _delegate, child: widget.child),
     ),

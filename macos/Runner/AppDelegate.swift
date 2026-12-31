@@ -174,10 +174,55 @@ final class ApplicationMenuBridge {
       name: "mithka/application_menu",
       binaryMessenger: messenger
     )
+    channel?.setMethodCallHandler { call, result in
+      guard call.method == "setTitles", let titles = call.arguments as? [String: String] else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      if let menu = NSApp.mainMenu { Self.setTitles(titles, in: menu) }
+      (NSApp.delegate as? AppDelegate)?.setStatusItemTitles(titles)
+      result(nil)
+    }
   }
 
   func openSettings() {
     channel?.invokeMethod("openSettings", arguments: nil)
+  }
+
+  /// Puts the menus in the app's language, which need not be the system's.
+  /// [titles] names a command by its action and a menu by one inside it.
+  static func setTitles(_ titles: [String: String], in menu: NSMenu) {
+    for item in menu.items {
+      if let submenu = item.submenu {
+        let id: String? =
+          if submenu === NSApp.servicesMenu {
+            "services"
+          } else if submenu === NSApp.windowsMenu {
+            "window"
+          } else if submenu === NSApp.helpMenu {
+            "help"
+          } else if submenu.items.contains(where: { $0.action == Selector(("cut:")) }) {
+            "edit"
+          } else if submenu.items.contains(where: {
+            $0.action == #selector(NSWindow.toggleFullScreen(_:))
+          }) {
+            "view"
+          } else {
+            nil
+          }
+        if let id {
+          if let title = titles[id] {
+            item.title = title
+            submenu.title = title
+          }
+          // The system fills these two itself.
+          if id == "services" || id == "help" { continue }
+        }
+        setTitles(titles, in: submenu)
+      } else if let action = item.action, let title = titles[NSStringFromSelector(action)] {
+        item.title = title
+      }
+    }
   }
 }
 
@@ -234,6 +279,11 @@ class AppDelegate: FlutterAppDelegate {
     window.isReleasedWhenClosed = false
     retainedMainWindow = window
     return window
+  }
+
+  func setStatusItemTitles(_ titles: [String: String]) {
+    guard let menu = statusItem?.menu else { return }
+    ApplicationMenuBridge.setTitles(titles, in: menu)
   }
 
   @IBAction func openMithkaSettings(_ sender: Any?) {

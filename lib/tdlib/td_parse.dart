@@ -130,6 +130,7 @@ abstract final class TDParse {
       lastReadInboxMessageId: chat.int64('last_read_inbox_message_id') ?? 0,
       unreadMentionCount: chat.integer('unread_mention_count') ?? 0,
       unreadReactionCount: chat.integer('unread_reaction_count') ?? 0,
+      unreadPollVoteCount: chat.integer('unread_poll_vote_count') ?? 0,
       order: order,
       isMuted: muted,
       kind: chatKind(chat),
@@ -173,7 +174,8 @@ abstract final class TDParse {
     final chatId = message.int64('chat_id');
     final outgoing = message.boolean('is_outgoing') ?? false;
     final date = message.integer('date') ?? 0;
-    final content = message.obj('content');
+    final content = MessageSelfDestruct.contentOf(message);
+    final selfDestruct = MessageSelfDestruct.parse(message, content);
     final restrictionReason = restrictionReasonFor(message);
     final restrictionReasonCode = restrictionReasonCodeFor(message);
     final isContentRestricted = restrictionReason != null;
@@ -201,7 +203,9 @@ abstract final class TDParse {
         senderId = sender?.int64('chat_id');
     }
 
-    final media = mediaAttachment(content);
+    final media = selfDestruct == null
+        ? mediaAttachment(content)
+        : const MediaAttachment();
     final gift = giftAttachment(message, content);
     final gramTransfer = MessageGramTransfer.parse(message, content);
 
@@ -307,6 +311,8 @@ abstract final class TDParse {
             : const [],
         containsUnreadMention:
             message.boolean('contains_unread_mention') ?? false,
+        hasUnreadPollVotes:
+            message.boolean('contains_unread_poll_votes') ?? false,
         hasUnreadReactions:
             (message.objects('unread_reactions') ?? const []).isNotEmpty,
         senderId: senderId,
@@ -326,7 +332,9 @@ abstract final class TDParse {
         videoDuration: media.videoDuration,
         videoFileSize: media.videoFileSize,
         hasSpoiler: content?.boolean('has_spoiler') ?? false,
-        videoNoteTranscription: videoNoteSpeech(content).$1,
+        videoNoteTranscription: selfDestruct == null
+            ? videoNoteSpeech(content).$1
+            : '',
         videoNoteTranscriptionPending: videoNoteSpeech(content).$2,
         videoNoteTranscriptionError: videoNoteSpeech(content).$3,
         diceEmoji: content?.type == 'messageDice'
@@ -339,7 +347,9 @@ abstract final class TDParse {
         stickerSetId: media.stickerSetId,
         isAnimatedEmoji: media.isAnimatedEmoji,
         location: locationAttachment(content),
-        voice: voiceAttachment(content),
+        voice: selfDestruct == null ? voiceAttachment(content) : null,
+        selfDestruct: selfDestruct,
+        isVideoNoteViewed: content?.boolean('is_viewed') ?? true,
         contact: contactAttachment(content),
         poll: pollAttachment(content),
         checklist: checklistAttachment(content),
@@ -361,6 +371,7 @@ abstract final class TDParse {
             ? null
             : formattedTextForContent(content)?.str('text'),
         textQuoteSourceEntities: isContentRestricted ? null : parsedEntities,
+        factCheck: MessageFactCheck.parse(message.obj('fact_check')),
         serviceUserIds: isContentRestricted
             ? const []
             : serviceUserIds(content, senderId),
@@ -377,7 +388,7 @@ abstract final class TDParse {
         linkPreview: linkPreview(content?.obj('link_preview')),
         buttonRows: isContentRestricted
             ? const []
-            : messageButtonRows(message.obj('reply_markup')),
+            : inlineButtonRows(message.obj('reply_markup'), content),
         richBlocks: richBlocks,
         richMessageIsFull:
             isContentRestricted ||
@@ -694,6 +705,7 @@ abstract final class TDParse {
       return MessageReaction(
         emoji: emoji,
         customEmojiId: customEmojiId,
+        isPaid: type?.type == 'reactionTypePaid',
         count: r.integer('total_count') ?? 0,
         chosen: r.boolean('is_chosen') ?? false,
         reactors: direct.isNotEmpty
@@ -713,6 +725,64 @@ abstract final class TDParse {
           ?.obj('reactions')
           ?.boolean('can_get_added_reactions') ??
       true;
+
+  /// The buttons that belong to the message itself. A keyboard for the
+  /// composer is not among them: see `BotKeyboard`.
+  static List<List<MessageButton>> inlineButtonRows(
+    Map<String, dynamic>? replyMarkup, [
+    Map<String, dynamic>? content,
+  ]) {
+    final rows = replyMarkup?.type == 'replyMarkupInlineKeyboard'
+        ? messageButtonRows(replyMarkup)
+        : const <List<MessageButton>>[];
+    final receiptId = content?.type == 'messageInvoice'
+        ? content?.int64('receipt_message_id') ?? 0
+        : 0;
+    if (receiptId > 0) {
+      // Paid: what offered to pay now shows the receipt.
+      final receipt = MessageButton(
+        text: AppStrings.t(AppStringKeys.paymentReceipt),
+        type: 'mithkaReceipt',
+        receiptMessageId: receiptId,
+      );
+      if (rows.isEmpty) {
+        return [
+          [receipt],
+        ];
+      }
+      return [
+        for (final row in rows)
+          [for (final button in row) button.isBuy ? receipt : button],
+      ];
+    }
+    if (rows.isNotEmpty || content == null) return rows;
+    // Without buttons of the bot's own, a bill or a game still needs the one
+    // that pays or starts it.
+    return switch (content.type) {
+      'messageInvoice' when (content.str('currency') ?? '').isNotEmpty => [
+        [
+          MessageButton(
+            text: AppStrings.t(AppStringKeys.telegramInvoiceCheckoutPayValue1, {
+              'value1': formatMinorCurrency(
+                content.str('currency')!,
+                content.int64('total_amount') ?? 0,
+              ),
+            }),
+            type: 'inlineKeyboardButtonTypeBuy',
+          ),
+        ],
+      ],
+      'messageGame' => [
+        [
+          MessageButton(
+            text: AppStrings.t(AppStringKeys.musicPlayerPlay),
+            type: 'inlineKeyboardButtonTypeCallbackGame',
+          ),
+        ],
+      ],
+      _ => rows,
+    };
+  }
 
   static List<List<MessageButton>> messageButtonRows(
     Map<String, dynamic>? replyMarkup,
@@ -768,6 +838,7 @@ abstract final class TDParse {
       switchInlineQuery: type?.str('query'),
       switchInlineTarget: switchInlineTarget,
       requestId: type?.integer('id'),
+      request: typeName.startsWith('keyboardButtonTypeRequest') ? type : null,
       suggestedName: type?.str('suggested_name'),
       suggestedUsername: type?.str('suggested_username'),
       style: _richButtonStyle(button['style']),
@@ -2039,6 +2110,21 @@ abstract final class TDParse {
         if (lat != null && lon != null) {
           return MessageLocation(latitude: lat, longitude: lon);
         }
+      case 'messageLiveLocation':
+        final live = content.obj('location');
+        final l = live?.obj('location');
+        final lat = l?.dbl('latitude'), lon = l?.dbl('longitude');
+        if (lat != null && lon != null) {
+          final left = content.integer('expires_in') ?? 0;
+          final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+          return MessageLocation(
+            latitude: lat,
+            longitude: lon,
+            liveUntil: left > 0 && live?.integer('live_period') == 0x7FFFFFFF
+                ? 0
+                : now + left,
+          );
+        }
       case 'messageVenue':
         final v = content.obj('venue');
         final l = v?.obj('location');
@@ -2064,6 +2150,7 @@ abstract final class TDParse {
       file: fileRef(note.obj('voice')),
       duration: note.integer('duration') ?? 0,
       waveform: note.str('waveform') ?? '',
+      isListened: content.boolean('is_listened') ?? true,
       transcription: speech?.type == 'speechRecognitionResultText'
           ? speech?.str('text') ?? ''
           : speech?.type == 'speechRecognitionResultPending'
@@ -2927,6 +3014,8 @@ abstract final class TDParse {
             AppStrings.t(AppStringKeys.composerAnimatedEmojiPreview);
       case 'messageLocation':
         return AppStrings.t(AppStringKeys.composerLocationPreview);
+      case 'messageLiveLocation':
+        return AppStrings.t(AppStringKeys.liveLocationPreview);
       case 'messageVenue':
         return AppStrings.t(AppStringKeys.composerLocationPreview);
       case 'messageContact':
@@ -2978,6 +3067,7 @@ abstract final class TDParse {
       case 'messageRefundedUpgradedGift':
       case 'messageUpgradedGiftPurchaseOffer':
       case 'messageUpgradedGiftPurchaseOfferRejected':
+      case 'messageUpgradedGiftOnChainPurchaseOffer':
         return AppStrings.t(AppStringKeys.tdMessageGift);
       case MessageGramTransfer.contentType:
         return MessageGramTransfer.previewText(content);
@@ -2992,6 +3082,12 @@ abstract final class TDParse {
         return AppStrings.t(AppStringKeys.tdMessageExpiredPhoto);
       case 'messageExpiredVideo':
         return AppStrings.t(AppStringKeys.tdMessageExpiredVideo);
+      case 'messageExpiredVideoNote':
+        return AppStrings.t(AppStringKeys.tdMessageExpiredVideoMessage);
+      case 'messageExpiredVoiceNote':
+        return AppStrings.t(AppStringKeys.tdMessageExpiredVoice);
+      case 'messageStakeDice':
+        return AppStrings.t(AppStringKeys.tdMessageDice);
       case 'messageUnsupported':
         return AppStrings.t(AppStringKeys.tdMessageUnsupportedCurrentVersion);
       default:
@@ -3119,6 +3215,38 @@ abstract final class TDParse {
     'messageChatBoost',
     'messageChatAddedToCommunity',
     'messageChatRemovedFromCommunity',
+    'messageGroupCall',
+    'messageVideoChatScheduled',
+    'messageInviteVideoChatParticipants',
+    'messagePollOptionAdded',
+    'messagePollOptionDeleted',
+    'messageChatOwnerLeft',
+    'messageChatOwnerChanged',
+    'messageChatHasProtectedContentDisableRequested',
+    'messageChatJoinFromCommunity',
+    'messageScreenshotTaken',
+    'messageForumTopicIsHiddenToggled',
+    'messageSuggestProfilePhoto',
+    'messageSuggestBirthdate',
+    'messageGameScore',
+    'messageManagedBotCreated',
+    'messageBotInvite',
+    'messagePaymentSuccessful',
+    'messagePaymentSuccessfulBot',
+    'messagePaymentRefunded',
+    'messageTonConnectRequest',
+    'messagePaidMessagesRefunded',
+    'messageUnpaidMessagesAllowedByLink',
+    'messageChecklistTasksDone',
+    'messageChecklistTasksAdded',
+    'messageUsersShared',
+    'messageChatShared',
+    'messageBotWriteAccessAllowed',
+    'messageWebAppDataSent',
+    'messageWebAppDataReceived',
+    'messagePassportDataSent',
+    'messagePassportDataReceived',
+    'messageProximityAlertTriggered',
   };
 
   static bool isServiceContent(String? type) =>
@@ -3258,10 +3386,116 @@ abstract final class TDParse {
         return AppStrings.t(AppStringKeys.chatWallpaperChanged);
       case 'messageChatSetTheme':
         return AppStrings.t(AppStringKeys.chatThemeChanged);
+      case 'messageGroupCall':
+        return content?.boolean('was_missed') == true
+            ? AppStrings.t(AppStringKeys.tdMessageGroupCallMissed)
+            : AppStrings.t(AppStringKeys.tdMessageGroupCall);
+      case 'messageVideoChatScheduled':
+        return AppStrings.t(AppStringKeys.tdMessageVideoChatScheduled, {
+          'value1': DateText.fullLabel(content?.integer('start_date') ?? 0),
+        });
+      case 'messageInviteVideoChatParticipants':
+        return AppStrings.t(AppStringKeys.tdMessageInvitedToVideoChat);
+      case 'messagePollOptionAdded':
+        return AppStrings.t(AppStringKeys.tdMessagePollOptionAdded, {
+          'value1': content?.obj('text')?.str('text') ?? '',
+        });
+      case 'messagePollOptionDeleted':
+        return AppStrings.t(AppStringKeys.tdMessagePollOptionDeleted, {
+          'value1': content?.obj('text')?.str('text') ?? '',
+        });
+      case 'messageChatOwnerLeft':
+        return AppStrings.t(AppStringKeys.tdMessageOwnerLeft);
+      case 'messageChatOwnerChanged':
+        return AppStrings.t(AppStringKeys.tdMessageOwnerChanged);
+      case 'messageChatHasProtectedContentDisableRequested':
+        return AppStrings.t(AppStringKeys.tdMessageProtectionOffRequested);
+      case 'messageChatJoinFromCommunity':
+        return AppStrings.t(AppStringKeys.tdMessageJoinedFromCommunity);
+      case 'messageScreenshotTaken':
+        return AppStrings.t(AppStringKeys.tdMessageScreenshotTaken);
+      case 'messageForumTopicIsHiddenToggled':
+        return content?.boolean('is_hidden') == true
+            ? AppStrings.t(AppStringKeys.tdMessageGeneralTopicHidden)
+            : AppStrings.t(AppStringKeys.tdMessageGeneralTopicShown);
+      case 'messageSuggestProfilePhoto':
+        return AppStrings.t(AppStringKeys.tdMessageSuggestedPhoto);
+      case 'messageSuggestBirthdate':
+        return AppStrings.t(AppStringKeys.tdMessageSuggestedBirthday);
+      case 'messageGameScore':
+        return AppStrings.t(AppStringKeys.tdMessageGameScore, {
+          'value1': content?.integer('score') ?? 0,
+        });
+      case 'messageManagedBotCreated':
+        return AppStrings.t(AppStringKeys.tdMessageBotCreated);
+      case 'messageBotInvite':
+        return AppStrings.t(AppStringKeys.tdMessageBotInvited);
+      case 'messagePaymentSuccessful':
+        return AppStrings.t(AppStringKeys.tdMessagePaid, {
+          'value1': _paymentText(content),
+        });
+      case 'messagePaymentSuccessfulBot':
+        return AppStrings.t(AppStringKeys.tdMessagePaymentReceived, {
+          'value1': _paymentText(content),
+        });
+      case 'messagePaymentRefunded':
+        return AppStrings.t(AppStringKeys.tdMessagePaymentRefunded, {
+          'value1': _paymentText(content),
+        });
+      case 'messageTonConnectRequest':
+        return AppStrings.t(AppStringKeys.tdMessageWalletRequest, {
+          'value1': content?.str('dapp_name') ?? '',
+        });
+      case 'messagePaidMessagesRefunded':
+        return AppStrings.plural(
+          AppStringKeys.tdMessagePaidMessagesRefunded,
+          content?.integer('message_count') ?? 0,
+        );
+      case 'messageUnpaidMessagesAllowedByLink':
+        return AppStrings.t(AppStringKeys.tdMessageFreeByLink);
+      case 'messageChecklistTasksDone':
+        final done =
+            content?.int64Array('marked_as_done_task_ids')?.length ?? 0;
+        final undone =
+            content?.int64Array('marked_as_not_done_task_ids')?.length ?? 0;
+        return done > 0 || undone == 0
+            ? AppStrings.plural(AppStringKeys.tdMessageChecklistDone, done)
+            : AppStrings.plural(AppStringKeys.tdMessageChecklistUndone, undone);
+      case 'messageChecklistTasksAdded':
+        return AppStrings.plural(
+          AppStringKeys.tdMessageChecklistAdded,
+          content?.objects('tasks')?.length ?? 0,
+        );
+      case 'messageUsersShared':
+        return AppStrings.t(AppStringKeys.tdMessageSharedPeople);
+      case 'messageChatShared':
+        return AppStrings.t(AppStringKeys.tdMessageSharedChat);
+      case 'messageBotWriteAccessAllowed':
+        return AppStrings.t(AppStringKeys.tdMessageBotMayWrite);
+      case 'messageWebAppDataSent':
+        return AppStrings.t(AppStringKeys.tdMessageAppDataSent, {
+          'value1': content?.str('button_text') ?? '',
+        });
+      case 'messageWebAppDataReceived':
+        return AppStrings.t(AppStringKeys.tdMessageAppDataReceived, {
+          'value1': content?.str('button_text') ?? '',
+        });
+      case 'messagePassportDataSent' || 'messagePassportDataReceived':
+        return AppStrings.t(AppStringKeys.tdMessagePassportData);
+      case 'messageProximityAlertTriggered':
+        return AppStrings.t(AppStringKeys.tdMessageProximity, {
+          'value1': content?.integer('distance') ?? 0,
+        });
       default:
         return AppStrings.t(AppStringKeys.tdMessageSystemMessage);
     }
   }
+
+  static String _paymentText(Map<String, dynamic>? content) =>
+      formatMinorCurrency(
+        content?.str('currency') ?? '',
+        content?.int64('total_amount') ?? 0,
+      );
 
   /// The channel-wording label for a service message that was parsed before
   /// its chat's supergroup type resolved, or null when the label reads the
@@ -3332,9 +3566,44 @@ abstract final class TDParse {
         final userId = content?.int64('user_id');
         return userId != null && userId > 0 ? [userId] : const <int>[];
       default:
-        return const <int>[];
+        return actorServiceTypes.contains(content?.type) &&
+                senderId != null &&
+                senderId > 0
+            ? [senderId]
+            : const <int>[];
     }
   }
+
+  /// Service messages that say what was done and leave out by whom.
+  static const actorServiceTypes = {
+    'messageChatChangeTitle',
+    'messageChatChangePhoto',
+    'messageChatDeletePhoto',
+    'messageChatHasProtectedContentToggled',
+    'messageChatHasProtectedContentDisableRequested',
+    'messagePinMessage',
+    'messageChatSetMessageAutoDeleteTime',
+    'messageBasicGroupChatCreate',
+    'messageSupergroupChatCreate',
+    'messageVideoChatStarted',
+    'messageVideoChatScheduled',
+    'messageInviteVideoChatParticipants',
+    'messageForumTopicCreated',
+    'messageForumTopicEdited',
+    'messageForumTopicIsClosedToggled',
+    'messageForumTopicIsHiddenToggled',
+    'messageChatSetBackground',
+    'messageChatSetTheme',
+    'messagePollOptionAdded',
+    'messagePollOptionDeleted',
+    'messageChatJoinFromCommunity',
+    'messageScreenshotTaken',
+    'messageSuggestProfilePhoto',
+    'messageSuggestBirthdate',
+    'messageGameScore',
+    'messageChecklistTasksDone',
+    'messageChecklistTasksAdded',
+  };
 
   static String formatDuration(int seconds) {
     if (seconds <= 0) {

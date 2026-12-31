@@ -16,6 +16,7 @@ import 'package:provider/provider.dart';
 import '../app/primary_chat_launcher.dart';
 import '../chat/links_search/telegram_link.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/icon_grid.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
@@ -286,21 +287,41 @@ class _AddPeopleViewState extends State<AddPeopleView> {
     );
   }
 
-  Widget _header() => NavHeader(
-    title: AppStringKeys.chatListAddFriendOrGroup,
-    onBack: () => Navigator.of(context).pop(),
-    trailing: _segmented(),
-  );
+  Widget _header() {
+    // Beside the tabs, a phone has room for three letters of the title.
+    final narrow = MediaQuery.sizeOf(context).width < 520;
+    final header = NavHeader(
+      title: AppStringKeys.chatListAddFriendOrGroup,
+      onBack: () => Navigator.of(context).pop(),
+      trailing: narrow ? null : _segmented(),
+    );
+    if (!narrow) return header;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        ColoredBox(
+          color: context.colors.navBar,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
+            child: _segmented(wide: true),
+          ),
+        ),
+      ],
+    );
+  }
 
-  Widget _segmented() {
+  Widget _segmented({bool wide = false}) {
     final c = context.colors;
     Widget seg(String label, int m) {
       final on = _mode == m;
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      final tab = AppInteractiveSurface(
+        selected: on,
         onTap: () => _setMode(m),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          alignment: wide ? Alignment.center : null,
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: wide ? 6 : 4),
           decoration: BoxDecoration(
             color: on ? c.card : Colors.transparent,
             borderRadius: BorderRadius.circular(AppRadius.md),
@@ -315,6 +336,7 @@ class _AddPeopleViewState extends State<AddPeopleView> {
           ),
         ),
       );
+      return wide ? Expanded(child: tab) : tab;
     }
 
     return Container(
@@ -324,7 +346,7 @@ class _AddPeopleViewState extends State<AddPeopleView> {
         borderRadius: BorderRadius.circular(AppRadius.control),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min,
         children: [
           seg(AppStrings.t(AppStringKeys.addPeopleFindPeople), 0),
           seg(AppStrings.t(AppStringKeys.addPeopleFindGroups), 1),
@@ -338,45 +360,14 @@ class _AddPeopleViewState extends State<AddPeopleView> {
     return Container(
       color: c.navBar,
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-      child: Container(
-        height: 36,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: c.insetFill,
-          borderRadius: BorderRadius.circular(AppRadius.control),
-        ),
-        child: Row(
-          children: [
-            AppIcon(
-              HeroAppIcons.magnifyingGlass,
-              size: 16,
-              color: c.textTertiary,
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: TextField(
-                controller: _controller,
-                focusNode: _focus,
-                autocorrect: false,
-                textInputAction: TextInputAction.search,
-                style: TextStyle(fontSize: 15, color: c.textPrimary),
-                decoration: InputDecoration(
-                  hintText: _mode == 0
-                      ? AppStrings.t(
-                          AppStringKeys.addPeopleUsernameOrPhonePlaceholder,
-                        )
-                      : AppStrings.t(
-                          AppStringKeys.addPeopleGroupNameOrLinkPlaceholder,
-                        ),
-                  hintStyle: TextStyle(color: c.textTertiary),
-                  border: InputBorder.none,
-                  isCollapsed: true,
-                ),
-                onChanged: _onChanged,
-              ),
-            ),
-          ],
-        ),
+      child: SettingsSearchField(
+        hintText: _mode == 0
+            ? AppStringKeys.addPeopleUsernameOrPhonePlaceholder
+            : AppStringKeys.addPeopleGroupNameOrLinkPlaceholder,
+        controller: _controller,
+        focusNode: _focus,
+        onWhite: true,
+        onChanged: _onChanged,
       ),
     );
   }
@@ -409,8 +400,7 @@ class _AddPeopleViewState extends State<AddPeopleView> {
           runSpacing: 16,
           children: [
             for (final o in options)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              AppInteractiveSurface(
                 onTap: o.$3,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -492,8 +482,7 @@ class _AddPeopleViewState extends State<AddPeopleView> {
     VoidCallback onTap,
   ) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
