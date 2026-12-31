@@ -49,6 +49,23 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    // Only the primary engine records app opens. Release builds include the
+    // shared Apple registration, while local debug builds need no config.
+    let firebase = FlutterMethodChannel(
+      name: "mithka/firebase_configuration",
+      binaryMessenger: flutterViewController.engine.binaryMessenger
+    )
+    firebase.setMethodCallHandler { call, result in
+      guard call.method == "isAvailable" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let options = Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist")
+        .flatMap(NSDictionary.init(contentsOfFile:))
+      result(options?["PROJECT_ID"] as? String == "mithka"
+        && options?["BUNDLE_ID"] as? String == Bundle.main.bundleIdentifier
+        && options?["GOOGLE_APP_ID"] is String)
+    }
     webProxyBridge = WebProxyBridge(messenger: flutterViewController.engine.binaryMessenger)
     MacOSAppIconPlugin.register(
       with: flutterViewController.registrar(forPlugin: "MacOSAppIconPlugin")

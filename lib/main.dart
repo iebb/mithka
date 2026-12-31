@@ -405,12 +405,13 @@ Future<void> _bootstrapAndRunApp() async {
 }
 
 Future<void> _initTelemetry() async {
+  final version = AppVersion.load();
   try {
     // Two unrelated platform channels — awaiting them in turn costs an extra
     // round trip on a platform thread that launch is already contending for.
     final (hasFirebaseConfiguration, appVersion) = await (
       FirebaseConfiguration.isAvailable,
-      AppVersion.load(),
+      version,
     ).wait;
     if (hasFirebaseConfiguration) {
       // Do not pass DefaultFirebaseOptions here. On Android the build's
@@ -422,26 +423,29 @@ Future<void> _initTelemetry() async {
       // keeps push registration on the same project as the FCM receiver.
       await Firebase.initializeApp();
       await FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(true);
-      await FirebaseAnalytics.instance.setDefaultEventParameters(
-        appVersion.analyticsParameters,
-      );
-      await FirebaseAnalytics.instance.logAppOpen(
-        parameters: appVersion.analyticsParameters,
-      );
+      final parameters = {
+        ...appVersion.analyticsParameters,
+        'app_platform': defaultTargetPlatform.name,
+      };
+      await FirebaseAnalytics.instance.setDefaultEventParameters(parameters);
+      await FirebaseAnalytics.instance.logAppOpen(parameters: parameters);
     } else {
       debugPrint('Firebase configuration not found; analytics disabled');
     }
-    if (sentryEnabled) {
-      await Sentry.configureScope((scope) async {
-        await scope.setTag('app.version', appVersion.version);
-        await scope.setTag('app.build_number', appVersion.buildNumber);
-        await scope.setTag('git.commit', appVersion.commit);
-      });
-    }
-  } catch (error) {
-    // Telemetry must never take the app down (e.g. missing Firebase config
-    // on a dev build); the app runs fine without it.
-    debugPrint('telemetry init failed: $error');
+  } catch (_) {
+    // A missing Analytics plugin must not also lose the Sentry release tags.
+    debugPrint('Firebase analytics initialization failed');
+  }
+  if (!sentryEnabled) return;
+  try {
+    final appVersion = await version;
+    await Sentry.configureScope((scope) async {
+      await scope.setTag('app.version', appVersion.version);
+      await scope.setTag('app.build_number', appVersion.buildNumber);
+      await scope.setTag('git.commit', appVersion.commit);
+    });
+  } catch (_) {
+    debugPrint('Sentry release tagging failed');
   }
 }
 

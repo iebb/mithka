@@ -66,6 +66,19 @@ class FirebaseReleaseConfigurationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             guard.check_android(path, self.options)
 
+    def test_macos_uses_same_apple_client_and_rejects_a_different_bundle(self):
+        self.options["appId"] = "1:123:ios:abc"
+        path = self.root / "Contents/Resources/GoogleService-Info.plist"
+        with self.assertRaises(ValueError):
+            guard.write_macos_config(path, self.options, "another.bundle")
+        self.assertFalse(path.exists())
+        guard.write_macos_config(path, self.options, guard.BUNDLE)
+        guard.check_ios(path, self.options)
+        native = plistlib.loads(path.read_bytes())
+        self.assertTrue(native["IS_ANALYTICS_ENABLED"])
+        self.assertFalse(native["IS_ADS_ENABLED"])
+        self.assertFalse(native["IS_GCM_ENABLED"])
+
     def test_ios_checks_compiled_client_identity(self):
         self.options["appId"] = "1:123:ios:abc"
         native = dict(
