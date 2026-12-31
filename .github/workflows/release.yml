@@ -70,6 +70,7 @@ jobs:
     name: Read pubspec version
     needs: quality
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       release_id: ${{ steps.open.outputs.release_id }}
       app_version: ${{ steps.version.outputs.app_version }}
@@ -248,6 +249,7 @@ jobs:
     if: ${{ github.event_name != 'workflow_dispatch' || (!inputs.desktop_test_only && !inputs.ohos_test_only && !inputs.macos_only) }}
     needs: prepare
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -284,7 +286,7 @@ jobs:
         run: |
           if [ ! -f .fvmrc ]; then echo '{"flutter":"3.44.2"}' > .fvmrc; fi
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version-file: .fvmrc
           channel: stable
@@ -489,6 +491,7 @@ jobs:
     if: ${{ github.event_name != 'workflow_dispatch' || !inputs.ohos_test_only }}
     needs: prepare
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.desktop_matrix) }}
@@ -503,7 +506,7 @@ jobs:
         run: |
           if [ ! -f .fvmrc ]; then echo '{"flutter":"3.44.2"}' > .fvmrc; fi
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         if: matrix.flutter_source == 'archive'
         with:
           flutter-version-file: .fvmrc
@@ -1423,6 +1426,7 @@ jobs:
     needs: [prepare, build-ohos]
     if: ${{ !cancelled() && needs.prepare.outputs.release_id != '' && needs.build-ohos.result == 'success' && needs.build-ohos.outputs.hap_id != '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       # Keep write credentials out of the third-party toolchain container.
       - uses: actions/checkout@v7
@@ -1449,6 +1453,7 @@ jobs:
     # stays outside the success condition above.
     needs: [prepare, build, build-desktop, build-ohos, publish-ohos]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
