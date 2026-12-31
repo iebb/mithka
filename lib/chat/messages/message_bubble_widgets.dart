@@ -310,6 +310,7 @@ class _RenderQuoteFold extends RenderProxyBox {
   set collapsed(bool value) {
     if (value == _collapsed) return;
     _collapsed = value;
+    markNeedsCompositingBitsUpdate();
     markNeedsLayout();
   }
 
@@ -364,39 +365,42 @@ class _RenderQuoteFold extends RenderProxyBox {
   }
 
   @override
+  bool get alwaysNeedsCompositing => _collapsed;
+
+  @override
   void paint(PaintingContext context, Offset offset) {
-    final child = this.child;
-    if (child == null) return;
-    if (!_overflows || !_collapsed) {
-      context.paintChild(child, offset);
+    if (child == null || !_overflows || !_collapsed) {
+      layer = null;
+      super.paint(context, offset);
       return;
     }
-    context.pushClipRect(needsCompositing, offset, Offset.zero & size, (
-      PaintingContext context,
-      Offset clippedOffset,
-    ) {
-      final fadeTop = math.max(0.0, size.height - _fadeExtent);
-      if (fadeTop <= 0) {
-        context.paintChild(child, clippedOffset);
-        return;
-      }
-      final bounds = clippedOffset & size;
-      final canvas = context.canvas;
-      canvas.saveLayer(bounds, Paint());
-      context.paintChild(child, clippedOffset);
-      // Alpha-only fade: the body thins out towards the cut without assuming
-      // which fill sits behind the quote.
-      canvas.drawRect(
-        bounds,
-        Paint()
-          ..blendMode = BlendMode.dstIn
-          ..shader = ui.Gradient.linear(
-            Offset(bounds.left, bounds.top + fadeTop),
-            Offset(bounds.left, bounds.bottom),
-            const [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
-          ),
+    // A composited child can finish the current canvas while it paints.
+    // Apply the fade to the layer tree, including any child repaint boundaries.
+    final fadeTop = math.max(0.0, size.height - _fadeExtent);
+    if (fadeTop <= 0) {
+      layer = null;
+      _paintClipped(context, offset);
+      return;
+    }
+    final mask = (layer as ShaderMaskLayer?) ?? ShaderMaskLayer();
+    layer = mask;
+    mask
+      ..maskRect = offset & size
+      ..blendMode = BlendMode.dstIn
+      ..shader = ui.Gradient.linear(
+        Offset(0, fadeTop),
+        Offset(0, size.height),
+        const [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
       );
-      canvas.restore();
-    });
+    context.pushLayer(mask, _paintClipped, offset);
+  }
+
+  void _paintClipped(PaintingContext context, Offset offset) {
+    context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      super.paint,
+    );
   }
 }
