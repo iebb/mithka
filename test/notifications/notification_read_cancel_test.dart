@@ -10,6 +10,38 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/notifications/notification_controller.dart';
+import 'package:mithka/notifications/system_notification_details.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _LinuxNotifications extends FlutterLocalNotificationsPlatform
+    implements LinuxFlutterLocalNotificationsPlugin {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
+  @override
+  Future<NotificationAppLaunchDetails?>
+  getNotificationAppLaunchDetails() async => null;
+
+  @override
+  Future<void> show({
+    required int id,
+    String? title,
+    String? body,
+    LinuxNotificationDetails? notificationDetails,
+    String? payload,
+  }) async {}
+
+  LinuxInitializationSettings? received;
+
+  @override
+  Future<bool?> initialize({
+    required LinuxInitializationSettings settings,
+    DidReceiveNotificationResponseCallback? onDidReceiveNotificationResponse,
+  }) async {
+    received = settings;
+    return true;
+  }
+}
 
 const _notifications = MethodChannel(
   'dexterous.com/flutter/local_notifications',
@@ -17,6 +49,30 @@ const _notifications = MethodChannel(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'Linux startup supplies a default action and respects silent messages',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final previous = FlutterLocalNotificationsPlatform.instance;
+      final plugin = _LinuxNotifications();
+      FlutterLocalNotificationsPlatform.instance = plugin;
+      addTearDown(() => FlutterLocalNotificationsPlatform.instance = previous);
+      addTearDown(NotificationController.shared.stop);
+      await NotificationController.shared.start(
+        await SharedPreferences.getInstance(),
+      );
+      expect(plugin.received?.defaultActionName, isNotEmpty);
+      expect(
+        systemNotificationDetailsForChatIcon(
+          null,
+          playSound: false,
+        ).linux?.suppressSound,
+        isTrue,
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
 
   late List<String> calls;
   late List<Object?> arguments;

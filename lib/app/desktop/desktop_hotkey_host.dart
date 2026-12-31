@@ -26,9 +26,12 @@ abstract class DesktopSystemHotkeyBackend {
 
 class PluginDesktopSystemHotkeyBackend implements DesktopSystemHotkeyBackend {
   PluginDesktopSystemHotkeyBackend({HotKeyManager? manager})
-    : _manager = manager ?? hotKeyManager;
+    : _providedManager = manager;
 
-  final HotKeyManager _manager;
+  // Constructing the singleton subscribes to a native event stream. Mobile
+  // hosts have no bindings and must never open that desktop-only channel.
+  final HotKeyManager? _providedManager;
+  HotKeyManager get _manager => _providedManager ?? hotKeyManager;
   final Map<DesktopHotkeyAction, HotKey> _registered = {};
   bool _disposed = false;
 

@@ -230,6 +230,7 @@ class NotificationController with WidgetsBindingObserver, ChangeNotifier {
           defaultPresentSound: false,
           defaultPresentBadge: false,
         ),
+        linux: LinuxInitializationSettings(defaultActionName: 'Mithka'),
         windows: WindowsInitializationSettings(
           appName: 'Mithka',
           appUserModelId: 'Iebb.Mithka.Desktop',
