@@ -2014,17 +2014,23 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             controller: _hoverTimestampPortal,
             overlayChildBuilder: (context) {
               if (!_hoverTimestampAllowed) return const SizedBox.shrink();
-              return CompositedTransformFollower(
-                link: _hoverTimestampLink,
-                showWhenUnlinked: false,
-                targetAnchor: outgoing
-                    ? Alignment.bottomRight
-                    : Alignment.bottomLeft,
-                followerAnchor: outgoing
-                    ? Alignment.topRight
-                    : Alignment.topLeft,
-                offset: Offset(outgoing ? -58 : 58, hoverTimestampDy),
-                child: IgnorePointer(child: _messageDetailTimestamp()),
+              // The overlay forces its child to fill the window. Align lets
+              // the follower take the label's own size, which its background
+              // and the outgoing anchor both need.
+              return Align(
+                alignment: Alignment.topLeft,
+                child: CompositedTransformFollower(
+                  link: _hoverTimestampLink,
+                  showWhenUnlinked: false,
+                  targetAnchor: outgoing
+                      ? Alignment.bottomRight
+                      : Alignment.bottomLeft,
+                  followerAnchor: outgoing
+                      ? Alignment.topRight
+                      : Alignment.topLeft,
+                  offset: Offset(outgoing ? -58 : 58, hoverTimestampDy),
+                  child: IgnorePointer(child: _messageDetailTimestamp()),
+                ),
               );
             },
           ),

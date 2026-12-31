@@ -984,4 +984,46 @@ void main() {
     await tester.pump();
     expect(timeFinder, findsOneWidget);
   });
+
+  for (final outgoing in [false, true]) {
+    testWidgets('the hover time background hugs its text, outgoing=$outgoing', (
+      tester,
+    ) async {
+      // The overlay hands its child the whole window. The label must keep
+      // its own size there: stretched, its background covered the chat, and
+      // an outgoing label hung from the wrong end of the window.
+      await pumpBubble(
+        tester,
+        message(outgoing: outgoing),
+        outgoing: outgoing,
+        forceShowTimestamp: false,
+      );
+      final time = find.byKey(const ValueKey('messageTappedTimestamp'));
+      expect(time, findsNothing);
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await gesture.addPointer(location: Offset.zero);
+      addTearDown(gesture.removePointer);
+      await gesture.moveTo(
+        tester.getCenter(find.byKey(const ValueKey('messageTextBubble-9'))),
+      );
+      await tester.pump();
+
+      final text = tester.getRect(time);
+      final background = tester.getRect(
+        find.descendant(
+          of: find.ancestor(of: time, matching: find.byType(Stack)).first,
+          matching: find.byType(DecoratedBox),
+        ),
+      );
+      expect(background.left, moreOrLessEquals(text.left - 4));
+      expect(background.right, moreOrLessEquals(text.right + 4));
+      expect(background.top, moreOrLessEquals(text.top));
+      expect(background.bottom, moreOrLessEquals(text.bottom));
+
+      // 58dp in from the row's own side, like the tapped label.
+      final row = tester.getRect(find.byType(MessageBubble));
+      final inset = outgoing ? row.right - text.right : text.left - row.left;
+      expect(inset, moreOrLessEquals(58, epsilon: 3));
+    });
+  }
 }
