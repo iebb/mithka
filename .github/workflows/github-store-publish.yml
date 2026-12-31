@@ -55,6 +55,7 @@ jobs:
           run-id: ${{ inputs.package_run_id }}
           path: release-assets
           merge-multiple: true
+          pattern: '!symbols-*'
           digest-mismatch: error
       - name: Publish the matching version without rebuilding or moving tags
         env:

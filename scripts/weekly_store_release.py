@@ -954,7 +954,7 @@ def package_intent(
 
 
 def recover_github_publication(plan, original, controller):
-    # This refuses every failure outside the release API step; no Quality or
+    # This refuses every failure outside the finalization step; no Quality or
     # native build can be waived. Only the original immutable artifacts move.
     command(
         sys.executable,
@@ -994,6 +994,7 @@ def recover_github_publication(plan, original, controller):
                 current,
                 "--",
                 "scripts/publish_store_github_release.py",
+                "scripts/github_packages.py",
                 ".github/workflows/github-store-publish.yml",
             ):
                 # A known failed attempt plus an actual reviewed publisher

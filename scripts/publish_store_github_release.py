@@ -9,22 +9,26 @@ from pathlib import Path
 import re
 import subprocess
 
+import github_packages
+
 REPO = "iebb/mithka"
 SHA = re.compile(r"[0-9a-f]{40}")
-SUFFIXES = (
-    "android-arm64-v8a.apk",
-    "android-armeabi-v7a.apk",
-    "windows-x64.zip",
-    "windows-arm64.zip",
-    "windows-x64-setup.exe",
-    "windows-arm64-setup.exe",
-    "macos-arm64.zip",
-    "macos-x64.zip",
-    "linux-x64.tar.gz",
-    "linux-arm64.tar.gz",
-    "linux-x64.AppImage",
-    "linux-arm64.AppImage",
+# Names from release.yml. The tests read the workflow, so a rename there fails
+# them until it is repeated here.
+REQUIRED_JOBS = (
+    "Read pubspec version",
+    "Build arm64-v8a APK",
+    "Build armeabi-v7a APK",
+    "Build Windows x64",
+    "Build Windows arm64",
+    "Build macOS universal",
+    "Build Linux x64",
+    "Build Linux arm64",
 )
+OHOS_BUILD_JOB = "Build HarmonyOS hap"
+OHOS_ATTACH_JOB = "Attach verified HarmonyOS package"
+RELEASE_JOB = "Publish GitHub Release"
+FINALIZE_STEP = "Verify and finalize the public release"
 
 
 class Error(RuntimeError):
@@ -69,49 +73,39 @@ def verify_build(run, jobs, artifacts, source, controller, version):
         or run.get("conclusion") != "failure"
     ):
         raise Error("package workflow identity or completed failure does not match")
+
+    def only(name):
+        matches = [job for job in jobs if job["name"] == name]
+        if len(matches) != 1:
+            raise Error(f"package job is missing or ambiguous: {name}")
+        return matches[0]
+
     required = {
         f"Required quality gate / Analyze and test release source {source}",
-        "Read pubspec version",
-        "Build arm64-v8a APK",
-        "Build armeabi-v7a APK",
-        "Build Windows x64",
-        "Build Windows arm64",
-        "Build macOS universal",
-        "Build Linux x64",
-        "Build Linux arm64",
+        *REQUIRED_JOBS,
     }
     for name in required:
-        matches = [job for job in jobs if job["name"] == name]
-        if len(matches) != 1 or matches[0].get("conclusion") != "success":
+        if only(name).get("conclusion") != "success":
             raise Error(f"package prerequisite did not pass: {name}")
-    # The release job does not need the optional HarmonyOS package.
-    optional = {"Build HarmonyOS hap"}
-    failed = [
-        job
-        for job in jobs
-        if job.get("conclusion") == "failure" and job["name"] not in optional
-    ]
-    if len(failed) != 1 or failed[0]["name"] != "Publish GitHub Release":
+    publication = only(RELEASE_JOB)
+    if publication.get("conclusion") != "failure":
         raise Error("failure was not confined to GitHub publication")
     failed_steps = [
         step["name"]
-        for step in failed[0].get("steps", [])
+        for step in publication.get("steps", [])
         if step.get("conclusion") == "failure"
     ]
-    # Older release workflows required the optional HarmonyOS package in their
-    # artifact check, so a failed HarmonyOS build failed that step instead. The
-    # twelve required artifacts are verified independently below.
-    ohos_failed = any(
-        job["name"] in optional and job.get("conclusion") == "failure"
-        for job in jobs
-    )
-    allowed_steps = [["Publish to GitHub Release"]]
-    if ohos_failed:
-        allowed_steps.append(["Verify and list artifacts"])
-    if failed_steps not in allowed_steps:
-        raise Error("publication failed outside its release API step")
+    if failed_steps != [FINALIZE_STEP]:
+        raise Error("publication failed outside its finalization step")
+    # The HarmonyOS package may be absent, but a built one must be attached.
+    harmonyos = only(OHOS_BUILD_JOB).get("conclusion") == "success"
+    if only(OHOS_ATTACH_JOB).get("conclusion") != (
+        "success" if harmonyos else "skipped"
+    ):
+        raise Error("HarmonyOS package was not attached by its original run")
+    known = required | {RELEASE_JOB, OHOS_BUILD_JOB, OHOS_ATTACH_JOB}
     for job in jobs:
-        if job["name"] in required or job["name"] in optional or job is failed[0]:
+        if job["name"] in known:
             continue
         if (
             job["name"].startswith("Required quality gate / Merge snapshot ")
@@ -149,15 +143,15 @@ def verify_build(run, jobs, artifacts, source, controller, version):
         f"appimage-linux-x64-{date}",
         f"appimage-linux-arm64-{date}",
     }
+    if harmonyos:
+        expected.add(f"hap-ohos-arm64-{date}")
     if (
-        len(names) != 12
+        len(names) != len(expected)
         or set(names) != expected
         or any(a.get("expired") for a in artifacts)
     ):
-        raise Error(
-            "original run does not have exactly the twelve live package artifacts"
-        )
-    return date
+        raise Error("original run does not have exactly its live package artifacts")
+    return {"date": date, "harmonyos": harmonyos}
 
 
 def verify_source(source, controller):
@@ -191,7 +185,7 @@ def inspect(run_id, source, controller):
         "total_count"
     ] != len(artifact_data["artifacts"]):
         raise Error("package evidence pagination is incomplete")
-    plan["date"] = verify_build(
+    return plan | verify_build(
         run,
         job_data["jobs"],
         artifact_data["artifacts"],
@@ -199,7 +193,6 @@ def inspect(run_id, source, controller):
         controller,
         plan["version"],
     )
-    return plan
 
 
 def existing_release(tag):
@@ -266,17 +259,22 @@ def asset_content(asset_id):
     return result.stdout
 
 
+def body_text(release):
+    return (release["body"] or "").replace("\r\n", "\n")
+
+
 def publish(plan, run_id, directory, publication_run_id):
     root = Path(directory)
+    label = f"{plan['version']}-{plan['date']}"
+    groups = set(github_packages.GROUPS)
+    if not plan["harmonyos"]:
+        groups.remove("ohos-arm64")
     expected = {
-        f"mithka-{plan['version']}-{plan['date']}-{suffix}" for suffix in SUFFIXES
+        path.name
+        for group in groups
+        for path in github_packages.package_paths(group, label, root)
     }
     paths = list(root.iterdir())
-    # Recovery can also publish artifacts from runs before zsync support.
-    if any(p.suffix == ".zsync" for p in paths):
-        expected |= {name + ".zsync" for name in expected if name.endswith(".AppImage")}
-    if any(p.suffix == ".xml" for p in paths):
-        expected |= {name[:-4] + ".xml" for name in expected if "-macos-" in name}
     if {p.name for p in paths} != expected or any(
         not p.is_file() or p.is_symlink() for p in paths
     ):
@@ -342,21 +340,29 @@ def publish(plan, run_id, directory, publication_run_id):
         "size": manifest_path.stat().st_size,
         "sha256": digest(manifest_path),
     }
+    # release.yml opens the public release before the builds, and each platform
+    # attaches its own files. This notice stays in the body until the final step.
+    notice = github_packages.pending(plan["source_sha"])
+    opened = False
     if release and not release["draft"]:
         if release["prerelease"]:
             raise Error("existing release is a prerelease")
-        verify_assets(release, files)
-        return
+        opened = notice in body_text(release)
+        if not opened:
+            if "<!-- mithka-packages " in body_text(release):
+                raise Error("existing release was opened for another source")
+            verify_assets(release, files)
+            return
     if release:
         remote = {asset["name"]: asset for asset in release["assets"]}
-        if not set(remote) <= set(files):
-            raise Error("existing draft contains unrelated files")
+        if len(remote) != len(release["assets"]) or not set(remote) <= set(files):
+            raise Error("existing release contains duplicate or unrelated files")
         for name, asset in remote.items():
             if (
                 asset["size"] != files[name]["size"]
                 or asset.get("digest") != "sha256:" + files[name]["sha256"]
             ):
-                raise Error("existing draft asset differs; refusing overwrite")
+                raise Error("existing release asset differs; refusing overwrite")
     notes = json.loads(
         command(
             "git",
@@ -364,39 +370,42 @@ def publish(plan, run_id, directory, publication_run_id):
             f"{plan['source_sha']}:distribution/app-store/release-notes-{plan['version']}.json",
         )
     )
-    body = notes["en-US"] + "\n\n" + notes["zh-Hans"]
+    # The same name and notes that the final step of release.yml writes.
+    name = f"Mithka {plan['version']} · {plan['date']}"
+    body = f"{notes['en-US']}\n\n{notes['zh-Hans']}\n\nSource: `{plan['source_sha']}`"
     # The existing tag, checked immediately before and after publication,
     # remains the source identity. target_commitish is only an API default.
     verify_source(plan["source_sha"], command("git", "rev-parse", "HEAD"))
-    metadata = {
-        "tag_name": tag,
-        "target_commitish": "master",
-        "name": f"Mithka {plan['version']}",
-        "body": body,
-        "draft": True,
-        "prerelease": False,
-        "make_latest": "false",
-    }
-    if release:
-        release = api(f"releases/{release['id']}", metadata, method="PATCH")
-    else:
-        release = api("releases", metadata)
+    if not opened:
+        metadata = {
+            "tag_name": tag,
+            "target_commitish": "master",
+            "name": name,
+            "body": body,
+            "draft": True,
+            "prerelease": False,
+            "make_latest": "false",
+        }
+        if release:
+            release = api(f"releases/{release['id']}", metadata, method="PATCH")
+        else:
+            release = api("releases", metadata)
     remote = {asset["name"] for asset in release["assets"]}
-    for name in sorted(set(files) - remote):
-        command("gh", "release", "upload", tag, str(root / name), "--repo", REPO)
+    for missing in sorted(set(files) - remote):
+        command("gh", "release", "upload", tag, str(root / missing), "--repo", REPO)
     release = api(f"releases/{release['id']}")
     verify_assets(release, files)
     verify_source(plan["source_sha"], command("git", "rev-parse", "HEAD"))
-    release = api(
-        f"releases/{release['id']}",
-        {
-            "target_commitish": "master",
-            "draft": False,
-            "prerelease": False,
-            "make_latest": "true",
-        },
-        method="PATCH",
-    )
+    final = {
+        "target_commitish": "master",
+        "draft": False,
+        "prerelease": False,
+        "make_latest": "true",
+    }
+    if opened:
+        # Replace only the notice, so text the owner added around it survives.
+        final |= {"name": name, "body": body_text(release).replace(notice, body, 1)}
+    release = api(f"releases/{release['id']}", final, method="PATCH")
     if release["draft"] or release["prerelease"]:
         raise Error("release was not published as stable")
     verify_assets(release, files)

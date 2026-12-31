@@ -7,9 +7,13 @@ import os
 import re
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+
+sys.path.append(str(Path(__file__).parent))
+import store_release_evidence as STORE_RUN
 
 SOURCE = Path(__file__).resolve().parents[2] / "scripts/weekly_store_release.py"
 SPEC = importlib.util.spec_from_file_location("weekly_store_release", SOURCE)
@@ -20,13 +24,10 @@ SPEC.loader.exec_module(RELEASE)
 class WeeklyReleaseTest(unittest.TestCase):
     def test_only_an_optional_harmonyos_failure_skips_publication_recovery(self):
         def jobs(ohos, publish):
-            return {
-                "jobs": [
-                    {"name": "Build arm64-v8a APK", "conclusion": "success"},
-                    {"name": "Build HarmonyOS hap", "conclusion": ohos},
-                    {"name": "Publish GitHub Release", "conclusion": publish},
-                ]
-            }
+            listed = {job["name"]: job for job in STORE_RUN.jobs("a" * 40)}
+            listed["Build HarmonyOS hap"]["conclusion"] = ohos
+            listed["Publish GitHub Release"]["conclusion"] = publish
+            return {"jobs": list(listed.values())}
 
         cases = {
             ("failure", "success"): True,
@@ -41,7 +42,9 @@ class WeeklyReleaseTest(unittest.TestCase):
             ):
                 self.assertEqual(RELEASE.optional_package_failure_only(9), expected)
         required_failed = jobs("failure", "success")
-        required_failed["jobs"][0]["conclusion"] = "failure"
+        for job in required_failed["jobs"]:
+            if job["name"] == "Build arm64-v8a APK":
+                job["conclusion"] = "failure"
         with patch.object(RELEASE, "api", return_value=required_failed):
             self.assertFalse(RELEASE.optional_package_failure_only(9))
 
@@ -171,15 +174,11 @@ class WeeklyReleaseTest(unittest.TestCase):
             status="completed",
             conclusion="failure",
         )
-        jobs = [
-            dict(
-                name=f"Required quality gate / Analyze and test release source {source}",
-                conclusion="success",
-            ),
-            dict(name="Read pubspec version", conclusion="success"),
-            dict(name="Build Linux x64", conclusion="failure"),
-            dict(name="Publish GitHub Release", conclusion="skipped"),
-        ]
+        jobs = STORE_RUN.jobs(source)
+        listed = {job["name"]: job for job in jobs}
+        quality = f"Required quality gate / Analyze and test release source {source}"
+        listed["Build Linux x64"]["conclusion"] = "failure"
+        listed["Publish GitHub Release"]["conclusion"] = "skipped"
 
         def eligible():
             return RELEASE.failed_native_build({"source_sha": source}, run, controller)
@@ -188,9 +187,9 @@ class WeeklyReleaseTest(unittest.TestCase):
             RELEASE, "api", return_value=dict(jobs=jobs, total_count=len(jobs))
         ):
             self.assertTrue(eligible())
-            jobs[-1]["conclusion"] = "failure"
+            listed["Publish GitHub Release"]["conclusion"] = "failure"
             self.assertFalse(eligible())
-            jobs[0]["conclusion"] = "failure"
+            listed[quality]["conclusion"] = "failure"
             with self.assertRaisesRegex(RELEASE.Error, "pinned source"):
                 eligible()
             run["head_sha"] = "c" * 40
