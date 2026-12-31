@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
@@ -14,6 +16,7 @@ class _FakeImagePicker extends ImagePicker {
 
   final List<XFile> files;
   final calls = <String>[];
+  Completer<XFile?>? pending;
   int? limit;
   bool? fullMetadata;
 
@@ -28,6 +31,7 @@ class _FakeImagePicker extends ImagePicker {
   }) async {
     calls.add('pickImage:${source.name}');
     fullMetadata = requestFullMetadata;
+    if (pending != null) return pending!.future;
     return files.firstOrNull;
   }
 
@@ -71,6 +75,27 @@ class _FakeImagePicker extends ImagePicker {
 }
 
 void main() {
+  test(
+    'gallery owners cannot share a pending result and a busy picker can retry',
+    () async {
+      final file = XFile('cover.jpg');
+      final picker = _FakeImagePicker([file])..pending = Completer<XFile?>();
+      final first = AppAssetPicker.pickGalleryImage(picker: picker);
+      expect(await AppAssetPicker.pickGalleryImage(picker: picker), isNull);
+      expect(picker.calls, hasLength(1));
+      picker.pending!.complete(file);
+      expect(await first, same(file));
+      expect(picker.fullMetadata, isFalse);
+
+      picker.pending = Completer<XFile?>();
+      final busy = AppAssetPicker.pickGalleryImage(picker: picker);
+      picker.pending!.completeError(PlatformException(code: 'already_active'));
+      expect(await busy, isNull);
+      picker.pending = null;
+      expect(await AppAssetPicker.pickGalleryImage(picker: picker), same(file));
+    },
+  );
+
   late Directory dir;
 
   setUp(() => dir = Directory.systemTemp.createTempSync('system-picker'));

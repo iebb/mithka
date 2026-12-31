@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_picker/image_picker.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:path_provider/path_provider.dart';
@@ -72,6 +73,26 @@ class AppAssetPickerSelection {
 }
 
 abstract final class AppAssetPicker {
+  static bool _pickingImage = false;
+
+  /// A second caller must never receive the first caller's private selection.
+  static Future<XFile?> pickGalleryImage({ImagePicker? picker}) async {
+    if (_pickingImage) return null;
+    _pickingImage = true;
+    try {
+      return await (picker ?? ImagePicker()).pickImage(
+        source: ImageSource.gallery,
+        requestFullMetadata: false,
+      );
+    } on PlatformException catch (error) {
+      // Another native picker (for example the camera) may already be active.
+      if (error.code == 'already_active') return null;
+      rethrow;
+    } finally {
+      _pickingImage = false;
+    }
+  }
+
   static const _photoSendByteLimit = 9 * 1024 * 1024;
 
   static Future<List<XFile>> pick(
@@ -225,10 +246,7 @@ abstract final class AppAssetPicker {
     // would ask for the very permission this picker exists to avoid.
     final files = switch (type) {
       AppAssetPickerType.image when single => [
-        ?await imagePicker.pickImage(
-          source: ImageSource.gallery,
-          requestFullMetadata: false,
-        ),
+        ?await pickGalleryImage(picker: imagePicker),
       ],
       AppAssetPickerType.image => await imagePicker.pickMultiImage(
         limit: maxAssets,

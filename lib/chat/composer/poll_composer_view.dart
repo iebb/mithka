@@ -10,13 +10,15 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/discard_guard.dart';
+import '../../components/error_toast.dart';
+import '../../components/toast.dart';
 import '../../components/ui_components.dart';
+import '../../media/app_asset_picker.dart';
 import '../../platform/ohos_support.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
@@ -170,8 +172,12 @@ class _PollComposerViewState extends State<PollComposerView> {
   }
 
   Future<String?> _pickMedia() async {
-    final image = await ImagePicker().pickImage(source: ImageSource.gallery);
-    return image?.path;
+    try {
+      return (await AppAssetPicker.pickGalleryImage())?.path;
+    } catch (error) {
+      if (mounted) showToast(context, friendlyErrorText(error));
+      return null;
+    }
   }
 
   Future<void> _pickPollMedia() async {

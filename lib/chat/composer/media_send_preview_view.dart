@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:cineplay/video_player.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../components/app_icons.dart';
@@ -13,6 +12,7 @@ import '../../components/desktop_affordances.dart';
 import '../../components/error_toast.dart';
 import '../../components/toast.dart';
 import '../../l10n/app_localizations.dart';
+import '../../media/app_asset_picker.dart';
 import '../../media/media_metadata.dart';
 import '../../media/video_view_compatibility.dart';
 import '../../platform/adaptive_platform.dart';
@@ -202,9 +202,6 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
     if (_sendAsFile || _attachments.isEmpty) return;
     final attachment = _attachments[_selectedIndex];
     if (attachment.kind != OutgoingAttachmentKind.video) return;
-    final startController = TextEditingController(
-      text: attachment.startTimestamp.toString(),
-    );
     var coverPath = attachment.coverPath;
     final video = VideoPlayerController.file(
       File(attachment.path),
@@ -226,6 +223,9 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
       await video.dispose();
       return;
     }
+    final startController = TextEditingController(
+      text: attachment.startTimestamp.toString(),
+    );
     final totalMs = video.value.duration.inMilliseconds;
     var trim = RangeValues(0, totalMs.toDouble());
     final result = await showAppModalSheet<(String?, int, RangeValues)>(
@@ -265,11 +265,14 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () async {
-                      final image = await ImagePicker().pickImage(
-                        source: ImageSource.gallery,
-                      );
-                      if (image != null) {
+                      try {
+                        final image = await AppAssetPicker.pickGalleryImage();
+                        if (image == null || !context.mounted) return;
                         setSheetState(() => coverPath = image.path);
+                      } catch (error) {
+                        if (context.mounted) {
+                          showToast(context, friendlyErrorText(error));
+                        }
                       }
                     },
                     child: Container(
