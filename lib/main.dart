@@ -151,7 +151,7 @@ Future<SharedPreferences?> _optionalPreferences() async {
 Future<void> main(List<String> arguments) async {
   installVideoCodecs();
   if (supportsDesktopVideoWindows) {
-    final videoArguments = await FVideoDesktopWindows.initialize(arguments);
+    final videoArguments = await CineplayDesktopWindows.initialize(arguments);
     if (videoArguments != null) {
       // The player's chrome follows the app language like every other window.
       final appLocale = _savedAppLocale(await _optionalPreferences());

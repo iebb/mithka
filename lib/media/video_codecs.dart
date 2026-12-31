@@ -15,13 +15,13 @@ bool _installed = false;
 void installVideoCodecs() {
   CineplayCodecs.install();
   _installed = true;
-  FVideoThumbnail.fallbackProvider = (request) async {
+  CineplayThumbnail.fallbackProvider = (request) async {
     final source = request.source;
     if (source.httpHeaders.isNotEmpty ||
-        source.kind == FVideoSourceKind.asset) {
+        source.kind == CineplaySourceKind.asset) {
       return null;
     }
-    final uri = source.kind == FVideoSourceKind.file
+    final uri = source.kind == CineplaySourceKind.file
         ? File(source.location).uri
         : Uri.tryParse(source.location);
     if (uri == null) return null;
@@ -65,31 +65,31 @@ extension MithkaVideoCodecs on VideoPlayerController {
         : const Duration(milliseconds: 33);
   }
 
-  List<FVideoChapter> chaptersFor(String title) {
+  List<CineplayChapter> chaptersFor(String title) {
     final embedded =
         _metadata[this]?.chapters ?? CineplayCodecs.chapters(_platformId);
     if (embedded.isNotEmpty) {
       return [
         for (final (index, chapter) in embedded.indexed)
-          FVideoChapter(
+          CineplayChapter(
             position: chapter.position,
             title: chapter.title.isEmpty ? '${index + 1}' : chapter.title,
           ),
       ];
     }
     final duration = value.duration;
-    return FVideoChapter.parseFromText(
+    return CineplayChapter.parseFromText(
       title,
       maxDuration: duration > Duration.zero ? duration : null,
     );
   }
 
-  FVideoFrameStepDelegate? get frameStep {
+  CineplayFrameStepDelegate? get frameStep {
     if (!_installed) return null;
     return (frames) => stepFrames(frames, fallback: frameInterval);
   }
 
-  FVideoSnapshotDelegate? get frameCapture {
+  CineplaySnapshotDelegate? get frameCapture {
     if (!_installed) return null;
     // Avoid opening a second range reader for native streaming playback.
     if (dataSourceType != DataSourceType.file &&

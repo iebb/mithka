@@ -77,9 +77,9 @@ class VideoPlaybackDiagnostics {
     VideoPlaybackSource? source,
   }) {
     if (_reported) return;
-    // FVideoPlayerError's own text can be a translated UI label. Its cause
+    // CineplayError's own text can be a translated UI label. Its cause
     // carries the native error; neither string is ever included in the event.
-    while (error is FVideoPlayerError && error.cause != null) {
+    while (error is CineplayError && error.cause != null) {
       error = error.cause;
     }
     // Platform details often contain the whole data source. Do not inspect

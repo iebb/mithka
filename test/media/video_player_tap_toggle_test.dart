@@ -112,6 +112,60 @@ void main() {
 
   group('the widget path classifies a tap as a tap', () {
     testWidgets(
+      'paused touch controls stay visible until explicitly dismissed',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 844);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        final previousPlatform = VideoPlayerPlatform.instance;
+        VideoPlayerPlatform.instance = _FakeVideoPlatform();
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        try {
+          SharedPreferences.setMockInitialValues(const {});
+          final sourcePath = File('pubspec.yaml').absolute.path;
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: const Locale('en'),
+              localizationsDelegates: const [AppLocalizations.delegate],
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: VideoPlayerView(
+                video: TdFileRef(id: 915, localPath: sourcePath),
+                initialPlaying: false,
+                onClose: () {},
+                streamQuery: _completedVideoQuery(sourcePath, fileId: 915),
+              ),
+            ),
+          );
+          await _pumpUntilPlayerReady(tester);
+          await tester.pump(const Duration(seconds: 1));
+          final player = tester.widget<Cineplay>(find.byType(Cineplay));
+          expect(player.controller!.value.isPlaying, isFalse);
+          // Reopen the controls once the controller is ready, so the timer
+          // belongs to the active playback session.
+          for (final opacity in [0.0, 1.0]) {
+            await tester.tapAt(const Offset(110, 330));
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester.pump();
+            expect(_chromeOpacity(tester), opacity);
+          }
+          await tester.pump(const Duration(seconds: 6));
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(_chromeOpacity(tester), 1);
+          await tester.tapAt(const Offset(110, 330));
+          await tester.pump(const Duration(milliseconds: 400));
+          await tester.pump();
+          expect(_chromeOpacity(tester), 0);
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(seconds: 6));
+        } finally {
+          VideoPlayerPlatform.instance = previousPlatform;
+          debugDefaultTargetPlatformOverride = null;
+        }
+      },
+    );
+
+    testWidgets(
       'a pan under the engage distance finishes as a tap, never a seek',
       (tester) async {
         tester.view.devicePixelRatio = 1;

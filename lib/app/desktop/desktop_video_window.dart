@@ -37,9 +37,9 @@ import '../video_split_controller.dart';
 import 'desktop_media_window_registry.dart';
 import 'desktop_video_window_actions.dart';
 
-bool get supportsDesktopVideoWindows => fVideoSupportsDesktopVideoWindows;
+bool get supportsDesktopVideoWindows => cineplaySupportsDesktopVideoWindows;
 
-typedef DesktopVideoWindowArguments = FVideoDesktopWindowArguments;
+typedef DesktopVideoWindowArguments = CineplayDesktopWindowArguments;
 
 @visibleForTesting
 Future<bool> prepareDesktopVideoPlayback(
@@ -150,7 +150,7 @@ class DesktopVideoWindowService {
     if (_windows.isOpening(mediaKey)) return true;
     final existing = _windows.windowFor(mediaKey);
     if (existing != null) {
-      if (await FVideoDesktopWindows.instance.focus(existing)) return true;
+      if (await CineplayDesktopWindows.instance.focus(existing)) return true;
       _windows.forget(mediaKey);
     }
     _windows.beginOpening(mediaKey);
@@ -182,7 +182,7 @@ class DesktopVideoWindowService {
       stream.holdRequestsUntilPrepared(
         prepareDesktopVideoPlayback(stream.prepareForPlayback),
       );
-      final windowId = await FVideoDesktopWindows.instance.open(
+      final windowId = await CineplayDesktopWindows.instance.open(
         DesktopVideoWindowArguments(
           uri: uri,
           title: session.title,
@@ -372,7 +372,7 @@ class _DesktopVideoWindowAppState extends State<DesktopVideoWindowApp>
         GlobalCupertinoLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
       ],
-      home: FVideoDesktopWindowHost(
+      home: CineplayDesktopWindowHost(
         initialArguments: arguments,
         builder: (context, arguments) =>
             _DesktopVideoWindowPlayer(arguments: arguments),
@@ -402,9 +402,9 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
         source: VideoPlaybackSource.loopback,
         viewType: VideoViewType.textureView,
       );
-  FVideoPlaybackState? _playbackState;
+  CineplayPlaybackState? _playbackState;
   final HttpClient _progressClient = HttpClient();
-  final FVideoThumbnailCache _thumbnailCache = FVideoThumbnailCache();
+  final CineplayThumbnailCache _thumbnailCache = CineplayThumbnailCache();
   final List<String> _debugEvents = <String>[];
 
   Timer? _progressTimer;
@@ -427,7 +427,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
   @override
   void initState() {
     super.initState();
-    FVideoDesktopWindows.currentWindowCloseRevision.addListener(
+    CineplayDesktopWindows.currentWindowCloseRevision.addListener(
       _handleWindowClosing,
     );
     _recordDebugEvent('stream inspector connected');
@@ -552,10 +552,10 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
     unawaited(controller.loadContainerMetadata(refresh));
   }
 
-  void _handlePlaybackError(FVideoPlayerError error) {
+  void _handlePlaybackError(CineplayError error) {
     // Cineplay also calls onError for harmless command failures (volume,
     // PiP, etc.). A fatal error changes its state BEFORE invoking onError.
-    if (!mounted || _playbackState != FVideoPlaybackState.failed) return;
+    if (!mounted || _playbackState != CineplayPlaybackState.failed) return;
     _playbackDiagnostics.recordFailure(
       error,
       stage: _controller == null
@@ -571,7 +571,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
 
   Future<void> _loadPictureInPictureSupport() async {
     if (!Platform.isMacOS) return;
-    final supported = await FVideoPictureInPicture.isSupported();
+    final supported = await CineplayPictureInPicture.isSupported();
     if (mounted && supported != _pictureInPictureSupported) {
       setState(() => _pictureInPictureSupported = supported);
     }
@@ -579,7 +579,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
 
   void _handleWindowClosing() {
     unawaited(_controller?.pause());
-    if (_pictureInPicture) unawaited(FVideoPictureInPicture.stop());
+    if (_pictureInPicture) unawaited(CineplayPictureInPicture.stop());
   }
 
   Future<void> _setPictureInPicture(bool enabled) async {
@@ -588,7 +588,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
     if (controller == null || !controller.value.isInitialized) return;
     setState(() => _pictureInPictureBusy = true);
     if (!enabled) {
-      await FVideoPictureInPicture.stop();
+      await CineplayPictureInPicture.stop();
       if (mounted) setState(() => _pictureInPictureBusy = false);
       return;
     }
@@ -604,7 +604,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
             (arguments.height ?? 9).toDouble(),
           );
     final id = 'desktop-video:${arguments.uri}';
-    final started = await FVideoPictureInPicture.start(
+    final started = await CineplayPictureInPicture.start(
       id: id,
       uri: arguments.uri,
       position: value.position,
@@ -615,7 +615,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
       videoSize: videoSize,
       onRestoreRequested: (_) async {
         _pictureInPictureRestoreRequested = true;
-        await FVideoDesktopWindows.focusCurrentWindow();
+        await CineplayDesktopWindows.focusCurrentWindow();
         return true;
       },
       onStop: (finalPosition) async {
@@ -636,12 +636,12 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
             await activeController?.play();
           }
         } else {
-          await FVideoDesktopWindows.closeCurrentWindow();
+          await CineplayDesktopWindows.closeCurrentWindow();
         }
       },
     );
     if (!mounted) {
-      if (started) await FVideoPictureInPicture.stop();
+      if (started) await CineplayPictureInPicture.stop();
       return;
     }
     if (started) {
@@ -651,26 +651,26 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
       _pictureInPicture = started;
       _pictureInPictureBusy = false;
     });
-    if (started) await FVideoDesktopWindows.hideCurrentWindow();
+    if (started) await CineplayDesktopWindows.hideCurrentWindow();
   }
 
   @override
   void dispose() {
-    FVideoDesktopWindows.currentWindowCloseRevision.removeListener(
+    CineplayDesktopWindows.currentWindowCloseRevision.removeListener(
       _handleWindowClosing,
     );
     _progressTimer?.cancel();
     _progressClient.close(force: true);
     _controller?.removeListener(_handleControllerChanged);
     unawaited(_controller?.pause());
-    if (_pictureInPicture) unawaited(FVideoPictureInPicture.stop());
+    if (_pictureInPicture) unawaited(CineplayPictureInPicture.stop());
     _controller = null;
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: FVideoDesktopWindows.currentWindowFullscreen,
+    valueListenable: CineplayDesktopWindows.currentWindowFullscreen,
     builder: (context, fullscreen, _) =>
         ColoredBox(color: Colors.black, child: _playerAndInspector(fullscreen)),
   );
@@ -714,12 +714,11 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
   Widget _player(bool fullscreen) {
     final aspectRatio = _videoAspectRatio();
     return Cineplay(
-      source: FVideoSource.uri(arguments.uri),
+      source: CineplaySource.uri(arguments.uri),
       width: arguments.width,
       height: arguments.height,
       initialMuted: arguments.muted,
       autofocus: true,
-      controlsAutoHideDuration: const Duration(seconds: 5),
       positionUpdateInterval: const Duration(milliseconds: 200),
       bufferedFractionOverride:
           _progress?.prefixFraction ?? _progress?.fraction,
@@ -728,7 +727,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
       showFullscreenButton: false,
       chapters:
           _controller?.chaptersFor(arguments.title) ??
-          FVideoChapter.parseFromText(arguments.title),
+          CineplayChapter.parseFromText(arguments.title),
       frameStepDuration:
           _controller?.frameInterval ?? const Duration(milliseconds: 33),
       frameStepDelegate: _controller?.frameStep,
@@ -742,11 +741,11 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
           ? _setPictureInPicture
           : null,
       onFullscreenChanged: (value) =>
-          unawaited(FVideoDesktopWindows.setCurrentWindowFullscreen(value)),
+          unawaited(CineplayDesktopWindows.setCurrentWindowFullscreen(value)),
       chromeBuilder: (context, scope) => MithkaDesktopVideoChrome(
         scope: scope,
         title: arguments.title,
-        onClose: () => unawaited(FVideoDesktopWindows.closeCurrentWindow()),
+        onClose: () => unawaited(CineplayDesktopWindows.closeCurrentWindow()),
         inspectorVisible: _debuggerVisible,
         onToggleInspector: () =>
             setState(() => _debuggerVisible = !_debuggerVisible),
@@ -766,14 +765,16 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
               )
             : null,
         pinButton: ValueListenableBuilder<bool>(
-          valueListenable: FVideoDesktopWindows.currentWindowAlwaysOnTop,
+          valueListenable: CineplayDesktopWindows.currentWindowAlwaysOnTop,
           builder: (context, pinned, _) => MithkaVideoChromeAction(
             icon: HeroAppIcons.pin,
             label: pinned
                 ? AppStrings.t(AppStringKeys.desktopUnpinWindow)
                 : 'Pin window on top',
             onTap: () {
-              unawaited(FVideoDesktopWindows.toggleCurrentWindowAlwaysOnTop());
+              unawaited(
+                CineplayDesktopWindows.toggleCurrentWindowAlwaysOnTop(),
+              );
               scope.actions.showControls();
             },
             iconColor: pinned ? const Color(0xFF24DDD9) : Colors.white,
@@ -795,7 +796,7 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
                 : AppStringKeys.videoPlayerFullscreen,
           ),
           onTap: () => unawaited(
-            FVideoDesktopWindows.setCurrentWindowFullscreen(!fullscreen),
+            CineplayDesktopWindows.setCurrentWindowFullscreen(!fullscreen),
           ),
         ),
         topInset: Platform.isMacOS ? 28 : 0,
@@ -819,8 +820,8 @@ class _DesktopVideoWindowPlayerState extends State<_DesktopVideoWindowPlayer> {
   Future<Uint8List?> _provideScrubThumbnail(Duration position) {
     final maxWidth = _videoAspectRatio() >= 1 ? 320 : 240;
     return _thumbnailCache.resolve(
-      FVideoThumbnailRequest(
-        source: FVideoSource.uri(arguments.uri),
+      CineplayThumbnailRequest(
+        source: CineplaySource.uri(arguments.uri),
         position: position,
         maxWidth: maxWidth,
         quality: 70,

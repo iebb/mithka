@@ -1003,7 +1003,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
                   Expanded(
                     child: SizedBox(
                       height: 44,
-                      child: FVideoSlider(
+                      child: CineplaySlider(
                         key: const ValueKey('storyVolumeSlider'),
                         value: _videoVolume,
                         trackHeight: 3,

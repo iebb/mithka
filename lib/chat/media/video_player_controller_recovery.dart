@@ -5,7 +5,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     if (!_canUseAndroidPlatformViewFallback || error == null) return false;
     // Classify the underlying decoder failure, even when the visible label
     // has been localized by the player.
-    final cause = error is FVideoPlayerError ? error.cause ?? error : error;
+    final cause = error is CineplayError ? error.cause ?? error : error;
     final message = cause.toString().toLowerCase();
     return message.contains('mediacodecvideorenderer') ||
         message.contains('mediacodecvideodecoderexception') ||
@@ -452,7 +452,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     return true;
   }
 
-  void _handleReusablePlayerError(FVideoPlayerError error) {
+  void _handleReusablePlayerError(CineplayError error) {
     _recoverAfterStreamFailure(error, requireControllerError: true);
   }
 
@@ -462,14 +462,14 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     unawaited(_handlePlaybackCompleted());
   }
 
-  void _handleReusablePlaybackStateChanged(FVideoPlaybackState state) {
-    if (state != FVideoPlaybackState.completed && _completionHandled) {
+  void _handleReusablePlaybackStateChanged(CineplayPlaybackState state) {
+    if (state != CineplayPlaybackState.completed && _completionHandled) {
       _completionHandled = false;
     }
-    if (state == FVideoPlaybackState.playing) {
+    if (state == CineplayPlaybackState.playing) {
       _lastKnownPlaybackWasPlaying = true;
-    } else if (state == FVideoPlaybackState.paused ||
-        state == FVideoPlaybackState.completed) {
+    } else if (state == CineplayPlaybackState.paused ||
+        state == CineplayPlaybackState.completed) {
       _lastKnownPlaybackWasPlaying = false;
     }
   }
@@ -522,7 +522,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       return;
     }
     if (_systemPiPActive) {
-      await FVideoPictureInPicture.stop();
+      await CineplayPictureInPicture.stop();
     }
     if (mounted && widget.currentMode == VideoDisplayMode.pictureInPicture) {
       widget.onSwitchMode?.call(VideoDisplayMode.fullscreen);
@@ -1031,7 +1031,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     _lastSystemPiPMuted = muted;
     if (sourceRect != null) _lastSystemPiPSourceRect = sourceRect;
     unawaited(
-      FVideoPictureInPicture.updatePrepared(
+      CineplayPictureInPicture.updatePrepared(
         id: id,
         position: c.value.position,
         speed: _speed,
@@ -1080,7 +1080,9 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     return clipped.isEmpty ? null : clipped;
   }
 
-  void _handleFVideoPictureInPictureEntered(FVideoPictureInPictureSnapshot _) {
+  void _handleFVideoPictureInPictureEntered(
+    CineplayPictureInPictureSnapshot _,
+  ) {
     if (!mounted || _systemPiPActive) return;
     _updateState(() {
       _systemPiPActive = true;
@@ -1089,7 +1091,9 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     });
   }
 
-  void _handleFVideoPictureInPictureRestored(FVideoPictureInPictureSnapshot _) {
+  void _handleFVideoPictureInPictureRestored(
+    CineplayPictureInPictureSnapshot _,
+  ) {
     if (!mounted || !_systemPiPActive) return;
     _lastSystemPiPSourceRect = null;
     _updateState(() => _systemPiPActive = false);
@@ -1099,15 +1103,15 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
   }
 
   Future<void> _handleFVideoPictureInPictureAction(
-    FVideoPictureInPictureAction action,
+    CineplayPictureInPictureAction action,
   ) async {
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
     switch (action) {
-      case FVideoPictureInPictureAction.play:
+      case CineplayPictureInPictureAction.play:
         await controller.play();
         return;
-      case FVideoPictureInPictureAction.pause:
+      case CineplayPictureInPictureAction.pause:
         await controller.pause();
         return;
     }
@@ -1292,12 +1296,12 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
   }
 
   Future<bool> _restoreFVideoPictureInPicture(
-    FVideoPictureInPictureSnapshot snapshot,
+    CineplayPictureInPictureSnapshot snapshot,
   ) {
     final c = _controller;
     final duration = c?.value.duration ?? Duration.zero;
     final normalized = _clampPlaybackPosition(snapshot.position, duration);
-    final normalizedSnapshot = FVideoPictureInPictureSnapshot(
+    final normalizedSnapshot = CineplayPictureInPictureSnapshot(
       position: normalized,
       playing: snapshot.playing,
       speed: snapshot.speed,
@@ -1353,7 +1357,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     final playLabel = AppStringKeys.musicPlayerPlay.l10n(context);
     final pauseLabel = AppStringKeys.musicPlayerPause.l10n(context);
     if (id != null && _systemPiPPrepared) {
-      started = await FVideoPictureInPicture.startPrepared(
+      started = await CineplayPictureInPicture.startPrepared(
         id: id,
         position: c.value.position,
         speed: _speed,
@@ -1366,13 +1370,13 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
         pauseLabel: pauseLabel,
       );
       if (!mounted) {
-        await FVideoPictureInPicture.cancelPrepared(id);
+        await CineplayPictureInPicture.cancelPrepared(id);
         return false;
       }
     }
     if (!started) {
       if (id != null) {
-        await FVideoPictureInPicture.cancelPrepared(id);
+        await CineplayPictureInPicture.cancelPrepared(id);
         _systemPiPPrepared = false;
         _systemPiPId = null;
       }
@@ -1387,7 +1391,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
         server: server,
         shouldCancelOnStop: shouldCancelOnStop,
       );
-      started = await FVideoPictureInPicture.start(
+      started = await CineplayPictureInPicture.start(
         id: handoffId,
         uri: uri,
         position: c.value.position,
@@ -1406,7 +1410,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
         onStop: handlers.onStop,
       );
       if (!mounted) {
-        await FVideoPictureInPicture.cancelPrepared(id);
+        await CineplayPictureInPicture.cancelPrepared(id);
         return false;
       }
     }
@@ -1416,11 +1420,11 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       }
       return false;
     }
-    if (FVideoPictureInPicture.keepsFlutterPlayerInActivity) {
+    if (CineplayPictureInPicture.keepsFlutterPlayerInActivity) {
       // Android PiP hosts this Activity. Keep the Flutter route and its video
       // texture mounted so the system captures the active player, not chat.
       _handleFVideoPictureInPictureEntered(
-        FVideoPictureInPictureSnapshot(
+        CineplayPictureInPictureSnapshot(
           position: c.value.position,
           playing: c.value.isPlaying,
           speed: _speed,
@@ -1442,8 +1446,8 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
   /// prepared and the on-demand start. A stop after an accepted restore keeps
   /// the download, which the restored in-app player goes on using.
   ({
-    FVideoPictureInPictureRestoreRequested onRestoreRequested,
-    FVideoPictureInPictureStopped onStop,
+    CineplayPictureInPictureRestoreRequested onRestoreRequested,
+    CineplayPictureInPictureStopped onStop,
   })
   _fVideoPictureInPictureSessionHandlers(
     VideoPlayerController c, {
@@ -1524,7 +1528,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       server: server,
       shouldCancelOnStop: shouldCancelOnStop,
     );
-    final prepared = await FVideoPictureInPicture.prepare(
+    final prepared = await CineplayPictureInPicture.prepare(
       id: id,
       uri: uri,
       position: c.value.position,
@@ -1544,7 +1548,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
     );
     if (!mounted || !identical(c, _controller) || _systemPiPId != id) {
       if (_systemPiPId == id) _systemPiPId = null;
-      if (prepared) unawaited(FVideoPictureInPicture.cancelPrepared(id));
+      if (prepared) unawaited(CineplayPictureInPicture.cancelPrepared(id));
       return;
     }
     if (prepared) {
@@ -1567,7 +1571,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
 
   Future<bool> _isFVideoPictureInPictureSupported() async {
     if (_systemPiPSupported) return true;
-    final supported = await FVideoPictureInPicture.isSupported();
+    final supported = await CineplayPictureInPicture.isSupported();
     if (mounted && _systemPiPSupported != supported) {
       _updateState(() => _systemPiPSupported = supported);
     }
@@ -1630,7 +1634,7 @@ extension _VideoPlayerControllerRecovery on _VideoPlayerViewState {
       } catch (_) {}
     }
     if (preparedPiPId != null) {
-      await FVideoPictureInPicture.cancelPrepared(preparedPiPId);
+      await CineplayPictureInPicture.cancelPrepared(preparedPiPId);
     }
     try {
       await controller?.dispose();

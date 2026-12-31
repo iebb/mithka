@@ -66,7 +66,7 @@ part 'video_player_controller_recovery.dart';
 part 'video_player_overlays_menus.dart';
 
 typedef VideoPictureInPictureRestoreCallback =
-    FutureOr<bool> Function(FVideoPictureInPictureSnapshot snapshot);
+    FutureOr<bool> Function(CineplayPictureInPictureSnapshot snapshot);
 
 enum VideoPlayerPresentation { fullscreen, embedded, pictureInPicture }
 
@@ -79,7 +79,7 @@ enum VideoDisplayMode { fullscreen, pictureInPicture, split }
 @visibleForTesting
 Future<bool> restoreVideoPlaybackFromPictureInPicture({
   required VideoPlaybackQueue queue,
-  required FVideoPictureInPictureSnapshot snapshot,
+  required CineplayPictureInPictureSnapshot snapshot,
   @visibleForTesting TdVideoStreamQuery? streamQuery,
 }) async {
   final navigator = appNavigatorKey.currentState;
@@ -280,7 +280,7 @@ class VideoPlayerView extends StatefulWidget {
 
   /// Overrides native thumbnail generation for deterministic host tests.
   @visibleForTesting
-  final FVideoThumbnailProvider? thumbnailProvider;
+  final CineplayThumbnailProvider? thumbnailProvider;
 
   /// Whether the reader is actually looking at this player.
   ///
@@ -557,7 +557,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     if (mounted) _handleControllerTick();
   }
 
-  final FVideoThumbnailCache _scrubThumbnailCache = FVideoThumbnailCache();
+  final CineplayThumbnailCache _scrubThumbnailCache = CineplayThumbnailCache();
   bool _nextVideoPrewarmed = false;
 
   late final _playbackDiagnostics = VideoPlaybackDiagnostics(
@@ -658,7 +658,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
 
   Rect? _lastSystemPiPSourceRect;
 
-  FVideoActions? _reusablePlayerActions;
+  CineplayActions? _reusablePlayerActions;
 
   // A device-side breadcrumb: the surface keeps a three-finger tap for itself so
   // a player whose chrome never shows can still hand back what it saw.
@@ -781,8 +781,6 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
 
   /// Stamp of the settling window; a newer press or a cancel retires it.
   int _dismissSettlerGeneration = 0;
-
-  Timer? _touchControlsHideTimer;
 
   double _videoZoomScale = 1;
 
@@ -1073,7 +1071,6 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     // A write already on the wire is not recalled; the pump re-checks this
     // flag after every completion and must not touch the player again.
     _heldSpeedDisposed = true;
-    _touchControlsHideTimer?.cancel();
     _releaseVideoOrientation();
     unawaited(_restorePlayerBrightness());
     if (_wakelockActive) {
@@ -1280,8 +1277,10 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
       frameStepDuration: controller.frameInterval,
       frameStepDelegate: controller.frameStep,
       snapshotDelegate: controller.frameCapture,
-      lifecycleBehavior: FVideoLifecycleBehavior.delegateToController,
-      controlsAutoHideDuration: const Duration(seconds: 5),
+      lifecycleBehavior: CineplayLifecycleBehavior.delegateToController,
+      controlsAutoHideDuration: _moreMenuVisible || _modeMenuVisible
+          ? Duration.zero
+          : const Duration(seconds: 5),
       positionUpdateInterval: const Duration(milliseconds: 200),
       showScrubPreview: !_usesPlayerChrome,
       enableKeyboardShortcuts:
@@ -1368,7 +1367,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     return value?.clamp(0.0, 1.0).toDouble();
   }
 
-  FVideoPlayerLabels get _playerLabels => FVideoPlayerLabels(
+  CineplayLabels get _playerLabels => CineplayLabels(
     play: AppStringKeys.musicPlayerPlay.l10n(context),
     pause: AppStringKeys.musicPlayerPause.l10n(context),
     previous: AppStringKeys.videoPlayerPreviousVideo.l10n(context),
@@ -1389,14 +1388,14 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     volume: AppStringKeys.videoPlaybackSwipeAdjustVolume.l10n(context),
   );
 
-  Widget _playerChrome(BuildContext context, FVideoChromeScope scope) {
+  Widget _playerChrome(BuildContext context, CineplayChromeScope scope) {
     _reusablePlayerActions = scope.actions;
     _chromeBuilds++;
     _lastChromeVisible = scope.snapshot.controlsVisible;
     // The chrome's speed controls ask the package to apply the next step.
     // Routing that through the hold's serializer keeps one newest desired
     // rate, so a speed step and a hold cannot land out of order.
-    final chromeScope = FVideoChromeScope(
+    final chromeScope = CineplayChromeScope(
       snapshot: _chromeSnapshotForKeptRate(scope.snapshot),
       actions: _SerializedVideoActions(scope.actions, _applyPlaybackSpeedRate),
       labels: scope.labels,
@@ -1413,7 +1412,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
 
   Widget _playerFullscreenChrome(
     BuildContext context,
-    FVideoChromeScope scope,
+    CineplayChromeScope scope,
   ) {
     final snapshot = scope.snapshot;
     final safePadding = MediaQuery.paddingOf(context);
@@ -1501,7 +1500,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                         end: safePadding.right + 14,
                         child: Row(
                           children: [
-                            if (!FVideoDesktopWindows.isCurrentWindow) ...[
+                            if (!CineplayDesktopWindows.isCurrentWindow) ...[
                               _playerChromeIconButton(
                                 icon: HeroAppIcons.xmark,
                                 label: scope.labels.close,
@@ -1709,7 +1708,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
 
   Widget _playerOnDemandChrome(
     BuildContext context,
-    FVideoChromeScope scope,
+    CineplayChromeScope scope,
     EdgeInsets safePadding,
   ) {
     final snapshot = scope.snapshot;
@@ -1786,7 +1785,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
                 rect: geometry.headerRect,
                 child: Row(
                   children: [
-                    if (!FVideoDesktopWindows.isCurrentWindow) ...[
+                    if (!CineplayDesktopWindows.isCurrentWindow) ...[
                       _playerChromeIconButton(
                         icon: HeroAppIcons.xmark,
                         label: scope.labels.close,
@@ -1993,7 +1992,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
 
   Widget _playerSurfaceInteraction(
     BuildContext context,
-    FVideoChromeScope scope,
+    CineplayChromeScope scope,
     Widget child,
   ) {
     _reusablePlayerActions = scope.actions;
@@ -2199,9 +2198,8 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     );
   }
 
-  Widget _playerOverlay(BuildContext context, FVideoChromeScope scope) {
+  Widget _playerOverlay(BuildContext context, CineplayChromeScope scope) {
     _reusablePlayerActions = scope.actions;
-    _syncTouchControlsAutoHide(scope);
     if (_systemPiPActive) {
       return const IgnorePointer(child: SizedBox.expand());
     }
@@ -2256,7 +2254,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     return const [];
   }
 
-  Widget _playerTopTrailing(BuildContext context, FVideoChromeScope scope) {
+  Widget _playerTopTrailing(BuildContext context, CineplayChromeScope scope) {
     _reusablePlayerActions = scope.actions;
     if (!_usesPlayerChrome) {
       return const SizedBox.shrink();
@@ -2270,7 +2268,10 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
     );
   }
 
-  Widget _playerBottomTrailing(BuildContext context, FVideoChromeScope scope) {
+  Widget _playerBottomTrailing(
+    BuildContext context,
+    CineplayChromeScope scope,
+  ) {
     _reusablePlayerActions = scope.actions;
     return _showsDisplayModeButton
         ? _displayModeButton(size: 44)
@@ -2383,7 +2384,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   void _startSurfacePanGesture(
     DragStartDetails details,
     VideoPlayerController controller,
-    FVideoActions actions,
+    CineplayActions actions,
   ) {
     if (_videoZoomSuppressPlaybackGestures) return;
     // An edge swipe that is leaving the player never also starts a pan; the
@@ -2404,7 +2405,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   void _updateSurfacePanGesture(
     DragUpdateDetails details,
     VideoPlayerController controller,
-    FVideoActions actions,
+    CineplayActions actions,
   ) {
     if (_videoZoomSuppressPlaybackGestures) return;
     if (_edgeDismissActive) {
@@ -2538,13 +2539,13 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   /// The chrome's speed control steps from this value, so a step taken during
   /// that window moves from the base rate rather than from a held rate the
   /// player is about to replace.
-  FVideoChromeSnapshot _chromeSnapshotForKeptRate(
-    FVideoChromeSnapshot snapshot,
+  CineplayChromeSnapshot _chromeSnapshotForKeptRate(
+    CineplayChromeSnapshot snapshot,
   ) {
     final reported = snapshot.value.playbackSpeed;
     final kept = _keptPlaybackRate(reported);
     if (kept == reported) return snapshot;
-    return FVideoChromeSnapshot(
+    return CineplayChromeSnapshot(
       value: snapshot.value.copyWith(playbackSpeed: kept),
       playbackState: snapshot.playbackState,
       displayPosition: snapshot.displayPosition,
@@ -3894,7 +3895,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView>
   bool get _canOfferPictureInPicture =>
       (widget.onSwitchMode != null ||
       _systemPiPSupported ||
-      FVideoPictureInPicture.isSupportedPlatform);
+      CineplayPictureInPicture.isSupportedPlatform);
 
   bool get _showsDisplayModeButton =>
       widget.onSwitchMode != null || _canOfferPictureInPicture;
