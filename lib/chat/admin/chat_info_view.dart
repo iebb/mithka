@@ -857,7 +857,9 @@ class _ChatInfoViewState extends State<ChatInfoView> {
                 '${AppStrings.t(AppStringKeys.hiddenSendersTitle)} ($hidden)',
                 () => Navigator.of(context).push(
                   MaterialPageRoute(
-                    builder: (_) => HiddenSendersView(chatId: widget.chatId),
+                    builder: (_) => SettingsCloudSyncScope.outsideMenu(
+                      child: HiddenSendersView(chatId: widget.chatId),
+                    ),
                   ),
                 ),
               ),

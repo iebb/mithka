@@ -99,6 +99,7 @@ import 'settings/ai_translation/ai_settings_controller.dart';
 import 'settings/ai_translation/translation_controller.dart';
 import 'settings/appearance/app_icon_controller.dart';
 import 'settings/business/business_service.dart';
+import 'settings/cloud_sync/settings_cloud_sync.dart';
 import 'settings/desktop_hotkey_controller.dart';
 import 'settings/developer_mode_controller.dart';
 import 'settings/downloads_storage/auto_download_media_controller.dart';
@@ -387,6 +388,9 @@ Future<void> _bootstrapAndRunApp() async {
   LocalPinStore.shared.initialize(prefs);
   // Same shape for sticker favorites beyond the server cap.
   FavoriteStickerStore.shared.initialize(prefs);
+  // Settings cloud sync: reads the auto-sync toggle (default off) and the
+  // local sync stamp; the primary ThemeController is attached by MithkaApp.
+  SettingsCloudSync.shared.initialize(prefs);
   // Client-side auto-delete for groups without a server-side timer; reloads
   // whatever became due while the app was not running.
   GroupScheduledDeletionController.shared.initialize(prefs);
@@ -594,6 +598,7 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
     _performance.start();
     _accounts.addListener(_handleActiveAccountChange);
     _theme.addListener(_handleThemePreferencesChange);
+    SettingsCloudSync.shared.attachTheme(_theme);
     WindowsAppearance.shared.addListener(_syncWindowBrightness);
     _lastShowComposerAiButton = _ai.showComposerAiButton;
     _ai.addListener(_handleAiPreferencesChange);
@@ -663,6 +668,7 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
     _performance.dispose();
     _accounts.removeListener(_handleActiveAccountChange);
     _theme.removeListener(_handleThemePreferencesChange);
+    SettingsCloudSync.shared.detachTheme();
     WindowsAppearance.shared.removeListener(_syncWindowBrightness);
     _ai.removeListener(_handleAiPreferencesChange);
     HiddenSenderStore.shared.removeListener(_handleHiddenSendersChange);
@@ -777,6 +783,7 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
         nextAi.addListener(_handleAiPreferencesChange);
         previousTheme.removeListener(_handleThemePreferencesChange);
         nextTheme.addListener(_handleThemePreferencesChange);
+        SettingsCloudSync.shared.attachTheme(nextTheme);
         BusinessQuickReplyService.shared.setPreloadingEnabled(
           nextTheme.quickRepliesEnabled,
         );

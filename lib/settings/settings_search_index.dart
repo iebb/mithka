@@ -20,6 +20,7 @@ import '../platform/adaptive_platform.dart';
 import '../platform/ohos_support.dart';
 import 'appearance/app_icon_controller.dart';
 import 'appearance/appearance_view.dart';
+import 'cloud_sync/cloud_sync_settings_view.dart';
 import 'video_playback_settings_view.dart';
 
 /// Platform gates shared with the pages that render the rows: a search hit
@@ -68,6 +69,7 @@ Widget _nameColors() =>
     const NameColorSettingsView(surface: NameColorSettingsSurface.chatList);
 Widget _themeSettings() => const ThemeSettingsView();
 Widget _videoSettings() => const VideoPlaybackSettingsView();
+Widget _cloudSync() => const CloudSyncSettingsView();
 bool _desktop(TargetPlatform platform) => isDesktopTargetPlatform(platform);
 
 const List<SettingsSearchEntry> kSettingsSearchEntries = [
@@ -525,6 +527,25 @@ const List<SettingsSearchEntry> kSettingsSearchEntries = [
     titleKey: AppStringKeys.notificationNamesOnLockScreen,
     destinationId: 'notifications',
     searchTerms: ['lock screen', 'names', 'privacy'],
+  ),
+
+  // ── Settings cloud sync ───────────────────────────────────────────────
+  // The page is not a hub row: every settings page's header cloud icon is
+  // the entry. Search still finds the setting and opens the page directly,
+  // anchored under data & storage.
+  SettingsSearchEntry(
+    titleKey: AppStringKeys.cloudSyncAuto,
+    destinationId: 'mithka-data-storage',
+    searchTerms: [
+      'cloud sync',
+      'auto sync',
+      'settings backup',
+      'backup settings',
+      'restore settings',
+      'sync settings',
+      'sync',
+    ],
+    open: _cloudSync,
   ),
 
   SettingsSearchEntry(

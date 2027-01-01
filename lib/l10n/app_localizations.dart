@@ -6261,6 +6261,47 @@ abstract final class AppStringKeys {
   static const webLoginPickCode = 'webLoginPickCode';
   static const webLoginSharePhone = 'webLoginSharePhone';
   static const webLoginUnverifiedApp = 'webLoginUnverifiedApp';
+  static const cloudSyncAbout = 'cloudSyncAbout';
+  static const cloudSyncAuto = 'cloudSyncAuto';
+  static const cloudSyncAutoHint = 'cloudSyncAutoHint';
+  static const cloudSyncCloudDate = 'cloudSyncCloudDate';
+  static const cloudSyncDelete = 'cloudSyncDelete';
+  static const cloudSyncDeleteConfirmMessage = 'cloudSyncDeleteConfirmMessage';
+  static const cloudSyncDeleteConfirmTitle = 'cloudSyncDeleteConfirmTitle';
+  static const cloudSyncDeleteFailed = 'cloudSyncDeleteFailed';
+  static const cloudSyncDeleteSuccess = 'cloudSyncDeleteSuccess';
+  static const cloudSyncErrorCopied = 'cloudSyncErrorCopied';
+  static const cloudSyncErrorCorrupt = 'cloudSyncErrorCorrupt';
+  static const cloudSyncErrorNetwork = 'cloudSyncErrorNetwork';
+  static const cloudSyncErrorNoAccount = 'cloudSyncErrorNoAccount';
+  static const cloudSyncErrorNoBackup = 'cloudSyncErrorNoBackup';
+  static const cloudSyncErrorServerRejected = 'cloudSyncErrorServerRejected';
+  static const cloudSyncErrorTooLarge = 'cloudSyncErrorTooLarge';
+  static const cloudSyncErrorUserNotFound = 'cloudSyncErrorUserNotFound';
+  static const cloudSyncFailed = 'cloudSyncFailed';
+  static const cloudSyncIncludeAiApiKey = 'cloudSyncIncludeAiApiKey';
+  static const cloudSyncIncludeAiApiKeyHint = 'cloudSyncIncludeAiApiKeyHint';
+  static const cloudSyncIncludeFilterRules = 'cloudSyncIncludeFilterRules';
+  static const cloudSyncIncludeFilterRulesHint =
+      'cloudSyncIncludeFilterRulesHint';
+  static const cloudSyncLocalDate = 'cloudSyncLocalDate';
+  static const cloudSyncNever = 'cloudSyncNever';
+  static const cloudSyncNow = 'cloudSyncNow';
+  static const cloudSyncNowHint = 'cloudSyncNowHint';
+  static const cloudSyncRestore = 'cloudSyncRestore';
+  static const cloudSyncRestoreConfirmMessage =
+      'cloudSyncRestoreConfirmMessage';
+  static const cloudSyncRestoreConfirmTitle = 'cloudSyncRestoreConfirmTitle';
+  static const cloudSyncRestoreFailed = 'cloudSyncRestoreFailed';
+  static const cloudSyncRestoreHint = 'cloudSyncRestoreHint';
+  static const cloudSyncRestoreSuccess = 'cloudSyncRestoreSuccess';
+  static const cloudSyncSectionAuto = 'cloudSyncSectionAuto';
+  static const cloudSyncSectionBackup = 'cloudSyncSectionBackup';
+  static const cloudSyncSectionContent = 'cloudSyncSectionContent';
+  static const cloudSyncSectionDates = 'cloudSyncSectionDates';
+  static const cloudSyncSensitiveWarning = 'cloudSyncSensitiveWarning';
+  static const cloudSyncSuccess = 'cloudSyncSuccess';
+  static const cloudSyncTitle = 'cloudSyncTitle';
 }
 
 abstract final class AppStrings {

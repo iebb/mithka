@@ -852,9 +852,13 @@ Future<bool> _openSettingsLink(
     _ => null,
   };
   if (destination == null) return false;
-  await Navigator.of(
-    context,
-  ).push(MaterialPageRoute<void>(builder: (_) => destination));
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => type == 'settingsSectionSearch'
+          ? destination
+          : SettingsCloudSyncScope.outsideMenu(child: destination),
+    ),
+  );
   return true;
 }
 

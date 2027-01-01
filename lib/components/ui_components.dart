@@ -19,7 +19,9 @@ import '../app/top_corner_cluster.dart';
 import '../l10n/app_localizations.dart';
 import '../platform/adaptive_platform.dart';
 import '../platform/system_ui.dart';
+import '../settings/cloud_sync/cloud_sync_settings_view.dart';
 import '../tdlib/td_models.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../theme/content_size.dart';
 import '../theme/date_text.dart';
@@ -51,6 +53,49 @@ class SettingsSplitPaneScope extends InheritedWidget {
   bool updateShouldNotify(SettingsSplitPaneScope oldWidget) => false;
 }
 
+/// Whether the cloud-sync header icon belongs to the surrounding navigation.
+///
+/// The cloud-sync entry belongs to settings-menu navigation. Routes opened
+/// from non-menu entry points (sidebar icons, shortcuts, deep links) wrap
+/// their root in [SettingsCloudSyncScope.outsideMenu] so [SettingsPageScaffold]
+/// omits the icon; an explicit [SettingsPageScaffold.showCloudSyncEntry] still
+/// overrides the scope on that page.
+class SettingsCloudSyncScope extends InheritedWidget {
+  const SettingsCloudSyncScope({
+    super.key,
+    required this.allow,
+    required super.child,
+  });
+
+  const SettingsCloudSyncScope.outsideMenu({super.key, required super.child})
+    : allow = false;
+
+  final bool allow;
+
+  static bool isAllowed(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<SettingsCloudSyncScope>()
+          ?.allow ??
+      true;
+
+  @override
+  bool updateShouldNotify(SettingsCloudSyncScope oldWidget) =>
+      oldWidget.allow != allow;
+}
+
+/// Passes the current cloud-sync entry rule into a pushed subpage route.
+///
+/// `Navigator.push` inserts routes in an Overlay above the current
+/// InheritedWidget, so subpage routes that should keep their parent's
+/// menu/non-menu cloud-entry rule wrap their page with this (passing a
+/// `context` BELOW the parent scope — i.e. a State's `context` or the
+/// `Builder` context, not a context ABOVE the scope).
+Widget inheritSettingsCloudSync(BuildContext context, Widget child) =>
+    SettingsCloudSyncScope(
+      allow: SettingsCloudSyncScope.isAllowed(context),
+      child: child,
+    );
+
 /// Shared shell for every settings destination.
 ///
 /// The header, grouped background and readable content lane are deliberately
@@ -63,9 +108,12 @@ class SettingsPageScaffold extends StatelessWidget {
     required this.title,
     required this.child,
     this.onBack,
+    this.trailingIcon,
+    this.onTrailing,
     this.trailing,
     this.constrainContent = true,
     this.showBackButton = true,
+    this.showCloudSyncEntry,
     this.resizeToAvoidBottomInset = true,
     this.bottomNavigationBar,
   });
@@ -73,10 +121,18 @@ class SettingsPageScaffold extends StatelessWidget {
   final String title;
   final Widget child;
   final VoidCallback? onBack;
+  final AppIconData? trailingIcon;
+  final VoidCallback? onTrailing;
   final Widget? trailing;
 
   /// Full-canvas utilities such as a camera scanner can opt out explicitly.
   final bool constrainContent;
+
+  /// Every settings-menu page carries the cloud-sync entry in its header's
+  /// trailing corner. Explicit `true`/`false` wins; when null, inherits
+  /// [SettingsCloudSyncScope.isAllowed] (default true). A page's own trailing
+  /// control always wins, so the icon never stacks beside it.
+  final bool? showCloudSyncEntry;
 
   /// The shell still verifies navigator history before it renders the control.
   /// A settings destination embedded in the desktop split pane therefore has
@@ -95,6 +151,12 @@ class SettingsPageScaffold extends StatelessWidget {
             (navigator?.canPop() ?? false)
         ? onBack ?? () => navigator!.pop()
         : null;
+    // A page's own trailing control replaces the shared cloud icon; the
+    // shared entry only fills an otherwise empty trailing corner.
+    final allowCloudSync =
+        showCloudSyncEntry ?? SettingsCloudSyncScope.isAllowed(context);
+    final cloudEntry =
+        allowCloudSync && trailing == null && trailingIcon == null;
     // A scroll view has to span the pane so its scrollbar rides the pane's
     // edge rather than floating beside the content lane; [SettingsListView]
     // lanes its own content instead. Everything else is constrained here.
@@ -107,17 +169,45 @@ class SettingsPageScaffold extends StatelessWidget {
       bottomNavigationBar: bottomNavigationBar,
       body: Column(
         children: [
-          NavHeader(title: title, onBack: effectiveOnBack, trailing: trailing),
+          NavHeader(
+            title: title,
+            onBack: effectiveOnBack,
+            trailingIcon: cloudEntry ? HeroAppIcons.cloud : trailingIcon,
+            onTrailing: cloudEntry
+                ? () => _openCloudSyncSettings(context)
+                : onTrailing,
+            trailingSemanticLabel: cloudEntry
+                ? AppStringKeys.cloudSyncTitle
+                : null,
+            trailing: trailing,
+          ),
           Expanded(
             // The header above already keeps the settings window's caption
             // corner clear, so a header this page embeds in its body must not
             // reserve that corner a second time.
-            child: SettingsWindowChrome(inset: 0, child: content),
+            child: SettingsWindowChrome(
+              inset: 0,
+              child: SettingsCloudSyncScope(
+                allow: allowCloudSync,
+                child: content,
+              ),
+            ),
           ),
         ],
       ),
     );
   }
+}
+
+/// Pushes the cloud-sync settings page from any settings page's header icon.
+///
+/// The header lives inside the route that hosts the page (the desktop split
+/// detail pane's own navigator included), so the nearest navigator receives
+/// the push exactly as a row on the same page would.
+void _openCloudSyncSettings(BuildContext context) {
+  Navigator.of(context).push(
+    AppPageRoute<void>(pageBuilder: (_, _, _) => const CloudSyncSettingsView()),
+  );
 }
 
 /// A settings result may point to a control below the first viewport.
@@ -428,14 +518,24 @@ class NavHeader extends StatelessWidget {
     required this.title,
     this.onBack,
     this.leading,
+    this.trailingIcon,
+    this.onTrailing,
     this.trailing,
     this.captionSizedBackButton = false,
+    this.trailingSemanticLabel,
   });
 
   final String title;
   final VoidCallback? onBack;
   final Widget? leading;
+  final AppIconData? trailingIcon;
+  final VoidCallback? onTrailing;
   final Widget? trailing;
+
+  /// The trailing icon's accessibility label when it is not an action on the
+  /// page's own subject (the shared cloud-sync entry names itself rather than
+  /// reading the page title). Null falls back to the title.
+  final String? trailingSemanticLabel;
 
   /// Gives the back button the box the window's own caption buttons take, so
   /// the two read as one row of equal targets. Only honoured inside a window
@@ -511,6 +611,22 @@ class NavHeader extends StatelessWidget {
         ],
         Expanded(child: titleText),
         ?trailing,
+        if (trailing == null && trailingIcon != null)
+          AppInteractiveSurface(
+            semanticLabel: (trailingSemanticLabel ?? title).l10n(context),
+            onTap: onTrailing,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.xs),
+              child: AppIcon(
+                trailingIcon!,
+                size: metrics.scaled(
+                  pointerDense ? AppIconSize.lg : AppIconSize.nav - 1,
+                ),
+                color: c.textPrimary,
+              ),
+            ),
+          ),
       ],
     );
     final decoration = BoxDecoration(

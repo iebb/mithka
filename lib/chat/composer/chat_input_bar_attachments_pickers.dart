@@ -794,7 +794,11 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
     );
     if (!mounted || !configure) return false;
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => const RichMessageRelayView()),
+      MaterialPageRoute(
+        builder: (_) => const SettingsCloudSyncScope.outsideMenu(
+          child: RichMessageRelayView(),
+        ),
+      ),
     );
     return mounted && await RichMessageRelayConfig.isConfigured();
   }

@@ -746,7 +746,11 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
   /// Proxy settings straight from the desktop rail, as a panel so the chat
   /// stays in view while a connection problem is being fixed.
   Future<void> _openDesktopProxySettings() async {
-    await showDesktopPanel(context, builder: (_) => const ProxyView());
+    await showDesktopPanel(
+      context,
+      builder: (_) =>
+          const SettingsCloudSyncScope.outsideMenu(child: ProxyView()),
+    );
     unawaited(ProxyStatusController.shared.refresh());
   }
 
@@ -756,7 +760,12 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
   /// is not wired through the TD-proxy child engines).
   void _openDesktopGhostMode() {
     unawaited(
-      showDesktopPanel(context, builder: (_) => const GhostModeSettingsView()),
+      showDesktopPanel(
+        context,
+        builder: (_) => const SettingsCloudSyncScope.outsideMenu(
+          child: GhostModeSettingsView(),
+        ),
+      ),
     );
   }
 
