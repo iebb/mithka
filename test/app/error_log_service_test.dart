@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/app/app_version.dart';
 import 'package:mithka/app/error_log_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+
+class _GatedWatermarkPrefsStore extends InMemorySharedPreferencesStore {
+  _GatedWatermarkPrefsStore() : super.empty();
+
+  final Completer<void> setIntStarted = Completer<void>();
+  final Completer<void> releaseSetInt = Completer<void>();
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key.endsWith(ErrorLogService.clearedAtPreferenceKey)) {
+      if (!setIntStarted.isCompleted) setIntStarted.complete();
+      await releaseSetInt.future;
+    }
+    return super.setValue(valueType, key, value);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -35,6 +53,7 @@ void main() {
     int maxSummaryChars = 300,
     Future<SharedPreferences> Function()? preferencesLoader,
     Future<AppVersion> Function()? versionLoader,
+    DateTime Function()? now,
   }) {
     return ErrorLogService(
       channel: serviceChannel ?? channel,
@@ -42,6 +61,7 @@ void main() {
       preferencesLoader: preferencesLoader,
       versionLoader: versionLoader ?? () async => version,
       isAndroidPlatform: isAndroidPlatform ?? () => false,
+      now: now,
       maxEntries: maxEntries,
       maxDetailChars: maxDetailChars,
       maxSummaryChars: maxSummaryChars,
@@ -488,6 +508,75 @@ void main() {
         cached.substring(attachOffset, entryOffset),
         contains('engine.dartExecutor.binaryMessenger'),
       );
+    },
+  );
+
+  test(
+    'errors recorded before and during pending clear setInt survive on disk and in loadEntries',
+    () async {
+      final store = _GatedWatermarkPrefsStore();
+      SharedPreferences.setMockInitialValues({});
+      SharedPreferencesStorePlatform.instance = store;
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+
+      final service = makeService(
+        preferencesLoader: SharedPreferences.getInstance,
+      );
+      await service.initialize();
+      service.recordPlatformError(Exception('before-clear'), StackTrace.empty);
+      expect(
+        (await service.loadEntries()).map((e) => e.summary).join(' '),
+        contains('before-clear'),
+      );
+
+      final clearFuture = service.clear();
+      // Recorded synchronously in the microtask gap before _clearInternal runs.
+      service.recordPlatformError(
+        Exception('during-clear-microtask'),
+        StackTrace.empty,
+      );
+      await store.setIntStarted.future;
+      // Recorded while prefs.setInt is still pending and old file not yet deleted.
+      service.recordPlatformError(
+        Exception('during-clear-await'),
+        StackTrace.empty,
+      );
+      store.releaseSetInt.complete();
+      await clearFuture;
+
+      final entries = await service.loadEntries();
+      final summaries = entries.map((e) => e.summary).join('\n');
+      expect(summaries, contains('during-clear-microtask'));
+      expect(summaries, contains('during-clear-await'));
+      expect(summaries, isNot(contains('before-clear')));
+
+      final onDisk = dartFile().readAsStringSync();
+      expect(onDisk, contains('during-clear-microtask'));
+      expect(onDisk, contains('during-clear-await'));
+      expect(onDisk, isNot(contains('before-clear')));
+    },
+  );
+
+  test(
+    'local entry recorded in the exact clear millisecond is not hidden by watermark',
+    () async {
+      final fixedNow = DateTime.fromMillisecondsSinceEpoch(1800000000123);
+      final service = makeService(now: () => fixedNow);
+      await service.initialize();
+      service.recordPlatformError(
+        Exception('local-before-clear'),
+        StackTrace.empty,
+      );
+
+      await service.clear();
+      service.recordPlatformError(
+        Exception('local-at-clear-ms'),
+        StackTrace.empty,
+      );
+
+      final entries = await service.loadEntries();
+      expect(entries.map((e) => e.summary), [contains('local-at-clear-ms')]);
+      expect(dartFile().readAsStringSync(), contains('local-at-clear-ms'));
     },
   );
 }

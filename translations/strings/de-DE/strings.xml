@@ -4994,7 +4994,7 @@
     <string name="errorLogsExportDialogTitle">Fehlerprotokolle exportieren</string>
     <string name="errorLogsExportDone">Fehlerprotokolle exportiert</string>
     <string name="errorLogsExportFailed">Fehlerprotokolle konnten nicht exportiert werden</string>
-    <string name="errorLogsPrivacyNote">Protokolle werden nur auf diesem Gerät gespeichert und enthalten Ausnahmen und Stacktraces. Sie verlassen das Gerät nur, wenn du sie kopierst oder exportierst.</string>
+    <string name="errorLogsPrivacyNote">Diese Seite speichert ihre Protokolle nur auf diesem Gerät und lädt sie nie selbst hoch; sie verlassen das Gerät nur, wenn du sie kopierst oder exportierst. Eine in diesem Build separat aktivierte Absturzberichterstattung bleibt unberührt.</string>
     <string name="errorLogsRefresh">Aktualisieren</string>
     <string name="errorLogsRowDetail">Absturz- und Ausnahmeprotokolle auf diesem Gerät ansehen</string>
     <string name="errorLogsSourceFlutter">Framework-Fehler</string>

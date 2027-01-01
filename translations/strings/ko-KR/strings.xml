@@ -4905,7 +4905,7 @@
     <string name="errorLogsExportDialogTitle">오류 로그 내보내기</string>
     <string name="errorLogsExportDone">오류 로그가 저장되었습니다</string>
     <string name="errorLogsExportFailed">오류 로그를 저장하지 못했습니다</string>
-    <string name="errorLogsPrivacyNote">로그는 이 기기에만 저장되며 예외와 스택 추적을 포함합니다. 직접 복사하거나 파일로 저장할 때만 기기 밖으로 전달됩니다.</string>
+    <string name="errorLogsPrivacyNote">이 페이지의 로그는 이 기기에만 저장되며 스스로 업로드하지 않습니다. 직접 복사하거나 파일로 저장할 때만 기기 밖으로 전달됩니다. 이 빌드에서 별도로 활성화된 충돌 보고 기능은 그대로 동작합니다.</string>
     <string name="errorLogsRefresh">새로고침</string>
     <string name="errorLogsRowDetail">이 기기의 비정상 종료 및 예외 기록 보기</string>
     <string name="errorLogsSourceFlutter">프레임워크 오류</string>

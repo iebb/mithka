@@ -4994,7 +4994,7 @@
     <string name="errorLogsExportDialogTitle">Export error logs</string>
     <string name="errorLogsExportDone">Error logs exported</string>
     <string name="errorLogsExportFailed">Couldn’t export error logs</string>
-    <string name="errorLogsPrivacyNote">Logs are stored only on this device and contain exceptions and stack traces. They leave your device only when you copy or export them.</string>
+    <string name="errorLogsPrivacyNote">This page stores its logs only on this device and never uploads them itself; they leave only when you copy or export them. Any separate crash reporting enabled in this build is unaffected.</string>
     <string name="errorLogsRefresh">Refresh</string>
     <string name="errorLogsRowDetail">View crash and exception records on this device</string>
     <string name="errorLogsSourceFlutter">Framework error</string>

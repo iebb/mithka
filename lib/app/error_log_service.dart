@@ -69,12 +69,15 @@ class ErrorLogEntry {
   }
 }
 
-/// Persists local Dart/Flutter and Android native crash records on device only.
+/// Persists local Dart/Flutter and Android native crash records in this app's
+/// own on-device log files.
 ///
-/// Nothing is uploaded automatically. Writes from error handlers are
-/// synchronous so the record is on disk before an uncaught error can kill the
-/// process. All public mutators swallow their own errors so the logger can
-/// never crash the app or recurse through an error handler.
+/// This service never uploads its log files or records itself. If crash
+/// reporting (such as Sentry) is enabled in the build, it still receives
+/// errors independently through the chained app error handlers. Writes from
+/// error handlers are synchronous so the record is on disk before an uncaught
+/// error can kill the process. All public mutators swallow their own errors so
+/// the logger can never crash the app or recurse through an error handler.
 class ErrorLogService {
   ErrorLogService({
     MethodChannel? channel,
@@ -82,6 +85,7 @@ class ErrorLogService {
     Future<SharedPreferences> Function()? preferencesLoader,
     Future<AppVersion> Function()? versionLoader,
     bool Function()? isAndroidPlatform,
+    DateTime Function()? now,
     this.maxEntries = 200,
     this.maxDetailChars = 32768,
     this.maxSummaryChars = 300,
@@ -89,7 +93,8 @@ class ErrorLogService {
        _directoryProvider = directoryProvider ?? getApplicationSupportDirectory,
        _preferencesLoader = preferencesLoader ?? SharedPreferences.getInstance,
        _versionLoader = versionLoader ?? AppVersion.load,
-       _isAndroidPlatform = isAndroidPlatform ?? _defaultIsAndroidPlatform;
+       _isAndroidPlatform = isAndroidPlatform ?? _defaultIsAndroidPlatform,
+       _now = now ?? DateTime.now;
 
   static final ErrorLogService shared = ErrorLogService();
 
@@ -106,6 +111,7 @@ class ErrorLogService {
   final Future<SharedPreferences> Function() _preferencesLoader;
   final Future<AppVersion> Function() _versionLoader;
   final bool Function() _isAndroidPlatform;
+  final DateTime Function() _now;
 
   Future<void>? _initializeFuture;
   Future<void> _clearFuture = Future<void>.value();
@@ -246,7 +252,7 @@ class ErrorLogService {
     required String summary,
     required String details,
   }) {
-    final now = DateTime.now();
+    final now = _now();
     final id = '${now.microsecondsSinceEpoch}-${_idCounter++}';
     final entry = ErrorLogEntry(
       id: id,
@@ -368,16 +374,18 @@ class ErrorLogService {
       nativeExits.addAll(await _readNativeExits());
     }
 
-    // Prefer local entries when ids collide across sources.
+    // Prefer local entries when ids collide across sources. Local entries were
+    // cleared synchronously by clear(), so the timestamp watermark applies only
+    // to native history that clearNativeLogs or the OS owns.
     final byId = <String, ErrorLogEntry>{};
-    for (final entry in [...local, ...nativeUncaught, ...nativeExits]) {
+    for (final entry in local) {
       byId.putIfAbsent(entry.id, () => entry);
     }
-    final merged =
-        byId.values
-            .where((e) => e.timestamp.millisecondsSinceEpoch > _clearedAtMs)
-            .toList()
-          ..sort(_newestFirst);
+    for (final entry in [...nativeUncaught, ...nativeExits]) {
+      if (entry.timestamp.millisecondsSinceEpoch <= _clearedAtMs) continue;
+      byId.putIfAbsent(entry.id, () => entry);
+    }
+    final merged = byId.values.toList()..sort(_newestFirst);
     return merged.take(maxEntries).toList();
   }
 
@@ -474,28 +482,12 @@ class ErrorLogService {
 
   /// Clears local files and sets a watermark hiding OS-owned exit history.
   Future<void> clear() {
-    // Watermark and buffer update run synchronously with the caller's intent.
-    _clearedAtMs = DateTime.now().millisecondsSinceEpoch;
+    // Local reset runs synchronously with the caller's intent, before any async
+    // gap, so errors recorded after clear() are never deleted by this clear.
+    _clearedAtMs = _now().millisecondsSinceEpoch;
     _buffer.clear();
-    final watermark = _clearedAtMs;
-    final previous = _clearFuture;
-    final next = previous
-        .catchError((_) {})
-        .then((_) => _clearInternal(watermark));
-    _clearFuture = next.catchError((_) {});
-    return next;
-  }
-
-  Future<void> _clearInternal(int watermark) async {
     _lineCount = 0;
     _knownIds.clear();
-    try {
-      final prefs = _prefs ?? await _preferencesLoader();
-      _prefs = prefs;
-      await prefs.setInt(clearedAtPreferenceKey, watermark);
-    } catch (_) {
-      // Persist best-effort; in-memory watermark already applies.
-    }
     final file = _dartFile;
     try {
       if (file != null && file.existsSync()) {
@@ -507,6 +499,23 @@ class ErrorLogService {
       } catch (_) {
         // Ignore file cleanup failure.
       }
+    }
+    final watermark = _clearedAtMs;
+    final previous = _clearFuture;
+    final next = previous
+        .catchError((_) {})
+        .then((_) => _clearInternal(watermark));
+    _clearFuture = next.catchError((_) {});
+    return next;
+  }
+
+  Future<void> _clearInternal(int watermark) async {
+    try {
+      final prefs = _prefs ?? await _preferencesLoader();
+      _prefs = prefs;
+      await prefs.setInt(clearedAtPreferenceKey, watermark);
+    } catch (_) {
+      // Persist best-effort; in-memory watermark already applies.
     }
     try {
       await channel.invokeMethod<void>('clearNativeLogs');

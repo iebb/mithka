@@ -4905,7 +4905,7 @@
     <string name="errorLogsExportDialogTitle">导出错误日志</string>
     <string name="errorLogsExportDone">错误日志已导出</string>
     <string name="errorLogsExportFailed">导出错误日志失败</string>
-    <string name="errorLogsPrivacyNote">日志仅保存在本机，包含异常信息与调用栈，只有在你主动复制或导出时才会离开设备。</string>
+    <string name="errorLogsPrivacyNote">本页面的日志仅保存在本机，不会自行上传，只有在你主动复制或导出时才会离开设备；不影响此构建中另行启用的崩溃报告服务。</string>
     <string name="errorLogsRefresh">刷新</string>
     <string name="errorLogsRowDetail">查看本机的崩溃与异常记录</string>
     <string name="errorLogsSourceFlutter">界面异常</string>

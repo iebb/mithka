@@ -4994,7 +4994,7 @@
     <string name="errorLogsExportDialogTitle">Exporter les journaux d’erreurs</string>
     <string name="errorLogsExportDone">Journaux d’erreurs exportés</string>
     <string name="errorLogsExportFailed">Impossible d’exporter les journaux d’erreurs</string>
-    <string name="errorLogsPrivacyNote">Les journaux sont stockés uniquement sur cet appareil et contiennent des exceptions et des traces d’exécution. Ils ne quittent votre appareil que lorsque vous les copiez ou les exportez.</string>
+    <string name="errorLogsPrivacyNote">Cette page conserve ses journaux uniquement sur cet appareil et ne les téléverse jamais elle-même ; ils ne quittent l’appareil que si vous les copiez ou les exportez. Le rapport de plantage distinct, s’il est activé dans cette version, n’est pas modifié.</string>
     <string name="errorLogsRefresh">Rafraîchir</string>
     <string name="errorLogsRowDetail">Voir les plantages et exceptions enregistrés sur cet appareil</string>
     <string name="errorLogsSourceFlutter">Erreur du framework</string>

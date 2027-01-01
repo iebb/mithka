@@ -4905,7 +4905,7 @@
     <string name="errorLogsExportDialogTitle">エラーログをエクスポート</string>
     <string name="errorLogsExportDone">エラーログをエクスポートしました</string>
     <string name="errorLogsExportFailed">エラーログをエクスポートできませんでした</string>
-    <string name="errorLogsPrivacyNote">ログはこの端末にのみ保存され、例外とスタックトレースが含まれます。コピーまたはエクスポートした場合にのみ端末外に送信されます。</string>
+    <string name="errorLogsPrivacyNote">このページのログは端末内にのみ保存され、自動でアップロードされることはありません。端末外に出るのはコピーまたはエクスポートした場合のみです。このビルドで別途有効なクラッシュレポート機能には影響しません。</string>
     <string name="errorLogsRefresh">再読み込み</string>
     <string name="errorLogsRowDetail">この端末のクラッシュと例外の記録を表示</string>
     <string name="errorLogsSourceFlutter">フレームワークエラー</string>

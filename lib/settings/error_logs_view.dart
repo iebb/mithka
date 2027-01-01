@@ -18,7 +18,10 @@ typedef ErrorLogFileSaver =
 
 enum _ExportOutcome { done, cancelled, failed }
 
-/// On-device crash/exception records (About → Error logs).
+/// Device-local crash/exception records viewer (About → Error logs).
+///
+/// This view only reads, copies, exports, or clears the app's own local log
+/// files; separate crash reporting configured in the build is unaffected.
 class ErrorLogsView extends StatefulWidget {
   const ErrorLogsView({super.key, this.service, this.saveLogFile});
 

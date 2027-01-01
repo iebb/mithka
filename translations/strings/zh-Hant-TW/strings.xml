@@ -4905,7 +4905,7 @@
     <string name="errorLogsExportDialogTitle">匯出錯誤記錄</string>
     <string name="errorLogsExportDone">錯誤記錄已匯出</string>
     <string name="errorLogsExportFailed">無法匯出錯誤記錄</string>
-    <string name="errorLogsPrivacyNote">記錄僅儲存在本機，包含例外資訊與呼叫堆疊，只有在你主動複製或匯出時才會離開裝置。</string>
+    <string name="errorLogsPrivacyNote">本頁面的記錄僅儲存在本機，不會自行上傳，只有在你主動複製或匯出時才會離開裝置；不影響此版本另行啟用的崩潰報告服務。</string>
     <string name="errorLogsRefresh">重新整理</string>
     <string name="errorLogsRowDetail">查看本機的崩潰與例外記錄</string>
     <string name="errorLogsSourceFlutter">介面異常</string>

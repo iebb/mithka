@@ -4994,7 +4994,7 @@
     <string name="errorLogsExportDialogTitle">Exportar registros de errores</string>
     <string name="errorLogsExportDone">Registros de errores exportados</string>
     <string name="errorLogsExportFailed">No se pudieron exportar los registros de errores</string>
-    <string name="errorLogsPrivacyNote">Los registros se guardan solo en este dispositivo y contienen excepciones y trazas de pila. Solo salen de tu dispositivo cuando los copias o exportas.</string>
+    <string name="errorLogsPrivacyNote">Esta página guarda sus registros solo en este dispositivo y nunca los sube por sí misma; solo salen cuando los copias o exportas. El informe de fallos independiente, si está activado en esta compilación, no se ve afectado.</string>
     <string name="errorLogsRefresh">Recargar</string>
     <string name="errorLogsRowDetail">Ver los registros de fallos y excepciones en este dispositivo</string>
     <string name="errorLogsSourceFlutter">Error de framework</string>
