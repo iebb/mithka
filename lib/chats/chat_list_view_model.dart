@@ -3819,6 +3819,7 @@ class ChatListViewModel extends ChangeNotifier {
         blocker.withMatchSnapshot(
           results,
           revision: revision,
+          seedAll: true,
           rebuild: () => _runPreviewRefreshNow(
             pendingAll ? _rawPreviewTexts.keys.toList() : pendingIds,
           ),

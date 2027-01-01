@@ -173,9 +173,13 @@ class KeywordBlocker extends ChangeNotifier {
 
   /// Use the complete result during one synchronous pass. Only accessed
   /// entries enter the LRU, so eviction cannot invalidate the next lookup.
+  /// When [seedAll] is true, also seed unaccessed snapshot results such as
+  /// fallback texts into the LRU after [rebuild], for callers whose later
+  /// async work re-reads them outside [rebuild].
   void withMatchSnapshot(
     Map<String, bool> results, {
     required int revision,
+    bool seedAll = false,
     required VoidCallback rebuild,
   }) {
     if (!allowTelegramTosViolations || revision != _rulesRevision) return;
@@ -185,6 +189,11 @@ class KeywordBlocker extends ChangeNotifier {
       rebuild();
     } finally {
       _snapshot = revision == _rulesRevision ? previous : null;
+    }
+    if (seedAll && revision == _rulesRevision) {
+      for (final entry in results.entries) {
+        _storeMatch(entry.key, entry.value);
+      }
     }
   }
 
