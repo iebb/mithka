@@ -2729,6 +2729,7 @@ class _ChatListViewState extends State<ChatListView>
     final key = _folderTabKeys.putIfAbsent(filter.folderId, GlobalKey.new);
     return AppInteractiveSurface(
       key: key,
+      pressFeedback: false,
       onTap: () => _selectFilter(filter),
       onLongPress: () => _showFolderMenu(filter, _folderTabRect(key)),
       onSecondaryTap: () => _showFolderMenu(filter, _folderTabRect(key)),
