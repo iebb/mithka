@@ -4908,7 +4908,7 @@
     <string name="cloudSyncErrorTooLarge">備份超出雲端儲存容量限制</string>
     <string name="cloudSyncErrorUserNotFound">無法在此帳戶上解析設定雲端機器人</string>
     <string name="cloudSyncFailed">同步失敗</string>
-    <string name="cloudSyncIncludeAiApiKey">包含 AI API 金鑰</string>
+    <string name="cloudSyncIncludeAiApiKey">包含 AI 金鑰</string>
     <string name="cloudSyncIncludeAiApiKeyHint">預設關閉；僅在你明確選擇開啟後才會同步</string>
     <string name="cloudSyncIncludeFilterRules">包含訊息過濾規則</string>
     <string name="cloudSyncIncludeFilterRulesHint">你手動新增的關鍵字、封鎖的傳送者和封鎖清單連結</string>
