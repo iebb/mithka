@@ -17,7 +17,7 @@ import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
-    show RenderParagraph, RenderProxyBox, SelectedContent;
+    show RenderParagraph, RenderProxyBox, SelectedContent, ShaderMaskLayer;
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:mithka/chat/messages/bubble_band_layout.dart';
@@ -30,6 +30,7 @@ import '../../components/desktop_affordances.dart';
 import '../../components/document_file_icon.dart';
 import '../../components/full_page_back_swipe.dart';
 import '../../components/media_pager.dart';
+import '../../components/natural_layout_builder.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -65,6 +66,7 @@ import '../media/inline_video_autoplay.dart';
 import '../media/looping_video_view.dart';
 import '../media/music_player_controller.dart';
 import '../media/voice_audio.dart';
+import '../message_parts.dart';
 import '../stickers/animated_sticker_view.dart';
 import '../stickers/custom_emoji.dart';
 import '../stickers/video_sticker_view.dart';
@@ -94,6 +96,7 @@ import 'message_text_entity_runs.dart';
 import 'mobile_message_text_selection.dart';
 import 'pangu_spacing.dart';
 import 'reply_quote_rule.dart';
+import 'self_destruct_cover.dart';
 import 'sensitive_content_reveal_prompt.dart';
 import 'stretchable_message_bubble_background.dart';
 
@@ -214,6 +217,8 @@ class MessageBubble extends StatelessWidget {
     this.onOpenAnimation,
     this.onPlayVideo,
     this.onPlayMusic,
+    this.onOpenSelfDestruct,
+    this.onContentOpened,
     this.onButtonTap,
     this.onBotCommandTap,
     this.onHashtagTap,
@@ -355,6 +360,12 @@ class MessageBubble extends StatelessWidget {
   final ValueChanged<ChatMessage>? onOpenAnimation;
   final ValueChanged<ChatMessage>? onPlayVideo;
   final ValueChanged<ChatMessage>? onPlayMusic;
+
+  /// Shows media that goes once it was seen. Without it the cover stays shut.
+  final ValueChanged<ChatMessage>? onOpenSelfDestruct;
+
+  /// A recording in the bubble itself started to play.
+  final ValueChanged<ChatMessage>? onContentOpened;
 
   /// Runs the button's action. A callback button resolves only once the
   /// bot's answer arrives, which is what the pending rail waits on.
@@ -1622,6 +1633,11 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   double get _bubbleMinWidth =>
       message.buttonRows.isNotEmpty ? _bubbleMaxWidth() : 0;
 
+  /// A bill or a game is a card of its own size, and its buttons are as wide.
+  double _keyboardWidth() => message.summaryCard == null
+      ? _bubbleMaxWidth()
+      : math.min(_bubbleMaxWidth(), MessageSummaryCardContent.maxWidth);
+
   double _mediaMaxWidth() =>
       math.min(_bubbleMaxWidth(), telegramDesktopMediaPreviewMaxSide);
 
@@ -1782,38 +1798,44 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           // Where a card inside takes the tap for itself, this element stayed
           // behind without a name; and nothing said who wrote a message.
           label: _speaker(outgoing),
-          child: GestureDetector(
-            key: _bubbleKey,
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _handleTap(detailForced),
-            // A long press on a link opens the link's own menu; everywhere else it
-            // is the message's menu (the reference client checks the pressed span first).
-            onLongPressStart:
-                !desktopTouchInteraction &&
-                    widget.bubble.mobileTextSelectionAreaKey == null
-                ? _handleLongPressStart
-                : null,
-            onSecondaryTapUp: desktopInteraction ? null : _handleSecondaryTapUp,
-            child: KeyedSubtree(
-              key: ValueKey('messageTapTarget-${message.id}'),
-              child: desktopInteraction
-                  ? Listener(
-                      onPointerDown: (event) => _handleDesktopPointerDown(
-                        event,
-                        touchGesturesEnabled: desktopTouchInteraction,
-                      ),
-                      onPointerMove: _handleDesktopPointerMove,
-                      onPointerUp: _handleDesktopPointerUp,
-                      onPointerCancel: _handleDesktopPointerCancel,
-                      child: KeyedSubtree(
-                        key: ValueKey('messageTextSelectionArea-${message.id}'),
-                        child: DesktopMessageTextSelectionArea(
-                          selectionAreaKey: _desktopSelectionAreaKey,
-                          child: contentBody,
+          child: MessagePartHint.none(
+            child: GestureDetector(
+              key: _bubbleKey,
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _handleTap(detailForced),
+              // A long press on a link opens the link's own menu; everywhere else it
+              // is the message's menu (the reference client checks the pressed span first).
+              onLongPressStart:
+                  !desktopTouchInteraction &&
+                      widget.bubble.mobileTextSelectionAreaKey == null
+                  ? _handleLongPressStart
+                  : null,
+              onSecondaryTapUp: desktopInteraction
+                  ? null
+                  : _handleSecondaryTapUp,
+              child: KeyedSubtree(
+                key: ValueKey('messageTapTarget-${message.id}'),
+                child: desktopInteraction
+                    ? Listener(
+                        onPointerDown: (event) => _handleDesktopPointerDown(
+                          event,
+                          touchGesturesEnabled: desktopTouchInteraction,
                         ),
-                      ),
-                    )
-                  : contentBody,
+                        onPointerMove: _handleDesktopPointerMove,
+                        onPointerUp: _handleDesktopPointerUp,
+                        onPointerCancel: _handleDesktopPointerCancel,
+                        child: KeyedSubtree(
+                          key: ValueKey(
+                            'messageTextSelectionArea-${message.id}',
+                          ),
+                          child: DesktopMessageTextSelectionArea(
+                            selectionAreaKey: _desktopSelectionAreaKey,
+                            child: contentBody,
+                          ),
+                        ),
+                      )
+                    : contentBody,
+              ),
             ),
           ),
         ),
@@ -1828,7 +1850,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     // that carries buttons stretches its own surface to that same width —
     // Telegram does the same: the keyboard defines the message's width.
     final keyboardWidth = message.buttonRows.isNotEmpty
-        ? _bubbleMaxWidth()
+        ? _keyboardWidth()
         : null;
     final contentWidget = ConstrainedBox(
       constraints: BoxConstraints(
@@ -2014,17 +2036,23 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             controller: _hoverTimestampPortal,
             overlayChildBuilder: (context) {
               if (!_hoverTimestampAllowed) return const SizedBox.shrink();
-              return CompositedTransformFollower(
-                link: _hoverTimestampLink,
-                showWhenUnlinked: false,
-                targetAnchor: outgoing
-                    ? Alignment.bottomRight
-                    : Alignment.bottomLeft,
-                followerAnchor: outgoing
-                    ? Alignment.topRight
-                    : Alignment.topLeft,
-                offset: Offset(outgoing ? -58 : 58, hoverTimestampDy),
-                child: IgnorePointer(child: _messageDetailTimestamp()),
+              // The overlay forces its child to fill the window. Align lets
+              // the follower take the label's own size, which its background
+              // and the outgoing anchor both need.
+              return Align(
+                alignment: Alignment.topLeft,
+                child: CompositedTransformFollower(
+                  link: _hoverTimestampLink,
+                  showWhenUnlinked: false,
+                  targetAnchor: outgoing
+                      ? Alignment.bottomRight
+                      : Alignment.bottomLeft,
+                  followerAnchor: outgoing
+                      ? Alignment.topRight
+                      : Alignment.topLeft,
+                  offset: Offset(outgoing ? -58 : 58, hoverTimestampDy),
+                  child: IgnorePointer(child: _messageDetailTimestamp()),
+                ),
               );
             },
           ),
@@ -2210,21 +2238,26 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           return Rect.zero;
         }
 
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap == null ? null : () => onTap(message),
-          onLongPress: onLongPressAt != null
-              ? () => onLongPressAt(message, boundsOf())
-              : onLongPress == null
-              ? null
-              : () => onLongPress(message),
-          onSecondaryTap: onSecondaryTap == null
-              ? null
-              : () => onSecondaryTap(message, boundsOf()),
-          child: Semantics(
-            label: avatar.title,
-            excludeSemantics: true,
-            child: avatar,
+        return MessagePartHint.last(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap == null ? null : () => onTap(message),
+            onLongPress: onLongPressAt != null
+                ? () => onLongPressAt(message, boundsOf())
+                : onLongPress == null
+                ? null
+                : () => onLongPress(message),
+            onSecondaryTap: onSecondaryTap == null
+                ? null
+                : () => onSecondaryTap(message, boundsOf()),
+            child: TapCursor(
+              enabled: onTap != null,
+              child: Semantics(
+                label: avatar.title,
+                excludeSemantics: true,
+                child: avatar,
+              ),
+            ),
           ),
         );
       },
@@ -2234,20 +2267,23 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   Widget _repeatBadge() => GestureDetector(
     key: const ValueKey('messageRepeatBadge'),
     onTap: widget.bubble.onRepeat,
-    child: Container(
-      width: 28,
-      height: 28,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: AppTheme.brand, width: 1.2),
-      ),
-      child: Text(
-        '+1',
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w500,
-          color: AppTheme.brand,
+    child: TapCursor(
+      enabled: widget.bubble.onRepeat != null,
+      child: Container(
+        width: 28,
+        height: 28,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: AppTheme.brand, width: 1.2),
+        ),
+        child: Text(
+          '+1',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: AppTheme.brand,
+          ),
         ),
       ),
     ),
@@ -2442,6 +2478,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         foreground: specialForeground,
         secondary: specialSecondary,
         borderRadius: _messageBorderRadius(9),
+        width: message.buttonRows.isEmpty ? null : _keyboardWidth(),
       );
       return _withFloatingMeta(body, outgoing);
     }
@@ -2475,7 +2512,20 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         outgoing,
       );
     }
-    if (message.isDice) {
+    if (message.selfDestruct case final media?) {
+      body = _attachmentWithCaption(
+        SelfDestructCover(
+          key: ValueKey('selfDestruct-${message.id}'),
+          media: media,
+          borderRadius: _messageBorderRadius(9),
+          onOpen: switch (widget.bubble.onOpenSelfDestruct) {
+            final open? => () => open(message),
+            null => null,
+          },
+        ),
+        outgoing,
+      );
+    } else if (message.isDice) {
       body = _diceBubble(outgoing);
     } else if (message.video != null) {
       body = switch (message.contentType) {
@@ -2549,71 +2599,81 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           key: const ValueKey('messageVideoNote'),
           behavior: HitTestBehavior.opaque,
           onTap: () => widget.bubble.onPlayVideo?.call(message),
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: ClipOval(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (inline)
-                    LoopingVideoView(
-                      key: ValueKey('message-inline-video-note-${message.id}'),
-                      file: message.video!,
-                      fallback: message.image,
-                      fit: BoxFit.cover,
-                      showDownloadProgress: true,
-                    )
-                  else if (message.image != null)
-                    TDImage(
-                      photo: message.image,
-                      cornerRadius: 0,
-                      cacheWidth: _cachePx(size),
-                      cacheHeight: _cachePx(size),
-                    )
-                  else
-                    ColoredBox(color: AppTheme.brand.withValues(alpha: 0.16)),
-                  if (!inline)
-                    Center(
-                      child: Container(
-                        width: 48,
-                        height: 48,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.42),
-                          shape: BoxShape.circle,
+          child: TapCursor(
+            child: SizedBox(
+              width: size,
+              height: size,
+              child: ClipOval(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (inline)
+                      LoopingVideoView(
+                        key: ValueKey(
+                          'message-inline-video-note-${message.id}',
                         ),
-                        child: const AppIcon(
-                          HeroAppIcons.play,
-                          size: 23,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  if (duration > 0)
-                    Positioned(
-                      left: 76,
-                      right: 76,
-                      bottom: 12,
-                      child: Container(
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(vertical: 3),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.42),
-                          borderRadius: BorderRadius.circular(
-                            AppRadius.control,
+                        file: message.video!,
+                        fallback: message.image,
+                        fit: BoxFit.cover,
+                        showDownloadProgress: true,
+                      )
+                    else if (message.image != null)
+                      TDImage(
+                        photo: message.image,
+                        cornerRadius: 0,
+                        cacheWidth: _cachePx(size),
+                        cacheHeight: _cachePx(size),
+                      )
+                    else
+                      ColoredBox(color: AppTheme.brand.withValues(alpha: 0.16)),
+                    if (!inline)
+                      Center(
+                        child: Container(
+                          width: 48,
+                          height: 48,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.42),
+                            shape: BoxShape.circle,
                           ),
-                        ),
-                        child: Text(
-                          formatCallDuration(duration),
-                          style: const TextStyle(
-                            fontSize: 11,
+                          child: const AppIcon(
+                            HeroAppIcons.play,
+                            size: 23,
                             color: Colors.white,
                           ),
                         ),
                       ),
-                    ),
-                ],
+                    if (!message.isVideoNoteViewed)
+                      const Positioned(
+                        right: 62,
+                        bottom: 18,
+                        child: UnplayedDot(color: Colors.white),
+                      ),
+                    if (duration > 0)
+                      Positioned(
+                        left: 76,
+                        right: 76,
+                        bottom: 12,
+                        child: Container(
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.42),
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.control,
+                            ),
+                          ),
+                          child: Text(
+                            formatCallDuration(duration),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -2626,35 +2686,38 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             onTap: message.videoNoteTranscriptionPending
                 ? null
                 : () => widget.bubble.onTranscribeVoice?.call(message),
-            child: SizedBox(
-              width: size,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AppIcon(
-                    HeroAppIcons.microphone,
-                    size: 15,
-                    color: transcriptionColor,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      transcription.isNotEmpty
-                          ? transcription
-                          : message.videoNoteTranscriptionPending
-                          ? AppStrings.t(AppStringKeys.messageTranscribing)
-                          : message.videoNoteTranscriptionError ??
-                                AppStrings.t(
-                                  AppStringKeys.messageTranscribeVideo,
-                                ),
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.25,
-                        color: transcriptionColor,
+            child: TapCursor(
+              enabled: !message.videoNoteTranscriptionPending,
+              child: SizedBox(
+                width: size,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AppIcon(
+                      HeroAppIcons.microphone,
+                      size: 15,
+                      color: transcriptionColor,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        transcription.isNotEmpty
+                            ? transcription
+                            : message.videoNoteTranscriptionPending
+                            ? AppStrings.t(AppStringKeys.messageTranscribing)
+                            : message.videoNoteTranscriptionError ??
+                                  AppStrings.t(
+                                    AppStringKeys.messageTranscribeVideo,
+                                  ),
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.25,
+                          color: transcriptionColor,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -2711,6 +2774,15 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     // Order under the bubble: the comment row (attached to the bubble), the
     // inline keyboard, then reactions and the counter band.
     var composed = _withCommentsOnly(withTick, outgoing);
+    if (message.factCheck case final check?) {
+      composed = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: outgoing
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
+        children: [composed, const SizedBox(height: 5), _factCheckCard(check)],
+      );
+    }
     if (message.buttonRows.isNotEmpty) {
       composed = Column(
         mainAxisSize: MainAxisSize.min,
@@ -2782,12 +2854,15 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               key: const ValueKey('messageSendFailed'),
               behavior: HitTestBehavior.opaque,
               onTap: canRetry ? widget.bubble.onResend : null,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                child: AppIcon(
-                  HeroAppIcons.circleExclamation,
-                  size: 20,
-                  color: AppTheme.tagRed,
+              child: TapCursor(
+                enabled: canRetry,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.sm),
+                  child: AppIcon(
+                    HeroAppIcons.circleExclamation,
+                    size: 20,
+                    color: AppTheme.tagRed,
+                  ),
                 ),
               ),
             ),
@@ -3039,10 +3114,17 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
 
   Widget _deliveryChecks(Color background, Color foreground) {
     final read = widget.bubble.isRead;
-    return AppDeliveryChecks(
-      key: ValueKey(read ? 'messageDeliveryRead' : 'messageDeliverySent'),
-      isRead: read,
-      color: Color.lerp(background, foreground, 0.5)!,
+    return Semantics(
+      label: AppStrings.t(
+        read
+            ? AppStringKeys.messageStatusRead
+            : AppStringKeys.messageStatusSent,
+      ),
+      child: AppDeliveryChecks(
+        key: ValueKey(read ? 'messageDeliveryRead' : 'messageDeliverySent'),
+        isRead: read,
+        color: Color.lerp(background, foreground, 0.5)!,
+      ),
     );
   }
 
@@ -3168,7 +3250,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
   Widget _stickerTap(Widget child) => GestureDetector(
     behavior: HitTestBehavior.opaque,
     onTap: () => widget.bubble.onOpenSticker?.call(message),
-    child: child,
+    child: TapCursor(child: child),
   );
 
   Widget _withCommentsOnly(Widget body, bool outgoing) {
@@ -3243,46 +3325,89 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => widget.bubble.onOpenComments?.call(message),
-      child: Container(
-        constraints: BoxConstraints(maxWidth: _bubbleMaxWidth()),
-        key: ValueKey('messageCommentsAttachment-${message.id}'),
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(
-              color: outgoing
-                  ? _outgoingTextColor.withValues(alpha: 0.16)
-                  : c.divider.withValues(alpha: 0.7),
-              width: 0.5,
-            ),
-          ),
-        ),
-        child: Row(
-          children: [
-            AppIcon(HeroAppIcons.comments, size: 18, color: sub),
-            const SizedBox(width: 7),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: fg,
-                  decoration: TextDecoration.none,
-                ),
+      child: TapCursor(
+        child: Container(
+          constraints: BoxConstraints(maxWidth: _bubbleMaxWidth()),
+          key: ValueKey('messageCommentsAttachment-${message.id}'),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(
+                color: outgoing
+                    ? _outgoingTextColor.withValues(alpha: 0.16)
+                    : c.divider.withValues(alpha: 0.7),
+                width: 0.5,
               ),
             ),
-            AppIcon(HeroAppIcons.chevronRight, size: 17, color: sub),
-          ],
+          ),
+          child: Row(
+            children: [
+              AppIcon(HeroAppIcons.comments, size: 18, color: sub),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: fg,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+              ),
+              AppIcon(HeroAppIcons.chevronRight, size: 17, color: sub),
+            ],
+          ),
         ),
       ),
     );
   }
 
+  /// Not the author's words, so it stands on a surface of its own.
+  Widget _factCheckCard(MessageFactCheck check) {
+    final secondary = _colors.textSecondary;
+    return Container(
+      key: ValueKey('messageFactCheck-${message.id}'),
+      constraints: BoxConstraints(maxWidth: _bubbleMaxWidth()),
+      padding: const EdgeInsets.fromLTRB(11, 8, 11, 9),
+      decoration: BoxDecoration(
+        color: _showsMessageBubbleSurface ? _incomingBubbleColor : _colors.card,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIcon(HeroAppIcons.shieldHalved, size: 14, color: secondary),
+              const SizedBox(width: 5),
+              Text(
+                AppStrings.t(AppStringKeys.messageFactCheck),
+                style: TextStyle(fontSize: 12, color: secondary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          ..._richTextWidgets(
+            check.text,
+            _incomingTextColor,
+            _messageLinkColor(false),
+            false,
+            false,
+            check.entities,
+            14,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buttonRows(bool outgoing) {
-    final maxWidth = _bubbleMaxWidth();
+    final maxWidth = _keyboardWidth();
     return SizedBox(
       width: maxWidth,
       child: Column(
@@ -3628,30 +3753,32 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           key: const ValueKey('messageSummarizeAction'),
           behavior: HitTestBehavior.opaque,
           onTap: () => widget.bubble.onSummarizeMessage?.call(message),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppTheme.brand.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(AppRadius.control),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AppIcon(
-                  HeroAppIcons.wandMagicSparkles,
-                  size: 15,
-                  color: AppTheme.brand,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  AppStrings.t(AppStringKeys.messageBubbleSummarize),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
+          child: TapCursor(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppTheme.brand.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(AppRadius.control),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppIcon(
+                    HeroAppIcons.wandMagicSparkles,
+                    size: 15,
                     color: AppTheme.brand,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 6),
+                  Text(
+                    AppStrings.t(AppStringKeys.messageBubbleSummarize),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: AppTheme.brand,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -3702,7 +3829,8 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         alignment != 'left' && alignment != 'center' && alignment != 'right';
     return SizedBox(
       width: double.infinity,
-      child: LayoutBuilder(
+      child: NaturalLayoutBuilder(
+        height: height,
         builder: (context, constraints) {
           final maxWidth = constraints.maxWidth.isFinite
               ? constraints.maxWidth
@@ -4143,7 +4271,7 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: overflows ? () => _toggleRichQuoteExpanded(key) : null,
-      child: content,
+      child: TapCursor(enabled: overflows, child: content),
     );
   }
 
@@ -4220,14 +4348,16 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     );
     Widget media = GestureDetector(
       onTap: () => widget.bubble.onOpenImage?.call(_richMediaMessage(block)),
-      child: SizedBox(
-        width: size.width,
-        height: size.height,
-        child: TDImage(
-          photo: image,
-          cacheWidth: _cachePx(size.width),
-          cacheHeight: _cachePx(size.height),
-          showProgress: true,
+      child: TapCursor(
+        child: SizedBox(
+          width: size.width,
+          height: size.height,
+          child: TDImage(
+            photo: image,
+            cacheWidth: _cachePx(size.width),
+            cacheHeight: _cachePx(size.height),
+            showProgress: true,
+          ),
         ),
       ),
     );
@@ -4263,40 +4393,43 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       onTap: block.video == null
           ? null
           : () => widget.bubble.onPlayVideo?.call(_richMediaMessage(block)),
-      child: SizedBox(
-        width: size.width,
-        height: size.height,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.control),
-              child: block.image == null
-                  ? ColoredBox(color: _colors.insetFill)
-                  : TDImage(
-                      photo: block.image,
-                      cacheWidth: _cachePx(size.width),
-                      cacheHeight: _cachePx(size.height),
-                      showProgress: true,
+      child: TapCursor(
+        enabled: block.video != null,
+        child: SizedBox(
+          width: size.width,
+          height: size.height,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.control),
+                child: block.image == null
+                    ? ColoredBox(color: _colors.insetFill)
+                    : TDImage(
+                        photo: block.image,
+                        cacheWidth: _cachePx(size.width),
+                        cacheHeight: _cachePx(size.height),
+                        showProgress: true,
+                      ),
+              ),
+              const Center(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Color(0x99000000),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.all(11),
+                    child: AppIcon(
+                      HeroAppIcons.play,
+                      size: 22,
+                      color: Colors.white,
                     ),
-            ),
-            const Center(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Color(0x99000000),
-                  shape: BoxShape.circle,
-                ),
-                child: Padding(
-                  padding: EdgeInsets.all(11),
-                  child: AppIcon(
-                    HeroAppIcons.play,
-                    size: 22,
-                    color: Colors.white,
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -4329,57 +4462,60 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: canPlay ? () => widget.bubble.onPlayMusic!(synthetic) : null,
-        child: Container(
-          width: math.min(_mediaMaxWidth(), 300),
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: _colors.card,
-            borderRadius: BorderRadius.circular(AppRadius.control),
-            border: Border.all(color: _colors.divider, width: 0.5),
-          ),
-          child: Row(
-            children: [
-              // Only the glyph depends on the player, and the player is a
-              // global that notifies ~17 times a second while anything plays.
-              AnimatedBuilder(
-                animation: player,
-                builder: (context, _) => AppIcon(
-                  player.isActive(music.file) && player.isPlaying
-                      ? HeroAppIcons.pause
-                      : HeroAppIcons.play,
-                  size: 22,
-                  color: outgoing ? _outgoingTextColor : AppTheme.brand,
+        child: TapCursor(
+          enabled: canPlay,
+          child: Container(
+            width: math.min(_mediaMaxWidth(), 300),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: _colors.card,
+              borderRadius: BorderRadius.circular(AppRadius.control),
+              border: Border.all(color: _colors.divider, width: 0.5),
+            ),
+            child: Row(
+              children: [
+                // Only the glyph depends on the player, and the player is a
+                // global that notifies ~17 times a second while anything plays.
+                AnimatedBuilder(
+                  animation: player,
+                  builder: (context, _) => AppIcon(
+                    player.isActive(music.file) && player.isPlaying
+                        ? HeroAppIcons.pause
+                        : HeroAppIcons.play,
+                    size: 22,
+                    color: outgoing ? _outgoingTextColor : AppTheme.brand,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      music.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w500,
-                        color: _colors.textPrimary,
-                      ),
-                    ),
-                    if ((music.performer ?? '').trim().isNotEmpty)
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       Text(
-                        music.performer!,
+                        music.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12,
-                          color: _colors.textSecondary,
+                          fontWeight: FontWeight.w500,
+                          color: _colors.textPrimary,
                         ),
                       ),
-                  ],
+                      if ((music.performer ?? '').trim().isNotEmpty)
+                        Text(
+                          music.performer!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: _colors.textSecondary,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -4401,46 +4537,50 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => _voice.toggleVoice(voice.file),
-            child: Container(
-              width: math.min(_mediaMaxWidth(), 250),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: _colors.card,
-                borderRadius: BorderRadius.circular(AppRadius.control),
-                border: Border.all(color: _colors.divider, width: 0.5),
-              ),
-              child: Row(
-                children: [
-                  AppIcon(
-                    active && _voice.isPlaying
-                        ? HeroAppIcons.pause
-                        : HeroAppIcons.play,
-                    size: 22,
-                    color: outgoing ? _outgoingTextColor : AppTheme.brand,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: LinearProgressIndicator(
-                      value: active && _voice.total.inMilliseconds > 0
-                          ? (_voice.position.inMilliseconds /
-                                    _voice.total.inMilliseconds)
-                                .clamp(0, 1)
-                                .toDouble()
-                          : 0,
-                      minHeight: 3,
+            child: TapCursor(
+              child: Container(
+                width: math.min(_mediaMaxWidth(), 250),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: _colors.card,
+                  borderRadius: BorderRadius.circular(AppRadius.control),
+                  border: Border.all(color: _colors.divider, width: 0.5),
+                ),
+                child: Row(
+                  children: [
+                    AppIcon(
+                      active && _voice.isPlaying
+                          ? HeroAppIcons.pause
+                          : HeroAppIcons.play,
+                      size: 22,
                       color: outgoing ? _outgoingTextColor : AppTheme.brand,
-                      backgroundColor: _colors.divider,
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    formatMediaDuration(voice.duration),
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: _colors.textSecondary,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: AppProgressBar(
+                        value: active && _voice.total.inMilliseconds > 0
+                            ? (_voice.position.inMilliseconds /
+                                      _voice.total.inMilliseconds)
+                                  .clamp(0, 1)
+                                  .toDouble()
+                            : 0,
+                        color: outgoing ? _outgoingTextColor : AppTheme.brand,
+                        trackColor: _colors.divider,
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 10),
+                    Text(
+                      formatMediaDuration(voice.duration),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: _colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -4565,9 +4705,11 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             }
             widget.bubble.onOpenImage?.call(_richMediaMessage(block));
           },
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            child: TDImage(photo: block.image),
+          child: TapCursor(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              child: TDImage(photo: block.image),
+            ),
           ),
         ),
       );
@@ -4577,17 +4719,23 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         block.image != null) {
       return GestureDetector(
         onTap: () => widget.bubble.onPlayVideo?.call(_richMediaMessage(block)),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              child: TDImage(photo: block.image),
-            ),
-            const Center(
-              child: AppIcon(HeroAppIcons.play, size: 25, color: Colors.white),
-            ),
-          ],
+        child: TapCursor(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                child: TDImage(photo: block.image),
+              ),
+              const Center(
+                child: AppIcon(
+                  HeroAppIcons.play,
+                  size: 25,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -4684,53 +4832,55 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
           builder: (_) => LocationDetailView(location: location),
         ),
       ),
-      child: Container(
-        key: const ValueKey('rich-message-map'),
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: outgoing
-              ? _outgoingTextColor.withValues(alpha: 0.08)
-              : c.card.withValues(alpha: 0.9),
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(
+      child: TapCursor(
+        child: Container(
+          key: const ValueKey('rich-message-map'),
+          width: double.infinity,
+          decoration: BoxDecoration(
             color: outgoing
-                ? _outgoingTextColor.withValues(alpha: 0.18)
-                : c.divider,
-            width: 0.5,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SelectionContainer.disabled(
-              child: _MapThumbnail(
-                latitude: location.latitude,
-                longitude: location.longitude,
-                zoom: block.mapZoom,
-                height: previewHeight.toDouble(),
-              ),
+                ? _outgoingTextColor.withValues(alpha: 0.08)
+                : c.card.withValues(alpha: 0.9),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(
+              color: outgoing
+                  ? _outgoingTextColor.withValues(alpha: 0.18)
+                  : c.divider,
+              width: 0.5,
             ),
-            if (block.caption.isNotEmpty)
-              Padding(
-                key: const ValueKey('rich-message-map-caption'),
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: _richTextWidgets(
-                    block.caption,
-                    base,
-                    link,
-                    outgoing,
-                    false,
-                    block.captionEntities,
-                    13.5,
-                  ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SelectionContainer.disabled(
+                child: _MapThumbnail(
+                  latitude: location.latitude,
+                  longitude: location.longitude,
+                  zoom: block.mapZoom,
+                  height: previewHeight.toDouble(),
                 ),
               ),
-          ],
+              if (block.caption.isNotEmpty)
+                Padding(
+                  key: const ValueKey('rich-message-map-caption'),
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: _richTextWidgets(
+                      block.caption,
+                      base,
+                      link,
+                      outgoing,
+                      false,
+                      block.captionEntities,
+                      13.5,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -5147,70 +5297,77 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               }
               unawaited(openLink(context, preview.url));
             },
-      child: Container(
-        key: ValueKey('messageLinkPreviewCard-${message.id}'),
-        width: maxWidth,
-        decoration: BoxDecoration(
-          color: cardBackground,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border(
-            left: BorderSide(color: previewLine, width: accentWidth),
+      child: TapCursor(
+        enabled: preview.url.isNotEmpty,
+        child: Container(
+          key: ValueKey('messageLinkPreviewCard-${message.id}'),
+          width: maxWidth,
+          decoration: BoxDecoration(
+            color: cardBackground,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border(
+              left: BorderSide(color: previewLine, width: accentWidth),
+            ),
           ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (media != null && preview.showMediaAboveDescription)
-              mobileSelectionDisabled(media),
-            if (textChildren.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var i = 0; i < textChildren.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 4),
-                      textChildren[i],
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (media != null && preview.showMediaAboveDescription)
+                mobileSelectionDisabled(media),
+              if (textChildren.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < textChildren.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 4),
+                        textChildren[i],
+                      ],
                     ],
-                  ],
-                ),
-              ),
-            if (media != null && !preview.showMediaAboveDescription)
-              mobileSelectionDisabled(media),
-            if (preview.hasInstantView)
-              Container(
-                key: ValueKey('messageInstantViewBadge-${message.id}'),
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                decoration: BoxDecoration(
-                  color: link.withValues(alpha: 0.10),
-                  border: Border(
-                    top: BorderSide(
-                      color: previewLine.withValues(alpha: 0.18),
-                      width: 0.67,
-                    ),
                   ),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    AppIcon(HeroAppIcons.flash, size: 13, color: link),
-                    const SizedBox(width: 4),
-                    Text(
-                      AppStrings.t(AppStringKeys.instantViewTitle),
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: link,
+              if (media != null && !preview.showMediaAboveDescription)
+                mobileSelectionDisabled(media),
+              if (preview.hasInstantView)
+                Container(
+                  key: ValueKey('messageInstantViewBadge-${message.id}'),
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  decoration: BoxDecoration(
+                    color: link.withValues(alpha: 0.10),
+                    border: Border(
+                      top: BorderSide(
+                        color: previewLine.withValues(alpha: 0.18),
+                        width: 0.67,
                       ),
                     ),
-                  ],
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      AppIcon(HeroAppIcons.flash, size: 13, color: link),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          AppStrings.t(AppStringKeys.instantViewTitle),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: link,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -5367,9 +5524,13 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
             ),
           ),
           const SizedBox(width: 7),
-          Text(
-            AppStringKeys.netemoMusicLabel.l10n(context),
-            style: TextStyle(fontSize: 14, color: c.textSecondary),
+          Flexible(
+            child: Text(
+              AppStringKeys.netemoMusicLabel.l10n(context),
+              style: TextStyle(fontSize: 14, color: c.textSecondary),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
       ),
@@ -5390,21 +5551,17 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       child: Row(
         children: [
           Expanded(
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 3,
-                activeTrackColor: AppTheme.brand,
-                inactiveTrackColor: c.divider,
-                thumbColor: AppTheme.brand,
-                overlayColor: AppTheme.brand.withValues(alpha: 0.12),
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 13),
-              ),
-              child: Slider(
-                value: value,
-                onChanged: canPlay ? onChanged : null,
-                onChangeEnd: canPlay ? onChangeEnd : null,
-              ),
+            child: AppValueScrubber(
+              value: value,
+              min: 0,
+              max: 1,
+              compact: true,
+              trackColor: c.divider,
+              semanticLabel: AppStrings.t(AppStringKeys.composerAudio),
+              semanticValueFormatter: (value) =>
+                  formatMediaDuration((total.inSeconds * value).round()),
+              onChanged: canPlay ? onChanged : null,
+              onChangeEnd: canPlay ? onChangeEnd : null,
             ),
           ),
           const SizedBox(width: 4),
@@ -5448,43 +5605,46 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         onTapDown: (_) => onTapDown?.call(),
         onTapCancel: onTapEnd,
         onTapUp: (_) => onTapEnd?.call(),
-        child: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.control),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              art,
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 90),
-                color: Colors.black.withValues(alpha: pressed ? 0.34 : 0.18),
-              ),
-              Center(
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.42),
-                    shape: BoxShape.circle,
-                  ),
-                  child: loading
-                      ? const AppActivityIndicator(
-                          size: 15,
-                          color: Colors.white,
-                        )
-                      : AppIcon(
-                          playing ? HeroAppIcons.pause : HeroAppIcons.play,
-                          color: Colors.white,
-                          size: 17,
-                        ),
+        child: TapCursor(
+          enabled: onTap != null,
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                art,
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 90),
+                  color: Colors.black.withValues(alpha: pressed ? 0.34 : 0.18),
                 ),
-              ),
-            ],
+                Center(
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.42),
+                      shape: BoxShape.circle,
+                    ),
+                    child: loading
+                        ? const AppActivityIndicator(
+                            size: 15,
+                            color: Colors.white,
+                          )
+                        : AppIcon(
+                            playing ? HeroAppIcons.pause : HeroAppIcons.play,
+                            color: Colors.white,
+                            size: 17,
+                          ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -5535,22 +5695,30 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       onTap: widget.bubble.onRedial == null
           ? null
           : () => widget.bubble.onRedial!(isVideo),
-      child: _bubbleBackground(
-        outgoing: outgoing,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        borderRadius: _messageBorderRadius(6),
-        // Call glyph always on the left of the status, both directions.
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppIcon(
-              isVideo ? HeroAppIcons.video : HeroAppIcons.phone,
-              size: 18,
-              color: accent,
-            ),
-            const SizedBox(width: 8),
-            Text(label, style: TextStyle(fontSize: 15, color: accent)),
-          ],
+      child: TapCursor(
+        enabled: widget.bubble.onRedial != null,
+        child: _bubbleBackground(
+          outgoing: outgoing,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          borderRadius: _messageBorderRadius(6),
+          // Call glyph always on the left of the status, both directions.
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIcon(
+                isVideo ? HeroAppIcons.video : HeroAppIcons.phone,
+                size: 18,
+                color: accent,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(fontSize: 15, color: accent),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -5577,30 +5745,35 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       onTap: canOpenOriginal
           ? () => widget.bubble.onOpenForwarded!.call(message)
           : null,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIcon(
-            HeroAppIcons.forward,
-            size: 11,
-            color: accent.withValues(alpha: 0.9),
-          ),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              AppStrings.t(AppStringKeys.messageBubbleForwardedFrom, {
-                'value1': message.forwardDisplayName,
-              }),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: AppTextSize.chatSecondary(AppTextSize.messageBody()),
-                fontWeight: FontWeight.w500,
-                color: textColor,
+      child: TapCursor(
+        enabled: canOpenOriginal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIcon(
+              HeroAppIcons.forward,
+              size: 11,
+              color: accent.withValues(alpha: 0.9),
+            ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                AppStrings.t(AppStringKeys.messageBubbleForwardedFrom, {
+                  'value1': message.forwardDisplayName,
+                }),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: AppTextSize.chatSecondary(
+                    AppTextSize.messageBody(),
+                  ),
+                  fontWeight: FontWeight.w500,
+                  color: textColor,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -5614,24 +5787,29 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       onTap: widget.bubble.onTapViaBot != null
           ? () => widget.bubble.onTapViaBot!.call(message)
           : null,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(
-              AppStrings.t(AppStringKeys.messageBubbleViaBot, {
-                'value1': message.viaBotDisplayName,
-              }),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: AppTextSize.chatSecondary(AppTextSize.messageBody()),
-                fontWeight: FontWeight.w500,
-                color: textColor,
+      child: TapCursor(
+        enabled: widget.bubble.onTapViaBot != null,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                AppStrings.t(AppStringKeys.messageBubbleViaBot, {
+                  'value1': message.viaBotDisplayName,
+                }),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: AppTextSize.chatSecondary(
+                    AppTextSize.messageBody(),
+                  ),
+                  fontWeight: FontWeight.w500,
+                  color: textColor,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -5722,98 +5900,101 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       key: const ValueKey('messageReplyOpenOriginal'),
       behavior: HitTestBehavior.opaque,
       onTap: openOriginal,
-      child: Container(
-        key: const ValueKey('messageReplyQuote'),
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: plate,
-          borderRadius: BorderRadius.circular(6),
-          border: Border(left: BorderSide(color: line, width: 3)),
-        ),
-        child: Stack(
-          children: [
-            if (emojiId != 0)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: _ReplyEmojiWatermark(
-                    key: const ValueKey('messageReplySenderEmojiStatus'),
-                    id: emojiId,
-                    color: line,
-                    hasQuote: message.replyToQuote != null,
+      child: TapCursor(
+        enabled: openOriginal != null,
+        child: Container(
+          key: const ValueKey('messageReplyQuote'),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: plate,
+            borderRadius: BorderRadius.circular(6),
+            border: Border(left: BorderSide(color: line, width: 3)),
+          ),
+          child: Stack(
+            children: [
+              if (emojiId != 0)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: _ReplyEmojiWatermark(
+                      key: const ValueKey('messageReplySenderEmojiStatus'),
+                      id: emojiId,
+                      color: line,
+                      hasQuote: message.replyToQuote != null,
+                    ),
                   ),
                 ),
-              ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                message.replyToImage != null ? 8 : 10,
-                5,
-                10,
-                5,
-              ),
-              child: IgnorePointer(
-                child: Row(
-                  children: [
-                    if (message.replyToImage != null) ...[
-                      SizedBox(
-                        key: const ValueKey('messageReplyStickerThumb'),
-                        width: 34,
-                        height: 34,
-                        child: TDImage(
-                          photo:
-                              message.replyToImage?.thumbnail ??
-                              message.replyToImage,
-                          cornerRadius: 4,
-                          cacheWidth: _cachePx(34),
-                          cacheHeight: _cachePx(34),
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text.rich(
-                            TextSpan(
-                              children: [
-                                if (sender.isNotEmpty)
-                                  TextSpan(
-                                    text: sender,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            key: const ValueKey('messageReplyStickerAuthor'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14,
-                              height: 1.3,
-                              color: line,
-                            ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  message.replyToImage != null ? 8 : 10,
+                  5,
+                  10,
+                  5,
+                ),
+                child: IgnorePointer(
+                  child: Row(
+                    children: [
+                      if (message.replyToImage != null) ...[
+                        SizedBox(
+                          key: const ValueKey('messageReplyStickerThumb'),
+                          width: 34,
+                          height: 34,
+                          child: TDImage(
+                            photo:
+                                message.replyToImage?.thumbnail ??
+                                message.replyToImage,
+                            cornerRadius: 4,
+                            cacheWidth: _cachePx(34),
+                            cacheHeight: _cachePx(34),
                           ),
-                          if (preview.isNotEmpty)
-                            Text(
-                              preview,
+                        ),
+                        const SizedBox(width: 5),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text.rich(
+                              TextSpan(
+                                children: [
+                                  if (sender.isNotEmpty)
+                                    TextSpan(
+                                      text: sender,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              key: const ValueKey('messageReplyStickerAuthor'),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: AppTextSize.callout,
+                                fontSize: 14,
                                 height: 1.3,
-                                color: faded,
+                                color: line,
                               ),
                             ),
-                        ],
+                            if (preview.isNotEmpty)
+                              Text(
+                                preview,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: AppTextSize.callout,
+                                  height: 1.3,
+                                  color: faded,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -5868,105 +6049,109 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       key: const ValueKey('messageReplyOpenOriginal'),
       behavior: HitTestBehavior.opaque,
       onTap: openOriginal,
-      child: Container(
-        key: const ValueKey('messageReplyQuote'),
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: line.withValues(
-            alpha: _brightness == Brightness.dark ? 0.12 : 0.10,
+      child: TapCursor(
+        enabled: openOriginal != null,
+        child: Container(
+          key: const ValueKey('messageReplyQuote'),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: line.withValues(
+              alpha: _brightness == Brightness.dark ? 0.12 : 0.10,
+            ),
+            borderRadius: BorderRadius.circular(4),
+            // A collectible accent's second colour belongs in the rule, not in
+            // the name or a gradient wash: one colour keeps the plain border,
+            // two or more swap it for the striped rule the reference client
+            // draws (see ReplyQuoteRule) — still at rest, marching only while
+            // the message is being sent.
+            border: accentColors.length > 1
+                ? null
+                : Border(left: BorderSide(color: line, width: 3)),
           ),
-          borderRadius: BorderRadius.circular(4),
-          // A collectible accent's second colour belongs in the rule, not in
-          // the name or a gradient wash: one colour keeps the plain border,
-          // two or more swap it for the striped rule the reference client
-          // draws (see ReplyQuoteRule) — still at rest, marching only while
-          // the message is being sent.
-          border: accentColors.length > 1
-              ? null
-              : Border(left: BorderSide(color: line, width: 3)),
-        ),
-        child: Stack(
-          children: [
-            if (accentColors.length > 1)
-              Positioned(
-                key: const ValueKey('messageReplyRule'),
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: 3,
-                child: ReplyQuoteRule(
-                  colors: accentColors,
-                  loading: message.isSending,
-                  reversed: outgoing,
+          child: Stack(
+            children: [
+              if (accentColors.length > 1)
+                Positioned(
+                  key: const ValueKey('messageReplyRule'),
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 3,
+                  child: ReplyQuoteRule(
+                    colors: accentColors,
+                    loading: message.isSending,
+                    reversed: outgoing,
+                  ),
                 ),
-              ),
-            if (emojiId != 0)
-              Positioned.fill(
+              if (emojiId != 0)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: _ReplyEmojiWatermark(
+                      key: const ValueKey('messageReplySenderEmojiStatus'),
+                      id: emojiId,
+                      color: line,
+                      hasQuote: message.replyToQuote != null,
+                    ),
+                  ),
+                ),
+              Padding(
+                // The thumbnail sits at 8/5 in the reference panel and the
+                // text starts 3pt after it; without a thumbnail the text
+                // takes the panel's own 10pt inset.
+                padding: EdgeInsets.fromLTRB(
+                  // The stripe rule is a positioned layer, not a border: the
+                  // content keeps the border's 3dp inset by hand.
+                  (hasThumb ? 8 : 10) + (accentColors.length > 1 ? 3 : 0),
+                  5,
+                  10,
+                  5,
+                ),
                 child: IgnorePointer(
-                  child: _ReplyEmojiWatermark(
-                    key: const ValueKey('messageReplySenderEmojiStatus'),
-                    id: emojiId,
-                    color: line,
-                    hasQuote: message.replyToQuote != null,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (message.replyToImage != null) ...[
+                        SizedBox(
+                          key: const ValueKey('messageReplyMediaPreview'),
+                          width: 34,
+                          height: 34,
+                          child: TDImage(
+                            photo:
+                                message.replyToImage?.thumbnail ??
+                                message.replyToImage,
+                            cornerRadius: 4,
+                            cacheWidth: _cachePx(34),
+                            cacheHeight: _cachePx(34),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                      ],
+                      Flexible(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (sender.isNotEmpty)
+                              _replySenderName(sender, accentColors, line),
+                            if ((message.replyPreviewText ?? '')
+                                .isNotEmpty) ...[
+                              const SizedBox(height: 1),
+                              _replyPreviewText(
+                                faded,
+                                outgoing,
+                                maxLines: message.replyToQuote != null ? 5 : 1,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            Padding(
-              // The thumbnail sits at 8/5 in the reference panel and the
-              // text starts 3pt after it; without a thumbnail the text
-              // takes the panel's own 10pt inset.
-              padding: EdgeInsets.fromLTRB(
-                // The stripe rule is a positioned layer, not a border: the
-                // content keeps the border's 3dp inset by hand.
-                (hasThumb ? 8 : 10) + (accentColors.length > 1 ? 3 : 0),
-                5,
-                10,
-                5,
-              ),
-              child: IgnorePointer(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (message.replyToImage != null) ...[
-                      SizedBox(
-                        key: const ValueKey('messageReplyMediaPreview'),
-                        width: 34,
-                        height: 34,
-                        child: TDImage(
-                          photo:
-                              message.replyToImage?.thumbnail ??
-                              message.replyToImage,
-                          cornerRadius: 4,
-                          cacheWidth: _cachePx(34),
-                          cacheHeight: _cachePx(34),
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                    ],
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (sender.isNotEmpty)
-                            _replySenderName(sender, accentColors, line),
-                          if ((message.replyPreviewText ?? '').isNotEmpty) ...[
-                            const SizedBox(height: 1),
-                            _replyPreviewText(
-                              faded,
-                              outgoing,
-                              maxLines: message.replyToQuote != null ? 5 : 1,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -6128,7 +6313,9 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
         // repaint pass. Giving each glyph its own boundary made a message with
         // a wall of custom emoji upload one texture per glyph per frame; one
         // boundary around the paragraph keeps that to a single layer.
-        return batchEmojiRepaints ? RepaintBoundary(child: rich) : rich;
+        return SelectableTextCursor(
+          child: batchEmojiRepaints ? RepaintBoundary(child: rich) : rich,
+        );
       },
     );
   }
@@ -6172,51 +6359,54 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
               });
             }
           : null,
-      child: Container(
-        key: ValueKey('messageBlockQuote-${message.id}-$key'),
-        decoration: BoxDecoration(
-          color: _messageColors == null
-              ? base.withValues(alpha: 0.07)
-              : _messageAccentFill(quoteColor),
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border(left: BorderSide(color: quoteColor, width: 3)),
-        ),
-        padding: const EdgeInsets.fromLTRB(9, 6, 8, 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _richText(
-              text,
-              base,
-              quoteLink,
-              start,
-              end,
-              false,
-              false,
-              maxLines: expanded ? null : 3,
-              entities: entities,
-              fontSize: fontSize,
-              bodyLeading: bodyLeading,
-            ),
-            if (quote.isExpandableBlockQuote) ...[
-              const SizedBox(height: 4),
-              SelectionContainer.disabled(
-                child: Text(
-                  AppStrings.t(
-                    expanded
-                        ? AppStringKeys.messageBubbleCollapse
-                        : AppStringKeys.messageBubbleExpandQuote,
-                  ),
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: quoteColor,
-                    fontWeight: FontWeight.w500,
+      child: TapCursor(
+        enabled: quote.isExpandableBlockQuote,
+        child: Container(
+          key: ValueKey('messageBlockQuote-${message.id}-$key'),
+          decoration: BoxDecoration(
+            color: _messageColors == null
+                ? base.withValues(alpha: 0.07)
+                : _messageAccentFill(quoteColor),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border(left: BorderSide(color: quoteColor, width: 3)),
+          ),
+          padding: const EdgeInsets.fromLTRB(9, 6, 8, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _richText(
+                text,
+                base,
+                quoteLink,
+                start,
+                end,
+                false,
+                false,
+                maxLines: expanded ? null : 3,
+                entities: entities,
+                fontSize: fontSize,
+                bodyLeading: bodyLeading,
+              ),
+              if (quote.isExpandableBlockQuote) ...[
+                const SizedBox(height: 4),
+                SelectionContainer.disabled(
+                  child: Text(
+                    AppStrings.t(
+                      expanded
+                          ? AppStringKeys.messageBubbleCollapse
+                          : AppStringKeys.messageBubbleExpandQuote,
+                    ),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: quoteColor,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -6245,60 +6435,62 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       key: ValueKey('message-code-block-${message.id}-$start-$end'),
       behavior: HitTestBehavior.opaque,
       onTap: () => _copyMonospaceText(code),
-      child: Container(
-        width: _bubbleMaxWidth(),
-        decoration: BoxDecoration(
-          color: codeBackground,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: c.divider, width: 0.5),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (language.isNotEmpty)
-              SelectionContainer.disabled(
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(10, 5, 10, 4),
-                  color:
-                      (_brightness == Brightness.dark
-                              ? Colors.white
-                              : Colors.black)
-                          .withValues(alpha: 0.045),
-                  child: Text(
-                    language,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: languageSize,
-                      height: 1.2,
-                      color: c.textSecondary,
-                      fontWeight: FontWeight.w500,
+      child: TapCursor(
+        child: Container(
+          width: _bubbleMaxWidth(),
+          decoration: BoxDecoration(
+            color: codeBackground,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: c.divider, width: 0.5),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (language.isNotEmpty)
+                SelectionContainer.disabled(
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(10, 5, 10, 4),
+                    color:
+                        (_brightness == Brightness.dark
+                                ? Colors.white
+                                : Colors.black)
+                            .withValues(alpha: 0.045),
+                    child: Text(
+                      language,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: languageSize,
+                        height: 1.2,
+                        color: c.textSecondary,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ),
+              // The code wraps at the bubble width instead of scrolling on one
+              // line, so a long shell run shows every character without a
+              // sideways drag (the reference client's horizontal pre scroll hid
+              // the tail of the command off-screen).
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+                child: _richText(
+                  text,
+                  base,
+                  link,
+                  start,
+                  end,
+                  false,
+                  false,
+                  entities: entities,
+                  fontSize: codeSize,
+                ),
               ),
-            // The code wraps at the bubble width instead of scrolling on one
-            // line, so a long shell run shows every character without a
-            // sideways drag (the reference client's horizontal pre scroll hid
-            // the tail of the command off-screen).
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-              child: _richText(
-                text,
-                base,
-                link,
-                start,
-                end,
-                false,
-                false,
-                entities: entities,
-                fontSize: codeSize,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -6326,21 +6518,23 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
     // picture inside bars instead, which read as a stretched, padded card.
     final media = GestureDetector(
       onTap: () => widget.bubble.onOpenImage?.call(message),
-      child: Semantics(
-        image: true,
-        label: AppStrings.t(AppStringKeys.historyKindPhoto),
-        child: SizedBox(
-          width: frameSize.width,
-          height: frameSize.height,
-          child: ClipRRect(
-            key: ValueKey('messageMediaClip-${message.id}'),
-            borderRadius: mediaBorderRadius,
-            child: TDImage(
-              photo: image,
-              cornerRadius: 0,
-              cacheWidth: _cachePx(frameSize.width),
-              cacheHeight: _cachePx(frameSize.height),
-              showProgress: true,
+      child: TapCursor(
+        child: Semantics(
+          image: true,
+          label: AppStrings.t(AppStringKeys.historyKindPhoto),
+          child: SizedBox(
+            width: frameSize.width,
+            height: frameSize.height,
+            child: ClipRRect(
+              key: ValueKey('messageMediaClip-${message.id}'),
+              borderRadius: mediaBorderRadius,
+              child: TDImage(
+                photo: image,
+                cornerRadius: 0,
+                cacheWidth: _cachePx(frameSize.width),
+                cacheHeight: _cachePx(frameSize.height),
+                showProgress: true,
+              ),
             ),
           ),
         ),
@@ -6360,38 +6554,40 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                   behavior: HitTestBehavior.opaque,
                   onTap: () =>
                       widget.bubble.onApplyMessageBubble?.call(message),
-                  child: Container(
-                    height: 36,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: AppTheme.brand,
-                      borderRadius: BorderRadius.circular(AppRadius.control),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.18),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        AppIcon(
-                          HeroAppIcons.palette,
-                          size: 16,
-                          color: AppTheme.onBrand,
-                        ),
-                        const SizedBox(width: 7),
-                        Text(
-                          AppStrings.t(AppStringKeys.messageBubbleApply),
-                          style: TextStyle(
-                            color: AppTheme.onBrand,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
+                  child: TapCursor(
+                    child: Container(
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppTheme.brand,
+                        borderRadius: BorderRadius.circular(AppRadius.control),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.18),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AppIcon(
+                            HeroAppIcons.palette,
+                            size: 16,
+                            color: AppTheme.onBrand,
+                          ),
+                          const SizedBox(width: 7),
+                          Text(
+                            AppStrings.t(AppStringKeys.messageBubbleApply),
+                            style: TextStyle(
+                              color: AppTheme.onBrand,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -6696,87 +6892,89 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       onLongPress: () => _handleLongPress(MessageActionSource.video),
       onSecondaryTapUp: (details) =>
           _handleSecondaryTapUp(details, MessageActionSource.video),
-      child: SizedBox(
-        key: inline ? ValueKey('message-inline-video-${message.id}') : null,
-        width: size.width,
-        height: size.height,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            ClipRRect(
-              borderRadius: _messageBorderRadius(mediaRadius),
-              child: inline
-                  ? LoopingVideoView(
-                      file: message.video!,
-                      fallback: message.image,
-                      fit: BoxFit.cover,
-                      showDownloadProgress: true,
-                    )
-                  : message.image != null
-                  ? TDImage(
-                      photo: message.image,
-                      cornerRadius: 0,
-                      cacheWidth: _cachePx(size.width),
-                      cacheHeight: _cachePx(size.height),
-                      showProgress: true,
-                    )
-                  : Container(color: Colors.black26),
-            ),
-            // Play button.
-            if (!inline)
-              Center(
-                child: Container(
-                  width: 48,
-                  height: 48,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.45),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const AppIcon(
-                    HeroAppIcons.play,
-                    color: Colors.white,
-                    size: 24,
+      child: TapCursor(
+        child: SizedBox(
+          key: inline ? ValueKey('message-inline-video-${message.id}') : null,
+          width: size.width,
+          height: size.height,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ClipRRect(
+                borderRadius: _messageBorderRadius(mediaRadius),
+                child: inline
+                    ? LoopingVideoView(
+                        file: message.video!,
+                        fallback: message.image,
+                        fit: BoxFit.cover,
+                        showDownloadProgress: true,
+                      )
+                    : message.image != null
+                    ? TDImage(
+                        photo: message.image,
+                        cornerRadius: 0,
+                        cacheWidth: _cachePx(size.width),
+                        cacheHeight: _cachePx(size.height),
+                        showProgress: true,
+                      )
+                    : Container(color: Colors.black26),
+              ),
+              // Play button.
+              if (!inline)
+                Center(
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const AppIcon(
+                      HeroAppIcons.play,
+                      color: Colors.white,
+                      size: 24,
+                    ),
                   ),
                 ),
-              ),
-            // Duration badge, with the muted marker an inline preview needs.
-            if (dur > 0)
-              Positioned(
-                left: 6,
-                bottom: 6,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        formatMediaDuration(dur),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
+              // Duration badge, with the muted marker an inline preview needs.
+              if (dur > 0)
+                Positioned(
+                  left: 6,
+                  bottom: 6,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          formatMediaDuration(dur),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                          ),
                         ),
-                      ),
-                      if (inline) ...[
-                        const SizedBox(width: 4),
-                        const AppIcon(
-                          HeroAppIcons.volumeXmark,
-                          color: Colors.white,
-                          size: 12,
-                        ),
+                        if (inline) ...[
+                          const SizedBox(width: 4),
+                          const AppIcon(
+                            HeroAppIcons.volumeXmark,
+                            color: Colors.white,
+                            size: 12,
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -6814,20 +7012,22 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       onLongPress: () => _handleLongPress(MessageActionSource.video),
       onSecondaryTapUp: (details) =>
           _handleSecondaryTapUp(details, MessageActionSource.video),
-      child: ClipRRect(
-        borderRadius: _messageBorderRadius(mediaRadius),
-        child: SizedBox(
-          key: ValueKey('message-animation-${message.id}'),
-          width: size.width,
-          height: size.height,
-          child: LoopingVideoView(
-            file: message.video!,
-            fallback: message.image,
-            // The looping view defaults to `contain`; a GIF that does not
-            // match its 60% frame would then shrink inside bars instead of
-            // filling the bubble the way a photo does.
-            fit: BoxFit.cover,
-            showDownloadProgress: true,
+      child: TapCursor(
+        child: ClipRRect(
+          borderRadius: _messageBorderRadius(mediaRadius),
+          child: SizedBox(
+            key: ValueKey('message-animation-${message.id}'),
+            width: size.width,
+            height: size.height,
+            child: LoopingVideoView(
+              file: message.video!,
+              fallback: message.image,
+              // The looping view defaults to `contain`; a GIF that does not
+              // match its 60% frame would then shrink inside bars instead of
+              // filling the bubble the way a photo does.
+              fit: BoxFit.cover,
+              showDownloadProgress: true,
+            ),
           ),
         ),
       ),
@@ -6900,32 +7100,40 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                         : AppStrings.t(AppStringKeys.musicPlayerPlay),
                     button: true,
                     child: GestureDetector(
-                      onTap: () => _voice.toggleVoice(voice.file),
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: outgoing
-                              ? _outgoingTextColor.withValues(alpha: 0.25)
-                              : AppTheme.brand.withValues(alpha: 0.12),
+                      onTap: () {
+                        if (!_voice.isPlaying) {
+                          widget.bubble.onContentOpened?.call(message);
+                        }
+                        unawaited(_voice.toggleVoice(voice.file));
+                      },
+                      child: TapCursor(
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: outgoing
+                                ? _outgoingTextColor.withValues(alpha: 0.25)
+                                : AppTheme.brand.withValues(alpha: 0.12),
+                          ),
+                          child: _voice.isLoading
+                              ? AppActivityIndicator(size: 14, color: fg)
+                              : AppIcon(
+                                  _voice.isPlaying
+                                      ? HeroAppIcons.pause
+                                      : HeroAppIcons.play,
+                                  size: 14,
+                                  color: fg,
+                                ),
                         ),
-                        child: _voice.isLoading
-                            ? AppActivityIndicator(size: 14, color: fg)
-                            : AppIcon(
-                                _voice.isPlaying
-                                    ? HeroAppIcons.pause
-                                    : HeroAppIcons.play,
-                                size: 14,
-                                color: fg,
-                              ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: LayoutBuilder(
+                    child: NaturalLayoutBuilder(
+                      height: 22,
                       builder: (ctx, box) {
                         final w = box.maxWidth;
                         void seekAt(double dx) =>
@@ -6994,25 +7202,31 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                       },
                     ),
                   ),
+                  if (!voice.isListened) ...[
+                    const SizedBox(width: 6),
+                    UnplayedDot(color: fg),
+                  ],
                   const SizedBox(width: 7),
                   GestureDetector(
                     key: const ValueKey('voicePlaybackSpeed'),
                     behavior: HitTestBehavior.opaque,
                     onTap: _voice.cycleSpeed,
-                    child: Text(
-                      _voice.speed == 1
-                          ? timeText
-                          : '${_voice.speed.toStringAsFixed(_voice.speed == 1.5 ? 1 : 0)}×',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: _voice.speed == 1
-                            ? FontWeight.w400
-                            : FontWeight.w500,
-                        color: outgoing
-                            ? _outgoingTextColor.withValues(alpha: 0.9)
-                            : decorative
-                            ? _incomingTextColor.withValues(alpha: 0.9)
-                            : c.textSecondary,
+                    child: TapCursor(
+                      child: Text(
+                        _voice.speed == 1
+                            ? timeText
+                            : '${_voice.speed.toStringAsFixed(_voice.speed == 1.5 ? 1 : 0)}×',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: _voice.speed == 1
+                              ? FontWeight.w400
+                              : FontWeight.w500,
+                          color: outgoing
+                              ? _outgoingTextColor.withValues(alpha: 0.9)
+                              : decorative
+                              ? _incomingTextColor.withValues(alpha: 0.9)
+                              : c.textSecondary,
+                        ),
                       ),
                     ),
                   ),
@@ -7029,33 +7243,38 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                   onTap: voice.transcriptionPending
                       ? null
                       : () => widget.bubble.onTranscribeVoice?.call(message),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AppIcon(HeroAppIcons.microphone, size: 15, color: fg),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          voice.transcription.isNotEmpty
-                              ? voice.transcription
-                              : voice.transcriptionPending
-                              ? AppStrings.t(AppStringKeys.messageTranscribing)
-                              : voice.transcriptionError ??
-                                    AppStrings.t(
-                                      AppStringKeys.messageTranscribeVoice,
-                                    ),
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.25,
-                            color: outgoing
-                                ? _outgoingTextColor.withValues(alpha: 0.88)
-                                : decorative
-                                ? _incomingTextColor.withValues(alpha: 0.88)
-                                : c.textSecondary,
+                  child: TapCursor(
+                    enabled: !voice.transcriptionPending,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AppIcon(HeroAppIcons.microphone, size: 15, color: fg),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            voice.transcription.isNotEmpty
+                                ? voice.transcription
+                                : voice.transcriptionPending
+                                ? AppStrings.t(
+                                    AppStringKeys.messageTranscribing,
+                                  )
+                                : voice.transcriptionError ??
+                                      AppStrings.t(
+                                        AppStringKeys.messageTranscribeVoice,
+                                      ),
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.25,
+                              color: outgoing
+                                  ? _outgoingTextColor.withValues(alpha: 0.88)
+                                  : decorative
+                                  ? _incomingTextColor.withValues(alpha: 0.88)
+                                  : c.textSecondary,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -7074,54 +7293,70 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       behavior: HitTestBehavior.opaque,
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => LocationDetailView(location: location),
+          builder: (_) => LocationDetailView(
+            location: location,
+            chatId: message.chatId,
+            messageId: message.id,
+          ),
         ),
       ),
-      child: Container(
-        width: 220,
-        decoration: BoxDecoration(
-          color: c.card,
-          borderRadius: _messageBorderRadius(10),
-          border: Border.all(color: c.divider, width: 0.5),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    (location.title?.isNotEmpty ?? false)
-                        ? location.title!
-                        : AppStrings.t(AppStringKeys.composerLocation),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: _incomingTextColor,
-                    ),
-                  ),
-                  if (location.address?.isNotEmpty ?? false) ...[
-                    const SizedBox(height: 3),
+      child: TapCursor(
+        child: Container(
+          width: 220,
+          decoration: BoxDecoration(
+            color: c.card,
+            borderRadius: _messageBorderRadius(10),
+            border: Border.all(color: c.divider, width: 0.5),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      location.address!,
-                      maxLines: 2,
+                      (location.title?.isNotEmpty ?? false)
+                          ? location.title!
+                          : AppStrings.t(
+                              location.isLive
+                                  ? AppStringKeys.liveLocation
+                                  : AppStringKeys.composerLocation,
+                            ),
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: c.textSecondary),
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: _incomingTextColor,
+                      ),
                     ),
+                    if ((location.address?.isNotEmpty ?? false) ||
+                        location.isLive) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        location.isLive
+                            ? liveLocationStatus(location)
+                            : location.address!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: c.textSecondary),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            _MapThumbnail(
-              latitude: location.latitude,
-              longitude: location.longitude,
-            ),
-          ],
+              _MapThumbnail(
+                latitude: location.latitude,
+                longitude: location.longitude,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -7304,45 +7539,50 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
       onLongPress: () => _handleGroupedFileLongPress(source, itemKey),
       onSecondaryTapUp: (details) =>
           _handleGroupedFileSecondaryTap(source, details.globalPosition),
-      child: isGif && doc.file != null
-          ? SizedBox(
-              key: layoutKey,
-              width: 236,
-              height: 180,
-              child: TDImage(
-                photo: doc.file,
-                cornerRadius: 4,
-                showProgress: true,
-              ),
-            )
-          : Padding(
-              key: layoutKey,
-              padding: const EdgeInsets.all(8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          doc.fileName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 15, color: primaryColor),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          formatByteSize(doc.size),
-                          style: TextStyle(fontSize: 12, color: secondaryColor),
-                        ),
-                      ],
+      child: TapCursor(
+        child: isGif && doc.file != null
+            ? SizedBox(
+                key: layoutKey,
+                width: 236,
+                height: 180,
+                child: TDImage(
+                  photo: doc.file,
+                  cornerRadius: 4,
+                  showProgress: true,
+                ),
+              )
+            : Padding(
+                key: layoutKey,
+                padding: const EdgeInsets.all(8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            doc.fileName,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 15, color: primaryColor),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            formatByteSize(doc.size),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: secondaryColor,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  _fileGlyph(doc, source.id, surfaceColor: surfaceColor),
-                ],
+                    const SizedBox(width: 8),
+                    _fileGlyph(doc, source.id, surfaceColor: surfaceColor),
+                  ],
+                ),
               ),
-            ),
+      ),
     );
   }
 
@@ -7530,7 +7770,7 @@ class _ReplyEmojiWatermark extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) => NaturalLayoutBuilder(
     builder: (context, constraints) {
       final rect = Offset.zero & constraints.biggest;
       // The scatter hangs off the panel's trailing edge, vertically centred on

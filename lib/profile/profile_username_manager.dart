@@ -13,6 +13,8 @@ import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
+import '../components/labeled_tap.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../tdlib/json_helpers.dart';
@@ -185,7 +187,9 @@ class _UsernameManagerSheetState extends State<_UsernameManagerSheet> {
                           ).copyWith(fontSize: 17),
                         ),
                       ),
-                      GestureDetector(
+                      LabeledTap(
+                        label: AppStrings.t(AppStringKeys.musicPlayerClose),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
                         onTap: _close,
                         child: AppIcon(
                           HeroAppIcons.xmark,
@@ -290,8 +294,7 @@ class _UsernameManagerSheetState extends State<_UsernameManagerSheet> {
               ],
             ),
           ),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          AppInteractiveSurface(
             onTap: _saveEditable,
             child: Padding(
               padding: const EdgeInsets.all(6),
@@ -330,9 +333,10 @@ class _UsernameManagerSheetState extends State<_UsernameManagerSheet> {
                 style: TextStyle(fontSize: 16, color: c.textPrimary),
               ),
             ),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            LabeledTap(
+              label: AppStrings.t(AppStringKeys.richTextComposerMoveUp),
               onTap: index == 0 ? null : () => _move(index, -1),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               child: Padding(
                 padding: const EdgeInsets.all(6),
                 child: AppIcon(
@@ -342,9 +346,10 @@ class _UsernameManagerSheetState extends State<_UsernameManagerSheet> {
                 ),
               ),
             ),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            LabeledTap(
+              label: AppStrings.t(AppStringKeys.richTextComposerMoveDown),
               onTap: index == _active.length - 1 ? null : () => _move(index, 1),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               child: Padding(
                 padding: const EdgeInsets.all(6),
                 child: AppIcon(

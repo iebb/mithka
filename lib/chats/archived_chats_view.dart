@@ -18,6 +18,7 @@ import '../chat/chat_view.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/desktop_row_actions.dart';
+import '../components/list_keyboard.dart';
 import '../platform/adaptive_platform.dart';
 import '../platform/system_ui.dart';
 import '../tdlib/td_models.dart';
@@ -272,24 +273,31 @@ class _ArchivedChatsViewState extends State<ArchivedChatsView> {
 
   Widget _chatsList(BuildContext context, {required bool selectionMode}) {
     final chats = _chats;
-    return ListView.builder(
-      padding: EdgeInsets.zero,
-      itemCount: chats.length,
-      itemBuilder: (context, i) {
-        final chat = chats[i];
-        return _ArchivedChatSwipeRow(
-          key: ValueKey(chat.id),
-          chat: chat,
-          selected: chat.id == widget.selectedChatId,
-          selectionTint: _selectedChatIds.contains(chat.id),
-          onTap: () =>
-              selectionMode ? _toggleSelected(chat) : _openChat(context, chat),
-          onLongPress: () =>
-              selectionMode ? _toggleSelected(chat) : _beginSelection(chat),
-          onClearUnread: () => widget.model.markRead(chat),
-          onUnarchive: () => widget.model.unarchive(chat),
-        );
-      },
+    return ListKeyboard(
+      child: ListView.builder(
+        padding: EdgeInsets.zero,
+        itemCount: chats.length,
+        itemBuilder: (context, i) {
+          final chat = chats[i];
+          return ListKeyboardRow(
+            key: ValueKey(chat.id),
+            id: chat.id,
+            selected: chat.id == widget.selectedChatId,
+            child: _ArchivedChatSwipeRow(
+              chat: chat,
+              selected: chat.id == widget.selectedChatId,
+              selectionTint: _selectedChatIds.contains(chat.id),
+              onTap: () => selectionMode
+                  ? _toggleSelected(chat)
+                  : _openChat(context, chat),
+              onLongPress: () =>
+                  selectionMode ? _toggleSelected(chat) : _beginSelection(chat),
+              onClearUnread: () => widget.model.markRead(chat),
+              onUnarchive: () => widget.model.unarchive(chat),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -569,7 +577,6 @@ class _ArchivedChatsViewState extends State<ArchivedChatsView> {
 
 class _ArchivedChatSwipeRow extends StatefulWidget {
   const _ArchivedChatSwipeRow({
-    super.key,
     required this.chat,
     required this.selected,
     required this.onTap,
@@ -629,8 +636,7 @@ class _ArchivedChatSwipeRowState extends State<_ArchivedChatSwipeRow> {
               onInvoke: widget.onClearUnread,
             ),
         ],
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        child: AppInteractiveSurface(
           onTap: widget.onTap,
           onLongPress: widget.onLongPress,
           child: tintedRow,

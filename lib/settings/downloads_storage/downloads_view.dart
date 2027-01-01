@@ -12,6 +12,7 @@ import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
 import '../../components/empty_state.dart';
 import '../../components/error_toast.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/byte_text.dart';
@@ -503,7 +504,10 @@ class _DownloadsViewState extends State<DownloadsView> {
                 ),
                 Divider(height: 1, color: c.divider),
                 SettingsRow(
-                  leading: const AppIcon(HeroAppIcons.circleMinus),
+                  showChevron: false,
+                  leading: const SettingsLeadingIcon(
+                    icon: HeroAppIcons.circleMinus,
+                  ),
                   title: AppStrings.t(
                     AppStringKeys.downloadsRemoveAndKeepCachedFile,
                   ),
@@ -513,7 +517,12 @@ class _DownloadsViewState extends State<DownloadsView> {
                 ),
                 Divider(height: 1, color: c.divider),
                 SettingsRow(
-                  leading: const AppIcon(HeroAppIcons.trash),
+                  showChevron: false,
+                  titleColor: AppTheme.tagRed,
+                  leading: SettingsLeadingIcon(
+                    icon: HeroAppIcons.trash,
+                    color: AppTheme.tagRed,
+                  ),
                   title: AppStrings.t(
                     AppStringKeys.downloadsRemoveAndDeleteFile,
                   ),
@@ -574,7 +583,10 @@ class _DownloadsViewState extends State<DownloadsView> {
             margin: const EdgeInsets.all(10),
             children: [
               SettingsRow(
-                leading: const AppIcon(HeroAppIcons.arrowsRotate),
+                showChevron: false,
+                leading: const SettingsLeadingIcon(
+                  icon: HeroAppIcons.arrowsRotate,
+                ),
                 title: AppStrings.t(AppStringKeys.downloadsRefreshDownloads),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
@@ -584,9 +596,10 @@ class _DownloadsViewState extends State<DownloadsView> {
               Divider(height: 1, color: c.divider),
               for (final paused in [true, false]) ...[
                 SettingsRow(
+                  showChevron: false,
                   key: ValueKey('downloads-toggle-all-$paused'),
-                  leading: AppIcon(
-                    paused ? HeroAppIcons.pause : HeroAppIcons.play,
+                  leading: SettingsLeadingIcon(
+                    icon: paused ? HeroAppIcons.pause : HeroAppIcons.play,
                   ),
                   title: AppStrings.t(
                     paused
@@ -606,7 +619,12 @@ class _DownloadsViewState extends State<DownloadsView> {
                 Divider(height: 1, color: c.divider),
               ],
               SettingsRow(
-                leading: const AppIcon(HeroAppIcons.trash),
+                showChevron: false,
+                titleColor: AppTheme.tagRed,
+                leading: SettingsLeadingIcon(
+                  icon: HeroAppIcons.trash,
+                  color: AppTheme.tagRed,
+                ),
                 title: AppStrings.t(
                   AppStringKeys.downloadsClearActiveDownloads,
                 ),
@@ -614,7 +632,12 @@ class _DownloadsViewState extends State<DownloadsView> {
               ),
               Divider(height: 1, color: c.divider),
               SettingsRow(
-                leading: const AppIcon(HeroAppIcons.trash),
+                showChevron: false,
+                titleColor: AppTheme.tagRed,
+                leading: SettingsLeadingIcon(
+                  icon: HeroAppIcons.trash,
+                  color: AppTheme.tagRed,
+                ),
                 title: AppStrings.t(
                   AppStringKeys.downloadsClearCompletedDownloads,
                 ),
@@ -700,10 +723,11 @@ class _DownloadsViewState extends State<DownloadsView> {
       onBack: () => Navigator.of(context).pop(),
       trailing: _section != _DownloadsSection.tasks
           ? null
-          : GestureDetector(
+          : LabeledTap(
+              label: AppStrings.t(AppStringKeys.momentsMore),
               key: const ValueKey('downloads-actions'),
-              behavior: HitTestBehavior.opaque,
               onTap: _showActions,
+              borderRadius: BorderRadius.circular(AppRadius.md),
               child: const Padding(
                 padding: EdgeInsets.all(AppSpacing.sm),
                 child: AppIcon(HeroAppIcons.ellipsis, size: 22),
@@ -823,25 +847,27 @@ class _DownloadsViewState extends State<DownloadsView> {
   Widget _filters() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Wrap(
-        runSpacing: 7,
-        children: [
-          for (final entry in const {
-            _DownloadFilter.all: AppStringKeys.downloadsFilterAll,
-            _DownloadFilter.active: AppStringKeys.downloadsFilterActive,
-            _DownloadFilter.completed: AppStringKeys.downloadsFilterCompleted,
-          }.entries) ...[
-            SettingsFilterChip(
-              label: AppStrings.t(entry.value),
-              selected: _filter == entry.key,
-              onTap: () {
-                setState(() => _filter = entry.key);
-                unawaited(_load(reset: true));
-              },
-            ),
-            const SizedBox(width: 7),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final entry in const {
+              _DownloadFilter.all: AppStringKeys.downloadsFilterAll,
+              _DownloadFilter.active: AppStringKeys.downloadsFilterActive,
+              _DownloadFilter.completed: AppStringKeys.downloadsFilterCompleted,
+            }.entries)
+              SettingsFilterChip(
+                label: AppStrings.t(entry.value),
+                selected: _filter == entry.key,
+                onTap: () {
+                  setState(() => _filter = entry.key);
+                  unawaited(_load(reset: true));
+                },
+              ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -876,8 +902,7 @@ class _DownloadsViewState extends State<DownloadsView> {
     return SettingsPanel(
       padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
       margin: const EdgeInsets.only(bottom: 8),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: AppInteractiveSurface(
         onTap: ready
             ? () => _open(item)
             : publishing.retry
@@ -962,6 +987,7 @@ class _DownloadsViewState extends State<DownloadsView> {
                     AppStringKeys.messageActionSaveAs,
                   ),
                   onTap: () => _saveToFolder(item),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                   child: const Padding(
                     padding: EdgeInsets.all(10),
                     child: AppIcon(HeroAppIcons.download, size: 19),
@@ -987,6 +1013,7 @@ class _DownloadsViewState extends State<DownloadsView> {
                   ),
                   enabled: !_toggling.contains(item.fileId),
                   onTap: () => _toggle(item, prioritize: true),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                   child: const Padding(
                     padding: EdgeInsets.all(8),
                     child: AppIcon(HeroAppIcons.arrowUp, size: 19),
@@ -1002,6 +1029,7 @@ class _DownloadsViewState extends State<DownloadsView> {
                   ),
                   enabled: !_toggling.contains(item.fileId),
                   onTap: () => _toggle(item),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                   child: Padding(
                     padding: const EdgeInsets.all(8),
                     child: _toggling.contains(item.fileId)
@@ -1015,9 +1043,10 @@ class _DownloadsViewState extends State<DownloadsView> {
                           ),
                   ),
                 ),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              LabeledTap(
+                label: AppStrings.t(AppStringKeys.chatInfoRemove),
                 onTap: () => _remove(item),
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 child: Padding(
                   padding: const EdgeInsets.all(8),
                   child: AppIcon(

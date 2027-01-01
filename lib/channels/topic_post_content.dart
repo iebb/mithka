@@ -1,14 +1,19 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../app/primary_chat_launcher.dart';
+import '../chat/bot_request_actions.dart';
 import '../chat/chat_picker_view.dart';
 import '../chat/links_search/link_handler.dart';
 import '../chat/media/file_detail_view.dart';
 import '../chat/messages/bot_button_presentation.dart';
 import '../chat/messages/telegram_rich_text.dart';
+import '../chat/mini_apps/payment_receipt.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/document_file_icon.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
@@ -162,8 +167,8 @@ class _TopicFileCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.control),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => FileDetailView(
@@ -263,8 +268,8 @@ class _TopicButtonRows extends StatelessWidget {
               for (var i = 0; i < row.length; i++) ...[
                 if (i > 0) const SizedBox(width: 8),
                 Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  child: AppInteractiveSurface(
+                    borderRadius: BorderRadius.circular(AppRadius.control),
                     onTap: () => _pressButton(context, row[i]),
                     child: Container(
                       constraints: const BoxConstraints(minHeight: 38),
@@ -315,6 +320,30 @@ class _TopicButtonRows extends StatelessWidget {
   }
 
   Future<void> _pressButton(BuildContext context, MessageButton button) async {
+    final accountSlot = TdClient.shared.activeSlot;
+    if (button.type == 'inlineKeyboardButtonTypeLoginUrl') {
+      await openBotLoginLink(
+        context,
+        chatId: chatId,
+        messageId: message.id,
+        accountSlot: accountSlot,
+        button: button,
+      );
+      return;
+    }
+    if (button.receiptMessageId case final receiptId?) {
+      await showPaymentReceipt(
+        context,
+        chatId: chatId,
+        messageId: receiptId,
+        accountSlot: accountSlot,
+      );
+      return;
+    }
+    if (button.isBuy) {
+      await payBill(context, chatId: chatId, messageId: message.id);
+      return;
+    }
     final url = button.url;
     if (url != null && url.isNotEmpty) {
       await openLink(context, url);
@@ -350,8 +379,7 @@ class _TopicButtonRows extends StatelessWidget {
           await openLink(context, answerUrl);
           return;
         }
-        final text = answer.str('text');
-        if (text != null && text.isNotEmpty) showToast(context, text);
+        await showBotAnswer(context, answer, botName: message.senderName ?? '');
       } catch (_) {
         if (context.mounted) {
           showToast(

@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart' show IconData;
 
 import '../../components/app_icons.dart';
 import '../../l10n/app_localizations.dart';
+import '../../platform/adaptive_platform.dart';
 
 enum MessageDoubleTapAction {
   none(AppStringKeys.doubleTapActionNone, HeroAppIcons.xmark),
@@ -27,10 +28,15 @@ enum MessageDoubleTapAction {
   forward(AppStringKeys.messageActionForward, HeroAppIcons.forward),
   saveToPhotos(AppStringKeys.messageActionSaveToPhotos, HeroAppIcons.download);
 
-  const MessageDoubleTapAction(this.label, this._icon);
+  const MessageDoubleTapAction(this._label, this._icon);
 
-  final String label;
+  final String _label;
   final AppIconData _icon;
+
+  /// A computer has no photo album to save to: there it is "Save as".
+  String get label => this == saveToPhotos && isDesktopTargetPlatform()
+      ? AppStringKeys.messageActionSaveAs
+      : _label;
 
   IconData get icon => _icon.data;
 }

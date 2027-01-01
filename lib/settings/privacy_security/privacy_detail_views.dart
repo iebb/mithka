@@ -21,6 +21,7 @@ import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
 import '../../components/empty_state.dart';
 import '../../components/error_toast.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -1100,8 +1101,8 @@ class _PrivacyRuleViewState extends State<PrivacyRuleView> {
               style: SettingsMetrics.title(c.textSecondary),
             ),
             const SizedBox(height: 14),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            AppInteractiveSurface(
+              borderRadius: BorderRadius.circular(AppRadius.control),
               onTap: () => unawaited(_load()),
               child: Container(
                 padding: const EdgeInsets.symmetric(
@@ -1177,9 +1178,10 @@ class _PrivacyRuleViewState extends State<PrivacyRuleView> {
                       style: SettingsMetrics.title(c.textPrimary),
                     ),
                   ),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  LabeledTap(
+                    label: AppStrings.t(AppStringKeys.chatInfoRemove),
                     onTap: () => _removeException(entry, allow: allow),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     child: Padding(
                       padding: const EdgeInsets.all(8),
                       child: AppIcon(
@@ -1309,7 +1311,10 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
     } catch (error) {
       if (mounted) {
         if (!_everLoaded) {
-          setState(() => _loadFailed = true);
+          setState(() {
+            _loading = false;
+            _loadFailed = true;
+          });
           return;
         }
         showErrorToast(context, error);
@@ -1341,7 +1346,21 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
     if (!ok) return;
     try {
       await _client.query({'@type': 'terminateSession', 'session_id': id});
-      setState(() => _others.removeWhere((s) => s.int64('id') == id));
+      if (mounted) {
+        setState(() => _others.removeWhere((s) => s.int64('id') == id));
+      }
+    } catch (error) {
+      if (mounted) showErrorToast(context, error);
+    }
+  }
+
+  Future<void> _confirm(Map<String, dynamic> session) async {
+    try {
+      await _client.query({
+        '@type': 'confirmSession',
+        'session_id': session.int64('id'),
+      });
+      if (mounted) setState(() => session['is_unconfirmed'] = false);
     } catch (error) {
       if (mounted) showErrorToast(context, error);
     }
@@ -1357,7 +1376,7 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
     if (!ok) return;
     try {
       await _client.query({'@type': 'terminateAllOtherSessions'});
-      setState(() => _others = []);
+      if (mounted) setState(() => _others = []);
     } catch (error) {
       if (mounted) showErrorToast(context, error);
     }
@@ -1381,9 +1400,10 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
       onBack: () => Navigator.of(context).pop(),
       trailing: Platform.isMacOS || isOhosTarget
           ? null
-          : GestureDetector(
-              behavior: HitTestBehavior.opaque,
+          : LabeledTap(
+              label: AppStrings.t(AppStringKeys.chatListScanQrCode),
               onTap: _scanLoginQr,
+              borderRadius: BorderRadius.circular(AppRadius.md),
               child: Padding(
                 padding: const EdgeInsets.only(left: 12),
                 child: AppIcon(
@@ -1483,8 +1503,8 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
           'value1': DateText.listLabel(lastActive),
         }),
     ].where((e) => e.isNotEmpty).join(' · ');
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    final unconfirmed = !current && (s.boolean('is_unconfirmed') ?? false);
+    return AppInteractiveSurface(
       onTap: current ? null : () => _terminate(s),
       child: Padding(
         padding: EdgeInsets.symmetric(
@@ -1516,9 +1536,31 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
                       style: TextStyle(fontSize: 13, color: c.textSecondary),
                     ),
                   ],
+                  if (unconfirmed) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      AppStrings.t(AppStringKeys.privacySessionUnconfirmed),
+                      style: TextStyle(fontSize: 13, color: AppTheme.tagRed),
+                    ),
+                  ],
                 ],
               ),
             ),
+            if (unconfirmed)
+              AppInteractiveSurface(
+                onTap: () => _confirm(s),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm,
+                  ),
+                  child: Text(
+                    AppStrings.t(AppStringKeys.accountNoticeWasMe),
+                    style: SettingsMetrics.title(AppTheme.brand),
+                  ),
+                ),
+              ),
             if (!current)
               Text(
                 AppStrings.t(AppStringKeys.privacyTerminateSession),
@@ -1682,6 +1724,7 @@ class _BlockedUsersViewState extends State<BlockedUsersView> {
       trailing: AppInteractiveSurface(
         semanticLabel: AppStrings.t(AppStringKeys.privacyUnblock),
         onTap: () => _unblock(u),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(

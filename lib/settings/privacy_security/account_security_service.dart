@@ -38,6 +38,25 @@ class AccountSecurityService {
   Future<Map<String, dynamic>> cancelRecoveryEmailVerification() =>
       TdClient.shared.query(cancelRecoveryEmailVerificationRequest());
 
+  /// Answers only when [password] is the right one.
+  Future<Map<String, dynamic>> checkPassword(String password) => TdClient.shared
+      .query({'@type': 'getRecoveryEmailAddress', 'password': password});
+
+  Future<Map<String, dynamic>> setLoginEmail(String email) =>
+      TdClient.shared.query({
+        '@type': 'setLoginEmailAddress',
+        'new_login_email_address': email,
+      });
+
+  Future<Map<String, dynamic>> checkLoginEmailCode(String code) =>
+      TdClient.shared.query({
+        '@type': 'checkLoginEmailAddressCode',
+        'code': {'@type': 'emailAddressAuthenticationCode', 'code': code},
+      });
+
+  Future<Map<String, dynamic>> resendLoginEmailCode() =>
+      TdClient.shared.query({'@type': 'resendLoginEmailAddressCode'});
+
   Future<Map<String, dynamic>> requestPasswordRecovery() =>
       TdClient.shared.query(requestPasswordRecoveryRequest());
 

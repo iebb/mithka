@@ -10,7 +10,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' hide SearchBar;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/auth/account_store.dart';
@@ -213,7 +212,7 @@ void main() {
       _searchChatIds = <int>[102];
       await _pumpSearch(tester, history);
 
-      await tester.enterText(find.byType(CupertinoTextField), 'Bet');
+      await tester.enterText(find.byType(TextField), 'Bet');
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
 

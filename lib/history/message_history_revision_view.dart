@@ -198,9 +198,13 @@ class _RevisionBubble extends StatelessWidget {
                   color: c.textTertiary,
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  _formatDateTime(revision.at),
-                  style: AppTextStyle.footnote(c.textTertiary),
+                Flexible(
+                  child: Text(
+                    _formatDateTime(revision.at),
+                    style: AppTextStyle.footnote(c.textTertiary),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
             ),

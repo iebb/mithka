@@ -1,7 +1,10 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
+import '../../tdlib/edited_formatted_text.dart';
 import '../../tdlib/json_helpers.dart';
+import '../../tdlib/message_kind_label.dart';
 import '../../tdlib/td_client.dart';
 import '../local_premium.dart';
 
@@ -278,41 +281,22 @@ class BusinessQuickReplyMessage {
 @visibleForTesting
 String businessQuickReplyContentPreview(Map<String, dynamic>? content) {
   if (content == null) return '';
-  String caption() => content.obj('caption')?.str('text')?.trim() ?? '';
-  switch (content.type) {
-    case 'messageText':
-      return content.obj('text')?.str('text')?.trim() ?? '';
-    case 'messagePhoto':
-      return caption().isEmpty ? 'Photo' : caption();
-    case 'messageVideo':
-      return caption().isEmpty ? 'Video' : caption();
-    case 'messageAnimation':
-      return caption().isEmpty ? 'GIF' : caption();
-    case 'messageAudio':
-      return caption().isEmpty ? 'Audio' : caption();
-    case 'messageDocument':
-      return caption().isEmpty ? 'File' : caption();
-    case 'messageSticker':
-      return 'Sticker';
-    case 'messageVoiceNote':
-      return caption().isEmpty ? 'Voice message' : caption();
-    case 'messageVideoNote':
-      return 'Video message';
-    case 'messageChecklist':
-      return content.obj('list')?.obj('title')?.str('text') ?? 'Checklist';
-    default:
-      return (content.type ?? '').replaceFirst('message', '');
-  }
+  final text = switch (content.type) {
+    'messageText' => content.obj('text')?.str('text'),
+    'messageChecklist' => content.obj('list')?.obj('title')?.str('text'),
+    _ => content.obj('caption')?.str('text'),
+  };
+  final trimmed = text?.trim() ?? '';
+  return trimmed.isEmpty ? messageKindLabel(content.type ?? '') : trimmed;
 }
 
 @visibleForTesting
-Map<String, dynamic> businessTextInput(String text) => {
+Map<String, dynamic> businessTextInput(
+  String text, {
+  Map<String, dynamic>? original,
+}) => {
   '@type': 'inputMessageText',
-  'text': {
-    '@type': 'formattedText',
-    'text': text,
-    'entities': const <Map<String, dynamic>>[],
-  },
+  'text': editedFormattedText(original, text),
   'link_preview_options': null,
   'clear_draft': false,
 };
@@ -755,14 +739,17 @@ class BusinessQuickReplyService extends ChangeNotifier {
 
   Future<void> editText({
     required int shortcutId,
-    required int messageId,
+    required BusinessQuickReplyMessage message,
     required String text,
   }) => _client
       .query({
         '@type': 'editQuickReplyMessage',
         'shortcut_id': shortcutId,
-        'message_id': messageId,
-        'input_message_content': businessTextInput(text),
+        'message_id': message.id,
+        'input_message_content': businessTextInput(
+          text,
+          original: message.raw.obj('content')?.obj('text'),
+        ),
       })
       .then((_) {});
 

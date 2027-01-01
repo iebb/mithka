@@ -496,14 +496,11 @@ class _FileDetailViewState extends State<FileDetailView> {
         Row(
           children: [
             Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: LinearProgressIndicator(
-                  value: _paused || _downloaded > 0 ? p : null,
-                  minHeight: 4,
-                  backgroundColor: c.divider,
-                  valueColor: AlwaysStoppedAnimation(AppTheme.brand),
-                ),
+              child: AppProgressBar(
+                value: _paused || _downloaded > 0 ? p : null,
+                height: 4,
+                color: AppTheme.brand,
+                trackColor: c.divider,
               ),
             ),
             const SizedBox(width: 18),
@@ -551,25 +548,7 @@ class _FileDetailViewState extends State<FileDetailView> {
   }
 
   Widget _openButton() {
-    return GestureDetector(
-      onTap: _open,
-      child: Container(
-        height: 50,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppTheme.brand,
-          borderRadius: BorderRadius.circular(25),
-        ),
-        child: Text(
-          AppStrings.t(AppStringKeys.fileDetailOpen),
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w500,
-            color: AppTheme.onBrand,
-          ),
-        ),
-      ),
-    );
+    return SettingsButton(label: AppStringKeys.fileDetailOpen, onTap: _open);
   }
 
   /// Large version of the same extension-colored file glyph used in messages.

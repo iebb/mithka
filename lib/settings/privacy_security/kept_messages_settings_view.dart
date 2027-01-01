@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 
 import '../../components/app_confirm_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/settings_selection_row.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../config/build_flags.dart';
@@ -25,7 +26,6 @@ import '../../history/message_history_store.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/byte_text.dart';
 import '../../theme/app_motion.dart';
-import '../../theme/app_theme.dart';
 import '../local_premium.dart';
 import '../profile_account/message_history_transfer_view.dart';
 import 'ghost_mode_settings_view.dart';
@@ -411,12 +411,21 @@ class _BadgeStyleRow extends StatelessWidget {
     final settings = MessageHistorySettings.shared;
     return ListenableBuilder(
       listenable: settings,
-      builder: (context, _) => SettingsRow(
+      builder: (context, _) => SettingsSelectionRow<GhostBadgeStyle>(
         key: const ValueKey('kept-badge-style'),
         title: AppStringKeys.historyBadgeStyleTitle.l10n(context),
         value: _styleLabel(context, settings.badgeStyle),
         leading: const SettingsLeadingIcon(icon: HeroAppIcons.trash),
-        onTap: () => _pickStyle(context, settings),
+        options: [
+          for (final style in GhostBadgeStyle.values)
+            SettingsSelectionOption(
+              id: 'kept-badge-style-${style.name}',
+              value: style,
+              label: _styleLabel(context, style),
+            ),
+        ],
+        isSelected: (style) => settings.badgeStyle == style,
+        onSelected: settings.setBadgeStyle,
       ),
     );
   }
@@ -429,37 +438,6 @@ class _BadgeStyleRow extends StatelessWidget {
     GhostBadgeStyle.text => AppStringKeys.historyBadgeStyleText.l10n(context),
     GhostBadgeStyle.both => AppStringKeys.historyBadgeStyleBoth.l10n(context),
   };
-
-  Future<void> _pickStyle(
-    BuildContext context,
-    MessageHistorySettings settings,
-  ) async {
-    String label(GhostBadgeStyle style) => _styleLabel(context, style);
-    final picked = await showModalBottomSheet<GhostBadgeStyle>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final style in GhostBadgeStyle.values)
-              ListTile(
-                key: ValueKey('kept-badge-style-${style.name}'),
-                title: Text(label(style)),
-                trailing: settings.badgeStyle == style
-                    ? AppIcon(
-                        HeroAppIcons.circleCheck,
-                        size: 18,
-                        color: context.colors.linkBlue,
-                      )
-                    : null,
-                onTap: () => Navigator.of(sheetContext).pop(style),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (picked != null) settings.setBadgeStyle(picked);
-  }
 }
 
 /// Local premium row, rebuilt from the store so the knob answers the tap.

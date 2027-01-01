@@ -551,7 +551,11 @@ class _ChatStickerPacksViewState extends State<ChatStickerPacksView> {
   Widget _body(bool dense, List<ChatUsedPack> visible) {
     if (_firstBatch) return const Center(child: AppActivityIndicator(size: 22));
     final c = context.colors;
-    final rowHeight = dense ? 58.0 : 72.0;
+    final rowHeight = AppMetric.rowExtentFor(
+      context,
+      base: dense ? 58 : 72,
+      lines: [dense ? AppTextSize.footnote : AppTextSize.body],
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         final twoColumns = dense && constraints.maxWidth >= 620;

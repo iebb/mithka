@@ -7,9 +7,13 @@
 //
 
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/desktop_affordances.dart';
+import '../../components/natural_layout_builder.dart';
 import '../../l10n/gram_amount.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
@@ -298,7 +302,8 @@ class _MessageGramEnvelopeState extends State<MessageGramEnvelope> {
                 horizontal: _sideInset,
                 vertical: _verticalInset,
               ),
-              child: LayoutBuilder(
+              child: NaturalLayoutBuilder(
+                height: _bodyMinHeight,
                 builder: (context, constraints) {
                   // Keep the number whole beside the symbol whenever it fits.
                   // A long amount gets the full width before digit groups wrap.
@@ -407,16 +412,19 @@ class _MessageGramEnvelopeState extends State<MessageGramEnvelope> {
         onTapDown: onTap == null ? null : (_) => _setPressed(true),
         onTapUp: onTap == null ? null : (_) => _setPressed(false),
         onTapCancel: onTap == null ? null : () => _setPressed(false),
-        child: TweenAnimationBuilder<double>(
-          tween: Tween<double>(end: state.isMuted ? 1 : 0),
-          duration: AppMotion.duration(context, AppMotion.responsive),
-          curve: AppMotion.standard,
-          builder: (context, muted, _) {
-            return card(
-              Color.lerp(palette.body, palette.mutedBody, muted)!,
-              Colors.white,
-            );
-          },
+        child: TapCursor(
+          enabled: onTap != null,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: state.isMuted ? 1 : 0),
+            duration: AppMotion.duration(context, AppMotion.responsive),
+            curve: AppMotion.standard,
+            builder: (context, muted, _) {
+              return card(
+                Color.lerp(palette.body, palette.mutedBody, muted)!,
+                Colors.white,
+              );
+            },
+          ),
         ),
       ),
     );
@@ -443,7 +451,7 @@ class _GramCardAmount extends StatelessWidget {
     final numberStart = amount.indexOf(number);
     final prefix = amount.substring(0, numberStart).trim();
     final suffix = amount.substring(numberStart + number.length).trim();
-    return LayoutBuilder(
+    return NaturalLayoutBuilder(
       builder: (context, constraints) {
         final painter = TextPainter(
           text: TextSpan(

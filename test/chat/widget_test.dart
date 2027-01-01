@@ -11,6 +11,7 @@ import 'package:mithka/chat/chat_view_model.dart';
 import 'package:mithka/chat/composer/chat_input_bar.dart';
 import 'package:mithka/chat/secret_chat_service.dart';
 import 'package:mithka/chat/stickers/emoji_text_controller.dart';
+import 'package:mithka/components/app_interactive_surface.dart';
 import 'package:mithka/components/keyboard_dismiss_on_tap.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/settings/ai_translation/ai_settings_controller.dart';
@@ -369,7 +370,10 @@ void main() {
       final inputBox = find.byKey(const ValueKey('composerTextInputBox'));
       expect(action, findsOneWidget);
       expect(find.descendant(of: inputBox, matching: action), findsOneWidget);
-      expect(tester.widget<GestureDetector>(action).child, isA<SizedBox>());
+      expect(
+        tester.widget<AppInteractiveSurface>(action).child,
+        isA<SizedBox>(),
+      );
       expect(
         tester.getCenter(action).dx,
         greaterThan(tester.getCenter(find.byType(TextField)).dx),

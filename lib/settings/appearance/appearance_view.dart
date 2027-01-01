@@ -33,6 +33,7 @@ import '../../chat/stickers/emoji_store.dart';
 import '../../chats/playlist_folder_visibility.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/settings_selection_row.dart';
 import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
@@ -400,6 +401,9 @@ class InterfaceSizeSettingsView extends StatelessWidget {
     final pointerDense = isDesktopTargetPlatform();
     final canGoBack =
         navigator.canPop() && !SettingsSplitPaneScope.isRootRoute(context);
+    final iconSize = theme.scaled(
+      pointerDense ? AppIconSize.lg : AppIconSize.nav,
+    );
     // Only this adjustment page needs a scale-aware header. The shared header's
     // 44 virtual-point back target shrinks below 44 screen points at 50%.
     return AnnotatedRegion(
@@ -424,8 +428,38 @@ class InterfaceSizeSettingsView extends StatelessWidget {
               ),
               child: Padding(
                 padding: AppInsets.navHeader,
-                child: Row(
+                // The arrow and the title stand where every page has them; the
+                // back target reaches over the start of the title.
+                child: Stack(
+                  alignment: AlignmentDirectional.centerStart,
                   children: [
+                    Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: canGoBack
+                            ? iconSize +
+                                  (pointerDense ? AppSpacing.md : AppSpacing.lg)
+                            : 0,
+                        top: AppSpacing.md,
+                        bottom: AppSpacing.md,
+                      ),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: settingsWindowDragRegion(
+                          context,
+                          Text(
+                            AppStrings.t(AppStringKeys.appearanceInterfaceSize),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: pointerDense
+                                ? AppTextStyle.bodyLarge(
+                                    colors.textPrimary,
+                                    weight: AppTextWeight.semibold,
+                                  )
+                                : AppTextStyle.title(colors.textPrimary),
+                          ),
+                        ),
+                      ),
+                    ),
                     if (canGoBack)
                       AppInteractiveSurface(
                         key: const ValueKey('interface-scale-back'),
@@ -436,38 +470,16 @@ class InterfaceSizeSettingsView extends StatelessWidget {
                         child: SizedBox(
                           width: target,
                           height: target,
-                          child: Center(
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
                             child: AppIcon(
                               HeroAppIcons.chevronLeft,
-                              size: pointerDense
-                                  ? AppIconSize.lg
-                                  : AppIconSize.nav,
+                              size: iconSize,
                               color: colors.textPrimary,
                             ),
                           ),
                         ),
                       ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.md,
-                        ),
-                        child: settingsWindowDragRegion(
-                          context,
-                          Text(
-                            AppStrings.t(AppStringKeys.appearanceInterfaceSize),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: pointerDense
-                                ? AppTextStyle.bodyLarge(
-                                    colors.textPrimary,
-                                    weight: AppTextWeight.medium,
-                                  )
-                                : AppTextStyle.title(colors.textPrimary),
-                          ),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),

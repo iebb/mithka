@@ -102,37 +102,30 @@ class _CountryMessageFilterViewState extends State<CountryMessageFilterView> {
   }
 
   Widget _countryRow(Country country, bool isSelected, AppColors c) {
-    return SettingsRow(
-      title: _displayName(country),
-      leading: CountryFlag(iso: country.iso, size: 22),
-      showChevron: false,
-      onTap: () => _filter.setCountrySelected(country.iso, !isSelected),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            '+${country.dial}',
-            style: TextStyle(fontSize: 14, color: c.textSecondary),
-          ),
-          const SizedBox(width: AppSpacing.lg),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            width: 22,
-            height: 22,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: isSelected ? AppTheme.brand : Colors.transparent,
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              border: Border.all(
-                color: isSelected ? AppTheme.brand : c.textTertiary,
-                width: 1.5,
+    return MergeSemantics(
+      child: Semantics(
+        checked: isSelected,
+        child: SettingsRow(
+          title: _displayName(country),
+          leading: CountryFlag(iso: country.iso, size: 22),
+          showChevron: false,
+          onTap: () => _filter.setCountrySelected(country.iso, !isSelected),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '+${country.dial}',
+                style: TextStyle(fontSize: 14, color: c.textSecondary),
               ),
-            ),
-            child: isSelected
-                ? AppIcon(HeroAppIcons.check, size: 15, color: AppTheme.onBrand)
-                : null,
+              const SizedBox(width: AppSpacing.lg),
+              AppIcon(
+                isSelected ? HeroAppIcons.circleCheck : HeroAppIcons.circle,
+                size: 22,
+                color: isSelected ? AppTheme.brand : c.textTertiary,
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

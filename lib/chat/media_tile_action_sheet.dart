@@ -16,6 +16,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import '../platform/adaptive_platform.dart';
@@ -287,9 +288,8 @@ class _MediaTileActionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final label = spec.labelKey.l10n(context);
     final color = spec.destructive ? _destructive : context.colors.textPrimary;
-    return GestureDetector(
+    return AppInteractiveSurface(
       key: ValueKey('mediaTileAction-${spec.key}'),
-      behavior: HitTestBehavior.opaque,
       onTap: () {
         Navigator.of(context).pop();
         spec.onTap?.call();

@@ -9,12 +9,15 @@
 
 import 'dart:async';
 import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../auth/account_notices.dart';
 import '../auth/account_store.dart';
 import '../auth/auth_manager.dart';
 import '../auth/log_out_confirmation.dart';
@@ -39,6 +42,7 @@ import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/brand_mark.dart';
 import '../components/chat_folder_icons.dart';
+import '../components/connection_notice.dart';
 import '../components/drawer_controller.dart' as dc;
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -64,6 +68,7 @@ import '../theme/app_theme.dart';
 import '../theme/telegram_cloud_theme.dart';
 import '../theme/theme_controller.dart';
 import '../update/update_checker.dart';
+import 'account_notice_strip.dart';
 import 'account_picker_sheet.dart';
 import 'adaptive_split_layout.dart';
 import 'android_share_intake.dart';
@@ -217,9 +222,24 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
         if (mounted) UpdateChecker.maybePrompt(context);
       });
     }
+    AccountNotices.shared.addListener(_showAccountPopups);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_synchronizeInstalledCloudThemes());
+      if (!mounted) return;
+      _showAccountPopups();
+      unawaited(_synchronizeInstalledCloudThemes());
     });
+  }
+
+  bool _showingAccountPopups = false;
+
+  void _showAccountPopups() {
+    if (_showingAccountPopups || !mounted) return;
+    _showingAccountPopups = true;
+    unawaited(
+      showAccountPopups(
+        context,
+      ).whenComplete(() => _showingAccountPopups = false),
+    );
   }
 
   Future<void> _restoreDesktopSidebarWidth() async {
@@ -1382,10 +1402,21 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
                             SizedBox(
                               key: const ValueKey('desktop-list-pane'),
                               width: geometry.sidebarWidth,
-                              child: _sidebarWithTopicList(
-                                context,
-                                sidebarPane,
-                                overlayVisible: geometry.showListPane,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  ConnectionStrip(
+                                    onOpenProxy: _openDesktopProxySettings,
+                                  ),
+                                  const AccountNoticeStrip(),
+                                  Expanded(
+                                    child: _sidebarWithTopicList(
+                                      context,
+                                      sidebarPane,
+                                      overlayVisible: geometry.showListPane,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           SizedBox(
@@ -1406,7 +1437,18 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T>
                                       showInfoPane: geometry.showInfoPane,
                                       canToggleInfoPane: canToggleInfoPane,
                                     )
-                                  : sidebarOnlyPane,
+                                  : Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        ConnectionStrip(
+                                          onOpenProxy:
+                                              _openDesktopProxySettings,
+                                        ),
+                                        const AccountNoticeStrip(),
+                                        Expanded(child: sidebarOnlyPane),
+                                      ],
+                                    ),
                             ),
                           ),
                         ],

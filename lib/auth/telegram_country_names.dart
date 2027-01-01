@@ -7,8 +7,8 @@ typedef TelegramCountryNamesQuery =
 ///
 /// Telegram iOS requests `help.getCountriesList` with the current language
 /// code. TDLib's `getCountries` exposes that same server-maintained list, so we
-/// use its localized `name` and retain the bundled names only as an offline
-/// fallback.
+/// use its localized `name` and retain the bundled names for being offline and
+/// for what it has not translated.
 class TelegramCountryNames {
   TelegramCountryNames({
     required TelegramCountryNamesQuery query,
@@ -55,8 +55,9 @@ class TelegramCountryNames {
       if (!RegExp(r'^[A-Z]{2}$').hasMatch(iso)) continue;
       final localized = (country['name'] as String? ?? '').trim();
       final english = (country['english_name'] as String? ?? '').trim();
-      final name = localized.isNotEmpty ? localized : english;
-      if (name.isNotEmpty) names[iso] = name;
+      // Without a translation Telegram repeats the English name; the bundled
+      // one is in the app's language then.
+      if (localized.isNotEmpty && localized != english) names[iso] = localized;
     }
     return names;
   }

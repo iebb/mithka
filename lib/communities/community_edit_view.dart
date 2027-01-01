@@ -115,6 +115,7 @@ class _CommunityEditViewState extends State<CommunityEditView> {
           title: AppStringKeys.communityEditNameTitle.l10n(context),
           initial: widget.community.name,
           maxLength: 128,
+          allowEmpty: false,
         ),
       ),
     );

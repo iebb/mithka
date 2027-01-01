@@ -329,7 +329,7 @@ void main() {
     final pointer = await tester.startGesture(
       tester.getCenter(find.byKey(_mobileButton)),
     );
-    await _flushIo(tester);
+    await _pumpUntil(tester, () => issues.isNotEmpty);
     expect(
       find.textContaining(
         'Could not record audio. Check your microphone and try again.',
@@ -446,6 +446,18 @@ void main() {
     expect(recorder.opens, 2);
     expect(issues, ['open'], reason: 'A successful reopen reports nothing');
     await _dispose(tester, vm);
+  });
+
+  testWidgets('the microphone goes when voice messages are refused, even while '
+      'the caret is in the message', (tester) async {
+    final vm = await _openComposer(tester, openVoice: false);
+    final voice = find.byKey(const ValueKey('desktopComposerVoiceAction'));
+    await tester.tap(find.byType(TextField).first);
+    await tester.pump();
+    expect(voice, findsOneWidget);
+    vm.refuseVoice();
+    await tester.pump();
+    expect(voice, findsNothing);
   });
 
   testWidgets('a system-wide microphone restriction points at settings', (
@@ -693,6 +705,12 @@ class _VoiceViewModel extends ChatViewModel {
   _VoiceViewModel()
     : super(chatId: 11, title: 'Voice test', markReadOnOpen: false);
   bool failSend = false;
+
+  void refuseVoice() {
+    canSendVoiceNotes = false;
+    notifyListeners();
+  }
+
   final List<({String path, int duration, String waveform})> sends = [];
   @override
   void sendTyping() {}

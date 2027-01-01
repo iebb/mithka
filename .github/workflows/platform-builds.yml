@@ -172,7 +172,7 @@ jobs:
           test -n "$xcode_path"
           echo "DEVELOPER_DIR=$xcode_path/Contents/Developer" >> "$GITHUB_ENV"
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         if: matrix.flutter_source != 'git'
         with:
           flutter-version-file: .fvmrc
@@ -566,6 +566,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Windows release compilation failed' }
           if (-not (Test-Path 'build/windows/${{ matrix.architecture }}/runner/Release/mithka.exe')) {
             throw 'Expected Windows release executable is missing'
+          }
+          # Releases keep this file to read crash reports.
+          if (-not (Test-Path 'build/windows/${{ matrix.architecture }}/runner/Release/mithka.pdb')) {
+            throw 'Expected Windows debug symbols are missing'
           }
 
       - name: Prune Windows release bundle

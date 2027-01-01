@@ -7,16 +7,15 @@ import 'ai_endpoint_style.dart';
 import 'apple_pcc_api.dart';
 import 'openai_compatible_models_api.dart';
 
-const defaultAiReplyPrompt = '''
-Reply naturally and concisely in my usual tone. Address the latest question or
-request directly. In groups, keep participant identities clear and avoid
-unnecessary replies.
-''';
+const defaultAiReplyPrompt =
+    'Reply naturally and concisely in my usual tone. Address the latest '
+    'question or request directly. In groups, keep participant identities '
+    'clear and avoid unnecessary replies.';
 
-const defaultAiSummaryPrompt = '''
-Keep the summary concise and practical. Prioritize unanswered questions,
-decisions, concrete next actions, and recent substantial topics.
-''';
+const defaultAiSummaryPrompt =
+    'Keep the summary concise and practical. Prioritize unanswered '
+    'questions, decisions, concrete next actions, and recent substantial '
+    'topics.';
 
 enum AiProviderMode {
   applePcc('apple_pcc'),

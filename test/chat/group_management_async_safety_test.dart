@@ -683,6 +683,18 @@ void main() {
   // --- Follow-up: newest-id scroll tracking, revenue failure state, and
   // fail-closed retry cards for statistics / boosts / advanced admin. ---
 
+  // The transcript is laid out from the bottom, so its offset is the distance
+  // to the newest message.
+  double fromNewest(ScrollController scroll) =>
+      scroll.position.axisDirection == AxisDirection.up
+      ? scroll.position.pixels
+      : scroll.position.maxScrollExtent - scroll.position.pixels;
+  void jumpToOldest(ScrollController scroll) => scroll.jumpTo(
+    scroll.position.axisDirection == AxisDirection.up
+        ? scroll.position.maxScrollExtent
+        : 0,
+  );
+
   testWidgets('loading older history does not yank the reader to the bottom', (
     tester,
   ) async {
@@ -698,19 +710,19 @@ void main() {
     await tester.pumpAndSettle();
 
     final scroll = tester.widget<ListView>(find.byType(ListView)).controller!;
-    // The initial newest message auto-scrolled down toward the bottom.
-    expect(scroll.position.pixels, greaterThan(0));
+    // It opens at the newest message.
+    expect(fromNewest(scroll), lessThan(50));
 
     // Move to the top to reach the "Load older messages" row, then load a page
     // of older history (prepended, newest id unchanged).
-    scroll.jumpTo(0);
-    await tester.pump();
+    jumpToOldest(scroll);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Load older messages'));
     await tester.pumpAndSettle();
 
     expect(
-      scroll.position.pixels,
-      lessThan(50),
+      fromNewest(scroll),
+      greaterThan(50),
       reason: 'prepending older history must not scroll the reader to bottom',
     );
   });
@@ -729,15 +741,18 @@ void main() {
     );
     await tester.pumpAndSettle();
     final scroll = tester.widget<ListView>(find.byType(ListView)).controller!;
-    scroll.jumpTo(0);
+    jumpToOldest(scroll);
     await tester.enterText(find.byType(TextField), 'pending');
     await tester.tap(
       find.byWidgetPredicate(
         (w) => w is AppIcon && w.icon == HeroAppIcons.paperPlane,
       ),
     );
-    await tester.pumpAndSettle();
-    expect(scroll.position.pixels, greaterThan(0));
+    // A message on its way keeps turning, so this never settles.
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(fromNewest(scroll), lessThan(50));
     expect(find.byKey(const ValueKey('direct-message--10')), findsOneWidget);
   });
 

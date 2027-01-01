@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
@@ -324,8 +325,9 @@ class _MithkaProViewState extends State<MithkaProView> {
             ),
           ],
           const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _legalLink(
                 AppStringKeys.mithkaProTerms,
@@ -368,8 +370,7 @@ class _MithkaProViewState extends State<MithkaProView> {
 
   Widget _retryButton(MithkaProService service) => Semantics(
     button: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    child: AppInteractiveSurface(
       onTap: service.loading || service.working
           ? null
           : () => unawaited(service.refresh()),
@@ -391,8 +392,7 @@ class _MithkaProViewState extends State<MithkaProView> {
   Widget _legalLink(String labelKey, Future<bool> Function() onTap) {
     return Semantics(
       link: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: AppInteractiveSurface(
         onTap: () => unawaited(onTap()),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
@@ -529,8 +529,7 @@ class _MithkaProViewState extends State<MithkaProView> {
     return Semantics(
       button: true,
       selected: selected,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: AppInteractiveSurface(
         onTap: service.working || price == null
             ? null
             : () => setState(() => _selectedProductId = id),
@@ -624,9 +623,9 @@ class _MithkaProViewState extends State<MithkaProView> {
     return Semantics(
       button: true,
       enabled: enabled,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: AppInteractiveSurface(
         onTap: enabled ? () => unawaited(_purchase(service)) : null,
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: AnimatedOpacity(
           duration: const Duration(milliseconds: 150),
           opacity: enabled ? 1 : 0.45,
@@ -667,8 +666,7 @@ class _MithkaProViewState extends State<MithkaProView> {
     return Semantics(
       button: true,
       enabled: enabled,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: AppInteractiveSurface(
         onTap: enabled
             ? () => unawaited(
                 manage

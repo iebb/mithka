@@ -17,8 +17,10 @@ import 'package:provider/provider.dart';
 
 import '../components/app_anchored_menu.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/confirm_dialog.dart';
 import '../components/empty_state.dart';
+import '../components/list_keyboard.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../platform/app_haptics.dart';
@@ -445,24 +447,31 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
       );
     }
     final entries = _entries();
-    return ListView.builder(
-      reverse: true,
-      padding: EdgeInsets.fromLTRB(
-        10,
-        8,
-        10,
-        12 + MediaQuery.paddingOf(context).bottom,
+    return ListKeyboard(
+      child: ListView.builder(
+        reverse: true,
+        padding: EdgeInsets.fromLTRB(
+          10,
+          8,
+          10,
+          12 + MediaQuery.paddingOf(context).bottom,
+        ),
+        itemCount: entries.length,
+        itemBuilder: (context, index) {
+          final entry = entries[index];
+          return switch (entry) {
+            _PinnedDateEntry(:final date) => TimeSeparator(
+              unix: date.millisecondsSinceEpoch ~/ 1000,
+            ),
+            _PinnedMessageEntry(:final message) => ListKeyboardRow(
+              id: message.id,
+              onOpen: () => _jumpTo(message),
+              onMenu: (at) => unawaited(_showMessageMenu(message, at)),
+              child: _bubble(message),
+            ),
+          };
+        },
       ),
-      itemCount: entries.length,
-      itemBuilder: (context, index) {
-        final entry = entries[index];
-        return switch (entry) {
-          _PinnedDateEntry(:final date) => TimeSeparator(
-            unix: date.millisecondsSinceEpoch ~/ 1000,
-          ),
-          _PinnedMessageEntry(:final message) => _bubble(message),
-        };
-      },
     );
   }
 
@@ -481,19 +490,22 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
       },
       onSecondaryTapUp: (details) =>
           unawaited(_showMessageMenu(message, details.globalPosition)),
-      child: AbsorbPointer(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: MessageBubble(
-            message: message,
-            peerTitle: widget.title,
-            peerPhoto: _chatPhoto,
-            isGroup: _isGroup,
-            meName: _meName,
-            mePhoto: _mePhoto,
-            meId: _meId,
-            showAvatarOnlineStatus: theme.showAvatarOnlineStatus,
-            forceShowTimestamp: true,
+      // Nor may Tab reach what a click cannot.
+      child: ExcludeFocus(
+        child: AbsorbPointer(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: MessageBubble(
+              message: message,
+              peerTitle: widget.title,
+              peerPhoto: _chatPhoto,
+              isGroup: _isGroup,
+              meName: _meName,
+              mePhoto: _mePhoto,
+              meId: _meId,
+              showAvatarOnlineStatus: theme.showAvatarOnlineStatus,
+              forceShowTimestamp: true,
+            ),
           ),
         ),
       ),
@@ -511,9 +523,8 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
         border: Border(top: BorderSide(color: c.divider, width: 0.5)),
       ),
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-      child: GestureDetector(
+      child: AppInteractiveSurface(
         key: const ValueKey('pinnedMessagesBottomAction'),
-        behavior: HitTestBehavior.opaque,
         onTap: _unpinning ? null : (_canPin ? _unpinAll : _hideBar),
         child: SizedBox(
           height: 48,

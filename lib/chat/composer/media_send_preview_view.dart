@@ -4,15 +4,17 @@ import 'dart:io';
 import 'package:cineplay/video_player.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/desktop_affordances.dart';
 import '../../components/error_toast.dart';
+import '../../components/labeled_tap.dart';
+import '../../components/reorder_drag.dart';
 import '../../components/toast.dart';
 import '../../l10n/app_localizations.dart';
+import '../../media/app_asset_picker.dart';
 import '../../media/media_metadata.dart';
 import '../../media/video_view_compatibility.dart';
 import '../../platform/adaptive_platform.dart';
@@ -202,9 +204,7 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
     if (_sendAsFile || _attachments.isEmpty) return;
     final attachment = _attachments[_selectedIndex];
     if (attachment.kind != OutgoingAttachmentKind.video) return;
-    final startController = TextEditingController(
-      text: attachment.startTimestamp.toString(),
-    );
+    var startText = attachment.startTimestamp.toString();
     var coverPath = attachment.coverPath;
     final video = VideoPlayerController.file(
       File(attachment.path),
@@ -262,14 +262,17 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  AppInteractiveSurface(
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                     onTap: () async {
-                      final image = await ImagePicker().pickImage(
-                        source: ImageSource.gallery,
-                      );
-                      if (image != null) {
+                      try {
+                        final image = await AppAssetPicker.pickGalleryImage();
+                        if (image == null || !context.mounted) return;
                         setSheetState(() => coverPath = image.path);
+                      } catch (error) {
+                        if (context.mounted) {
+                          showToast(context, friendlyErrorText(error));
+                        }
                       }
                     },
                     child: Container(
@@ -315,8 +318,9 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
                             ),
                           ),
                           if (coverPath != null)
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
+                            LabeledTap(
+                              label: AppStrings.t(AppStringKeys.chatInfoRemove),
+                              borderRadius: BorderRadius.circular(AppRadius.md),
                               onTap: () =>
                                   setSheetState(() => coverPath = null),
                               child: AppIcon(
@@ -330,8 +334,9 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  TextField(
-                    controller: startController,
+                  TextFormField(
+                    initialValue: startText,
+                    onChanged: (value) => startText = value,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
                       filled: true,
@@ -345,7 +350,7 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
                       ),
                     ),
                   ),
-                  if (totalMs > 1000) ...[
+                  if (totalMs > 1000 && VideoTrimService.isSupported) ...[
                     const SizedBox(height: 12),
                     Row(
                       children: [
@@ -378,11 +383,11 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
                     ),
                   ],
                   const SizedBox(height: 12),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  AppInteractiveSurface(
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                     onTap: () => Navigator.of(sheetContext).pop((
                       coverPath,
-                      int.tryParse(startController.text.trim()) ?? 0,
+                      int.tryParse(startText.trim()) ?? 0,
                       trim,
                     )),
                     child: Container(
@@ -409,11 +414,10 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
         },
       ),
     );
-    startController.dispose();
     await video.dispose();
     if (!mounted || result == null) return;
     var path = attachment.path;
-    final trimmed = result.$3.start > 1 || result.$3.end < totalMs - 1;
+    var trimmed = result.$3.start > 1 || result.$3.end < totalMs - 1;
     if (trimmed) {
       try {
         path = await VideoTrimService.trim(
@@ -422,8 +426,9 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
           end: Duration(milliseconds: result.$3.end.round()),
         );
       } catch (error) {
+        // The cover and the start time were set all the same.
+        trimmed = false;
         if (mounted) showErrorToast(context, error);
-        return;
       }
     }
     if (!mounted) return;
@@ -706,7 +711,7 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
         itemBuilder: (context, index) {
           final selected = index == _selectedIndex;
           final attachment = _attachments[index];
-          return ReorderableDelayedDragStartListener(
+          return ReorderDragListener(
             key: ObjectKey(attachment),
             index: index,
             child: Padding(

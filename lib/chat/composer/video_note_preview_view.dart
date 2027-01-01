@@ -182,8 +182,7 @@ class _VideoNotePreviewViewState extends State<VideoNotePreviewView> {
           NavHeader(
             title: AppStrings.t(AppStringKeys.videoNotePreviewVideoMessage),
             onBack: () => Navigator.of(context).pop(),
-            trailing: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            trailing: AppInteractiveSurface(
               onTap: _ready && !_exporting ? _send : null,
               child: Text(
                 _exporting
@@ -391,7 +390,7 @@ class _VideoNotePreviewViewState extends State<VideoNotePreviewView> {
           Expanded(
             child: SizedBox(
               height: 44,
-              child: FVideoSlider(
+              child: CineplaySlider(
                 key: const ValueKey('videoNoteVolumeSlider'),
                 value: _volume,
                 trackHeight: 3,

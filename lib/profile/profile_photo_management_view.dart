@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
+
 import '../chat/media/image_edit_view.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/confirm_dialog.dart';
 import '../components/empty_state.dart';
+import '../components/labeled_tap.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -267,25 +271,10 @@ class _ProfilePhotoManagementViewState
     );
   }
 
-  Widget _refreshAction() => Semantics(
-    button: true,
-    label: AppStrings.t(
-      AppStringKeys.profilePhotoManagementRefreshProfilePhotos,
-    ),
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _loading ? null : () => unawaited(_load()),
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: AppIcon(
-          HeroAppIcons.arrowsRotate,
-          size: 19,
-          color: _loading
-              ? context.colors.textTertiary
-              : context.colors.textPrimary,
-        ),
-      ),
-    ),
+  Widget _refreshAction() => HeaderIconAction(
+    icon: HeroAppIcons.arrowsRotate,
+    label: AppStringKeys.profilePhotoManagementRefreshProfilePhotos,
+    onTap: _loading ? null : () => unawaited(_load()),
   );
 
   Widget _actionCard() => SettingsCard.rows(
@@ -326,7 +315,11 @@ class _ProfilePhotoManagementViewState
     if (entry.id == _publicPhotoId) {
       badges.add(_badge(AppStrings.t(AppStringKeys.profilePhotoBadgePublic)));
     }
-    return GestureDetector(
+    return LabeledTap(
+      label:
+          '${AppStrings.t(AppStringKeys.historyKindPhoto)}, ${_photos.indexOf(entry) + 1}',
+      explainOnHover: false,
+      borderRadius: BorderRadius.circular(AppRadius.control),
       onTap: () => _showActions(entry),
       onLongPress: () => _showActions(entry),
       child: ClipRRect(
@@ -427,8 +420,7 @@ class _PhotoActionSheet extends StatelessWidget {
     final color = destructive
         ? const Color(0xFFFF4D4F)
         : context.colors.textPrimary;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: () => Navigator.of(context).pop(result),
       child: SizedBox(
         height: 56,
@@ -438,7 +430,14 @@ class _PhotoActionSheet extends StatelessWidget {
             children: [
               AppIcon(icon, size: 21, color: color),
               const SizedBox(width: 16),
-              Text(label, style: AppTextStyle.body(color)),
+              Flexible(
+                child: Text(
+                  label,
+                  style: AppTextStyle.body(color),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
         ),

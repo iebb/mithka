@@ -162,7 +162,10 @@ class MediaPrefetch {
   static List<PrefetchCandidate> candidatesOfTdContent(
     Map<String, dynamic>? content,
   ) {
-    if (content == null) return const [];
+    // Media that goes once it was seen waits until it is opened.
+    if (content == null || (content.boolean('is_secret') ?? false)) {
+      return const [];
+    }
     TdFileRef? refOf(Map<String, dynamic>? node) {
       if (node == null) return null;
       final id = jsonInt(node['id']) ?? 0;

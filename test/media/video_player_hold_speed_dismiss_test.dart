@@ -227,6 +227,35 @@ void main() {
       await tester.pump();
     }
 
+    testWidgets(
+      'a native tick during delayed player teardown has no view listener',
+      (tester) async {
+        final previousPlatform = VideoPlayerPlatform.instance;
+        final platform = await pumpPlayer(tester);
+        final controller = tester
+            .widget<Cineplay>(find.byType(Cineplay))
+            .controller!;
+        final pause = Completer<void>();
+        platform.pauseBarrier = pause.future;
+        try {
+          await tester.pumpWidget(const SizedBox.shrink());
+          expect(platform.disposeCalls, 0);
+          // The native player still exists while its pause is pending.
+          // ignore: invalid_use_of_protected_member
+          expect(controller.hasListeners, isFalse);
+          platform.emitBufferingTick();
+          await flushNative(tester);
+          expect(tester.takeException(), isNull);
+        } finally {
+          pause.complete();
+          await _pumpUntilDisposed(tester, platform);
+          VideoPlayerPlatform.instance = previousPlatform;
+          debugDefaultTargetPlatformOverride = null;
+        }
+        expect(platform.disposeCalls, 1);
+      },
+    );
+
     testWidgets('a tick reporting the transient rate between release and '
         'settlement cannot poison the remembered base', (tester) async {
       final previousPlatform = VideoPlayerPlatform.instance;
@@ -1254,9 +1283,12 @@ class _FakeVideoPlatform extends VideoPlayerPlatform {
   @override
   Future<void> play(int playerId) async {}
 
+  Future<void>? pauseBarrier;
+
   @override
   Future<void> pause(int playerId) async {
     pauseCalls++;
+    if (pauseBarrier != null) await pauseBarrier;
   }
 
   @override

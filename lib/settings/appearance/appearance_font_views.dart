@@ -299,8 +299,7 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
     final c = context.colors;
     final enabled = onTap != null && !busy;
     final color = destructive ? AppTheme.tagRed : AppTheme.brand;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: enabled ? onTap : null,
       child: SizedBox(
         height: SettingsMetrics.rowHeight,
@@ -312,14 +311,17 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
               children: [
                 Icon(icon, size: AppIconSize.xl, color: color),
                 SizedBox(width: SettingsMetrics.gap),
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: SettingsMetrics.title(c.textPrimary).fontSize,
-                    color: color,
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: SettingsMetrics.title(c.textPrimary).fontSize,
+                      color: color,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                const Spacer(),
                 if (busy)
                   AppActivityIndicator(
                     size: AppIconSize.lg,
@@ -393,8 +395,8 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            LabeledTap(
+              label: AppStrings.t(AppStringKeys.chatDelete),
               onTap: entry.active ? null : () => _deleteEntry(entry),
               child: SizedBox(
                 width: AppMetric.hitTarget,
@@ -1082,8 +1084,8 @@ class TextFontView extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppSpacing.md),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            LabeledTap(
+              label: AppStrings.t(AppStringKeys.chatInfoRemove),
               onTap: () => context
                   .read<ThemeController>()
                   .removeFontFromFallbackChainAt(index),
@@ -1148,8 +1150,7 @@ class TextFontView extends StatelessWidget {
   }) {
     final c = context.colors;
     final color = destructive ? AppTheme.tagRed : AppTheme.brand;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       child: SizedBox(
         height: SettingsMetrics.rowHeight,
@@ -1159,14 +1160,17 @@ class TextFontView extends StatelessWidget {
             children: [
               Icon(icon, size: AppIconSize.xl, color: color),
               SizedBox(width: SettingsMetrics.gap),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: SettingsMetrics.title(c.textPrimary).fontSize,
-                  color: color,
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: SettingsMetrics.title(c.textPrimary).fontSize,
+                    color: color,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const Spacer(),
               AppIcon(
                 HeroAppIcons.chevronRight,
                 size: AppIconSize.sm,
@@ -1428,8 +1432,7 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
       rowKey: key,
       deleteEnabled: onSwipeDelete != null,
       onDelete: onSwipeDelete,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: AppInteractiveSurface(
         onTap: onTap,
         child: SizedBox(
           height: AppMetric.rowExtentFor(
@@ -1485,17 +1488,7 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
                   ),
                 ),
                 if (loading)
-                  SizedBox(
-                    width: AppIconSize.lg,
-                    height: AppIconSize.lg,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      // A determinate ring once the first poll reports
-                      // bytes; null keeps the indeterminate spin for the
-                      // message/metadata phase.
-                      value: loadingProgress,
-                    ),
-                  )
+                  AppProgressRing(value: loadingProgress, size: AppIconSize.lg)
                 else if (selected)
                   AppIcon(
                     HeroAppIcons.check,
@@ -1971,8 +1964,7 @@ class _FontAddViewState extends State<FontAddView> {
     final c = context.colors;
     final loading = font.google && _loadingGoogleFamily == font.family;
     final failed = font.google && _failedGoogleFamily == font.family;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: () => _selectFont(context, font),
       child: SizedBox(
         height: AppMetric.rowExtentFor(
@@ -2036,10 +2028,11 @@ class _FontAddViewState extends State<FontAddView> {
                 const SizedBox(width: AppSpacing.md),
                 SizedBox(
                   width: 48,
-                  child: LinearProgressIndicator(
-                    minHeight: 2,
+                  child: AppProgressBar(
+                    value: null,
+                    height: 2,
                     color: AppTheme.brand,
-                    backgroundColor: c.divider,
+                    trackColor: c.divider,
                   ),
                 ),
               ],
@@ -2516,8 +2509,7 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
     required VoidCallback onTap,
   }) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       child: SizedBox(
         height: AppMetric.rowExtentFor(
@@ -2583,10 +2575,11 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
                 const SizedBox(width: AppSpacing.md),
                 SizedBox(
                   width: 48,
-                  child: LinearProgressIndicator(
-                    minHeight: 2,
+                  child: AppProgressBar(
+                    value: null,
+                    height: 2,
                     color: AppTheme.brand,
-                    backgroundColor: c.divider,
+                    trackColor: c.divider,
                   ),
                 ),
               ],

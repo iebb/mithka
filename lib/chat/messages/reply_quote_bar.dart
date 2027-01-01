@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../components/desktop_affordances.dart';
 import '../../tdlib/td_models.dart';
 
 /// A compact reply bar for surfaces that do not own a [MessageBubble] (an image
@@ -30,50 +31,53 @@ class ReplyQuoteBar extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Container(
-        width: width,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: line.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(4),
-          border: Border(left: BorderSide(color: line, width: 3)),
-        ),
-        padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (sender.isNotEmpty)
-                    Text(
-                      sender,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        height: 1.2,
-                        fontWeight: FontWeight.w500,
-                        color: line,
+      child: TapCursor(
+        enabled: onTap != null,
+        child: Container(
+          width: width,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: line.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(4),
+            border: Border(left: BorderSide(color: line, width: 3)),
+          ),
+          padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (sender.isNotEmpty)
+                      Text(
+                        sender,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.2,
+                          fontWeight: FontWeight.w500,
+                          color: line,
+                        ),
                       ),
-                    ),
-                  if (preview.isNotEmpty)
-                    Text(
-                      preview,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.25,
-                        color: faded,
+                    if (preview.isNotEmpty)
+                      Text(
+                        preview,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.25,
+                          color: faded,
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

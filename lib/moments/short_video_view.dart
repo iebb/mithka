@@ -10,6 +10,8 @@ import '../chat/chat_picker_view.dart';
 import '../chat/chat_view.dart';
 import '../chat/media/video_player_view.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
+import '../components/error_toast.dart';
 import '../components/labeled_tap.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
@@ -69,18 +71,14 @@ class _ShortVideoChatPickerState extends State<_ShortVideoChatPicker> {
     int maxSeconds,
     Set<int> result,
   ) async {
-    var offsetDate = 0;
-    var offsetChatId = 0;
-    var offsetMessageId = 0;
+    var offset = '';
     for (var page = 0; page < 20; page++) {
       try {
         final response = await TdClient.shared.query({
           '@type': 'searchMessages',
           'chat_list': chatList,
           'query': '',
-          'offset_date': offsetDate,
-          'offset_chat_id': offsetChatId,
-          'offset_message_id': offsetMessageId,
+          'offset': offset,
           'limit': 100,
           'filter': {'@type': 'searchMessagesFilterVideo'},
           'min_date': 0,
@@ -96,19 +94,9 @@ class _ShortVideoChatPickerState extends State<_ShortVideoChatPicker> {
             result.add(chatId);
           }
         }
-        if (rawMessages.length < 100) break;
-        final last = rawMessages.last;
-        final nextDate = last.integer('date') ?? 0;
-        final nextChatId = last.integer('chat_id') ?? 0;
-        final nextMessageId = last.integer('id') ?? 0;
-        if (nextDate == offsetDate &&
-            nextChatId == offsetChatId &&
-            nextMessageId == offsetMessageId) {
-          break;
-        }
-        offsetDate = nextDate;
-        offsetChatId = nextChatId;
-        offsetMessageId = nextMessageId;
+        final next = response.str('next_offset') ?? '';
+        if (next.isEmpty || next == offset) break;
+        offset = next;
       } catch (_) {
         break;
       }
@@ -119,10 +107,18 @@ class _ShortVideoChatPickerState extends State<_ShortVideoChatPicker> {
   Widget build(BuildContext context) {
     final eligible = _eligibleChatIds;
     if (eligible == null) {
-      return const Scaffold(
-        backgroundColor: Color(0xFF111214),
-        body: Center(
-          child: AppActivityIndicator(size: 24, color: Colors.white),
+      return Scaffold(
+        backgroundColor: context.colors.background,
+        body: Column(
+          children: [
+            NavHeader(
+              title: AppStringKeys.shortVideoChooseAShortVideoChat,
+              onBack: () => Navigator.of(context).pop(),
+            ),
+            const Expanded(
+              child: Center(child: AppActivityIndicator(size: 24)),
+            ),
+          ],
         ),
       );
     }
@@ -153,6 +149,7 @@ class _ShortVideoViewState extends State<ShortVideoView> {
   late final int _accountSlot;
   List<ChatMessage> _videos = const [];
   bool _loading = true;
+  bool _failed = false;
   int _currentPage = 0;
   int _maxSeconds = _defaultMaxSeconds;
 
@@ -179,7 +176,12 @@ class _ShortVideoViewState extends State<ShortVideoView> {
   }
 
   Future<void> _loadVideos() async {
-    if (mounted) setState(() => _loading = true);
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _failed = false;
+      });
+    }
     try {
       final response = await TdClient.shared.queryForSlot({
         '@type': 'searchChatMessages',
@@ -210,7 +212,11 @@ class _ShortVideoViewState extends State<ShortVideoView> {
       _prefetchNextVideo(0);
       if (_pageController.hasClients) _pageController.jumpToPage(0);
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
     }
   }
 
@@ -242,30 +248,39 @@ class _ShortVideoViewState extends State<ShortVideoView> {
                   _durationLabel(draft.round()),
                   style: const TextStyle(color: Colors.white70, fontSize: 15),
                 ),
-                Slider(
+                AppValueScrubber(
                   value: draft,
                   min: _minimumMaxSeconds.toDouble(),
                   max: _maximumMaxSeconds.toDouble(),
                   divisions: 39,
-                  activeColor: Colors.white,
-                  inactiveColor: Colors.white24,
+                  color: Colors.white,
+                  trackColor: Colors.white24,
+                  semanticLabel: AppStrings.t(
+                    AppStringKeys.shortVideoMaximumShortVideoDuration,
+                  ),
+                  semanticValueFormatter: (value) =>
+                      _durationLabel(value.round()),
                   onChanged: (value) => setSheetState(() => draft = value),
                 ),
                 SizedBox(
                   width: double.infinity,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: Colors.black,
-                      minimumSize: const Size.fromHeight(46),
-                      shape: RoundedRectangleBorder(
+                  child: AppInteractiveSurface(
+                    onTap: () => Navigator.of(sheetContext).pop(draft.round()),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 46),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(AppRadius.card),
                       ),
-                    ),
-                    onPressed: () =>
-                        Navigator.of(sheetContext).pop(draft.round()),
-                    child: Text(
-                      AppStrings.t(AppStringKeys.composerFormatApply),
+                      child: Text(
+                        AppStrings.t(AppStringKeys.composerFormatApply),
+                        style: AppTextStyle.bodyLarge(
+                          Colors.black,
+                          weight: AppTextWeight.medium,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -320,6 +335,8 @@ class _ShortVideoViewState extends State<ShortVideoView> {
               const Center(
                 child: AppActivityIndicator(size: 24, color: Colors.white),
               )
+            else if (_failed)
+              _failedState()
             else if (_videos.isEmpty)
               _emptyState()
             else
@@ -392,12 +409,14 @@ class _ShortVideoViewState extends State<ShortVideoView> {
       children: [
         _engagementButton(
           icon: HeroAppIcons.heart,
+          label: AppStrings.t(AppStringKeys.momentsLike),
           active: chosen,
           onTap: () => _toggleLike(message),
         ),
         const SizedBox(height: 16),
         _engagementButton(
           icon: HeroAppIcons.comments,
+          label: AppStrings.t(AppStringKeys.momentsComments),
           onTap: () => _openComments(message),
         ),
       ],
@@ -406,11 +425,13 @@ class _ShortVideoViewState extends State<ShortVideoView> {
 
   Widget _engagementButton({
     required AppIconData icon,
+    required String label,
     required VoidCallback onTap,
     bool active = false,
   }) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return LabeledTap(
+      label: label,
+      borderRadius: BorderRadius.circular(AppRadius.md),
       onTap: onTap,
       child: SizedBox(
         width: 48,
@@ -463,9 +484,11 @@ class _ShortVideoViewState extends State<ShortVideoView> {
         if (chosen == null) 'is_big': false,
         if (chosen == null) 'update_recent_reactions': true,
       }, _accountSlot);
-    } catch (_) {
+    } catch (error) {
       message.reactions = previous;
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {});
+      showErrorToast(context, error);
     }
   }
 
@@ -598,6 +621,40 @@ class _ShortVideoViewState extends State<ShortVideoView> {
     );
   }
 
+  Widget _failedState() => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const AppIcon(
+          HeroAppIcons.triangleExclamation,
+          size: 38,
+          color: Colors.white54,
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        Text(
+          AppStrings.t(AppStringKeys.errorGeneric),
+          style: const TextStyle(color: Colors.white, fontSize: 15),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        AppInteractiveSurface(
+          onTap: () => unawaited(_loadVideos()),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Text(
+              AppStrings.t(AppStringKeys.privacyRetry),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
   Widget _emptyState() {
     return Center(
       child: Padding(
@@ -627,13 +684,24 @@ class _ShortVideoViewState extends State<ShortVideoView> {
               style: const TextStyle(color: Colors.white60, fontSize: 14),
             ),
             const SizedBox(height: 18),
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                side: const BorderSide(color: Colors.white38),
+            AppInteractiveSurface(
+              onTap: _configureDuration,
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              hoverColor: Colors.white12,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xxl,
+                  vertical: AppSpacing.md,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                  border: Border.all(color: Colors.white38),
+                ),
+                child: Text(
+                  AppStrings.t(AppStringKeys.shortVideoAdjustDuration),
+                  style: AppTextStyle.bodyLarge(Colors.white),
+                ),
               ),
-              onPressed: _configureDuration,
-              child: Text(AppStrings.t(AppStringKeys.shortVideoAdjustDuration)),
             ),
           ],
         ),

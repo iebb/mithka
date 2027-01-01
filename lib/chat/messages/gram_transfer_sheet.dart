@@ -9,13 +9,17 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/l10n/gram_amount.dart';
 import 'package:mithka/platform/app_haptics.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -254,9 +258,10 @@ class _GramTransferSheetState extends State<GramTransferSheet> {
           label: AppStringKeys.musicPlayerClose.l10n(context),
           onTap: () => Navigator.of(context).maybePop(),
           excludeSemantics: true,
-          child: GestureDetector(
+          child: LabeledTap(
+            label: AppStrings.t(AppStringKeys.musicPlayerClose),
             key: const ValueKey('gramTransferSheetClose'),
-            behavior: HitTestBehavior.opaque,
+            borderRadius: BorderRadius.circular(AppRadius.md),
             onTap: () => Navigator.of(context).maybePop(),
             child: SizedBox.square(
               dimension: _closeHitSize,
@@ -681,9 +686,9 @@ class _GramTransferSheetState extends State<GramTransferSheet> {
       label: label,
       onTap: open,
       excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: AppInteractiveSurface(
         onTap: open,
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: c.card,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../components/app_interactive_surface.dart';
 import '../theme/app_theme.dart';
 
 typedef ProfileUsernamePillPalette = ({
@@ -61,8 +62,8 @@ class ProfileUsernamePill extends StatelessWidget {
       button: onTap != null,
       onTap: onTap == null ? null : () => onTap!(normalized),
       excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: AppInteractiveSurface(
+        borderRadius: BorderRadius.circular(999),
         onTap: onTap == null ? null : () => onTap!(normalized),
         child: Container(
           key: const ValueKey('profileUsernamePill'),

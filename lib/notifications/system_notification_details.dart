@@ -43,6 +43,7 @@ NotificationDetails systemNotificationDetailsForChatIcon(
       largeIcon: hasChatIcon ? FilePathAndroidBitmap(chatIconPath) : null,
       styleInformation: messagingStyle,
     ),
+    linux: LinuxNotificationDetails(suppressSound: !playSound),
     iOS: DarwinNotificationDetails(
       presentAlert: true,
       presentBadge: true,

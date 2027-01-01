@@ -21,6 +21,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/platform/app_haptics.dart';
 import 'package:provider/provider.dart';
 
+import '../app/account_notice_strip.dart';
 import '../app/adaptive_split_layout.dart';
 import '../app/app_navigator.dart';
 import '../app/bottom_bar_layout.dart';
@@ -48,6 +49,9 @@ import '../components/app_press_ripple.dart';
 import '../components/chat_folder_icons.dart';
 import '../components/desktop_affordances.dart';
 import '../components/drawer_controller.dart' as dc;
+import '../components/labeled_tap.dart';
+import '../components/list_keyboard.dart';
+import '../components/peer_trust_badge.dart';
 import '../components/root_tab_header.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -1016,6 +1020,7 @@ class _ChatListViewState extends State<ChatListView>
         'value1': filter.title.l10n(context),
       }),
       confirmText: AppStringKeys.chatInfoRemove,
+      destructive: true,
     );
     if (!confirmed || !mounted || client.activeClientId != clientId) return;
     try {
@@ -1035,6 +1040,7 @@ class _ChatListViewState extends State<ChatListView>
             cancelText: AppStrings.t(
               AppStringKeys.chatFolderManagementKeepChats,
             ),
+            destructive: true,
           );
           if (leave) leaveChatIds = suggested;
         }
@@ -1755,6 +1761,7 @@ class _ChatListViewState extends State<ChatListView>
       pinned: _model.isPinnedInSelectedList(chat),
       titleAccessoryWidth:
           (chat.kind == ChatKind.secret ? 18 : 0) +
+          PeerTrustBadge.widthIn(chat.trust) +
           (chat.peerEmojiStatusId != 0 &&
                   context
                       .read<ThemeController>()
@@ -1868,6 +1875,8 @@ class _ChatListViewState extends State<ChatListView>
                     duoHeader: duoHeader,
                     addInFolderTabs: addInFolderTabs,
                   ),
+              // Wide windows show it above the whole pane.
+              if (!widget.desktopSidebar) const AccountNoticeStrip(),
               if (showFolderTabs)
                 _chatFolderTabs(withAddButton: addInFolderTabs),
               Expanded(
@@ -2189,26 +2198,30 @@ class _ChatListViewState extends State<ChatListView>
                   if (_meStatusId != 0 &&
                       theme.chatListStatusEmojiMode.visible) ...[
                     const SizedBox(width: AppSpacing.xs + 1),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
+                    AppInteractiveSurface(
                       onTap: () => showEmojiStatusPicker(
                         context,
                         currentStatusId: _meStatusId,
                       ),
-                      child: StatusEmojiView(
-                        id: _meStatusId,
-                        size: 18,
-                        color: c.textPrimary,
-                        animate: theme.chatListStatusEmojiMode.animate,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          StatusEmojiView(
+                            id: _meStatusId,
+                            size: 18,
+                            color: c.textPrimary,
+                            animate: theme.chatListStatusEmojiMode.animate,
+                          ),
+                          if (_meIsPremium) ...[
+                            const SizedBox(width: AppSpacing.xs),
+                            AppIcon(
+                              HeroAppIcons.chevronDown,
+                              size: 14,
+                              color: c.textTertiary,
+                            ),
+                          ],
+                        ],
                       ),
-                    ),
-                  ],
-                  if (_meIsPremium && _meStatusId != 0) ...[
-                    const SizedBox(width: AppSpacing.xs),
-                    AppIcon(
-                      HeroAppIcons.chevronDown,
-                      size: 14,
-                      color: c.textTertiary,
                     ),
                   ],
                 ],
@@ -2231,8 +2244,9 @@ class _ChatListViewState extends State<ChatListView>
           const SizedBox(width: AppSpacing.md),
         ],
         if (useFilterMenu && _model.filters.isNotEmpty)
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          LabeledTap(
+            label: AppStrings.t(AppStringKeys.appearanceChatFolders),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             onTap: () => setState(() {
               _dismissDesktopPlusMenu();
               _showFilterMenu = true;
@@ -2250,21 +2264,18 @@ class _ChatListViewState extends State<ChatListView>
           ),
         if (appLock?.enabled == true) ...[
           const SizedBox(width: AppSpacing.xs),
-          Semantics(
-            button: true,
-            label: AppStringKeys.appLockLockNow.l10n(context),
-            child: GestureDetector(
-              key: const ValueKey('chat-list-app-lock'),
-              behavior: HitTestBehavior.opaque,
-              onTap: appLock!.lock,
-              child: SizedBox(
-                width: AppMetric.hitTarget,
-                height: AppMetric.hitTarget,
-                child: AppIcon(
-                  HeroAppIcons.lock,
-                  size: AppIconSize.toolbar,
-                  color: c.textPrimary,
-                ),
+          AppInteractiveSurface(
+            key: const ValueKey('chat-list-app-lock'),
+            semanticLabel: AppStringKeys.appLockLockNow.l10n(context),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            onTap: appLock!.lock,
+            child: SizedBox(
+              width: AppMetric.hitTarget,
+              height: AppMetric.hitTarget,
+              child: AppIcon(
+                HeroAppIcons.lock,
+                size: AppIconSize.toolbar,
+                color: c.textPrimary,
               ),
             ),
           ),
@@ -2332,9 +2343,10 @@ class _ChatListViewState extends State<ChatListView>
 
   /// The new chat / group / channel button: icon 29pt in a 44pt target.
   Widget _addButton({required bool anchorMenu}) {
-    return GestureDetector(
+    return LabeledTap(
+      label: AppStrings.t(AppStringKeys.chatInfoCreate),
       key: const ValueKey('chat-list-header-add-hit'),
-      behavior: HitTestBehavior.opaque,
+      borderRadius: BorderRadius.circular(AppRadius.md),
       onTap: _openPlusMenu,
       child: SizedBox(
         key: anchorMenu ? _addButtonKey : null,
@@ -2715,9 +2727,8 @@ class _ChatListViewState extends State<ChatListView>
     final selected = filter.folderId == selectedFolderId;
     final peeked = filter.folderId == _folderPeek?.folderId;
     final key = _folderTabKeys.putIfAbsent(filter.folderId, GlobalKey.new);
-    return GestureDetector(
+    return AppInteractiveSurface(
       key: key,
-      behavior: HitTestBehavior.opaque,
       onTap: () => _selectFilter(filter),
       onLongPress: () => _showFolderMenu(filter, _folderTabRect(key)),
       onSecondaryTap: () => _showFolderMenu(filter, _folderTabRect(key)),
@@ -3222,7 +3233,7 @@ class _ChatListViewState extends State<ChatListView>
             onPointerCancel: (_) => _archivePullPointerActive = false,
             child: NotificationListener<ScrollNotification>(
               onNotification: _handleChatListPull,
-              child: list,
+              child: ListKeyboard(scroll: _scrollController, child: list),
             ),
           );
         },
@@ -3347,18 +3358,22 @@ class _ChatListViewState extends State<ChatListView>
   }
 
   Widget _communityRow(CommunityGroupEntry entry) {
-    return GestureDetector(
+    return AppInteractiveSurface(
       key: ValueKey('community-${entry.community.id}'),
-      behavior: HitTestBehavior.opaque,
       onTap: () => _openCommunity(entry),
-      child: CommunityChatListRow(
-        entry: entry,
+      child: ListKeyboardRow(
+        id: 'community-${entry.community.id}',
         selected: widget.selectedCommunityId == entry.community.id,
-        onClearUnread: () {
-          for (final chat in entry.chats) {
-            _model.markRead(chat);
-          }
-        },
+        onOpen: () => _openCommunity(entry),
+        child: CommunityChatListRow(
+          entry: entry,
+          selected: widget.selectedCommunityId == entry.community.id,
+          onClearUnread: () {
+            for (final chat in entry.chats) {
+              _model.markRead(chat);
+            }
+          },
+        ),
       ),
     );
   }
@@ -3430,6 +3445,14 @@ class _ChatListViewState extends State<ChatListView>
               onTap: () => _confirmDeleteChat(chat),
             ),
           ];
+    void open() {
+      // The pager can claim the contact on the same frame as the release,
+      // before the row rebuilds without its tap recognizer; the release
+      // must still switch folders instead of opening the chat.
+      if (_folderDragActive) return;
+      _selectionMode ? _toggleSelected(chat) : _openChat(chat);
+    }
+
     return ChatSwipeRow(
       key: ValueKey(chat.id),
       rowId: chat.id,
@@ -3438,13 +3461,7 @@ class _ChatListViewState extends State<ChatListView>
       // A live folder drag owns this contact: the row's release must switch
       // folders, not open the chat it happens to be over.
       tapEnabled: !_folderDragActive,
-      onTap: () {
-        // The pager can claim the contact on the same frame as the release,
-        // before the row rebuilds without its tap recognizer; the release
-        // must still switch folders instead of opening the chat.
-        if (_folderDragActive) return;
-        _selectionMode ? _toggleSelected(chat) : _openChat(chat);
-      },
+      onTap: open,
       onLongPress: desktopContextMenu
           ? null
           : () {
@@ -3474,28 +3491,36 @@ class _ChatListViewState extends State<ChatListView>
           (!desktopContextMenu || desktopTouchGestures),
       pressRippleEnabled: !desktopContextMenu,
       actions: actions,
-      child: ChatListSelectionHighlight(
-        selected: selected || _selectionTint(chat),
-        child: ChatRowView(
-          chat: chat,
-          selected: selected,
-          pinned: _model.isPinnedInSelectedList(chat),
-          onSelectFromTrailing:
-              desktopContextMenu ||
-                  _selectionMode ||
-                  _folderDragActive ||
-                  _openSwipeChat == chat.id
-              ? null
-              : (rowContext) {
-                  if (_folderDragActive) return;
-                  rowContext
-                      .findAncestorStateOfType<_ChatSwipeRowState>()
-                      ?._handleTap(() => _beginSelectionMode(chat));
-                },
-          onClearUnread: () => _model.markRead(chat),
-          avatarBadge: _communityBadge(
-            chat,
-            communitiesEnabled: theme.communitiesEnabled,
+      child: ListKeyboardRow(
+        id: chat.id,
+        selected: selected,
+        onOpen: open,
+        onMenu: desktopContextMenu
+            ? (at) => _showDesktopChatMenu(chat, at)
+            : null,
+        child: ChatListSelectionHighlight(
+          selected: selected || _selectionTint(chat),
+          child: ChatRowView(
+            chat: chat,
+            selected: selected,
+            pinned: _model.isPinnedInSelectedList(chat),
+            onSelectFromTrailing:
+                desktopContextMenu ||
+                    _selectionMode ||
+                    _folderDragActive ||
+                    _openSwipeChat == chat.id
+                ? null
+                : (rowContext) {
+                    if (_folderDragActive) return;
+                    rowContext
+                        .findAncestorStateOfType<_ChatSwipeRowState>()
+                        ?._handleTap(() => _beginSelectionMode(chat));
+                  },
+            onClearUnread: () => _model.markRead(chat),
+            avatarBadge: _communityBadge(
+              chat,
+              communitiesEnabled: theme.communitiesEnabled,
+            ),
           ),
         ),
       ),
@@ -4019,9 +4044,15 @@ class _ChatListViewState extends State<ChatListView>
   Widget _assistantRow() {
     return GestureDetector(
       onTap: _openArchivedChats,
-      child: ArchivedChatsRow(
-        archived: _model.archived,
-        onClearUnread: () => _model.markChatsRead(_model.archived),
+      child: ListKeyboardRow(
+        id: 'archive',
+        onOpen: _openArchivedChats,
+        child: TapCursor(
+          child: ArchivedChatsRow(
+            archived: _model.archived,
+            onClearUnread: () => _model.markChatsRead(_model.archived),
+          ),
+        ),
       ),
     );
   }
@@ -4038,21 +4069,28 @@ class _ChatListViewState extends State<ChatListView>
   }
 
   Widget _filteredChatsRow() {
-    return GestureDetector(
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => ListenableBuilder(
-            listenable: _model,
-            builder: (_, _) => FilteredChatsView(
-              chats: _model.filtered,
-              onClearUnread: _model.markRead,
-            ),
+    void open() => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ListenableBuilder(
+          listenable: _model,
+          builder: (_, _) => FilteredChatsView(
+            chats: _model.filtered,
+            onClearUnread: _model.markRead,
           ),
         ),
       ),
-      child: FilteredChatsRow(
-        chats: _model.filtered,
-        onClearUnread: () => _model.markChatsRead(_model.filtered),
+    );
+    return GestureDetector(
+      onTap: open,
+      child: ListKeyboardRow(
+        id: 'filtered',
+        onOpen: open,
+        child: TapCursor(
+          child: FilteredChatsRow(
+            chats: _model.filtered,
+            onClearUnread: () => _model.markChatsRead(_model.filtered),
+          ),
+        ),
       ),
     );
   }

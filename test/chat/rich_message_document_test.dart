@@ -7,6 +7,7 @@
 //
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ShaderMaskLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/messages/message_bubble.dart';
 import 'package:mithka/tdlib/td_models.dart';
@@ -118,6 +119,52 @@ void main() {
     final text = TDParse.messageText(_post()['content']);
     expect(text, contains('telecom_1.2_rootless.deb'));
     expect(text, contains('shared by a member'));
+  });
+
+  testWidgets('a long rich quote fades until expanded and can fold again', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final theme = ThemeController(await SharedPreferences.getInstance());
+    addTearDown(theme.dispose);
+    final post = _post();
+    final blocks = post['content']['message']['blocks'] as List;
+    final quote = blocks.last;
+    quote['blocks'].first['text'] = _text('a\nb\nc\nd\ne\nf');
+    post['content']['message']['blocks'] = [quote];
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: theme,
+        child: MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: MessageBubble(
+                message: TDParse.message(post)!,
+                peerTitle: 'Channel',
+                isGroup: false,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final bubble = find.byType(MessageBubble);
+    final height = tester.getSize(bubble).height;
+    final text = find.text('a\nb\nc\nd\ne\nf', findRichText: true);
+    Iterable<ShaderMaskLayer> masks() => tester
+        .layerListOf(bubble)
+        .whereType<ShaderMaskLayer>()
+        .where((mask) => mask.blendMode == BlendMode.dstIn);
+    expect(masks(), hasLength(1));
+    await tester.tapAt(tester.getTopLeft(text) + const Offset(4, 6));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(bubble).height, greaterThan(height));
+    expect(masks(), isEmpty);
+    await tester.tapAt(tester.getTopLeft(text) + const Offset(4, 6));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(bubble).height, height);
+    expect(masks(), hasLength(1));
   });
 
   testWidgets('the files render as one card above the details block', (

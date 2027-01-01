@@ -22,6 +22,8 @@ import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
+
+import '../../components/natural_layout_builder.dart';
 import '../../components/photo_avatar.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_image_loader.dart';
@@ -334,7 +336,7 @@ class AnimatedStickerViewState extends State<AnimatedStickerView> {
         showPlaceholder: false,
       );
     }
-    return LayoutBuilder(
+    return NaturalLayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.constrainSizeAndAttemptToPreserveAspectRatio(
           drawable.size,

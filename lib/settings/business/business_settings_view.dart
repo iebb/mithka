@@ -1,18 +1,23 @@
 import 'dart:async';
+import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../../chat/composer/location_picker_view.dart';
 import '../../chat/stickers/sticker_item.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
+import '../../components/app_wheel.dart';
 import '../../components/confirm_dialog.dart';
 import '../../components/empty_state.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../profile/emoji_status_picker.dart';
+import '../../tdlib/edited_formatted_text.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
@@ -42,10 +47,20 @@ class _BusinessSettingsViewState extends State<BusinessSettingsView> {
   BusinessCapabilities? _capabilities;
   int _emojiStatusId = 0;
   bool _loading = true;
+  bool _failed = false;
+  bool _loaded = false;
 
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  void _retry() {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
     _load();
   }
 
@@ -61,9 +76,14 @@ class _BusinessSettingsViewState extends State<BusinessSettingsView> {
           'user_id': id,
         });
         business = full.obj('business_info');
+        _loaded = true;
       } catch (_) {
-        // Profile summaries may be unavailable while TDLib refreshes the user;
-        // capability loading below must still populate the settings rows.
+        // Hours, location or messages that did not load must not look unset:
+        // saving over them would lose the real ones.
+        if (!_loaded) {
+          _failed = true;
+          return;
+        }
       }
       BusinessCapabilities? capabilities;
       try {
@@ -157,6 +177,8 @@ class _BusinessSettingsViewState extends State<BusinessSettingsView> {
       onBack: () => Navigator.of(context).pop(),
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))
+          : _failed
+          ? AppEmptyState.failed(onRetry: _retry)
           : SettingsListView(
               children: [
                 if (_capabilities?.isPremium == false) ...[
@@ -517,29 +539,28 @@ class _BusinessLocationViewState extends State<_BusinessLocationView> {
     return SettingsPageScaffold(
       title: AppStringKeys.businessSettingsLocation,
       onBack: () => Navigator.of(context).pop(),
-      trailing: SettingsHeaderAction(
-        label: AppStringKeys.addMembersDone,
-        working: _saving,
-        onTap: _save,
+      trailing: ListenableBuilder(
+        listenable: _address,
+        builder: (context, _) => SettingsHeaderAction(
+          label: AppStringKeys.addMembersDone,
+          working: _saving,
+          enabled: _address.text.trim().isNotEmpty,
+          onTap: _save,
+        ),
       ),
       child: SettingsListView(
         children: [
           _editorCard(
-            child: CupertinoTextField(
+            child: SettingsTextBox(
               controller: _address,
-              placeholder: AppStrings.t(
+              hint: AppStrings.t(
                 AppStringKeys.businessSettingsLocationAddressHint,
               ),
               maxLength: 96,
-              padding: const EdgeInsets.all(14),
-              style: SettingsMetrics.title(c.textPrimary),
-              placeholderStyle: TextStyle(color: c.textTertiary),
-              decoration: const BoxDecoration(),
             ),
           ),
           const SizedBox(height: 12),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          AppInteractiveSurface(
             onTap: _pickOnMap,
             child: _editorCard(
               child: Padding(
@@ -610,6 +631,7 @@ class _BusinessOpeningHoursViewState extends State<_BusinessOpeningHoursView> {
   final List<_BusinessTimeZone> _zones = List.of(_fallbackTimeZones);
   String _timeZoneId = 'Etc/UTC';
   bool _alwaysOpen = false;
+  bool _timeZoneChosen = false;
   bool _saving = false;
 
   static const _dayKeys = [
@@ -656,13 +678,12 @@ class _BusinessOpeningHoursViewState extends State<_BusinessOpeningHoursView> {
         _zones
           ..clear()
           ..addAll(zones);
-        if (widget.initial == null) {
+        if (widget.initial == null && !_timeZoneChosen) {
+          // This computer's own zone, or else one with the same clock.
+          final same = zones.where((zone) => zone.offset == offset);
+          final own = same.where((zone) => zone.id == _timeZoneId);
           _timeZoneId =
-              zones
-                  .where((zone) => zone.offset == offset)
-                  .map((zone) => zone.id)
-                  .firstOrNull ??
-              _timeZoneId;
+              own.firstOrNull?.id ?? same.firstOrNull?.id ?? _timeZoneId;
         }
       });
     } catch (_) {}
@@ -693,13 +714,25 @@ class _BusinessOpeningHoursViewState extends State<_BusinessOpeningHoursView> {
   }
 
   Future<void> _chooseTimeZone() async {
-    if (_zones.isEmpty) return;
+    if (_zones.isEmpty) {
+      await _loadTimeZones();
+      if (!mounted) return;
+      if (_zones.isEmpty) {
+        showToast(context, AppStringKeys.errorGeneric);
+        return;
+      }
+    }
     final selected = await showAppCupertinoModalPopup<_BusinessTimeZone>(
       context: context,
       builder: (context) =>
           _TimeZoneSheet(zones: _zones, selected: _timeZoneId),
     );
-    if (selected != null && mounted) setState(() => _timeZoneId = selected.id);
+    if (selected != null && mounted) {
+      setState(() {
+        _timeZoneId = selected.id;
+        _timeZoneChosen = true;
+      });
+    }
   }
 
   Future<void> _chooseMinute(int day, int rangeIndex, bool start) async {
@@ -830,8 +863,7 @@ class _BusinessOpeningHoursViewState extends State<_BusinessOpeningHoursView> {
                   ),
                 ),
                 const InsetDivider(leadingInset: 14),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                AppInteractiveSurface(
                   onTap: _chooseTimeZone,
                   child: _hoursRow(
                     AppStrings.t(AppStringKeys.businessSettingsTimeZone),
@@ -957,9 +989,10 @@ class _BusinessOpeningHoursViewState extends State<_BusinessOpeningHoursView> {
                     () => _chooseMinute(day, index, false),
                   ),
                   const Spacer(),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  LabeledTap(
+                    label: AppStrings.t(AppStringKeys.chatInfoRemove),
                     onTap: () => _removeInterval(day, index),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     child: Padding(
                       padding: const EdgeInsets.all(8),
                       child: AppIcon(
@@ -972,8 +1005,7 @@ class _BusinessOpeningHoursViewState extends State<_BusinessOpeningHoursView> {
                 ],
               ),
             if (value.ranges.length < 4)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              AppInteractiveSurface(
                 onTap: () => _addInterval(day),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 6, 8, 3),
@@ -989,8 +1021,7 @@ class _BusinessOpeningHoursViewState extends State<_BusinessOpeningHoursView> {
     );
   }
 
-  Widget _timeButton(String value, VoidCallback onTap) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  Widget _timeButton(String value, VoidCallback onTap) => AppInteractiveSurface(
     onTap: onTap,
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
@@ -1082,48 +1113,48 @@ class _BusinessStartPageViewState extends State<_BusinessStartPageView> {
     return SettingsPageScaffold(
       title: AppStringKeys.businessSettingsStartPage,
       onBack: () => Navigator.of(context).pop(),
-      trailing: SettingsHeaderAction(
-        label: AppStringKeys.addMembersDone,
-        working: _saving,
-        onTap: _save,
+      trailing: ListenableBuilder(
+        listenable: Listenable.merge([_title, _message]),
+        builder: (context, _) => SettingsHeaderAction(
+          label: AppStringKeys.addMembersDone,
+          working: _saving,
+          // A chosen sticker keeps the button on: pressing it then says that
+          // a title or a message is needed too.
+          enabled:
+              _title.text.trim().isNotEmpty ||
+              _message.text.trim().isNotEmpty ||
+              _stickerFileId != null,
+          onTap: _save,
+        ),
       ),
       child: SettingsListView(
         children: [
           _fieldLabel(AppStringKeys.businessSettingsStartPageTitle),
           _editorCard(
-            child: CupertinoTextField(
+            child: SettingsTextBox(
               controller: _title,
               maxLength: 64,
-              padding: const EdgeInsets.all(14),
-              placeholder: AppStrings.t(
+              hint: AppStrings.t(
                 AppStringKeys.businessSettingsStartPageTitleHint,
               ),
-              style: SettingsMetrics.title(c.textPrimary),
-              placeholderStyle: TextStyle(color: c.textTertiary),
-              decoration: const BoxDecoration(),
             ),
           ),
           const SizedBox(height: 16),
           _fieldLabel(AppStringKeys.businessSettingsStartPageMessage),
           _editorCard(
-            child: CupertinoTextField(
+            child: SettingsTextBox(
               controller: _message,
               maxLength: 512,
               minLines: 4,
               maxLines: 7,
-              padding: const EdgeInsets.all(14),
-              placeholder: AppStrings.t(
+              hint: AppStrings.t(
                 AppStringKeys.businessSettingsStartPageMessageHint,
               ),
-              style: SettingsMetrics.title(c.textPrimary),
-              placeholderStyle: TextStyle(color: c.textTertiary),
-              decoration: const BoxDecoration(),
             ),
           ),
           const SizedBox(height: 16),
           _fieldLabel(AppStringKeys.businessSettingsGreetingSticker),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          AppInteractiveSurface(
             onTap: _chooseSticker,
             child: _editorCard(
               child: Padding(
@@ -1151,9 +1182,10 @@ class _BusinessStartPageViewState extends State<_BusinessStartPageView> {
                       ),
                     ),
                     if (_stickerFileId != null)
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      LabeledTap(
+                        label: AppStrings.t(AppStringKeys.chatInfoRemove),
                         onTap: () => setState(() => _stickerFileId = null),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
                         child: Padding(
                           padding: const EdgeInsets.all(8),
                           child: AppIcon(
@@ -1262,24 +1294,22 @@ class _BusinessChatLinksViewState extends State<_BusinessChatLinksView> {
     return SettingsPageScaffold(
       title: AppStrings.t(AppStringKeys.businessSettingsChatLinks),
       onBack: () => Navigator.of(context).pop(),
-      trailing: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      trailing: HeaderIconAction(
+        icon: HeroAppIcons.plus,
+        label: AppStringKeys.chatInfoCreate,
         onTap: () => _edit(null),
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: AppIcon(HeroAppIcons.plus, size: 22, color: AppTheme.brand),
-        ),
       ),
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))
           : _loadFailed
           ? AppEmptyState.failed(onRetry: _retryLoad)
           : _links.isEmpty
-          ? Center(
-              child: Text(
-                AppStrings.t(AppStringKeys.businessSettingsChatLinksEmpty),
-                style: SettingsMetrics.title(c.textSecondary),
-              ),
+          ? AppEmptyState(
+              icon: HeroAppIcons.link,
+              title: AppStringKeys.businessSettingsChatLinksEmpty,
+              message: AppStringKeys.businessSettingsChatLinksSubtitle,
+              action: AppStringKeys.chatInfoCreate,
+              onAction: () => _edit(null),
             )
           : ListView.separated(
               padding: AppInsets.screen,
@@ -1287,8 +1317,7 @@ class _BusinessChatLinksViewState extends State<_BusinessChatLinksView> {
               separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (_, index) {
                 final link = _links[index];
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                return AppInteractiveSurface(
                   onTap: () => _edit(link),
                   child: _editorCard(
                     child: Padding(
@@ -1306,7 +1335,12 @@ class _BusinessChatLinksViewState extends State<_BusinessChatLinksView> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  link.str('title') ?? '',
+                                  switch (link.str('title')?.trim()) {
+                                    final title? when title.isNotEmpty => title,
+                                    _ => AppStrings.t(
+                                      AppStringKeys.businessSettingsChatLink,
+                                    ),
+                                  },
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: SettingsMetrics.title(c.textPrimary),
@@ -1365,8 +1399,10 @@ class _BusinessChatLinkEditorState extends State<_BusinessChatLinkEditor> {
   late final TextEditingController _title = TextEditingController(
     text: widget.initial?.str('title') ?? '',
   );
+  late final String _savedDraft =
+      widget.initial?.obj('text')?.str('text') ?? '';
   late final TextEditingController _draft = TextEditingController(
-    text: widget.initial?.obj('text')?.str('text') ?? '',
+    text: _savedDraft,
   );
   bool _saving = false;
 
@@ -1378,15 +1414,14 @@ class _BusinessChatLinkEditorState extends State<_BusinessChatLinkEditor> {
   }
 
   Future<void> _save() async {
-    if (_saving || _title.text.trim().isEmpty) return;
+    if (_saving) return;
     setState(() => _saving = true);
     final info = {
       '@type': 'inputBusinessChatLink',
-      'text': {
-        '@type': 'formattedText',
-        'text': _draft.text.trim(),
-        'entities': <Map<String, dynamic>>[],
-      },
+      'text': editedFormattedText(
+        widget.initial?.obj('text'),
+        _draft.text.trim(),
+      ),
       'title': _title.text.trim(),
     };
     try {
@@ -1411,6 +1446,11 @@ class _BusinessChatLinkEditorState extends State<_BusinessChatLinkEditor> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _copy(String link) async {
+    await Clipboard.setData(ClipboardData(text: link));
+    if (mounted) showToast(context, AppStringKeys.messageLinkCopied);
   }
 
   Future<void> _delete() async {
@@ -1438,45 +1478,61 @@ class _BusinessChatLinkEditorState extends State<_BusinessChatLinkEditor> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final link = widget.initial?.str('link');
     return SettingsPageScaffold(
       title: AppStringKeys.businessSettingsChatLink,
       onBack: () => Navigator.of(context).pop(),
-      trailing: SettingsHeaderAction(
-        label: AppStringKeys.addMembersDone,
-        working: _saving,
-        onTap: _save,
+      trailing: ListenableBuilder(
+        listenable: Listenable.merge([_title, _draft]),
+        builder: (context, _) => SettingsHeaderAction(
+          label: AppStringKeys.addMembersDone,
+          working: _saving,
+          enabled:
+              link != null ||
+              _title.text.trim().isNotEmpty ||
+              _draft.text.trim().isNotEmpty,
+          onTap: _save,
+        ),
       ),
       child: SettingsListView(
         children: [
+          if (link != null) ...[
+            SettingsCard(
+              children: [
+                SettingsRow(
+                  title: AppStrings.t(AppStringKeys.profileDetailCopyLink),
+                  subtitle: link,
+                  showChevron: false,
+                  trailing: AppIcon(
+                    HeroAppIcons.clipboard,
+                    size: 19,
+                    color: c.textSecondary,
+                  ),
+                  onTap: () => _copy(link),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
           _fieldLabel(AppStringKeys.businessSettingsLinkTitle),
           _editorCard(
-            child: CupertinoTextField(
+            child: SettingsTextBox(
               controller: _title,
               maxLength: 32,
-              padding: const EdgeInsets.all(14),
-              placeholder: AppStrings.t(
-                AppStringKeys.businessSettingsLinkTitleHint,
-              ),
-              style: SettingsMetrics.title(c.textPrimary),
-              placeholderStyle: TextStyle(color: c.textTertiary),
-              decoration: const BoxDecoration(),
+              hint: AppStrings.t(AppStringKeys.businessSettingsLinkTitleHint),
             ),
           ),
           const SizedBox(height: 16),
           _fieldLabel(AppStringKeys.businessSettingsLinkDraft),
           _editorCard(
-            child: CupertinoTextField(
+            child: SettingsTextBox(
               controller: _draft,
-              maxLength: 256,
+              // A link made in another app can carry a longer message; the
+              // field must not cut it.
+              maxLength: math.max(256, _savedDraft.length),
               minLines: 3,
               maxLines: 5,
-              padding: const EdgeInsets.all(14),
-              placeholder: AppStrings.t(
-                AppStringKeys.businessSettingsLinkDraftHint,
-              ),
-              style: SettingsMetrics.title(c.textPrimary),
-              placeholderStyle: TextStyle(color: c.textTertiary),
-              decoration: const BoxDecoration(),
+              hint: AppStrings.t(AppStringKeys.businessSettingsLinkDraftHint),
             ),
           ),
           if (widget.initial != null) ...[
@@ -1646,8 +1702,7 @@ class _TimeZoneSheet extends StatelessWidget {
             itemCount: zones.length,
             itemBuilder: (_, index) {
               final zone = zones[index];
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              return AppInteractiveSurface(
                 onTap: () => Navigator.of(context).pop(zone),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -1692,77 +1747,23 @@ class _MinutePicker extends StatefulWidget {
 
 class _MinutePickerState extends State<_MinutePicker> {
   late int _selected = widget.initial;
-  late final FixedExtentScrollController _controller;
 
   @override
-  void initState() {
-    super.initState();
-    _controller = FixedExtentScrollController(initialItem: _selected ~/ 30);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final count = widget.isEnd ? 49 : 48;
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: Container(
-        height: 284,
-        decoration: BoxDecoration(
-          color: c.card,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  CupertinoButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text(
-                      AppStrings.t(AppStringKeys.countryPickerCancel),
-                      style: TextStyle(color: c.textSecondary),
-                    ),
-                  ),
-                  CupertinoButton(
-                    onPressed: () => Navigator.of(context).pop(_selected),
-                    child: Text(
-                      AppStrings.t(AppStringKeys.addMembersDone),
-                      style: TextStyle(color: AppTheme.brand),
-                    ),
-                  ),
-                ],
-              ),
-              Expanded(
-                child: CupertinoPicker(
-                  scrollController: _controller,
-                  itemExtent: 38,
-                  onSelectedItemChanged: (index) => _selected = index * 30,
-                  children: [
-                    for (var i = 0; i < count; i++)
-                      Center(
-                        child: Text(
-                          _formatMinute(i * 30),
-                          style: TextStyle(fontSize: 18, color: c.textPrimary),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) => AppWheelSheet(
+    onDone: () => Navigator.of(context).pop(_selected),
+    wheels: [
+      Expanded(
+        child: AppWheel(
+          labels: [
+            for (var i = 0; i < (widget.isEnd ? 49 : 48); i++)
+              _formatMinute(i * 30),
+          ],
+          initial: _selected ~/ 30,
+          onChanged: (index) => _selected = index * 30,
         ),
       ),
-    );
-  }
+    ],
+  );
 }
 
 extension<T> on Iterable<T> {

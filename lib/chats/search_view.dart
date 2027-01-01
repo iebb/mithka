@@ -8,7 +8,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
@@ -29,6 +29,7 @@ import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/desktop_affordances.dart';
 import '../components/labeled_tap.dart';
+import '../components/list_keyboard.dart';
 import '../components/photo_avatar.dart';
 import '../components/settings_window_chrome.dart';
 import '../components/strip_arrows.dart';
@@ -120,6 +121,14 @@ class DesktopInlineSearchController extends ChangeNotifier {
   bool _scopeFromToken = false;
 
   String get query => _query;
+
+  /// The words searched for, without the filters typed among them.
+  String get words => _tokens.text.trim();
+
+  /// What the scoped chat's own search takes over. It has no `in:`: the chat
+  /// is decided by then.
+  String get scopedQuery =>
+      withoutTypedFilter(_query, ChatSearchTokenKind.chat).trim();
 
   /// The `in: <chat>` filter, set when search is opened from a conversation
   /// or by typing the token. While it is on, only that chat is searched.
@@ -237,9 +246,22 @@ class DesktopInlineSearchController extends ChangeNotifier {
 
   void clearScope() {
     if (_disposed || _scope == null) return;
+    // Picked or typed, the chat has to go with its badge: the next run reads
+    // both again.
+    _committedChat = null;
+    _resolvedChat = null;
     _applyScope(null);
     focusNode.requestFocus();
-    notifyListeners();
+    final text = withoutTypedFilter(_query, ChatSearchTokenKind.chat);
+    if (text == _query) {
+      notifyListeners();
+      return;
+    }
+    textController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    updateQuery(text);
   }
 
   /// Re-runs the current query against the new scope. Results from the old one
@@ -719,40 +741,53 @@ class DesktopInlineSearchField extends StatelessWidget {
                   const SizedBox(width: 6),
                 ],
                 Expanded(
-                  child: CupertinoTextField(
-                    key: const ValueKey('desktop-title-bar-search-input'),
-                    controller: controller.textController,
-                    focusNode: controller.focusNode,
-                    autocorrect: false,
-                    textInputAction: TextInputAction.search,
-                    style: TextStyle(fontSize: 13, color: c.textPrimary),
-                    placeholder: AppStrings.t(
-                      scope == null
-                          ? AppStringKeys.chatsSearchPlaceholder
-                          : AppStringKeys.desktopSearchScopePlaceholder,
-                    ),
-                    placeholderStyle: TextStyle(
-                      fontSize: 13,
-                      color: c.textTertiary,
-                    ),
-                    padding: EdgeInsets.zero,
-                    decoration: null,
-                    onTap: controller.focus,
-                    onChanged: controller.updateQuery,
-                    onSubmitted: (value) {
-                      final query = value.trim();
-                      if (query.isEmpty) return;
-                      final scope = controller.scope;
-                      final host = desktopInlineSearchHostContext(context);
-                      controller.dismiss();
-                      if (scope != null) {
-                        if (host != null) {
-                          unawaited(_openScopedChatSearch(host, scope, query));
+                  // The title bar lies outside every page, and a text field
+                  // needs a surface to draw on.
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: TextField(
+                      key: const ValueKey('desktop-title-bar-search-input'),
+                      controller: controller.textController,
+                      focusNode: controller.focusNode,
+                      autocorrect: false,
+                      textInputAction: TextInputAction.search,
+                      style: TextStyle(fontSize: 13, color: c.textPrimary),
+                      cursorColor: AppTheme.brand,
+                      decoration: InputDecoration(
+                        isCollapsed: true,
+                        border: InputBorder.none,
+                        hintText: AppStrings.t(
+                          scope == null
+                              ? AppStringKeys.chatsSearchPlaceholder
+                              : AppStringKeys.desktopSearchScopePlaceholder,
+                        ),
+                        hintMaxLines: 1,
+                        hintStyle: TextStyle(
+                          fontSize: 13,
+                          color: c.textTertiary,
+                        ),
+                      ),
+                      onTap: controller.focus,
+                      onChanged: controller.updateQuery,
+                      onSubmitted: (value) {
+                        if (value.trim().isEmpty) return;
+                        final scope = controller.scope;
+                        final query = scope == null
+                            ? value.trim()
+                            : controller.scopedQuery;
+                        final host = desktopInlineSearchHostContext(context);
+                        controller.dismiss();
+                        if (scope != null) {
+                          if (host != null) {
+                            unawaited(
+                              _openScopedChatSearch(host, scope, query),
+                            );
+                          }
+                          return;
                         }
-                        return;
-                      }
-                      unawaited(Future<void>.sync(() => onSearchAll(query)));
-                    },
+                        unawaited(Future<void>.sync(() => onSearchAll(query)));
+                      },
+                    ),
                   ),
                 ),
                 if (controller.query.isNotEmpty)
@@ -842,7 +877,11 @@ class _DesktopInlineSearchTokenChip extends StatelessWidget {
           ),
           AppInteractiveSurface(
             key: removeKey,
-            semanticLabel: AppStringKeys.desktopSearchScopeRemove.l10n(context),
+            semanticLabel:
+                (labelKey == AppStringKeys.desktopSearchScopeIn
+                        ? AppStringKeys.desktopSearchScopeRemove
+                        : AppStringKeys.chatInfoRemove)
+                    .l10n(context),
             onTap: onRemove,
             borderRadius: BorderRadius.circular(AppRadius.sm),
             child: SizedBox.square(
@@ -908,12 +947,16 @@ class DesktopInlineSearchPanel extends StatelessWidget {
       ? AppStringKeys.desktopSearchAll.l10n(context)
       : AppStringKeys.desktopSearchScopePlaceholder.l10n(context);
 
+  String get _footerQuery => controller.scope == null
+      ? controller.query.trim()
+      : controller.scopedQuery;
+
   /// The footer honours the `in:` chip: a scoped query opens that chat's own
   /// full history search instead of quietly widening back to every chat.
   void _openFooterSearch(BuildContext context) {
-    final query = controller.query.trim();
-    if (query.isEmpty) return;
+    if (controller.query.trim().isEmpty) return;
     final scope = controller.scope;
+    final query = _footerQuery;
     final host = desktopInlineSearchHostContext(context);
     controller.dismiss();
     if (scope == null) {
@@ -1036,7 +1079,7 @@ class DesktopInlineSearchPanel extends StatelessWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          '${_footerLabel(context)}  ${controller.query.trim()}',
+                          '${_footerLabel(context)}  $_footerQuery',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -1069,7 +1112,7 @@ class DesktopInlineSearchPanel extends StatelessWidget {
   ) {
     final c = context.colors;
     if (controller.isLoading && sections.isEmpty && miniApps.isEmpty) {
-      return const Center(child: CupertinoActivityIndicator());
+      return const Center(child: AppActivityIndicator(size: 22));
     }
     if (sections.isEmpty && miniApps.isEmpty) {
       return Center(
@@ -1110,7 +1153,7 @@ class DesktopInlineSearchPanel extends StatelessWidget {
       }
     }
 
-    final highlight = controller.query.trim();
+    final highlight = controller.words;
 
     void addSearchSection(_DesktopInlineSearchSection section) {
       addDivider();
@@ -1874,9 +1917,9 @@ class _SearchViewState extends State<SearchView> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return CupertinoPageScaffold(
+    return Scaffold(
       backgroundColor: c.groupedBackground,
-      child: Column(
+      body: Column(
         children: [
           _header(),
           Expanded(child: _results()),
@@ -1952,7 +1995,7 @@ class _SearchViewState extends State<SearchView> {
                               ),
                               const SizedBox(width: 6),
                               Expanded(
-                                child: CupertinoTextField(
+                                child: TextField(
                                   controller: _controller,
                                   focusNode: _focus,
                                   autocorrect: false,
@@ -1961,17 +2004,24 @@ class _SearchViewState extends State<SearchView> {
                                     fontSize: isTouchTargetPlatform() ? 16 : 15,
                                     color: c.textPrimary,
                                   ),
-                                  placeholder: AppStrings.t(
-                                    _archiveScope
-                                        ? AppStringKeys.archiveSearchPlaceholder
-                                        : AppStringKeys.topicChatSearch,
+                                  cursorColor: AppTheme.brand,
+                                  decoration: InputDecoration(
+                                    isCollapsed: true,
+                                    border: InputBorder.none,
+                                    hintText: AppStrings.t(
+                                      _archiveScope
+                                          ? AppStringKeys
+                                                .archiveSearchPlaceholder
+                                          : AppStringKeys.topicChatSearch,
+                                    ),
+                                    hintMaxLines: 1,
+                                    hintStyle: TextStyle(
+                                      fontSize: isTouchTargetPlatform()
+                                          ? 16
+                                          : 15,
+                                      color: c.textTertiary,
+                                    ),
                                   ),
-                                  placeholderStyle: TextStyle(
-                                    fontSize: isTouchTargetPlatform() ? 16 : 15,
-                                    color: c.textTertiary,
-                                  ),
-                                  padding: EdgeInsets.zero,
-                                  decoration: null,
                                   onChanged: (q) {
                                     setState(() {
                                       _query = q;
@@ -2002,7 +2052,13 @@ class _SearchViewState extends State<SearchView> {
                                 ),
                               ),
                               if (_query.isNotEmpty)
-                                GestureDetector(
+                                LabeledTap(
+                                  label: AppStrings.t(
+                                    AppStringKeys.desktopSearchClear,
+                                  ),
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.md,
+                                  ),
                                   onTap: () {
                                     _controller.clear();
                                     setState(() => _query = '');
@@ -2087,7 +2143,7 @@ class _SearchViewState extends State<SearchView> {
     onTap: () {
       _focus.unfocus();
       Navigator.of(context).push(
-        CupertinoPageRoute(
+        MaterialPageRoute(
           builder: (_) => PublicDiscoveryView(initialQuery: _query),
         ),
       );
@@ -2114,11 +2170,15 @@ class _SearchViewState extends State<SearchView> {
     }
     return Container(
       color: c.background,
-      child: ListView.builder(
-        padding: EdgeInsets.zero,
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        itemCount: hits.length,
-        itemBuilder: (context, i) => _hitListRow(hits[i]),
+      child: ListKeyboard(
+        field: _focus,
+        child: ListView.builder(
+          padding: EdgeInsets.zero,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          itemCount: hits.length,
+          itemBuilder: (context, i) =>
+              ListKeyboardRow(id: 'hit-$i', child: _hitListRow(hits[i])),
+        ),
       ),
     );
   }
@@ -2150,27 +2210,39 @@ class _SearchViewState extends State<SearchView> {
         (recents.isEmpty ? 0 : 1) + recents.length + gap + visibleHits.length;
     return Container(
       color: c.background,
-      child: ListView.builder(
-        padding: EdgeInsets.zero,
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        itemCount: itemCount,
-        itemBuilder: (context, i) {
-          if (recents.isNotEmpty) {
-            if (i == 0) return _recentHeader(c);
-            if (i <= recents.length) return _recentRow(recents[i - 1]);
-            i -= recents.length + 1;
-            if (gap == 1) {
-              if (i == 0) {
-                return ColoredBox(
-                  color: c.groupedBackground,
-                  child: const SizedBox(height: 8),
+      child: ListKeyboard(
+        field: _focus,
+        child: ListView.builder(
+          padding: EdgeInsets.zero,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          itemCount: itemCount,
+          itemBuilder: (context, i) {
+            if (recents.isNotEmpty) {
+              if (i == 0) return _recentHeader(c);
+              if (i <= recents.length) {
+                final chat = recents[i - 1];
+                return ListKeyboardRow(
+                  id: 'recent-${chat.id}',
+                  child: _recentRow(chat),
                 );
               }
-              i -= 1;
+              i -= recents.length + 1;
+              if (gap == 1) {
+                if (i == 0) {
+                  return ColoredBox(
+                    color: c.groupedBackground,
+                    child: const SizedBox(height: 8),
+                  );
+                }
+                i -= 1;
+              }
             }
-          }
-          return _hitListRow(visibleHits[i]);
-        },
+            return ListKeyboardRow(
+              id: 'hit-$i',
+              child: _hitListRow(visibleHits[i]),
+            );
+          },
+        ),
       ),
     );
   }
@@ -2179,8 +2251,7 @@ class _SearchViewState extends State<SearchView> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        AppInteractiveSurface(
           onTap: () => _open(hit),
           child: hit.chat != null ? ChatRowView(chat: hit.chat!) : _hitRow(hit),
         ),
@@ -2208,9 +2279,8 @@ class _SearchViewState extends State<SearchView> {
               ),
             ),
           ),
-          GestureDetector(
+          AppInteractiveSurface(
             key: const ValueKey('search-recent-clear'),
-            behavior: HitTestBehavior.opaque,
             onTap: () => unawaited(_confirmClearHistory()),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -2230,9 +2300,8 @@ class _SearchViewState extends State<SearchView> {
   }
 
   Widget _recentRow(ChatSummary chat) {
-    return GestureDetector(
+    return AppInteractiveSurface(
       key: ValueKey('search-recent-${chat.id}'),
-      behavior: HitTestBehavior.opaque,
       onTap: () => unawaited(_openRecent(chat)),
       onLongPress: () => unawaited(_confirmRemoveRecent(chat)),
       onSecondaryTap: () => unawaited(_confirmRemoveRecent(chat)),
@@ -2253,7 +2322,7 @@ class _SearchViewState extends State<SearchView> {
       child: const SizedBox(
         width: 22,
         height: 22,
-        child: CupertinoActivityIndicator(radius: 11),
+        child: AppActivityIndicator(size: 22),
       ),
     );
   }
@@ -2356,8 +2425,7 @@ class _SearchViewState extends State<SearchView> {
   Widget _tabButton(SearchTab tab) {
     final c = context.colors;
     final selected = _tab == tab;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: () {
         if (_tab == tab) return;
         setState(() => _tab = tab);

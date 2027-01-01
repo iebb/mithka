@@ -4,7 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/chat/admin/group_administration_view.dart';
 import 'package:mithka/chat/admin/group_management_view.dart';
 import 'package:mithka/components/app_icons.dart';
-import 'package:mithka/components/ui_components.dart' show AppSwitch;
+import 'package:mithka/components/ui_components.dart'
+    show AppSwitch, HeaderIconAction;
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/settings/profile_account/edit_field_view.dart';
 import 'package:mithka/tdlib/td_client.dart';
@@ -240,10 +241,8 @@ void main() {
     expect(plus, findsOneWidget);
     expect(
       tester
-          .widget<GestureDetector>(
-            find
-                .ancestor(of: plus, matching: find.byType(GestureDetector))
-                .first,
+          .widget<HeaderIconAction>(
+            find.ancestor(of: plus, matching: find.byType(HeaderIconAction)),
           )
           .onTap,
       isNull,
@@ -270,10 +269,8 @@ void main() {
     expect(plus, findsOneWidget);
     expect(
       tester
-          .widget<GestureDetector>(
-            find
-                .ancestor(of: plus, matching: find.byType(GestureDetector))
-                .first,
+          .widget<HeaderIconAction>(
+            find.ancestor(of: plus, matching: find.byType(HeaderIconAction)),
           )
           .onTap,
       isNotNull,

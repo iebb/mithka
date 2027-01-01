@@ -338,6 +338,9 @@ class RemoteAssistBar extends StatelessWidget {
   final VoidCallback onStop;
   final ValueChanged<bool> onControlChanged;
 
+  /// Buttons take what their words need, the sentence gets the rest.
+  static const _buttonLimit = BoxConstraints(maxWidth: 180);
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -371,26 +374,32 @@ class RemoteAssistBar extends StatelessWidget {
             ),
             if (state.canControl) ...[
               const SizedBox(width: AppSpacing.md),
-              RemoteAssistBarButton(
-                key: const ValueKey('remote-assist-bar-pause'),
-                icon: state.controlling
-                    ? HeroAppIcons.pause
-                    : HeroAppIcons.play,
-                label: AppStrings.t(
-                  state.controlling
-                      ? AppStringKeys.remoteAssistPauseControl
-                      : AppStringKeys.remoteAssistResumeControl,
+              ConstrainedBox(
+                constraints: _buttonLimit,
+                child: RemoteAssistBarButton(
+                  key: const ValueKey('remote-assist-bar-pause'),
+                  icon: state.controlling
+                      ? HeroAppIcons.pause
+                      : HeroAppIcons.play,
+                  label: AppStrings.t(
+                    state.controlling
+                        ? AppStringKeys.remoteAssistPauseControl
+                        : AppStringKeys.remoteAssistResumeControl,
+                  ),
+                  onTap: () => onControlChanged(!state.controlling),
                 ),
-                onTap: () => onControlChanged(!state.controlling),
               ),
             ],
             const SizedBox(width: AppSpacing.md),
-            RemoteAssistBarButton(
-              key: const ValueKey('remote-assist-bar-stop'),
-              icon: HeroAppIcons.xmark,
-              label: AppStrings.t(AppStringKeys.remoteAssistStop),
-              destructive: true,
-              onTap: onStop,
+            ConstrainedBox(
+              constraints: _buttonLimit,
+              child: RemoteAssistBarButton(
+                key: const ValueKey('remote-assist-bar-stop'),
+                icon: HeroAppIcons.xmark,
+                label: AppStrings.t(AppStringKeys.remoteAssistStop),
+                destructive: true,
+                onTap: onStop,
+              ),
             ),
           ],
         ),
@@ -435,7 +444,14 @@ class RemoteAssistBarButton extends StatelessWidget {
           children: [
             AppIcon(icon, size: 14, color: ink),
             const SizedBox(width: AppSpacing.xs),
-            Text(label, style: AppTextStyle.footnote(ink)),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.footnote(ink),
+              ),
+            ),
           ],
         ),
       ),

@@ -640,6 +640,7 @@ class HeroAppIcons {
   );
   static const expand = AppIconData(HeroiconsOutline.arrowsPointingOut);
   static const eye = AppIconData(HeroiconsOutline.eye);
+  static const fire = AppIconData(HeroiconsOutline.fire);
   static const eyeSlash = AppIconData(HeroiconsOutline.eyeSlash);
   static const faceScan = AppIconData(HeroiconsOutline.viewfinderCircle);
   static const faceSmile = AppIconData(HeroiconsOutline.faceSmile);

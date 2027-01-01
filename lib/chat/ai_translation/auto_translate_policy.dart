@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../settings/ai_translation/translation_controller.dart';
 import '../../tdlib/td_models.dart';
 
@@ -28,7 +30,7 @@ const _languageDetectionIgnoredEntityTypes = <String>{
 
 String automaticTranslationLanguageText(ChatMessage message) {
   if (!_hasTranslatableText(message)) return '';
-  var text = message.text.length > 256
+  final text = message.text.length > 256
       ? message.text.substring(0, 256)
       : message.text;
   final ranges =
@@ -47,11 +49,16 @@ String automaticTranslationLanguageText(ChatMessage message) {
           )
           .where((range) => range.end > range.start)
           .toList()
-        ..sort((a, b) => b.start.compareTo(a.start));
+        ..sort((a, b) => a.start.compareTo(b.start));
+  // Ranges may overlap: an emoji inside a link counts as both.
+  final kept = StringBuffer();
+  var at = 0;
   for (final range in ranges) {
-    text = text.replaceRange(range.start, range.end, '');
+    if (range.start > at) kept.write(text.substring(at, range.start));
+    at = math.max(at, range.end);
   }
-  return text.trim();
+  kept.write(text.substring(at));
+  return kept.toString().trim();
 }
 
 /// One message the language classifier may look at. The message id is kept so

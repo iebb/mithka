@@ -26,6 +26,7 @@ extension ChatViewModelUpdates on ChatViewModel {
         }
         final message = _parseMessage(raw);
         if (message == null) return;
+        if (!message.isOutgoing) pendingReply.clear();
         final senderId = message.senderId;
         if (isBotApiAccount &&
             !botApiBotToBotAccessObserved &&
@@ -88,6 +89,7 @@ extension ChatViewModelUpdates on ChatViewModel {
         if (mediaContentUpdateNeedsRefresh(
           contentType: content.type,
           isSending: _isSending(messageId),
+          shownType: _messageRefs(messageId).firstOrNull?.contentType,
         )) {
           unawaited(_refreshMessage(messageId));
         } else if (content.type == 'messageVideo') {
@@ -95,16 +97,7 @@ extension ChatViewModelUpdates on ChatViewModel {
         }
         if (content.type == 'messageChatSetBackground' ||
             content.type == 'messageChatSetTheme') {
-          unawaited(_refreshMessage(messageId));
           return;
-        }
-        // A gift's state (converted, upgraded, refunded, an offer's answer)
-        // changes in place, and so does a transfer's transaction once it is
-        // sent; re-read them so `ChatMessage.gift` / `.gramTransfer` stay
-        // current.
-        if (TDParse.isGiftContent(content.type) ||
-            content.type == MessageGramTransfer.contentType) {
-          unawaited(_refreshMessage(messageId));
         }
         _replaceText(
           messageId,
@@ -168,6 +161,19 @@ extension ChatViewModelUpdates on ChatViewModel {
         _setUnreadReactionCount(
           update.integer('unread_reaction_count') ?? unreadReactionCount,
         );
+
+      case 'updateChatUnreadPollVoteCount':
+      case 'updateMessageContainsUnreadPollVotes':
+        if (update.int64('chat_id') != chatId) return;
+        for (final message in _messageRefs(update.int64('message_id') ?? 0)) {
+          message.hasUnreadPollVotes =
+              update.boolean('contains_unread_poll_votes') ?? false;
+        }
+        // The count is the whole chat's; a topic shows none.
+        final votes = update.integer('unread_poll_vote_count') ?? 0;
+        if (isForumTopicTranscript || votes == unreadPollVoteCount) return;
+        unreadPollVoteCount = votes;
+        notifyListeners();
 
       case 'updateMessageUnreadReactions':
         if (update.int64('chat_id') != chatId) return;
@@ -321,7 +327,36 @@ extension ChatViewModelUpdates on ChatViewModel {
         firstContactInfo = ChatFirstContactInfo.fromActionBar(
           update.obj('action_bar'),
         );
+        notices = notices.after(update);
         notifyListeners();
+
+      case 'updateChatPendingJoinRequests' || 'updateChatVideoChat':
+        if (update.int64('chat_id') != chatId) return;
+        notices = notices.after(update);
+        notifyListeners();
+
+      case 'updatePendingMessage':
+        if (update.int64('chat_id') != chatId) return;
+        _applyPendingReply(update);
+
+      case 'updateChatHasScheduledMessages':
+        if (update.int64('chat_id') != chatId) return;
+        hasScheduledMessages =
+            update.boolean('has_scheduled_messages') ?? false;
+        notifyListeners();
+
+      case 'updateMessageFactCheck':
+        if (update.int64('chat_id') != chatId) return;
+        final factCheckId = update.int64('message_id');
+        if (factCheckId == null) return;
+        for (final message in _messageRefs(factCheckId)) {
+          message.factCheck = MessageFactCheck.parse(update.obj('fact_check'));
+        }
+        _notifyLocalizedMessages([factCheckId]);
+
+      case 'updateChatReplyMarkup':
+        if (update.int64('chat_id') != chatId) return;
+        _applyBotKeyboard(update.obj('reply_markup_message'));
 
       case 'updateChatBusinessBotManageBar':
         if (update.int64('chat_id') != chatId) return;
@@ -517,6 +552,7 @@ extension ChatViewModelUpdates on ChatViewModel {
         if (!isGroup && user.int64('id') == peerUserId) {
           _applyPeerBotCapabilities(user);
           _applyPeerUserUpdate(user);
+          _applyPeerTrust(user);
         }
         _applySenderUserUpdate(user);
 
@@ -542,8 +578,16 @@ extension ChatViewModelUpdates on ChatViewModel {
             unawaited(loadForumTopics());
           }
         }
+        _applyPeerTrust(supergroup);
         _setPaidMessageStarCount(_paidMessageStars(supergroup));
         _reapplyGroupStatus(supergroup.obj('status'));
+
+      case 'updateChatOnlineMemberCount':
+        if (update.int64('chat_id') != chatId) return;
+        final online = update.integer('online_member_count') ?? 0;
+        if (online == onlineMemberCount) return;
+        onlineMemberCount = online;
+        _notifyComposerNeutral();
 
       case 'updateChatPermissions':
         if (update.int64('chat_id') != chatId || !isGroup) return;
@@ -612,14 +656,19 @@ extension ChatViewModelUpdates on ChatViewModel {
         if (update.int64('chat_id') != chatId) return;
         final mid = update.int64('message_id');
         if (mid == null) return;
-        final rows = TDParse.messageButtonRows(update.obj('reply_markup'));
+        final rows = TDParse.inlineButtonRows(update.obj('reply_markup'));
         final targets = _messageRefs(mid);
         if (targets.isEmpty) return;
         // One lookup and one notify for the whole edit: the button rows used
         // to be applied through a second scan that notified on its own.
         var edited = false;
         for (final message in targets) {
-          if (!identical(message.buttonRows, rows)) {
+          // A bill or a game keeps its own button when the bot has none.
+          final keepsOwnButton =
+              rows.isEmpty &&
+              (message.contentType == 'messageInvoice' ||
+                  message.contentType == 'messageGame');
+          if (!keepsOwnButton && !identical(message.buttonRows, rows)) {
             message.buttonRows = rows;
             ++message.keyboardRevision;
             edited = true;
@@ -665,6 +714,11 @@ extension ChatViewModelUpdates on ChatViewModel {
           _notifyLocalizedMessages([mid]);
         }
 
+      case 'updateMessageContentOpened':
+        if (update.int64('chat_id') != chatId) return;
+        final openedId = update.int64('message_id');
+        if (openedId != null) _markContentOpened(openedId);
+
       case 'updateAvailableMessageEffects':
         final ids = <int>{
           ...?update.int64Array('reaction_effect_ids'),
@@ -672,7 +726,11 @@ extension ChatViewModelUpdates on ChatViewModel {
         };
         unawaited(_resolveMessageEffects(ids));
 
-      case 'updateBlockMessageSender':
+      case 'updateChatBlockList':
+        if (update.int64('chat_id') == chatId) {
+          notices = notices.after(update);
+          notifyListeners();
+        }
         // Invalidate blocked-user cache so the hide-on-block toggle
         // takes effect immediately without app restart.
         _aiReplyBlockedSenderKeysFuture = null;
@@ -1120,7 +1178,7 @@ extension ChatViewModelUpdates on ChatViewModel {
     final blockedUserService = BlockedUserService.shared;
     // The full pass re-evaluates blockedByUser for the whole transcript. The
     // other inputs to it announce themselves (KeywordBlocker notifies,
-    // updateBlockMessageSender reloads), but this toggle does not, so a change
+    // updateChatBlockList reloads), but this toggle does not, so a change
     // has to fall back.
     if (blockedUserService.enabled != _marksBlockedUsers) {
       _applyKeywordFilter();
@@ -2040,8 +2098,53 @@ extension ChatViewModelUpdates on ChatViewModel {
           if (message.serviceUserIds.isNotEmpty) {
             _resolveDeleteMemberServiceText(message);
           }
+        default:
+          // A channel's posts have no visible author.
+          if (!isChannel &&
+              message.serviceUserIds.isNotEmpty &&
+              TDParse.actorServiceTypes.contains(message.contentType)) {
+            unawaited(_nameServiceActor(message));
+          }
       }
     }
+  }
+
+  Future<String> _serviceUserName(int userId) async {
+    try {
+      return TDParse.userName(
+        TdUserIndex.shared.userFor(_client.activeSlot, userId) ??
+            await _client.query({'@type': 'getUser', 'user_id': userId}),
+      );
+    } catch (_) {
+      return '';
+    }
+  }
+
+  Future<void> _nameServiceActor(ChatMessage message) async {
+    final what = message.text;
+    final name = message.isOutgoing
+        ? AppStrings.t(AppStringKeys.chatMeLabel)
+        : await _serviceUserName(message.serviceUserIds.first);
+    if (_isDisposed || name.isEmpty || what.isEmpty) return;
+    _setServiceText(
+      message,
+      AppStrings.t(AppStringKeys.chatServiceActor, {
+        'value1': name,
+        'value2': what,
+      }),
+      from: what,
+    );
+  }
+
+  /// Puts [text] on the banner that is in the transcript now. With [from] only
+  /// while it still reads that, so a name is not put in front of it twice.
+  void _setServiceText(ChatMessage message, String text, {String? from}) {
+    _ensureMessageIndexes();
+    final target = _messagesById[message.id];
+    if (target == null || target.text == text) return;
+    if (from != null && target.text != from) return;
+    target.text = text;
+    _scheduleCoalescedNotify();
   }
 
   Future<void> _resolveCommunityServiceText(ChatMessage message) async {
@@ -2112,20 +2215,22 @@ extension ChatViewModelUpdates on ChatViewModel {
             'value1': message.serviceUserIds.length - names.length,
           })
         : '';
-    final text = AppStrings.t(
-      isChannel
-          ? AppStringKeys.chatUsersJoinedChannel
-          : AppStringKeys.chatUsersJoinedGroup,
-      {
-        'value1': names.join(AppStrings.t(AppStringKeys.listSeparator)),
-        'value2': suffix,
-      },
+    final joined = names.join(AppStrings.t(AppStringKeys.listSeparator));
+    final host = await _otherServiceActor(message);
+    _setServiceText(
+      message,
+      host.isNotEmpty
+          ? AppStrings.t(AppStringKeys.chatUserAddedUsers, {
+              'value1': host,
+              'value2': '$joined$suffix',
+            })
+          : AppStrings.t(
+              isChannel
+                  ? AppStringKeys.chatUsersJoinedChannel
+                  : AppStringKeys.chatUsersJoinedGroup,
+              {'value1': joined, 'value2': suffix},
+            ),
     );
-    _ensureMessageIndexes();
-    final target = _messagesById[message.id];
-    if (target == null || target.text == text) return;
-    target.text = text;
-    _scheduleCoalescedNotify();
   }
 
   Future<void> _resolveBoostServiceText(ChatMessage message) async {
@@ -2153,25 +2258,40 @@ extension ChatViewModelUpdates on ChatViewModel {
 
   Future<void> _resolveDeleteMemberServiceText(ChatMessage message) async {
     if (message.serviceUserIds.isEmpty) return;
-    try {
-      final user = await _client.query({
-        '@type': 'getUser',
-        'user_id': message.serviceUserIds.first,
-      });
-      final name = TDParse.userName(user);
-      if (name.isEmpty) return;
-      final text = AppStrings.t(
-        isChannel
-            ? AppStringKeys.chatUserLeftChannel
-            : AppStringKeys.chatUserLeftGroup,
-        {'value1': name},
-      );
-      _ensureMessageIndexes();
-      final target = _messagesById[message.id];
-      if (target == null || target.text == text) return;
-      target.text = text;
-      _scheduleCoalescedNotify();
-    } catch (_) {}
+    final name = await _serviceUserName(message.serviceUserIds.first);
+    if (name.isEmpty) return;
+    final host = await _otherServiceActor(message);
+    _setServiceText(
+      message,
+      host.isNotEmpty
+          ? AppStrings.t(AppStringKeys.chatUserRemovedUser, {
+              'value1': host,
+              'value2': name,
+            })
+          : AppStrings.t(
+              isChannel
+                  ? AppStringKeys.chatUserLeftChannel
+                  : AppStringKeys.chatUserLeftGroup,
+              {'value1': name},
+            ),
+    );
+  }
+
+  /// Who added or removed someone else; empty when people came or went by
+  /// themselves, and in channels, where nobody is told.
+  Future<String> _otherServiceActor(ChatMessage message) async {
+    final actor = message.senderId;
+    if (isChannel ||
+        message.contentType == 'messageChatJoinByLink' ||
+        message.contentType == 'messageChatJoinByRequest' ||
+        actor == null ||
+        actor <= 0 ||
+        message.serviceUserIds.contains(actor)) {
+      return '';
+    }
+    return message.isOutgoing
+        ? AppStrings.t(AppStringKeys.chatMeLabel)
+        : _serviceUserName(actor);
   }
 
   Future<void> _resolveSender(int senderId) async {

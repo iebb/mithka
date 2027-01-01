@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/desktop_affordances.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 
@@ -57,7 +59,7 @@ class MessageReplyCountBadge extends StatelessWidget {
           : GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onTap,
-              child: badge,
+              child: TapCursor(child: badge),
             ),
     );
   }

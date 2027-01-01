@@ -9,6 +9,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../components/app_confirm_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/currency_text.dart';
 import '../../tdlib/json_helpers.dart';
@@ -596,7 +597,12 @@ class _TelegramInvoiceCheckoutViewState
       if (tipAmount < 0 || tipAmount > maxTip) {
         throw TelegramPaymentException(
           'tip_invalid',
-          'The tip must be between 0 and ${formatMinorCurrency(invoice?.str('currency') ?? '', maxTip)}.',
+          AppStrings.t(AppStringKeys.telegramInvoiceCheckoutTipLimit, {
+            'value1': formatMinorCurrency(
+              invoice?.str('currency') ?? '',
+              maxTip,
+            ),
+          }),
         );
       }
       final credentials = _isStarPayment ? null : await _resolveCredentials();
@@ -1028,6 +1034,7 @@ class _StripeCardEntryViewState extends State<StripeCardEntryView> {
                             controller: _expiration,
                             label: 'MM/YY',
                             keyboardType: TextInputType.number,
+                            inputFormatters: const [CardExpiryFormatter()],
                             autofillHints: const [
                               AutofillHints.creditCardExpirationDate,
                             ],
@@ -1360,6 +1367,34 @@ class _CheckoutCard extends StatelessWidget {
   );
 }
 
+/// Writes a card's expiry date as MM/YY. The number keyboard of a phone has no
+/// slash, so it is put in after the month.
+class CardExpiryFormatter extends TextInputFormatter {
+  const CardExpiryFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    var source = newValue.text.trim();
+    if (RegExp(r'^\d\s*/').hasMatch(source)) source = '0$source';
+    var digits = source.replaceAll(RegExp(r'\D'), '');
+    // Autofill may bring the year in full: 12/2028.
+    if (digits.length == 6 && digits.startsWith('20', 2)) {
+      digits = digits.replaceRange(2, 4, '');
+    }
+    if (digits.length > 4) digits = digits.substring(0, 4);
+    final text = digits.length <= 2
+        ? digits
+        : '${digits.substring(0, 2)}/${digits.substring(2)}';
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+}
+
 class _PaymentField extends StatelessWidget {
   const _PaymentField({
     required this.controller,
@@ -1370,11 +1405,13 @@ class _PaymentField extends StatelessWidget {
     this.autofillHints,
     this.autofocus = false,
     this.onSubmitted,
+    this.inputFormatters,
   });
 
   final TextEditingController controller;
   final String label;
   final TextInputType? keyboardType;
+  final List<TextInputFormatter>? inputFormatters;
   final bool obscureText;
   final TextCapitalization capitalization;
   final Iterable<String>? autofillHints;
@@ -1393,6 +1430,7 @@ class _PaymentField extends StatelessWidget {
       child: TextField(
         controller: controller,
         keyboardType: keyboardType,
+        inputFormatters: inputFormatters,
         obscureText: obscureText,
         textCapitalization: capitalization,
         autofillHints: autofillHints,
@@ -1427,8 +1465,7 @@ class _ChoiceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       child: Container(
         constraints: const BoxConstraints(minHeight: 58),
@@ -1525,8 +1562,8 @@ class _ToggleRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1561,8 +1598,7 @@ class _ToggleRow extends StatelessWidget {
                       ).copyWith(height: 1.3),
                     ),
                   if (linkLabel != null)
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
+                    AppInteractiveSurface(
                       onTap: onLinkTap,
                       child: Padding(
                         padding: const EdgeInsets.only(top: 4, bottom: 2),
@@ -1592,8 +1628,8 @@ class _SuggestionChip extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  Widget build(BuildContext context) => AppInteractiveSurface(
+    borderRadius: BorderRadius.circular(AppRadius.control),
     onTap: onTap,
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -1667,8 +1703,8 @@ class _DialogAction extends StatelessWidget {
   final Color? foreground;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  Widget build(BuildContext context) => AppInteractiveSurface(
+    borderRadius: BorderRadius.circular(AppRadius.card),
     onTap: onTap,
     child: Container(
       constraints: const BoxConstraints(minWidth: 82, minHeight: 42),

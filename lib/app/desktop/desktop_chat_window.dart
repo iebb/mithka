@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -15,9 +16,11 @@ import '../../chat/chat_view.dart';
 import '../../chat/chat_view_model.dart';
 import '../../chat/composer/composer_panel_metrics.dart';
 import '../../chat/desktop_chat_context_pane.dart';
+import '../../chat/favorite_sticker_store.dart';
 import '../../chat/links_search/link_preview_fixer.dart';
 import '../../chat/media/music_player_controller.dart';
 import '../../chats/chat_folder_tag_controller.dart';
+import '../../components/app_actions.dart';
 import '../../components/settings_window_chrome.dart';
 import '../../config/build_flags.dart';
 import '../../history/message_history_settings.dart';
@@ -220,6 +223,9 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
       ..initialize(widget.prefs)
       ..addListener(_handleHiddenSendersChanged);
     CountryMessageFilter.shared.initialize(widget.prefs);
+    FavoriteStickerStore.shared
+      ..initialize(widget.prefs)
+      ..setActiveAccountUserId(widget.arguments.accountUserId);
     MusicPlayerController.shared.initialize(widget.prefs);
     // Telegram §1.4 surfaces in a popped-out chat window: ghost bubbles and
     // the mirror-driven reply anchors read these two singletons. They are
@@ -260,6 +266,10 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
         _readingHiddenSenders = true;
         HiddenSenderStore.shared.initialize(widget.prefs);
         _readingHiddenSenders = false;
+        KeywordBlocker.shared.initialize(widget.prefs);
+        CountryMessageFilter.shared.initialize(widget.prefs);
+        LinkPreviewFixer.shared.initialize(widget.prefs);
+        FavoriteStickerStore.shared.syncSwitch(widget.prefs);
         // Settings changed in the primary window (ghost rendering, badge
         // style…): re-seed the §1.4 singletons from the reloaded prefs so
         // this window converges instead of keeping its boot-time values.
@@ -387,6 +397,7 @@ class _DesktopChatWindowAppState extends State<DesktopChatWindowApp>
           notify: false,
         );
         return MaterialApp(
+          actions: appActions,
           navigatorKey: appNavigatorKey,
           title: widget.arguments.title,
           debugShowCheckedModeBanner: false,

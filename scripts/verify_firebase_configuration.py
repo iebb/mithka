@@ -71,6 +71,30 @@ def check_ios(path, options):
     require_equal(native.get("BUNDLE_ID"), BUNDLE, "bundle")
 
 
+def write_macos_config(path, options, bundle_id):
+    # Both Apple targets use one Firebase registration. Produce the default
+    # resource for early Analytics events from the checked-in public SDK options.
+    require_equal(bundle_id, options.get("iosBundleId"), "macOS bundle")
+    require_equal(bundle_id, BUNDLE, "macOS bundle")
+    if not re.fullmatch(r"1:[0-9]+:ios:[0-9a-fA-F]+", options["appId"]):
+        raise ValueError("Expected an Apple Firebase registration")
+    native = {
+        "PLIST_VERSION": "1",
+        "PROJECT_ID": options["projectId"],
+        "GOOGLE_APP_ID": options["appId"],
+        "GCM_SENDER_ID": options["messagingSenderId"],
+        "API_KEY": options["apiKey"],
+        "BUNDLE_ID": bundle_id,
+        "STORAGE_BUCKET": options["storageBucket"],
+        "IS_ADS_ENABLED": False,
+        "IS_GCM_ENABLED": False,
+        "IS_ANALYTICS_ENABLED": True,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(plistlib.dumps(native))
+    check_ios(path, options)
+
+
 def check_android(path, options):
     native = json.loads(path.read_text(encoding="utf-8"))
     matches = [
@@ -145,14 +169,21 @@ def check_apk(apk, options):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--platform", choices=("android", "ios"), required=True)
+    parser.add_argument("--platform", choices=("android", "ios", "macos"), required=True)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--ios-app", type=Path)
     parser.add_argument("--apk", type=Path)
+    parser.add_argument("--macos-output", type=Path)
+    parser.add_argument("--bundle-id")
     args = parser.parse_args()
     try:
-        options = options_for(args.root, args.platform)
-        if args.platform == "ios":
+        apple = args.platform in ("ios", "macos")
+        options = options_for(args.root, "ios" if apple else args.platform)
+        if args.platform == "macos":
+            if not args.macos_output:
+                parser.error("--macos-output is required for macOS")
+            write_macos_config(args.macos_output, options, args.bundle_id)
+        elif args.platform == "ios":
             check_ios(args.root / "ios/Runner/GoogleService-Info.plist", options)
             if args.ios_app:
                 check_ios(args.ios_app / "GoogleService-Info.plist", options)

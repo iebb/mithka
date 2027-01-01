@@ -10,10 +10,13 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../chat/media/file_opener.dart';
 import '../components/app_confirm_dialog.dart';
 import '../components/app_icons.dart';
+import '../components/labeled_tap.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../config/build_flags.dart';
@@ -337,14 +340,17 @@ class _MessageHistoryViewState extends State<MessageHistoryView> {
           ? AppStringKeys.historyTitle.l10n(context)
           : _chatLabel(chatId),
       onBack: () => Navigator.of(context).pop(),
-      trailingIcon: HeroAppIcons.trash,
-      // Unfiltered: the header clears everything. Filtered: it clears the
-      // chat in view, which is the narrower clear the user is looking at.
-      onTrailing: !hasHistory
-          ? null
-          : chatId == null
-          ? _confirmClearAll
-          : () => unawaited(_confirmClearChat(chatId)),
+      trailing: HeaderIconAction(
+        icon: HeroAppIcons.trash,
+        label: AppStringKeys.searchHistoryClearAction,
+        // Unfiltered: the header clears everything. Filtered: it clears the
+        // chat in view, which is the narrower clear the user is looking at.
+        onTap: !hasHistory
+            ? null
+            : chatId == null
+            ? _confirmClearAll
+            : () => unawaited(_confirmClearChat(chatId)),
+      ),
       child: chatId == null
           ? _buildChatList(context)
           : _buildChatEntries(context, chatId),
@@ -557,8 +563,9 @@ class _EntryDeleteButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return LabeledTap(
+      label: AppStrings.t(AppStringKeys.chatDelete),
+      borderRadius: BorderRadius.circular(AppRadius.md),
       onTap: onDelete,
       child: SizedBox(
         width: 30,

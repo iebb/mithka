@@ -21,10 +21,14 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mithka/platform/app_haptics.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
+import '../../components/desktop_affordances.dart';
 import '../../components/strip_arrows.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_motion.dart';
@@ -181,20 +185,22 @@ class StandardEmojiPaneState extends State<StandardEmojiPane> {
         return Column(
           children: [
             Expanded(
-              child: CustomScrollView(
-                key: const ValueKey('emojiStandardGrid'),
-                controller: _controller,
-                slivers: [
-                  const SliverToBoxAdapter(child: SizedBox(height: 8)),
-                  ...standardEmojiSectionSlivers(
-                    context: context,
-                    columns: columns,
-                    hasRecents: hasRecents,
-                    insert: _insert,
-                    insertCustom: _insertCustom,
-                  ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 8)),
-                ],
+              child: TapCursor(
+                child: CustomScrollView(
+                  key: const ValueKey('emojiStandardGrid'),
+                  controller: _controller,
+                  slivers: [
+                    const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                    ...standardEmojiSectionSlivers(
+                      context: context,
+                      columns: columns,
+                      hasRecents: hasRecents,
+                      insert: _insert,
+                      insertCustom: _insertCustom,
+                    ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                  ],
+                ),
               ),
             ),
             _EmojiCategoryStrip(
@@ -295,21 +301,24 @@ List<Widget> standardEmojiSectionSlivers({
 Widget emojiSectionHeader(String label) {
   return Builder(
     builder: (context) => SliverToBoxAdapter(
-      child: SizedBox(
-        key: ValueKey('emojiSectionHeader-$label'),
-        height: emojiSectionHeaderExtent,
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Padding(
-            padding: const EdgeInsetsDirectional.only(start: 14, top: 6),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: context.colors.textSecondary,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.basic,
+        child: SizedBox(
+          key: ValueKey('emojiSectionHeader-$label'),
+          height: emojiSectionHeaderExtent,
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 14, top: 6),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: context.colors.textSecondary,
+                ),
               ),
             ),
           ),
@@ -439,23 +448,20 @@ class _EmojiCategoryStripState extends State<_EmojiCategoryStrip> {
     required Color selectedColor,
     required Color unselectedColor,
   }) {
-    return Semantics(
-      button: true,
+    return AppInteractiveSurface(
+      key: ValueKey('emojiCategoryStrip-$section'),
+      semanticLabel: label,
       selected: selected,
-      label: label,
-      child: GestureDetector(
-        key: ValueKey('emojiCategoryStrip-$section'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => widget.onTap(section),
-        child: SizedBox(
-          width: _buttonExtent,
-          height: 46,
-          child: Center(
-            child: AppIcon(
-              icon,
-              size: 22,
-              color: selected ? selectedColor : unselectedColor,
-            ),
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      onTap: () => widget.onTap(section),
+      child: SizedBox(
+        width: _buttonExtent,
+        height: 46,
+        child: Center(
+          child: AppIcon(
+            icon,
+            size: 22,
+            color: selected ? selectedColor : unselectedColor,
           ),
         ),
       ),

@@ -21,19 +21,30 @@ import '../../theme/app_theme.dart';
 Future<T?> showDesktopPanel<T>(
   BuildContext context, {
   required WidgetBuilder builder,
-}) => showGeneralDialog<T>(
-  context: context,
-  barrierDismissible: true,
+}) => Navigator.of(
+  context,
+  rootNavigator: true,
+).push<T>(desktopPanelRoute<T>(context, builder: builder));
+
+/// A caller tied to an account can remove this exact route on sign-out,
+/// even when another dialog is above it.
+RawDialogRoute<T> desktopPanelRoute<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  Size size = const Size(600, 560),
+}) => RawDialogRoute<T>(
   barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
   barrierColor: const Color(0x66000000),
   transitionDuration: const Duration(milliseconds: 160),
   transitionBuilder: (_, animation, _, child) =>
       FadeTransition(opacity: animation, child: child),
-  pageBuilder: (context, _, _) => _DesktopPanel(builder: builder),
+  pageBuilder: (context, _, _) => _DesktopPanel(builder: builder, size: size),
 );
 
 class _DesktopPanel extends StatefulWidget {
-  const _DesktopPanel({required this.builder});
+  const _DesktopPanel({required this.builder, required this.size});
+
+  final Size size;
 
   final WidgetBuilder builder;
 
@@ -61,9 +72,6 @@ class _PanelDepth extends NavigatorObserver {
 }
 
 class _DesktopPanelState extends State<_DesktopPanel> {
-  static const double _width = 600;
-  static const double _height = 560;
-
   final _depth = _PanelDepth();
   final _navigator = GlobalKey<NavigatorState>();
 
@@ -85,8 +93,14 @@ class _DesktopPanelState extends State<_DesktopPanel> {
       onDismiss: () => unawaited(_escape()),
       child: Center(
         child: Container(
-          width: math.min(_width, window.width - AppSpacing.section * 2),
-          height: math.min(_height, window.height - AppSpacing.section * 2),
+          width: math.min(
+            widget.size.width,
+            window.width - AppSpacing.section * 2,
+          ),
+          height: math.min(
+            widget.size.height,
+            window.height - AppSpacing.section * 2,
+          ),
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: c.groupedBackground,

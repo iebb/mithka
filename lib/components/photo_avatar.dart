@@ -9,11 +9,13 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+
 import 'package:cineplay/video_player.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
+
 import '../app/performance_metrics.dart';
 import '../l10n/app_localizations.dart';
 import '../media/looping_media_playback.dart';
@@ -25,6 +27,8 @@ import '../theme/app_theme.dart';
 import '../theme/theme_controller.dart';
 import 'app_icons.dart';
 import 'app_interactive_surface.dart';
+import 'natural_layout_builder.dart';
+import 'ui_components.dart';
 
 /// Sizes its child to the avatar box, clips it to a circle or rounded square,
 /// and optionally fills the shape and centres the child inside it.
@@ -1148,7 +1152,7 @@ class _TDImageState extends State<TDImage> {
     // performLayout re-enters the build phase on every relayout.
     final Widget child = widget.cacheWidth != null && widget.cacheHeight != null
         ? _image(context, widget.cacheWidth, widget.cacheHeight)
-        : LayoutBuilder(
+        : NaturalLayoutBuilder(
             builder: (context, constraints) => _image(
               context,
               widget.cacheWidth ??
@@ -1303,15 +1307,10 @@ class _MediaLoadingProgress extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              SizedBox(
-                width: 46,
-                height: 46,
-                child: CircularProgressIndicator(
-                  value: value != null && value > 0 && value < 1 ? value : null,
-                  strokeWidth: 3,
-                  valueColor: const AlwaysStoppedAnimation(Colors.white),
-                  backgroundColor: Colors.white.withValues(alpha: 0.24),
-                ),
+              AppProgressRing(
+                value: value != null && value > 0 && value < 1 ? value : null,
+                size: 46,
+                color: const Color(0xFFFFFFFF),
               ),
               if (text != null)
                 Text(

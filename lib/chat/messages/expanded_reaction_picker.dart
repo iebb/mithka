@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/widgets.dart';
 
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/labeled_tap.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
@@ -153,9 +154,8 @@ class _ExpandedReactionPickerState extends State<ExpandedReactionPicker> {
     itemCount: reactions.length,
     itemBuilder: (context, index) {
       final reaction = reactions[index];
-      return GestureDetector(
+      return AppInteractiveSurface(
         key: ValueKey('expanded-reaction-${reaction.storageValue}'),
-        behavior: HitTestBehavior.opaque,
         onTap: () => widget.onReaction(reaction),
         child: Center(
           child: reaction.isCustom

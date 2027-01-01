@@ -8,13 +8,14 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'package:flutter/cupertino.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../app/deep_link_service.dart';
 import '../app/ipad_window_chrome.dart';
 import '../app/scaled_app_view.dart';
@@ -22,10 +23,12 @@ import '../app/top_corner_cluster.dart';
 import '../bot_api/bot_api_account.dart';
 import '../bot_api/bot_api_client.dart';
 import '../bot_api/bot_api_endpoint_config.dart';
+import '../components/app_anchored_menu.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/brand_mark.dart';
 import '../components/country_flag.dart';
+import '../components/desktop_affordances.dart';
 import '../components/ui_components.dart';
 import '../platform/adaptive_platform.dart';
 import '../platform/ohos_support.dart';
@@ -192,6 +195,7 @@ class _LoginViewState extends State<LoginView> {
   // When true, show the phone-number step even though TDLib is still at a later
   // auth state — lets the user back out of QR / code / 2FA to fix the number.
   bool _forcePhone = false;
+  final _backKey = GlobalKey(debugLabel: 'Login back');
 
   String get _phoneDigits => _phone.text.replaceAll(RegExp(r'[^0-9]'), '');
   Country? get _detectedCountry => Country.match(_phoneDigits);
@@ -736,80 +740,98 @@ class _LoginViewState extends State<LoginView> {
       child: Padding(
         padding: const EdgeInsets.all(3),
         child: LayoutBuilder(
-          builder: (context, constraints) => Row(
-            children: [
-              for (final method in _LoginMethod.values)
-                AnimatedContainer(
-                  duration: AppMotion.duration(context, AppMotion.quick),
-                  curve: AppMotion.standard,
-                  width:
-                      constraints.maxWidth *
-                      (active == null
-                          ? 1 / 3
-                          : active == method
-                          ? 1 / 2
-                          : 1 / 4),
-                  child: Tooltip(
-                    message: AppStrings.t(method.label),
-                    excludeFromSemantics: true,
-                    child: AppInteractiveSurface(
-                      key: ValueKey('login-method-${method.name}'),
-                      semanticLabel: AppStrings.t(method.label),
-                      selected: active == method,
-                      enabled:
-                          switchable &&
-                          (telegramReady || method == _LoginMethod.botToken),
-                      onTap: () => _selectMethod(auth, method),
-                      borderRadius: BorderRadius.circular(AppRadius.control),
-                      child: AnimatedContainer(
-                        duration: AppMotion.duration(context, AppMotion.quick),
-                        curve: AppMotion.standard,
-                        constraints: const BoxConstraints(
-                          minHeight: _TouchLoginMetrics.controlHeight,
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        decoration: BoxDecoration(
-                          color: active == method ? c.background : null,
-                          borderRadius: BorderRadius.circular(
-                            AppRadius.control,
+          builder: (context, constraints) {
+            final labelStyle = AppTextStyle.footnote(
+              c.textPrimary,
+              weight: AppTextWeight.medium,
+            );
+            final width = constraints.maxWidth;
+            // The chosen way takes the room its name needs; the others keep
+            // enough for their icon.
+            final chosen = active == null
+                ? width / 3
+                : menuWidthForLabels(
+                    context,
+                    labels: [AppStrings.t(active.label)],
+                    style: labelStyle,
+                    chrome: 20 + AppSpacing.md + 20,
+                    min: width / 2,
+                    max: math.max(
+                      width / 2,
+                      width - 2 * _TouchLoginMetrics.controlHeight,
+                    ),
+                  );
+            return Row(
+              children: [
+                for (final method in _LoginMethod.values)
+                  AnimatedContainer(
+                    duration: AppMotion.duration(context, AppMotion.quick),
+                    curve: AppMotion.standard,
+                    width: active == method || active == null
+                        ? chosen
+                        : (width - chosen) / 2,
+                    child: Tooltip(
+                      message: AppStrings.t(method.label),
+                      excludeFromSemantics: true,
+                      child: AppInteractiveSurface(
+                        key: ValueKey('login-method-${method.name}'),
+                        semanticLabel: AppStrings.t(method.label),
+                        selected: active == method,
+                        enabled:
+                            switchable &&
+                            (telegramReady || method == _LoginMethod.botToken),
+                        onTap: () => _selectMethod(auth, method),
+                        borderRadius: BorderRadius.circular(AppRadius.control),
+                        child: AnimatedContainer(
+                          duration: AppMotion.duration(
+                            context,
+                            AppMotion.quick,
                           ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            AppIcon(
-                              method.icon,
-                              size: 20,
-                              color:
-                                  !telegramReady &&
-                                      method != _LoginMethod.botToken
-                                  ? c.textTertiary
-                                  : active == method
-                                  ? AppTheme.brand
-                                  : c.textSecondary,
+                          curve: AppMotion.standard,
+                          constraints: const BoxConstraints(
+                            minHeight: _TouchLoginMetrics.controlHeight,
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                            color: active == method ? c.background : null,
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.control,
                             ),
-                            if (active == method) ...[
-                              const SizedBox(width: AppSpacing.md),
-                              Flexible(
-                                child: Text(
-                                  AppStrings.t(method.label),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTextStyle.footnote(
-                                    c.textPrimary,
-                                    weight: AppTextWeight.medium,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              AppIcon(
+                                method.icon,
+                                size: 20,
+                                color:
+                                    !telegramReady &&
+                                        method != _LoginMethod.botToken
+                                    ? c.textTertiary
+                                    : active == method
+                                    ? AppTheme.brand
+                                    : c.textSecondary,
+                              ),
+                              if (active == method) ...[
+                                const SizedBox(width: AppSpacing.md),
+                                Flexible(
+                                  child: Text(
+                                    AppStrings.t(method.label),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: labelStyle,
                                   ),
                                 ),
-                              ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -1134,6 +1156,7 @@ class _LoginViewState extends State<LoginView> {
     final desktop = _desktop;
     final label = AppStringKeys.navigationBack.l10n(context);
     return AppInteractiveSurface(
+      key: _backKey,
       semanticLabel: label,
       // QR back returns to the phone-number form. Aborting an add-account at
       // the phone step has nothing to re-enter, so go straight back to the
@@ -1346,50 +1369,47 @@ class _LoginViewState extends State<LoginView> {
         .map((summary) => summary.slot)
         .where((slot) => slot != accounts.activeSlot)
         .toList();
-    showAppCupertinoModalPopup<void>(
-      context: context,
-      builder: (sheet) => CupertinoActionSheet(
+    final button = _backKey.currentContext?.findRenderObject();
+    if (button is! RenderBox || !button.hasSize) return;
+    void leave(VoidCallback action) {
+      action();
+      if (mounted) setState(() => _forcePhone = false);
+    }
+
+    unawaited(
+      showAppAnchoredMenu(
+        context: context,
+        anchor: button.localToGlobal(Offset.zero) & button.size,
         actions: [
           if (showReenter)
-            CupertinoActionSheetAction(
-              onPressed: () {
-                Navigator.of(sheet).pop();
-                _showPhoneEntry();
-              },
-              child: Text(AppStrings.t(AppStringKeys.loginReenterPhoneNumber)),
+            AppMenuAction(
+              key: 'reenter-phone',
+              label: AppStrings.t(AppStringKeys.loginReenterPhoneNumber),
+              icon: HeroAppIcons.phone,
+              onSelected: _showPhoneEntry,
             ),
           // Aborting an add-account drops the half-created slot and returns to
           // the account we came from.
           if (pendingAdd)
-            CupertinoActionSheetAction(
-              onPressed: () {
-                Navigator.of(sheet).pop();
-                accounts.cancelAddAccount(auth);
-                if (mounted) setState(() => _forcePhone = false);
-              },
-              child: Text(
-                returnName != null
-                    ? AppStrings.t(AppStringKeys.loginBackToAccount, {
-                        'value1': returnName,
-                      })
-                    : AppStrings.t(AppStringKeys.loginBackToPreviousAccount),
-              ),
+            AppMenuAction(
+              key: 'previous-account',
+              label: returnName != null
+                  ? AppStrings.t(AppStringKeys.loginBackToAccount, {
+                      'value1': returnName,
+                    })
+                  : AppStrings.t(AppStringKeys.loginBackToPreviousAccount),
+              icon: HeroAppIcons.chevronLeft,
+              onSelected: () => leave(() => accounts.cancelAddAccount(auth)),
             )
           else if (others.isNotEmpty)
-            CupertinoActionSheetAction(
-              onPressed: () {
-                Navigator.of(sheet).pop();
-                accounts.switchTo(others.first, auth);
-                if (mounted) setState(() => _forcePhone = false);
-              },
-              child: Text(AppStrings.t(AppStringKeys.loginSwitchAccount)),
+            AppMenuAction(
+              key: 'switch-account',
+              label: AppStrings.t(AppStringKeys.loginSwitchAccount),
+              icon: HeroAppIcons.users,
+              onSelected: () =>
+                  leave(() => accounts.switchTo(others.first, auth)),
             ),
         ],
-        cancelButton: CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.of(sheet).pop(),
-          child: Text(AppStrings.t(AppStringKeys.countryPickerCancel)),
-        ),
       ),
     );
   }
@@ -1482,6 +1502,18 @@ class _LoginViewState extends State<LoginView> {
   // MARK: Steps
 
   /// Left-aligned title block shared by the compact and sidebar layouts.
+  /// The heading of a step on a phone. The code, password and name steps had
+  /// none there, only on a computer.
+  Widget _touchTitle(String title) => Text(
+    title,
+    textAlign: _align,
+    style: TextStyle(
+      fontSize: 22,
+      fontWeight: FontWeight.w600,
+      color: context.colors.textPrimary,
+    ),
+  );
+
   Widget _desktopHeading(String title, {String? subtitle}) {
     final c = context.colors;
     return Padding(
@@ -1665,15 +1697,7 @@ class _LoginViewState extends State<LoginView> {
             subtitle: AppStrings.t(AppStringKeys.loginBotAccountDescription),
           )
         else ...[
-          Text(
-            AppStrings.t(AppStringKeys.loginBotAccountTitle),
-            textAlign: _align,
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w600,
-              color: c.textPrimary,
-            ),
-          ),
+          _touchTitle(AppStrings.t(AppStringKeys.loginBotAccountTitle)),
           const SizedBox(height: 10),
           Text(
             AppStrings.t(AppStringKeys.loginBotAccountDescription),
@@ -1784,15 +1808,7 @@ class _LoginViewState extends State<LoginView> {
             ),
           )
         else ...[
-          Text(
-            AppStrings.t(AppStringKeys.loginConfirmYourEmailAddress),
-            textAlign: _align,
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w600,
-              color: c.textPrimary,
-            ),
-          ),
+          _touchTitle(AppStrings.t(AppStringKeys.loginConfirmYourEmailAddress)),
           const SizedBox(height: 10),
           Text(
             AppStrings.t(
@@ -1865,15 +1881,7 @@ class _LoginViewState extends State<LoginView> {
                   }),
           )
         else ...[
-          Text(
-            AppStrings.t(AppStringKeys.loginEnterTheEmailCode),
-            textAlign: _align,
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w600,
-              color: c.textPrimary,
-            ),
-          ),
+          _touchTitle(AppStrings.t(AppStringKeys.loginEnterTheEmailCode)),
           const SizedBox(height: 10),
           Text(
             step.emailPattern.isEmpty
@@ -1991,14 +1999,8 @@ class _LoginViewState extends State<LoginView> {
         else ...[
           AppIcon(HeroAppIcons.star, size: 54, color: AppTheme.brand),
           const SizedBox(height: 16),
-          Text(
+          _touchTitle(
             AppStrings.t(AppStringKeys.loginTelegramPremiumIsRequired),
-            textAlign: _align,
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w600,
-              color: c.textPrimary,
-            ),
           ),
           const SizedBox(height: 10),
           Text(
@@ -2295,16 +2297,8 @@ class _LoginViewState extends State<LoginView> {
             subtitle: AppStrings.t(AppStringKeys.loginQrCodeSubtitle),
           )
         else ...[
-          Text(
-            AppStrings.t(AppStringKeys.loginQrCodeTitle),
-            textAlign: _align,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: c.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 8),
+          _touchTitle(AppStrings.t(AppStringKeys.loginQrCodeTitle)),
+          const SizedBox(height: 10),
           Text(
             AppStrings.t(AppStringKeys.loginQrCodeSubtitle),
             textAlign: _align,
@@ -2390,6 +2384,8 @@ class _LoginViewState extends State<LoginView> {
             subtitle: prompt,
           )
         else ...[
+          _touchTitle(AppStrings.t(AppStringKeys.loginVerificationCode)),
+          const SizedBox(height: 10),
           Text(
             prompt,
             textAlign: _align,
@@ -2557,6 +2553,10 @@ class _LoginViewState extends State<LoginView> {
             subtitle: hintText,
           )
         else ...[
+          _touchTitle(
+            AppStrings.t(AppStringKeys.accountSecurityTwoStepVerification),
+          ),
+          const SizedBox(height: 10),
           if (hintText != null)
             Text(
               hintText,
@@ -2604,6 +2604,8 @@ class _LoginViewState extends State<LoginView> {
             subtitle: AppStrings.t(AppStringKeys.loginNewAccountNicknamePrompt),
           )
         else ...[
+          _touchTitle(AppStrings.t(AppStringKeys.loginCompleteRegistration)),
+          const SizedBox(height: 10),
           Text(
             AppStrings.t(AppStringKeys.loginNewAccountNicknamePrompt),
             textAlign: _align,

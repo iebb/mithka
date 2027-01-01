@@ -9,6 +9,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -20,6 +21,7 @@ import '../../app/ipad_window_chrome.dart';
 import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/settings_window_chrome.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -701,6 +703,7 @@ class _FullImageViewerState extends State<FullImageViewer> {
                       _circleAppIcon(
                         HeroAppIcons.xmark,
                         () => Navigator.of(context).pop(),
+                        label: AppStringKeys.musicPlayerClose,
                         key: const ValueKey('image-viewer-close'),
                       ),
                       Expanded(
@@ -753,6 +756,7 @@ class _FullImageViewerState extends State<FullImageViewer> {
                                   setState(() => _menuVisible = !_menuVisible);
                                 }
                               },
+                        label: AppStringKeys.momentsMore,
                         key: const ValueKey('image-viewer-more'),
                       ),
                     ],
@@ -810,46 +814,43 @@ class _FullImageViewerState extends State<FullImageViewer> {
                 opacity: _chromeVisible ? 1 - progress : 0,
                 child: IgnorePointer(
                   ignoring: !_chromeVisible,
-                  child: Semantics(
-                    button: true,
-                    label: widget.primaryActionLabel,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _runningAction
-                          ? null
-                          : () =>
-                                unawaited(_runAction(widget.onPrimaryAction!)),
-                      child: Container(
-                        key: const ValueKey('image-viewer-primary-action'),
-                        height: 48,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: AppTheme.brand,
-                          borderRadius: BorderRadius.circular(AppRadius.card),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x55000000),
-                              blurRadius: 18,
-                              offset: Offset(0, 6),
-                            ),
-                          ],
-                        ),
-                        child: _runningAction
-                            ? const AppActivityIndicator(
-                                size: 20,
-                                color: Color(0xFFFFFFFF),
-                              )
-                            : Text(
-                                widget.primaryActionLabel!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: AppTheme.onBrand,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
+                  child: AppInteractiveSurface(
+                    semanticLabel: widget.primaryActionLabel,
+
+                    borderRadius: BorderRadius.circular(AppRadius.card),
+                    onTap: _runningAction
+                        ? null
+                        : () => unawaited(_runAction(widget.onPrimaryAction!)),
+                    child: Container(
+                      key: const ValueKey('image-viewer-primary-action'),
+                      height: 48,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppTheme.brand,
+                        borderRadius: BorderRadius.circular(AppRadius.card),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x55000000),
+                            blurRadius: 18,
+                            offset: Offset(0, 6),
+                          ),
+                        ],
                       ),
+                      child: _runningAction
+                          ? const AppActivityIndicator(
+                              size: 20,
+                              color: Color(0xFFFFFFFF),
+                            )
+                          : Text(
+                              widget.primaryActionLabel!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AppTheme.onBrand,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
                     ),
                   ),
                 ),
@@ -860,21 +861,27 @@ class _FullImageViewerState extends State<FullImageViewer> {
     );
   }
 
-  Widget _circleAppIcon(AppIconData name, VoidCallback? onTap, {Key? key}) =>
-      GestureDetector(
-        key: key,
-        onTap: onTap,
-        child: Container(
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFFFFF).withValues(alpha: 0.18),
-            shape: BoxShape.circle,
-          ),
-          child: _DifferenceGlyph(name, size: 18),
-        ),
-      );
+  Widget _circleAppIcon(
+    AppIconData name,
+    VoidCallback? onTap, {
+    required String label,
+    Key? key,
+  }) => LabeledTap(
+    key: key,
+    label: AppStrings.t(label),
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(20),
+    child: Container(
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFFFF).withValues(alpha: 0.18),
+        shape: BoxShape.circle,
+      ),
+      child: _DifferenceGlyph(name, size: 18),
+    ),
+  );
 }
 
 /// Paints an icon glyph white with a difference blend, so it inverts against

@@ -1,7 +1,9 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
-import '../../components/app_icons.dart';
+
+import '../../components/app_interactive_surface.dart';
 import '../../components/empty_state.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/ui_components.dart';
@@ -211,9 +213,9 @@ class _PollResultsViewState extends State<PollResultsView> {
                     itemBuilder: (context, index) {
                       final option = _poll.options[index];
                       final selected = index == _selected;
-                      return GestureDetector(
+                      return AppInteractiveSurface(
                         key: ValueKey('pollResultOption-$index'),
-                        behavior: HitTestBehavior.opaque,
+                        borderRadius: BorderRadius.circular(AppRadius.control),
                         onTap: () => _select(index),
                         child: Container(
                           constraints: const BoxConstraints(minWidth: 92),
@@ -253,37 +255,10 @@ class _PollResultsViewState extends State<PollResultsView> {
                       horizontal: 14,
                       vertical: 9,
                     ),
-                    child: Container(
-                      height: 38,
-                      padding: const EdgeInsets.symmetric(horizontal: 11),
-                      decoration: BoxDecoration(
-                        color: colors.insetFill,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: Row(
-                        children: [
-                          AppIcon(
-                            HeroAppIcons.magnifyingGlass,
-                            size: 17,
-                            color: colors.textTertiary,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller: _search,
-                              decoration: InputDecoration.collapsed(
-                                hintText: AppStrings.t(
-                                  AppStringKeys.pollResultsFilterVoters,
-                                ),
-                              ),
-                              style: TextStyle(
-                                color: colors.textPrimary,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                    child: SettingsSearchField(
+                      hintText: AppStringKeys.pollResultsFilterVoters,
+                      controller: _search,
+                      onWhite: true,
                     ),
                   ),
                   if (_loading.contains(_selected))

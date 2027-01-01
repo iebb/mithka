@@ -25,14 +25,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../components/app_confirm_dialog.dart';
+import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
+import '../../components/discard_guard.dart';
 import '../../components/empty_state.dart';
 import '../../components/labeled_tap.dart';
 import '../../components/photo_avatar.dart';
+import '../../components/reorder_drag.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
+import '../../platform/adaptive_platform.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_motion.dart';
@@ -123,17 +129,10 @@ class _StickerSetStudioViewState extends State<StickerSetStudioView> {
           NavHeader(
             title: AppStringKeys.stickerStudioTitle.l10n(context),
             onBack: () => Navigator.of(context).pop(),
-            trailing: LabeledTap(
-              label: AppStrings.t(AppStringKeys.stickerStudioNewSet),
+            trailing: HeaderIconAction(
+              icon: HeroAppIcons.plus,
+              label: AppStringKeys.stickerStudioNewSet,
               onTap: _create,
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: AppIcon(
-                  HeroAppIcons.plus,
-                  size: 23,
-                  color: colors.textPrimary,
-                ),
-              ),
             ),
           ),
           Expanded(
@@ -169,12 +168,12 @@ class _StickerSetStudioViewState extends State<StickerSetStudioView> {
     );
   }
 
-  Widget _createCard(AppColors colors) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  Widget _createCard(AppColors colors) => AppInteractiveSurface(
+    borderRadius: BorderRadius.circular(AppRadius.card),
     onTap: _create,
     child: Container(
-      height: AppMetric.rowExtentFor(context, base: 64, lines: const [16, 12]),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      constraints: const BoxConstraints(minHeight: 64),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: BorderRadius.circular(AppRadius.card),
@@ -233,8 +232,8 @@ class _StickerSetStudioViewState extends State<StickerSetStudioView> {
     final cover = TDParse.fileRef(set.obj('thumbnail')?.obj('file'));
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: AppInteractiveSurface(
+        borderRadius: BorderRadius.circular(AppRadius.card),
         onTap: () => _open(set),
         child: Container(
           constraints: const BoxConstraints(minHeight: 70),
@@ -314,30 +313,31 @@ class _StudioRefreshRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: AppStringKeys.stickerStudioRefresh.l10n(context),
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(
-        height: 40,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            AppIcon(HeroAppIcons.arrowsRotate, size: 17, color: AppTheme.brand),
-            const SizedBox(width: 7),
-            Text(
+  Widget build(BuildContext context) => AppInteractiveSurface(
+    semanticLabel: AppStringKeys.stickerStudioRefresh.l10n(context),
+
+    onTap: onTap,
+    child: SizedBox(
+      height: 40,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          AppIcon(HeroAppIcons.arrowsRotate, size: 17, color: AppTheme.brand),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Text(
               AppStringKeys.stickerStudioRefresh.l10n(context),
               style: TextStyle(
                 color: AppTheme.brand,
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(width: 4),
-          ],
-        ),
+          ),
+          const SizedBox(width: 4),
+        ],
       ),
     ),
   );
@@ -524,205 +524,222 @@ class _StickerSetCreateViewState extends State<StickerSetCreateView> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Scaffold(
-      backgroundColor: colors.groupedBackground,
-      body: Column(
-        children: [
-          NavHeader(
-            title: AppStringKeys.stickerStudioNewSet.l10n(context),
-            onBack: () => Navigator.of(context).pop(),
-            trailing: ListenableBuilder(
-              listenable: _title,
-              builder: (context, _) => SettingsHeaderAction(
-                label: AppStringKeys.stickerStudioDone,
-                enabled: _title.text.trim().isNotEmpty && _stickers.isNotEmpty,
-                working: _working,
-                onTap: _create,
+    return DiscardGuard(
+      hasContent: () =>
+          !_working && (_stickers.isNotEmpty || _title.text.trim().isNotEmpty),
+      rebuildsWhileTyping: false,
+      child: Scaffold(
+        backgroundColor: colors.groupedBackground,
+        body: Column(
+          children: [
+            NavHeader(
+              title: AppStringKeys.stickerStudioNewSet.l10n(context),
+              onBack: () => unawaited(Navigator.of(context).maybePop()),
+              trailing: ListenableBuilder(
+                listenable: _title,
+                builder: (context, _) => SettingsHeaderAction(
+                  label: AppStringKeys.stickerStudioDone,
+                  enabled:
+                      _title.text.trim().isNotEmpty && _stickers.isNotEmpty,
+                  working: _working,
+                  onTap: _create,
+                ),
               ),
             ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                const SettingsSectionHeader(AppStringKeys.stickerStudioSetType),
-                _section(
-                  colors,
-                  children: [
-                    for (final type in OwnedStickerSetType.values) ...[
-                      if (type.index > 0) const SettingsDivider.text(),
-                      StickerStudioChoiceRow(
-                        label: _typeLabel(context, type),
-                        detail: switch (type) {
-                          OwnedStickerSetType.regular =>
-                            AppStringKeys.stickerStudioTypeRegularDetail.l10n(
-                              context,
-                            ),
-                          OwnedStickerSetType.mask =>
-                            AppStringKeys.stickerStudioTypeMaskDetail.l10n(
-                              context,
-                            ),
-                          OwnedStickerSetType.customEmoji =>
-                            AppStringKeys.stickerStudioTypeCustomEmojiDetail
-                                .l10n(context),
-                        },
-                        selected: _type == type,
-                        onTap: () => setState(() {
-                          _type = type;
-                          _stickers.clear();
-                        }),
-                      ),
-                    ],
-                    if (_customEmoji)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                AppStringKeys.stickerStudioRepaint.l10n(
-                                  context,
-                                ),
-                                style: TextStyle(
-                                  color: colors.textPrimary,
-                                  fontSize: 15,
-                                ),
-                              ),
-                            ),
-                            StickerStudioToggle(
-                              value: _repainting,
-                              onChanged: (value) =>
-                                  setState(() => _repainting = value),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                _section(
-                  colors,
-                  children: [
-                    // Widgets-layer reorder machinery (no Material list
-                    // chrome): the app supplies the drag proxy, the delayed
-                    // long-press listener matches the manage grid's gesture.
-                    ReorderableList(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      onReorderItem: (oldIndex, newIndex) => setState(
-                        () => _stickers.insert(
-                          newIndex,
-                          _stickers.removeAt(oldIndex),
-                        ),
-                      ),
-                      proxyDecorator: _draftProxyDecorator,
-                      itemBuilder: (context, index) => _draftRow(
-                        colors,
-                        _stickers[index],
-                        index,
-                        key: ObjectKey(_stickers[index]),
-                      ),
-                      itemCount: _stickers.length,
-                    ),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _add,
-                      child: Padding(
-                        padding: const EdgeInsets.all(15),
-                        child: Row(
-                          children: [
-                            AppIcon(
-                              HeroAppIcons.circlePlus,
-                              size: 22,
-                              color: AppTheme.brand,
-                            ),
-                            const SizedBox(width: 12),
-                            Text(
-                              AppStringKeys.stickerStudioAddSource.l10n(
-                                context,
-                              ),
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w500,
-                                color: colors.linkBlue,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (_stickers.length > 1) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    AppStringKeys.stickerStudioReorderHint.l10n(context),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: colors.textSecondary),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  const SettingsSectionHeader(
+                    AppStringKeys.stickerStudioSetType,
                   ),
-                ],
-                const SizedBox(height: 14),
-                _section(
-                  colors,
-                  children: [
-                    stickerStudioField(
-                      _title,
-                      AppStringKeys.stickerStudioFieldTitle.l10n(context),
-                      maxLength: 64,
-                    ),
-                    Divider(height: 1, color: colors.divider),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: stickerStudioField(
-                            _name,
-                            AppStringKeys.stickerStudioFieldShortName.l10n(
-                              context,
-                            ),
-                            maxLength: 64,
-                          ),
-                        ),
-                        GestureDetector(
-                          onTap: _suggestName,
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Text(
-                              AppStringKeys.stickerStudioShortNameSuggest.l10n(
+                  _section(
+                    colors,
+                    children: [
+                      for (final type in OwnedStickerSetType.values) ...[
+                        if (type.index > 0) const SettingsDivider.text(),
+                        StickerStudioChoiceRow(
+                          label: _typeLabel(context, type),
+                          detail: switch (type) {
+                            OwnedStickerSetType.regular =>
+                              AppStringKeys.stickerStudioTypeRegularDetail.l10n(
                                 context,
                               ),
-                              style: TextStyle(
-                                color: colors.linkBlue,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
+                            OwnedStickerSetType.mask =>
+                              AppStringKeys.stickerStudioTypeMaskDetail.l10n(
+                                context,
                               ),
-                            ),
-                          ),
+                            OwnedStickerSetType.customEmoji =>
+                              AppStringKeys.stickerStudioTypeCustomEmojiDetail
+                                  .l10n(context),
+                          },
+                          selected: _type == type,
+                          onTap: () => setState(() {
+                            _type = type;
+                            _stickers.clear();
+                          }),
                         ),
                       ],
-                    ),
-                    if (_nameState != _NameCheckState.idle)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 2, 14, 12),
-                        child: _nameStatus(colors),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  AppStringKeys.stickerStudioSourceSpecNote.l10n(context),
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.35,
-                    color: colors.textSecondary,
+                      if (_customEmoji)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  AppStringKeys.stickerStudioRepaint.l10n(
+                                    context,
+                                  ),
+                                  style: TextStyle(
+                                    color: colors.textPrimary,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                              ),
+                              StickerStudioToggle(
+                                value: _repainting,
+                                onChanged: (value) =>
+                                    setState(() => _repainting = value),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 14),
+                  _section(
+                    colors,
+                    children: [
+                      // Widgets-layer reorder machinery (no Material list
+                      // chrome): the app supplies the drag proxy, the delayed
+                      // long-press listener matches the manage grid's gesture.
+                      ReorderableList(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        onReorderItem: (oldIndex, newIndex) => setState(
+                          () => _stickers.insert(
+                            newIndex,
+                            _stickers.removeAt(oldIndex),
+                          ),
+                        ),
+                        proxyDecorator: _draftProxyDecorator,
+                        itemBuilder: (context, index) => _draftRow(
+                          colors,
+                          _stickers[index],
+                          index,
+                          key: ObjectKey(_stickers[index]),
+                        ),
+                        itemCount: _stickers.length,
+                      ),
+                      AppInteractiveSurface(
+                        onTap: _add,
+                        child: Padding(
+                          padding: const EdgeInsets.all(15),
+                          child: Row(
+                            children: [
+                              AppIcon(
+                                HeroAppIcons.circlePlus,
+                                size: 22,
+                                color: AppTheme.brand,
+                              ),
+                              const SizedBox(width: 12),
+                              Flexible(
+                                child: Text(
+                                  AppStringKeys.stickerStudioAddSource.l10n(
+                                    context,
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w500,
+                                    color: colors.linkBlue,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_stickers.length > 1) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      (isDesktopTargetPlatform()
+                              ? AppStringKeys.stickerStudioReorderHintDesktop
+                              : AppStringKeys.stickerStudioReorderHint)
+                          .l10n(context),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  _section(
+                    colors,
+                    children: [
+                      stickerStudioField(
+                        _title,
+                        AppStringKeys.stickerStudioFieldTitle.l10n(context),
+                        maxLength: 64,
+                      ),
+                      Divider(height: 1, color: colors.divider),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: stickerStudioField(
+                              _name,
+                              AppStringKeys.stickerStudioFieldShortName.l10n(
+                                context,
+                              ),
+                              maxLength: 64,
+                            ),
+                          ),
+                          AppInteractiveSurface(
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                            onTap: _suggestName,
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Text(
+                                AppStringKeys.stickerStudioShortNameSuggest
+                                    .l10n(context),
+                                style: TextStyle(
+                                  color: colors.linkBlue,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_nameState != _NameCheckState.idle)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 2, 14, 12),
+                          child: _nameStatus(colors),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    AppStringKeys.stickerStudioSourceSpecNote.l10n(context),
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.35,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -767,12 +784,11 @@ class _StickerSetCreateViewState extends State<StickerSetCreateView> {
     NewStickerDraft draft,
     int index, {
     required Key key,
-  }) => ReorderableDelayedDragStartListener(
+  }) => ReorderDragListener(
     key: key,
     index: index,
     enabled: !_working,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    child: AppInteractiveSurface(
       onTap: _working ? null : () => _editDraft(index),
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -809,8 +825,9 @@ class _StickerSetCreateViewState extends State<StickerSetCreateView> {
                   ],
                 ),
               ),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              LabeledTap(
+                label: AppStrings.t(AppStringKeys.chatInfoRemove),
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 onTap: _working ? null : () => setState(() => _remove(index)),
                 child: Padding(
                   padding: const EdgeInsets.all(6),
@@ -1005,10 +1022,9 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
       title: AppStringKeys.stickerStudioSetTitle.l10n(context),
       initial: _set?.str('title') ?? '',
       hint: AppStringKeys.stickerStudioSetTitleHint.l10n(context),
+      maxLength: 64,
     );
-    if (title == null || title.trim().isEmpty || title.trim().length > 64) {
-      return;
-    }
+    if (title == null) return;
     await _run(() => _service.setTitle(_name, title));
   }
 
@@ -1272,7 +1288,7 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
           initial: raw.str('emoji') ?? '',
           hint: AppStringKeys.stickerStudioMatchingEmojiHint.l10n(context),
         );
-        if (value != null && value.trim().isNotEmpty) {
+        if (value != null) {
           await _run(() => _service.setEmojis(fileId, value));
         }
       case _StickerAction.keywords:
@@ -1280,6 +1296,7 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
           title: AppStringKeys.stickerStudioFieldKeywords.l10n(context),
           initial: _keywordsOf(raw),
           hint: AppStringKeys.stickerStudioKeywordsHint.l10n(context),
+          allowEmpty: true,
         );
         if (value != null) {
           await _run(() => _service.setKeywords(fileId, value.split(',')));
@@ -1369,8 +1386,7 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
     String label,
     AppIconData icon, {
     bool destructive = false,
-  }) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  }) => AppInteractiveSurface(
     onTap: () => Navigator.of(sheetContext).pop(action),
     child: SizedBox(
       height: 52,
@@ -1407,36 +1423,17 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
     required String title,
     required String initial,
     required String hint,
-  }) async {
-    final controller = TextEditingController(text: initial);
-    final result = await showGeneralDialog<String>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: AppStringKeys.confirmCancel.l10n(context),
-      barrierColor: const Color(0x99000000),
-      pageBuilder: (dialogContext, _, _) => StickerStudioDialog(
-        title: title,
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(hintText: hint, border: InputBorder.none),
-        ),
-        actions: [
-          StickerStudioDialogAction(
-            label: AppStringKeys.confirmCancel.l10n(dialogContext),
-            onTap: () => Navigator.of(dialogContext).pop(),
-          ),
-          StickerStudioDialogAction(
-            label: AppStringKeys.stickerStudioSave.l10n(dialogContext),
-            color: AppTheme.brand,
-            onTap: () => Navigator.of(dialogContext).pop(controller.text),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    return result;
-  }
+    bool allowEmpty = false,
+    int? maxLength,
+  }) => showAppTextEntryDialog(
+    context,
+    title: title,
+    actionLabel: AppStrings.t(AppStringKeys.stickerStudioSave),
+    initial: initial,
+    hint: hint,
+    allowEmpty: allowEmpty,
+    maxLength: maxLength,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -1459,8 +1456,7 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      AppInteractiveSurface(
                         onTap: () => setState(() {
                           _editMode = !_editMode;
                           if (!_editMode) _selectedFileIds.clear();
@@ -1479,19 +1475,10 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
                           ),
                         ),
                       ),
-                      LabeledTap(
-                        label: AppStrings.t(
-                          AppStringKeys.stickerStudioAddSource,
-                        ),
+                      HeaderIconAction(
+                        icon: HeroAppIcons.plus,
+                        label: AppStringKeys.stickerStudioAddSource,
                         onTap: _add,
-                        child: Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: AppIcon(
-                            HeroAppIcons.plus,
-                            size: 23,
-                            color: colors.textPrimary,
-                          ),
-                        ),
                       ),
                     ],
                   ),
@@ -1534,9 +1521,12 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
                             padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
                             sliver: SliverToBoxAdapter(
                               child: Text(
-                                AppStringKeys.stickerStudioReorderHint.l10n(
-                                  context,
-                                ),
+                                (isDesktopTargetPlatform()
+                                        ? AppStringKeys
+                                              .stickerStudioReorderHintDesktop
+                                        : AppStringKeys
+                                              .stickerStudioReorderHint)
+                                    .l10n(context),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 12,
@@ -1579,8 +1569,7 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
     final mask = _type == OwnedStickerSetType.mask ? _placementFrom(raw) : null;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final selected = _selectedFileIds.contains(_stickerFileId(index));
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: _working
           ? null
           : _editMode
@@ -1699,9 +1688,9 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
             ),
           ),
           if (count > 0)
-            GestureDetector(
+            AppInteractiveSurface(
               key: const ValueKey('studio-selection-delete'),
-              behavior: HitTestBehavior.opaque,
+              borderRadius: BorderRadius.circular(AppRadius.control),
               onTap: _working ? null : _removeSelected,
               child: Container(
                 padding: const EdgeInsets.symmetric(
@@ -1727,8 +1716,9 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
     );
   }
 
-  Widget _deleteBadge(int index) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  Widget _deleteBadge(int index) => LabeledTap(
+    label: AppStrings.t(AppStringKeys.chatInfoRemove),
+    borderRadius: BorderRadius.circular(11),
     onTap: _working ? null : () => _confirmRemove(index),
     child: Container(
       width: 22,
@@ -1740,156 +1730,80 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
     ),
   );
 
-  Widget _manageCard(AppColors colors) => Container(
-    decoration: BoxDecoration(
-      color: colors.card,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-    ),
-    child: Column(
-      children: [
-        if (_setLink.isNotEmpty) ...[
-          _linkRow(colors),
-          Divider(height: 1, indent: 48, color: colors.divider),
-        ],
+  Widget _manageCard(AppColors colors) => SettingsCard.rows(
+    rows: [
+      if (_setLink.isNotEmpty) _linkRow(colors),
+      _manageRow(AppStringKeys.stickerStudioRename, HeroAppIcons.pen, _rename),
+      if (_type == OwnedStickerSetType.customEmoji)
         _manageRow(
-          colors,
-          AppStringKeys.stickerStudioRename.l10n(context),
-          HeroAppIcons.pen,
-          _rename,
+          AppStringKeys.stickerStudioCustomEmojiThumbnailRemove,
+          HeroAppIcons.circleMinus,
+          () => _run(() => _service.setCustomEmojiThumbnail(_name, 0)),
+        )
+      else ...[
+        _manageRow(
+          AppStringKeys.stickerStudioSetThumbnail,
+          HeroAppIcons.image,
+          _setThumbnail,
         ),
-        Divider(height: 1, indent: 48, color: colors.divider),
-        if (_type != OwnedStickerSetType.customEmoji) ...[
+        if (_set?.obj('thumbnail') != null)
           _manageRow(
-            colors,
-            AppStringKeys.stickerStudioSetThumbnail.l10n(context),
-            HeroAppIcons.image,
-            _setThumbnail,
-          ),
-          Divider(height: 1, indent: 48, color: colors.divider),
-          if (_set?.obj('thumbnail') != null) ...[
-            _manageRow(
-              colors,
-              AppStringKeys.stickerStudioRemoveThumbnail.l10n(context),
-              HeroAppIcons.circleMinus,
-              () => _run(
-                () => _service.setThumbnail(
-                  name: _name,
-                  path: null,
-                  format: null,
-                ),
-              ),
-              opensPage: false,
-            ),
-            Divider(height: 1, indent: 48, color: colors.divider),
-          ],
-        ] else ...[
-          _manageRow(
-            colors,
-            AppStringKeys.stickerStudioCustomEmojiThumbnailRemove.l10n(context),
+            AppStringKeys.stickerStudioRemoveThumbnail,
             HeroAppIcons.circleMinus,
-            () => _run(() => _service.setCustomEmojiThumbnail(_name, 0)),
-            opensPage: false,
+            () => _run(
+              () =>
+                  _service.setThumbnail(name: _name, path: null, format: null),
+            ),
           ),
-          Divider(height: 1, indent: 48, color: colors.divider),
-        ],
-        _manageRow(
-          colors,
-          AppStringKeys.stickerStudioDelete.l10n(context),
-          HeroAppIcons.trash,
-          _delete,
-          destructive: true,
-          opensPage: false,
-        ),
       ],
-    ),
+      _manageRow(
+        AppStringKeys.stickerStudioDelete,
+        HeroAppIcons.trash,
+        _delete,
+        destructive: true,
+      ),
+    ],
   );
 
   /// The shareable set link row: the t.me address, tap to copy, and the
   /// open-link affordance — Telegram iOS shows the link on the manage screen
   /// and offers it in the per-sticker sheet.
-  Widget _linkRow(AppColors colors) {
-    final link = _setLink;
-    return GestureDetector(
-      key: const ValueKey('studio-set-link-row'),
-      behavior: HitTestBehavior.opaque,
-      onTap: _working ? null : _copySetLink,
-      child: SizedBox(
-        height: 51,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(
-            children: [
-              AppIcon(HeroAppIcons.link, size: 20, color: colors.textPrimary),
-              const SizedBox(width: 13),
-              Expanded(
-                child: Text(
-                  link.replaceFirst('https://', ''),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 15, color: colors.linkBlue),
-                ),
-              ),
-              const SizedBox(width: 8),
-              LabeledTap(
-                label: AppStrings.t(AppStringKeys.stickerStudioOpenLink),
-                onTap: _working ? null : _openSetLink,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: AppIcon(
-                    HeroAppIcons.arrowTopRight,
-                    size: 18,
-                    color: colors.textSecondary,
-                  ),
-                ),
-              ),
-            ],
-          ),
+  Widget _linkRow(AppColors colors) => SettingsRow(
+    key: const ValueKey('studio-set-link-row'),
+    leading: const SettingsLeadingIcon(icon: HeroAppIcons.link),
+    title: _setLink.replaceFirst('https://', ''),
+    titleColor: colors.linkBlue,
+    showChevron: false,
+    trailing: LabeledTap(
+      label: AppStrings.t(AppStringKeys.stickerStudioOpenLink),
+      onTap: _working ? null : _openSetLink,
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: AppIcon(
+          HeroAppIcons.arrowTopRight,
+          size: 18,
+          color: colors.textSecondary,
         ),
       ),
-    );
-  }
+    ),
+    onTap: _working ? null : _copySetLink,
+  );
 
   Widget _manageRow(
-    AppColors colors,
     String label,
     AppIconData icon,
     VoidCallback onTap, {
     bool destructive = false,
-    bool opensPage = true,
-  }) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: _working ? null : onTap,
-    child: SizedBox(
-      height: 51,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        child: Row(
-          children: [
-            AppIcon(
-              icon,
-              size: 20,
-              color: destructive ? AppTheme.tagRed : colors.textPrimary,
-            ),
-            const SizedBox(width: 13),
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 15,
-                  color: destructive ? AppTheme.tagRed : colors.textPrimary,
-                ),
-              ),
-            ),
-            if (opensPage)
-              AppIcon(
-                HeroAppIcons.chevronRight,
-                size: 17,
-                color: colors.textTertiary,
-              ),
-          ],
-        ),
-      ),
+  }) => SettingsRow(
+    leading: SettingsLeadingIcon(
+      icon: icon,
+      color: destructive ? AppTheme.tagRed : null,
     ),
+    title: label,
+    titleColor: destructive ? AppTheme.tagRed : null,
+    // Everything here acts at once or asks in a dialog.
+    showChevron: false,
+    onTap: _working ? null : onTap,
   );
 }
 
@@ -1968,24 +1882,12 @@ class _StickerDraftEditorViewState extends State<StickerDraftEditorView> {
     if (!mounted) return;
     setState(() => _validating = false);
     if (!result.isValid) {
-      await showGeneralDialog<void>(
-        context: context,
-        barrierDismissible: true,
-        barrierLabel: AppStringKeys.confirmOk.l10n(context),
-        barrierColor: const Color(0x99000000),
-        pageBuilder: (dialogContext, _, _) => StickerStudioDialog(
-          title: AppStringKeys.stickerStudioSourceNeedsChanges.l10n(
-            dialogContext,
-          ),
-          content: Text(result.errors.map((error) => '• $error').join('\n\n')),
-          actions: [
-            StickerStudioDialogAction(
-              label: AppStringKeys.confirmOk.l10n(dialogContext),
-              color: AppTheme.brand,
-              onTap: () => Navigator.of(dialogContext).pop(),
-            ),
-          ],
-        ),
+      await showAppConfirmDialog(
+        context,
+        title: AppStringKeys.stickerStudioSourceNeedsChanges,
+        message: result.errors.map((error) => '• $error').join('\n\n'),
+        confirmText: AppStringKeys.confirmOk,
+        cancelText: null,
       );
       return;
     }
@@ -2066,8 +1968,7 @@ class _StickerDraftEditorViewState extends State<StickerDraftEditorView> {
                               ),
                             ),
                           ),
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
+                          AppInteractiveSurface(
                             onTap: _pick,
                             child: Padding(
                               padding: const EdgeInsets.all(8),
@@ -2131,8 +2032,7 @@ class _StickerDraftEditorViewState extends State<StickerDraftEditorView> {
                 ),
                 if (widget.setType == OwnedStickerSetType.mask) ...[
                   const SizedBox(height: 14),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  AppInteractiveSurface(
                     onTap: () async {
                       final result = await Navigator.of(context)
                           .push<StickerMaskPlacement>(

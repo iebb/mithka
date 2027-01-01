@@ -59,6 +59,7 @@ jobs:
   context:
     name: Require the canonical master dispatch
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - run: |
           if [ "$GITHUB_REPOSITORY" != 'iebb/mithka' ] || [ "$GITHUB_REF" != 'refs/heads/master' ]; then

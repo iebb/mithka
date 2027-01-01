@@ -84,6 +84,8 @@ class DesktopRowActionRegion extends StatelessWidget {
     if (!isDesktopTargetPlatform() || actions.isEmpty) return child;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      // A right-click is no tap; screen readers use the row's menu button.
+      excludeFromSemantics: true,
       onSecondaryTapDown: (details) => showDesktopRowActionMenu(
         context,
         globalPosition: details.globalPosition,

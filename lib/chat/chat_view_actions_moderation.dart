@@ -367,94 +367,15 @@ extension _ChatViewActions on _ChatViewState {
     }
   }
 
-  Future<String?> _promptChecklistTask({String? title, String? hint}) async {
-    final controller = TextEditingController();
-    final result = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          final c = context.colors;
-          final canSubmit = controller.text.trim().isNotEmpty;
-          return Dialog(
-            backgroundColor: Colors.transparent,
-            insetPadding: const EdgeInsets.symmetric(horizontal: 28),
-            child: Container(
-              width: 360,
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
-              decoration: BoxDecoration(
-                color: c.card,
-                borderRadius: BorderRadius.circular(AppRadius.lg),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x33000000),
-                    blurRadius: 24,
-                    offset: Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title ??
-                        AppStringKeys.messageChecklistNewTask.l10n(context),
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                      color: c.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 13),
-                  TextField(
-                    controller: controller,
-                    autofocus: true,
-                    maxLength: 128,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: InputDecoration(
-                      hintText:
-                          hint ??
-                          AppStringKeys.messageChecklistTaskHint.l10n(context),
-                      filled: true,
-                      fillColor: c.insetFill,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.control),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      _ChecklistDialogButton(
-                        label: AppStringKeys.countryPickerCancel,
-                        foreground: c.textSecondary,
-                        onTap: () => Navigator.of(dialogContext).pop(),
-                      ),
-                      const SizedBox(width: 8),
-                      _ChecklistDialogButton(
-                        label: AppStringKeys.messageChecklistAdd,
-                        foreground: c.onAccent,
-                        fill: canSubmit ? AppTheme.brand : c.divider,
-                        onTap: canSubmit
-                            ? () => Navigator.of(
-                                dialogContext,
-                              ).pop(controller.text.trim())
-                            : null,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-    controller.dispose();
-    return result;
-  }
+  Future<String?> _promptChecklistTask({String? title, String? hint}) =>
+      showAppTextEntryDialog(
+        context,
+        title: title ?? AppStrings.t(AppStringKeys.messageChecklistNewTask),
+        hint: hint ?? AppStrings.t(AppStringKeys.messageChecklistTaskHint),
+        actionLabel: AppStrings.t(AppStringKeys.messageChecklistAdd),
+        allowEmpty: false,
+        maxLength: 128,
+      );
 
   Future<void> _openSharedContact(ChatMessage message) async {
     final contact = message.contact;
@@ -462,8 +383,7 @@ extension _ChatViewActions on _ChatViewState {
     final action = await showSharedContactActions(
       context,
       contact,
-      showCallAction:
-          !isOhosTarget && Theme.of(context).platform != TargetPlatform.macOS,
+      showCallAction: callsAvailableIn(context),
     );
     if (action == null || !mounted) return;
     switch (action) {
@@ -511,19 +431,15 @@ extension _ChatViewActions on _ChatViewState {
         if (mounted) showToast(context, AppStringKeys.topicPostContentCopied);
       case SharedContactAction.addContact:
         try {
-          await TdClient.shared.query({
-            '@type': 'addContact',
-            'contact': {
-              '@type': 'contact',
-              'phone_number': contact.phoneNumber,
-              'first_name': contact.firstName,
-              'last_name': contact.lastName,
-              'vcard': contact.vcard,
-              'user_id': contact.userId,
-            },
-            'share_phone_number': false,
-          });
-          if (mounted) showToast(context, AppStringKeys.sharedContactAdded);
+          final added = await const ProfileContactService().addCard(contact);
+          if (mounted) {
+            showToast(
+              context,
+              added
+                  ? AppStringKeys.sharedContactAdded
+                  : AppStringKeys.sharedContactNotOnTelegram,
+            );
+          }
         } catch (_) {
           if (mounted) showToast(context, AppStringKeys.sharedContactAddFailed);
         }
@@ -633,6 +549,7 @@ extension _ChatViewActions on _ChatViewState {
     bool forcePlayer = false,
   }) {
     if (message.video == null) return;
+    _vm.reportContentOpened(message);
     // A video that is part of the chat's media stream opens in the gallery, on
     // its own page, so the reader can keep swiping through the neighbouring
     // pictures instead of being dropped into a video-only queue. That page IS
@@ -826,7 +743,22 @@ extension _ChatViewActions on _ChatViewState {
     );
   }
 
+  void _openSelfDestruct(ChatMessage message) {
+    final media = message.selfDestruct;
+    if (media == null) return;
+    unawaited(
+      showSelfDestructMedia(
+        context,
+        media: media,
+        accountSlot: _sessionKey.accountSlot,
+        onOpened: () => _vm.reportContentOpened(message),
+        onSpent: () => _vm.forgetSelfDestruct(message),
+      ),
+    );
+  }
+
   void _openImage(ChatMessage message) {
+    _vm.reportContentOpened(message);
     final selected = message.image;
     final gallery = _viewerGalleryFor(message);
     final streamItems = [for (final m in gallery.messages) m.image!];
@@ -1059,6 +991,16 @@ extension _ChatViewActions on _ChatViewState {
     ChatMessage message,
     MessageButton button,
   ) async {
+    if (button.type == 'inlineKeyboardButtonTypeLoginUrl') {
+      await openBotLoginLink(
+        context,
+        chatId: _vm.chatId,
+        messageId: message.id,
+        accountSlot: _vm.accountSlot,
+        button: button,
+      );
+      return;
+    }
     final url = button.url;
     if (url != null && url.isNotEmpty) {
       if (button.isWebApp) {
@@ -1095,27 +1037,53 @@ extension _ChatViewActions on _ChatViewState {
       }
       return;
     }
+    if (button.receiptMessageId case final receiptId?) {
+      await showPaymentReceipt(
+        context,
+        chatId: _vm.chatId,
+        messageId: receiptId,
+        accountSlot: _vm.accountSlot,
+      );
+      return;
+    }
+    if (button.isBuy) {
+      await payBill(context, chatId: _vm.chatId, messageId: message.id);
+      return;
+    }
     if (button.isCallback) {
+      String? password;
+      if (button.type == 'inlineKeyboardButtonTypeCallbackWithPassword') {
+        password = await askPasswordForBot(
+          context,
+          message.senderName ?? _vm.peerTitle,
+        );
+        if (password == null || !mounted) return;
+      }
       try {
-        final answer = await _vm.answerCallbackButton(message.id, button);
+        final answer = await _vm.answerCallbackButton(
+          message.id,
+          button,
+          password: password,
+        );
         if (!mounted) return;
         final answerUrl = answer.str('url');
         if (answerUrl != null && answerUrl.isNotEmpty) {
           await _openLinkFromTranscript(context, answerUrl);
           return;
         }
-        final text = answer.str('text');
-        if (text != null && text.isNotEmpty) {
-          showToast(context, text);
-        }
+        await showBotAnswer(
+          context,
+          answer,
+          botName: message.senderName ?? _vm.peerTitle,
+        );
       } catch (e) {
         if (!mounted) return;
-        showToast(context, AppStringKeys.topicPostContentActionFailed);
+        if (password == null) {
+          showToast(context, AppStringKeys.topicPostContentActionFailed);
+        } else {
+          showErrorToast(context, e);
+        }
       }
-      return;
-    }
-    if (button.isReplyKeyboard && button.type == 'keyboardButtonTypeText') {
-      _sendKeyboardButtonText(button.text);
       return;
     }
     if (button.isSwitchInline) {
@@ -1285,25 +1253,7 @@ extension _ChatViewActions on _ChatViewState {
           _showForwardFailure(e);
         }
       case MessageAction.report:
-        final confirmed = await confirmDialog(
-          context,
-          title: AppStringKeys.chatReportTitle,
-          message: AppStringKeys.chatReportMessage,
-          confirmText: AppStringKeys.chatReportConfirm,
-          destructive: true,
-        );
-        if (!mounted || !confirmed) return;
-        try {
-          await _vm.reportMessage(message);
-          if (!mounted) return;
-          showToast(context, AppStringKeys.chatReportSent);
-        } catch (e) {
-          if (!mounted) return;
-          showToast(
-            context,
-            AppStrings.t(AppStringKeys.chatReportFailed, {'value1': e}),
-          );
-        }
+        await _reportMessage(message);
       case MessageAction.hideSender:
         await _hideSender(message);
       case MessageAction.block:
@@ -1316,9 +1266,11 @@ extension _ChatViewActions on _ChatViewState {
         );
         if (!mounted || !confirmed) return;
         try {
-          await _vm.blockAndReportSender(message);
+          await _vm.blockSender(message);
           if (!mounted) return;
           showToast(context, AppStringKeys.chatBlockUserDone);
+          // Blocked whatever comes of the report.
+          await _reportMessage(message);
         } catch (e) {
           if (!mounted) return;
           showToast(
@@ -1620,16 +1572,38 @@ extension _ChatViewActions on _ChatViewState {
     }
   }
 
+  /// True when Telegram has taken the report.
+  Future<bool> _reportMessage(ChatMessage message) async {
+    try {
+      final sent = await runReportFlow(
+        context,
+        (optionId, text) =>
+            _vm.reportMessage(message, optionId: optionId, text: text),
+      );
+      if (sent && mounted) showToast(context, AppStringKeys.chatReportSent);
+      return sent;
+    } catch (e) {
+      if (mounted) {
+        showToast(
+          context,
+          AppStrings.t(AppStringKeys.chatReportFailed, {'value1': e}),
+        );
+      }
+      return false;
+    }
+  }
+
   Future<void> _performDeleteAction(ChatMessage message) async {
     final options = await _confirmMessageDeleteOptions(message);
     if (!mounted || options == null) return;
     try {
-      if (options.reportSpam && !options.blockSender) {
-        await _vm.reportMessage(message);
+      // First, while the message is still there to report; whoever backs out
+      // of the questions has not agreed to the rest either.
+      if ((options.reportSpam || options.blockSender) &&
+          !await _reportMessage(message)) {
+        return;
       }
-      if (options.blockSender) {
-        await _vm.blockAndReportSender(message);
-      }
+      if (options.blockSender) await _vm.blockSender(message);
       if (options.deleteAllFromSender) {
         await _vm.deleteMessagesFromSender(message);
       } else if (options.deleteMessage) {
@@ -2532,8 +2506,7 @@ class _PinDialogChoicesState extends State<_PinDialogChoices> {
           AppCheckbox(value: value, onChanged: onChanged),
           const SizedBox(width: 10),
           Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            child: AppInteractiveSurface(
               onTap: () => onChanged(!value),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
@@ -2643,7 +2616,14 @@ extension _ChatViewDoubleTap on _ChatViewState {
       case MessageDoubleTapAction.forward:
         unawaited(_perform(MessageAction.forward, message));
       case MessageDoubleTapAction.saveToPhotos:
-        unawaited(_perform(MessageAction.saveToPhotos, message));
+        unawaited(
+          _perform(
+            isDesktopTargetPlatform()
+                ? MessageAction.saveAs
+                : MessageAction.saveToPhotos,
+            message,
+          ),
+        );
     }
     await AppHaptics.tap();
   }

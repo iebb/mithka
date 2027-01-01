@@ -164,36 +164,33 @@ class CommunityAvatarBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = AppMetric.communityBadgeSize();
-    return Semantics(
-      button: true,
-      label: AppStrings.t(AppStringKeys.communityTitle),
-      child: GestureDetector(
-        key: const ValueKey('community-avatar-badge'),
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          width: size + hitSlop,
-          height: size + hitSlop,
-          child: Align(
-            alignment: Alignment.bottomRight,
-            child: Container(
-              key: const ValueKey('community-avatar-badge-plate'),
-              width: size,
-              height: size,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppTheme.brand,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: AppTheme.onBrand,
-                  width: AppMetric.badgeOutlinePadding,
-                ),
-              ),
-              child: AppIcon(
-                HeroAppIcons.objectGroup,
-                size: size * 0.62,
+    return AppInteractiveSurface(
+      key: const ValueKey('community-avatar-badge'),
+      semanticLabel: AppStrings.t(AppStringKeys.communityTitle),
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      onTap: onTap,
+      child: SizedBox(
+        width: size + hitSlop,
+        height: size + hitSlop,
+        child: Align(
+          alignment: Alignment.bottomRight,
+          child: Container(
+            key: const ValueKey('community-avatar-badge-plate'),
+            width: size,
+            height: size,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppTheme.brand,
+              shape: BoxShape.circle,
+              border: Border.all(
                 color: AppTheme.onBrand,
+                width: AppMetric.badgeOutlinePadding,
               ),
+            ),
+            child: AppIcon(
+              HeroAppIcons.objectGroup,
+              size: size * 0.62,
+              color: AppTheme.onBrand,
             ),
           ),
         ),
@@ -459,8 +456,7 @@ class _CommunityViewState extends State<CommunityView> {
         child: Column(
           children: [
             for (var i = 0; i < chats.length; i++) ...[
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              AppInteractiveSurface(
                 onTap: () => _openChat(chats[i]),
                 child: ChatRowView(chat: chats[i]),
               ),
@@ -564,7 +560,14 @@ class _CommunityHeaderMenuSheet extends StatelessWidget {
                     : null,
               ),
               const SizedBox(width: 15),
-              Text(label, style: AppTextStyle.body(c.textPrimary)),
+              Flexible(
+                child: Text(
+                  label,
+                  style: AppTextStyle.body(c.textPrimary),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
         ),

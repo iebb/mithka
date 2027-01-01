@@ -7,7 +7,6 @@
 //  centre line, and nothing underneath the buttons themselves.
 //
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -148,7 +147,7 @@ void main() {
 
     final title = find.byKey(const ValueKey('search-window-title'));
     final minimize = find.byKey(const ValueKey('desktop-window-minimize'));
-    final field = find.byType(CupertinoTextField);
+    final field = find.byType(TextField);
     expect(title, findsOneWidget);
 
     // The title leads at the header's own inset, on the caption row's centre

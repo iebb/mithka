@@ -535,11 +535,12 @@ class ChatMessageSearchController extends ChangeNotifier {
     updateQuery(applied.text);
   }
 
-  /// Narrows the search to one kind of message, keeping whatever is typed.
+  /// Narrows the search to one kind of message, keeping the words typed. It
+  /// replaces a typed `has:`, which would otherwise go on winning over it.
   void setFilter(ChatSearchFilter filter) {
-    if (_disposed || filter == _filter) return;
+    if (_disposed || filter == this.filter) return;
     _filter = filter;
-    _restart();
+    _dropTypedFilter(ChatSearchTokenKind.has);
   }
 
   /// The first message sent on [date] (local-time day bounds `[dayStart, dayEnd)`),
@@ -781,12 +782,26 @@ class ChatMessageSearchController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Drops the committed `from:` badge.
+  /// Drops the sender, whether it was picked from the list or typed.
   void clearSender() {
-    if (_disposed || _committedSender == null) return;
+    if (_disposed || senderUserId == null) return;
     _committedSender = null;
+    _senderFilter = null;
     focusNode.requestFocus();
-    _restart();
+    _dropTypedFilter(ChatSearchTokenKind.from);
+  }
+
+  void _dropTypedFilter(ChatSearchTokenKind kind) {
+    final text = withoutTypedFilter(_query, kind);
+    if (text == _query) {
+      _restart();
+      return;
+    }
+    textController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    updateQuery(text);
   }
 
   void clear() {

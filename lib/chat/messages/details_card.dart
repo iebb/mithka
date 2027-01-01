@@ -12,6 +12,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import '../../components/desktop_affordances.dart';
 import '../../components/photo_avatar.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
@@ -162,7 +163,7 @@ class DetailsRow extends StatelessWidget {
           : GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onTap,
-              child: padded,
+              child: TapCursor(child: padded),
             ),
     );
   }

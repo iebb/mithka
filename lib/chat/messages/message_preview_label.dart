@@ -28,6 +28,8 @@ String messagePreviewLabel(ChatMessage message) {
       return AppStrings.t(AppStringKeys.channelsFileAttachment);
     case 'messagePoll':
       return AppStrings.t(AppStringKeys.tdMessagePoll);
+    case 'messageLiveLocation':
+      return AppStrings.t(AppStringKeys.liveLocationPreview);
     case 'messageLocation':
     case 'messageVenue':
       return AppStrings.t(AppStringKeys.composerLocationPreview);

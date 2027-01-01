@@ -140,7 +140,9 @@ class StickerStore extends ChangeNotifier {
     // same account that is still in flight.
     final generation = ++_loadGeneration;
     loading = true;
-    notifyListeners();
+    // A page asks for this while it is being built, and the message box that
+    // listens cannot be marked for a rebuild then.
+    scheduleMicrotask(notifyListeners);
     final result = <StickerPack>[];
 
     try {

@@ -299,6 +299,40 @@ extension _ChatViewScrollSession on _ChatViewState {
     scheduleMicrotask(() => _transcriptPointerScrollInProgress = false);
   }
 
+  /// The reader's own movement, like a turn of the wheel: it claims the
+  /// viewport, and no correction may take it back.
+  void _scrollTranscriptByKey(double delta) {
+    if (!_scroll.hasClients || delta == 0) return;
+    _transcriptPointerScrollInProgress = true;
+    scheduleMicrotask(() => _transcriptPointerScrollInProgress = false);
+    _scroll.position.pointerScroll(delta);
+  }
+
+  bool _canPickByKey(int messageId) {
+    final message = _vm.messageForId(messageId);
+    return message != null && !message.isService && !message.blockedByUser;
+  }
+
+  void _activateByKey(int messageId, Rect row) {
+    final message = _vm.messageForId(messageId);
+    if (message == null) return;
+    if (_isSelecting) {
+      _toggleSelection([message]);
+      return;
+    }
+    // The menu opens where the message is, not in the middle of an empty row.
+    const inset = 72.0;
+    _showActionMenuForMessage(
+      message,
+      Rect.fromLTWH(
+        message.isOutgoing ? row.right - inset : row.left + inset,
+        row.center.dy,
+        0,
+        0,
+      ),
+    );
+  }
+
   void _onTranscriptPointerDown(PointerDownEvent event) {
     _transcriptPointersDown.add(event.pointer);
     ++_transcriptGestureGeneration;
@@ -353,6 +387,7 @@ extension _ChatViewScrollSession on _ChatViewState {
     _returnToLatestCoordinator.cancelForUserDrag();
     ++_shortTranscriptFillGeneration;
     _transcriptViewportClaimedByUser = true;
+    _restedAtBottomIn = null;
     _showingFullyVisibleFirstContactHistory = false;
     _maintainSessionScrollAnchor = false;
     _maintainRestoredBottom = false;
@@ -657,7 +692,28 @@ extension _ChatViewScrollSession on _ChatViewState {
     return (_loadedBottomOffset - position.pixels).abs() <= threshold;
   }
 
-  double _measureLoadedBottomOffset() {
+  /// The offset the rows on screen were laid out at.
+  ///
+  /// After a jump `pixels` is ahead of it until the next layout. Measuring the
+  /// rows against `pixels` then added the same correction a second time, and a
+  /// chat opened with its newest message pressed against the message box.
+  double get _laidOutPixels {
+    final center = _newerTranscriptSliverKey.currentContext?.findRenderObject();
+    final data = center?.parentData;
+    if (center is! RenderSliver ||
+        !center.attached ||
+        center.geometry == null ||
+        data is! SliverPhysicalParentData) {
+      return _scroll.position.pixels;
+    }
+    return center.constraints.scrollOffset - data.paintOffset.dy;
+  }
+
+  /// Where a jump to the newest message has to land.
+  double get _restingBottomOffset =>
+      _measureLoadedBottomOffset(laidOutPixels: _laidOutPixels);
+
+  double _measureLoadedBottomOffset({double? laidOutPixels}) {
     final position = _scroll.position;
     if (_showingFullyVisibleFirstContactHistory) {
       return position.minScrollExtent;
@@ -694,7 +750,7 @@ extension _ChatViewScrollSession on _ChatViewState {
       final viewportBottomMargin = islandInset > 0 ? 0.0 : 8.0;
       return clampScrollOffset(
         position,
-        position.pixels +
+        (laidOutPixels ?? position.pixels) +
             bottom +
             viewportBottomMargin +
             islandInset -
@@ -702,6 +758,11 @@ extension _ChatViewScrollSession on _ChatViewState {
       );
     }
     return position.maxScrollExtent;
+  }
+
+  Size? get _transcriptViewportSize {
+    final box = _transcriptViewportKey.currentContext?.findRenderObject();
+    return box is RenderBox && box.hasSize ? box.size : null;
   }
 
   void _scheduleTranscriptBottomGapCorrection() {
@@ -721,7 +782,21 @@ extension _ChatViewScrollSession on _ChatViewState {
         return;
       }
       final position = _scroll.position;
-      final target = _loadedBottomOffset;
+      final target = _restingBottomOffset;
+      final size = _transcriptViewportSize;
+      final rested = _restedAtBottomIn;
+      _restedAtBottomIn = _vm.historyReachesLatest ? size : null;
+      if (isDesktopTargetPlatform() &&
+          rested != null &&
+          rested != size &&
+          target > position.pixels + 1) {
+        // Another width breaks the lines anew, and longer rows had pushed the
+        // newest message out of view.
+        _scroll.jumpTo(target);
+        _saveSessionScrollSnapshot();
+        return;
+      }
+      if (position.pixels < target - 1) _restedAtBottomIn = null;
       if (position.pixels > target + 1) {
         // Clamp only the empty trailing area after a resize or finished drag.
         // Keep the pivot and the current history window; fetching latest here
@@ -748,13 +823,24 @@ extension _ChatViewScrollSession on _ChatViewState {
           _vm.messages.any(
             (message) =>
                 _transcriptOrderId(message) < _transcriptPivot!.cutoffMessageId,
-          )) {
-        _resetTranscriptPivot();
+          ) &&
+          _widenTranscriptPivot()) {
+        final rested = position.pixels;
+        final gesture = _transcriptGestureGeneration;
         _transcriptCache = null;
         _transcriptCacheMessages = null;
         _updateState(() {});
         scheduleChatPostFrame(() {
-          if (mounted && _scroll.hasClients) _scrollToBottom();
+          if (!mounted || !_scroll.hasClients) return;
+          if (_transcriptGestureGeneration == gesture) {
+            _scrollToBottom();
+            return;
+          }
+          // The reader moved in between; that movement has to stay.
+          final moved = _scroll.position.pixels - rested;
+          _scroll.jumpTo(
+            clampScrollOffset(_scroll.position, _restingBottomOffset + moved),
+          );
         });
       }
     });
@@ -911,7 +997,7 @@ extension _ChatViewScrollSession on _ChatViewState {
   Future<void> _moveToLoadedBottom({required bool animated}) async {
     if (!_canFollowLoadedBottom()) return;
     _autoScrollPolicy.requestReturnToBottom();
-    final target = _loadedBottomOffset;
+    final target = _restingBottomOffset;
     final delta = (target - _scroll.position.pixels).abs();
     if (delta <= 0.5) return;
     if (!animated || delta < 12) {
@@ -944,9 +1030,9 @@ extension _ChatViewScrollSession on _ChatViewState {
       schedulePostFrame: scheduleChatPostFrame,
       canFollow: _canFollowLoadedBottom,
       distanceToLatest: () =>
-          (_loadedBottomOffset - _scroll.position.pixels).abs(),
-      latestExtent: () => _loadedBottomOffset,
-      correct: () => _scroll.jumpTo(_loadedBottomOffset),
+          (_restingBottomOffset - _scroll.position.pixels).abs(),
+      latestExtent: () => _restingBottomOffset,
+      correct: () => _scroll.jumpTo(_restingBottomOffset),
       settled: () {
         _autoScrollPolicy.returnToBottom();
         _markReadAtBottomIfNeeded();
@@ -1423,11 +1509,6 @@ extension _ChatViewScrollSession on _ChatViewState {
 
   void _sendCommand(String command) {
     if (!_vm.sendCommand(command)) return;
-    _onComposerMessageSent();
-  }
-
-  void _sendKeyboardButtonText(String text) {
-    if (!_vm.sendKeyboardButtonText(text)) return;
     _onComposerMessageSent();
   }
 
@@ -2737,9 +2818,8 @@ extension _ChatViewScrollSession on _ChatViewState {
     _showingFullyVisibleFirstContactHistory = false;
     final generation = _bottomFollow.begin();
     final position = _scroll.position;
-    if ((_loadedBottomOffset - position.pixels).abs() > 0.5) {
-      _scroll.jumpTo(_loadedBottomOffset);
-    }
+    final target = _restingBottomOffset;
+    if ((target - position.pixels).abs() > 0.5) _scroll.jumpTo(target);
     _markReadAtBottomIfNeeded();
     _clearBottomIndicatorsIfNeeded();
     _scheduleBottomGeometryFollow(generation);

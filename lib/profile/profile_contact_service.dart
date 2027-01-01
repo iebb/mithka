@@ -1,3 +1,4 @@
+import '../tdlib/edited_formatted_text.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
@@ -11,7 +12,8 @@ Map<String, dynamic> profileImportedContact({
   'phone_number': phoneNumber.trim(),
   'first_name': firstName.trim(),
   'last_name': lastName.trim(),
-  'note': const {'@type': 'formattedText', 'text': '', 'entities': []},
+  // Null keeps the note there is; an empty one would delete it.
+  'note': null,
 };
 
 Map<String, dynamic> addOrEditContactRequest({
@@ -41,11 +43,10 @@ Map<String, dynamic> sharePhoneNumberRequest(int userId) => {
   'user_id': userId,
 };
 
-Map<String, dynamic> setUserNoteRequest(int userId, String note) => {
-  '@type': 'setUserNote',
-  'user_id': userId,
-  'note': {'@type': 'formattedText', 'text': note.trim(), 'entities': []},
-};
+Map<String, dynamic> setUserNoteRequest(
+  int userId,
+  Map<String, dynamic> note,
+) => {'@type': 'setUserNote', 'user_id': userId, 'note': note};
 
 Map<String, dynamic> localStaticChatPhoto(String path) => {
   '@type': 'inputChatPhotoStatic',
@@ -202,7 +203,7 @@ class GiftAcceptanceSettings {
 class ProfileContactSnapshot {
   const ProfileContactSnapshot({
     required this.needPhoneNumberPrivacyException,
-    required this.note,
+    required this.formattedNote,
     required this.personalChatId,
     required this.personalPhotoId,
     required this.currentPhotoId,
@@ -213,7 +214,7 @@ class ProfileContactSnapshot {
       ProfileContactSnapshot(
         needPhoneNumberPrivacyException:
             value.boolean('need_phone_number_privacy_exception') ?? false,
-        note: value.obj('note')?.str('text') ?? '',
+        formattedNote: value.obj('note'),
         personalChatId: value.int64('personal_chat_id') ?? 0,
         personalPhotoId: value.obj('personal_photo')?.int64('id') ?? 0,
         currentPhotoId: value.obj('photo')?.int64('id') ?? 0,
@@ -221,11 +222,27 @@ class ProfileContactSnapshot {
       );
 
   final bool needPhoneNumberPrivacyException;
-  final String note;
+
+  /// The note as Telegram holds it, with its formatting.
+  final Map<String, dynamic>? formattedNote;
   final int personalChatId;
   final int personalPhotoId;
   final int currentPhotoId;
   final int publicPhotoId;
+
+  String get note => formattedNote?.str('text') ?? '';
+
+  ProfileContactSnapshot copyWith({
+    Map<String, dynamic>? formattedNote,
+    int? personalChatId,
+  }) => ProfileContactSnapshot(
+    needPhoneNumberPrivacyException: needPhoneNumberPrivacyException,
+    formattedNote: formattedNote ?? this.formattedNote,
+    personalChatId: personalChatId ?? this.personalChatId,
+    personalPhotoId: personalPhotoId,
+    currentPhotoId: currentPhotoId,
+    publicPhotoId: publicPhotoId,
+  );
 }
 
 class ProfileContactService {
@@ -252,6 +269,35 @@ class ProfileContactService {
     );
   }
 
+  /// Adds the person on a contact card someone sent. False when the number has
+  /// no Telegram account yet.
+  Future<bool> addCard(MessageContactCard card) async {
+    if (card.userId > 0) {
+      await addOrEdit(
+        userId: card.userId,
+        phoneNumber: card.phoneNumber,
+        firstName: card.firstName.trim().isEmpty
+            ? card.displayName
+            : card.firstName,
+        lastName: card.lastName,
+      );
+      return true;
+    }
+    final result = await _td.query({
+      '@type': 'importContacts',
+      'contacts': [
+        profileImportedContact(
+          phoneNumber: card.phoneNumber,
+          firstName: card.firstName.trim().isEmpty
+              ? card.displayName
+              : card.firstName,
+          lastName: card.lastName,
+        ),
+      ],
+    });
+    return (result.int64Array('user_ids')?.firstOrNull ?? 0) != 0;
+  }
+
   Future<void> remove(int userId) async {
     await _td.query(removeContactRequest(userId));
   }
@@ -260,8 +306,30 @@ class ProfileContactService {
     await _td.query(sharePhoneNumberRequest(userId));
   }
 
-  Future<void> setNote(int userId, String note) async {
+  /// Saves [text] as the note and returns it with the formatting [current]
+  /// had.
+  Future<Map<String, dynamic>> setNote(
+    int userId,
+    String text, {
+    Map<String, dynamic>? current,
+  }) async {
+    final note = editedFormattedText(current, text.trim());
     await _td.query(setUserNoteRequest(userId, note));
+    return note;
+  }
+
+  /// How long a note may be, or null when Telegram did not say.
+  Future<int?> noteLengthLimit() async {
+    try {
+      final option = await _td.query({
+        '@type': 'getOption',
+        'name': 'user_note_text_length_max',
+      });
+      final limit = option.int64('value') ?? 0;
+      return limit > 0 ? limit : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> setPersonalPhoto(int userId, String path) async {

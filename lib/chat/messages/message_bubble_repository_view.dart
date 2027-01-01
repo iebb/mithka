@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
+
 import '../../components/app_icons.dart';
 import '../../components/empty_state.dart';
+import '../../components/natural_layout_builder.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -282,7 +285,7 @@ class _RepositoryBubbleThumbnailState
             showProgress: snapshot.connectionState != ConnectionState.done,
           );
         }
-        return LayoutBuilder(
+        return NaturalLayoutBuilder(
           builder: (context, constraints) {
             final canCenterSlice =
                 constraints.maxWidth >=

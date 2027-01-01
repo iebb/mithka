@@ -77,3 +77,15 @@ Future<List<Contact>> fetchSortedContacts(
   return [for (final (id, user) in users) contactFromUser(id, user)]
     ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 }
+
+/// Whether [query], in lower case, is in the name, a username or the id.
+bool contactMatches(Contact contact, String query, {int? lookupUserId}) {
+  if (query.isEmpty) return true;
+  if (lookupUserId != null && contact.id == lookupUserId) return true;
+  return contact.id.toString().contains(query) ||
+      contact.name.toLowerCase().contains(query) ||
+      contact.usernames.any(
+        (username) => username.toLowerCase().contains(query),
+      ) ||
+      (contact.username?.toLowerCase().contains(query) ?? false);
+}

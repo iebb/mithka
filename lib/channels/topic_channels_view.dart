@@ -8,14 +8,17 @@
 
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../app/app_navigator.dart';
 import '../app/bottom_bar_layout.dart';
 import '../chat/chat_view.dart';
 import '../chats/chat_list_view_model.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/drawer_avatar.dart';
 import '../components/photo_avatar.dart';
 import '../components/root_tab_header.dart';
@@ -440,19 +443,16 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
   }
 
   Widget _channelFilterAction(AppColors c) {
-    return Semantics(
-      button: true,
-      label: AppStrings.t(AppStringKeys.channelsFilterUnmuted),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _toggleNonMutedOnly,
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: AppIcon(
-            _nonMutedOnly ? HeroAppIcons.solidBell : HeroAppIcons.bell,
-            size: 22,
-            color: _nonMutedOnly ? AppTheme.brand : c.textPrimary,
-          ),
+    return AppInteractiveSurface(
+      semanticLabel: AppStrings.t(AppStringKeys.channelsFilterUnmuted),
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      onTap: _toggleNonMutedOnly,
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: AppIcon(
+          _nonMutedOnly ? HeroAppIcons.solidBell : HeroAppIcons.bell,
+          size: 22,
+          color: _nonMutedOnly ? AppTheme.brand : c.textPrimary,
         ),
       ),
     );
@@ -491,8 +491,7 @@ class _TopicPostRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final chatTextSize = context.watch<ThemeController>().chatTextSize(15);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: () {
         // Topics always open as ordinary chat transcripts; the topic feed
         // (channel) form is gone. The split shell renders the detail in its

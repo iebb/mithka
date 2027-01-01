@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../platform/adaptive_platform.dart';
 import '../theme/app_theme.dart';
 
@@ -91,9 +92,13 @@ class ChatListSearchPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final placeholder = placeholderKey.l10n(context);
-    final hit = GestureDetector(
+    final hit = AppInteractiveSurface(
       key: ValueKey('$keyPrefix-search-hit'),
-      behavior: HitTestBehavior.opaque,
+      borderRadius: BorderRadius.circular(
+        isTouchTargetPlatform() && !desktopSidebar
+            ? AppRadius.card
+            : AppRadius.control,
+      ),
       onTap: onTap,
       child: Container(
         height: isTouchTargetPlatform() && !desktopSidebar

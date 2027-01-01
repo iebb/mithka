@@ -15,9 +15,12 @@ import 'package:mithka/notifications/scope_notification_settings.dart';
 
 import '../history/message_history_models.dart';
 import '../l10n/currency_text.dart';
+import '../theme/date_text.dart';
 import 'json_helpers.dart';
 import 'message_gift.dart';
 import 'message_gram_transfer.dart';
+import 'message_self_destruct.dart';
+import 'peer_trust.dart';
 
 export 'message_gift.dart';
 export 'message_gram_transfer.dart';
@@ -531,12 +534,17 @@ class MessageReaction {
   const MessageReaction({
     this.emoji,
     this.customEmojiId = 0,
+    this.isPaid = false,
     required this.count,
     required this.chosen,
     this.reactors = const [],
   });
   final String? emoji;
   final int customEmojiId;
+
+  /// Paid for with Telegram Stars: it has no emoji of its own, and Telegram
+  /// neither takes it back nor accepts it as an ordinary reaction.
+  final bool isPaid;
   final int count;
   final bool chosen;
 
@@ -547,7 +555,9 @@ class MessageReaction {
   final List<MessageReactor> reactors;
 
   /// The TDLib reaction_type for add/removeMessageReaction.
-  Map<String, dynamic> get type => customEmojiId != 0
+  Map<String, dynamic> get type => isPaid
+      ? const {'@type': 'reactionTypePaid'}
+      : customEmojiId != 0
       ? {
           '@type': 'reactionTypeCustomEmoji',
           'custom_emoji_id': customEmojiId.toString(),
@@ -563,6 +573,7 @@ class MessageReaction {
   }) => MessageReaction(
     emoji: emoji ?? this.emoji,
     customEmojiId: customEmojiId ?? this.customEmojiId,
+    isPaid: isPaid,
     count: count ?? this.count,
     chosen: chosen ?? this.chosen,
     reactors: reactors ?? this.reactors,
@@ -593,6 +604,7 @@ class ChatSummary {
     this.lastReadInboxMessageId = 0,
     this.unreadMentionCount = 0,
     this.unreadReactionCount = 0,
+    this.unreadPollVoteCount = 0,
     required this.order,
     required this.isMuted,
     this.kind = ChatKind.unknown,
@@ -601,7 +613,7 @@ class ChatSummary {
     this.photo,
     this.lastSender,
     this.isPinned = false,
-    this.isVerified = false,
+    this.trust = PeerTrust.none,
     this.archiveOrder = 0,
     this.archivePinned = false,
     this.isMarkedUnread = false,
@@ -630,6 +642,7 @@ class ChatSummary {
   int lastReadInboxMessageId;
   int unreadMentionCount;
   int unreadReactionCount;
+  int unreadPollVoteCount;
   int order;
 
   /// Whether the chat's mute state follows its scope's default. A default-
@@ -646,7 +659,7 @@ class ChatSummary {
   TdFileRef? photo;
   String? lastSender; // group preview prefix, e.g. "restart:"
   bool isPinned;
-  bool isVerified;
+  PeerTrust trust;
   int archiveOrder; // > 0 when the chat is in the Archive list
 
   /// Pinned inside the Archive list. TDLib keeps one pin state per chat list,
@@ -806,6 +819,7 @@ class ChatMessage {
     this.restrictedContentTextEntities = const [],
     this.containsUnreadMention = false,
     this.hasUnreadReactions = false,
+    this.hasUnreadPollVotes = false,
     this.senderId,
     this.senderPhoto,
     this.image,
@@ -838,6 +852,8 @@ class ChatMessage {
     this.isAnimatedEmoji = false,
     this.location,
     this.voice,
+    this.selfDestruct,
+    this.isVideoNoteViewed = true,
     this.contact,
     this.poll,
     this.checklist,
@@ -866,6 +882,7 @@ class ChatMessage {
     this.replyToSenderId = 0,
     this.replyToIsOwnMessage = false,
     this.serviceUserIds = const [],
+    this.factCheck,
     this.appearancePreview,
     this.communityPreview,
     this.customEmoji = const [],
@@ -943,6 +960,7 @@ class ChatMessage {
   List<MessageTextEntity> restrictedContentTextEntities;
   bool containsUnreadMention;
   bool hasUnreadReactions;
+  bool hasUnreadPollVotes;
 
   int? senderId;
   TdFileRef? senderPhoto;
@@ -988,6 +1006,14 @@ class ChatMessage {
   bool isAnimatedEmoji; // single-emoji message (messageAnimatedEmoji)
   MessageLocation? location;
   MessageVoice? voice;
+
+  /// A photo, video or recording that goes once it was seen. [image], [video]
+  /// and [voice] are empty then.
+  MessageSelfDestruct? selfDestruct;
+
+  /// False until a video message was played: by this account for a received
+  /// one, by the other side for a sent one.
+  bool isVideoNoteViewed;
   MessageContactCard? contact;
   MessagePoll? poll;
   MessageChecklist? checklist;
@@ -1052,6 +1078,7 @@ class ChatMessage {
   // Service messages such as member joins may carry affected user ids, resolved
   // by the chat view model once TDLib can provide display names.
   List<int> serviceUserIds;
+  MessageFactCheck? factCheck;
 
   /// The visual payload retained only for Telegram's wallpaper/theme service
   /// messages. Other service content remains text-only.
@@ -1203,6 +1230,7 @@ class ChatMessage {
         diceEmoji != null ||
         location != null ||
         voice != null ||
+        selfDestruct != null ||
         contact != null ||
         poll != null ||
         checklist != null ||
@@ -1294,6 +1322,7 @@ class ChatMessage {
             previousVoice.file,
         duration: currentVoice.duration,
         waveform: currentVoice.waveform,
+        isListened: currentVoice.isListened,
         transcription: currentVoice.transcription,
         transcriptionPending: currentVoice.transcriptionPending,
         transcriptionError: currentVoice.transcriptionError,
@@ -1358,6 +1387,24 @@ class SwitchInlineTarget {
   }
 }
 
+/// What independent checkers wrote about a post.
+class MessageFactCheck {
+  const MessageFactCheck({required this.text, this.entities = const []});
+
+  final String text;
+  final List<MessageTextEntity> entities;
+
+  static MessageFactCheck? parse(Map<String, dynamic>? factCheck) {
+    final formatted = factCheck?.obj('text');
+    final text = formatted?.str('text') ?? '';
+    if (text.trim().isEmpty) return null;
+    return MessageFactCheck(
+      text: text,
+      entities: TDParse.textEntities(formatted),
+    );
+  }
+}
+
 class MessageButton {
   const MessageButton({
     required this.text,
@@ -1369,6 +1416,8 @@ class MessageButton {
     this.switchInlineQuery,
     this.switchInlineTarget,
     this.requestId,
+    this.request,
+    this.receiptMessageId,
     this.suggestedName,
     this.suggestedUsername,
     this.style = MessageButtonStyle.standard,
@@ -1385,6 +1434,13 @@ class MessageButton {
   final String? switchInlineQuery;
   final SwitchInlineTarget? switchInlineTarget;
   final int? requestId;
+
+  /// The whole key of a bot keyboard that asks for people, a chat or a poll:
+  /// its conditions are the bot's to set and only read where they apply.
+  final Map<String, dynamic>? request;
+
+  /// The message that confirmed the payment, once a bill is paid.
+  final int? receiptMessageId;
   final String? suggestedName;
   final String? suggestedUsername;
   final MessageButtonStyle style;
@@ -1394,8 +1450,9 @@ class MessageButton {
   bool get isCallback =>
       type == 'inlineKeyboardButtonTypeCallback' ||
       type == 'inlineKeyboardButtonTypeCallbackWithPassword' ||
-      type == 'inlineKeyboardButtonTypeCallbackGame' ||
-      type == 'inlineKeyboardButtonTypeBuy';
+      type == 'inlineKeyboardButtonTypeCallbackGame';
+
+  bool get isBuy => type == 'inlineKeyboardButtonTypeBuy';
 
   bool get isWebApp =>
       type == 'inlineKeyboardButtonTypeWebApp' ||
@@ -1501,11 +1558,18 @@ class MessageLocation {
     required this.longitude,
     this.title,
     this.address,
+    this.liveUntil,
   });
   final double latitude;
   final double longitude;
   String? title;
   String? address;
+
+  /// When a live location stops moving, in Unix seconds; 0 for one that is
+  /// shared until its sender ends it, null for a fixed place.
+  final int? liveUntil;
+
+  bool get isLive => liveUntil != null;
 }
 
 class MessageVoice {
@@ -1513,6 +1577,7 @@ class MessageVoice {
     required this.file,
     required this.duration,
     this.waveform = '',
+    this.isListened = true,
     this.transcription = '',
     this.transcriptionPending = false,
     this.transcriptionError,
@@ -1520,6 +1585,10 @@ class MessageVoice {
   final TdFileRef? file;
   final int duration;
   final String waveform;
+
+  /// False until it was played: by this account for a received one, by the
+  /// other side for a sent one.
+  bool isListened;
   final String transcription;
   final bool transcriptionPending;
   final String? transcriptionError;

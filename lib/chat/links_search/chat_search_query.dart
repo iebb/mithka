@@ -171,6 +171,26 @@ ChatSearchActiveToken? activeChatSearchToken(String raw, int caretOffset) {
   return (text: raw.replaceRange(token.start, end, ''), caret: token.start);
 }
 
+/// [raw] without any filter of [kind] typed in it, for the control beside the
+/// field that takes the filter back. Left in the text it would come straight
+/// back with the next run.
+String withoutTypedFilter(String raw, ChatSearchTokenKind kind) {
+  var text = raw;
+  for (final match in _tokenPattern.allMatches(raw).toList().reversed) {
+    final token = activeChatSearchToken(raw, match.end);
+    if (token == null || token.kind != kind || token.start != match.start) {
+      continue;
+    }
+    // Words after an unknown `has:` are searched for, they are no filter.
+    if (kind == ChatSearchTokenKind.has &&
+        _filterAliases[token.value.toLowerCase()] == null) {
+      continue;
+    }
+    text = removeChatSearchToken(text, token).text;
+  }
+  return text;
+}
+
 /// Splits a raw field value into its search text and its tokens.
 ///
 /// An unfinished token (`from:` with nothing after it) is dropped from the

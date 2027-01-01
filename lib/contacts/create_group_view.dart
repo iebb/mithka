@@ -13,7 +13,6 @@ import 'package:mithka/l10n/app_localizations.dart';
 import '../app/primary_chat_launcher.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
-import '../components/desktop_affordances.dart';
 import '../components/empty_state.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
@@ -23,6 +22,7 @@ import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
+import 'contact_pick_list.dart';
 import 'contact_users.dart';
 
 class CreateGroupView extends StatefulWidget {
@@ -36,6 +36,8 @@ class _CreateGroupViewState extends State<CreateGroupView> {
   final TdClient _client = TdClient.shared;
   final _titleController = TextEditingController();
   final _titleFocus = FocusNode();
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   List<Contact> _contacts = [];
   final Set<int> _selected = {};
   bool _loading = true;
@@ -52,6 +54,8 @@ class _CreateGroupViewState extends State<CreateGroupView> {
   void dispose() {
     _titleController.dispose();
     _titleFocus.dispose();
+    _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -94,6 +98,10 @@ class _CreateGroupViewState extends State<CreateGroupView> {
       // TDLib may return a Chat or a CreatedBasicGroupChat { chat_id }.
       final chatId = chat.int64('id') ?? chat.int64('chat_id');
       if (!mounted) return;
+      showPeopleNotAdded(
+        context,
+        peopleNotAdded(chat.obj('failed_to_add_members')),
+      );
       if (chatId != null) {
         unawaited(
           openChatFromCurrentWindow(
@@ -123,6 +131,12 @@ class _CreateGroupViewState extends State<CreateGroupView> {
         children: [
           _header(),
           _titleField(),
+          if (_contacts.isNotEmpty)
+            ContactFilterField(
+              controller: _search,
+              focusNode: _searchFocus,
+              onChanged: () => setState(() {}),
+            ),
           Expanded(child: _list()),
         ],
       ),
@@ -187,13 +201,11 @@ class _CreateGroupViewState extends State<CreateGroupView> {
         title: AppStringKeys.contactsNoContacts,
       );
     }
-    return ResultsUnderField(
-      field: _titleFocus,
-      child: ListView.builder(
-        padding: EdgeInsets.zero,
-        itemCount: _contacts.length,
-        itemBuilder: (context, i) => _row(_contacts[i]),
-      ),
+    return ContactPickList(
+      contacts: _contacts,
+      query: _search.text,
+      field: _searchFocus,
+      row: _row,
     );
   }
 

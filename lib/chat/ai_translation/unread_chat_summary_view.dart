@@ -1,6 +1,9 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
 import '../../settings/ai_translation/ai_settings_controller.dart';
@@ -324,8 +327,7 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
             style: AppTextStyle.footnote(c.textSecondary),
           ),
           const SizedBox(height: 14),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          AppInteractiveSurface(
             onTap: () =>
                 setState(() => _showTechnicalDetails = !_showTechnicalDetails),
             child: Padding(
@@ -466,8 +468,7 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
                   style: AppTextStyle.footnote(context.colors.textSecondary),
                 ),
                 const SizedBox(height: 8),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                AppInteractiveSurface(
                   onTap: _run,
                   child: Text(
                     AppStringKeys.aiSummaryRetry.l10n(context),
@@ -744,8 +745,8 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
               padding: const EdgeInsets.only(left: 4, bottom: 1),
               child: Semantics(
                 button: true,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                child: AppInteractiveSurface(
+                  borderRadius: BorderRadius.circular(AppRadius.control),
                   onTap: () => _openEvidence(evidenceIds[evidenceIndex]),
                   child: Container(
                     key: ValueKey(
@@ -819,11 +820,11 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
     required VoidCallback onTap,
   }) {
     final color = filled ? const Color(0xFFFFFFFF) : AppTheme.brand;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: onTap,
       child: Container(
-        height: 44,
+        height: SettingsMetrics.buttonHeight,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: filled ? AppTheme.brand : Colors.transparent,

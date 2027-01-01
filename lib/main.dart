@@ -47,6 +47,7 @@ import 'app/render_failure_card.dart';
 import 'app/scaled_app_view.dart';
 import 'app/telemetry_config.dart';
 import 'app/video_window_telemetry.dart';
+import 'auth/account_notices.dart';
 import 'auth/account_store.dart';
 import 'auth/auth_manager.dart';
 import 'call/call_manager.dart';
@@ -68,6 +69,7 @@ import 'chats/folder_muted_badge_store.dart';
 import 'chats/local_folder_order_store.dart';
 import 'chats/local_pin_store.dart';
 import 'chats/playlist_folder_visibility.dart';
+import 'components/app_actions.dart';
 import 'components/drawer_controller.dart' as dc;
 import 'config/build_flags.dart';
 import 'history/message_history_settings.dart';
@@ -151,7 +153,7 @@ Future<SharedPreferences?> _optionalPreferences() async {
 Future<void> main(List<String> arguments) async {
   installVideoCodecs();
   if (supportsDesktopVideoWindows) {
-    final videoArguments = await FVideoDesktopWindows.initialize(arguments);
+    final videoArguments = await CineplayDesktopWindows.initialize(arguments);
     if (videoArguments != null) {
       // The player's chrome follows the app language like every other window.
       final appLocale = _savedAppLocale(await _optionalPreferences());
@@ -292,6 +294,7 @@ Future<void> _bootstrapAndRunApp() async {
   // Bring TDLib up first: session restore is the longest serial chain in a
   // launch, and nothing below depends on it — the widget tree attaches to
   // AuthManager's stream whenever it is ready.
+  AccountNotices.shared.start();
   final auth = AuthManager()..start();
   // Seed the version Telegram's Devices screen shows. PackageInfo is a
   // platform-channel read, so it cannot block the launch: TDLib boots with
@@ -405,12 +408,13 @@ Future<void> _bootstrapAndRunApp() async {
 }
 
 Future<void> _initTelemetry() async {
+  final version = AppVersion.load();
   try {
     // Two unrelated platform channels — awaiting them in turn costs an extra
     // round trip on a platform thread that launch is already contending for.
     final (hasFirebaseConfiguration, appVersion) = await (
       FirebaseConfiguration.isAvailable,
-      AppVersion.load(),
+      version,
     ).wait;
     if (hasFirebaseConfiguration) {
       // Do not pass DefaultFirebaseOptions here. On Android the build's
@@ -422,26 +426,29 @@ Future<void> _initTelemetry() async {
       // keeps push registration on the same project as the FCM receiver.
       await Firebase.initializeApp();
       await FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(true);
-      await FirebaseAnalytics.instance.setDefaultEventParameters(
-        appVersion.analyticsParameters,
-      );
-      await FirebaseAnalytics.instance.logAppOpen(
-        parameters: appVersion.analyticsParameters,
-      );
+      final parameters = {
+        ...appVersion.analyticsParameters,
+        'app_platform': defaultTargetPlatform.name,
+      };
+      await FirebaseAnalytics.instance.setDefaultEventParameters(parameters);
+      await FirebaseAnalytics.instance.logAppOpen(parameters: parameters);
     } else {
       debugPrint('Firebase configuration not found; analytics disabled');
     }
-    if (sentryEnabled) {
-      await Sentry.configureScope((scope) async {
-        await scope.setTag('app.version', appVersion.version);
-        await scope.setTag('app.build_number', appVersion.buildNumber);
-        await scope.setTag('git.commit', appVersion.commit);
-      });
-    }
-  } catch (error) {
-    // Telemetry must never take the app down (e.g. missing Firebase config
-    // on a dev build); the app runs fine without it.
-    debugPrint('telemetry init failed: $error');
+  } catch (_) {
+    // A missing Analytics plugin must not also lose the Sentry release tags.
+    debugPrint('Firebase analytics initialization failed');
+  }
+  if (!sentryEnabled) return;
+  try {
+    final appVersion = await version;
+    await Sentry.configureScope((scope) async {
+      await scope.setTag('app.version', appVersion.version);
+      await scope.setTag('app.build_number', appVersion.buildNumber);
+      await scope.setTag('git.commit', appVersion.commit);
+    });
+  } catch (_) {
+    debugPrint('Sentry release tagging failed');
   }
 }
 
@@ -788,6 +795,10 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
         }
         HiddenSenderStore.shared.initialize(widget.prefs);
         CountryMessageFilter.shared.initialize(widget.prefs);
+        LinkPreviewFixer.shared.initialize(widget.prefs);
+        PlaylistFolderVisibility.shared.initialize(widget.prefs);
+        LocalPinStore.shared.syncSwitch(widget.prefs);
+        FavoriteStickerStore.shared.syncSwitch(widget.prefs);
         GroupScheduledDeletionController.shared.initialize(widget.prefs);
         if (allowTelegramTosViolations) {
           GhostModeController.shared.initialize(widget.prefs);
@@ -987,6 +998,7 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
             notify: false,
           );
           return MaterialApp(
+            actions: appActions,
             navigatorKey: appNavigatorKey,
             title: 'Mithka',
             debugShowCheckedModeBanner: false,

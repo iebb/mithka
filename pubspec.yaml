@@ -1,7 +1,7 @@
 name: mithka
 description: "Mithka — a cross-platform Telegram client (Flutter), built on TDLib."
 publish_to: 'none'
-version: 1.18.2+317
+version: 1.18.3+317
 
 environment:
   sdk: ^3.12.2
@@ -94,8 +94,8 @@ dependencies:
   latlong2: ^0.10.1
   apple_maps_flutter: ^1.4.0
 
-  cineplay: 1.0.0
-  cineplay_pip: 1.0.0
+  cineplay: 1.1.0
+  cineplay_pip: 1.1.0
   cineplay_linux: 0.1.0
   cineplay_codecs: 0.1.0
   video_player_win: 3.3.2

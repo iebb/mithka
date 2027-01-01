@@ -110,6 +110,13 @@ class GroupAdministrationService {
     'invite_link': inviteLink,
   });
 
+  Future<void> deleteRevokedInviteLink(int chatId, String inviteLink) =>
+      _query({
+        '@type': 'deleteRevokedChatInviteLink',
+        'chat_id': chatId,
+        'invite_link': inviteLink,
+      });
+
   Future<List<Map<String, dynamic>>> inviteLinkMembers(
     int chatId,
     String inviteLink,

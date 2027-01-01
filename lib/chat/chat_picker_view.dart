@@ -14,10 +14,10 @@ import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 
 import '../chats/chat_list_view_model.dart';
-import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/chat_folder_icons.dart';
-import '../components/desktop_affordances.dart';
+import '../components/error_toast.dart';
+import '../components/list_keyboard.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
 import '../contacts/contact_users.dart';
@@ -297,7 +297,9 @@ class _ChatPickerViewState extends State<ChatPickerView> {
       final summary = TDParse.chat(raw);
       if (!mounted || summary == null) return;
       _popPickedChat(summary);
-    } catch (_) {}
+    } catch (error) {
+      if (mounted) showErrorToast(context, error);
+    }
   }
 
   void _popPickedChat(ChatSummary chat) {
@@ -343,13 +345,14 @@ class _ChatPickerViewState extends State<ChatPickerView> {
                             ),
                           ),
                         )
-                : ResultsUnderField(
+                : ListKeyboard(
                     field: _searchFocus,
                     child: ListView.builder(
                       controller: _listController,
                       padding: EdgeInsets.zero,
                       itemCount: filtered.length,
-                      itemBuilder: (context, i) => _row(filtered[i]),
+                      itemBuilder: (context, i) =>
+                          ListKeyboardRow(id: i, child: _row(filtered[i])),
                     ),
                   ),
           ),
@@ -359,7 +362,6 @@ class _ChatPickerViewState extends State<ChatPickerView> {
   }
 
   Widget _header() {
-    final c = context.colors;
     return Column(
       children: [
         NavHeader(
@@ -368,42 +370,17 @@ class _ChatPickerViewState extends State<ChatPickerView> {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-          child: Container(
-            height: 34,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: c.insetFill,
-              borderRadius: BorderRadius.circular(AppRadius.control),
-            ),
-            child: Row(
-              children: [
-                AppIcon(
-                  HeroAppIcons.magnifyingGlass,
-                  size: 15,
-                  color: c.textTertiary,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: TextField(
-                    controller: _controller,
-                    focusNode: _searchFocus,
-                    // With a keyboard, a name is quicker typed than found.
-                    autofocus: isDesktopTargetPlatform(),
-                    autocorrect: false,
-                    style: TextStyle(fontSize: 15, color: c.textPrimary),
-                    decoration: InputDecoration(
-                      hintText: AppStrings.t(AppStringKeys.topicChatSearch),
-                      border: InputBorder.none,
-                      isCollapsed: true,
-                    ),
-                    onChanged: (q) {
-                      setState(() => _query = q);
-                      _schedulePageInIfShort();
-                    },
-                  ),
-                ),
-              ],
-            ),
+          child: SettingsSearchField(
+            hintText: AppStringKeys.topicChatSearch,
+            controller: _controller,
+            focusNode: _searchFocus,
+            // With a keyboard, a name is quicker typed than found.
+            autofocus: isDesktopTargetPlatform(),
+            onWhite: true,
+            onChanged: (q) {
+              setState(() => _query = q);
+              _schedulePageInIfShort();
+            },
           ),
         ),
       ],

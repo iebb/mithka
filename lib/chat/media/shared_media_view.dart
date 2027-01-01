@@ -17,11 +17,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/adaptive_split_layout.dart';
 import '../../app/primary_chat_launcher.dart';
 import '../../chats/search_view.dart';
+import '../../components/app_anchored_menu.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/document_file_icon.dart';
 import '../../components/error_toast.dart';
 import '../../components/labeled_tap.dart';
+import '../../components/natural_layout_builder.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -185,6 +187,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
   final TdClient _client = TdClient.shared;
   late final int _accountSlot;
   late int _tab = widget.initialTab;
+  final _tabKeys = [for (final _ in _tabs) GlobalKey()];
   _MusicHubTab _musicHubTab = _MusicHubTab.music;
   final Map<int, List<ChatMessage>> _cache = {};
   final Map<int, int> _nextFromMessageId = {};
@@ -276,6 +279,9 @@ class _SharedMediaViewState extends State<SharedMediaView> {
           if (file != null) _applyFile(file);
         });
     _load(_tab);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _revealTab();
+    });
     if (_isMusicHub) {
       unawaited(_refreshMusicHubSources());
       // TDLib pushes the folder list only when it changes, and it can land
@@ -416,8 +422,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
           if (!seen.contains('${message.chatId}:${message.id}')) message,
       ];
     }
-    for (final chatId
-        in parsed.map((m) => m.chatId).whereType<int>().take(40)) {
+    for (final chatId in {for (final m in parsed) ?m.chatId}) {
       unawaited(_resolveSourceTitle(chatId));
     }
     setState(() {
@@ -574,6 +579,20 @@ class _SharedMediaViewState extends State<SharedMediaView> {
   void _select(int tab) {
     setState(() => _tab = tab);
     _load(tab);
+    _revealTab();
+  }
+
+  /// Long tab names can push the chosen one past the edge.
+  void _revealTab() {
+    final tab = _tabKeys[_tab].currentContext;
+    if (tab == null) return;
+    unawaited(
+      Scrollable.ensureVisible(
+        tab,
+        alignment: 0.5,
+        duration: AppMotion.duration(context, AppMotion.responsive),
+      ),
+    );
   }
 
   void _onSearchChanged(String value) {
@@ -1043,21 +1062,17 @@ class _SharedMediaViewState extends State<SharedMediaView> {
             ),
           ),
           if (onAdd != null)
-            Semantics(
-              button: true,
+            LabeledTap(
               label: AppStrings.t(AppStringKeys.musicPlayerCreatePlaylist),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onAdd,
-                child: SizedBox(
-                  width: 40,
-                  height: 36,
-                  child: Center(
-                    child: AppIcon(
-                      HeroAppIcons.plus,
-                      size: 21,
-                      color: c.textSecondary,
-                    ),
+              onTap: onAdd,
+              child: SizedBox(
+                width: 40,
+                height: 36,
+                child: Center(
+                  child: AppIcon(
+                    HeroAppIcons.plus,
+                    size: 21,
+                    color: c.textSecondary,
                   ),
                 ),
               ),
@@ -1082,9 +1097,9 @@ class _SharedMediaViewState extends State<SharedMediaView> {
           ),
           if (showCreate) ...[
             const SizedBox(height: 18),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            AppInteractiveSurface(
               onTap: () => unawaited(createMusicPlaylist(context)),
+              borderRadius: BorderRadius.circular(21),
               child: Container(
                 height: 42,
                 alignment: Alignment.center,
@@ -1127,62 +1142,53 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     required VoidCallback onTap,
   }) {
     final c = context.colors;
-    return Semantics(
-      button: true,
-      label: title,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(18, 11, 14, 11),
-          decoration: BoxDecoration(
-            color: c.background,
-            border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: musicPlayerAccent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: AppIcon(icon, size: 21, color: musicPlayerAccent),
+    return AppInteractiveSurface(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(18, 11, 14, 11),
+        decoration: BoxDecoration(
+          color: c.background,
+          border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: musicPlayerAccent.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(11),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: c.textPrimary,
-                      ),
+              child: AppIcon(icon, size: 21, color: musicPlayerAccent),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: c.textPrimary,
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: c.textTertiary),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: c.textTertiary),
+                  ),
+                ],
               ),
-              AppIcon(
-                HeroAppIcons.chevronRight,
-                size: 17,
-                color: c.textTertiary,
-              ),
-            ],
-          ),
+            ),
+            AppIcon(HeroAppIcons.chevronRight, size: 17, color: c.textTertiary),
+          ],
         ),
       ),
     );
@@ -1227,30 +1233,26 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     final selected = _musicHubTab == tab;
     final color = selected ? AppTheme.brand : c.textTertiary;
     return Expanded(
-      child: Semantics(
-        button: true,
+      child: AppInteractiveSurface(
+        semanticLabel: label,
         selected: selected,
-        label: label,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _musicHubTab = tab),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AppIcon(icon, size: 20, color: color),
-              const SizedBox(height: 3),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
-                  color: color,
-                ),
+        onTap: () => setState(() => _musicHubTab = tab),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AppIcon(icon, size: 20, color: color),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+                color: color,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -1269,36 +1271,52 @@ class _SharedMediaViewState extends State<SharedMediaView> {
         color: c.navBar,
         border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
       ),
-      child: Row(
-        children: [
-          for (var i = 0; i < _tabs.length; i++)
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _select(i),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 11),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: _tab == i ? AppTheme.brand : Colors.transparent,
-                        width: 2,
+      // The tabs share the width, and scroll once their names need more.
+      child: NaturalLayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                for (var i = 0; i < _tabs.length; i++)
+                  AppInteractiveSurface(
+                    key: _tabKeys[i],
+                    selected: _tab == i,
+                    onTap: () => _select(i),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 11,
+                        horizontal: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: _tab == i
+                                ? AppTheme.brand
+                                : Colors.transparent,
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                      child: Text(
+                        AppStrings.t(_tabs[i].label),
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: _tab == i
+                              ? FontWeight.w500
+                              : FontWeight.w400,
+                          color: _tab == i ? AppTheme.brand : c.textSecondary,
+                        ),
                       ),
                     ),
                   ),
-                  child: Text(
-                    AppStrings.t(_tabs[i].label),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: _tab == i ? FontWeight.w500 : FontWeight.w400,
-                      color: _tab == i ? AppTheme.brand : c.textSecondary,
-                    ),
-                  ),
-                ),
-              ),
+              ],
             ),
-        ],
+          ),
+        ),
       ),
     );
   }
@@ -1308,52 +1326,13 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     return Container(
       color: c.navBar,
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      child: Container(
-        height: 36,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: c.insetFill,
-          borderRadius: BorderRadius.circular(AppRadius.control),
-        ),
-        child: Row(
-          children: [
-            AppIcon(
-              HeroAppIcons.magnifyingGlass,
-              size: 15,
-              color: c.textTertiary,
-            ),
-            const SizedBox(width: 7),
-            Expanded(
-              child: TextField(
-                controller: _search,
-                autocorrect: false,
-                textInputAction: TextInputAction.search,
-                style: TextStyle(fontSize: 15, color: c.textPrimary),
-                decoration: InputDecoration(
-                  hintText: _tabs[_tab].videoOnly
-                      ? AppStrings.t(AppStringKeys.sharedMediaSearchVideosHint)
-                      : AppStrings.t(AppStringKeys.sharedMediaSearchFilesHint),
-                  border: InputBorder.none,
-                  isCollapsed: true,
-                ),
-                onChanged: _onSearchChanged,
-              ),
-            ),
-            if (_search.text.isNotEmpty)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  _search.clear();
-                  _onSearchChanged('');
-                },
-                child: AppIcon(
-                  HeroAppIcons.xmark,
-                  size: 16,
-                  color: c.textTertiary,
-                ),
-              ),
-          ],
-        ),
+      child: SettingsSearchField(
+        hintText: _tabs[_tab].videoOnly
+            ? AppStringKeys.sharedMediaSearchVideosHint
+            : AppStringKeys.sharedMediaSearchFilesHint,
+        controller: _search,
+        onWhite: true,
+        onChanged: _onSearchChanged,
       ),
     );
   }
@@ -1945,140 +1924,133 @@ class _SharedMediaViewState extends State<SharedMediaView> {
       status,
       source,
     ].where((value) => value.isNotEmpty).join(', ');
-    return Semantics(
+    return AppInteractiveSurface(
       key: ValueKey(
         'shared-video-card-${_sourceChatIdFor(message)}-${message.id}',
       ),
-      container: true,
-      button: true,
-      label: semanticsLabel,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _openVideoPlayer(message, items),
-        child: Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: c.card,
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(color: c.divider, width: 0.5),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.06),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AspectRatio(
-                aspectRatio: 16 / 9,
-                child: MessageMediaSpoiler(
-                  message: message,
-                  accountSlot: _accountSlot,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ColoredBox(
-                        color: const Color(0xFF111111),
-                        child: message.image == null
-                            ? const SizedBox.expand()
-                            : TDImage(
-                                photo: message.image,
-                                accountSlot: _accountSlot,
-                                cornerRadius: 0,
-                              ),
-                      ),
-                      Container(color: Colors.black.withValues(alpha: 0.12)),
-                      Center(
-                        child: Container(
-                          width: 42,
-                          height: 42,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.58),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.5),
+      semanticLabel: semanticsLabel,
+
+      onTap: () => _openVideoPlayer(message, items),
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: c.card,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          border: Border.all(color: c.divider, width: 0.5),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.06),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: 16 / 9,
+              child: MessageMediaSpoiler(
+                message: message,
+                accountSlot: _accountSlot,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ColoredBox(
+                      color: const Color(0xFF111111),
+                      child: message.image == null
+                          ? const SizedBox.expand()
+                          : TDImage(
+                              photo: message.image,
+                              accountSlot: _accountSlot,
+                              cornerRadius: 0,
                             ),
+                    ),
+                    Container(color: Colors.black.withValues(alpha: 0.12)),
+                    Center(
+                      child: Container(
+                        width: 42,
+                        height: 42,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.58),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.5),
                           ),
-                          child: const AppIcon(
-                            HeroAppIcons.play,
-                            size: 19,
-                            color: Colors.white,
-                          ),
+                        ),
+                        child: const AppIcon(
+                          HeroAppIcons.play,
+                          size: 19,
+                          color: Colors.white,
                         ),
                       ),
-                      if (duration > 0)
-                        Positioned(
-                          left: 9,
-                          bottom: 9,
-                          child: _overlayPill(formatMediaDuration(duration)),
-                        ),
-                      if (state?.completed == true)
-                        Positioned(
-                          right: 48,
-                          top: 10,
-                          child: _downloadBadge(state),
-                        ),
+                    ),
+                    if (duration > 0)
                       Positioned(
-                        right: 9,
-                        top: 9,
-                        child: _overlayMenu(message),
+                        left: 9,
+                        bottom: 9,
+                        child: _overlayPill(formatMediaDuration(duration)),
                       ),
-                    ],
-                  ),
+                    if (state?.completed == true)
+                      Positioned(
+                        right: 48,
+                        top: 10,
+                        child: _downloadBadge(state),
+                      ),
+                    Positioned(right: 9, top: 9, child: _overlayMenu(message)),
+                  ],
                 ),
               ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          height: 1.2,
-                          fontWeight: FontWeight.w500,
-                          color: c.textPrimary,
-                        ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.2,
+                        fontWeight: FontWeight.w500,
+                        color: c.textPrimary,
                       ),
-                      const Spacer(),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              status,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: c.textTertiary,
-                              ),
+                    ),
+                    const Spacer(),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            status,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: c.textTertiary,
                             ),
                           ),
-                          _downloadControl(message),
-                        ],
-                      ),
-                      _downloadProgress(state),
-                      const SizedBox(height: 4),
-                      Text(
-                        source,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: c.textSecondary),
-                      ),
-                    ],
-                  ),
+                        ),
+                        _downloadControl(message),
+                      ],
+                    ),
+                    _downloadProgress(state),
+                    const SizedBox(height: 4),
+                    Text(
+                      source,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: c.textSecondary),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -2105,8 +2077,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     final title = m.document?.fileName ?? _linkTitle(m);
     final subtitle = m.document != null ? _fileSubtitle(m) : _linkUrl(m);
     final meta = _messageMeta(m);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: () {
         if (m.document != null) {
           Navigator.of(context).push(
@@ -2172,6 +2143,19 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     );
   }
 
+  /// The sender sees that a recording was played, wherever it was played.
+  void _reportListened(ChatMessage message) {
+    final voice = message.voice;
+    final chatId = message.chatId ?? widget.chatId;
+    if (voice == null || voice.isListened || message.isOutgoing) return;
+    if (chatId == 0) return;
+    TdClient.shared.send({
+      '@type': 'openMessageContent',
+      'chat_id': chatId,
+      'message_id': message.id,
+    });
+  }
+
   Widget _voiceRow(ChatMessage message) {
     final c = context.colors;
     final voice = message.voice;
@@ -2200,9 +2184,11 @@ class _SharedMediaViewState extends State<SharedMediaView> {
               'value1': source,
             }),
         ].join(' · ');
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _voice.toggleVoice(voice.file),
+        return AppInteractiveSurface(
+          onTap: () {
+            _reportListened(message);
+            _voice.toggleVoice(voice.file);
+          },
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
@@ -2245,16 +2231,10 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                         ),
                       ),
                       const SizedBox(height: 5),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(2),
-                        child: LinearProgressIndicator(
-                          value: fraction,
-                          minHeight: 3,
-                          backgroundColor: c.insetFill,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            AppTheme.brand,
-                          ),
-                        ),
+                      AppProgressBar(
+                        value: fraction,
+                        color: AppTheme.brand,
+                        trackColor: c.insetFill,
                       ),
                       const SizedBox(height: 5),
                       Text(
@@ -2293,8 +2273,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
               'value1': _sourceTitleFor(message),
             }),
         ].join(' · ');
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        return AppInteractiveSurface(
           onTap: () => _playMusicMessage(message),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -2373,22 +2352,18 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     final label = inPlaylist
         ? AppStrings.t(AppStringKeys.musicPlayerRemoveFromPlaylist)
         : AppStrings.t(AppStringKeys.musicPlayerAddToPlaylist);
-    return Semantics(
-      button: true,
+    return AppInteractiveSurface(
+      semanticLabel: label,
       enabled: enabled,
-      label: label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: enabled ? () => _toggleMusicPlaylist(message) : null,
-        child: SizedBox(
-          width: 32,
-          height: 32,
-          child: Center(
-            child: AppIcon(
-              inPlaylist ? HeroAppIcons.circleCheck : HeroAppIcons.plus,
-              size: 18,
-              color: inPlaylist ? musicPlayerAccent : c.textTertiary,
-            ),
+      onTap: enabled ? () => _toggleMusicPlaylist(message) : null,
+      child: SizedBox(
+        width: 32,
+        height: 32,
+        child: Center(
+          child: AppIcon(
+            inPlaylist ? HeroAppIcons.circleCheck : HeroAppIcons.plus,
+            size: 18,
+            color: inPlaylist ? musicPlayerAccent : c.textTertiary,
           ),
         ),
       ),
@@ -2407,134 +2382,130 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     final downloadLabel = _downloadLabel(message, state, multiline: true);
     final caption = message.text.trim();
     final source = _videoSourceLabel(message);
-    return Semantics(
-      container: true,
-      button: true,
-      label: [title, subtitle, downloadLabel, source].join(', '),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _openVideoPlayer(message, items),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: c.background,
-            border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 86,
-                height: 56,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  child: MessageMediaSpoiler(
-                    message: message,
-                    accountSlot: _accountSlot,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ColoredBox(
-                          color: const Color(0xFF111111),
-                          child: message.image == null
-                              ? const SizedBox.expand()
-                              : TDImage(
-                                  photo: message.image,
-                                  accountSlot: _accountSlot,
-                                  cornerRadius: 0,
-                                ),
-                        ),
-                        Container(color: Colors.black.withValues(alpha: 0.12)),
-                        Center(
-                          child: Container(
-                            width: 28,
-                            height: 28,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.52),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const AppIcon(
-                              HeroAppIcons.play,
-                              size: 14,
-                              color: Colors.white,
-                            ),
+    return AppInteractiveSurface(
+      semanticLabel: [title, subtitle, downloadLabel, source].join(', '),
+
+      onTap: () => _openVideoPlayer(message, items),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: c.background,
+          border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 86,
+              height: 56,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                child: MessageMediaSpoiler(
+                  message: message,
+                  accountSlot: _accountSlot,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ColoredBox(
+                        color: const Color(0xFF111111),
+                        child: message.image == null
+                            ? const SizedBox.expand()
+                            : TDImage(
+                                photo: message.image,
+                                accountSlot: _accountSlot,
+                                cornerRadius: 0,
+                              ),
+                      ),
+                      Container(color: Colors.black.withValues(alpha: 0.12)),
+                      Center(
+                        child: Container(
+                          width: 28,
+                          height: 28,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.52),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const AppIcon(
+                            HeroAppIcons.play,
+                            size: 14,
+                            color: Colors.white,
                           ),
                         ),
-                        if ((message.videoDuration ?? 0) > 0)
-                          Positioned(
-                            right: 5,
-                            bottom: 5,
-                            child: _overlayPill(
-                              formatMediaDuration(message.videoDuration!),
-                            ),
+                      ),
+                      if ((message.videoDuration ?? 0) > 0)
+                        Positioned(
+                          right: 5,
+                          bottom: 5,
+                          child: _overlayPill(
+                            formatMediaDuration(message.videoDuration!),
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w500,
-                              color: c.textPrimary,
-                            ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                            color: c.textPrimary,
                           ),
                         ),
-                        _downloadBadge(state),
-                      ],
-                    ),
+                      ),
+                      _downloadBadge(state),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: c.textTertiary),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    downloadLabel,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: c.textSecondary),
+                  ),
+                  _downloadProgress(state),
+                  if (caption.isNotEmpty &&
+                      caption.replaceAll('\n', ' ') != title) ...[
                     const SizedBox(height: 3),
                     Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: c.textTertiary),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      downloadLabel,
+                      caption,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: c.textSecondary),
-                    ),
-                    _downloadProgress(state),
-                    if (caption.isNotEmpty &&
-                        caption.replaceAll('\n', ' ') != title) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        caption,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13, color: c.textSecondary),
-                      ),
-                    ],
-                    const SizedBox(height: 3),
-                    Text(
-                      source,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: c.textTertiary),
+                      style: TextStyle(fontSize: 13, color: c.textSecondary),
                     ),
                   ],
-                ),
+                  const SizedBox(height: 3),
+                  Text(
+                    source,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: c.textTertiary),
+                  ),
+                ],
               ),
-              _downloadControl(message),
-              _rowMenu(message),
-            ],
-          ),
+            ),
+            _downloadControl(message),
+            _rowMenu(message),
+          ],
         ),
       ),
     );
@@ -2645,46 +2616,58 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     );
   }
 
+  bool _canDeleteCache(ChatMessage message) =>
+      _fileId(message) != null && _stateFor(message)?.hasLocalBytes == true;
+
   Widget _rowMenu(ChatMessage message) {
-    final c = context.colors;
-    final state = _stateFor(message);
-    return PopupMenuButton<_SharedMediaMenuAction>(
-      icon: AppIcon(
-        HeroAppIcons.ellipsisVertical,
-        size: 18,
-        color: c.textTertiary,
-      ),
-      color: c.background,
-      onSelected: (action) {
-        switch (action) {
-          case _SharedMediaMenuAction.openOriginal:
-            _openSourceMessage(message);
-          case _SharedMediaMenuAction.deleteCache:
-            _deleteLocalCache(message);
-        }
-      },
-      itemBuilder: (context) => [
-        PopupMenuItem(
-          enabled: _canOpenSourceMessage(message),
-          value: _SharedMediaMenuAction.openOriginal,
-          child: Text(AppStrings.t(AppStringKeys.momentsOpenOriginalMessage)),
-        ),
-        if (_fileId(message) != null) ...[
-          const PopupMenuDivider(),
-          PopupMenuItem(
-            enabled: state?.hasLocalBytes == true,
-            value: _SharedMediaMenuAction.deleteCache,
-            child: Text(
-              AppStrings.t(AppStringKeys.sharedMediaDeleteLocalCache),
-              style: TextStyle(
-                color: state?.hasLocalBytes == true
-                    ? Colors.redAccent
-                    : c.textTertiary,
-              ),
+    // Nothing to offer: no button, but its room, so that the rows line up.
+    if (!_canOpenSourceMessage(message) && !_canDeleteCache(message)) {
+      return const SizedBox(width: 40);
+    }
+    return Builder(
+      builder: (buttonContext) => LabeledTap(
+        label: AppStrings.t(AppStringKeys.momentsMore),
+        onTap: () => _openRowMenu(buttonContext, message),
+        child: SizedBox.square(
+          dimension: 40,
+          child: Center(
+            child: AppIcon(
+              HeroAppIcons.ellipsisVertical,
+              size: 18,
+              color: context.colors.textTertiary,
             ),
           ),
-        ],
-      ],
+        ),
+      ),
+    );
+  }
+
+  void _openRowMenu(BuildContext buttonContext, ChatMessage message) {
+    final box = buttonContext.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final actions = [
+      if (_canOpenSourceMessage(message))
+        AppMenuAction(
+          key: 'open-original',
+          label: AppStrings.t(AppStringKeys.momentsOpenOriginalMessage),
+          icon: HeroAppIcons.arrowTopRight,
+          onSelected: () => _openSourceMessage(message),
+        ),
+      if (_canDeleteCache(message))
+        AppMenuAction(
+          key: 'delete-cache',
+          label: AppStrings.t(AppStringKeys.sharedMediaDeleteLocalCache),
+          icon: HeroAppIcons.trash,
+          destructive: true,
+          onSelected: () => _deleteLocalCache(message),
+        ),
+    ];
+    unawaited(
+      showAppAnchoredMenu(
+        context: context,
+        anchor: box.localToGlobal(Offset.zero) & box.size,
+        actions: actions,
+      ),
     );
   }
 

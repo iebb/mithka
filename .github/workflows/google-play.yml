@@ -28,6 +28,7 @@ jobs:
   source:
     name: Verify source snapshot
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -46,6 +47,7 @@ jobs:
     if: github.ref == 'refs/heads/nightly' || github.ref == 'refs/heads/release' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/store-v')))
     needs: quality
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       app_version: ${{ steps.version.outputs.app_version }}
       version_code: ${{ steps.version.outputs.version_code }}
@@ -107,6 +109,7 @@ jobs:
     name: Publish AAB to Google Play
     needs: prepare
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     environment: google-play-production
     steps:
       - uses: actions/checkout@v7
@@ -159,7 +162,7 @@ jobs:
           key: gradle-modules-${{ runner.os }}-${{ hashFiles('.fvmrc', 'pubspec.lock', 'android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-modules-${{ runner.os }}-
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version-file: .fvmrc
           channel: stable
@@ -268,6 +271,7 @@ jobs:
     name: Record published Play version code
     needs: [prepare, google-play]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
       actions: read

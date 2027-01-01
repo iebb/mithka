@@ -14,6 +14,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 import '../app/primary_chat_launcher.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
+import '../components/list_keyboard.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
 import '../tdlib/json_helpers.dart';
@@ -210,29 +211,37 @@ class _ProfileCommonGroupsViewState extends State<ProfileCommonGroupsView> {
                 style: TextStyle(fontSize: 14, color: c.textSecondary),
               ),
             )
-          : ListView.separated(
-              controller: _scroll,
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-              itemCount: _entries.length + (_loadingMore ? 1 : 0),
-              separatorBuilder: (_, _) => const InsetDivider(),
-              itemBuilder: (context, index) {
-                if (index >= _entries.length) {
-                  return const Padding(
-                    padding: EdgeInsets.all(AppSpacing.lg),
-                    child: Center(child: AppActivityIndicator(size: 20)),
-                  );
-                }
-                final entry = _entries[index];
-                return _row(context, entry);
-              },
+          : ColoredBox(
+              color: c.background,
+              child: ListKeyboard(
+                scroll: _scroll,
+                child: ListView.separated(
+                  controller: _scroll,
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                  itemCount: _entries.length + (_loadingMore ? 1 : 0),
+                  separatorBuilder: (_, _) => const InsetDivider(),
+                  itemBuilder: (context, index) {
+                    if (index >= _entries.length) {
+                      return const Padding(
+                        padding: EdgeInsets.all(AppSpacing.lg),
+                        child: Center(child: AppActivityIndicator(size: 20)),
+                      );
+                    }
+                    final entry = _entries[index];
+                    return ListKeyboardRow(
+                      id: index,
+                      child: _row(context, entry),
+                    );
+                  },
+                ),
+              ),
             ),
     );
   }
 
   Widget _row(BuildContext context, _CommonGroupEntry entry) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: () => _open(entry),
       child: SizedBox(
         height: AppMetric.rowExtentFor(

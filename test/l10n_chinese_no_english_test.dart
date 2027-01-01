@@ -21,6 +21,7 @@ const _exemptKeyPrefixes = [
 
 /// Multi-word Latin phrases that are names, not copy.
 const _allowedPhrases = {
+  'Telegram Passport',
   'API URL',
   'App Store',
   'Apple Intelligence',

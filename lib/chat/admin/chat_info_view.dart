@@ -19,12 +19,13 @@ import '../../chats/chat_delete_dialog.dart';
 import '../../chats/chat_delete_policy.dart';
 import '../../chats/chat_removal_actions.dart';
 import '../../components/app_confirm_dialog.dart';
+import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
 import '../../components/empty_state.dart';
 import '../../components/error_toast.dart';
 import '../../components/icon_grid.dart';
-import '../../components/labeled_tap.dart';
+import '../../components/peer_trust_badge.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
@@ -41,6 +42,7 @@ import '../../settings/privacy_security/hidden_sender_store.dart';
 import '../../settings/privacy_security/hidden_senders_view.dart';
 import '../../settings/profile_account/edit_field_view.dart';
 import '../../tdlib/json_helpers.dart';
+import '../../tdlib/peer_trust.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
 import '../../tdlib/td_user_index.dart';
@@ -541,8 +543,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
     final circleGroups = context.watch<ThemeController>().circularGroupAvatars;
     return Container(
       decoration: _card,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: AppInteractiveSurface(
         onTap: _vm.isGroup ? _openQR : _openPeerProfile,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 14, 16),
@@ -560,18 +561,32 @@ class _ChatInfoViewState extends State<ChatInfoView> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      _vm.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: c.textPrimary,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            _vm.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              color: c.textPrimary,
+                            ),
+                          ),
+                        ),
+                        if (_vm.trust != PeerTrust.none) ...[
+                          const SizedBox(width: 5),
+                          PeerTrustBadge(_vm.trust, size: 17),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 5),
                     _subtitle(),
+                    if (_vm.trust.isWarning) ...[
+                      const SizedBox(height: 10),
+                      PeerTrustWarning(_vm.trust),
+                    ],
                   ],
                 ),
               ),
@@ -687,8 +702,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          AppInteractiveSurface(
             onTap: _openMembers,
             child: Row(
               children: [
@@ -737,7 +751,8 @@ class _ChatInfoViewState extends State<ChatInfoView> {
                 perRow: perRow,
                 children: [
                   for (final m in shown)
-                    GestureDetector(
+                    AppInteractiveSurface(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                       onTap: () => _openMemberProfile(m),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -784,8 +799,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
   /// Circular +/− action tile sized like a member avatar (邀请 / 移除).
   Widget _actionTile(IconData icon, String label, VoidCallback onTap) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1056,8 +1070,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
     required VoidCallback onTap,
   }) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1419,7 +1432,6 @@ class _ChatFolderMembershipViewState extends State<ChatFolderMembershipView> {
       widget.folderUpdate ?? (() => TdClient.shared.latestChatFoldersUpdate);
   StreamSubscription<Map<String, dynamic>>? _folderSubscription;
   bool _loading = true;
-  bool _showCreatePrompt = false;
   int _loadGeneration = 0;
 
   @override
@@ -1618,18 +1630,21 @@ class _ChatFolderMembershipViewState extends State<ChatFolderMembershipView> {
       )
       .toRequest();
 
-  void _openCreateFolderPrompt() {
-    if (_showCreatePrompt) return;
-    setState(() => _showCreatePrompt = true);
+  Future<void> _openCreateFolderPrompt() async {
+    final title = await showAppTextEntryDialog(
+      context,
+      title: AppStrings.t(AppStringKeys.chatInfoCreateFolderTitle),
+      hint: AppStrings.t(AppStringKeys.chatInfoFolderNameLabel),
+      actionLabel: AppStrings.t(AppStringKeys.chatInfoCreate),
+      allowEmpty: false,
+    );
+    if (title != null && mounted) await _createFolder(title);
   }
 
   Future<void> _createFolder(String title) async {
     final normalizedTitle = title.trim();
     if (normalizedTitle.isEmpty) return;
-    setState(() {
-      _showCreatePrompt = false;
-      _loading = true;
-    });
+    setState(() => _loading = true);
     final folder = _chatFolderPayload(
       {'@type': 'chatFolder', 'title': normalizedTitle},
       includedChatIds: {widget.chatId},
@@ -1675,34 +1690,20 @@ class _ChatFolderMembershipViewState extends State<ChatFolderMembershipView> {
               NavHeader(
                 title: AppStrings.t(AppStringKeys.chatInfoChatFolders),
                 onBack: () => Navigator.of(context).pop(),
-                trailing: LabeledTap(
+                trailing: HeaderIconAction(
                   key: const ValueKey('chat-folder-add'),
-                  label: AppStrings.t(AppStringKeys.chatInfoNewFolder),
+                  icon: HeroAppIcons.plus,
+                  label: AppStringKeys.chatInfoNewFolder,
                   onTap: _loading ? null : _openCreateFolderPrompt,
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: AppIcon(
-                      HeroAppIcons.plus,
-                      size: 24,
-                      color: _loading ? c.textTertiary : c.textPrimary,
-                    ),
-                  ),
                 ),
               ),
               Expanded(
                 child: _loading && _folders.isEmpty
-                    ? const Center(child: _ChatFolderSpinner())
+                    ? const Center(child: AppActivityIndicator())
                     : _body(),
               ),
             ],
           ),
-          if (_showCreatePrompt)
-            Positioned.fill(
-              child: _CreateChatFolderPrompt(
-                onCancel: () => setState(() => _showCreatePrompt = false),
-                onCreate: _createFolder,
-              ),
-            ),
         ],
       ),
     );
@@ -1769,7 +1770,7 @@ class _ChatFolderMembershipViewState extends State<ChatFolderMembershipView> {
               ),
             ),
             if (item.saving)
-              const SizedBox(width: 28, child: _ChatFolderSpinner(size: 18))
+              const SizedBox(width: 28, child: AppActivityIndicator(size: 18))
             else
               Opacity(
                 opacity: item.editable ? 1 : 0.45,
@@ -1806,250 +1807,6 @@ class _ChatFolderToggle extends StatelessWidget {
   );
 }
 
-class _ChatFolderSpinner extends StatefulWidget {
-  const _ChatFolderSpinner({this.size = 26});
-
-  final double size;
-
-  @override
-  State<_ChatFolderSpinner> createState() => _ChatFolderSpinnerState();
-}
-
-class _ChatFolderSpinnerState extends State<_ChatFolderSpinner>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 850),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return RotationTransition(
-      turns: _controller,
-      child: AppIcon(
-        HeroAppIcons.circleNotch,
-        size: widget.size,
-        color: AppTheme.brand,
-      ),
-    );
-  }
-}
-
-class _CreateChatFolderPrompt extends StatefulWidget {
-  const _CreateChatFolderPrompt({
-    required this.onCancel,
-    required this.onCreate,
-  });
-
-  final VoidCallback onCancel;
-  final ValueChanged<String> onCreate;
-
-  @override
-  State<_CreateChatFolderPrompt> createState() =>
-      _CreateChatFolderPromptState();
-}
-
-class _CreateChatFolderPromptState extends State<_CreateChatFolderPrompt> {
-  late final TextEditingController _controller = TextEditingController()
-    ..addListener(_handleChanged);
-  final FocusNode _focusNode = FocusNode();
-
-  bool get _canCreate => _controller.text.trim().isNotEmpty;
-
-  void _handleChanged() => setState(() {});
-
-  void _submit() {
-    if (_canCreate) widget.onCreate(_controller.text);
-  }
-
-  @override
-  void dispose() {
-    _controller
-      ..removeListener(_handleChanged)
-      ..dispose();
-    _focusNode.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-    return GestureDetector(
-      key: const ValueKey('chat-folder-create-prompt'),
-      behavior: HitTestBehavior.opaque,
-      onTap: widget.onCancel,
-      child: ColoredBox(
-        color: const Color(0x99000000),
-        child: AnimatedPadding(
-          duration: const Duration(milliseconds: 160),
-          curve: Curves.easeOut,
-          padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + keyboardInset),
-          child: Center(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {},
-              child: Container(
-                width: 360,
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-                decoration: BoxDecoration(
-                  color: c.card,
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x30000000),
-                      blurRadius: 28,
-                      offset: Offset(0, 12),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      AppStrings.t(AppStringKeys.chatInfoCreateFolderTitle),
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Container(
-                      height: 46,
-                      alignment: Alignment.centerLeft,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      decoration: BoxDecoration(
-                        color: c.insetFill,
-                        borderRadius: BorderRadius.circular(AppRadius.card),
-                      ),
-                      child: Stack(
-                        alignment: Alignment.centerLeft,
-                        children: [
-                          if (_controller.text.isEmpty)
-                            IgnorePointer(
-                              child: Text(
-                                AppStrings.t(
-                                  AppStringKeys.chatInfoFolderNameLabel,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: c.textTertiary,
-                                  fontSize: 15,
-                                ),
-                              ),
-                            ),
-                          EditableText(
-                            key: const ValueKey('chat-folder-name-input'),
-                            controller: _controller,
-                            focusNode: _focusNode,
-                            autofocus: true,
-                            textInputAction: TextInputAction.done,
-                            onSubmitted: (_) => _submit(),
-                            style: TextStyle(
-                              color: c.textPrimary,
-                              fontSize: 15,
-                            ),
-                            cursorColor: AppTheme.brand,
-                            backgroundCursorColor: c.textTertiary,
-                            selectionColor: AppTheme.brand.withValues(
-                              alpha: 0.2,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        _ChatFolderPromptAction(
-                          label: AppStrings.t(
-                            AppStringKeys.countryPickerCancel,
-                          ),
-                          color: c.textSecondary,
-                          onTap: widget.onCancel,
-                        ),
-                        const SizedBox(width: 8),
-                        _ChatFolderPromptAction(
-                          key: const ValueKey('chat-folder-create-submit'),
-                          label: AppStrings.t(AppStringKeys.chatInfoCreate),
-                          color: const Color(0xFFFFFFFF),
-                          fillColor: AppTheme.brand,
-                          enabled: _canCreate,
-                          onTap: _submit,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ChatFolderPromptAction extends StatelessWidget {
-  const _ChatFolderPromptAction({
-    super.key,
-    required this.label,
-    required this.color,
-    required this.onTap,
-    this.fillColor,
-    this.enabled = true,
-  });
-
-  final String label;
-  final Color color;
-  final Color? fillColor;
-  final VoidCallback onTap;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: enabled ? onTap : null,
-        child: Opacity(
-          opacity: enabled ? 1 : 0.38,
-          child: Container(
-            height: 38,
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 17),
-            decoration: BoxDecoration(
-              color: fillColor,
-              borderRadius: BorderRadius.circular(19),
-            ),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: color,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class ChatInfoViewModel extends ChangeNotifier {
   ChatInfoViewModel({required this.chatId, required this.title});
 
@@ -2078,6 +1835,7 @@ class ChatInfoViewModel extends ChangeNotifier {
   String groupNumber = ''; // supergroup / basic-group id, shown as 群号
   String? username; // public @username (supergroups only)
   bool isPublic = false; // has a public username → searchable
+  PeerTrust trust = PeerTrust.none;
   bool isPinned = false;
   bool isMuted = false;
   bool isArchived = false;
@@ -2254,6 +2012,7 @@ class ChatInfoViewModel extends ChangeNotifier {
         final uname = sg.obj('usernames')?.str('editable_username') ?? '';
         username = uname.isEmpty ? null : uname;
         isPublic = uname.isNotEmpty;
+        trust = PeerTrust.of(sg);
         isDirectMessagesGroup = sg.boolean('is_direct_messages_group') ?? false;
         isAdministeredDirectMessagesGroup =
             sg.boolean('is_administered_direct_messages_group') ?? false;

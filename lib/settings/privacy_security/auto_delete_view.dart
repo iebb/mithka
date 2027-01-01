@@ -20,6 +20,23 @@ import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../theme/app_theme.dart';
 
+/// The timer in words; other apps offer lengths that are not in the list here.
+String autoDeleteLabel(int seconds) {
+  for (final option in _options) {
+    if (option.seconds == seconds) return AppStrings.t(option.title);
+  }
+  return AppStrings.t(AppStringKeys.accountSecurityInactivityDaysValue1, {
+    'value1': (seconds / 86400).ceil(),
+  });
+}
+
+/// getDefaultMessageAutoDeleteTime answers with the time at the top level or
+/// nested under message_auto_delete_time.
+int autoDeleteSecondsFrom(Map<String, dynamic> answer) =>
+    answer.integer('time') ??
+    answer.obj('message_auto_delete_time')?.integer('time') ??
+    0;
+
 /// One radio choice: a display title and its auto-delete duration in seconds
 /// (0 = off).
 class _Option {
@@ -47,6 +64,10 @@ class _AutoDeleteViewState extends State<AutoDeleteView> {
 
   /// Null while the current value is unknown, so a failed load never reads Off.
   int? _selected;
+
+  /// A length set in another app. It gets a row of its own: under "Off" the
+  /// page would hide that messages are being deleted.
+  int? _custom;
   bool _loading = true;
   bool _loadFailed = false;
   bool _everLoaded = false;
@@ -57,25 +78,26 @@ class _AutoDeleteViewState extends State<AutoDeleteView> {
     _load();
   }
 
-  /// getDefaultMessageAutoDeleteTime → messageAutoDeleteTime{ time }. `time` may
-  /// sit at the top level or nested under message_auto_delete_time; snap unknown
-  /// values to 关闭.
   Future<void> _load() async {
     try {
       final res = await _client.query({
         '@type': 'getDefaultMessageAutoDeleteTime',
       });
-      final seconds =
-          res.integer('time') ??
-          res.obj('message_auto_delete_time')?.integer('time') ??
-          0;
-      final known = _options.map((o) => o.seconds).contains(seconds);
-      if (mounted) setState(() => _selected = known ? seconds : 0);
+      final seconds = autoDeleteSecondsFrom(res);
+      if (mounted) {
+        setState(() {
+          _selected = seconds;
+          if (!_options.any((o) => o.seconds == seconds)) _custom = seconds;
+        });
+      }
       _everLoaded = true;
     } catch (error) {
       if (mounted) {
         if (!_everLoaded) {
-          setState(() => _loadFailed = true);
+          setState(() {
+            _loading = false;
+            _loadFailed = true;
+          });
           return;
         }
         showErrorToast(context, error);
@@ -140,6 +162,12 @@ class _AutoDeleteViewState extends State<AutoDeleteView> {
             title: option.title,
             selected: _selected == option.seconds,
             onTap: () => unawaited(_set(option.seconds)),
+          ),
+        if (_custom case final seconds?)
+          SettingsChoiceRow(
+            title: autoDeleteLabel(seconds),
+            selected: _selected == seconds,
+            onTap: () => unawaited(_set(seconds)),
           ),
       ],
     );

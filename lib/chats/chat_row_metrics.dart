@@ -62,6 +62,7 @@ class ChatRowMetrics {
     String timestamp = '',
     int mentions = 0,
     int reactions = 0,
+    int pollVotes = 0,
     bool pinned = false,
     bool muted = false,
     double trailingWidth = 0,
@@ -130,6 +131,11 @@ class ChatRowMetrics {
         Size(
           counter(reactions).width + 21,
           math.max(18.0, counter(reactions).height),
+        ),
+      if (pollVotes > 0)
+        Size(
+          counter(pollVotes).width + 21,
+          math.max(18.0, counter(pollVotes).height),
         ),
       if (pinned) const Size(13, 13),
       if (muted) const Size(13, 13),

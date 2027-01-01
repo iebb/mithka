@@ -4,11 +4,14 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../chats/chat_delete_dialog.dart';
+import '../../components/app_date_picker.dart';
 import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/confirm_dialog.dart';
 import '../../components/discard_guard.dart';
 import '../../components/empty_state.dart';
+import '../../components/enter_to_send.dart';
 import '../../components/error_toast.dart';
 import '../../components/keyboard_inset_padding.dart';
 import '../../components/labeled_tap.dart';
@@ -17,10 +20,12 @@ import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
 import '../../media/app_asset_picker.dart';
+import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/date_text.dart';
+import '../composer/message_send_options.dart';
 import '../composer/outgoing_attachment.dart';
 import '../messages/message_bubble.dart';
 import '../messages/message_preview_text.dart';
@@ -88,7 +93,9 @@ class _ChannelDirectMessagesViewState extends State<ChannelDirectMessagesView> {
       return const Center(child: AppActivityIndicator(size: 24));
     }
     if (topics.isEmpty) {
-      return _empty();
+      return _service.error == null
+          ? _empty()
+          : AppEmptyState.failed(onRetry: () => unawaited(_service.loadMore()));
     }
     return ListView.separated(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -130,32 +137,16 @@ class _ChannelDirectMessagesViewState extends State<ChannelDirectMessagesView> {
 
   Widget _refreshAction() {
     final loading = _service.loading || _refreshing;
-    return Semantics(
-      button: true,
-      label: AppStrings.t(
-        AppStringKeys.channelDirectMessagesRefreshDirectMessages,
-      ),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: loading ? null : () => unawaited(_refreshTopics()),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: AppIcon(
-            HeroAppIcons.arrowsRotate,
-            size: 19,
-            color: loading
-                ? context.colors.textTertiary
-                : context.colors.textPrimary,
-          ),
-        ),
-      ),
+    return HeaderIconAction(
+      icon: HeroAppIcons.arrowsRotate,
+      label: AppStringKeys.channelDirectMessagesRefreshDirectMessages,
+      onTap: loading ? null : () => unawaited(_refreshTopics()),
     );
   }
 
   Widget _empty() => AppEmptyState(
     icon: HeroAppIcons.inbox,
     title: AppStringKeys.channelDirectMessagesEmpty,
-    message: _service.error,
     action: AppStringKeys.channelDirectMessagesReload,
     onAction: () => unawaited(_service.loadMore()),
   );
@@ -208,8 +199,7 @@ class _DirectMessagesTopicRow extends StatelessWidget {
         : (topic.lastMessage == null
               ? ''
               : messagePreviewText(topic.lastMessage!));
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: onTap,
       onLongPress: onLongPress,
       onSecondaryTap: onLongPress,
@@ -310,8 +300,7 @@ class _LoadMoreTopicsRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  Widget build(BuildContext context) => AppInteractiveSurface(
     onTap: loading ? null : onTap,
     child: SizedBox(
       height: 52,
@@ -369,17 +358,16 @@ class _ChannelDirectMessageTopicViewState
   void _changed() {
     if (!mounted) return;
     setState(() {});
-    // Only a genuinely new newest message should pull the reader down. When
-    // older history is prepended the count grows but the newest id does not,
-    // so scrolling to bottom there would yank the reader away from the page
-    // they just loaded. Pending sends use temporary negative ids.
     final messages = _controller.messages;
-    final newestId = messages.isEmpty ? 0 : messages.last.id;
+    final newest = messages.lastOrNull;
+    if (newest == null || newest.id == _lastNewestMessageId) return;
     final previous = _lastNewestMessageId;
-    _lastNewestMessageId = newestId;
-    if (newestId != 0 &&
-        newestId != previous &&
-        (previous == 0 || messages.any((message) => message.id == previous))) {
+    _lastNewestMessageId = newest.id;
+    // Someone reading older messages stays where they are; only what they
+    // send themselves brings them back down. When a pending message gets its
+    // real id the previous newest one is gone: nothing new to scroll to.
+    if (newest.isOutgoing &&
+        messages.any((message) => message.id == previous)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
     }
   }
@@ -387,7 +375,7 @@ class _ChannelDirectMessageTopicViewState
   void _scrollToBottom() {
     if (!_scroll.hasClients) return;
     _scroll.animateTo(
-      _scroll.position.maxScrollExtent,
+      0,
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOut,
     );
@@ -445,36 +433,24 @@ class _ChannelDirectMessageTopicViewState
     );
   }
 
+  /// Everything here that the person did not write is the channel's side,
+  /// whichever administrator sent it.
+  bool _isFromChannel(ChatMessage message) {
+    final person = widget.topic.senderId;
+    final personId = person.int64('user_id') ?? person.int64('chat_id');
+    return message.isOutgoing ||
+        (message.senderId != null && message.senderId != personId);
+  }
+
   Widget _transcript() {
     final messages = _controller.messages;
     if (messages.isEmpty && _controller.loading) {
       return const Center(child: AppActivityIndicator(size: 24));
     }
-    // A failed history load is not an empty conversation: show the failure
-    // with a reload instead of "start the conversation".
     if (messages.isEmpty && _controller.error != null) {
-      final colors = context.colors;
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                _controller.error!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: colors.textSecondary, fontSize: 13),
-              ),
-              const SizedBox(height: 16),
-              _TextAction(
-                key: const ValueKey('direct-message-history-retry'),
-                label: AppStringKeys.channelDirectMessagesReload,
-                icon: HeroAppIcons.arrowsRotate,
-                onTap: () => _controller.loadHistory(),
-              ),
-            ],
-          ),
-        ),
+      return AppEmptyState.failed(
+        actionKey: const ValueKey('direct-message-history-retry'),
+        onRetry: () => unawaited(_controller.loadHistory()),
       );
     }
     if (messages.isEmpty) {
@@ -485,33 +461,40 @@ class _ChannelDirectMessageTopicViewState
         ),
       );
     }
+    // Counted from the newest, so that older messages load above the ones on
+    // screen without moving them.
     return ListView.builder(
       controller: _scroll,
+      reverse: true,
       padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: messages.length + (_controller.hasOlder ? 1 : 0),
       itemBuilder: (context, index) {
-        if (_controller.hasOlder && index == 0) {
+        if (index == messages.length) {
           return _LoadOlderMessagesRow(
             loading: _controller.loading,
             onTap: () => _controller.loadHistory(older: true),
           );
         }
-        final messageIndex = index - (_controller.hasOlder ? 1 : 0);
-        final message = messages[messageIndex];
+        final message = messages[messages.length - 1 - index];
+        final fromChannel = _isFromChannel(message);
+        final mine = message.senderId == _controller.meId;
         return Column(
           key: ValueKey('direct-message-${message.id}'),
-          crossAxisAlignment: message.isOutgoing
+          crossAxisAlignment: fromChannel
               ? CrossAxisAlignment.end
               : CrossAxisAlignment.start,
           children: [
             MessageBubble(
               message: message,
-              peerTitle: _title,
-              peerPhoto: widget.topic.senderPhoto,
+              // Also what a reply sent as the channel is signed with.
+              peerTitle: fromChannel ? widget.channelTitle : _title,
+              peerPhoto: fromChannel ? null : widget.topic.senderPhoto,
               isGroup: true,
-              meName: _controller.meName,
-              mePhoto: _controller.mePhoto,
-              meId: _controller.meId,
+              meName: mine ? _controller.meName : widget.channelTitle,
+              mePhoto: mine ? _controller.mePhoto : message.senderPhoto,
+              // The bubble takes its side from the sender, and a reply sent as
+              // the channel has the channel for one.
+              meId: fromChannel ? message.senderId : _controller.meId,
               forceShowTimestamp: true,
               onReply: (target) => setState(() => _replyTo = target),
             ),
@@ -581,9 +564,10 @@ class _ChannelDirectMessageTopicViewState
                       ],
                     ),
                   ),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  LabeledTap(
+                    label: AppStrings.t(AppStringKeys.confirmCancel),
                     onTap: () => setState(() => _replyTo = null),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     child: Padding(
                       padding: const EdgeInsets.all(8),
                       child: AppIcon(
@@ -624,17 +608,30 @@ class _ChannelDirectMessageTopicViewState
                       color: colors.insetFill,
                       borderRadius: BorderRadius.circular(AppRadius.xl),
                     ),
-                    child: TextField(
+                    child: EnterToSend(
                       controller: _text,
-                      minLines: 1,
-                      maxLines: 5,
-                      style: TextStyle(color: colors.textPrimary, fontSize: 15),
-                      decoration: InputDecoration(
-                        border: InputBorder.none,
-                        hintText: AppStrings.t(
-                          AppStringKeys.channelDirectMessagesReplyHint,
+                      onSend: () => unawaited(_send()),
+                      child: TextField(
+                        controller: _text,
+                        textInputAction: EnterToSend.action,
+                        onSubmitted: (_) => unawaited(_send()),
+                        minLines: 1,
+                        maxLines: 5,
+                        style: TextStyle(
+                          color: colors.textPrimary,
+                          fontSize: 15,
                         ),
-                        hintStyle: TextStyle(color: colors.textTertiary),
+                        decoration: InputDecoration(
+                          border: InputBorder.none,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                          ),
+                          hintText: AppStrings.t(
+                            AppStringKeys.channelDirectMessagesReplyHint,
+                          ),
+                          hintStyle: TextStyle(color: colors.textTertiary),
+                        ),
                       ),
                     ),
                   ),
@@ -679,18 +676,23 @@ class _ChannelDirectMessageTopicViewState
 
   Future<void> _send() async {
     final value = _text.text;
-    if (value.trim().isEmpty) return;
+    if (value.trim().isEmpty || _controller.sending) return;
     _text.clear();
-    final replyToMessageId = _replyTo?.id ?? 0;
+    final replyTo = _replyTo;
     setState(() => _replyTo = null);
     try {
-      await _controller.sendText(value, replyToMessageId: replyToMessageId);
+      await _controller.sendText(value, replyToMessageId: replyTo?.id ?? 0);
     } catch (error) {
       if (!mounted) return;
-      // A failed send must not swallow the composed message: put it back
-      // unless the user already started typing a new one.
-      if (_text.text.isEmpty) _text.text = value;
-      showToast(context, error.toString());
+      // What was typed comes back unless something new is there already.
+      if (_text.text.isEmpty) {
+        _text.value = TextEditingValue(
+          text: value,
+          selection: TextSelection.collapsed(offset: value.length),
+        );
+        setState(() => _replyTo ??= replyTo);
+      }
+      showErrorToast(context, error);
     }
   }
 
@@ -795,7 +797,7 @@ class _ChannelDirectMessageTopicViewState
     );
     if (value == null || value.trim().isEmpty || !mounted) return;
     try {
-      await _controller.editText(message.id, value);
+      await _controller.editText(message, value);
     } catch (error) {
       if (mounted) showErrorToast(context, error);
     }
@@ -843,8 +845,7 @@ class _LoadOlderMessagesRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: loading
           ? const AppActivityIndicator(size: 18)
-          : GestureDetector(
-              behavior: HitTestBehavior.opaque,
+          : AppInteractiveSurface(
               onTap: onTap,
               child: Padding(
                 padding: const EdgeInsets.all(8),
@@ -926,9 +927,13 @@ class _SuggestedPostActions extends StatelessWidget {
                 ),
               ),
               if (details.isNotEmpty)
-                Text(
-                  details.join(' · '),
-                  style: TextStyle(color: colors.textSecondary, fontSize: 11),
+                Flexible(
+                  child: Text(
+                    details.join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: colors.textSecondary, fontSize: 11),
+                  ),
                 ),
             ],
           ),
@@ -995,8 +1000,8 @@ class _CompactAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = destructive ? AppTheme.tagRed : AppTheme.brand;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.control),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
@@ -1204,8 +1209,8 @@ class _SuggestedPostComposerSheetState
                   ),
                 ],
                 const SizedBox(height: 12),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                AppInteractiveSurface(
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                   onTap: _chooseSchedule,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -1238,7 +1243,11 @@ class _SuggestedPostComposerSheetState
                           ),
                         ),
                         if (_sendDate != 0)
-                          GestureDetector(
+                          LabeledTap(
+                            label: AppStrings.t(
+                              AppStringKeys.searchHistoryClearAction,
+                            ),
+                            borderRadius: BorderRadius.circular(AppRadius.md),
                             onTap: () => setState(() => _sendDate = 0),
                             child: AppIcon(
                               HeroAppIcons.xmark,
@@ -1264,29 +1273,11 @@ class _SuggestedPostComposerSheetState
                   ),
                 ],
                 const SizedBox(height: 16),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                SettingsButton(
+                  label: widget.offerOnly
+                      ? AppStringKeys.suggestedPostSubmitOffer
+                      : AppStringKeys.suggestedPostSubmit,
                   onTap: _submit,
-                  child: Container(
-                    height: 46,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: AppTheme.brand,
-                      borderRadius: BorderRadius.circular(AppRadius.card),
-                    ),
-                    child: Text(
-                      AppStrings.t(
-                        widget.offerOnly
-                            ? AppStringKeys.suggestedPostSubmitOffer
-                            : AppStringKeys.suggestedPostSubmit,
-                      ),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
                 ),
               ],
             ),
@@ -1298,8 +1289,8 @@ class _SuggestedPostComposerSheetState
 
   Widget _choice(SuggestedPostPriceKind? kind, String label) {
     final selected = _priceKind == kind;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.control),
       onTap: () => setState(() {
         _priceKind = kind;
         _error = null;
@@ -1330,8 +1321,8 @@ class _SuggestedPostComposerSheetState
   Widget _mediaPicker() {
     final colors = context.colors;
     final attachment = _attachment;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: _pickMedia,
       child: Container(
         height: attachment == null ? 52 : 128,
@@ -1382,8 +1373,9 @@ class _SuggestedPostComposerSheetState
                   Positioned(
                     top: 7,
                     right: 7,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
+                    child: LabeledTap(
+                      label: AppStrings.t(AppStringKeys.chatInfoRemove),
+                      borderRadius: BorderRadius.circular(14),
                       onTap: () => setState(() => _attachment = null),
                       child: Container(
                         width: 28,
@@ -1504,25 +1496,13 @@ class _SuggestedPostComposerSheetState
 
 Future<int?> _pickSchedule(BuildContext context) async {
   final now = DateTime.now();
-  final date = await showDatePicker(
+  final selected = await showOwnedSchedulePicker(
     context: context,
-    initialDate: now.add(const Duration(days: 1)),
+    initial: now.add(const Duration(days: 1)),
     firstDate: now,
     lastDate: now.add(const Duration(days: 365)),
   );
-  if (date == null || !context.mounted) return null;
-  final time = await showTimePicker(
-    context: context,
-    initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))),
-  );
-  if (time == null) return null;
-  final selected = DateTime(
-    date.year,
-    date.month,
-    date.day,
-    time.hour,
-    time.minute,
-  );
+  if (selected == null) return null;
   if (!selected.isAfter(now)) return null;
   return selected.millisecondsSinceEpoch ~/ 1000;
 }
@@ -1718,8 +1698,7 @@ class _DirectMessagesTopicSettingsSheetState
     bool destructive = false,
   }) {
     final color = destructive ? AppTheme.tagRed : context.colors.textPrimary;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: _working ? null : onTap,
       child: SizedBox(
         height: 48,
@@ -1727,9 +1706,13 @@ class _DirectMessagesTopicSettingsSheetState
           children: [
             AppIcon(icon, size: 20, color: color),
             const SizedBox(width: 11),
-            Text(
-              AppStrings.t(label),
-              style: TextStyle(color: color, fontSize: 15),
+            Flexible(
+              child: Text(
+                AppStrings.t(label),
+                style: TextStyle(color: color, fontSize: 15),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ],
         ),
@@ -1819,20 +1802,20 @@ class _DirectMessagesTopicSettingsSheetState
 
   Future<void> _clearRange() async {
     final now = DateTime.now();
-    final start = await showDatePicker(
-      context: context,
+    final start = await showAppDatePicker(
+      context,
+      title: AppStrings.t(AppStringKeys.channelDirectMessagesRangeStart),
       initialDate: now.subtract(const Duration(days: 7)),
       firstDate: DateTime(2013),
       lastDate: now,
-      helpText: AppStrings.t(AppStringKeys.channelDirectMessagesRangeStart),
     );
     if (start == null || !mounted) return;
-    final end = await showDatePicker(
-      context: context,
+    final end = await showAppDatePicker(
+      context,
+      title: AppStrings.t(AppStringKeys.channelDirectMessagesRangeEnd),
       initialDate: now,
       firstDate: start,
       lastDate: now,
-      helpText: AppStrings.t(AppStringKeys.channelDirectMessagesRangeEnd),
     );
     if (end == null || !mounted) return;
     String dateLabel(DateTime value) =>
@@ -1902,45 +1885,4 @@ class _DirectMessagesTopicSettingsSheetState
       }
     }
   }
-}
-
-class _TextAction extends StatelessWidget {
-  const _TextAction({
-    super.key,
-    required this.label,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final String label;
-  final AppIconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: onTap,
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-      decoration: BoxDecoration(
-        color: AppTheme.brand.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(AppRadius.control),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIcon(icon, size: 16, color: AppTheme.brand),
-          const SizedBox(width: 6),
-          Text(
-            AppStrings.t(label),
-            style: TextStyle(
-              color: AppTheme.brand,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
 }

@@ -1,8 +1,13 @@
+import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
+
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
+import '../../components/empty_state.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -43,6 +48,7 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
   ChatWallpaper? _selection;
   ChatWallpaper? _initialRemote;
   List<ChatWallpaper> _catalogBackgrounds = const [];
+  bool _catalogFailed = false;
   List<ChatWallpaper> _savedBackgrounds = const [];
   late bool _forDarkTheme = widget.forDarkTheme;
   bool _loaded = false;
@@ -112,23 +118,32 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
     setState(() {});
   }
 
+  /// Telegram's own wallpapers. Without them the page only lacked a row, and
+  /// nothing said that there are more.
+  Future<void> _loadCatalog(bool dark) async {
+    try {
+      _catalogBackgrounds = await _controller.installedBackgrounds(dark: dark);
+      _catalogFailed = false;
+    } catch (_) {
+      _catalogFailed = true;
+    }
+  }
+
+  Future<void> _retryCatalog() async {
+    setState(() => _catalogFailed = false);
+    await _loadCatalog(_targetDark);
+    if (mounted) setState(() {});
+  }
+
   Future<void> _load() async {
     final dark = _targetDark;
     if (widget.isGlobal) {
       await _controller.loadGlobalChatThemes();
       await _controller.loadDefaultWallpaper(dark: dark, refresh: true);
-      try {
-        _catalogBackgrounds = await _controller.installedBackgrounds(
-          dark: dark,
-        );
-      } catch (_) {}
+      await _loadCatalog(dark);
     } else {
       await _controller.load(widget.chatId!);
-      try {
-        _catalogBackgrounds = await _controller.installedBackgrounds(
-          dark: dark,
-        );
-      } catch (_) {}
+      await _loadCatalog(dark);
     }
     _savedBackgrounds = await _controller.loadSavedBackgrounds();
     if (!mounted) return;
@@ -272,8 +287,8 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
   }) {
     final c = context.colors;
     final selected = dark == _forDarkTheme;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(8),
       onTap: () => _switchBrightness(dark),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
@@ -347,7 +362,12 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadius.lg),
       child: SizedBox(
-        height: 270,
+        // Two bubbles and a title: they need the room large text takes.
+        height: AppMetric.rowExtentFor(
+          context,
+          base: 270,
+          lines: const [15, 15, 15, 15, 13, 13, 14],
+        ),
         child: ChatWallpaperBackground(
           measuresPhoto: true,
           wallpaper: _effectiveWallpaper,
@@ -357,21 +377,27 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
             padding: const EdgeInsets.fromLTRB(14, 24, 14, 18),
             child: Column(
               children: [
-                ChatAppearancePreview(
-                  incomingBubbleColor: colors.incomingBubble,
-                  incomingTextColor: colors.incomingText,
-                  outgoingBubbleColor: colors.outgoingBubble,
-                  outgoingTextColor: colors.outgoingText,
-                  incomingNameColor: colors.incomingName,
-                  outgoingNameColor: colors.outgoingName,
-                  incomingMessage: AppStringKeys.chatWallpaperPreviewIncoming
-                      .l10n(context),
-                  outgoingMessage: AppStringKeys.chatWallpaperPreviewOutgoing
-                      .l10n(context),
-                  senderNameReadabilityMode:
-                      appearance.senderNameReadabilityMode,
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const NeverScrollableScrollPhysics(),
+                    child: ChatAppearancePreview(
+                      incomingBubbleColor: colors.incomingBubble,
+                      incomingTextColor: colors.incomingText,
+                      outgoingBubbleColor: colors.outgoingBubble,
+                      outgoingTextColor: colors.outgoingText,
+                      incomingNameColor: colors.incomingName,
+                      outgoingNameColor: colors.outgoingName,
+                      incomingMessage: AppStringKeys
+                          .chatWallpaperPreviewIncoming
+                          .l10n(context),
+                      outgoingMessage: AppStringKeys
+                          .chatWallpaperPreviewOutgoing
+                          .l10n(context),
+                      senderNameReadabilityMode:
+                          appearance.senderNameReadabilityMode,
+                    ),
+                  ),
                 ),
-                const Spacer(),
                 WallpaperPreviewTitle(
                   widget.chatTitle,
                   wallpaper: _effectiveWallpaper,
@@ -487,8 +513,8 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
           AppStringKeys.chatWallpaperSectionCustomize,
         ),
         if (hasColorCustomization) ...[
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          AppInteractiveSurface(
+            borderRadius: BorderRadius.circular(AppRadius.card),
             onTap: _pickColor,
             child: Container(
               constraints: const BoxConstraints(minHeight: 52),
@@ -763,6 +789,8 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
               _remoteCatalogChoice(width, wallpaper),
           ],
         ),
+        if (_catalogFailed)
+          AppEmptyState.failed(onRetry: () => unawaited(_retryCatalog())),
       ],
     );
   }
@@ -1132,8 +1160,8 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
   }) {
     final c = context.colors;
     final locked = access != null && !access.allowed;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: locked
           ? () => showToast(
               context,
@@ -1293,8 +1321,8 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
     VoidCallback onTap,
   ) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),
@@ -1314,12 +1342,16 @@ class _ChatWallpaperViewState extends State<ChatWallpaperView> {
               color: active ? c.linkBlue : c.textSecondary,
             ),
             const SizedBox(width: 6),
-            Text(
-              key.l10n(context),
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: active ? c.linkBlue : c.textSecondary,
+            Flexible(
+              child: Text(
+                key.l10n(context),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: active ? c.linkBlue : c.textSecondary,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ],

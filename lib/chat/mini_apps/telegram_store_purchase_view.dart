@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 
 import '../../components/app_icons.dart';
+import '../../components/app_interactive_surface.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/currency_text.dart';
 import '../../theme/app_theme.dart';
@@ -90,7 +91,7 @@ class _TelegramStorePurchaseProgressViewState
             ),
             Expanded(
               child: Center(
-                child: Padding(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.all(28),
                   child: Container(
                     constraints: const BoxConstraints(maxWidth: 380),
@@ -321,72 +322,65 @@ class _StoreProductRow extends StatelessWidget {
     final c = context.colors;
     final meetsRequest =
         requestedStarCount <= 0 || product.starCount >= requestedStarCount;
-    return Semantics(
-      button: true,
-      enabled: meetsRequest,
-      label:
+    return AppInteractiveSurface(
+      semanticLabel:
           '${product.label}, ${formatMinorCurrency(product.currency, product.amount)}',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: meetsRequest ? onTap : null,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 70),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          color: meetsRequest
-              ? c.card
-              : c.groupedBackground.withValues(alpha: 0.55),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: c.linkBlue.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                ),
-                child: AppIcon(HeroAppIcons.star, size: 21, color: c.linkBlue),
+      enabled: meetsRequest,
+
+      onTap: meetsRequest ? onTap : null,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 70),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        color: meetsRequest
+            ? c.card
+            : c.groupedBackground.withValues(alpha: 0.55),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: c.linkBlue.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(AppRadius.card),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      product.label,
-                      style: AppTextStyle.body(
-                        meetsRequest ? c.textPrimary : c.textTertiary,
-                        weight: AppTextWeight.medium,
-                      ),
+              child: AppIcon(HeroAppIcons.star, size: 21, color: c.linkBlue),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    product.label,
+                    style: AppTextStyle.body(
+                      meetsRequest ? c.textPrimary : c.textTertiary,
+                      weight: AppTextWeight.medium,
                     ),
-                    if (product.starCount > 0 && !meetsRequest)
-                      Text(
-                        AppStrings.t(
-                          AppStringKeys
-                              .telegramStorePurchaseBelowTheRequestedValue1Stars,
-                          {'value1': requestedStarCount},
-                        ),
-                        style: AppTextStyle.caption(c.textTertiary),
+                  ),
+                  if (product.starCount > 0 && !meetsRequest)
+                    Text(
+                      AppStrings.t(
+                        AppStringKeys
+                            .telegramStorePurchaseBelowTheRequestedValue1Stars,
+                        {'value1': requestedStarCount},
                       ),
-                  ],
-                ),
+                      style: AppTextStyle.caption(c.textTertiary),
+                    ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Text(
-                formatMinorCurrency(product.currency, product.amount),
-                style: AppTextStyle.body(
-                  meetsRequest ? c.linkBlue : c.textTertiary,
-                  weight: AppTextWeight.medium,
-                ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              formatMinorCurrency(product.currency, product.amount),
+              style: AppTextStyle.body(
+                meetsRequest ? c.linkBlue : c.textTertiary,
+                weight: AppTextWeight.medium,
               ),
-              const SizedBox(width: 5),
-              AppIcon(
-                HeroAppIcons.chevronRight,
-                size: 17,
-                color: c.textTertiary,
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 5),
+            AppIcon(HeroAppIcons.chevronRight, size: 17, color: c.textTertiary),
+          ],
         ),
       ),
     );

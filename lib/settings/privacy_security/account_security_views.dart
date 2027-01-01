@@ -33,7 +33,10 @@ class _TwoStepPasswordViewState extends State<TwoStepPasswordView> {
   bool _working = false;
   bool _hasPassword = false;
   bool _hasRecoveryEmail = false;
-  String _loginEmailPattern = '';
+
+  /// A recovery email that waits for its code. Without a password this means
+  /// that the new password is not on yet.
+  String? _pendingEmail;
 
   @override
   void initState() {
@@ -63,14 +66,19 @@ class _TwoStepPasswordViewState extends State<TwoStepPasswordView> {
         _hasPassword = state.boolean('has_password') ?? false;
         _hasRecoveryEmail =
             state.boolean('has_recovery_email_address') ?? false;
-        _loginEmailPattern = state.str('login_email_address_pattern') ?? '';
+        _pendingEmail = state
+            .obj('recovery_email_address_code_info')
+            ?.str('email_address_pattern');
         _hint.text = state.str('password_hint') ?? '';
       });
       _everLoaded = true;
     } catch (error) {
       if (mounted) {
         if (!_everLoaded) {
-          setState(() => _loadFailed = true);
+          setState(() {
+            _loading = false;
+            _loadFailed = true;
+          });
           return;
         }
         showErrorToast(context, error);
@@ -120,13 +128,21 @@ class _TwoStepPasswordViewState extends State<TwoStepPasswordView> {
       if (!mounted) return;
       final codeInfo = state.obj('recovery_email_address_code_info');
       if (codeInfo != null) {
-        await Navigator.of(context).push<void>(
+        final confirmed = await Navigator.of(context).push<bool>(
           MaterialPageRoute(
             builder: (_) => RecoveryEmailCodeView(
               emailPattern: codeInfo.str('email_address_pattern') ?? '',
             ),
           ),
         );
+        if (confirmed != true) {
+          // Telegram applies nothing before the code: stay, and say so.
+          if (!mounted) return;
+          _newPassword.clear();
+          _confirmPassword.clear();
+          await _load();
+          return;
+        }
       }
       if (!mounted) return;
       showToast(
@@ -170,6 +186,35 @@ class _TwoStepPasswordViewState extends State<TwoStepPasswordView> {
           ? AppEmptyState.failed(onRetry: _retryLoad)
           : SettingsListView(
               children: [
+                if (_pendingEmail case final pending?) ...[
+                  _SecurityCard(
+                    children: [
+                      _SecurityActionRow(
+                        icon: HeroAppIcons.at,
+                        title: AppStrings.t(
+                          AppStringKeys.accountSecurityVerifyRecoveryEmail,
+                        ),
+                        subtitle: AppStrings.t(
+                          _hasPassword
+                              ? AppStringKeys
+                                    .accountSecurityEnterCodeSentToValue1
+                              : AppStringKeys.accountSecurityPasswordPending,
+                          {'value1': pending},
+                        ),
+                        onTap: () => Navigator.of(context)
+                            .push<bool>(
+                              MaterialPageRoute(
+                                builder: (_) => RecoveryEmailCodeView(
+                                  emailPattern: pending,
+                                ),
+                              ),
+                            )
+                            .then((_) => _load()),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                ],
                 _SecurityCard(
                   children: [
                     if (_hasPassword)
@@ -243,7 +288,6 @@ class _TwoStepPasswordViewState extends State<TwoStepPasswordView> {
                               ? AppStringKeys.accountSecurityChangeRecoveryEmail
                               : AppStringKeys.accountSecurityAddRecoveryEmail,
                         ),
-                        subtitle: _loginEmailPattern,
                         onTap: () => Navigator.of(context)
                             .push<void>(
                               MaterialPageRoute(
@@ -270,6 +314,7 @@ class _TwoStepPasswordViewState extends State<TwoStepPasswordView> {
                           AppStringKeys.accountSecurityRemovePassword,
                         ),
                         destructive: true,
+                        opensPage: false,
                         onTap: _remove,
                       ),
                     ],
@@ -431,6 +476,7 @@ class _RecoveryEmailCodeViewState extends State<RecoveryEmailCodeView> {
           _SecurityActionRow(
             icon: HeroAppIcons.restore,
             title: AppStrings.t(AppStringKeys.loginResendVerificationCode),
+            opensPage: false,
             onTap: () async {
               try {
                 await _service.resendRecoveryEmailCode();
@@ -448,6 +494,7 @@ class _RecoveryEmailCodeViewState extends State<RecoveryEmailCodeView> {
           _SecurityActionRow(
             icon: HeroAppIcons.xmark,
             title: AppStrings.t(AppStringKeys.accountSecurityCancelEmailChange),
+            opensPage: false,
             destructive: true,
             onTap: () async {
               await _service.cancelRecoveryEmailVerification();
@@ -693,6 +740,7 @@ class _ChangePhoneNumberViewState extends State<ChangePhoneNumberView> {
             _SecurityActionRow(
               icon: HeroAppIcons.restore,
               title: AppStrings.t(AppStringKeys.loginResendVerificationCode),
+              opensPage: false,
               onTap: () async {
                 try {
                   await _service.resendChangePhoneCode();
@@ -716,6 +764,141 @@ class _ChangePhoneNumberViewState extends State<ChangePhoneNumberView> {
   );
 }
 
+/// The address Telegram sends login codes to instead of an SMS. Telegram only
+/// lets an account change it that has one, or that was asked to add one.
+class LoginEmailView extends StatefulWidget {
+  const LoginEmailView({super.key, this.currentPattern = ''});
+
+  final String currentPattern;
+
+  @override
+  State<LoginEmailView> createState() => _LoginEmailViewState();
+}
+
+class _LoginEmailViewState extends State<LoginEmailView> {
+  final _service = const AccountSecurityService();
+  final _email = TextEditingController();
+  final _code = TextEditingController();
+  bool _working = false;
+
+  /// Where the code went; null before one was sent.
+  String? _sentTo;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_working) return;
+    setState(() => _working = true);
+    try {
+      await action();
+    } catch (error) {
+      if (mounted) showErrorToast(context, error);
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _send() => _run(() async {
+    final info = await _service.setLoginEmail(_email.text.trim());
+    if (!mounted) return;
+    setState(
+      () => _sentTo = info.str('email_address_pattern') ?? _email.text.trim(),
+    );
+  });
+
+  Future<void> _verify() => _run(() async {
+    await _service.checkLoginEmailCode(_code.text.trim());
+    if (!mounted) return;
+    showToast(context, AppStringKeys.loginEmailSaved);
+    Navigator.of(context).pop(true);
+  });
+
+  Future<void> _resend() => _run(() async {
+    await _service.resendLoginEmailCode();
+    if (mounted) {
+      showToast(context, AppStringKeys.accountSecurityANewCodeWasSent);
+    }
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final sentTo = _sentTo;
+    return _SecurityFormPage(
+      title: AppStrings.t(AppStringKeys.loginEmailTitle),
+      description: sentTo != null
+          ? AppStrings.t(AppStringKeys.accountSecurityEnterCodeSentToValue1, {
+              'value1': sentTo,
+            })
+          : widget.currentPattern.isEmpty
+          ? AppStrings.t(AppStringKeys.loginEmailExplain)
+          : AppStrings.t(AppStringKeys.loginEmailExplainCurrent, {
+              'value1': widget.currentPattern,
+            }),
+      children: [
+        _SecurityCard(
+          children: [
+            if (sentTo == null)
+              _SecurityField(
+                controller: _email,
+                label: AppStrings.t(AppStringKeys.loginEmailAddress),
+                icon: HeroAppIcons.at,
+                keyboardType: TextInputType.emailAddress,
+              )
+            else
+              _SecurityField(
+                controller: _code,
+                label: AppStrings.t(AppStringKeys.loginVerificationCode),
+                icon: HeroAppIcons.checkDouble,
+                keyboardType: TextInputType.number,
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        _PrimarySecurityButton(
+          label: AppStrings.t(
+            sentTo == null
+                ? AppStringKeys.accountSecuritySendCode
+                : AppStringKeys.loginVerify,
+          ),
+          working: _working,
+          requires: [sentTo == null ? _email : _code],
+          onTap: sentTo == null ? _send : _verify,
+        ),
+        if (sentTo != null) ...[
+          const SizedBox(height: 14),
+          _SecurityCard(
+            children: [
+              _SecurityActionRow(
+                icon: HeroAppIcons.restore,
+                title: AppStrings.t(AppStringKeys.loginResendVerificationCode),
+                opensPage: false,
+                onTap: _resend,
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+String accountInactivityLabel(int days) => switch (days) {
+  30 => AppStrings.t(AppStringKeys.accountSecurityInactivityOneMonth),
+  90 => AppStrings.t(AppStringKeys.accountSecurityInactivityThreeMonths),
+  180 => AppStrings.t(AppStringKeys.accountSecurityInactivitySixMonths),
+  365 => AppStrings.t(AppStringKeys.accountSecurityInactivityOneYear),
+  548 => AppStrings.t(AppStringKeys.accountSecurityInactivityEighteenMonths),
+  730 => AppStrings.t(AppStringKeys.accountSecurityInactivityTwoYears),
+  _ => AppStrings.t(AppStringKeys.accountSecurityInactivityDaysValue1, {
+    'value1': days,
+  }),
+};
+
 class AccountInactivityView extends StatefulWidget {
   const AccountInactivityView({super.key});
 
@@ -727,6 +910,7 @@ class _AccountInactivityViewState extends State<AccountInactivityView> {
   static const _options = [30, 90, 180, 365, 548, 730];
   final _service = const AccountSecurityService();
   int? _days;
+  int? _custom;
   bool _working = false;
 
   @override
@@ -737,8 +921,12 @@ class _AccountInactivityViewState extends State<AccountInactivityView> {
 
   Future<void> _load() async {
     try {
-      final ttl = await _service.accountTtl();
-      if (mounted) setState(() => _days = ttl.integer('days'));
+      final days = (await _service.accountTtl()).integer('days');
+      if (!mounted) return;
+      setState(() {
+        _days = days;
+        if (!_options.contains(days)) _custom = days;
+      });
     } catch (error) {
       if (mounted) showErrorToast(context, error);
     }
@@ -757,18 +945,6 @@ class _AccountInactivityViewState extends State<AccountInactivityView> {
     }
   }
 
-  String _label(int days) => switch (days) {
-    30 => AppStrings.t(AppStringKeys.accountSecurityInactivityOneMonth),
-    90 => AppStrings.t(AppStringKeys.accountSecurityInactivityThreeMonths),
-    180 => AppStrings.t(AppStringKeys.accountSecurityInactivitySixMonths),
-    365 => AppStrings.t(AppStringKeys.accountSecurityInactivityOneYear),
-    548 => AppStrings.t(AppStringKeys.accountSecurityInactivityEighteenMonths),
-    730 => AppStrings.t(AppStringKeys.accountSecurityInactivityTwoYears),
-    _ => AppStrings.t(AppStringKeys.accountSecurityInactivityDaysValue1, {
-      'value1': days,
-    }),
-  };
-
   @override
   Widget build(BuildContext context) => _SecurityFormPage(
     title: AppStrings.t(AppStringKeys.accountSecurityAccountInactivity),
@@ -778,10 +954,14 @@ class _AccountInactivityViewState extends State<AccountInactivityView> {
     children: [
       _SecurityCard(
         children: [
-          for (final days in _options)
+          for (final days in [
+            ..._options,
+            // Set in another app to a length this list does not have.
+            ?_custom,
+          ])
             SettingsChoiceRow(
               key: ValueKey('account-inactivity-$days'),
-              title: _label(days),
+              title: accountInactivityLabel(days),
               selected: days == _days,
               onTap: _working ? null : () => _set(days),
             ),
@@ -967,6 +1147,7 @@ class _SecurityActionRow extends StatelessWidget {
     this.subtitle = '',
     this.onTap,
     this.destructive = false,
+    this.opensPage = true,
   });
 
   final AppIconData icon;
@@ -974,6 +1155,9 @@ class _SecurityActionRow extends StatelessWidget {
   final String subtitle;
   final VoidCallback? onTap;
   final bool destructive;
+
+  /// An arrow promises another page; what acts at once has none.
+  final bool opensPage;
 
   @override
   Widget build(BuildContext context) => SettingsRow(
@@ -984,7 +1168,7 @@ class _SecurityActionRow extends StatelessWidget {
       icon: icon,
       color: destructive ? AppTheme.tagRed : null,
     ),
-    showChevron: onTap != null,
+    showChevron: onTap != null && opensPage,
     onTap: onTap,
   );
 }

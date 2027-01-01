@@ -111,6 +111,7 @@ class _AnchoredMenuOverlayState extends State<AnchoredMenuOverlay>
                       alignment: Alignment.topRight,
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
+                        excludeFromSemantics: true,
                         onTap: () {},
                         child: Opacity(
                           opacity: progress,

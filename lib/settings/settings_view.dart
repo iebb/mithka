@@ -25,6 +25,7 @@ import '../auth/log_out_confirmation.dart';
 import '../chat/stickers/chat_sticker_packs_view.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
+import '../components/connection_notice.dart';
 import '../components/settings_window_chrome.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
@@ -319,6 +320,7 @@ class _SettingsViewState extends State<SettingsView> {
                       // the column starts and where the cluster is.
                       Builder(builder: _splitSidebarHeader),
                       _searchField(context, compact: true),
+                      const ConnectionStrip(),
                       Expanded(
                         child: ListView(
                           key: const PageStorageKey<String>(

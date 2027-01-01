@@ -287,6 +287,76 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
     );
   }
 
+  /// A change to one of the chat's settings, by the name the setting has.
+  String? _settingLabel(Map<String, dynamic>? action) {
+    final (field, setting) = switch (action?.type) {
+      'chatEventMemberTagChanged' => ('', AppStringKeys.chatMembersMemberTag),
+      'chatEventAvailableReactionsChanged' => (
+        '',
+        AppStringKeys.groupAdminAvailableReactions,
+      ),
+      'chatEventBackgroundChanged' => ('', AppStringKeys.chatWallpaperTitle),
+      'chatEventEmojiStatusChanged' => (
+        '',
+        AppStringKeys.editProfileEmojiStatus,
+      ),
+      'chatEventLocationChanged' => ('', AppStringKeys.composerLocation),
+      'chatEventMessageAutoDeleteTimeChanged' => (
+        '',
+        AppStringKeys.chatInfoAutoDeleteMessages,
+      ),
+      'chatEventStickerSetChanged' => ('', AppStringKeys.composerStickers),
+      'chatEventCustomEmojiStickerSetChanged' => (
+        '',
+        AppStringKeys.composerEmoji,
+      ),
+      'chatEventAccentColorChanged' => ('', AppStringKeys.editProfileNameColor),
+      'chatEventProfileAccentColorChanged' => (
+        '',
+        AppStringKeys.editProfileNameColor,
+      ),
+      'chatEventHasProtectedContentToggled' => (
+        'has_protected_content',
+        AppStringKeys.groupAdminProtectContent,
+      ),
+      'chatEventInvitesToggled' => (
+        'can_invite_users',
+        AppStringKeys.addMembersInviteMembersTitle,
+      ),
+      'chatEventHasAggressiveAntiSpamEnabledToggled' => (
+        'has_aggressive_anti_spam_enabled',
+        AppStringKeys.groupAdminAggressiveAntiSpam,
+      ),
+      'chatEventSignMessagesToggled' => (
+        'sign_messages',
+        AppStringKeys.groupAdminSignMessages,
+      ),
+      'chatEventShowMessageSenderToggled' => (
+        'show_message_sender',
+        AppStringKeys.groupAdminShowSenderProfiles,
+      ),
+      'chatEventAutomaticTranslationToggled' => (
+        'has_automatic_translation',
+        AppStringKeys.groupAdminAutomaticTranslation,
+      ),
+      'chatEventIsAllHistoryAvailableToggled' => (
+        'is_all_history_available',
+        AppStringKeys.groupAdminHistoryForNewMembers,
+      ),
+      'chatEventIsForumToggled' => ('is_forum', AppStringKeys.groupAdminTopics),
+      _ => ('', ''),
+    };
+    if (setting.isEmpty) return null;
+    return AppStrings.t(
+      field.isEmpty
+          ? AppStringKeys.groupManagementLogChangedSetting
+          : action?.boolean(field) == true
+          ? AppStringKeys.groupManagementLogTurnedOn
+          : AppStringKeys.groupManagementLogTurnedOff,
+      {'value1': AppStrings.t(setting)},
+    );
+  }
+
   String _actionLabel(Map<String, dynamic>? action) {
     switch (action?.type) {
       case 'chatEventMessageEdited':
@@ -379,8 +449,27 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
         return AppStrings.t(AppStringKeys.groupManagementLogEditedTopic);
       case 'chatEventForumTopicDeleted':
         return AppStrings.t(AppStringKeys.groupManagementLogDeletedTopic);
+      case 'chatEventActiveUsernamesChanged':
+        return AppStrings.t(
+          AppStringKeys.groupManagementLogChangedPublicUsername,
+        );
+      case 'chatEventPollStopped':
+        return AppStrings.t(AppStringKeys.groupManagementLogStoppedPoll);
+      case 'chatEventForumTopicToggleIsClosed':
+        return AppStrings.t(
+          action?.obj('topic_info')?.boolean('is_closed') == true
+              ? AppStringKeys.groupManagementLogClosedTopic
+              : AppStringKeys.groupManagementLogReopenedTopic,
+        );
+      case 'chatEventForumTopicToggleIsHidden':
+        return AppStrings.t(
+          action?.obj('topic_info')?.boolean('is_hidden') == true
+              ? AppStringKeys.tdMessageGeneralTopicHidden
+              : AppStringKeys.tdMessageGeneralTopicShown,
+        );
       default:
-        return AppStrings.t(AppStringKeys.groupManagementLogGenericAdminAction);
+        return _settingLabel(action) ??
+            AppStrings.t(AppStringKeys.groupManagementLogGenericAdminAction);
     }
   }
 }

@@ -128,6 +128,15 @@ class LocalPinStore extends ChangeNotifier {
     _loadAccountEntries();
   }
 
+  /// Takes the switch over after another window changed it. The pins are
+  /// left alone: writes to them may still be on their way.
+  void syncSwitch(SharedPreferences prefs) {
+    final value = prefs.getBool(unlimitedPreferenceKey) ?? false;
+    if (_unlimited == value) return;
+    _unlimited = value;
+    notifyListeners();
+  }
+
   /// Turns the switch on or off.
   ///
   /// Turning the switch off keeps the entries in the preference store — they

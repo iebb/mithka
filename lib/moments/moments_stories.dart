@@ -29,12 +29,16 @@ class StoryShelf extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
-                Text(
-                  AppStringKeys.momentsStories.l10n(context),
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
+                Flexible(
+                  child: Text(
+                    AppStringKeys.momentsStories.l10n(context),
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
@@ -42,7 +46,11 @@ class StoryShelf extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           SizedBox(
-            height: 91,
+            height: AppMetric.rowExtentFor(
+              context,
+              base: 91,
+              lines: const [13],
+            ),
             // Lazy: the eager children form built a tile per friend with active
             // stories on every rebuild, and paging emits one update per friend.
             child: ListView.builder(
@@ -121,100 +129,94 @@ class _StoryActionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Semantics(
-      button: true,
-      label: label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          width: 76,
-          child: Column(
-            children: [
-              SizedBox(
-                width: 62,
-                height: 62,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Container(
-                      width: 62,
-                      height: 62,
-                      padding: const EdgeInsets.all(2.5),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: prominent ? AppTheme.brandGradient : null,
-                        border: prominent
-                            ? null
-                            : Border.all(color: c.divider, width: 1.5),
-                      ),
-                      child: photo != null
-                          ? PhotoAvatar(
-                              title: photoTitle,
-                              photo: photo,
-                              size: 57,
-                              allowAnimation: false,
-                            )
-                          : DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: prominent
-                                    ? c.background
-                                    : c.groupedBackground,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Center(
-                                child: AppIcon(
-                                  icon,
-                                  size: 25,
-                                  color: prominent
-                                      ? AppTheme.brand
-                                      : c.textSecondary,
-                                ),
-                              ),
-                            ),
+    return AppInteractiveSurface(
+      onTap: onTap,
+      child: SizedBox(
+        width: 76,
+        child: Column(
+          children: [
+            SizedBox(
+              width: 62,
+              height: 62,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 62,
+                    height: 62,
+                    padding: const EdgeInsets.all(2.5),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: prominent ? AppTheme.brandGradient : null,
+                      border: prominent
+                          ? null
+                          : Border.all(color: c.divider, width: 1.5),
                     ),
-                    if (showBadge)
-                      Positioned(
-                        right: -1,
-                        bottom: -1,
-                        child: GestureDetector(
-                          key: const ValueKey('story-create-badge'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: onBadgeTap,
-                          child: Container(
-                            constraints: const BoxConstraints(
-                              minWidth: 21,
-                              minHeight: 21,
-                            ),
-                            alignment: Alignment.center,
+                    child: photo != null
+                        ? PhotoAvatar(
+                            title: photoTitle,
+                            photo: photo,
+                            size: 57,
+                            allowAnimation: false,
+                          )
+                        : DecoratedBox(
                             decoration: BoxDecoration(
-                              color: AppTheme.brand,
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.card,
+                              color: prominent
+                                  ? c.background
+                                  : c.groupedBackground,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Center(
+                              child: AppIcon(
+                                icon,
+                                size: 25,
+                                color: prominent
+                                    ? AppTheme.brand
+                                    : c.textSecondary,
                               ),
-                              border: Border.all(color: c.background, width: 2),
                             ),
-                            child: const AppIcon(
-                              HeroAppIcons.plus,
-                              size: 12,
-                              color: Colors.white,
-                            ),
+                          ),
+                  ),
+                  if (showBadge)
+                    Positioned(
+                      right: -1,
+                      bottom: -1,
+                      child: LabeledTap(
+                        label: AppStrings.t(AppStringKeys.storiesAdd),
+                        key: const ValueKey('story-create-badge'),
+                        borderRadius: BorderRadius.circular(AppRadius.card),
+                        onTap: onBadgeTap,
+                        child: Container(
+                          constraints: const BoxConstraints(
+                            minWidth: 21,
+                            minHeight: 21,
+                          ),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: AppTheme.brand,
+                            borderRadius: BorderRadius.circular(AppRadius.card),
+                            border: Border.all(color: c.background, width: 2),
+                          ),
+                          child: const AppIcon(
+                            HeroAppIcons.plus,
+                            size: 12,
+                            color: Colors.white,
                           ),
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
-              const SizedBox(height: 7),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: c.textSecondary, fontSize: 12),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c.textSecondary, fontSize: 12),
+            ),
+          ],
         ),
       ),
     );
@@ -230,58 +232,53 @@ class _StoryGroupTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Semantics(
-      button: true,
-      label:
+    return AppInteractiveSurface(
+      semanticLabel:
           '${group.name}, ${context.l10n.t(group.hasUnread ? AppStringKeys.storiesCountNew : AppStringKeys.storiesCountViewed, {'value1': group.storyIds.length})}',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          width: 76,
-          child: Column(
-            children: [
-              Container(
-                width: 62,
-                height: 62,
-                padding: const EdgeInsets.all(2.5),
+
+      onTap: onTap,
+      child: SizedBox(
+        width: 76,
+        child: Column(
+          children: [
+            Container(
+              width: 62,
+              height: 62,
+              padding: const EdgeInsets.all(2.5),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: group.hasUnread ? AppTheme.brandGradient : null,
+                border: group.hasUnread
+                    ? null
+                    : Border.all(color: c.divider, width: 1.5),
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(2),
                 decoration: BoxDecoration(
+                  color: c.background,
                   shape: BoxShape.circle,
-                  gradient: group.hasUnread ? AppTheme.brandGradient : null,
-                  border: group.hasUnread
-                      ? null
-                      : Border.all(color: c.divider, width: 1.5),
                 ),
-                child: Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    color: c.background,
-                    shape: BoxShape.circle,
-                  ),
-                  child: PhotoAvatar(
-                    title: group.name,
-                    photo: group.photo,
-                    size: 53,
-                    allowAnimation: false,
-                  ),
+                child: PhotoAvatar(
+                  title: group.name,
+                  photo: group.photo,
+                  size: 53,
+                  allowAnimation: false,
                 ),
               ),
-              const SizedBox(height: 7),
-              Text(
-                group.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: group.hasUnread ? c.textPrimary : c.textSecondary,
-                  fontSize: 12,
-                  fontWeight: group.hasUnread
-                      ? FontWeight.w500
-                      : FontWeight.w400,
-                ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              group.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: group.hasUnread ? c.textPrimary : c.textSecondary,
+                fontSize: 12,
+                fontWeight: group.hasUnread ? FontWeight.w500 : FontWeight.w400,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -375,32 +372,17 @@ class _StoriesViewState extends State<StoriesView> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                LabeledTap(
-                  label: AppStrings.t(AppStringKeys.groupAdminRefresh),
+                HeaderIconAction(
+                  icon: HeroAppIcons.arrowsRotate,
+                  label: AppStringKeys.groupAdminRefresh,
                   onTap: _model.refresh,
-                  child: Padding(
-                    padding: const EdgeInsets.all(5),
-                    child: AppIcon(
-                      HeroAppIcons.arrowsRotate,
-                      size: 20,
-                      color: AppTheme.brand,
-                    ),
-                  ),
                 ),
                 if (_canPublish) ...[
-                  const SizedBox(width: 12),
-                  LabeledTap(
+                  HeaderIconAction(
                     key: const ValueKey('stories-publish-action'),
-                    label: AppStrings.t(AppStringKeys.storiesNew),
+                    icon: HeroAppIcons.plus,
+                    label: AppStringKeys.storiesNew,
                     onTap: _createStory,
-                    child: Padding(
-                      padding: const EdgeInsets.all(5),
-                      child: AppIcon(
-                        HeroAppIcons.plus,
-                        size: 22,
-                        color: AppTheme.brand,
-                      ),
-                    ),
                   ),
                 ],
               ],
@@ -449,21 +431,26 @@ class _StoriesViewState extends State<StoriesView> {
         const SizedBox(height: 22),
         Row(
           children: [
-            Text(
-              AppStringKeys.storiesRecent.l10n(context),
-              style: TextStyle(
-                color: c.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
+            Expanded(
+              child: Text(
+                AppStringKeys.storiesRecent.l10n(context),
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-            const Spacer(),
             if (_model.loading) const AppActivityIndicator(size: 18),
           ],
         ),
         const SizedBox(height: 10),
         if (groups.isEmpty && _model.loading)
           _loadingCard()
+        else if (groups.isEmpty && _model.failed)
+          AppEmptyState.failed(onRetry: _model.refresh)
         else if (groups.isEmpty)
           _emptyCard()
         else
@@ -483,72 +470,74 @@ class _StoriesViewState extends State<StoriesView> {
     bool prominent = false,
   }) {
     final c = context.colors;
-    return Semantics(
-      button: true,
-      label: title,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          height: 84,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            gradient: prominent ? AppTheme.brandGradient : null,
-            color: prominent ? null : c.background,
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            border: prominent ? null : Border.all(color: c.divider),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: prominent
-                      ? Colors.white.withValues(alpha: 0.2)
-                      : AppTheme.brand.withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: AppIcon(
-                  icon,
-                  size: 22,
-                  color: prominent ? Colors.white : AppTheme.brand,
-                ),
+    return AppInteractiveSurface(
+      semanticLabel: title,
+
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      onTap: onTap,
+      child: Container(
+        height: AppMetric.rowExtentFor(
+          context,
+          base: 84,
+          lines: const [14, 11],
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          gradient: prominent ? AppTheme.brandGradient : null,
+          color: prominent ? null : c.background,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          border: prominent ? null : Border.all(color: c.divider),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: prominent
+                    ? Colors.white.withValues(alpha: 0.2)
+                    : AppTheme.brand.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
               ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: prominent ? Colors.white : c.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: prominent
-                            ? Colors.white.withValues(alpha: 0.78)
-                            : c.textSecondary,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
+              child: AppIcon(
+                icon,
+                size: 22,
+                color: prominent ? Colors.white : AppTheme.brand,
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: prominent ? Colors.white : c.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: prominent
+                          ? Colors.white.withValues(alpha: 0.78)
+                          : c.textSecondary,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -556,8 +545,8 @@ class _StoriesViewState extends State<StoriesView> {
 
   Widget _ownStoryCard(StoryGroup group) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: () => _openGroup(group),
       child: Container(
         height: AppMetric.rowExtentFor(
@@ -664,26 +653,9 @@ class _StoriesViewState extends State<StoriesView> {
           ),
           if (_canPublish) ...[
             const SizedBox(height: 18),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            SettingsButton(
+              label: AppStringKeys.storiesCreate,
               onTap: _createStory,
-              child: Container(
-                height: 42,
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                decoration: BoxDecoration(
-                  color: AppTheme.brand,
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                ),
-                child: Text(
-                  AppStringKeys.storiesCreate.l10n(context),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
             ),
           ],
         ],
@@ -693,8 +665,8 @@ class _StoriesViewState extends State<StoriesView> {
 
   Widget _row(StoryGroup group) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.lg),
       onTap: () => _openGroup(group),
       child: Container(
         height: AppMetric.rowExtentFor(

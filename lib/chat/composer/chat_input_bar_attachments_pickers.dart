@@ -107,13 +107,7 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
         .where((file) => file.path != null)
         .toList(growable: false);
     if (files == null || files.isEmpty || !mounted) return;
-    if (files.length > 10) {
-      showToast(
-        context,
-        AppStrings.t(AppStringKeys.composerMediaSelectionLimit, {'value1': 10}),
-      );
-      return;
-    }
+    // Any number: they are sent in albums of ten, like files dropped on a chat.
     final selected = files
         .map((file) {
           final path = file.path!;
@@ -811,7 +805,6 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
       final attachments = result?.files
           .map((file) => file.path)
           .whereType<String>()
-          .take(10)
           .map(
             (path) => OutgoingAttachment(
               path: path,
@@ -890,8 +883,9 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
     }
   }
 
-  Future<void> _createPoll() async {
-    if (_usesNativeDesktopComposer(context)) {
+  /// [forcedQuiz] is set when a bot asks for one kind of poll only.
+  Future<void> _createPoll({bool? forcedQuiz}) async {
+    if (forcedQuiz == null && _usesNativeDesktopComposer(context)) {
       await _openDesktopComposerPicker(
         DesktopUtilityWindowKind.pollComposer,
         AppStringKeys.pollComposerCreatePollTitle.l10n(context),
@@ -902,7 +896,8 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
     if (!mounted) return;
     final result = await Navigator.of(context).push<PollComposerResult>(
       MaterialPageRoute(
-        builder: (_) => PollComposerView(maxOptions: maxOptions),
+        builder: (_) =>
+            PollComposerView(maxOptions: maxOptions, forcedQuiz: forcedQuiz),
       ),
     );
     if (!mounted || result == null) return;
@@ -937,7 +932,6 @@ extension _ChatInputBarAttachments on _ChatInputBarState {
       final attachments = result.files
           .map((file) => file.path)
           .whereType<String>()
-          .take(10)
           .map(
             (path) => OutgoingAttachment(
               path: path,

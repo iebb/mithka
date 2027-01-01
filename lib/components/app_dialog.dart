@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
+import 'app_interactive_surface.dart';
 
 /// Project-owned modal surface with explicit dimensions, colors, and actions.
 class AppDialogSurface extends StatelessWidget {
@@ -104,21 +105,17 @@ class AppDialogAction extends StatelessWidget {
         ? c.dialogButton
         : c.textSecondary;
     return Expanded(
-      child: Semantics(
-        button: true,
+      child: AppInteractiveSurface(
         enabled: enabled,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: enabled ? onTap : null,
-          child: Center(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.bodyLarge(
-                enabled ? color : color.withValues(alpha: 0.4),
-                weight: AppTextWeight.medium,
-              ),
+        onTap: onTap,
+        child: Center(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyle.bodyLarge(
+              enabled ? color : color.withValues(alpha: 0.4),
+              weight: AppTextWeight.medium,
             ),
           ),
         ),
@@ -171,6 +168,24 @@ Future<String?> showAppTextEntryDialog(
       allowEmpty: allowEmpty,
       requiredMessage: requiredMessage,
     ),
+  );
+}
+
+/// The frame around a text field in a dialog; the field itself has no border.
+class AppDialogField extends StatelessWidget {
+  const AppDialogField({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 2),
+    decoration: BoxDecoration(
+      color: context.colors.insetFill,
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      border: Border.all(color: context.colors.divider),
+    ),
+    child: child,
   );
 }
 
@@ -248,13 +263,7 @@ class _AppTextEntryDialogState extends State<_AppTextEntryDialog> {
             ),
             const SizedBox(height: 14),
           ],
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 2),
-            decoration: BoxDecoration(
-              color: context.colors.insetFill,
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              border: Border.all(color: context.colors.divider),
-            ),
+          AppDialogField(
             child: TextField(
               controller: _controller,
               autofocus: true,

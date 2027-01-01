@@ -90,7 +90,9 @@ class _AppInteractiveSurfaceState extends State<AppInteractiveSurface> {
     final overlayColor = _focused
         ? colors.linkBlue.withValues(alpha: 0.07)
         : _hovered && widget.showHover
-        ? widget.hoverColor ?? colors.textPrimary.withValues(alpha: 0.045)
+        ? widget.hoverColor ??
+              CardHoverTint.maybeOf(context) ??
+              colors.textPrimary.withValues(alpha: 0.045)
         : Colors.transparent;
     final focusBorder = _focused && widget.showFocusRing
         ? Border.all(color: colors.linkBlue, width: 2)
@@ -137,6 +139,11 @@ class _AppInteractiveSurfaceState extends State<AppInteractiveSurface> {
         : widget.child;
 
     return Semantics(
+      // A button inside a row needs a node of its own. Without it the button
+      // joins the texts beside it, and a screen reader offers the whole row as
+      // "Download".
+      container:
+          context.getInheritedWidgetOfExactType<_InsideSurface>() != null,
       label: widget.semanticLabel,
       value: widget.semanticValue,
       excludeSemantics: widget.semanticLabel != null,
@@ -174,8 +181,34 @@ class _AppInteractiveSurfaceState extends State<AppInteractiveSurface> {
         onShowFocusHighlight: (value) {
           if (_focused != value) setState(() => _focused = value);
         },
-        child: content,
+        child: _InsideSurface(child: content),
       ),
     );
   }
+}
+
+/// The hover colour of everything on a settings card.
+///
+/// The neutral hover grey is nearly the page colour, which made a card holding
+/// one row look as if it had vanished.
+class CardHoverTint extends InheritedWidget {
+  const CardHoverTint({super.key, required super.child});
+
+  static Color get color => AppTheme.brand.withValues(alpha: 0.07);
+
+  static Color? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CardHoverTint>() == null
+      ? null
+      : color;
+
+  @override
+  bool updateShouldNotify(CardHoverTint oldWidget) => false;
+}
+
+/// Tells a surface that it sits inside another one.
+class _InsideSurface extends InheritedWidget {
+  const _InsideSurface({required super.child});
+
+  @override
+  bool updateShouldNotify(_InsideSurface oldWidget) => false;
 }

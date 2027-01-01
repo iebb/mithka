@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +14,7 @@ import '../components/app_confirm_dialog.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/chat_folder_icons.dart';
+import '../components/discard_guard.dart';
 import '../components/empty_state.dart';
 import '../components/labeled_tap.dart';
 import '../components/toast.dart';
@@ -208,6 +210,7 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
         'value1': folder.title,
       }),
       confirmText: AppStringKeys.chatInfoRemove,
+      destructive: true,
     );
     if (!confirmed) return;
     try {
@@ -227,6 +230,7 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
             cancelText: AppStrings.t(
               AppStringKeys.chatFolderManagementKeepChats,
             ),
+            destructive: true,
           );
           if (leave) leaveChatIds = suggested;
         }
@@ -318,7 +322,6 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     // The switch follows the controller, so a change made anywhere — here, or
     // a Premium account's own server update — lands on this row.
     final tagsEnabled =
@@ -333,26 +336,16 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          HeaderIconAction(
+            icon: HeroAppIcons.arrowsRotate,
+            label: AppStringKeys.groupAdminRefresh,
             onTap: _loading ? null : _refresh,
-            child: const Padding(
-              padding: EdgeInsets.all(AppSpacing.xs),
-              child: AppIcon(HeroAppIcons.arrowsRotate, size: 21),
-            ),
           ),
-          GestureDetector(
+          HeaderIconAction(
             key: const ValueKey('folder-create'),
-            behavior: HitTestBehavior.opaque,
+            icon: HeroAppIcons.plus,
+            label: AppStringKeys.chatInfoNewFolder,
             onTap: _loading ? null : _create,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.xs),
-              child: AppIcon(
-                HeroAppIcons.plus,
-                size: 24,
-                color: _loading ? c.textTertiary : AppTheme.brand,
-              ),
-            ),
           ),
         ],
       ),
@@ -360,10 +353,16 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
           ? const Center(child: AppActivityIndicator())
           : SettingsListView(
               children: [
-                SettingsSectionHeader.text(
+                _sectionTitle(
+                  AppStrings.t(AppStringKeys.chatFolderManagementFolders),
+                  key: const ValueKey('title'),
+                ),
+                _folderOrderCard(mainListEditable: mainListEditable),
+                _sectionTitle(
                   AppStrings.t(
                     AppStringKeys.chatFolderManagementSectionUnreadBadge,
                   ),
+                  key: const ValueKey('badge-title'),
                 ),
                 _card(
                   key: const ValueKey('folder-badge-global-switch'),
@@ -394,11 +393,6 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
                     ),
                   ],
                 ),
-                _sectionTitle(
-                  AppStrings.t(AppStringKeys.chatFolderManagementFolders),
-                  key: const ValueKey('title'),
-                ),
-                _folderOrderCard(mainListEditable: mainListEditable),
                 _sectionTitle(
                   AppStrings.t(AppStringKeys.chatFolderManagementFolderTags),
                   key: const ValueKey('tags-title'),
@@ -571,8 +565,7 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            child: AppInteractiveSurface(
               onTap: () => _edit(folder),
               child: Align(
                 alignment: Alignment.centerLeft,
@@ -590,9 +583,10 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
               padding: const EdgeInsets.only(right: AppSpacing.sm),
               child: AppIcon(HeroAppIcons.link, size: 17, color: c.linkBlue),
             ),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          LabeledTap(
+            label: AppStrings.t(AppStringKeys.chatDelete),
             onTap: () => _delete(folder),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             child: const Padding(
               padding: EdgeInsets.only(left: AppSpacing.sm),
               child: AppIcon(
@@ -609,8 +603,7 @@ class _ChatFolderManagementViewState extends State<ChatFolderManagementView> {
 
   Widget _recommendedRow(RecommendedFolder folder) {
     final c = context.colors;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: () => _create(recommendation: folder),
       child: Container(
         constraints: BoxConstraints(minHeight: SettingsRow.resolveHeight()),
@@ -699,6 +692,10 @@ class _ChatFolderEditorViewState extends State<ChatFolderEditorView> {
   );
   late ChatFolderDraft _draft = widget.initial;
   final Map<int, String> _chatTitles = {};
+
+  bool get _changed =>
+      jsonEncode(_draft.copyWith(title: _title.text).toRequest()) !=
+      jsonEncode(widget.initial.toRequest());
 
   @override
   void initState() {
@@ -851,193 +848,213 @@ class _ChatFolderEditorViewState extends State<ChatFolderEditorView> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return SettingsPageScaffold(
-      title: AppStrings.t(
-        widget.folderId == null
-            ? AppStringKeys.chatFolderManagementNewFolder
-            : AppStringKeys.chatFolderManagementEditFolder,
-      ),
-      onBack: () => Navigator.of(context).pop(),
-      trailing: ListenableBuilder(
-        listenable: _title,
-        builder: (context, _) => SettingsHeaderAction(
-          label: AppStringKeys.accentColorPickerSave,
-          enabled: _title.text.trim().isNotEmpty,
-          onTap: _save,
+    return DiscardGuard(
+      hasContent: () => _changed,
+      rebuildsWhileTyping: false,
+      child: SettingsPageScaffold(
+        title: AppStrings.t(
+          widget.folderId == null
+              ? AppStringKeys.chatFolderManagementNewFolder
+              : AppStringKeys.chatFolderManagementEditFolder,
         ),
-      ),
-      child: SettingsListView(
-        children: [
-          _section(AppStrings.t(AppStringKeys.chatFolderManagementSectionName)),
-          _card([
-            TextField(
-              key: const ValueKey('folder-name'),
-              controller: _title,
-              maxLength: 12,
-              style: SettingsMetrics.title(c.textPrimary),
-              decoration: InputDecoration(
-                border: InputBorder.none,
-                hintText: AppStrings.t(AppStringKeys.chatInfoFolderNameLabel),
-                counterText: '',
-              ),
-            ),
-          ]),
-          _section(AppStrings.t(AppStringKeys.chatFolderManagementSectionIcon)),
-          _card([
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-              child: Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  for (final name in chatFolderIconNames) _iconChoice(name),
-                ],
-              ),
-            ),
-          ]),
-          if (!widget.appearanceOnly) ...[
+        onBack: () => unawaited(Navigator.of(context).maybePop()),
+        trailing: ListenableBuilder(
+          listenable: _title,
+          builder: (context, _) => SettingsHeaderAction(
+            label: AppStringKeys.accentColorPickerSave,
+            enabled: _title.text.trim().isNotEmpty,
+            onTap: _save,
+          ),
+        ),
+        child: SettingsListView(
+          children: [
             _section(
-              AppStrings.t(AppStringKeys.chatFolderManagementSectionTagColor),
+              AppStrings.t(AppStringKeys.chatFolderManagementSectionName),
+            ),
+            _card([
+              TextField(
+                key: const ValueKey('folder-name'),
+                controller: _title,
+                maxLength: 12,
+                style: SettingsMetrics.title(c.textPrimary),
+                decoration: InputDecoration(
+                  border: InputBorder.none,
+                  hintText: AppStrings.t(AppStringKeys.chatInfoFolderNameLabel),
+                  counterText: '',
+                ),
+              ),
+            ]),
+            _section(
+              AppStrings.t(AppStringKeys.chatFolderManagementSectionIcon),
             ),
             _card([
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
                   children: [
-                    _colorChoice(-1, c.textTertiary),
-                    for (var id = 0; id < _folderColors.length; id++)
-                      _colorChoice(id, _folderColors[id]),
+                    for (final name in chatFolderIconNames) _iconChoice(name),
                   ],
                 ),
               ),
             ]),
-            _section(
-              AppStrings.t(AppStringKeys.chatFolderManagementSectionInclude),
-            ),
-            _rowsCard([
-              _toggle(
-                AppStrings.t(AppStringKeys.chatFolderManagementIncludeContacts),
-                _draft.includeContacts,
-                (value) {
-                  setState(
-                    () => _draft = _draft.copyWith(includeContacts: value),
-                  );
-                },
-              ),
-              _divider(),
-              _toggle(
-                AppStrings.t(
-                  AppStringKeys.chatFolderManagementIncludeNonContacts,
-                ),
-                _draft.includeNonContacts,
-                (value) {
-                  setState(
-                    () => _draft = _draft.copyWith(includeNonContacts: value),
-                  );
-                },
-              ),
-              _divider(),
-              _toggle(
-                AppStrings.t(AppStringKeys.chatFolderManagementIncludeGroups),
-                _draft.includeGroups,
-                (value) {
-                  setState(
-                    () => _draft = _draft.copyWith(includeGroups: value),
-                  );
-                },
-              ),
-              _divider(),
-              _toggle(
-                AppStrings.t(AppStringKeys.chatFolderManagementIncludeChannels),
-                _draft.includeChannels,
-                (value) {
-                  setState(
-                    () => _draft = _draft.copyWith(includeChannels: value),
-                  );
-                },
-              ),
-              _divider(),
-              _toggle(
-                AppStrings.t(AppStringKeys.chatFolderManagementIncludeBots),
-                _draft.includeBots,
-                (value) {
-                  setState(() => _draft = _draft.copyWith(includeBots: value));
-                },
-              ),
-              for (final id in _sortedIds(_draft.includedChatIds)) ...[
-                _divider(),
-                _chatRow(id, included: true),
-              ],
-              _divider(),
-              _actionRow(
-                AppStrings.t(AppStringKeys.chatFolderManagementAddChat),
-                HeroAppIcons.plus,
-                () => _pickChat(included: true),
-              ),
-            ]),
-            _section(
-              AppStrings.t(AppStringKeys.chatFolderManagementSectionExclude),
-            ),
-            _rowsCard([
-              _toggle(
-                AppStrings.t(
-                  AppStringKeys.chatFolderManagementExcludeMutedChats,
-                ),
-                _draft.excludeMuted,
-                (value) {
-                  setState(() => _draft = _draft.copyWith(excludeMuted: value));
-                },
-              ),
-              _divider(),
-              _toggle(
-                AppStrings.t(
-                  AppStringKeys.chatFolderManagementExcludeReadChats,
-                ),
-                _draft.excludeRead,
-                (value) {
-                  setState(() => _draft = _draft.copyWith(excludeRead: value));
-                },
-              ),
-              _divider(),
-              _toggle(
-                AppStrings.t(
-                  AppStringKeys.chatFolderManagementExcludeArchivedChats,
-                ),
-                _draft.excludeArchived,
-                (value) {
-                  setState(
-                    () => _draft = _draft.copyWith(excludeArchived: value),
-                  );
-                },
-              ),
-              for (final id in _sortedIds(_draft.excludedChatIds)) ...[
-                _divider(),
-                _chatRow(id, included: false),
-              ],
-              _divider(),
-              _actionRow(
-                AppStrings.t(AppStringKeys.chatFolderManagementAddChat),
-                HeroAppIcons.plus,
-                () => _pickChat(included: false),
-              ),
-            ]),
-            if (widget.folderId != null) ...[
+            if (!widget.appearanceOnly) ...[
               _section(
-                AppStrings.t(AppStringKeys.chatFolderManagementSectionSharing),
+                AppStrings.t(AppStringKeys.chatFolderManagementSectionTagColor),
               ),
-              _rowsCard([
-                _actionRow(
-                  AppStrings.t(
-                    AppStringKeys.chatFolderManagementInviteLinksRow,
+              _card([
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _colorChoice(-1, c.textTertiary),
+                      for (var id = 0; id < _folderColors.length; id++)
+                        _colorChoice(id, _folderColors[id]),
+                    ],
                   ),
-                  HeroAppIcons.link,
-                  _openLinks,
                 ),
               ]),
+              _section(
+                AppStrings.t(AppStringKeys.chatFolderManagementSectionInclude),
+              ),
+              _rowsCard([
+                _toggle(
+                  AppStrings.t(
+                    AppStringKeys.chatFolderManagementIncludeContacts,
+                  ),
+                  _draft.includeContacts,
+                  (value) {
+                    setState(
+                      () => _draft = _draft.copyWith(includeContacts: value),
+                    );
+                  },
+                ),
+                _divider(),
+                _toggle(
+                  AppStrings.t(
+                    AppStringKeys.chatFolderManagementIncludeNonContacts,
+                  ),
+                  _draft.includeNonContacts,
+                  (value) {
+                    setState(
+                      () => _draft = _draft.copyWith(includeNonContacts: value),
+                    );
+                  },
+                ),
+                _divider(),
+                _toggle(
+                  AppStrings.t(AppStringKeys.chatFolderManagementIncludeGroups),
+                  _draft.includeGroups,
+                  (value) {
+                    setState(
+                      () => _draft = _draft.copyWith(includeGroups: value),
+                    );
+                  },
+                ),
+                _divider(),
+                _toggle(
+                  AppStrings.t(
+                    AppStringKeys.chatFolderManagementIncludeChannels,
+                  ),
+                  _draft.includeChannels,
+                  (value) {
+                    setState(
+                      () => _draft = _draft.copyWith(includeChannels: value),
+                    );
+                  },
+                ),
+                _divider(),
+                _toggle(
+                  AppStrings.t(AppStringKeys.chatFolderManagementIncludeBots),
+                  _draft.includeBots,
+                  (value) {
+                    setState(
+                      () => _draft = _draft.copyWith(includeBots: value),
+                    );
+                  },
+                ),
+                for (final id in _sortedIds(_draft.includedChatIds)) ...[
+                  _divider(),
+                  _chatRow(id, included: true),
+                ],
+                _divider(),
+                _actionRow(
+                  AppStrings.t(AppStringKeys.chatFolderManagementAddChat),
+                  HeroAppIcons.plus,
+                  () => _pickChat(included: true),
+                ),
+              ]),
+              _section(
+                AppStrings.t(AppStringKeys.chatFolderManagementSectionExclude),
+              ),
+              _rowsCard([
+                _toggle(
+                  AppStrings.t(
+                    AppStringKeys.chatFolderManagementExcludeMutedChats,
+                  ),
+                  _draft.excludeMuted,
+                  (value) {
+                    setState(
+                      () => _draft = _draft.copyWith(excludeMuted: value),
+                    );
+                  },
+                ),
+                _divider(),
+                _toggle(
+                  AppStrings.t(
+                    AppStringKeys.chatFolderManagementExcludeReadChats,
+                  ),
+                  _draft.excludeRead,
+                  (value) {
+                    setState(
+                      () => _draft = _draft.copyWith(excludeRead: value),
+                    );
+                  },
+                ),
+                _divider(),
+                _toggle(
+                  AppStrings.t(
+                    AppStringKeys.chatFolderManagementExcludeArchivedChats,
+                  ),
+                  _draft.excludeArchived,
+                  (value) {
+                    setState(
+                      () => _draft = _draft.copyWith(excludeArchived: value),
+                    );
+                  },
+                ),
+                for (final id in _sortedIds(_draft.excludedChatIds)) ...[
+                  _divider(),
+                  _chatRow(id, included: false),
+                ],
+                _divider(),
+                _actionRow(
+                  AppStrings.t(AppStringKeys.chatFolderManagementAddChat),
+                  HeroAppIcons.plus,
+                  () => _pickChat(included: false),
+                ),
+              ]),
+              if (widget.folderId != null) ...[
+                _section(
+                  AppStrings.t(
+                    AppStringKeys.chatFolderManagementSectionSharing,
+                  ),
+                ),
+                _rowsCard([
+                  _actionRow(
+                    AppStrings.t(
+                      AppStringKeys.chatFolderManagementInviteLinksRow,
+                    ),
+                    HeroAppIcons.link,
+                    _openLinks,
+                  ),
+                ]),
+              ],
             ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1058,9 +1075,14 @@ class _ChatFolderEditorViewState extends State<ChatFolderEditorView> {
             ),
           ),
           if (included)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            LabeledTap(
+              label: AppStrings.t(
+                _draft.pinnedChatIds.contains(id)
+                    ? AppStringKeys.chatListUnpin
+                    : AppStringKeys.chatInfoPin,
+              ),
               onTap: () => _togglePinned(id),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.sm),
                 child: AppIcon(
@@ -1074,9 +1096,10 @@ class _ChatFolderEditorViewState extends State<ChatFolderEditorView> {
                 ),
               ),
             ),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          LabeledTap(
+            label: AppStrings.t(AppStringKeys.chatInfoRemove),
             onTap: () => _removeChat(id, included: included),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.sm),
               child: AppIcon(
@@ -1102,6 +1125,7 @@ class _ChatFolderEditorViewState extends State<ChatFolderEditorView> {
       semanticLabel: name,
       selected: selected,
       onTap: () => setState(() => _draft = _draft.copyWith(iconName: name)),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: Container(
         width: 66,
         height: 54,
@@ -1285,6 +1309,7 @@ class _ChatFolderInviteLinksViewState extends State<ChatFolderInviteLinksView> {
         AppStringKeys.chatFolderManagementDeleteThisInviteLink,
       ),
       confirmText: AppStringKeys.chatInfoRemove,
+      destructive: true,
     );
     if (!confirmed) return;
     try {
@@ -1318,21 +1343,13 @@ class _ChatFolderInviteLinksViewState extends State<ChatFolderInviteLinksView> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     return SettingsPageScaffold(
       title: AppStrings.t(AppStringKeys.chatFolderManagementFolderInviteLinks),
       onBack: () => Navigator.of(context).pop(),
-      trailing: LabeledTap(
-        label: AppStrings.t(AppStringKeys.chatFolderManagementNewInviteLink),
+      trailing: HeaderIconAction(
+        icon: HeroAppIcons.plus,
+        label: AppStringKeys.chatFolderManagementNewInviteLink,
         onTap: _loading ? null : _create,
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.xs),
-          child: AppIcon(
-            HeroAppIcons.plus,
-            size: 24,
-            color: _loading ? c.textTertiary : AppTheme.brand,
-          ),
-        ),
       ),
       child: _loading
           ? const Center(child: AppActivityIndicator())
@@ -1364,8 +1381,7 @@ class _ChatFolderInviteLinksViewState extends State<ChatFolderInviteLinksView> {
           AppIcon(HeroAppIcons.link, size: 22, color: AppTheme.brand),
           const SizedBox(width: AppSpacing.md),
           Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            child: AppInteractiveSurface(
               onTap: () => _copy(link),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1388,9 +1404,10 @@ class _ChatFolderInviteLinksViewState extends State<ChatFolderInviteLinksView> {
               ),
             ),
           ),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          LabeledTap(
+            label: AppStrings.t(AppStringKeys.menuEdit),
             onTap: () => _edit(item),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.sm),
               child: AppIcon(
@@ -1400,9 +1417,10 @@ class _ChatFolderInviteLinksViewState extends State<ChatFolderInviteLinksView> {
               ),
             ),
           ),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          LabeledTap(
+            label: AppStrings.t(AppStringKeys.chatDelete),
             onTap: () => _delete(item),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             child: const Padding(
               padding: EdgeInsets.all(AppSpacing.sm),
               child: AppIcon(
@@ -1651,8 +1669,7 @@ class _ChatFolderInviteLinkEditorViewState
   Widget _chatChoice(int id) {
     final c = context.colors;
     final selected = _selected.contains(id);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: () => _toggle(id),
       child: Container(
         height: SettingsMetrics.rowHeight,

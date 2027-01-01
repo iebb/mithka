@@ -924,13 +924,17 @@ class _DesktopTitleBarProfilePopup extends StatelessWidget {
           children: [
             AppIcon(icon, size: 16, color: c.linkBlue),
             const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                color: c.linkBlue,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                decoration: TextDecoration.none,
+            Flexible(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: c.linkBlue,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  decoration: TextDecoration.none,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ],

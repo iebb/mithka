@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../chat/media/image_edit_view.dart';
 import '../components/app_dialog.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/confirm_dialog.dart';
 import '../components/empty_state.dart';
 import '../components/photo_avatar.dart';
@@ -54,7 +55,7 @@ class _ProfileContactManagementViewState
   String _phoneNumber = '';
   ProfileContactSnapshot _snapshot = const ProfileContactSnapshot(
     needPhoneNumberPrivacyException: false,
-    note: '',
+    formattedNote: null,
     personalChatId: 0,
     personalPhotoId: 0,
     currentPhotoId: 0,
@@ -236,6 +237,8 @@ class _ProfileContactManagementViewState
   }
 
   Future<void> _editNote() async {
+    final limit = await _service.noteLengthLimit();
+    if (!mounted) return;
     final value = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => EditFieldView(
@@ -247,23 +250,19 @@ class _ProfileContactManagementViewState
             AppStringKeys.profileContactManagementNoteVisibleOnly,
           ),
           multiline: true,
-          maxLength: 256,
+          maxLength: limit,
         ),
       ),
     );
     if (!mounted || value == null) return;
     await _run(
       () async {
-        await _service.setNote(widget.userId, value);
-        _snapshot = ProfileContactSnapshot(
-          needPhoneNumberPrivacyException:
-              _snapshot.needPhoneNumberPrivacyException,
-          note: value.trim(),
-          personalChatId: _snapshot.personalChatId,
-          personalPhotoId: _snapshot.personalPhotoId,
-          currentPhotoId: _snapshot.currentPhotoId,
-          publicPhotoId: _snapshot.publicPhotoId,
+        final note = await _service.setNote(
+          widget.userId,
+          value,
+          current: _snapshot.formattedNote,
         );
+        _snapshot = _snapshot.copyWith(formattedNote: note);
       },
       success: context.l10n.t(
         value.trim().isEmpty
@@ -366,30 +365,14 @@ class _ProfileContactManagementViewState
     if (chatId == null || !mounted) return;
     await _run(() async {
       await _service.setPersonalChat(chatId);
-      _snapshot = ProfileContactSnapshot(
-        needPhoneNumberPrivacyException:
-            _snapshot.needPhoneNumberPrivacyException,
-        note: _snapshot.note,
-        personalChatId: chatId,
-        personalPhotoId: _snapshot.personalPhotoId,
-        currentPhotoId: _snapshot.currentPhotoId,
-        publicPhotoId: _snapshot.publicPhotoId,
-      );
+      _snapshot = _snapshot.copyWith(personalChatId: chatId);
     }, success: context.l10n.t(AppStringKeys.profileToolsProfileChatUpdated));
   }
 
   Future<void> _clearPersonalChat() async {
     await _run(() async {
       await _service.setPersonalChat(0);
-      _snapshot = ProfileContactSnapshot(
-        needPhoneNumberPrivacyException:
-            _snapshot.needPhoneNumberPrivacyException,
-        note: _snapshot.note,
-        personalChatId: 0,
-        personalPhotoId: _snapshot.personalPhotoId,
-        currentPhotoId: _snapshot.currentPhotoId,
-        publicPhotoId: _snapshot.publicPhotoId,
-      );
+      _snapshot = _snapshot.copyWith(personalChatId: 0);
     }, success: context.l10n.t(AppStringKeys.profileToolsProfileChatRemoved));
   }
 
@@ -485,23 +468,10 @@ class _ProfileContactManagementViewState
     );
   }
 
-  Widget _refreshAction() => Semantics(
-    button: true,
-    label: context.l10n.t(AppStringKeys.profileToolsRefresh),
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _loading || _busy ? null : () => unawaited(_load()),
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: AppIcon(
-          HeroAppIcons.arrowsRotate,
-          size: 19,
-          color: _loading || _busy
-              ? context.colors.textTertiary
-              : context.colors.textPrimary,
-        ),
-      ),
-    ),
+  Widget _refreshAction() => HeaderIconAction(
+    icon: HeroAppIcons.arrowsRotate,
+    label: AppStringKeys.profileToolsRefresh,
+    onTap: _loading || _busy ? null : () => unawaited(_load()),
   );
 
   List<Widget> _ownProfileRows() {
@@ -894,8 +864,7 @@ class _ContactEditDialogState extends State<_ContactEditDialog> {
           ),
           if (widget.showSharePhone) ...[
             const SizedBox(height: 12),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            AppInteractiveSurface(
               onTap: () => setState(() => _share = !_share),
               child: Row(
                 children: [

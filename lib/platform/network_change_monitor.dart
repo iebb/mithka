@@ -16,6 +16,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../tdlib/td_client.dart';
@@ -47,6 +48,11 @@ class NetworkChangeMonitor with WidgetsBindingObserver {
   final void Function() _refreshNetwork;
   final String? Function() _connectionState;
   final DateTime Function() _now;
+
+  /// Whether the device holds any address, or null before the first look and
+  /// where it cannot be told.
+  ValueListenable<bool?> get hasAddress => _hasAddress;
+  final _hasAddress = ValueNotifier<bool?>(null);
 
   Timer? _timer;
   String? _signature;
@@ -89,6 +95,7 @@ class NetworkChangeMonitor with WidgetsBindingObserver {
     if (signature == null) return;
     final previous = _signature;
     _signature = signature;
+    _hasAddress.value = signature.isNotEmpty;
     if (previous != null && signature != previous) {
       debugPrint('network change: $previous -> $signature');
       _redial();

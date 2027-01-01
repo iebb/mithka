@@ -38,6 +38,32 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  testWidgets('a mobile host never subscribes to the desktop event channel', (
+    tester,
+  ) async {
+    const events = MethodChannel(
+      'dev.leanflutter.plugins/hotkey_manager_event',
+    );
+    var calls = 0;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(events, (
+      _,
+    ) async {
+      calls++;
+      return null;
+    });
+    final controller = DesktopHotkeyController(
+      await SharedPreferences.getInstance(),
+      platform: TargetPlatform.iOS,
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      DesktopHotkeyHost(controller: controller, child: const SizedBox()),
+    );
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    expect(calls, 0);
+  });
+
   test('late native registration is released after backend disposal', () async {
     final manager = _DelayedHotKeyManager();
     final backend = PluginDesktopSystemHotkeyBackend(manager: manager);

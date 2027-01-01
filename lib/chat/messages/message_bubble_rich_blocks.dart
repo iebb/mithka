@@ -251,31 +251,36 @@ extension _MessageBubbleRichBlocks on _MessageBubbleState {
                     ),
                   ),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              document.fileName,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 15, color: primary),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              formatByteSize(document.size),
-                              style: TextStyle(fontSize: 12, color: secondary),
-                            ),
-                          ],
+                child: TapCursor(
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                document.fileName,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 15, color: primary),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                formatByteSize(document.size),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: secondary,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      _fileGlyph(document, message.id, surfaceColor: surface),
-                    ],
+                        const SizedBox(width: 8),
+                        _fileGlyph(document, message.id, surfaceColor: surface),
+                      ],
+                    ),
                   ),
                 ),
               ),

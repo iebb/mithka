@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import '../chat/stickers/custom_emoji.dart';
 import '../chat/stickers/emoji_store.dart';
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
+import '../components/empty_state.dart';
 import '../components/labeled_tap.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
@@ -35,6 +37,7 @@ class _ProfileIconPickerViewState extends State<ProfileIconPickerView> {
   final TdClient _client = TdClient.shared;
   List<int> _ids = const [];
   bool _loading = true;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -61,6 +64,14 @@ class _ProfileIconPickerViewState extends State<ProfileIconPickerView> {
     super.dispose();
   }
 
+  void _retry() {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    _load();
+  }
+
   Future<void> _load() async {
     try {
       final ids = widget.source == ProfileIconSource.profile
@@ -72,7 +83,11 @@ class _ProfileIconPickerViewState extends State<ProfileIconPickerView> {
         _loading = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
     }
   }
 
@@ -132,7 +147,9 @@ class _ProfileIconPickerViewState extends State<ProfileIconPickerView> {
           ),
           Expanded(
             child: _loading
-                ? const Center(child: _ProfileIconSpinner())
+                ? const Center(child: AppActivityIndicator(size: 24))
+                : _failed && packs.isEmpty
+                ? AppEmptyState.failed(onRetry: _retry)
                 : _ids.isEmpty && packs.isEmpty
                 ? Center(
                     child: Text(
@@ -207,9 +224,9 @@ class _ProfileIconPickerViewState extends State<ProfileIconPickerView> {
 
   Widget _clearChoice() {
     final c = context.colors;
-    return GestureDetector(
+    return AppInteractiveSurface(
       key: const ValueKey('profile-icon-none'),
-      behavior: HitTestBehavior.opaque,
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: () => Navigator.of(context).pop(0),
       child: Container(
         decoration: BoxDecoration(
@@ -283,35 +300,4 @@ class _ProfileIconPickerViewState extends State<ProfileIconPickerView> {
       ),
     );
   }
-}
-
-class _ProfileIconSpinner extends StatefulWidget {
-  const _ProfileIconSpinner();
-
-  @override
-  State<_ProfileIconSpinner> createState() => _ProfileIconSpinnerState();
-}
-
-class _ProfileIconSpinnerState extends State<_ProfileIconSpinner>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 850),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => RotationTransition(
-    turns: _controller,
-    child: AppIcon(
-      HeroAppIcons.rotate,
-      size: 24,
-      color: context.colors.textTertiary,
-    ),
-  );
 }

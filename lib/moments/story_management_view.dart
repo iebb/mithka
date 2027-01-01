@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
 import '../components/confirm_dialog.dart';
 import '../components/empty_state.dart';
 import '../components/error_toast.dart';
+import '../components/labeled_tap.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -279,8 +281,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
     AppIconData icon,
     String value, {
     bool destructive = false,
-  }) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  }) => AppInteractiveSurface(
     onTap: () => Navigator.of(sheetContext).pop(value),
     child: SizedBox(
       height: 53,
@@ -293,12 +294,16 @@ class _StoryManagementViewState extends State<StoryManagementView> {
             color: destructive ? AppTheme.tagRed : AppTheme.brand,
           ),
           const SizedBox(width: 14),
-          Text(
-            label,
-            style: TextStyle(
-              color: destructive
-                  ? AppTheme.tagRed
-                  : sheetContext.colors.textPrimary,
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: destructive
+                    ? AppTheme.tagRed
+                    : sheetContext.colors.textPrimary,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],
@@ -391,8 +396,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
     BuildContext context,
     String title,
     StoryPrivacyKind kind,
-  ) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  ) => AppInteractiveSurface(
     onTap: () => Navigator.of(context).pop(kind),
     child: SizedBox(
       height: 52,
@@ -429,8 +433,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
           : ListView(
               children: [
                 for (final entry in stories.entries)
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  AppInteractiveSurface(
                     onTap: () => setSheetState(() {
                       if (!selected.remove(entry.key)) {
                         selected.add(entry.key);
@@ -480,8 +483,9 @@ class _StoryManagementViewState extends State<StoryManagementView> {
             ),
           ),
         ),
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        LabeledTap(
+          label: AppStrings.t(AppStringKeys.musicPlayerClose),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           onTap: () => Navigator.of(context).pop(),
           child: Padding(
             padding: const EdgeInsets.all(8),
@@ -884,9 +888,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
                     _newStory,
                     key: const ValueKey('story-management-publish-action'),
                     label: context.l10n.t(AppStringKeys.storiesCreate),
-                    prominent: true,
                   ),
-                  const SizedBox(width: 8),
                 ],
                 _headerButton(
                   HeroAppIcons.ellipsis,
@@ -902,7 +904,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
           // the archive pages in up to 10k of those.
           Expanded(
             child: _loading
-                ? const Center(child: StoryActivityIndicator())
+                ? const Center(child: AppActivityIndicator())
                 : _loadFailed
                 ? AppEmptyState.failed(onRetry: _retryLoad)
                 : CustomScrollView(
@@ -944,30 +946,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
     VoidCallback onTap, {
     Key? key,
     required String label,
-    bool prominent = false,
-  }) => Semantics(
-    key: key,
-    button: true,
-    label: label,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        width: 36,
-        height: 36,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: prominent ? AppTheme.brand : context.colors.insetFill,
-          shape: BoxShape.circle,
-        ),
-        child: AppIcon(
-          icon,
-          size: 20,
-          color: prominent ? Colors.white : context.colors.textPrimary,
-        ),
-      ),
-    ),
-  );
+  }) => HeaderIconAction(key: key, icon: icon, label: label, onTap: onTap);
 
   Widget _tabs() => Container(
     key: const ValueKey('story-management-tabs'),
@@ -989,8 +968,8 @@ class _StoryManagementViewState extends State<StoryManagementView> {
     ),
   );
 
-  Widget _tabButton(String title, int value) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  Widget _tabButton(String title, int value) => AppInteractiveSurface(
+    borderRadius: BorderRadius.circular(AppRadius.control),
     onTap: () => setState(() => _tab = value),
     child: AnimatedContainer(
       duration: const Duration(milliseconds: 180),
@@ -1061,16 +1040,16 @@ class _StoryManagementViewState extends State<StoryManagementView> {
     final viewCount = story.obj('interaction_info')?.integer('view_count') ?? 0;
     final pinned = _pinned.contains(id);
     return Semantics(
-      button: true,
+      // A caption is on the card and is read from there.
       label: caption.isEmpty
           ? '${AppStringKeys.momentsStories.l10n(context)} $id'
-          : caption,
-      child: GestureDetector(
+          : null,
+      child: AppInteractiveSurface(
         key: ValueKey('story-card-$id'),
-        behavior: HitTestBehavior.opaque,
         onTap: () => _openStory(index),
         onLongPress: () => _storyAction(story),
         onSecondaryTap: () => _storyAction(story),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           child: Stack(
@@ -1286,29 +1265,26 @@ class _StoryManagementViewState extends State<StoryManagementView> {
   Widget _cardMenuButton({
     required VoidCallback onTap,
     required String semanticsLabel,
-  }) => Semantics(
-    button: true,
-    label: semanticsLabel,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(
-        width: 36,
-        height: 36,
-        child: Center(
-          child: Container(
-            width: 30,
-            height: 30,
-            alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: Color(0xA6000000),
-              shape: BoxShape.circle,
-            ),
-            child: const AppIcon(
-              HeroAppIcons.ellipsis,
-              size: 17,
-              color: Colors.white,
-            ),
+  }) => AppInteractiveSurface(
+    semanticLabel: semanticsLabel,
+    borderRadius: BorderRadius.circular(AppRadius.md),
+    onTap: onTap,
+    child: SizedBox(
+      width: 36,
+      height: 36,
+      child: Center(
+        child: Container(
+          width: 30,
+          height: 30,
+          alignment: Alignment.center,
+          decoration: const BoxDecoration(
+            color: Color(0xA6000000),
+            shape: BoxShape.circle,
+          ),
+          child: const AppIcon(
+            HeroAppIcons.ellipsis,
+            size: 17,
+            color: Colors.white,
           ),
         ),
       ),
@@ -1368,38 +1344,10 @@ class _StoryManagementViewState extends State<StoryManagementView> {
           ),
           if (active && _canPublish) ...[
             const SizedBox(height: 16),
-            Semantics(
-              button: true,
-              child: GestureDetector(
-                onTap: _newStory,
-                child: Container(
-                  height: 42,
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  decoration: BoxDecoration(
-                    color: AppTheme.brand,
-                    borderRadius: BorderRadius.circular(AppRadius.card),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const AppIcon(
-                        HeroAppIcons.plus,
-                        size: 17,
-                        color: Colors.white,
-                      ),
-                      const SizedBox(width: 7),
-                      Text(
-                        AppStringKeys.storiesCreate.l10n(context),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            SettingsButton(
+              label: AppStringKeys.storiesCreate,
+              icon: HeroAppIcons.plus,
+              onTap: _newStory,
             ),
           ],
         ],
@@ -1423,8 +1371,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
         ),
         Semantics(
           button: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          child: AppInteractiveSurface(
             onTap: _createAlbum,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1467,94 +1414,90 @@ class _StoryManagementViewState extends State<StoryManagementView> {
     final stories = _albumStories[id] ?? const <Map<String, dynamic>>[];
     final preview = stories.isEmpty ? null : _storyPreview(stories.first);
     final name = album.str('name')?.trim();
-    return Semantics(
-      button: true,
-      label: name,
-      child: GestureDetector(
-        key: ValueKey('story-album-$id'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _openAlbum(index),
-        onLongPress: () => _albumAction(index),
-        onSecondaryTap: () => _albumAction(index),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              _albumArtwork(preview),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x12000000), Color(0xD9000000)],
-                  ),
+    return AppInteractiveSurface(
+      key: ValueKey('story-album-$id'),
+      onTap: () => _openAlbum(index),
+      onLongPress: () => _albumAction(index),
+      onSecondaryTap: () => _albumAction(index),
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _albumArtwork(preview),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x12000000), Color(0xD9000000)],
                 ),
               ),
-              Positioned(
-                top: 8,
-                left: 9,
-                child: Container(
-                  width: 29,
-                  height: 29,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: Color(0xA6000000),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const AppIcon(
-                    HeroAppIcons.folder,
-                    size: 16,
-                    color: Colors.white,
-                  ),
+            ),
+            Positioned(
+              top: 8,
+              left: 9,
+              child: Container(
+                width: 29,
+                height: 29,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: Color(0xA6000000),
+                  shape: BoxShape.circle,
+                ),
+                child: const AppIcon(
+                  HeroAppIcons.folder,
+                  size: 16,
+                  color: Colors.white,
                 ),
               ),
-              Positioned(
-                top: 7,
-                right: 7,
-                child: _cardMenuButton(
-                  onTap: () => _albumAction(index),
-                  semanticsLabel: context.l10n.t(
-                    AppStringKeys.storyManagementActions,
-                  ),
+            ),
+            Positioned(
+              top: 7,
+              right: 7,
+              child: _cardMenuButton(
+                onTap: () => _albumAction(index),
+                semanticsLabel: context.l10n.t(
+                  AppStringKeys.storyManagementActions,
                 ),
               ),
-              Positioned(
-                left: 10,
-                right: 10,
-                bottom: 10,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      name?.isNotEmpty == true
-                          ? name!
-                          : AppStringKeys.storyManagementAlbums.l10n(context),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                      ),
+            ),
+            Positioned(
+              left: 10,
+              right: 10,
+              bottom: 10,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    name?.isNotEmpty == true
+                        ? name!
+                        : AppStringKeys.storyManagementAlbums.l10n(context),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      context.l10n.t(AppStringKeys.storyManagementAlbumCount, {
-                        'value1': stories.length,
-                      }),
-                      style: const TextStyle(
-                        color: Color(0xCCFFFFFF),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                      ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    context.l10n.t(AppStringKeys.storyManagementAlbumCount, {
+                      'value1': stories.length,
+                    }),
+                    style: const TextStyle(
+                      color: Color(0xCCFFFFFF),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -1586,8 +1529,8 @@ class _StoryManagementViewState extends State<StoryManagementView> {
 
   Widget _emptyAlbums() => Semantics(
     button: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    child: AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.lg),
       onTap: _createAlbum,
       child: Container(
         height: AppMetric.rowExtentFor(
@@ -1708,9 +1651,10 @@ class _LiveStorySetupViewState extends State<LiveStorySetupView> {
         paidMessageStarCount: _stars,
       );
       if (result.type == 'startLiveStoryResultFail') {
-        throw StateError(
-          result.obj('error_type')?.type ?? 'Live story unavailable',
-        );
+        if (mounted) {
+          showToast(context, storyLimitMessage(result.obj('error_type')?.type));
+        }
+        return;
       }
       _storyId = result.obj('story')?.integer('id');
       final url = await widget.service.rtmpUrl(widget.chatId);
@@ -1903,30 +1847,15 @@ class _LiveStorySetupViewState extends State<LiveStorySetupView> {
                 ),
               ],
               const SizedBox(height: 18),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              SettingsButton(
+                label: _storyId == null
+                    ? AppStringKeys.storyManagementStartLiveStory
+                    : AppStringKeys.storyManagementEndLiveStory,
+                kind: _storyId == null
+                    ? SettingsButtonKind.primary
+                    : SettingsButtonKind.destructive,
+                busy: _starting,
                 onTap: _storyId == null ? _start : _close,
-                child: Container(
-                  height: 50,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: _storyId == null ? AppTheme.brand : AppTheme.tagRed,
-                    borderRadius: BorderRadius.circular(AppRadius.card),
-                  ),
-                  child: Text(
-                    AppStrings.t(
-                      _storyId == null
-                          ? (_starting
-                                ? AppStringKeys.storyManagementStarting
-                                : AppStringKeys.storyManagementStartLiveStory)
-                          : AppStringKeys.storyManagementEndLiveStory,
-                    ),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
               ),
             ],
           ),

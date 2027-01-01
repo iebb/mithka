@@ -28,13 +28,13 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
     return _metadataAspectRatio() ?? 16 / 9;
   }
 
-  Future<Uint8List?> _provideScrubThumbnail(FVideoThumbnailRequest request) {
+  Future<Uint8List?> _provideScrubThumbnail(CineplayThumbnailRequest request) {
     final source = _scrubThumbnailSource();
     if (source == null) {
       return Future<Uint8List?>.value();
     }
     return _generateScrubThumbnail(
-      FVideoThumbnailRequest(
+      CineplayThumbnailRequest(
         source: source,
         position: request.position,
         maxWidth: request.maxWidth,
@@ -43,14 +43,14 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
     );
   }
 
-  FVideoSource _reusablePlayerSource() {
+  CineplaySource _reusablePlayerSource() {
     final path = _localPath;
     if (path != null &&
         (path.startsWith('http://') || path.startsWith('https://'))) {
-      return FVideoSource.network(path);
+      return CineplaySource.network(path);
     }
     if (path != null && path.isNotEmpty) {
-      return FVideoSource.file(path);
+      return CineplaySource.file(path);
     }
     throw StateError('An initialized video must have a source');
   }
@@ -103,7 +103,7 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
         ? 16 / 9
         : _displayVideoSize(controller).aspectRatio;
     return _generateScrubThumbnail(
-      FVideoThumbnailRequest(
+      CineplayThumbnailRequest(
         source: source,
         position: position,
         maxWidth: aspect >= 1 ? 320 : 240,
@@ -135,46 +135,18 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
     }
   }
 
-  Future<Uint8List?> _generateScrubThumbnail(FVideoThumbnailRequest request) {
+  Future<Uint8List?> _generateScrubThumbnail(CineplayThumbnailRequest request) {
     final provider = widget.thumbnailProvider;
     return _scrubThumbnailCache.resolve(request, provider: provider);
   }
 
-  FVideoSource? _scrubThumbnailSource() {
+  CineplaySource? _scrubThumbnailSource() {
     final path = _localPath;
     if (path == null || path.isEmpty) return null;
     if (path.startsWith('http://') || path.startsWith('https://')) {
-      return FVideoSource.network(path);
+      return CineplaySource.network(path);
     }
-    return _openedCompletedLocalFile ? FVideoSource.file(path) : null;
-  }
-
-  void _syncTouchControlsAutoHide(FVideoChromeScope scope) {
-    final shouldHide =
-        !_isDesktopPlatform &&
-        _usesPlayerChrome &&
-        !_systemPiPActive &&
-        scope.snapshot.controlsVisible &&
-        !scope.snapshot.value.isPlaying &&
-        !_moreMenuVisible &&
-        !_modeMenuVisible &&
-        !_showCompletionPrompt;
-    if (!shouldHide) {
-      _touchControlsHideTimer?.cancel();
-      _touchControlsHideTimer = null;
-      return;
-    }
-    _touchControlsHideTimer ??= Timer(const Duration(seconds: 5), () {
-      _touchControlsHideTimer = null;
-      if (!mounted ||
-          _moreMenuVisible ||
-          _modeMenuVisible ||
-          _showCompletionPrompt ||
-          _controller?.value.isPlaying == true) {
-        return;
-      }
-      scope.actions.toggleControls();
-    });
+    return _openedCompletedLocalFile ? CineplaySource.file(path) : null;
   }
 
   KeyEventResult _handlePlayerMenuKeyEvent(KeyEvent event) {
@@ -315,7 +287,7 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
     action();
   }
 
-  void _dismissMenusAndControls({FVideoChromeScope? scope}) {
+  void _dismissMenusAndControls({CineplayChromeScope? scope}) {
     FocusManager.instance.primaryFocus?.unfocus();
     final hideReusableControls = scope?.snapshot.controlsVisible == true;
     _updateState(() {
@@ -366,10 +338,10 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
     _reusablePlayerActions?.showControls();
   }
 
-  FVideoChromeScope _loadingChromeScope() => FVideoChromeScope(
-    snapshot: FVideoChromeSnapshot(
+  CineplayChromeScope _loadingChromeScope() => CineplayChromeScope(
+    snapshot: CineplayChromeSnapshot(
       value: _loadingChromeValue(),
-      playbackState: FVideoPlaybackState.initializing,
+      playbackState: CineplayPlaybackState.initializing,
       displayPosition: _controller?.value.position ?? Duration.zero,
       controlsVisible: _loadingControlsVisible,
       isScrubbing: false,
@@ -407,7 +379,7 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
     );
   }
 
-  void _handleLoadingSurfaceTap(FVideoChromeScope scope) {
+  void _handleLoadingSurfaceTap(CineplayChromeScope scope) {
     if (_moreMenuVisible || _modeMenuVisible) {
       _dismissMenusAndControls(scope: scope);
       return;
@@ -465,7 +437,7 @@ extension _VideoPlayerOverlaysMenus on _VideoPlayerViewState {
     // fallback (including while support probing is still in flight).
     if (_systemPiPSupported ||
         (widget.onSwitchMode == null &&
-            FVideoPictureInPicture.isSupportedPlatform)) {
+            CineplayPictureInPicture.isSupportedPlatform)) {
       try {
         await _startFVideoPictureInPicture();
       } catch (_) {}

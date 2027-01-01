@@ -8,7 +8,11 @@
 //
 
 import 'package:flutter/widgets.dart';
+
 import '../components/app_icons.dart';
+import '../components/app_interactive_surface.dart';
+import '../components/labeled_tap.dart';
+import '../components/list_keyboard.dart';
 import '../components/photo_avatar.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/td_models.dart';
@@ -238,9 +242,9 @@ class _ForumTopicListPaneState extends State<ForumTopicListPane> {
               ),
               child: Row(
                 children: [
-                  GestureDetector(
+                  LabeledTap(
+                    label: AppStrings.t(AppStringKeys.navigationBack),
                     key: const ValueKey('topic-list-back'),
-                    behavior: HitTestBehavior.opaque,
                     onTap: widget.host.hideList,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -289,30 +293,30 @@ class _ForumTopicListPaneState extends State<ForumTopicListPane> {
                   ),
                   const SizedBox(width: AppSpacing.md),
                   if (attachment.onMarkAllRead != null)
-                    Semantics(
-                      button: true,
-                      label: AppStringKeys.topicChatMarkAllRead.l10n(context),
-                      child: GestureDetector(
-                        key: const ValueKey('topic-list-mark-all-read'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: attachment.onMarkAllRead,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.md,
-                            vertical: AppSpacing.sm,
-                          ),
-                          child: AppIcon(
-                            HeroAppIcons.circleCheck,
-                            size: 22,
-                            color: c.textSecondary,
-                          ),
+                    AppInteractiveSurface(
+                      key: const ValueKey('topic-list-mark-all-read'),
+                      semanticLabel: AppStringKeys.topicChatMarkAllRead.l10n(
+                        context,
+                      ),
+                      onTap: attachment.onMarkAllRead,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.sm,
+                        ),
+                        child: AppIcon(
+                          HeroAppIcons.circleCheck,
+                          size: 22,
+                          color: c.textSecondary,
                         ),
                       ),
                     ),
                   if (attachment.onCreateTopic != null)
-                    GestureDetector(
+                    LabeledTap(
+                      label: AppStrings.t(
+                        AppStringKeys.groupAdministrationNewTopic,
+                      ),
                       key: const ValueKey('topic-list-create'),
-                      behavior: HitTestBehavior.opaque,
                       onTap: attachment.onCreateTopic,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
@@ -333,31 +337,45 @@ class _ForumTopicListPaneState extends State<ForumTopicListPane> {
             ),
           ),
           Expanded(
-            child: ListView.builder(
-              controller: _scroll,
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              itemCount: attachment.topics.length + 1,
-              itemBuilder: (context, index) {
-                final topic = index == 0 ? null : attachment.topics[index - 1];
-                return TopicListRowView(
-                  topic: topic,
-                  selected: topic?.id == attachment.selectedTopicId,
-                  onTap: () => widget.host.select(topic?.id),
-                  onLongPress: topic == null || attachment.onTopicMenu == null
+            child: ListKeyboard(
+              scroll: _scroll,
+              child: ListView.builder(
+                controller: _scroll,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                itemCount: attachment.topics.length + 1,
+                itemBuilder: (context, index) {
+                  final topic = index == 0
                       ? null
-                      : () => attachment.onTopicMenu!(topic, null),
-                  onSecondaryTapDown:
-                      topic == null || attachment.onTopicMenu == null
-                      ? null
-                      : (details) => attachment.onTopicMenu!(
-                          topic,
-                          details.globalPosition,
-                        ),
-                  generalAvatarTitle: attachment.title,
-                  generalAvatarPhoto: attachment.photo,
-                  usesSquareAvatar: attachment.usesSquareAvatar,
-                );
-              },
+                      : attachment.topics[index - 1];
+                  return ListKeyboardRow(
+                    id: topic?.id ?? 0,
+                    selected: topic?.id == attachment.selectedTopicId,
+                    onOpen: () => widget.host.select(topic?.id),
+                    onMenu: topic == null || attachment.onTopicMenu == null
+                        ? null
+                        : (at) => attachment.onTopicMenu!(topic, at),
+                    child: TopicListRowView(
+                      topic: topic,
+                      selected: topic?.id == attachment.selectedTopicId,
+                      onTap: () => widget.host.select(topic?.id),
+                      onLongPress:
+                          topic == null || attachment.onTopicMenu == null
+                          ? null
+                          : () => attachment.onTopicMenu!(topic, null),
+                      onSecondaryTapDown:
+                          topic == null || attachment.onTopicMenu == null
+                          ? null
+                          : (details) => attachment.onTopicMenu!(
+                              topic,
+                              details.globalPosition,
+                            ),
+                      generalAvatarTitle: attachment.title,
+                      generalAvatarPhoto: attachment.photo,
+                      usesSquareAvatar: attachment.usesSquareAvatar,
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ],

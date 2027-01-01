@@ -17,6 +17,7 @@ import 'package:mithka/l10n/app_localizations.dart';
 import '../chat/media/image_edit_view.dart';
 import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
+import '../components/empty_state.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -50,6 +51,7 @@ class _BotInfoEditViewState extends State<BotInfoEditView> {
   String _description = '';
   TdFileRef? _photo;
   bool _loading = true;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -58,7 +60,18 @@ class _BotInfoEditViewState extends State<BotInfoEditView> {
     _load();
   }
 
+  void _retry() {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    _load();
+  }
+
   Future<void> _load() async {
+    // A text that did not load must not look empty: saving over it would lose
+    // the real one.
+    var failed = false;
     try {
       final user = await _client.query({
         '@type': 'getUser',
@@ -84,7 +97,9 @@ class _BotInfoEditViewState extends State<BotInfoEditView> {
         'language_code': '',
       });
       _shortDescription = short.str('text') ?? '';
-    } catch (_) {}
+    } catch (_) {
+      failed = true;
+    }
     try {
       final description = await _client.query({
         '@type': 'getBotInfoDescription',
@@ -92,9 +107,14 @@ class _BotInfoEditViewState extends State<BotInfoEditView> {
         'language_code': '',
       });
       _description = description.str('text') ?? '';
-    } catch (_) {}
+    } catch (_) {
+      failed = true;
+    }
     if (!mounted) return;
-    setState(() => _loading = false);
+    setState(() {
+      _loading = false;
+      _failed = failed;
+    });
   }
 
   void _toast(String m) => showToast(context, m);
@@ -245,6 +265,8 @@ class _BotInfoEditViewState extends State<BotInfoEditView> {
       showBackButton: widget.showBackButton,
       child: _loading
           ? const Center(child: AppActivityIndicator(size: 24))
+          : _failed
+          ? AppEmptyState.failed(onRetry: _retry)
           : SettingsListView(
               children: [
                 SettingsPanel(

@@ -6,10 +6,12 @@
 //
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../app/app_version.dart';
 import '../app/telemetry_config.dart';
 import '../chat/links_search/link_handler.dart';

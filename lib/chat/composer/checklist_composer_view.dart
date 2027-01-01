@@ -17,6 +17,7 @@ import 'package:provider/provider.dart';
 import '../../auth/account_store.dart';
 import '../../components/app_icons.dart';
 import '../../components/discard_guard.dart';
+import '../../components/labeled_tap.dart';
 import '../../components/ui_components.dart';
 import '../../theme/app_theme.dart';
 
@@ -323,8 +324,9 @@ class _ChecklistComposerViewState extends State<ChecklistComposerView> {
               ),
             ),
             if (_tasks.length > 1)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              LabeledTap(
+                label: AppStrings.t(AppStringKeys.chatInfoRemove),
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 onTap: () => _removeTask(i),
                 child: Padding(
                   padding: const EdgeInsets.only(left: 8),

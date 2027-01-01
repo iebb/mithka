@@ -16,6 +16,7 @@ import '../../app/desktop/desktop_remote_assist_bar.dart';
 import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/desktop_affordances.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
@@ -48,6 +49,7 @@ class RemoteAssistLayer extends StatelessWidget {
       final Widget child;
       if (session == null) {
         child = _Scrim(
+          onEscape: controller.dismissFailure,
           child: _FailureCard(controller: controller, failure: failure!),
         );
       } else if (session.phase == RemoteAssistPhase.active) {
@@ -60,6 +62,10 @@ class RemoteAssistLayer extends StatelessWidget {
             : _HostBanner(controller: controller, session: session);
       } else {
         child = _Scrim(
+          // Escape never allows anything.
+          onEscape: session.phase == RemoteAssistPhase.incoming
+              ? controller.decline
+              : controller.stop,
           child: switch (session.phase) {
             RemoteAssistPhase.incoming => RemoteAssistRequestCard(
               key: ValueKey('remote-assist-request-${session.id}'),
@@ -111,13 +117,17 @@ class _LocalOverlayState extends State<_LocalOverlay> {
 }
 
 class _Scrim extends StatelessWidget {
-  const _Scrim({required this.child});
+  const _Scrim({required this.onEscape, required this.child});
+  final VoidCallback onEscape;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: const Color(0x99000000),
-    child: FocusScope(autofocus: true, child: child),
+  Widget build(BuildContext context) => EscapeToDismiss(
+    onDismiss: onEscape,
+    child: ColoredBox(
+      color: const Color(0x99000000),
+      child: FocusScope(autofocus: true, child: child),
+    ),
   );
 }
 
@@ -133,21 +143,34 @@ class _HostBanner extends StatelessWidget {
     alignment: Alignment.topCenter,
     child: Padding(
       padding: const EdgeInsets.only(top: 48),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        child: SizedBox.fromSize(
-          size: remoteAssistBarSize,
-          child: RemoteAssistBar(
-            key: const ValueKey('remote-assist-host-banner'),
-            state: RemoteAssistBarState(
-              name: session.peer.name,
-              controlling: session.controlEnabled,
-              canControl: controller.link.canBeControlled,
-              localeTag: '',
-              dark: false,
+      // The bar has the colour of a chat, so it needs an edge of its own.
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x33000000),
+              blurRadius: 18,
+              offset: Offset(0, 6),
             ),
-            onStop: controller.stop,
-            onControlChanged: controller.setControlEnabled,
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          child: SizedBox.fromSize(
+            size: remoteAssistBarSize,
+            child: RemoteAssistBar(
+              key: const ValueKey('remote-assist-host-banner'),
+              state: RemoteAssistBarState(
+                name: session.peer.name,
+                controlling: session.controlEnabled,
+                canControl: controller.link.canBeControlled,
+                localeTag: '',
+                dark: false,
+              ),
+              onStop: controller.stop,
+              onControlChanged: controller.setControlEnabled,
+            ),
           ),
         ),
       ),
@@ -497,6 +520,9 @@ class _RemoteAssistRequestCardState extends State<RemoteAssistRequestCard>
                 controller: _repeat,
                 hint: AppStrings.t(AppStringKeys.remoteAssistPasswordRepeat),
                 enabled: !_working,
+                onSubmitted: _settled && !needsScreen
+                    ? () => unawaited(_allow())
+                    : null,
               ),
               const SizedBox(height: AppSpacing.md),
               Text(
@@ -509,10 +535,13 @@ class _RemoteAssistRequestCardState extends State<RemoteAssistRequestCard>
           ],
           if (_error case final error?) ...[
             const SizedBox(height: AppSpacing.md),
-            Text(
-              error,
-              key: const ValueKey('remote-assist-error'),
-              style: AppTextStyle.footnote(AppTheme.tagRed),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                error,
+                key: const ValueKey('remote-assist-error'),
+                style: AppTextStyle.footnote(AppTheme.tagRed),
+              ),
             ),
           ],
         ],
@@ -548,7 +577,7 @@ class _PermissionNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     return Container(
-      margin: const EdgeInsets.only(top: AppSpacing.md),
+      margin: const EdgeInsets.only(top: AppSpacing.lg, bottom: AppSpacing.md),
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
         color: c.insetFill,
@@ -821,28 +850,42 @@ class _RemoteToolbar extends StatelessWidget {
         children: [
           const AppIcon(HeroAppIcons.computer, size: 16, color: Colors.white70),
           const SizedBox(width: AppSpacing.md),
-          Flexible(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.body(Colors.white),
-            ),
-          ),
-          if (note != null) ...[
-            const SizedBox(width: AppSpacing.lg),
-            Flexible(
-              flex: 2,
-              child: Text(
-                note,
-                key: const ValueKey('remote-screen-note'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyle.footnote(Colors.white60),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) => Row(
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * (note == null ? 1 : 0.4),
+                    ),
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyle.body(Colors.white),
+                    ),
+                  ),
+                  // The note gets all the room the name leaves.
+                  if (note != null)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          start: AppSpacing.lg,
+                        ),
+                        child: Text(
+                          note,
+                          key: const ValueKey('remote-screen-note'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.footnote(Colors.white60),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
-          ],
-          const Spacer(),
+          ),
+          const SizedBox(width: AppSpacing.md),
           RemoteAssistBarButton(
             key: const ValueKey('remote-screen-stop'),
             icon: HeroAppIcons.xmark,

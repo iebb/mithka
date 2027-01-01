@@ -14,6 +14,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../../components/app_icons.dart';
 import '../../components/confirm_dialog.dart';
+import '../../components/desktop_affordances.dart';
 import '../../components/toast.dart';
 import '../../platform/app_haptics.dart';
 import '../../platform/ohos_support.dart';
@@ -779,34 +780,37 @@ class _MessageWidgetViewState extends State<MessageWidgetView>
       key: const ValueKey('messageWidgetPlaceholder'),
       behavior: HitTestBehavior.opaque,
       onTap: tappable ? () => unawaited(_runAfterTap()) : null,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 26),
-        child: Row(
-          children: [
-            AppIcon(icon, color: widget.accent, size: 26),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    AppStringKeys.messageWidgetTitle.l10n(context),
-                    style: TextStyle(
-                      color: widget.foreground,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
+      child: TapCursor(
+        enabled: tappable,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 26),
+          child: Row(
+            children: [
+              AppIcon(icon, color: widget.accent, size: 26),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      AppStringKeys.messageWidgetTitle.l10n(context),
+                      style: TextStyle(
+                        color: widget.foreground,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    label.l10n(context),
-                    style: TextStyle(color: widget.secondary, fontSize: 13),
-                  ),
-                ],
+                    const SizedBox(height: 2),
+                    Text(
+                      label.l10n(context),
+                      style: TextStyle(color: widget.secondary, fontSize: 13),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

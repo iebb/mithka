@@ -1,3 +1,4 @@
+import '../tdlib/edited_formatted_text.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 
@@ -32,6 +33,7 @@ class RecommendedFolder {
 class ChatFolderDraft {
   const ChatFolderDraft({
     required this.title,
+    this.savedName,
     this.iconName = 'Custom',
     this.colorId = -1,
     this.isShareable = false,
@@ -50,6 +52,7 @@ class ChatFolderDraft {
 
   factory ChatFolderDraft.fromRaw(Map<String, dynamic> raw) => ChatFolderDraft(
     title: folderTitle(raw),
+    savedName: raw.obj('name'),
     iconName: raw.obj('icon')?.str('name') ?? 'Custom',
     colorId: raw.integer('color_id') ?? -1,
     isShareable: raw.boolean('is_shareable') ?? false,
@@ -67,6 +70,9 @@ class ChatFolderDraft {
   );
 
   final String title;
+
+  /// The `chatFolderName` Telegram holds, with the custom emoji in it.
+  final Map<String, dynamic>? savedName;
   final String iconName;
   final int colorId;
   final bool isShareable;
@@ -100,6 +106,7 @@ class ChatFolderDraft {
     bool? includeChannels,
   }) => ChatFolderDraft(
     title: title ?? this.title,
+    savedName: savedName,
     iconName: iconName ?? this.iconName,
     colorId: colorId ?? this.colorId,
     isShareable: isShareable ?? this.isShareable,
@@ -120,12 +127,9 @@ class ChatFolderDraft {
     '@type': 'chatFolder',
     'name': {
       '@type': 'chatFolderName',
-      'text': {
-        '@type': 'formattedText',
-        'text': title.trim(),
-        'entities': const <Map<String, dynamic>>[],
-      },
-      'animate_custom_emoji': true,
+      'text': editedFormattedText(savedName?.obj('text'), title.trim()),
+      'animate_custom_emoji':
+          savedName?.boolean('animate_custom_emoji') ?? true,
     },
     'icon': {'@type': 'chatFolderIcon', 'name': iconName},
     'color_id': colorId,
@@ -274,11 +278,10 @@ class ChatFolderService {
       folder['name'] = {
         ...?folder.obj('name'),
         '@type': 'chatFolderName',
-        'text': {
-          '@type': 'formattedText',
-          'text': title.trim(),
-          'entities': <Object>[],
-        },
+        'text': editedFormattedText(
+          folder.obj('name')?.obj('text'),
+          title.trim(),
+        ),
       };
     }
     if (iconName != null) {

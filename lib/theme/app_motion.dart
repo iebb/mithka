@@ -281,7 +281,14 @@ Future<T?> showAppModalSheet<T>({
                     elevation: effectiveElevation,
                     shape: effectiveShape,
                     clipBehavior: clipBehavior ?? Clip.antiAlias,
-                    child: builder(dialogContext),
+                    // The drag handle a sheet asks for also keeps its first
+                    // line off the edge.
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        top: showDragHandle ?? false ? AppSpacing.lg : 0,
+                      ),
+                      child: builder(dialogContext),
+                    ),
                   ),
                 ),
               ),

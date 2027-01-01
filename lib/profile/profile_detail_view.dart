@@ -9,7 +9,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -22,6 +21,7 @@ import '../app/desktop/desktop_image_preview_window.dart';
 import '../app/desktop/desktop_window_controls.dart';
 import '../app/ipad_window_chrome.dart';
 import '../app/primary_chat_launcher.dart';
+import '../call/call_availability.dart';
 import '../call/call_manager.dart';
 import '../chat/appearance/chat_wallpaper.dart';
 import '../chat/chat_first_contact_info.dart';
@@ -42,6 +42,7 @@ import '../components/app_icons.dart';
 import '../components/app_interactive_surface.dart';
 import '../components/confirm_dialog.dart';
 import '../components/labeled_tap.dart';
+import '../components/peer_trust_badge.dart';
 import '../components/photo_avatar.dart';
 import '../components/settings_window_chrome.dart';
 import '../components/toast.dart';
@@ -56,6 +57,7 @@ import '../settings/privacy_security/blocked_user_service.dart';
 import '../settings/profile_account/edit_field_view.dart';
 import '../settings/profile_account/edit_profile_view.dart';
 import '../tdlib/json_helpers.dart';
+import '../tdlib/peer_trust.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_motion.dart';
@@ -124,7 +126,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   String _location = '';
   String _businessHours = '';
   int _commonGroupCount = 0;
-  String _note = '';
+  Map<String, dynamic>? _formattedNote;
+  String get _note => _formattedNote?.str('text') ?? '';
   int _personalChatId = 0;
   String _personalChatTitle = '';
   TdFileRef? _personalChatPhoto;
@@ -134,8 +137,9 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   int _personalChatLastDate = 0;
   int _communityId = 0;
   String _communityTitle = '';
-  bool _isVerified = false;
+  PeerTrust _trust = PeerTrust.none;
   bool _canBeCalled = true;
+  bool _canBeVideoCalled = true;
   bool _botHasMainWebApp = false;
   bool _botCanJoinGroups = false;
   bool _botCanBeEdited = false;
@@ -252,8 +256,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           _isBot = TDParse.isBotUser(user);
           _isDeleted = TDParse.isDeletedUser(user);
           _isRegularUser = user.obj('type')?.type == 'userTypeRegular';
-          _isVerified =
-              user.obj('verification_status')?.boolean('is_verified') ?? false;
+          _trust = PeerTrust.of(user);
           _botHasMainWebApp =
               user.obj('type')?.boolean('has_main_web_app') ?? false;
           _botCanJoinGroups =
@@ -283,13 +286,14 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           );
           _giftCount = giftCount;
           _commonGroupCount = full.integer('group_in_common_count') ?? 0;
-          _note = full.obj('note')?.str('text') ?? '';
+          _formattedNote = full.obj('note');
           _personalChatId = full.int64('personal_chat_id') ?? 0;
           _communityId = full.int64('community_id') ?? 0;
           // TDLib reports the block state on the full info itself; the
           // service snapshot is only a fallback for the action's own result.
           _isBlocked = full.obj('block_list')?.type == 'blockListMain';
           _canBeCalled = full.boolean('can_be_called') ?? true;
+          _canBeVideoCalled = full.boolean('supports_video_calls') ?? true;
           // Telegram keeps the saved track here for every account, our own
           // included: `music` / `business_info.music` are free-text fields,
           // not the track, and carry nothing playable.
@@ -541,34 +545,28 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     }
   }
 
-  void _callMenu() {
-    if (isOhosTarget || Theme.of(context).platform == TargetPlatform.macOS) {
-      return;
-    }
-    showAppCupertinoModalPopup<void>(
-      context: context,
-      builder: (sheet) => CupertinoActionSheet(
+  void _callMenu(BuildContext button) {
+    final box = button.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    unawaited(
+      showAppAnchoredMenu(
+        context: context,
+        anchor: box.localToGlobal(Offset.zero) & box.size,
         actions: [
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.of(sheet).pop();
-              _call(false);
-            },
-            child: Text(AppStrings.t(AppStringKeys.composerVoiceCall)),
+          AppMenuAction(
+            key: 'call',
+            label: AppStrings.t(AppStringKeys.composerVoiceCall),
+            icon: HeroAppIcons.phone,
+            onSelected: () => _call(false),
           ),
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.of(sheet).pop();
-              _call(true);
-            },
-            child: Text(AppStrings.t(AppStringKeys.composerVideoCall)),
-          ),
+          if (_canBeVideoCalled)
+            AppMenuAction(
+              key: 'video-call',
+              label: AppStrings.t(AppStringKeys.composerVideoCall),
+              icon: HeroAppIcons.video,
+              onSelected: () => _call(true),
+            ),
         ],
-        cancelButton: CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.of(sheet).pop(),
-          child: Text(AppStrings.t(AppStringKeys.countryPickerCancel)),
-        ),
       ),
     );
   }
@@ -852,6 +850,9 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   /// The contact note is editable right here — no trip through the contact
   /// management page. TDLib only accepts notes for contacts, never for self.
   Future<void> _editNote() async {
+    const service = ProfileContactService();
+    final limit = await service.noteLengthLimit();
+    if (!mounted) return;
     final value = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => EditFieldView(
@@ -861,13 +862,18 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
             AppStringKeys.profileContactManagementOnlyYouCanSeeIt,
           ),
           multiline: true,
+          maxLength: limit,
         ),
       ),
     );
     if (value == null || !mounted) return;
     try {
-      await TdClient.shared.query(setUserNoteRequest(widget.userId, value));
-      if (mounted) setState(() => _note = value.trim());
+      final note = await service.setNote(
+        widget.userId,
+        value,
+        current: _formattedNote,
+      );
+      if (mounted) setState(() => _formattedNote = note);
     } catch (_) {
       if (!mounted) return;
       showToast(context, AppStrings.t(AppStringKeys.editProfileSaveFailed));
@@ -1473,6 +1479,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           HeroAppIcons.pen,
           19,
           _openEditProfile,
+          label: AppStrings.t(AppStringKeys.editProfileTitle),
           key: const ValueKey('profile-window-edit'),
         ),
       _captionCell(
@@ -1480,6 +1487,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         HeroAppIcons.ellipsis,
         21,
         _showProfileContextMenu,
+        label: AppStrings.t(AppStringKeys.momentsMore),
         key: const ValueKey('profile-window-more'),
       ),
     ];
@@ -1520,10 +1528,11 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     AppIconData icon,
     double size,
     VoidCallback onTap, {
+    required String label,
     Key? key,
-  }) => GestureDetector(
+  }) => LabeledTap(
+    label: label,
     key: key,
-    behavior: HitTestBehavior.opaque,
     onTap: onTap,
     child: SizedBox(
       width: AppMetric.windowCaptionButtonWidth,
@@ -1560,8 +1569,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              AppInteractiveSurface(
                 onTap: _isMe
                     ? _changeAvatar
                     : (_isBot && _botCanBeEdited
@@ -1656,12 +1664,20 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                   ),
                   const SizedBox(width: 6),
                 ],
-                Text(
-                  status,
-                  style: TextStyle(fontSize: 13, color: c.textSecondary),
+                Flexible(
+                  child: Text(
+                    status,
+                    style: TextStyle(fontSize: 13, color: c.textSecondary),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
             ),
+          ],
+          if (_trust.isWarning) ...[
+            const SizedBox(height: 16),
+            PeerTrustWarning(_trust),
           ],
           if (_bio.isNotEmpty) ...[
             const SizedBox(height: 20),
@@ -1670,6 +1686,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                 Expanded(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
+                    // The text reads by itself; copying it is a shortcut.
+                    excludeFromSemantics: true,
                     onLongPress: () => _copyValue(_bio),
                     onSecondaryTap: () => _copyValue(_bio),
                     child: TelegramRichText(
@@ -1694,8 +1712,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                 // an edit on someone else's profile.
                 if (_isMe) ...[
                   const SizedBox(width: 8),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  LabeledTap(
+                    label: AppStrings.t(AppStringKeys.editProfileTitle),
                     onTap: _openEditProfile,
                     child: AppIcon(
                       HeroAppIcons.pen,
@@ -1721,32 +1739,34 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     final isUsername = line.kind == ProfileIdentityKind.username;
     return Padding(
       padding: EdgeInsets.only(top: isUsername ? 3 : 0),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (d) => _idMenuTapPos = d.globalPosition,
-        onLongPress: () => _copyValue(line.copyText),
-        onSecondaryTap: () => _copyValue(line.copyText),
-        onTap: line.kind == ProfileIdentityKind.telegramId
-            ? _showIdMenu
-            : line.kind == ProfileIdentityKind.username
-            ? () => _showUsernameMenu(line.text)
-            : null,
-        child: isUsername
-            ? ProfileUsernamePill(
-                username: line.text,
-                // The pill carries no tap of its own: the enclosing row's
-                // tap opens the @username copy menu.
-              )
-            : Text(
-                line.text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.28,
-                  color: c.textSecondary,
+      child: MergeSemantics(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) => _idMenuTapPos = d.globalPosition,
+          onLongPress: () => _copyValue(line.copyText),
+          onSecondaryTap: () => _copyValue(line.copyText),
+          onTap: line.kind == ProfileIdentityKind.telegramId
+              ? _showIdMenu
+              : line.kind == ProfileIdentityKind.username
+              ? () => _showUsernameMenu(line.text)
+              : null,
+          child: isUsername
+              ? ProfileUsernamePill(
+                  username: line.text,
+                  // The pill carries no tap of its own: the enclosing row's
+                  // tap opens the @username copy menu.
+                )
+              : Text(
+                  line.text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.28,
+                    color: c.textSecondary,
+                  ),
                 ),
-              ),
+        ),
       ),
     );
   }
@@ -1773,13 +1793,12 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
             ),
           ),
         ),
-        if (_isVerified) ...[
+        if (_trust != PeerTrust.none) ...[
           const SizedBox(width: 5),
-          AppIcon(
-            HeroAppIcons.checkBadge,
+          PeerTrustBadge(
+            _trust,
             key: const ValueKey('profileVerifiedBadge'),
             size: 19,
-            color: AppTheme.brand,
           ),
         ],
         if (_emojiStatusId != 0) ...[
@@ -2143,8 +2162,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         dateText = null;
       }
     }
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
       onTap: _openPersonalChat,
       child: Container(
         color: c.card,
@@ -2158,12 +2176,16 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
             // like every other section title (primary ink, no brand accent).
             Row(
               children: [
-                Text(
-                  AppStrings.t(AppStringKeys.profileDetailChannel),
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    color: c.textPrimary,
+                Flexible(
+                  child: Text(
+                    AppStrings.t(AppStringKeys.profileDetailChannel),
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: c.textPrimary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 if (members > 0) ...[
@@ -2283,21 +2305,17 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     return Row(
       children: [
         Expanded(
-          child: SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 2.5,
-              activeTrackColor: AppTheme.brand,
-              inactiveTrackColor: c.divider,
-              thumbColor: AppTheme.brand,
-              overlayColor: AppTheme.brand.withValues(alpha: 0.12),
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 11),
-            ),
-            child: Slider(
-              value: value,
-              onChanged: onChanged,
-              onChangeEnd: onChangeEnd,
-            ),
+          child: AppValueScrubber(
+            value: value,
+            min: 0,
+            max: 1,
+            compact: true,
+            trackColor: c.divider,
+            semanticLabel: AppStrings.t(AppStringKeys.composerAudio),
+            semanticValueFormatter: (value) =>
+                _durationString((total.inSeconds * value).round()),
+            onChanged: onChanged,
+            onChangeEnd: onChangeEnd,
           ),
         ),
         const SizedBox(width: 4),
@@ -2388,10 +2406,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     final showLeadingAction =
         !_isMe &&
         !_isBot &&
-        (!_isContact ||
-            (_canBeCalled &&
-                !isOhosTarget &&
-                Theme.of(context).platform != TargetPlatform.macOS));
+        (!_isContact || (_canBeCalled && callsAvailableIn(context)));
     return Container(
       decoration: BoxDecoration(
         color: c.navBar,
@@ -2405,16 +2420,18 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
             children: [
               if (showLeadingAction) ...[
                 Expanded(
-                  child: _barButton(
-                    AppStrings.t(
-                      _isContact
-                          ? AppStringKeys.profileDetailAudioVideoCall
-                          : AppStringKeys.profileDetailAddFriend,
+                  child: Builder(
+                    builder: (button) => _barButton(
+                      AppStrings.t(
+                        _isContact
+                            ? AppStringKeys.profileDetailAudioVideoCall
+                            : AppStringKeys.profileDetailAddFriend,
+                      ),
+                      primary: false,
+                      onTap: _isContact
+                          ? () => _callMenu(button)
+                          : () => unawaited(_addToContacts()),
                     ),
-                    primary: false,
-                    onTap: _isContact
-                        ? _callMenu
-                        : () => unawaited(_addToContacts()),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -2442,29 +2459,27 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     required VoidCallback onTap,
     VoidCallback? onLongPress,
   }) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return AppInteractiveSurface(
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: onTap,
       onLongPress: onLongPress,
       child: Container(
-        height: 44,
+        height: SettingsMetrics.buttonHeight,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: primary
               ? AppTheme.brand
               : AppTheme.brand.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(AppRadius.control),
+          borderRadius: BorderRadius.circular(AppRadius.card),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               label,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
-                color: primary ? AppTheme.onBrand : AppTheme.brand,
-              ),
+              style: SettingsMetrics.title(
+                primary ? AppTheme.onBrand : AppTheme.brand,
+              ).copyWith(fontWeight: AppTextWeight.medium),
             ),
           ],
         ),
@@ -2483,32 +2498,37 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  AppStrings.t(AppStringKeys.profileDetailFeaturedPhotos),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    color: c.textPrimary,
+          AppInteractiveSurface(
+            key: const ValueKey('featured-photos-header'),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            onTap: () => unawaited(_openFeaturedPhoto(0)),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    AppStrings.t(AppStringKeys.profileDetailFeaturedPhotos),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: c.textPrimary,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                '$count',
-                style: TextStyle(fontSize: 13, color: c.textSecondary),
-              ),
-              const SizedBox(width: 4),
-              AppIcon(
-                HeroAppIcons.chevronRight,
-                size: 14,
-                color: c.textTertiary,
-              ),
-            ],
+                const SizedBox(width: 12),
+                Text(
+                  '$count',
+                  style: TextStyle(fontSize: 13, color: c.textSecondary),
+                ),
+                const SizedBox(width: 4),
+                AppIcon(
+                  HeroAppIcons.chevronRight,
+                  size: 14,
+                  color: c.textTertiary,
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           SizedBox(
@@ -2969,36 +2989,37 @@ class _FeaturedPhotoMenu extends StatelessWidget {
     required String label,
     required Color color,
     required VoidCallback onTap,
-  }) => Semantics(
-    button: true,
-    label: label,
-    child: GestureDetector(
-      key: key,
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(
-        height: 56,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Row(
-            mainAxisAlignment: icon == null
-                ? MainAxisAlignment.center
-                : MainAxisAlignment.start,
-            children: [
-              if (icon != null) ...[
-                AppIcon(icon, size: 21, color: color),
-                const SizedBox(width: 16),
-              ],
-              Text(
+  }) => AppInteractiveSurface(
+    semanticLabel: label,
+
+    key: key,
+    onTap: onTap,
+    child: SizedBox(
+      height: 56,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Row(
+          mainAxisAlignment: icon == null
+              ? MainAxisAlignment.center
+              : MainAxisAlignment.start,
+          children: [
+            if (icon != null) ...[
+              AppIcon(icon, size: 21, color: color),
+              const SizedBox(width: 16),
+            ],
+            Flexible(
+              child: Text(
                 label,
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w500,
                   color: color,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     ),
@@ -3096,9 +3117,8 @@ class _ProfileContextMenu extends StatelessWidget {
   }) {
     final c = context.colors;
     final color = destructive ? const Color(0xFFFF4D4F) : c.textPrimary;
-    return GestureDetector(
+    return AppInteractiveSurface(
       key: key,
-      behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: SizedBox(
         height: 56,
@@ -3108,12 +3128,16 @@ class _ProfileContextMenu extends StatelessWidget {
             children: [
               AppIcon(icon, size: 21, color: color),
               const SizedBox(width: 16),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: context.appFontWeight(AppTextWeight.medium),
-                  color: color,
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: context.appFontWeight(AppTextWeight.medium),
+                    color: color,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],

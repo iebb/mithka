@@ -70,6 +70,7 @@ jobs:
     name: Read pubspec version
     needs: quality
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       release_id: ${{ steps.open.outputs.release_id }}
       app_version: ${{ steps.version.outputs.app_version }}
@@ -248,6 +249,7 @@ jobs:
     if: ${{ github.event_name != 'workflow_dispatch' || (!inputs.desktop_test_only && !inputs.ohos_test_only && !inputs.macos_only) }}
     needs: prepare
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -284,7 +286,7 @@ jobs:
         run: |
           if [ ! -f .fvmrc ]; then echo '{"flutter":"3.44.2"}' > .fvmrc; fi
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version-file: .fvmrc
           channel: stable
@@ -489,6 +491,7 @@ jobs:
     if: ${{ github.event_name != 'workflow_dispatch' || !inputs.ohos_test_only }}
     needs: prepare
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.desktop_matrix) }}
@@ -503,7 +506,7 @@ jobs:
         run: |
           if [ ! -f .fvmrc ]; then echo '{"flutter":"3.44.2"}' > .fvmrc; fi
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         if: matrix.flutter_source == 'archive'
         with:
           flutter-version-file: .fvmrc
@@ -568,7 +571,8 @@ jobs:
 
       # The published engine sends stray memory to the other side of a call on
       # Linux and Windows, so it is always built from source with Mithka's
-      # patches. If that fails, the release ships without calls.
+      # patches. If that fails, the release ships without calls, and the release
+      # job reports it after publishing.
       - name: Cache desktop call engine
         id: call-engine
         if: matrix.platform != 'windows' || matrix.architecture != 'arm64'
@@ -707,6 +711,36 @@ jobs:
             --dart-define="GIT_COMMIT=${{ needs.prepare.outputs.short_sha }}" `
             --dart-define="CI_BUILD_STAMP=${{ needs.prepare.outputs.build_stamp }}" `
             --dart-define="SENTRY_DSN=$env:SENTRY_DSN"
+
+      # A crash report from Windows only holds addresses; these files turn them
+      # back into function names. Pruning removes them from the packages.
+      - name: Collect Windows debug symbols
+        if: matrix.platform == 'windows'
+        continue-on-error: true
+        shell: bash
+        run: |
+          build="build/windows/${{ matrix.architecture }}"
+          symbols="$RUNNER_TEMP/symbols"
+          mkdir -p "$symbols"
+          for module in "$build"/runner/Release/*.exe "$build"/runner/Release/*.dll; do
+            name="$(basename "${module%.*}").pdb"
+            # The compiler keeps its own file of the same name under *.dir.
+            pdb="$(find "$build" -path '*/Release/*' ! -path '*.dir/*' -name "$name" -print -quit)"
+            if [[ -n "$pdb" ]]; then cp "$pdb" "$symbols/"; fi
+          done
+          ls -lh "$symbols"
+          test -s "$symbols/mithka.pdb"
+
+      - name: Upload Windows debug symbols
+        if: matrix.platform == 'windows'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          # The release job skips this name, so symbols are never published.
+          name: symbols-windows-${{ matrix.architecture }}-${{ needs.prepare.outputs.release_date }}
+          path: ${{ runner.temp }}/symbols/*.pdb
+          retention-days: 90
+          if-no-files-found: warn
 
       - name: Prune Windows release bundle
         if: matrix.platform == 'windows'
@@ -1423,6 +1457,7 @@ jobs:
     needs: [prepare, build-ohos]
     if: ${{ !cancelled() && needs.prepare.outputs.release_id != '' && needs.build-ohos.result == 'success' && needs.build-ohos.outputs.hap_id != '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       # Keep write credentials out of the third-party toolchain container.
       - uses: actions/checkout@v7
@@ -1449,6 +1484,7 @@ jobs:
     # stays outside the success condition above.
     needs: [prepare, build, build-desktop, build-ohos, publish-ohos]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -1460,7 +1496,7 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
-          pattern: ${{ inputs.macos_only && 'desktop-macos-*' || '*' }}
+          pattern: ${{ inputs.macos_only && 'desktop-macos-*' || '!symbols-*' }}
 
       - name: Verify and list artifacts
         env:
@@ -1686,3 +1722,31 @@ jobs:
               "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/unpinChatMessage" \
               >/dev/null 2>&1 || true
           fi
+
+      # A failed call engine build does not hold back a release, so report it
+      # once the packages are public. A nightly ends red. A store release waits
+      # for this run to succeed, so there it is only an error note. macOS x64 and
+      # Windows arm64 have no engine to ship.
+      - name: Check that the desktop packages can make calls
+        env:
+          ARTIFACT_LABEL: ${{ needs.prepare.outputs.artifact_label }}
+          STORE_SOURCE_COMMIT: ${{ inputs.source_commit }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for package in linux-x64.tar.gz linux-arm64.tar.gz macos-arm64.zip windows-x64.zip; do
+            file="release-assets/mithka-${ARTIFACT_LABEL}-${package}"
+            # A macOS-only repair has no other packages.
+            [[ -f "$file" ]] || continue
+            case "$package" in
+              *.tar.gz) files="$(tar -tzf "$file")" ;;
+              *) files="$(unzip -Z1 "$file")" ;;
+            esac
+            grep -qE 'ntgcalls\.(so|dll|framework)' <<< "$files" || missing+=("${package%%.*}")
+          done
+          if ((${#missing[@]} == 0)); then
+            echo 'Every desktop package that supports calls has the call engine.'
+            exit 0
+          fi
+          echo "::error title=Released without calls::No call engine in: ${missing[*]}. See the Build desktop call engine step of those builds."
+          [[ -n "$STORE_SOURCE_COMMIT" ]] || exit 1
