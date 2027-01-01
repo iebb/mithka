@@ -4890,4 +4890,26 @@
     <string name="webLoginPickCode">網站上顯示的是哪個驗證碼？</string>
     <string name="webLoginSharePhone">分享我的電話號碼</string>
     <string name="webLoginUnverifiedApp">未經驗證的應用程式</string>
+    <string name="errorLogsClear">清除記錄</string>
+    <string name="errorLogsClearConfirmMessage">將刪除本機已儲存的錯誤記錄，此操作無法復原。</string>
+    <string name="errorLogsClearConfirmTitle">清除錯誤記錄？</string>
+    <string name="errorLogsCopy">複製記錄</string>
+    <string name="errorLogsCopyAll">複製全部記錄</string>
+    <string name="errorLogsEmpty">尚無錯誤記錄。之後若發生例外或崩潰，記錄會顯示在這裡。</string>
+    <string name="errorLogsEntryMeta">{value1} · {value2}</string>
+    <string name="errorLogsExitAnr">應用程式未回應</string>
+    <string name="errorLogsExitJavaCrash">應用程式崩潰</string>
+    <string name="errorLogsExitLowMemory">因記憶體不足被終止</string>
+    <string name="errorLogsExitNativeCrash">原生層崩潰</string>
+    <string name="errorLogsExport">匯出記錄</string>
+    <string name="errorLogsExportDialogTitle">匯出錯誤記錄</string>
+    <string name="errorLogsExportDone">錯誤記錄已匯出</string>
+    <string name="errorLogsExportFailed">無法匯出錯誤記錄</string>
+    <string name="errorLogsPrivacyNote">記錄僅儲存在本機，包含例外資訊與呼叫堆疊，只有在你主動複製或匯出時才會離開裝置。</string>
+    <string name="errorLogsRefresh">重新整理</string>
+    <string name="errorLogsRowDetail">查看本機的崩潰與例外記錄</string>
+    <string name="errorLogsSourceFlutter">介面異常</string>
+    <string name="errorLogsSourceNative">原生應用程式崩潰</string>
+    <string name="errorLogsSourcePlatform">未捕捉異常</string>
+    <string name="errorLogsTitle">錯誤記錄</string>
 </resources>

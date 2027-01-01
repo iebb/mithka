@@ -24,6 +24,7 @@ import '../theme/app_theme.dart';
 import '../update/background_update.dart';
 import '../update/update_checker.dart';
 import 'developer_mode_controller.dart';
+import 'error_logs_view.dart';
 import 'feedback_report_view.dart';
 
 class AboutView extends StatefulWidget {
@@ -266,6 +267,18 @@ class _AboutViewState extends State<AboutView> {
                   ),
                 ),
               ],
+              SettingsRow(
+                key: const ValueKey('about-error-logs'),
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.bug),
+                title: AppStrings.t(AppStringKeys.errorLogsTitle),
+                subtitle: AppStrings.t(AppStringKeys.errorLogsRowDetail),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    settings: const RouteSettings(name: '/settings/error-logs'),
+                    builder: (_) => const ErrorLogsView(),
+                  ),
+                ),
+              ),
               SettingsRow(
                 leading: const SettingsLeadingIcon(
                   icon: HeroAppIcons.paperPlane,

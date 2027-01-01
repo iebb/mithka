@@ -6261,6 +6261,28 @@ abstract final class AppStringKeys {
   static const webLoginPickCode = 'webLoginPickCode';
   static const webLoginSharePhone = 'webLoginSharePhone';
   static const webLoginUnverifiedApp = 'webLoginUnverifiedApp';
+  static const errorLogsClear = 'errorLogsClear';
+  static const errorLogsClearConfirmMessage = 'errorLogsClearConfirmMessage';
+  static const errorLogsClearConfirmTitle = 'errorLogsClearConfirmTitle';
+  static const errorLogsCopy = 'errorLogsCopy';
+  static const errorLogsCopyAll = 'errorLogsCopyAll';
+  static const errorLogsEmpty = 'errorLogsEmpty';
+  static const errorLogsEntryMeta = 'errorLogsEntryMeta';
+  static const errorLogsExitAnr = 'errorLogsExitAnr';
+  static const errorLogsExitJavaCrash = 'errorLogsExitJavaCrash';
+  static const errorLogsExitLowMemory = 'errorLogsExitLowMemory';
+  static const errorLogsExitNativeCrash = 'errorLogsExitNativeCrash';
+  static const errorLogsExport = 'errorLogsExport';
+  static const errorLogsExportDialogTitle = 'errorLogsExportDialogTitle';
+  static const errorLogsExportDone = 'errorLogsExportDone';
+  static const errorLogsExportFailed = 'errorLogsExportFailed';
+  static const errorLogsPrivacyNote = 'errorLogsPrivacyNote';
+  static const errorLogsRefresh = 'errorLogsRefresh';
+  static const errorLogsRowDetail = 'errorLogsRowDetail';
+  static const errorLogsSourceFlutter = 'errorLogsSourceFlutter';
+  static const errorLogsSourceNative = 'errorLogsSourceNative';
+  static const errorLogsSourcePlatform = 'errorLogsSourcePlatform';
+  static const errorLogsTitle = 'errorLogsTitle';
 }
 
 abstract final class AppStrings {

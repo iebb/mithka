@@ -50,6 +50,10 @@ object CachedEngine {
         // Plugins are registered explicitly by MainActivity (it mirrors the
         // generated registry), so automatic registration stays off.
         val engine = FlutterEngine(context.applicationContext, null, false)
+        ErrorLogBridge.attach(
+            context.applicationContext,
+            engine.dartExecutor.binaryMessenger,
+        )
         engine.dartExecutor.executeDartEntrypoint(
             DartExecutor.DartEntrypoint.createDefault(),
         )

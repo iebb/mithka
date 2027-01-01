@@ -4979,4 +4979,26 @@
     <string name="webLoginPickCode">Which code does the website show?</string>
     <string name="webLoginSharePhone">Share my phone number</string>
     <string name="webLoginUnverifiedApp">an unverified app</string>
+    <string name="errorLogsClear">Clear logs</string>
+    <string name="errorLogsClearConfirmMessage">Saved error logs will be removed from this device. This cannot be undone.</string>
+    <string name="errorLogsClearConfirmTitle">Clear error logs?</string>
+    <string name="errorLogsCopy">Copy log</string>
+    <string name="errorLogsCopyAll">Copy all logs</string>
+    <string name="errorLogsEmpty">No error logs yet. If the app crashes or hits an exception, records will appear here.</string>
+    <string name="errorLogsEntryMeta">{value1} · {value2}</string>
+    <string name="errorLogsExitAnr">App not responding</string>
+    <string name="errorLogsExitJavaCrash">App crash</string>
+    <string name="errorLogsExitLowMemory">Killed for low memory</string>
+    <string name="errorLogsExitNativeCrash">Native crash</string>
+    <string name="errorLogsExport">Export logs</string>
+    <string name="errorLogsExportDialogTitle">Export error logs</string>
+    <string name="errorLogsExportDone">Error logs exported</string>
+    <string name="errorLogsExportFailed">Couldn’t export error logs</string>
+    <string name="errorLogsPrivacyNote">Logs are stored only on this device and contain exceptions and stack traces. They leave your device only when you copy or export them.</string>
+    <string name="errorLogsRefresh">Refresh</string>
+    <string name="errorLogsRowDetail">View crash and exception records on this device</string>
+    <string name="errorLogsSourceFlutter">Framework error</string>
+    <string name="errorLogsSourceNative">Native app crash</string>
+    <string name="errorLogsSourcePlatform">Uncaught error</string>
+    <string name="errorLogsTitle">Error logs</string>
 </resources>

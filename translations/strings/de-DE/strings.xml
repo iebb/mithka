@@ -4979,4 +4979,26 @@
     <string name="webLoginPickCode">Welchen Code zeigt die Website?</string>
     <string name="webLoginSharePhone">Meine Telefonnummer teilen</string>
     <string name="webLoginUnverifiedApp">einer nicht überprüften App</string>
+    <string name="errorLogsClear">Protokolle leeren</string>
+    <string name="errorLogsClearConfirmMessage">Gespeicherte Fehlerprotokolle werden von diesem Gerät entfernt. Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="errorLogsClearConfirmTitle">Fehlerprotokolle leeren?</string>
+    <string name="errorLogsCopy">Protokoll kopieren</string>
+    <string name="errorLogsCopyAll">Alle Protokolle kopieren</string>
+    <string name="errorLogsEmpty">Noch keine Fehlerprotokolle. Bei einem Absturz oder einer Ausnahme erscheinen die Einträge hier.</string>
+    <string name="errorLogsEntryMeta">{value1} · {value2}</string>
+    <string name="errorLogsExitAnr">App reagiert nicht</string>
+    <string name="errorLogsExitJavaCrash">App-Absturz</string>
+    <string name="errorLogsExitLowMemory">Wegen zu wenig Speicher beendet</string>
+    <string name="errorLogsExitNativeCrash">Nativer Absturz</string>
+    <string name="errorLogsExport">Protokolle exportieren</string>
+    <string name="errorLogsExportDialogTitle">Fehlerprotokolle exportieren</string>
+    <string name="errorLogsExportDone">Fehlerprotokolle exportiert</string>
+    <string name="errorLogsExportFailed">Fehlerprotokolle konnten nicht exportiert werden</string>
+    <string name="errorLogsPrivacyNote">Protokolle werden nur auf diesem Gerät gespeichert und enthalten Ausnahmen und Stacktraces. Sie verlassen das Gerät nur, wenn du sie kopierst oder exportierst.</string>
+    <string name="errorLogsRefresh">Aktualisieren</string>
+    <string name="errorLogsRowDetail">Absturz- und Ausnahmeprotokolle auf diesem Gerät ansehen</string>
+    <string name="errorLogsSourceFlutter">Framework-Fehler</string>
+    <string name="errorLogsSourceNative">Nativer App-Absturz</string>
+    <string name="errorLogsSourcePlatform">Unbehandelte Ausnahme</string>
+    <string name="errorLogsTitle">Fehlerprotokolle</string>
 </resources>

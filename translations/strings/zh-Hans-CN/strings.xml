@@ -4890,4 +4890,26 @@
     <string name="webLoginPickCode">网站上显示的是哪个验证码？</string>
     <string name="webLoginSharePhone">分享我的手机号码</string>
     <string name="webLoginUnverifiedApp">未经验证的应用</string>
+    <string name="errorLogsClear">清空日志</string>
+    <string name="errorLogsClearConfirmMessage">将删除本机已保存的错误日志，此操作无法撤销。</string>
+    <string name="errorLogsClearConfirmTitle">清空错误日志？</string>
+    <string name="errorLogsCopy">复制日志</string>
+    <string name="errorLogsCopyAll">复制全部日志</string>
+    <string name="errorLogsEmpty">暂无错误日志。之后如果发生异常或崩溃，记录会显示在这里。</string>
+    <string name="errorLogsEntryMeta">{value1} · {value2}</string>
+    <string name="errorLogsExitAnr">应用无响应</string>
+    <string name="errorLogsExitJavaCrash">应用崩溃</string>
+    <string name="errorLogsExitLowMemory">内存不足被终止</string>
+    <string name="errorLogsExitNativeCrash">原生层崩溃</string>
+    <string name="errorLogsExport">导出日志</string>
+    <string name="errorLogsExportDialogTitle">导出错误日志</string>
+    <string name="errorLogsExportDone">错误日志已导出</string>
+    <string name="errorLogsExportFailed">导出错误日志失败</string>
+    <string name="errorLogsPrivacyNote">日志仅保存在本机，包含异常信息与调用栈，只有在你主动复制或导出时才会离开设备。</string>
+    <string name="errorLogsRefresh">刷新</string>
+    <string name="errorLogsRowDetail">查看本机的崩溃与异常记录</string>
+    <string name="errorLogsSourceFlutter">界面异常</string>
+    <string name="errorLogsSourceNative">原生应用崩溃</string>
+    <string name="errorLogsSourcePlatform">未捕获异常</string>
+    <string name="errorLogsTitle">错误日志</string>
 </resources>
