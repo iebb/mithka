@@ -4890,4 +4890,26 @@
     <string name="webLoginPickCode">Webサイトに表示されているコードはどれですか？</string>
     <string name="webLoginSharePhone">電話番号を共有</string>
     <string name="webLoginUnverifiedApp">未確認のアプリ</string>
+    <string name="errorLogsClear">ログを消去</string>
+    <string name="errorLogsClearConfirmMessage">保存されているエラーログはこの端末から削除されます。この操作は取り消せません。</string>
+    <string name="errorLogsClearConfirmTitle">エラーログを消去しますか？</string>
+    <string name="errorLogsCopy">ログをコピー</string>
+    <string name="errorLogsCopyAll">すべてのログをコピー</string>
+    <string name="errorLogsEmpty">エラーログはまだありません。アプリのクラッシュや例外が発生すると、記録がここに表示されます。</string>
+    <string name="errorLogsEntryMeta">{value1} · {value2}</string>
+    <string name="errorLogsExitAnr">アプリが応答しません</string>
+    <string name="errorLogsExitJavaCrash">アプリのクラッシュ</string>
+    <string name="errorLogsExitLowMemory">メモリ不足により終了</string>
+    <string name="errorLogsExitNativeCrash">ネイティブクラッシュ</string>
+    <string name="errorLogsExport">ログをエクスポート</string>
+    <string name="errorLogsExportDialogTitle">エラーログをエクスポート</string>
+    <string name="errorLogsExportDone">エラーログをエクスポートしました</string>
+    <string name="errorLogsExportFailed">エラーログをエクスポートできませんでした</string>
+    <string name="errorLogsPrivacyNote">このページのログは端末内にのみ保存され、自動でアップロードされることはありません。端末外に出るのはコピーまたはエクスポートした場合のみです。このビルドで別途有効なクラッシュレポート機能には影響しません。</string>
+    <string name="errorLogsRefresh">再読み込み</string>
+    <string name="errorLogsRowDetail">この端末のクラッシュと例外の記録を表示</string>
+    <string name="errorLogsSourceFlutter">フレームワークエラー</string>
+    <string name="errorLogsSourceNative">ネイティブアプリのクラッシュ</string>
+    <string name="errorLogsSourcePlatform">未捕捉の例外</string>
+    <string name="errorLogsTitle">エラーログ</string>
 </resources>

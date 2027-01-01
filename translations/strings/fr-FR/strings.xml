@@ -4979,4 +4979,26 @@
     <string name="webLoginPickCode">Quel code affiche le site web ?</string>
     <string name="webLoginSharePhone">Partager mon numéro de téléphone</string>
     <string name="webLoginUnverifiedApp">une application non vérifiée</string>
+    <string name="errorLogsClear">Effacer les journaux</string>
+    <string name="errorLogsClearConfirmMessage">Les journaux d’erreurs enregistrés seront supprimés de cet appareil. Cette action est irréversible.</string>
+    <string name="errorLogsClearConfirmTitle">Effacer les journaux d’erreurs ?</string>
+    <string name="errorLogsCopy">Copier le journal</string>
+    <string name="errorLogsCopyAll">Copier tous les journaux</string>
+    <string name="errorLogsEmpty">Aucun journal d’erreur pour le moment. Si l’application plante ou rencontre une exception, les enregistrements apparaîtront ici.</string>
+    <string name="errorLogsEntryMeta">{value1} · {value2}</string>
+    <string name="errorLogsExitAnr">L’application ne répond pas</string>
+    <string name="errorLogsExitJavaCrash">Plantage de l’application</string>
+    <string name="errorLogsExitLowMemory">Fermée pour manque de mémoire</string>
+    <string name="errorLogsExitNativeCrash">Plantage natif</string>
+    <string name="errorLogsExport">Exporter les journaux</string>
+    <string name="errorLogsExportDialogTitle">Exporter les journaux d’erreurs</string>
+    <string name="errorLogsExportDone">Journaux d’erreurs exportés</string>
+    <string name="errorLogsExportFailed">Impossible d’exporter les journaux d’erreurs</string>
+    <string name="errorLogsPrivacyNote">Cette page conserve ses journaux uniquement sur cet appareil et ne les téléverse jamais elle-même ; ils ne quittent l’appareil que si vous les copiez ou les exportez. Le rapport de plantage distinct, s’il est activé dans cette version, n’est pas modifié.</string>
+    <string name="errorLogsRefresh">Rafraîchir</string>
+    <string name="errorLogsRowDetail">Voir les plantages et exceptions enregistrés sur cet appareil</string>
+    <string name="errorLogsSourceFlutter">Erreur du framework</string>
+    <string name="errorLogsSourceNative">Plantage natif de l’application</string>
+    <string name="errorLogsSourcePlatform">Erreur non interceptée</string>
+    <string name="errorLogsTitle">Journaux d’erreurs</string>
 </resources>

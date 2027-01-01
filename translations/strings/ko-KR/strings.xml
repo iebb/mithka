@@ -4890,4 +4890,26 @@
     <string name="webLoginPickCode">웹사이트에 어떤 코드가 표시되나요?</string>
     <string name="webLoginSharePhone">내 전화번호 공유</string>
     <string name="webLoginUnverifiedApp">확인되지 않은 앱</string>
+    <string name="errorLogsClear">로그 지우기</string>
+    <string name="errorLogsClearConfirmMessage">저장된 오류 로그가 이 기기에서 삭제됩니다. 이 작업은 되돌릴 수 없습니다.</string>
+    <string name="errorLogsClearConfirmTitle">오류 로그를 지우시겠습니까?</string>
+    <string name="errorLogsCopy">로그 복사</string>
+    <string name="errorLogsCopyAll">모든 로그 복사</string>
+    <string name="errorLogsEmpty">아직 오류 로그가 없습니다. 앱이 비정상적으로 종료되거나 예외가 발생하면 기록이 여기에 표시됩니다.</string>
+    <string name="errorLogsEntryMeta">{value1} · {value2}</string>
+    <string name="errorLogsExitAnr">앱이 응답하지 않음</string>
+    <string name="errorLogsExitJavaCrash">앱 충돌</string>
+    <string name="errorLogsExitLowMemory">메모리 부족으로 종료됨</string>
+    <string name="errorLogsExitNativeCrash">네이티브 충돌</string>
+    <string name="errorLogsExport">로그 내보내기</string>
+    <string name="errorLogsExportDialogTitle">오류 로그 내보내기</string>
+    <string name="errorLogsExportDone">오류 로그가 저장되었습니다</string>
+    <string name="errorLogsExportFailed">오류 로그를 저장하지 못했습니다</string>
+    <string name="errorLogsPrivacyNote">이 페이지의 로그는 이 기기에만 저장되며 스스로 업로드하지 않습니다. 직접 복사하거나 파일로 저장할 때만 기기 밖으로 전달됩니다. 이 빌드에서 별도로 활성화된 충돌 보고 기능은 그대로 동작합니다.</string>
+    <string name="errorLogsRefresh">새로고침</string>
+    <string name="errorLogsRowDetail">이 기기의 비정상 종료 및 예외 기록 보기</string>
+    <string name="errorLogsSourceFlutter">프레임워크 오류</string>
+    <string name="errorLogsSourceNative">네이티브 앱 충돌</string>
+    <string name="errorLogsSourcePlatform">처리되지 않은 오류</string>
+    <string name="errorLogsTitle">오류 로그</string>
 </resources>

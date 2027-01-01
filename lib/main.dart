@@ -40,6 +40,7 @@ import 'app/desktop/desktop_remote_assist_bar.dart';
 import 'app/desktop/desktop_utility_window.dart';
 import 'app/desktop/desktop_video_window.dart';
 import 'app/desktop/desktop_window_controls.dart';
+import 'app/error_log_service.dart';
 import 'app/global_video_split_host.dart';
 import 'app/handoff_service.dart';
 import 'app/horizontal_safe_viewport.dart';
@@ -258,6 +259,8 @@ Future<void> main(List<String> arguments) async {
 }
 
 Future<void> _bootstrapAndRunApp() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  unawaited(ErrorLogService.shared.initialize());
   // Backstop for the one thing that can abort the whole process: a second
   // FlutterEngine in this process. TDLib's receive lock is a process-wide
   // native static, and the engine that owned it cannot release it after its VM
@@ -484,12 +487,14 @@ void _runAppWithNonFatalGoogleFonts(Widget app) {
   final previousFlutterOnError = FlutterError.onError;
   FlutterError.onError = (details) {
     if (_isGoogleFontLoadFailureText(details.exceptionAsString())) return;
+    ErrorLogService.shared.recordFlutterError(details);
     previousFlutterOnError?.call(details);
   };
 
   final previousPlatformOnError = ui.PlatformDispatcher.instance.onError;
   ui.PlatformDispatcher.instance.onError = (error, stack) {
     if (_isGoogleFontLoadFailureText(error.toString())) return true;
+    ErrorLogService.shared.recordPlatformError(error, stack);
     return previousPlatformOnError?.call(error, stack) ?? false;
   };
 
