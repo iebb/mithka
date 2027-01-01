@@ -24,7 +24,6 @@ import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../chat/media/file_opener.dart';
-import '../platform/app_exit.dart';
 import 'release_feed.dart';
 
 class AndroidUpdateException implements Exception {
@@ -375,15 +374,14 @@ class AndroidUpdateCancellationException implements Exception {
   const AndroidUpdateCancellationException();
 }
 
-/// Opens the verified package in the system installer, then leaves the process.
+/// Launches the system installer for the verified package and stays alive.
 ///
-/// A window of the OLD build stays in the task while the installer works; when
-/// the system replaces the package it kills that process, and the installer's
-/// 「打开」 then lands in a task whose activity has just died — the app flashes,
-/// quits, and starts again. Ending this process first makes that launch a plain
-/// cold start of the new build. Nothing is ended when the handoff failed (no
-/// handler, or the user declined the install permission): the app is still the
-/// only place the update can be retried from.
+/// The app process hosts the FileProvider serving the APK content URI, so
+/// calling `finishAndRemoveTask()` and killing the process after the launch
+/// tears down both the provider and the task before PackageInstaller can read
+/// the package. Android itself kills and replaces this process when the
+/// install completes. A refused handoff (no handler, or a declined install
+/// permission) returns false and likewise leaves the app running.
 typedef UpdateInstallerHandoff =
     Future<bool> Function(
       BuildContext context,
@@ -391,26 +389,12 @@ typedef UpdateInstallerHandoff =
       String? mimeType,
     });
 
-/// How long the handoff waits after the installer took the file before ending
-/// this process.
-///
-/// `startActivity` returns once the launch is dispatched, not once the
-/// installer's window exists. Killing the source process in the same breath
-/// can still abort that dispatch on some ROMs, so the exit gives the installer
-/// a moment to actually come up.
-const updateInstallerHandoffGrace = Duration(milliseconds: 600);
-
 Future<bool> handOffUpdateToInstaller(
   BuildContext context,
   String path, {
   UpdateInstallerHandoff open = openDownloadedFile,
-  Future<bool> Function() quit = quitAppProcess,
 }) async {
-  final handedOff = await open(context, path, mimeType: apkMime);
-  if (!handedOff) return false;
-  await Future<void>.delayed(updateInstallerHandoffGrace);
-  await quit();
-  return true;
+  return open(context, path, mimeType: apkMime);
 }
 
 /// Fetches the release's `SHA256SUMS` and returns the digest for [name].

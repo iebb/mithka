@@ -103,6 +103,67 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a completed install that returns while the app lives restores ready for a retry',
+    (tester) async {
+      final update = BackgroundUpdate();
+      var installs = 0;
+      var discarded = 0;
+      final seenPhases = <UpdatePhase>[];
+      await update.start(
+        version: '2.0.0',
+        cancel: () {},
+        prepare: () async => StagedUpdate(
+          install: (_) async {
+            installs++;
+            seenPhases.add(update.phase);
+          },
+          discard: () async {
+            discarded++;
+          },
+        ),
+      );
+      expect(update.phase, UpdatePhase.ready);
+
+      await tester.pumpWidget(
+        const SizedBox(key: ValueKey('install-retry-host')),
+      );
+      final context = tester.element(
+        find.byKey(const ValueKey('install-retry-host')),
+      );
+
+      await update.install(context);
+      expect(installs, 1);
+      expect(seenPhases, [UpdatePhase.installing]);
+      expect(
+        update.phase,
+        UpdatePhase.ready,
+        reason:
+            'cancelling the system installer must allow tapping install again',
+      );
+
+      await update.install(context);
+      expect(installs, 2);
+      expect(discarded, 0);
+
+      final failing = BackgroundUpdate();
+      var failingDiscards = 0;
+      await failing.start(
+        version: '2.0.0',
+        cancel: () {},
+        prepare: () async => StagedUpdate(
+          install: (_) async => throw StateError('launch failed'),
+          discard: () async {
+            failingDiscards++;
+          },
+        ),
+      );
+      await failing.install(context);
+      expect(failing.phase, UpdatePhase.failed);
+      expect(failingDiscards, 1);
+    },
+  );
+
   test(
     'a cancelled writer cannot race a second download or leave a ready package',
     () async {
