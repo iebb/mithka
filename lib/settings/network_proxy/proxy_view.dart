@@ -35,6 +35,7 @@ import '../../components/app_confirm_dialog.dart';
 import '../../components/app_dialog.dart';
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/app_settings_slider.dart';
 import '../../components/error_toast.dart';
 import '../../components/settings_selection_row.dart';
 import '../../components/toast.dart';
@@ -1540,36 +1541,22 @@ class _ProxyViewState extends State<ProxyView> {
                   ),
                 ],
               ),
-              SizedBox(
-                height: 44,
-                child: SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    trackHeight: 3,
-                    activeTrackColor: AppTheme.brand,
-                    inactiveTrackColor: c.insetFill,
-                    thumbColor: AppTheme.brand,
-                    overlayColor: AppTheme.brand.withValues(alpha: 0.12),
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: 9,
-                      elevation: 2,
-                    ),
-                    overlayShape: const RoundSliderOverlayShape(
-                      overlayRadius: 20,
-                    ),
-                    tickMarkShape: SliderTickMarkShape.noTickMark,
-                  ),
-                  child: Slider(
-                    key: const ValueKey('proxy-reconnect-slider'),
-                    min: NetworkChangeMonitor.minReconnectIntervalSeconds
-                        .toDouble(),
-                    max: NetworkChangeMonitor.maxReconnectIntervalSeconds
-                        .toDouble(),
-                    divisions: 23,
-                    value: interval.toDouble(),
-                    onChanged: (value) => unawaited(
-                      _monitor.setReconnectIntervalSeconds(value.round()),
-                    ),
-                  ),
+              AppSettingsSlider(
+                key: const ValueKey('proxy-reconnect-slider'),
+                compact: true,
+                min: NetworkChangeMonitor.minReconnectIntervalSeconds
+                    .toDouble(),
+                max: NetworkChangeMonitor.maxReconnectIntervalSeconds
+                    .toDouble(),
+                divisions: 23,
+                value: interval.toDouble(),
+                semanticLabel: AppStrings.t(AppStringKeys.proxyReconnectInterval),
+                semanticValueFormatter: (value) => AppStrings.t(
+                  AppStringKeys.proxyReconnectIntervalValue,
+                  {'value1': value.round()},
+                ),
+                onChanged: (value) => unawaited(
+                  _monitor.setReconnectIntervalSeconds(value.round()),
                 ),
               ),
               Row(
@@ -1603,7 +1590,6 @@ class _ProxyViewState extends State<ProxyView> {
   Widget _savedProxiesSection() {
     final offlineKnown = _monitor.networkKnown && !_monitor.hasNetworkAddress;
     final rows = <Widget>[
-      if (_proxies.isNotEmpty) _testAllRow(),
       if (_unavailableCount > 0 && !offlineKnown) _removeUnavailableRow(),
       for (final proxy in _proxies) _proxyRow(proxy),
       _addRow(),
@@ -1614,7 +1600,29 @@ class _ProxyViewState extends State<ProxyView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const SettingsSectionHeader(AppStringKeys.proxySavedSection),
+        Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            SettingsMetrics.inset,
+            AppSpacing.xxl,
+            SettingsMetrics.inset,
+            AppSpacing.sm,
+          ),
+          child: Row(
+            children: [
+              Text(
+                AppStrings.t(AppStringKeys.proxySavedSection),
+                style: TextStyle(
+                  fontSize: AppTextSize.footnote,
+                  color: context.colors.textSecondary,
+                ),
+              ),
+              const Spacer(),
+              if (_proxies.isNotEmpty) ...[
+                _testAllAction(),
+              ],
+            ],
+          ),
+        ),
         SettingsCard.rows(
           // Only name the card when it actually holds configured proxies; the
           // empty state still offers the add rows without claiming a saved row.
@@ -1627,22 +1635,28 @@ class _ProxyViewState extends State<ProxyView> {
     );
   }
 
-  Widget _testAllRow() {
-    return SettingsRow(
-      key: const ValueKey('proxy-test-all'),
-      title: AppStrings.t(AppStringKeys.proxyTestAll),
-      leading: const SettingsLeadingIcon(icon: HeroAppIcons.arrowsRotate),
-      titleColor: AppTheme.brand,
-      showChevron: false,
-      trailing: _probingCount > 0
-          ? Padding(
-              padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
-              child: AppActivityIndicator(size: 16, color: AppTheme.brand),
-            )
-          : null,
-      onTap: _testAll,
-    );
-  }
+  Widget _testAllAction() => AppInteractiveSurface(
+    key: const ValueKey('proxy-test-all'),
+    semanticLabel: AppStringKeys.proxyTestAll.l10n(context),
+    enabled: _probingCount == 0,
+    onTap: _probingCount == 0 ? _testAll : null,
+    borderRadius: BorderRadius.circular(AppRadius.control),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: AppSpacing.xxs,
+      ),
+      child: _probingCount > 0
+          ? const AppActivityIndicator(size: 18)
+          : Text(
+              AppStrings.t(AppStringKeys.proxyTestAll),
+              style: AppTextStyle.body(
+                AppTheme.brand,
+                weight: AppTextWeight.medium,
+              ),
+            ),
+    ),
+  );
 
   /// The row's second line: its type, plus latency or the failure behind a
   /// real unavailable verdict — never an offline-device error.
